@@ -27,7 +27,6 @@
   "athletes_no_group": "В этой группе пока нет спортсменов.",
   "athletes_pending_invites_title": "Ожидающие приглашения",
   "athletes_pending_invites_desc": "Управляйте личными приглашениями и общими ссылками в одном месте.",
-  "athlete_detail_message": "Спросить ИИ",
   "athlete_detail_act_as": "Действовать от имени",
   "athlete_detail_remove": "Удалить спортсмена",
   "athlete_detail_error_title": "Ошибка загрузки спортсмена",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Вступить по коду",
   "team_remove_coach": "Удалить тренера",
   "team_remove_coach_desc": "Удалить {name} из тренеров? Доступ к вашим данным будет закрыт.",
+  "team_remove_coach_shared_desc": "Удалить {name} из тренеров? {name} также входит в тренерский состав {teams} и будет видеть там ваши тренировки, пока вы не покинете команду.",
+  "team_remove_leave_teams": "Также покинуть {teams}",
   "team_create_title": "Создать профессиональную команду",
   "team_create_desc": "Создайте организацию для управления тренерами и спортсменами.",
   "team_name_label": "Название команды",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "До {title}: {count} дн.",
   "athlete_card_not_yours": "Не ваш спортсмен",
   "athlete_card_analyze": "Анализ спортсмена",
-  "athlete_card_ask_ai": "Спросить ИИ о спортсмене",
   "athlete_card_fitness_tooltip": "Тренированность: {value} CTL"
 }

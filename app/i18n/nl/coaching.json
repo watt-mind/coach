@@ -27,7 +27,6 @@
   "athletes_no_group": "Nog geen atleten in deze groep.",
   "athletes_pending_invites_title": "Openstaande uitnodigingen",
   "athletes_pending_invites_desc": "Beheer privé-uitnodigingen en openbare deellinks op één plek.",
-  "athlete_detail_message": "Vraag de AI",
   "athlete_detail_act_as": "Handelen als",
   "athlete_detail_remove": "Atleet verwijderen",
   "athlete_detail_error_title": "Fout bij laden van atleet",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Deelnemen met code",
   "team_remove_coach": "Coach verwijderen",
   "team_remove_coach_desc": "Weet je zeker dat je {name} als coach wilt verwijderen? {name} heeft dan geen toegang meer tot je gegevens.",
+  "team_remove_coach_shared_desc": "Weet je zeker dat je {name} als coach wilt verwijderen? {name} hoort ook bij de staf van {teams} en blijft je trainingen daar zien totdat je het team verlaat.",
+  "team_remove_leave_teams": "Ook {teams} verlaten",
   "team_create_title": "Professioneel team starten",
   "team_create_desc": "Maak een nieuwe organisatie om je coachstaf en atleten te beheren.",
   "team_name_label": "Teamnaam",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "{count, plural, one {# DAG TOT {title}} other {# DAGEN TOT {title}}}",
   "athlete_card_not_yours": "Niet jouw atleet",
   "athlete_card_analyze": "Atleet analyseren",
-  "athlete_card_ask_ai": "Vraag de AI over de atleet",
   "athlete_card_fitness_tooltip": "Fitheid: {value} CTL"
 }

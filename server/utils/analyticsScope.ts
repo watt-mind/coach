@@ -1,3 +1,4 @@
+import type { AnalyticsViewer } from './acting-as-athlete'
 import { analyticsRepository } from './repositories/analyticsRepository'
 import { coachingRepository } from './repositories/coachingRepository'
 import { teamRepository } from './repositories/teamRepository'
@@ -11,11 +12,13 @@ export interface AnalyticsScopeInput {
 }
 
 async function hasAnalyticsAthleteAccess(
-  userId: string,
+  viewer: AnalyticsViewer,
   athleteId: string,
   teamsCache?: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> }
 ) {
+  const userId = typeof viewer === 'string' ? viewer : viewer.id
   if (userId === athleteId) return true
+  if (typeof viewer !== 'string') return false
 
   const isCoaching = await coachingRepository.checkRelationship(userId, athleteId)
   if (isCoaching) return true
@@ -47,11 +50,14 @@ async function hasAnalyticsAthleteAccess(
   return false
 }
 
-export async function assertAnalyticsScopeAccess(userId: string, scope: AnalyticsScopeInput) {
+export async function assertAnalyticsScopeAccess(
+  viewer: AnalyticsViewer,
+  scope: AnalyticsScopeInput
+) {
   if (scope.target === 'self') return
 
   if (scope.target === 'athlete' && scope.targetId) {
-    const hasAccess = await hasAnalyticsAthleteAccess(userId, scope.targetId)
+    const hasAccess = await hasAnalyticsAthleteAccess(viewer, scope.targetId)
     if (hasAccess) return
 
     throw createError({ statusCode: 403, statusMessage: 'You do not have access to this athlete' })
@@ -60,7 +66,7 @@ export async function assertAnalyticsScopeAccess(userId: string, scope: Analytic
   if (scope.target === 'athletes' && scope.targetIds?.length) {
     const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
     for (const athleteId of new Set(scope.targetIds)) {
-      const hasAccess = await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache)
+      const hasAccess = await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache)
       if (!hasAccess) {
         throw createError({
           statusCode: 403,
@@ -71,6 +77,14 @@ export async function assertAnalyticsScopeAccess(userId: string, scope: Analytic
 
     return
   }
+
+  if (typeof viewer !== 'string') {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'This is not available while acting as an athlete'
+    })
+  }
+  const userId = viewer
 
   if (scope.target === 'athlete_group' && scope.targetId) {
     const group = await (prisma as any).athleteGroup.findUnique({ where: { id: scope.targetId } })
@@ -104,13 +118,17 @@ export async function assertAnalyticsScopeAccess(userId: string, scope: Analytic
   }
 }
 
-export async function resolveAnalyticsScopeUserIds(userId: string, scope: AnalyticsScopeInput) {
-  await assertAnalyticsScopeAccess(userId, scope)
+export async function resolveAnalyticsScopeUserIds(
+  viewer: AnalyticsViewer,
+  scope: AnalyticsScopeInput
+) {
+  await assertAnalyticsScopeAccess(viewer, scope)
+  const userId = typeof viewer === 'string' ? viewer : viewer.id
   return analyticsRepository.resolveTargetUserIds(userId, scope)
 }
 
-export async function assertWorkoutComparisonAccess(userId: string, workoutIds: string[]) {
-  return assertWorkoutSelectionAccess(userId, workoutIds, 2)
+export async function assertWorkoutComparisonAccess(viewer: AnalyticsViewer, workoutIds: string[]) {
+  return assertWorkoutSelectionAccess(viewer, workoutIds, 2)
 }
 
 /**
@@ -118,7 +136,7 @@ export async function assertWorkoutComparisonAccess(userId: string, workoutIds: 
  * Unlike the assert variants this drops the others, since a selection can outlive them.
  */
 export async function resolveAccessibleWorkoutIds(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutIds: string[]
 ): Promise<string[]> {
   const requestedIds = Array.from(new Set(workoutIds.filter(Boolean)))
@@ -132,7 +150,7 @@ export async function resolveAccessibleWorkoutIds(
   const accessByAthlete = new Map<string, boolean>()
   const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
   for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
-    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache))
+    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache))
   }
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -146,10 +164,10 @@ export async function resolveAccessibleWorkoutIds(
 }
 
 export async function assertSingleWorkoutAccess(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutId: string
 ): Promise<string> {
-  const [resolvedWorkoutId] = await assertWorkoutSelectionAccess(userId, [workoutId], 1)
+  const [resolvedWorkoutId] = await assertWorkoutSelectionAccess(viewer, [workoutId], 1)
   if (!resolvedWorkoutId) {
     throw createError({
       statusCode: 404,
@@ -160,28 +178,28 @@ export async function assertSingleWorkoutAccess(
 }
 
 export async function getAccessibleWorkout(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutId: string
 ): Promise<Workout | null>
 export async function getAccessibleWorkout(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutId: string,
   options: { select: Prisma.WorkoutSelect }
 ): Promise<Prisma.WorkoutGetPayload<{ select: Prisma.WorkoutSelect }> | null>
 export async function getAccessibleWorkout(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutId: string,
   options: { include: Prisma.WorkoutInclude }
 ): Promise<Prisma.WorkoutGetPayload<{ include: Prisma.WorkoutInclude }> | null>
 export async function getAccessibleWorkout(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutId: string,
   options: {
     include?: Prisma.WorkoutInclude
     select?: Prisma.WorkoutSelect
   } = {}
 ) {
-  const { resolvedIds, workouts } = await resolveAuthorizedWorkoutSelection(userId, [workoutId], 1)
+  const { resolvedIds, workouts } = await resolveAuthorizedWorkoutSelection(viewer, [workoutId], 1)
   const resolvedWorkoutId = resolvedIds[0]
   if (!resolvedWorkoutId) {
     throw createError({
@@ -208,7 +226,7 @@ export async function getAccessibleWorkout(
     }
 
     if (matched && workoutRef.userId !== matched.userId) {
-      const hasCanonicalAccess = await hasAnalyticsAthleteAccess(userId, workoutRef.userId)
+      const hasCanonicalAccess = await hasAnalyticsAthleteAccess(viewer, workoutRef.userId)
       if (!hasCanonicalAccess) {
         throw createError({
           statusCode: 403,
@@ -238,16 +256,16 @@ export async function getAccessibleWorkout(
 }
 
 async function assertWorkoutSelectionAccess(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutIds: string[],
   minCount: number
 ) {
-  const { resolvedIds } = await resolveAuthorizedWorkoutSelection(userId, workoutIds, minCount)
+  const { resolvedIds } = await resolveAuthorizedWorkoutSelection(viewer, workoutIds, minCount)
   return resolvedIds
 }
 
 async function resolveAuthorizedWorkoutSelection(
-  userId: string,
+  viewer: AnalyticsViewer,
   workoutIds: string[],
   minCount: number
 ) {
@@ -280,7 +298,7 @@ async function resolveAuthorizedWorkoutSelection(
 
   const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
   for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
-    const hasAccess = await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache)
+    const hasAccess = await hasAnalyticsAthleteAccess(viewer, athleteId, teamsCache)
     if (!hasAccess) {
       throw createError({
         statusCode: 403,

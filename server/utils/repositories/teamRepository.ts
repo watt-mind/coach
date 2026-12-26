@@ -1,6 +1,7 @@
+import { createError } from 'h3'
 import { prisma } from '../db'
 import { slugifyPublicName } from '../../../shared/public-plans'
-import type { TeamRole } from '@prisma/client'
+import type { Prisma, TeamRole } from '@prisma/client'
 import { coachingRepository } from './coachingRepository'
 import {
   generateInviteCode,
@@ -53,6 +54,40 @@ async function joinAsAthlete(teamId: string, userId: string) {
 
 // Lowest to highest
 const TEAM_ROLES_BY_RANK: TeamRole[] = ['ATHLETE', 'COACH', 'ADMIN', 'OWNER']
+
+/**
+ * Someone who loses a staff role can't come back through an open invite: staff invites above their
+ * new role end if they sent them, if they are addressed to them, or if they have no address and
+ * are for a role they had themselves (they may have joined with that code).
+ */
+async function revokeStaffInvites(
+  tx: Prisma.TransactionClient,
+  member: { teamId: string; userId: string; role: TeamRole },
+  newRole: TeamRole
+) {
+  const newRank = TEAM_ROLES_BY_RANK.indexOf(newRole)
+  const oldRank = TEAM_ROLES_BY_RANK.indexOf(member.role)
+  if (oldRank <= newRank) return
+
+  const user = await tx.user.findUnique({
+    where: { id: member.userId },
+    select: { email: true }
+  })
+
+  await tx.teamInvite.updateMany({
+    where: {
+      teamId: member.teamId,
+      status: 'PENDING',
+      role: { in: TEAM_ROLES_BY_RANK.slice(newRank + 1) },
+      OR: [
+        { invitedById: member.userId },
+        { email: null, role: { in: TEAM_ROLES_BY_RANK.slice(newRank + 1, oldRank + 1) } },
+        ...(user?.email ? [{ email: user.email.toLowerCase() }] : [])
+      ]
+    },
+    data: { status: 'REVOKED' }
+  })
+}
 
 export const teamRepository = {
   // --- Team Management ---
@@ -205,6 +240,7 @@ export const teamRepository = {
         where: { teamId_userId: { teamId, userId } },
         data: { role }
       })
+      await revokeStaffInvites(tx, target, role)
 
       return { ok: true as const, membership }
     })
@@ -236,6 +272,7 @@ export const teamRepository = {
       const member = await (tx as any).teamMember.delete({
         where: { teamId_userId: { teamId, userId } }
       })
+      await revokeStaffInvites(tx, target, 'ATHLETE')
 
       return { ok: true as const, member }
     })
@@ -421,7 +458,10 @@ export const teamRepository = {
   ) {
     if (data.groupId) {
       if (data.role !== 'ATHLETE') {
-        throw new Error('Only athlete invites can be assigned to groups')
+        throw createError({
+          statusCode: 400,
+          message: 'Only athlete invites can be assigned to groups'
+        })
       }
 
       const group = await (prisma as any).athleteGroup.findUnique({
@@ -430,7 +470,10 @@ export const teamRepository = {
       })
 
       if (!group || group.teamId !== teamId) {
-        throw new Error('Selected group does not belong to this team')
+        throw createError({
+          statusCode: 400,
+          message: 'Selected group does not belong to this team'
+        })
       }
     }
 
@@ -476,7 +519,7 @@ export const teamRepository = {
     })
 
     if (result.count === 0) {
-      throw new Error('Invite not found')
+      throw createError({ statusCode: 404, message: 'Invite not found' })
     }
 
     return result
@@ -566,7 +609,21 @@ export const teamRepository = {
     const groups = await (prisma as any).athleteGroup.findMany({
       where: {
         coachId,
-        ...(teamId ? { teamId } : {})
+        ...(teamId ? { teamId } : {}),
+        OR: [
+          { teamId: null },
+          {
+            team: {
+              members: {
+                some: {
+                  userId: coachId,
+                  status: 'ACTIVE',
+                  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+                }
+              }
+            }
+          }
+        ]
       },
       include: {
         members: { select: { athleteId: true } },
@@ -625,8 +682,8 @@ export const teamRepository = {
   },
 
   async removeAthleteFromGroup(groupId: string, athleteId: string) {
-    return await (prisma as any).athleteGroupMember.delete({
-      where: { groupId_athleteId: { groupId, athleteId } }
+    return prisma.athleteGroupMember.deleteMany({
+      where: { groupId, athleteId }
     })
   },
 

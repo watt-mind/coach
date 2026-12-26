@@ -27,7 +27,6 @@
   "athletes_no_group": "No athletes assigned to this group yet.",
   "athletes_pending_invites_title": "Pending invitations",
   "athletes_pending_invites_desc": "Manage private email invites and public share links from one place.",
-  "athlete_detail_message": "Ask AI",
   "athlete_detail_act_as": "Act as",
   "athlete_detail_remove": "Remove athlete",
   "athlete_detail_error_title": "Error loading athlete",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Join with code",
   "team_remove_coach": "Remove coach",
   "team_remove_coach_desc": "Are you sure you want to remove {name} as your coach? They will no longer have access to your data.",
+  "team_remove_coach_shared_desc": "Are you sure you want to remove {name} as your coach? {name} is also staff in {teams} and keeps seeing your training there until you leave the team.",
+  "team_remove_leave_teams": "Also leave {teams}",
   "team_create_title": "Start professional team",
   "team_create_desc": "Create a new professional organization to manage your coaching staff and athletes.",
   "team_name_label": "Team name",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "{count} days to {title}",
   "athlete_card_not_yours": "Not your athlete",
   "athlete_card_analyze": "Analyze athlete",
-  "athlete_card_ask_ai": "Ask AI about athlete",
   "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
 }

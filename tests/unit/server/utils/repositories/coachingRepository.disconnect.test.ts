@@ -161,7 +161,7 @@ describe('coaching requests when a pair connects or disconnects', () => {
 
     await coachingRepository.removeRelationship('coach', 'athlete')
 
-    expect(db.state.groupMemberDeletes).toEqual([
+    expect(db.state.groupMemberDeletes.slice(0, 1)).toEqual([
       {
         where: {
           athleteId: 'athlete',

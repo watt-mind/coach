@@ -76,6 +76,7 @@
   "team_role_admins_only": "Solo proprietari e amministratori possono cambiare i ruoli.",
   "team_demote_owner_owners_only": "Solo i proprietari possono retrocedere altri proprietari.",
   "team_assign_admin_owners_only": "Solo i proprietari del team possono assegnare il ruolo di amministratore.",
+  "group_not_in_team": "Il gruppo selezionato non appartiene a questa squadra",
   "group_not_owned": "Questo gruppo non è tuo.",
   "group_permissions": "Non hai permessi sufficienti per questo gruppo del team.",
   "group_athlete_not_coached": "Devi allenare l’atleta o essere nello stesso team.",

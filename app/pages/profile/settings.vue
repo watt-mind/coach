@@ -256,6 +256,9 @@
   }
 
   const coachingStore = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+    readonly: true
+  })
   const tabs = computed(() => [
     {
       id: 'basic',
@@ -536,10 +539,13 @@
         body: payload
       })
       // Before applying the response, so the form reads the new locale
-      await applySavedUiLocale(payload.uiLanguage, {
-        cookie: localeCookie,
-        changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
-      })
+      // It stays that of the person at the screen while they act as someone else.
+      if (!coachingStore.isCoachingMode && !impersonation.value?.impersonatedUserId) {
+        await applySavedUiLocale(payload.uiLanguage, {
+          cookie: localeCookie,
+          changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
+        })
+      }
       applyServerProfile(response)
 
       // Dates follow the time zone in the session

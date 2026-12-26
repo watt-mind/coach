@@ -342,7 +342,9 @@
   const expandedBlockIds = ref<string[]>([])
   const expandedWeekIds = ref<string[]>([])
   const showScopeModal = ref(false)
-  const selectedTab = ref<'all' | 'favorites' | 'team' | 'public'>('all')
+  const selectedTab = defineModel<'all' | 'favorites' | 'team' | 'public'>('tab', {
+    default: 'all'
+  })
 
   const {
     source: librarySource,
@@ -366,8 +368,8 @@
   const filteredTemplates = computed(() => {
     let items = props.templates || []
 
-    // 1. Filter by Folder from useTrainingPlanFolders
-    if (props.libraryScope !== 'all') {
+    // 1. Filter by own folder; shared plans aren't in one of them
+    if (props.libraryScope !== 'all' && selectedTab.value === 'all') {
       if (selectedScope.value === 'unfiled') {
         items = items.filter((t) => !t.folderId)
       } else if (scopedFolderIds.value?.length) {
@@ -379,7 +381,7 @@
     if (selectedTab.value === 'favorites') {
       items = items.filter((t) => t.isFavorite)
     } else if (selectedTab.value === 'team') {
-      items = items.filter((t) => t.visibility === 'TEAM' || t.teamId)
+      items = items.filter((t) => t.visibility === 'TEAM')
     } else if (selectedTab.value === 'public') {
       items = items.filter((t) => t.visibility === 'PUBLIC')
     }

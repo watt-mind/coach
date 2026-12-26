@@ -10,8 +10,8 @@ import {
   getUserLocalDate,
   getUserTimezone
 } from '../../utils/date'
-import { toZonedTime, fromZonedTime } from 'date-fns-tz'
-import { startOfWeek, endOfWeek, eachDayOfInterval, format, endOfDay } from 'date-fns'
+import { toZonedTime } from 'date-fns-tz'
+import { startOfWeek, endOfWeek, eachDayOfInterval, format, addHours } from 'date-fns'
 
 defineRouteMeta({
   openAPI: {
@@ -52,20 +52,17 @@ export default defineEventHandler(async (event) => {
   const zonedNow = toZonedTime(now, timezone)
   const weekStartLocal = startOfWeek(zonedNow, { weekStartsOn: 1 })
   const weekEndLocal = endOfWeek(zonedNow, { weekStartsOn: 1 })
-  const weekStartUtc = fromZonedTime(weekStartLocal, timezone)
-  const weekEndUtc = fromZonedTime(endOfDay(weekEndLocal), timezone)
   const days = eachDayOfInterval({ start: weekStartLocal, end: weekEndLocal })
   const weekStartKey = format(weekStartLocal, 'yyyy-MM-dd')
   const weekEndKey = format(weekEndLocal, 'yyyy-MM-dd')
   const plannedStartDate = new Date(`${weekStartKey}T00:00:00.000Z`)
   const plannedEndDate = new Date(`${weekEndKey}T23:59:59.999Z`)
-  const todayKey = formatDateUTC(getUserLocalDate(timezone, now))
 
   const [allWorkouts, allPlanned] = await Promise.all([
     prisma.workout.findMany({
       where: {
         userId: { in: athleteIds },
-        date: { gte: weekStartUtc, lte: weekEndUtc },
+        date: { gte: addHours(plannedStartDate, -24), lte: addHours(plannedEndDate, 24) },
         isDuplicate: false
       },
       select: {
@@ -97,11 +94,15 @@ export default defineEventHandler(async (event) => {
 
   const athletesWithCompliance = athleteRelationships.map((rel) => {
     const athlete = rel.athlete
+    const athleteTimezone = athlete.timezone || 'UTC'
+    const todayKey = formatDateUTC(getUserLocalDate(athleteTimezone, now))
 
     const complianceDays = days.map((day) => {
       const dayKey = format(day, 'yyyy-MM-dd')
       const dayWorkouts = allWorkouts.filter(
-        (w) => w.userId === athlete.id && getTimestampDateKey(new Date(w.date), timezone) === dayKey
+        (w) =>
+          w.userId === athlete.id &&
+          getTimestampDateKey(new Date(w.date), athleteTimezone) === dayKey
       )
       const dayPlanned = allPlanned.filter(
         (p) => p.userId === athlete.id && formatDateUTC(new Date(p.date)) === dayKey

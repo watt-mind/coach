@@ -27,7 +27,6 @@
   "athletes_no_group": "Nessun atleta assegnato a questo gruppo.",
   "athletes_pending_invites_title": "Inviti in attesa",
   "athletes_pending_invites_desc": "Gestisci in un unico posto inviti email privati e link pubblici.",
-  "athlete_detail_message": "Chiedi all'IA",
   "athlete_detail_act_as": "Agisci come",
   "athlete_detail_remove": "Rimuovi atleta",
   "athlete_detail_error_title": "Errore nel caricamento dell'atleta",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Entra con codice",
   "team_remove_coach": "Rimuovi coach",
   "team_remove_coach_desc": "Vuoi davvero rimuovere {name} come coach? Non avrà più accesso ai tuoi dati.",
+  "team_remove_coach_shared_desc": "Vuoi davvero rimuovere {name} come coach? {name} fa anche parte dello staff di {teams} e continuerà a vedere lì i tuoi allenamenti finché non lasci la squadra.",
+  "team_remove_leave_teams": "Lascia anche {teams}",
   "team_create_title": "Avvia un team professionale",
   "team_create_desc": "Crea una nuova organizzazione per gestire staff e atleti.",
   "team_name_label": "Nome del team",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "{count, plural, one {Tra # giorno: {title}} other {Tra # giorni: {title}}}",
   "athlete_card_not_yours": "Non è un tuo atleta",
   "athlete_card_analyze": "Analizza atleta",
-  "athlete_card_ask_ai": "Chiedi all'IA sull'atleta",
   "athlete_card_fitness_tooltip": "Fitness: {value} CTL"
 }

@@ -20,6 +20,14 @@ const OTHER_POWER_SPORTS = [
 ]
 
 export const userRepository = {
+  async getUiLanguage(userId: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { uiLanguage: true }
+    })
+    return user?.uiLanguage
+  },
+
   /**
    * Get full user details by ID
    */

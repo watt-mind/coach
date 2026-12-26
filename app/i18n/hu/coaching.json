@@ -27,7 +27,6 @@
   "athletes_no_group": "Ehhez a csoporthoz még nincs sportoló rendelve.",
   "athletes_pending_invites_title": "Függőben lévő meghívók",
   "athletes_pending_invites_desc": "Kezeld egy helyen a privát e-mailes meghívókat és a nyilvános linkeket.",
-  "athlete_detail_message": "Kérdezd az AI-t",
   "athlete_detail_act_as": "Belépés a nevében",
   "athlete_detail_remove": "Sportoló eltávolítása",
   "athlete_detail_error_title": "Hiba a sportoló betöltésekor",
@@ -351,6 +350,8 @@
   "team_join_with_code": "Csatlakozás kóddal",
   "team_remove_coach": "Edző eltávolítása",
   "team_remove_coach_desc": "Biztosan eltávolítod az edzőid közül: {name}? Többé nem fér hozzá az adataidhoz.",
+  "team_remove_coach_shared_desc": "Biztosan eltávolítod az edzőid közül: {name}? Ebben a csapatban is edző: {teams}, és ott továbbra is látja az edzéseidet, amíg ki nem lépsz.",
+  "team_remove_leave_teams": "Kilépés innen is: {teams}",
   "team_create_title": "Profi csapat indítása",
   "team_create_desc": "Hozz létre új szervezetet az edzői stáb és a sportolók kezeléséhez.",
   "team_name_label": "Csapat neve",
@@ -516,6 +517,5 @@
   "athlete_card_days_to": "{count} nap: {title}",
   "athlete_card_not_yours": "Nem a te sportolód",
   "athlete_card_analyze": "Sportoló elemzése",
-  "athlete_card_ask_ai": "Kérdezd az AI-t a sportolóról",
   "athlete_card_fitness_tooltip": "Fittség: {value} CTL"
 }

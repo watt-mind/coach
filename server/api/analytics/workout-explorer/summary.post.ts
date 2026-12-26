@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertSingleWorkoutAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import {
@@ -90,7 +91,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const { analysis, metrics, visualType, summaryType, zoneType, range, advancedMode } = result.data
-  const workoutId = await assertSingleWorkoutAccess(user.id, analysis.workoutId)
+  const workoutId = await assertSingleWorkoutAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId
+  )
 
   // Zones and FTP are the workout owner's, not those of the coach viewing it.
   const owner = await prisma.workout.findUnique({

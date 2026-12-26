@@ -76,6 +76,7 @@
   "team_role_admins_only": "只有所有者和管理员可以更改角色。",
   "team_demote_owner_owners_only": "只有所有者可以降级其他所有者。",
   "team_assign_admin_owners_only": "只有团队所有者可以分配管理员角色。",
+  "group_not_in_team": "所选分组不属于该团队",
   "group_not_owned": "你不是该群组的所有者。",
   "group_permissions": "你对该团队群组的权限不足。",
   "group_athlete_not_coached": "该运动员必须由你指导或与你同队。",

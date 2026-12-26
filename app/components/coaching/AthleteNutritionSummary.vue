@@ -11,7 +11,7 @@
       color="error"
       icon="i-ph-warning-bold"
       :title="t('nutrition_error_title')"
-      :description="error.message || t('nutrition_error_desc')"
+      :description="serverError(error) || t('nutrition_error_desc')"
     />
 
     <p v-else-if="nutrition && !nutrition.nutritionTrackingEnabled" class="text-sm text-muted">
@@ -143,6 +143,7 @@
 
   const { formatLocalizedDate } = useLocalizedDate()
   const { t } = useTranslate('coaching')
+  const { serverError } = useServerMessage()
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any

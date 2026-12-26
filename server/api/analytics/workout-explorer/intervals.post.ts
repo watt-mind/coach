@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import {
   attachStreamToWorkout,
@@ -34,14 +35,18 @@ export default defineEventHandler(async (event) => {
   // CW-379: `streams` is the legacy V1 relation only -- V2-only workouts fell
   // through to "no comparable lap data". attachStreamToWorkout reads V2 first
   // and falls back to V1.
-  const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: {
-      id: true,
-      title: true,
-      date: true,
-      user: { select: { name: true, timezone: true } }
+  const workoutRecord = await getAccessibleWorkout(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId,
+    {
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        user: { select: { name: true, timezone: true } }
+      }
     }
-  })
+  )
 
   if (!workoutRecord) {
     throw createError({ statusCode: 404, statusMessage: 'Workout not found' })

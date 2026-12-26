@@ -1,0 +1,11 @@
+{
+  "requested_title": "Neue Coaching-Anfrage",
+  "requested_message": "{name} möchte von dir betreut werden.",
+  "requested_anonymous": "Du hast eine neue Anfrage für ein Coaching erhalten.",
+  "approved_title": "Coaching-Anfrage angenommen",
+  "approved_message": "{name} hat deine Coaching-Anfrage angenommen.",
+  "approved_anonymous": "Deine Coaching-Anfrage wurde angenommen.",
+  "declined_title": "Coaching-Anfrage abgelehnt",
+  "declined_message": "{name} hat deine Coaching-Anfrage abgelehnt.",
+  "declined_anonymous": "Deine Coaching-Anfrage wurde abgelehnt."
+}

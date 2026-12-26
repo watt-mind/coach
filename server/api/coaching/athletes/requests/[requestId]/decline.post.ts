@@ -1,3 +1,5 @@
+import { userRepository } from '../../../../../utils/repositories/userRepository'
+import { coachingRequestNotice } from '../../../../../utils/coach-notices'
 import { requireAuth } from '../../../../../utils/auth-guard'
 import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
 import { createUserNotification } from '../../../../../utils/notifications'
@@ -16,8 +18,11 @@ export default defineEventHandler(async (event) => {
 
     try {
       await createUserNotification(request.athleteId, {
-        title: 'Coaching request declined',
-        message: `${user.name || 'A coach'} declined your coaching request.`,
+        ...coachingRequestNotice(
+          await userRepository.getUiLanguage(request.athleteId),
+          'declined',
+          user.name
+        ),
         icon: 'i-ph-x-circle-bold',
         link: '/coaching'
       })

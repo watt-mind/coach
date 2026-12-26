@@ -14,6 +14,12 @@ defineRouteMeta({
         required: true,
         schema: { type: 'string' },
         description: 'The ID of the coach to remove'
+      },
+      {
+        name: 'leaveTeams',
+        in: 'query',
+        schema: { type: 'boolean' },
+        description: 'Also leave the teams in which this coach is staff'
       }
     ],
     responses: {
@@ -45,7 +51,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Coach ID is required' })
   }
 
-  const result = await coachingRepository.removeRelationship(coachId, user.id)
+  const result = await coachingRepository.removeRelationship(coachId, user.id, {
+    leaveTeams: getQuery(event).leaveTeams === 'true'
+  })
   if (result.count === 0) {
     throw createError({ statusCode: 404, message: 'Coaching relationship not found' })
   }

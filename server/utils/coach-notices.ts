@@ -1,3 +1,13 @@
+import en from '../../app/i18n/en/coaching-requests.json' with { type: 'json' }
+import de from '../../app/i18n/de/coaching-requests.json' with { type: 'json' }
+import es from '../../app/i18n/es/coaching-requests.json' with { type: 'json' }
+import fr from '../../app/i18n/fr/coaching-requests.json' with { type: 'json' }
+import hu from '../../app/i18n/hu/coaching-requests.json' with { type: 'json' }
+import it from '../../app/i18n/it/coaching-requests.json' with { type: 'json' }
+import ja from '../../app/i18n/ja/coaching-requests.json' with { type: 'json' }
+import nl from '../../app/i18n/nl/coaching-requests.json' with { type: 'json' }
+import ru from '../../app/i18n/ru/coaching-requests.json' with { type: 'json' }
+import zh from '../../app/i18n/zh/coaching-requests.json' with { type: 'json' }
 import type { UiLocale } from '../../shared/ui-locale'
 import { UI_LOCALES } from '../../shared/ui-locale'
 import type { ProactiveAlert } from './proactive-alerts'
@@ -287,4 +297,24 @@ export function coachNotice(
       ((notice as Record<string, unknown>)[name] as number).toLocaleString(locale)
     )
   return { title: fill(title), message: fill(message) }
+}
+
+const requestMessages = { en, de, es, fr, hu, it, ja, nl, ru, zh } satisfies Record<
+  UiLocale,
+  typeof en
+>
+
+export function coachingRequestNotice(
+  language: string | null | undefined,
+  kind: 'requested' | 'approved' | 'declined',
+  sender?: string | null
+): NoticeText {
+  const messages = requestMessages[toLocale(language)]
+  const name = sender?.trim()
+  return {
+    title: messages[`${kind}_title`],
+    message: name
+      ? messages[`${kind}_message`].replace('{name}', () => name)
+      : messages[`${kind}_anonymous`]
+  }
 }

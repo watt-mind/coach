@@ -76,6 +76,7 @@
   "team_role_admins_only": "Szerepkört csak tulajdonos vagy adminisztrátor módosíthat.",
   "team_demote_owner_owners_only": "Tulajdonost csak tulajdonos fokozhat le.",
   "team_assign_admin_owners_only": "Adminisztrátori szerepkört csak a csapat tulajdonosa adhat.",
+  "group_not_in_team": "A kiválasztott csoport nem ehhez a csapathoz tartozik",
   "group_not_owned": "Ez a csoport nem a tiéd.",
   "group_permissions": "Nincs elég jogosultságod ehhez a csapatcsoporthoz.",
   "group_athlete_not_coached": "A sportolót neked kell edzened, vagy egy csapatban kell lennetek.",
