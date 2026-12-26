@@ -19,11 +19,13 @@ defineRouteMeta({
         schema: { type: 'string' }
       },
       {
-        name: 'debug',
+        name: 'includeSeries',
         in: 'query',
-        required: false,
-        schema: { type: 'boolean' }
-      }
+        schema: { type: 'boolean', default: true },
+        description:
+          'Include full W prime balance and efficiency factor series alongside the chart samples.'
+      },
+      { name: 'debug', in: 'query', required: false, schema: { type: 'boolean' } }
     ],
     responses: {
       200: {
@@ -135,5 +137,15 @@ export default defineEventHandler(async (event) => {
     sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
   ])
 
-  return analyzeWorkoutIntervals(workout, sportSettings, user, { isDebug })
+  const analysis = analyzeWorkoutIntervals(workout, sportSettings, user, { isDebug })
+  if (query.includeSeries !== 'false' || !analysis.advanced) return analysis
+  const { wPrime, efDecay } = analysis.advanced
+  return {
+    ...analysis,
+    advanced: {
+      ...analysis.advanced,
+      wPrime: wPrime && { ...wPrime, wPrimeBalance: undefined },
+      efDecay: efDecay && { ...efDecay, efStream: undefined }
+    }
+  }
 })

@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Ernährungsübersicht",
   "calendar_settings_reset": "Zurücksetzen",
   "calendar_settings_wellness": "Wellness-Werte",
+  "errors_recordings_failed": "Die Trainingsaufzeichnungen konnten nicht geladen werden.",
   "errors_load_failed": "Laden der Aktivitäten fehlgeschlagen. Bitte versuche es erneut.",
   "header_chat": "Chat",
   "header_menu_deduplicate": "Deduplizieren",

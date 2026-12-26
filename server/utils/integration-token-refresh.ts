@@ -7,6 +7,10 @@ const TOKEN_TRANSACTION_TIMEOUT_MS = 20_000
 const TOKEN_WRITE_MARGIN_MS = 5_000
 /** A request with less time could be cut off after the provider rotated the token. */
 const MIN_TOKEN_REQUEST_MS = 5_000
+/** How long a rejected refresh token isn't tried again; each webhook would otherwise send it. */
+const REJECTION_MEMORY_MS = 10 * 60_000
+
+const rejections = new Map<string, { refreshToken: string | null; error: unknown; at: number }>()
 
 export interface RefreshedCredentials {
   accessToken: string
@@ -55,6 +59,16 @@ export async function refreshRotatingToken(
         return { integration: latest }
       }
 
+      const rejection = rejections.get(latest.id)
+      if (
+        rejection &&
+        rejection.refreshToken === latest.refreshToken &&
+        latest.syncStatus === 'FAILED' &&
+        Date.now() - rejection.at < REJECTION_MEMORY_MS
+      ) {
+        return { error: rejection.error }
+      }
+
       // The wait for the lock counts against the transaction timeout.
       const requestMs =
         TOKEN_TRANSACTION_TIMEOUT_MS - TOKEN_WRITE_MARGIN_MS - (Date.now() - startedAt)
@@ -64,6 +78,7 @@ export async function refreshRotatingToken(
 
       try {
         const data = await requestCredentials(latest, AbortSignal.timeout(requestMs))
+        rejections.delete(latest.id)
         return {
           integration: await transaction.integration.update({ where: { id: latest.id }, data })
         }
@@ -76,6 +91,7 @@ export async function refreshRotatingToken(
             data: { syncStatus: 'FAILED', errorMessage: failureMessage }
           })
         }
+        rejections.set(latest.id, { refreshToken: latest.refreshToken, error, at: Date.now() })
         // Returned, because throwing here would roll the status back.
         return { error }
       }

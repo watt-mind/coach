@@ -271,7 +271,10 @@
     refresh: refreshAll
   } = await useAsyncData(
     () => `workout-share-${workoutId.value}`,
-    () => requestFetch<any, string & {}>(`/api/workouts/${workoutId.value}`),
+    () =>
+      requestFetch<any, string & {}>(`/api/workouts/${workoutId.value}`, {
+        query: { includeStreams: false }
+      }),
     { watch: [workoutId] }
   )
   const linkError = ref<string | null>(null)

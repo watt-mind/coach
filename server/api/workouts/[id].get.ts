@@ -1,3 +1,4 @@
+import { refreshRecordingZones } from '../../utils/recording-zones'
 import { requireAuth } from '../../utils/auth-guard'
 import { getUserTimezone, getStartOfLocalDateUTC, getEndOfLocalDateUTC } from '../../utils/date'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
@@ -218,6 +219,7 @@ export default defineEventHandler(async (event) => {
 
   const streams = storedStreams && {
     ...storedStreams,
+    ...refreshRecordingZones(event, user.id, workout, storedStreams, sportSettings).updates,
     lapSplits: lapSplitsForAthlete(storedStreams, userProfile.distanceUnits, workout.type)
   }
   if (streams) {

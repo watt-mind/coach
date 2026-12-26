@@ -62,6 +62,12 @@ defineRouteMeta({
     security: [{ bearerAuth: [] }],
     inputSchema: [
       {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
+      {
         name: 'limit',
         in: 'query',
         description: 'Maximum number of workouts to return',
@@ -147,6 +153,7 @@ export default defineEventHandler(async (event) => {
   const sportType = query.type === 'all' ? undefined : (query.type as string)
   const tags = parseTagQueryParam(query.tags)
 
+  const compact = query.compact === 'true'
   const workouts = await workoutRepository.getForUser(userId, {
     startDate,
     endDate,
@@ -157,40 +164,56 @@ export default defineEventHandler(async (event) => {
     where: sportType ? { type: sportType } : undefined,
     // Use select to optimize payload size (COACH-WATTS-7)
     // We explicitly exclude rawJson, aiAnalysis, and other large text fields
-    select: {
-      id: true,
-      userId: true,
-      externalId: true,
-      source: true,
-      date: true,
-      title: true,
-      tags: true,
-      type: true,
-      durationSec: true,
-      distanceMeters: true,
-      elevationGain: true,
-      averageWatts: true,
-      maxWatts: true,
-      averageHr: true,
-      maxHr: true,
-      averageCadence: true,
-      ...WORKOUT_LOAD_SELECT,
-      intensity: true,
-      overallScore: true,
-      deviceName: true,
-      oauthApp: {
-        select: {
-          name: true,
-          sourceName: true
+    select: compact
+      ? {
+          id: true,
+          date: true,
+          type: true,
+          title: true,
+          source: true,
+          deviceName: true,
+          durationSec: true,
+          overallScore: true,
+          aiAnalysisStatus: true,
+          ...WORKOUT_LOAD_SELECT,
+          oauthApp: { select: { name: true, sourceName: true } }
         }
-      },
-      aiAnalysisStatus: true,
-      isDuplicate: true,
-      plannedWorkoutId: true,
-      autoLinkDisabledAt: true,
-      summaryPolyline: true
-    }
+      : {
+          id: true,
+          userId: true,
+          externalId: true,
+          source: true,
+          date: true,
+          title: true,
+          tags: true,
+          type: true,
+          durationSec: true,
+          distanceMeters: true,
+          elevationGain: true,
+          averageWatts: true,
+          maxWatts: true,
+          averageHr: true,
+          maxHr: true,
+          averageCadence: true,
+          ...WORKOUT_LOAD_SELECT,
+          intensity: true,
+          overallScore: true,
+          deviceName: true,
+          oauthApp: {
+            select: {
+              name: true,
+              sourceName: true
+            }
+          },
+          aiAnalysisStatus: true,
+          isDuplicate: true,
+          plannedWorkoutId: true,
+          autoLinkDisabledAt: true,
+          summaryPolyline: true
+        }
   })
+
+  if (compact) return workouts
 
   // Fetch LLM usage for these workouts
   const workoutIds = workouts.map((w) => w.id)

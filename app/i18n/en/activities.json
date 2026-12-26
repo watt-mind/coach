@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Nutrition summary",
   "calendar_settings_reset": "Reset defaults",
   "calendar_settings_wellness": "Wellness metrics",
+  "errors_recordings_failed": "Couldn’t load workout recordings.",
   "errors_load_failed": "Failed to load activities. Please try again.",
   "header_chat": "Chat",
   "header_menu_deduplicate": "Deduplicate",

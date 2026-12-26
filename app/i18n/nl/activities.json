@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Voedingsoverzicht",
   "calendar_settings_reset": "Standaard herstellen",
   "calendar_settings_wellness": "Welzijnswaarden",
+  "errors_recordings_failed": "De trainingsgegevens konden niet worden geladen.",
   "errors_load_failed": "Laden van activiteiten mislukt. Probeer het opnieuw.",
   "header_chat": "Chat",
   "header_menu_deduplicate": "Ontdubbelen",

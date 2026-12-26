@@ -1,8 +1,9 @@
 import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
+import { getCalendarActivityDateKey } from '~/utils/calendar'
 import { formatDistance } from '~/utils/metrics'
 
-const MILESTONES = ['goal', 'threshold', 'pb']
+const MILESTONES = ['event', 'goal', 'threshold', 'pb']
 
 const FUEL_STATE_KEYS: Record<number, string> = {
   1: 'page_fuel_state_eco',
@@ -106,4 +107,37 @@ export function useCalendarActivity() {
     isMissedOrSkipped,
     statusKey
   }
+}
+
+export function useCalendarListDates() {
+  const { timezone, getUserDateFromLocal, formatTime } = useFormat()
+  const { formatLocalizedDate } = useLocalizedDate()
+
+  function getActivityTimestamp(activity: CalendarActivity) {
+    if (activity.source !== 'completed') {
+      const day = getCalendarActivityDateKey(activity, timezone.value)
+      const time = (activity.source === 'planned' && activity.startTime) || '00:00'
+      const local = getUserDateFromLocal(day, time)
+      if (!isNaN(local.getTime())) return local.getTime()
+    }
+
+    return new Date(activity.date).getTime() || 0
+  }
+
+  function formatActivityDateForList(activity: CalendarActivity) {
+    // Only completed workouts carry an instant. The grid receives milestones as calendar days.
+    const completed = activity.source === 'completed'
+    const label = formatLocalizedDate(activity.date, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: completed ? timezone.value : 'UTC',
+      ...(completed ? ({ hour: 'numeric', minute: '2-digit' } as const) : {})
+    })
+    const time =
+      activity.source === 'planned' && activity.startTime ? formatTime(activity.startTime) : ''
+    return time ? label + ' ' + time : label
+  }
+
+  return { getActivityTimestamp, formatActivityDateForList }
 }

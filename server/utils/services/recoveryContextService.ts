@@ -237,6 +237,8 @@ export async function getRecoveryContextItemsForUser(
 
   for (const checkin of checkins) {
     const questionSummary = summarizeCheckinQuestions(checkin.questions)
+    // A check-in is stored as completed once its questions exist, before anyone answers them.
+    if (!questionSummary.some((question) => question.answer) && !checkin.userNotes?.trim()) continue
     const description = buildCheckinDescription(questionSummary, checkin.userNotes)
 
     items.push({
