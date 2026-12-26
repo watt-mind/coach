@@ -170,6 +170,7 @@
   "wizard_no_events_hint": "You need to add an event to your calendar first.",
   "wizard_go_to_events": "Go to events",
   "wizard_upcoming_events": "Your upcoming events",
+  "wizard_past_events": "Past events",
   "wizard_selected": "{count} selected",
   "wizard_back_to_config": "Back to config",
   "wizard_continue_events": "Continue with {count, plural, one {# event} other {# events}}",

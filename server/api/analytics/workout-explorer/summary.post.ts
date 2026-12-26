@@ -13,6 +13,7 @@ import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
+import { getEffectiveTss, type WorkoutLoad } from '../../../../shared/training-load'
 import {
   averageByTime,
   calculateAerobicDecoupling,
@@ -526,7 +527,9 @@ export default defineEventHandler(async (event) => {
           // A segment comes with its cadence already converted
           field === 'averageCadence' && !range
             ? toCanonicalCadence((workout as any)[field], isRunningCadenceFamily(owner.type))
-            : (workout as any)[field]
+            : field === 'tss' && !range
+              ? getEffectiveTss(workout as WorkoutLoad)
+              : (workout as any)[field]
         )
       ]
     })),

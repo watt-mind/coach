@@ -712,7 +712,7 @@
             </div>
 
             <span class="text-xs font-medium text-muted shrink-0">
-              {{ formatDaysUntilEvent(event.date) }}
+              {{ formatDaysUntilEvent(event) }}
             </span>
             <UIcon
               name="i-ph-caret-right-bold"
@@ -733,7 +733,7 @@
 <script setup lang="ts">
   import { formatReadiness, readinessPercent } from '#shared/readiness'
   import { useTranslate } from '@tolgee/vue'
-  import { isMultiDayEventRunning } from '#shared/event-dates'
+  import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
   import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
   import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
@@ -1009,24 +1009,20 @@
   const weightHistory = ref<any[]>([])
   const localUpcomingEvents = ref<any[]>([])
   const hasProvidedEvents = computed(() => props.events !== undefined)
-  const dayKey = computed(() => props.today ?? getUserLocalDate().toISOString().slice(0, 10))
+  const { today: localToday } = useLocalDay()
+  const dayKey = computed(() => props.today ?? localToday.value)
   const athleteDay = computed(() => new Date(dayKey.value))
   const filterUpcomingEvents = (events: any[]) =>
     events
-      .filter((event: any) => {
-        const eventDate = new Date(event?.date)
-        if (Number.isNaN(eventDate.getTime())) return false
-        const today = athleteDay.value
-        return eventDate.getTime() >= today.getTime() || isMultiDayEventRunning(event, dayKey.value)
-      })
+      .filter(
+        (event: any) =>
+          !Number.isNaN(new Date(event?.date).getTime()) && eventLastDay(event) >= dayKey.value
+      )
       .slice(0, 3)
-  const upcomingEvents = computed(() =>
-    hasProvidedEvents.value
-      ? Array.isArray(props.events)
-        ? filterUpcomingEvents(props.events)
-        : []
-      : localUpcomingEvents.value
-  )
+  const upcomingEvents = computed(() => {
+    const events = hasProvidedEvents.value ? props.events : localUpcomingEvents.value
+    return Array.isArray(events) ? filterUpcomingEvents(events) : []
+  })
   const localTodayNutrition = ref<any>(null)
   const hasProvidedNutrition = computed(() => props.todayNutrition !== undefined)
   const todayNutrition = computed(() =>
@@ -1135,7 +1131,7 @@
         weightHistory.value = (weight as any)?.data || []
       }
       if (events !== null) {
-        localUpcomingEvents.value = filterUpcomingEvents(Array.isArray(events) ? events : [])
+        localUpcomingEvents.value = Array.isArray(events) ? events : []
       }
     } catch (e) {
       console.error('Failed to load history data', e)
@@ -1311,15 +1307,13 @@
     return formatDateUTC(new Date(dateStr), 'yyyy-MM-dd') === dayKey.value
   }
 
-  function formatDaysUntilEvent(dateStr: string): string {
-    const eventDate = new Date(dateStr)
-    if (Number.isNaN(eventDate.getTime())) return ''
+  function formatDaysUntilEvent(event: any): string {
+    if (Number.isNaN(new Date(event.date).getTime())) return ''
+    if (isMultiDayEventRunning(event, dayKey.value)) return tEvents.value('table_running')
 
-    // Whole UTC days: a local day can have 23 or 25 hours
-    const day = (date: Date) => Date.parse(date.toISOString().slice(0, 10))
-    const dayDiff = (day(eventDate) - day(athleteDay.value)) / 86_400_000
-    if (dayDiff <= 0) return t.value('athlete_profile_date_today_title')
-    return t.value('athlete_profile_days_until', { count: dayDiff })
+    const days = calendarDaysBetween(dayKey.value, event.date)
+    if (days <= 0) return t.value('athlete_profile_date_today_title')
+    return t.value('athlete_profile_days_until', { count: days })
   }
 
   function formatEventMeta(event: any): string {

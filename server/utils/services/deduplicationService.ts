@@ -205,6 +205,29 @@ const CUT_SHORT_FACTOR = 1.1
 const CUT_SHORT_MAX_SPEED_FACTOR = 1.25
 
 /**
+ * The load that the athlete corrected, even to 0, on a copy which was visible until now, for the
+ * workout that takes its place. One that has a corrected load itself keeps it.
+ */
+export function findCorrectedLoad(winner: any, copies: any[]) {
+  if (hasEditedTss(winner)) return null
+  const corrected = copies.find(
+    (w) =>
+      !w.isDuplicate &&
+      w.tss !== null &&
+      w.manuallyEditedFields?.includes('tss') &&
+      !isCutShort(w, winner)
+  )
+  if (!corrected) return null
+  return {
+    tss: corrected.tss as number,
+    trainingLoad: corrected.trainingLoad as number | null,
+    manuallyEditedFields: [
+      ...new Set<string>([...(winner.manuallyEditedFields ?? []), 'tss', 'trainingLoad'])
+    ]
+  }
+}
+
+/**
  * Whether `w1` stops clearly before its copy `w2`, such as a device whose battery ran out. Only
  * the time says little, because sources store the moving or the elapsed time.
  */
@@ -1527,21 +1550,7 @@ export const deduplicationService = {
       updates.tss = calculatedTss
     }
 
-    // A load that the athlete corrected on a copy which was visible until now, even to 0.
-    const correctedCopy = duplicatesList.find(
-      (w) =>
-        !w.isDuplicate &&
-        w.tss !== null &&
-        w.manuallyEditedFields?.includes('tss') &&
-        !cutShortIds.has(w.id)
-    )
-    if (correctedCopy && !hasEditedTss(bestWorkout)) {
-      updates.tss = correctedCopy.tss
-      updates.trainingLoad = correctedCopy.trainingLoad
-      updates.manuallyEditedFields = [
-        ...new Set([...(bestWorkout.manuallyEditedFields ?? []), 'tss', 'trainingLoad'])
-      ]
-    }
+    Object.assign(updates, findCorrectedLoad(bestWorkout, duplicatesList))
     const isLoadEntered = Boolean(updates.manuallyEditedFields) || hasEditedTss(bestWorkout)
 
     // An old WHOOP winner is converted too: with a copied value beside it, its energy burned could

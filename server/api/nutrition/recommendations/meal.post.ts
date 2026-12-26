@@ -1,6 +1,7 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { prisma } from '../../../utils/db'
+import { formatDateUTC } from '../../../utils/date'
 
 /** A completed suggestion for the same window and targets is reused for this long. */
 const RECOMMENDATION_REUSE_MS = 30 * 60 * 1000
@@ -9,11 +10,23 @@ function targetsMatch(contextJson: any, body: any) {
   const requested = contextJson?.requestedTargets
   if (!requested) return false
 
-  const same = (a: unknown, b: unknown) => Number(a || 0) === Number(b || 0)
+  // No target is not the same as a target of zero
+  const same = (a: unknown, b: unknown) =>
+    a == null || b == null ? a == b : Number(a) === Number(b)
   return (
     same(requested.carbs, body.targetCarbs) &&
     same(requested.protein, body.targetProtein) &&
     same(requested.kcal, body.targetKcal)
+  )
+}
+
+/** Whether the athlete has eaten nothing since, and the day still has the same target. */
+function dayMatches(contextJson: any, day: any) {
+  const stored = contextJson?.targetContext?.dailyCarbStatus
+  if (!stored) return false
+  return (
+    stored.actual === Math.round(day?.carbs ?? 0) &&
+    (day?.carbsGoal == null || stored.target === Math.round(day.carbsGoal))
   )
 }
 
@@ -65,14 +78,14 @@ export default defineEventHandler(async (event) => {
   }
 
   const requestedTargets = {
-    carbs: Number(body.targetCarbs || 0),
-    protein: Number(body.targetProtein || 0),
-    kcal: Number(body.targetKcal || 0)
+    carbs: body.targetCarbs ?? null,
+    protein: body.targetProtein ?? null,
+    kcal: body.targetKcal ?? null
   }
 
-  // Reuse only while targets and current dietary constraints still match.
-  // Explicit regeneration (forceLlm) always bypasses the cache.
-  if (!body.forceLlm) {
+  // Reuse only while targets, food eaten and current dietary constraints still match.
+  // Explicit regeneration (refresh, forceLlm) always bypasses the cache.
+  if (!body.forceLlm && !body.refresh) {
     const recent = await prisma.nutritionRecommendation.findFirst({
       where: {
         userId,
@@ -85,21 +98,31 @@ export default defineEventHandler(async (event) => {
       orderBy: { updatedAt: 'desc' }
     })
 
-    const settings = recent
-      ? await prisma.userNutritionSettings.findUnique({
-          where: { userId },
-          select: {
-            dietaryProfile: true,
-            foodAllergies: true,
-            foodIntolerances: true,
-            lifestyleExclusions: true
-          }
-        })
-      : null
+    const [settings, day] =
+      recent && targetsMatch(recent.contextJson, body)
+        ? await Promise.all([
+            prisma.userNutritionSettings.findUnique({
+              where: { userId },
+              select: {
+                dietaryProfile: true,
+                foodAllergies: true,
+                foodIntolerances: true,
+                lifestyleExclusions: true
+              }
+            }),
+            prisma.nutrition.findUnique({
+              where: {
+                userId_date: { userId, date: new Date(`${formatDateUTC(date)}T00:00:00Z`) }
+              },
+              select: { carbs: true, carbsGoal: true }
+            })
+          ])
+        : [null, null]
 
     if (
       recent &&
       targetsMatch(recent.contextJson, body) &&
+      dayMatches(recent.contextJson, day) &&
       constraintsMatch(recent.contextJson, settings)
     ) {
       return {

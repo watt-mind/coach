@@ -11,7 +11,9 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: vi.fn(async () => ({ weight: 70, ftp: 250 })) },
     plannedWorkout: { findMany: vi.fn(async () => []) },
     workout: { findMany: vi.fn(async () => []) },
-    athleteJourneyEvent: { findMany: vi.fn() }
+    athleteJourneyEvent: { findMany: vi.fn() },
+    nutritionPlan: { findFirst: vi.fn(async () => null) },
+    nutritionPlanMeal: { findMany: vi.fn(async () => []) }
   }
 }))
 vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
@@ -318,5 +320,107 @@ describe('a day that is over (CW-1391)', () => {
   it('keeps the plan where nothing was recorded', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-22T08:00:00Z') })
     expect((await planFor(DAY)).dailyTotals.workoutCalories).toHaveLength(1)
+  })
+})
+
+describe('what the athlete decided for a day (CW-1420)', () => {
+  const eaten = (points: any[]) => points.reduce((sum, p) => sum + (p.eventCarbs || 0), 0)
+  const timeline = async () =>
+    (await metabolicService.getDailyTimeline('user-1', DAY, 60, 0, new Date())).points
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-21T00:01:00Z') })
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    storeSymptoms()
+    storePlanned(planned('ride', '10:00'))
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(prisma.nutritionPlanMeal.findMany).mockResolvedValue([])
+  })
+
+  it.each([
+    ['without windows', null],
+    [
+      'with windows',
+      {
+        windows: [
+          {
+            type: 'DAILY_BASE',
+            windowKey: 'DAILY_BASE:lunch',
+            slotName: 'Lunch',
+            startTime: '2026-07-21T12:00:00.000Z',
+            endTime: '2026-07-21T13:00:00.000Z',
+            targetCarbs: 200
+          }
+        ],
+        dailyTotals: { calories: 3000, carbs: 420, protein: 120, fat: 80 }
+      }
+    ]
+  ])('keeps the targets of a locked day %s in every view', async (_, fuelingPlan) => {
+    const locked = {
+      id: 'n1',
+      date: DAY,
+      isManualLock: true,
+      caloriesGoal: 1800,
+      carbsGoal: 200,
+      proteinGoal: 100,
+      fatGoal: 60,
+      fuelingPlan
+    }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([locked] as any)
+    vi.mocked(nutritionRepository.getByDate).mockImplementation((async (_: string, date: Date) =>
+      +date === +DAY ? locked : null) as any)
+    // The burn of a session is part of the events of the timeline
+    storePlanned()
+
+    const targets = { carbs: 200, protein: 100, fat: 60 }
+    expect((await planFor(DAY)).dailyTotals).toMatchObject(targets)
+    const range = await metabolicService.calculateFuelingPlansForRange('user-1', DAY, DAY, {
+      persist: false
+    })
+    expect((range.get('2026-07-21')!.plan as any).dailyTotals).toMatchObject(targets)
+    expect(eaten(await timeline())).toBe(200)
+  })
+
+  it('forecasts the saved portion of a meal and leaves out a skipped one', async () => {
+    const plan = await planFor(DAY)
+    const [first, second] = plan.windows.filter((w: any) => w.type === 'DAILY_BASE')
+    const before = eaten(await timeline())
+    const meal = (window: any, extra: object) => ({
+      date: DAY,
+      windowType: window.windowKey,
+      scheduledAt: new Date(window.startTime),
+      targetJson: { windowKey: window.windowKey, slotName: window.slotName },
+      ...extra
+    })
+    vi.mocked(prisma.nutritionPlanMeal.findMany).mockClear()
+    vi.mocked(prisma.nutritionPlanMeal.findMany).mockResolvedValue([
+      meal(first, {
+        status: 'PLANNED',
+        mealJson: { title: 'Rice', totals: { carbs: first.targetCarbs + 30 } }
+      }),
+      meal(second, { status: 'SKIPPED', mealJson: { totals: { carbs: 50 } } })
+    ] as any)
+
+    expect(eaten(await timeline())).toBe(before + 30 - second.targetCarbs)
+    expect(prisma.nutritionPlanMeal.findMany).toHaveBeenCalledOnce()
+  })
+
+  it('advises for a later day with the tank at its start', async () => {
+    const tomorrow = new Date('2026-07-22T00:00:00Z')
+    storePlanned(planned('ride', '10:00', { date: tomorrow, durationSec: 4 * 3600 }))
+
+    const { points, liveStatus } = await metabolicService.getDailyTimeline(
+      'user-1',
+      tomorrow,
+      60,
+      0,
+      new Date()
+    )
+    expect(points.at(-1)!.level).not.toBe(points[0]!.level)
+    expect(liveStatus.percentage).toBe(points[0]!.level)
   })
 })

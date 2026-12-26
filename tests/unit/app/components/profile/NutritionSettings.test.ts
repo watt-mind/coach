@@ -25,11 +25,11 @@ describe('NutritionSettings save', () => {
     vi.stubGlobal('$fetch', fetchMock)
   })
 
-  const mount = async () =>
+  const mount = async (profile = {}) =>
     (
       await mountSuspended(NutritionSettings, {
         shallow: true,
-        props: { settings: {}, profile: {} }
+        props: { settings: {}, profile }
       })
     ).vm as any
 
@@ -45,6 +45,97 @@ describe('NutritionSettings save', () => {
     )
   })
 
+  it('keeps what the athlete changed while the save was under way', async () => {
+    const vm = await mount()
+    let answer: (value: unknown) => void = () => {}
+    fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+
+    const saving = vm.saveSettings()
+    vm.localSettings.mealPattern[0].time = '09:30'
+    const stored = JSON.parse(JSON.stringify(fetchMock.mock.calls[0]![1].body))
+    answer({ settings: { ...stored, sweatRate: 1.1 } })
+    await saving
+
+    expect(vm.localSettings.mealPattern[0].time).toBe('09:30')
+    expect(vm.localSettings.sweatRate).toBe(1.1)
+  })
+
+  it('keeps a newer edit when the page hands the saved settings back', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { sweatRate: 0.8, sodiumTarget: 750 }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.sweatRate = 1.4
+
+    await wrapper.setProps({ settings: { sweatRate: 0.8, sodiumTarget: 900 } })
+
+    expect(vm.localSettings.sweatRate).toBe(1.4)
+    expect(vm.localSettings.sodiumTarget).toBe(900)
+  })
+
+  it('asks for at least one meal', async () => {
+    const vm = await mount()
+    vm.localSettings.mealPattern = []
+
+    await vm.saveSettings()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ description: 'Add at least one meal.' })
+    )
+  })
+
+  it('saves other changes while the stored meal list is empty', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { mealPattern: [], nutritionTrackingEnabled: true }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.nutritionTrackingEnabled = false
+
+    await vm.saveSettings()
+
+    const { body } = fetchMock.mock.calls[0]![1]
+    expect(body.nutritionTrackingEnabled).toBe(false)
+    expect(body.mealPattern).toBeUndefined()
+  })
+
+  it('keeps the calorie adjustment that comes with a goal from the server', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: { settings: { goalProfile: 'MAINTAIN', targetAdjustmentPercent: 0 }, profile: {} }
+    })
+    const vm = wrapper.vm as any
+    await wrapper.setProps({ settings: { goalProfile: 'LOSE', targetAdjustmentPercent: -20 } })
+    expect(vm.localSettings.targetAdjustmentPercent).toBe(-20)
+
+    vm.localSettings.goalProfile = 'GAIN'
+    await wrapper.vm.$nextTick()
+    expect(vm.localSettings.targetAdjustmentPercent).toBe(10)
+  })
+
+  it('says that the plans were not recalculated and tries again without other changes', async () => {
+    fetchMock.mockResolvedValueOnce({
+      settings: { currentCarbMax: 60, ultimateCarbGoal: 90 },
+      recalculationFailed: true
+    })
+    const vm = await mount()
+
+    await vm.saveSettings()
+
+    expect(toast.mock.calls.at(-1)![0].color).toBe('warning')
+
+    fetchMock.mockResolvedValueOnce({})
+    await vm.retryRecalculation()
+
+    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({
+      currentCarbMax: 60,
+      ultimateCarbGoal: 90
+    })
+    expect(vm.retryPayload).toBeNull()
+  })
+
   it('names the setting the server refused', async () => {
     fetchMock.mockRejectedValue({
       data: { message: 'Too high', data: [{ path: ['sweatRate'] }] }
@@ -54,5 +145,19 @@ describe('NutritionSettings save', () => {
     await vm.saveSettings()
 
     expect(toast.mock.calls.at(-1)![0].description).toMatch(/Sweat.*: Too high/)
+  })
+
+  it('shows and uses the measured weight before the one in the profile', async () => {
+    const person = { height: 180, dob: '1990-01-01', sex: 'Male', weightUnits: 'Kilograms' }
+    const bmrOf = async (profile: object) => {
+      const vm = await mount({ ...person, ...profile })
+      vm.calculateBMR()
+      return [vm.displayWeight, vm.localSettings.bmr]
+    }
+
+    const [weight, bmr] = await bmrOf({ weight: 80, effectiveWeight: 70 })
+    expect(weight).toBe(70)
+    expect([weight, bmr]).toEqual(await bmrOf({ weight: 70 }))
+    expect(bmr).not.toBe((await bmrOf({ weight: 80 }))[1])
   })
 })

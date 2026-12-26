@@ -1,6 +1,7 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
 import { prisma } from './db'
+import { calendarDaysBetween } from '../../shared/event-dates'
 
 export const DEFAULT_TIMEZONE = 'UTC'
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -215,8 +216,7 @@ export function toStoredDay(date: Date, timezone: string): Date {
 
 /** Calendar days from the athlete's today to a stored day, matching the printed date. */
 export function daysUntilStoredDay(date: Date, timezone: string, now: Date = new Date()): number {
-  const day = Date.parse(formatStoredDay(date, timezone))
-  return Math.round((day - Date.parse(formatUserDate(now, timezone))) / (24 * 60 * 60 * 1000))
+  return calendarDaysBetween(formatUserDate(now, timezone), formatStoredDay(date, timezone))
 }
 
 export function parseCalendarDate(dateStr: string): Date | null {

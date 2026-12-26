@@ -8,6 +8,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
   describeEventDates,
+  describeRacePriority,
   multiDayEventGuidance,
   notEndedEventWhere
 } from '../server/utils/event-schedule'
@@ -739,7 +740,7 @@ UPCOMING EVENTS (Next 14 Days):
 ${upcomingEvents
   .map(
     (e) =>
-      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - Priority: ${e.priority || 'B'}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
+      `- ${formatDateUTC(e.date, 'EEE MMM dd')}: ${e.title} (${e.subType || e.type || 'Event'}) - ${describeRacePriority(e.priority)}${eventDayCount(e) > 1 ? ` - ${describeEventDates(e)}` : ''}`
   )
   .join('\n')}
 ${multiDayEventGuidance(upcomingEvents)}

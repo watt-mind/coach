@@ -496,12 +496,17 @@ export async function deleteIntervalsEvent(
   }
 }
 
-/** Without a start time, the event gets the one that fueling assumes. */
+const RACE_CATEGORIES = ['RACE_A', 'RACE_B', 'RACE_C']
+
+/**
+ * Without a start time, the event gets the one that fueling assumes. An imported race stays a race;
+ * everything else is sent as a workout.
+ */
 function plannedWorkoutEvent(data: any) {
   return {
     ...data,
     startTime: data.startTime || DEFAULT_WORKOUT_START_TIME,
-    category: 'WORKOUT'
+    category: RACE_CATEGORIES.includes(data.category) ? data.category : 'WORKOUT'
   }
 }
 
@@ -591,6 +596,29 @@ export async function updateIntervalsEvent(
     },
     'PUT'
   )
+}
+
+/** One event of the calendar. Null only when Intervals.icu says that it does not exist. */
+export async function fetchIntervalsEvent(
+  integration: Integration,
+  eventId: string
+): Promise<IntervalsPlannedWorkout | null> {
+  const athleteId = getIntervalsAthleteId(integration)
+  const response = await fetchWithRetry(
+    `https://intervals.icu/api/v1/athlete/${athleteId}/events/${eventId}`,
+    { headers: getIntervalsHeaders(integration) }
+  )
+  if (response.status === 404) return null
+  if (!response.ok) {
+    throwIfIntervalsAuthFailure(response.status, integration.id)
+    throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
+  }
+
+  const event = await response.json()
+  if (String(event?.id) !== eventId) {
+    throw new Error(`Intervals.icu returned no usable event for ${eventId}`)
+  }
+  return event
 }
 
 export async function fetchIntervalsPlannedWorkouts(

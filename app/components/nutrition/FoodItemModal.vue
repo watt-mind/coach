@@ -248,10 +248,14 @@
   // The time that came with the slot. It does not fit another meal.
   const slotTime = ref('')
   const replaced = ref(false)
+  // The day the dialog was opened for. The page behind it moves on at midnight.
+  let openedDay = { nutritionId: props.nutritionId, date: props.date }
+  const itemsUrl = () => `/api/nutrition/${openedDay.nutritionId || openedDay.date}/items`
 
   watch(isOpen, (newValue) => {
     if (newValue) {
       replaced.value = false
+      openedDay = { nutritionId: props.nutritionId, date: props.date }
       const { formatDate, getUserLocalTime } = useFormat()
       if (props.initialData && props.mode === 'edit') {
         currentItemId.value = props.initialData.id
@@ -321,13 +325,13 @@
         payload.logged_at = openedItem.value.logged_at
       } else if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
         const localTime = payload.logged_at.slice(0, 5)
-        const dateObj = getUserDateFromLocal(props.date, localTime)
+        const dateObj = getUserDateFromLocal(openedDay.date, localTime)
         if (!isNaN(dateObj.getTime())) {
           payload.logged_at = dateObj.toISOString()
         }
       }
 
-      await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
+      await $fetch<any, string & {}>(itemsUrl(), {
         method: 'PATCH',
         body: {
           action: isEditing.value ? 'update' : 'add',
@@ -372,7 +376,7 @@
     const original = props.initialData || {}
     loading.value = true
     try {
-      await $fetch<any, string & {}>(`/api/nutrition/${props.nutritionId || props.date}/items`, {
+      await $fetch<any, string & {}>(itemsUrl(), {
         method: 'PATCH',
         body: {
           action: 'delete',

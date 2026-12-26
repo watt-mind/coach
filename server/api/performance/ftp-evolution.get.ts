@@ -3,7 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getUserTimezone, getStartOfYearUTC, getTimestampDateKey } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { usesGeneralFtp } from '../../utils/workout-ftp'
+import { findWorkoutFtp, usesGeneralFtp } from '../../utils/workout-ftp'
 import {
   getBestPowersByWorkout,
   POWER_CURVE_DURATIONS
@@ -154,6 +154,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       type: true,
       ftp: true,
+      source: true,
       durationSec: true,
       elapsedTimeSec: true,
       normalizedPower: true,
@@ -170,6 +171,13 @@ export default defineEventHandler(async (event) => {
 
   const periodWorkouts = unionWorkouts.filter((workout) => new Date(workout.date) >= startDate)
 
+  // A sport other than cycling has its own threshold or none. Only Intervals.icu stores that one
+  // with the workout; elsewhere it can be the cycling FTP of an earlier calculation.
+  const ofGeneralFtp = !sport || usesGeneralFtp(sport)
+  const profileFtp = ofGeneralFtp
+    ? (user.ftp ?? null)
+    : await findWorkoutFtp(userId, { type: sport, date: endDate, source: '', ftp: null })
+
   // Reconstruct history
   // We combine current FTP (most authoritative for "now") with historical snapshots
 
@@ -177,7 +185,7 @@ export default defineEventHandler(async (event) => {
 
   // 1. Process historical data points
   periodWorkouts.forEach((workout) => {
-    if (!workout.ftp) return
+    if (!workout.ftp || (!ofGeneralFtp && workout.source !== 'intervals')) return
 
     const monthKey = getMonthKey(new Date(workout.date))
     const existing = ftpByMonth.get(monthKey)
@@ -194,16 +202,16 @@ export default defineEventHandler(async (event) => {
 
   // 2. Add "Current" state if not covered by recent workout
   // This handles the case where user manually updated FTP in settings but hasn't done a workout yet with it
-  if (user.ftp) {
+  if (profileFtp) {
     const currentMonthKey = getMonthKey(new Date())
     const existing = ftpByMonth.get(currentMonthKey)
 
     // If the latest workout FTP is different from User Profile FTP, it means the profile was likely updated manually
     // So we treat the User Profile FTP as the latest data point
-    if (!existing || existing.ftp !== user.ftp) {
+    if (!existing || existing.ftp !== profileFtp) {
       ftpByMonth.set(currentMonthKey, {
         date: new Date(),
-        ftp: user.ftp,
+        ftp: profileFtp,
         title: 'Current Setting'
       })
     }
@@ -224,7 +232,7 @@ export default defineEventHandler(async (event) => {
   // Calculate statistics
   // Current FTP is always the profile FTP (source of truth for "Now")
   const lastFtpEntry = ftpData.length > 0 ? ftpData[ftpData.length - 1] : null
-  const currentFTP = user.ftp || (lastFtpEntry ? lastFtpEntry.ftp : null)
+  const currentFTP = profileFtp || (lastFtpEntry ? lastFtpEntry.ftp : null)
 
   // Starting FTP is the first data point in the period
   const firstFtpEntry = ftpData.length > 0 ? ftpData[0] : null
@@ -268,14 +276,14 @@ export default defineEventHandler(async (event) => {
   powerCandidateWorkouts.forEach((workout) => {
     const bests = bestPowersByWorkout.get(workout.id)
     const durationSec = workout.durationSec || 0
-    // Without streams, the average power is all that is certain to have been held: the normalized
+    // Without streams, or with streams shorter than the duration, the average power is all that is certain to have been held: the normalized
     // power of a ride with surges is far above any steady effort of its length.
     const averageOver = (seconds: number) =>
-      !bests && durationSec >= seconds ? workout.averageWatts || 0 : 0
+      durationSec >= seconds ? workout.averageWatts || 0 : 0
 
-    const best20m = bests?.[IDX_20M] ?? averageOver(1200)
-    const best30m = bests?.[IDX_30M] ?? averageOver(1800)
-    const best60m = bests?.[IDX_60M] ?? averageOver(3600)
+    const best20m = bests?.[IDX_20M] || averageOver(1200)
+    const best30m = bests?.[IDX_30M] || averageOver(1800)
+    const best60m = bests?.[IDX_60M] || averageOver(3600)
 
     if (best20m <= 0 && best30m <= 0 && best60m <= 0) return
 

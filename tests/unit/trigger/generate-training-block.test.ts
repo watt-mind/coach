@@ -16,11 +16,13 @@ const mocks = vi.hoisted(() => ({
     plannedWorkout: { findMany: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
+    event: { findMany: vi.fn() },
     $transaction: vi.fn()
   },
   tx: {
     $queryRaw: vi.fn(),
     trainingBlock: { findUnique: vi.fn() },
+    event: { findMany: vi.fn() },
     trainingWeek: { findMany: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     plannedWorkout: {
       updateMany: vi.fn(),
@@ -220,6 +222,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     mocks.prisma.user.findUnique.mockResolvedValue({ language: 'English' })
     mocks.prisma.report.findFirst.mockResolvedValue(null)
+    mocks.prisma.event.findMany.mockResolvedValue([])
+    mocks.tx.event.findMany.mockResolvedValue([])
     mocks.generate.mockResolvedValue({
       weeks: [
         {
@@ -402,6 +406,42 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     }
     const days = taper.map((d) => date(d).toISOString().slice(0, 10)).join(' and ')
     expect(prompt).toContain(`taper on ${days}.`)
+  })
+
+  it('gives a race without priority no taper of a B race', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    const events = [{ title: 'Club run', priority: null, date: new Date('2026-10-18') }]
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
+      ...block,
+      plan: { ...block.plan, goal: { title: 'Race', events } }
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('[No priority] Club run')
+    expect(prompt).not.toContain('Mini-Taper')
+  })
+
+  it('saves no session on the days of a race, also one moved there meanwhile', async () => {
+    mocks.prisma.event.findMany.mockResolvedValue([
+      { date: new Date('2026-10-10'), endDate: new Date('2026-10-12') }
+    ])
+    mocks.tx.event.findMany.mockResolvedValue([
+      { date: new Date('2026-10-12') },
+      { date: new Date('2026-10-21T12:00:00Z') }
+    ])
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('(race days, NO workouts: 2026-10-12)')
+    expect(prompt).not.toContain('Monday (2026-10-12)')
+    expect(
+      mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) =>
+        data.map((row: Workout) => row.title)
+      )
+    ).toEqual(['Tuesday', 'Next Monday'])
   })
 
   it('keeps week targets that changed during the generation', async () => {

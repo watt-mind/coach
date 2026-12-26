@@ -276,9 +276,14 @@ export const workoutRepository = {
   /**
    * Update a workout by ID
    */
-  async update(id: string, data: Prisma.WorkoutUpdateInput) {
+  async update(
+    id: string,
+    data: Prisma.WorkoutUpdateInput,
+    /** Throws P2025, without saving anything, when the workout does not match it. */
+    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields'>
+  ) {
     const updated = await prisma.workout.update({
-      where: { id },
+      where: { ...condition, id },
       data
     })
 

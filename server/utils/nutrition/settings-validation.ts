@@ -27,6 +27,11 @@ export function validateMealPattern(mealPattern: MealSlotPattern[]): SettingsIss
   const issues: SettingsIssue[] = []
   const seenSlugs = new Map<string, number>()
 
+  // Planning would silently fall back to default meals
+  if (mealPattern.length === 0) {
+    issues.push({ path: ['mealPattern'], message: 'At least one meal is required.' })
+  }
+
   mealPattern.forEach((slot, index) => {
     const name = (slot?.name || '').trim()
 

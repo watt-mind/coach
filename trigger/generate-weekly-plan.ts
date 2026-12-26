@@ -5,8 +5,10 @@ import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import {
-  describeMultiDayGoalEvents,
-  multiDayGoalEvents,
+  describeGoalRaces,
+  goalContextText,
+  goalRaces,
+  loadEventDays,
   multiDayEventGuidance
 } from '../server/utils/event-schedule'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -455,7 +457,7 @@ export async function runGenerateWeeklyPlan(payload: {
         eventType: true,
         priority: true,
         aiContext: true,
-        events: multiDayGoalEvents(userId)
+        events: goalRaces(userId)
       }
     }),
 
@@ -655,7 +657,11 @@ CONTEXT FROM MASTER PLAN:
     formatDateUTC(new Date(calendarStart.getTime() + day * 86400000))
   ).filter((date) => date >= firstPlannedDay)
   const restDays = plannedDays.filter((date) => isWithin(date, restWeeks))
-  const isWeekOff = restDays.length === plannedDays.length
+  // Nothing new goes on the days of a race. A locked workout there stays in the plan.
+  const anchoredDays = daysOf(anchoredWorkouts)
+  const eventDays = await loadEventDays(prisma, userId, calendarStart, calendarEnd)
+  const raceDays = plannedDays.filter((date) => eventDays.has(date))
+  const isWeekOff = plannedDays.every((date) => restDays.includes(date) || eventDays.has(date))
 
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
@@ -758,8 +764,8 @@ ${activeGoals
     if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent !== null)
       goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
-    goalInfo += describeMultiDayGoalEvents(g, '\n  ')
-    const goalContext = g.aiContext?.replace(/ ?Phase Preference: BASE\./, '')
+    goalInfo += describeGoalRaces(g, '\n  ', timezone)
+    const goalContext = goalContextText(g).replace(/ ?Phase Preference: BASE\./, '')
     if (goalContext) goalInfo += `\n  Context: ${goalContext}`
 
     return goalInfo
@@ -800,7 +806,7 @@ ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTION
 TRAINING AVAILABILITY (when user can train):
 ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
-${restDays.length ? `DAYS OFF (the athlete set this week to 0 hours, add no workouts): ${restDays.join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
+${restDays.length ? `DAYS OFF (the athlete set this week to 0 hours, add no workouts): ${restDays.join(', ')}\n\n` : ''}${raceDays.length ? `RACE DAYS (the athlete races, add no workouts): ${raceDays.join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
 ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above everything else. They override standard progression and availability constraints.` : 'No special instructions.'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
@@ -962,7 +968,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     if (!Array.isArray((plan as any)?.days)) return []
     ;(plan as any).days = (plan as any).days.filter(
       (d: any) =>
-        completedDays.has(d.date) || (d.date >= firstPlannedDay && !restDays.includes(d.date))
+        completedDays.has(d.date) ||
+        (d.date >= firstPlannedDay &&
+          !restDays.includes(d.date) &&
+          (!eventDays.has(d.date) || anchoredDays.has(d.date)))
     )
     return (plan as any).days
   }
@@ -1214,9 +1223,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
       // The athlete can set a week to 0 hours while the model answers.
       const currentRestWeeks = await findRestWeeks(tx)
-      const isStillPlanned = (w: { date: Date }) =>
-        !isWithin(formatDateUTC(w.date), currentRestWeeks)
-      const allowedWorkouts = workoutsToCreate.filter(isStillPlanned)
+      // Or move a race into it
+      const currentRaceDays = await loadEventDays(tx, userId, calendarStart, calendarEnd)
+      const isDayOff = (date: string) =>
+        isWithin(date, currentRestWeeks) || (currentRaceDays.has(date) && !anchoredDays.has(date))
+      const allowedWorkouts = workoutsToCreate.filter(
+        (w: { date: Date }) => !isDayOff(formatDateUTC(w.date))
+      )
       const updatePlanDays = (days: any[]) => {
         const sum = (field: string) =>
           days.reduce((total: number, d: any) => total + (d[field] || 0), 0)
@@ -1228,11 +1241,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         })
       }
       if (allowedWorkouts.length < workoutsToCreate.length) {
-        updatePlanDays(
-          daysArray.filter(
-            (d: any) => !isWithin(d.date, currentRestWeeks) || completedDays.has(d.date)
-          )
-        )
+        updatePlanDays(daysArray.filter((d: any) => !isDayOff(d.date) || completedDays.has(d.date)))
       }
 
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.

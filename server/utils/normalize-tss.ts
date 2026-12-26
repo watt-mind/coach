@@ -13,6 +13,7 @@
 
 import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
+import { saveCalculatedLoad } from './calculated-load'
 import {
   attachStreamToWorkout,
   type NormalizedStream
@@ -128,6 +129,9 @@ function parseStreamData(data: any): number[] | null {
   }
 }
 
+/** How often a load is worked out again because the workout changed meanwhile. */
+const MAX_ATTEMPTS = 3
+
 /**
  * Main TSS normalization function
  * Call this when ingesting a workout from any source
@@ -137,6 +141,19 @@ export async function normalizeTSS(
   userId: string,
   force: boolean = false
 ): Promise<TSSNormalizationResult> {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const result = await tryNormalizeTSS(workoutId, userId, force)
+    if (result) return result
+  }
+  throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)
+}
+
+/** Null when the workout changed meanwhile, so that nothing was saved. */
+async function tryNormalizeTSS(
+  workoutId: string,
+  userId: string,
+  force: boolean
+): Promise<TSSNormalizationResult | null> {
   const workoutRecord = await prisma.workout.findUnique({
     where: { id: workoutId }
   })
@@ -173,10 +190,7 @@ export async function normalizeTSS(
   // Intervals.icu 'Load' is equivalent to TSS
   if (!force && workoutRecord.trainingLoad !== null && workoutRecord.trainingLoad > 0) {
     // Save this as the TSS so we don't recalculate next time
-    await prisma.workout.update({
-      where: { id: workoutId },
-      data: { tss: workoutRecord.trainingLoad }
-    })
+    if (!(await saveCalculatedLoad(workoutRecord, { tss: workoutRecord.trainingLoad }))) return null
 
     return {
       tss: workoutRecord.trainingLoad,
@@ -204,7 +218,7 @@ export async function normalizeTSS(
     delete data.tssEstimate
     result.tss = workout.tss
   }
-  if (Object.keys(data).length > 0) await prisma.workout.update({ where: { id: workoutId }, data })
+  if (Object.keys(data).length > 0 && !(await saveCalculatedLoad(workoutRecord, data))) return null
   return result
 }
 
@@ -224,9 +238,15 @@ export async function isDerivedTSS(workoutRecord: Workout): Promise<boolean> {
   if (result.source === 'calculated_hr') {
     return tss === result.tss || (tss === hrLoad && !readIntervalsLoad(raw, 'icu_hrss'))
   }
-  // A workout has an FTP where Intervals.icu sent it or we calculated with it. Other providers can
-  // send a load that fits the power as well, except Strava, which has none.
-  if (result.source !== 'calculated_power' || (!workout.ftp && source !== 'strava')) return false
+  // A workout has an FTP where Intervals.icu sent it or we calculated with it, but only for cycling.
+  // Other providers can send a load that fits the power as well, except Strava, which has none, and
+  // a file that is stored without one.
+  if (
+    result.source !== 'calculated_power' ||
+    (!workout.ftp && source !== 'strava' && !hasFileWithoutLoad(workout))
+  ) {
+    return false
+  }
   const np = workout.normalizedPower || calculateNormalizedPower(streamPower(workout.streams)!)
   const ownValues = [result.tss!]
   if (workout.ftp) {
@@ -236,28 +256,70 @@ export async function isDerivedTSS(workoutRecord: Workout): Promise<boolean> {
   return ownValues.some((value) => Math.abs(value - tss) <= Math.max(0.5, value / 100))
 }
 
-/** Works out a TSS of our own again after its inputs changed. Only when `isDerivedTSS` held. */
+/**
+ * Whether the recording is from a file whose own summary has no TSS. Only for sources that send no
+ * load beside the file.
+ */
+function hasFileWithoutLoad(
+  workout: Pick<Workout, 'source'> & { streams: NormalizedStream | null }
+) {
+  if (workout.source !== 'fit_file' && workout.source !== 'garmin') return false
+  const summary = (
+    workout.streams?.extrasMeta as {
+      sessionSummary?: { trainingStressScore?: number | null } | null
+    } | null
+  )?.sessionSummary
+  return summary?.trainingStressScore !== undefined && !(Number(summary.trainingStressScore) > 0)
+}
+
+/**
+ * Works out a TSS of our own again after its inputs changed. Only when `isDerivedTSS` held before
+ * the change. A load that was entered or cleared since then stays.
+ */
 export async function recalculateDerivedTSS(
   workoutId: string,
   userId: string
 ): Promise<TSSNormalizationResult> {
-  const workout = await prisma.workout.findUnique({ where: { id: workoutId } })
-  if (!workout) throw new Error(`Workout ${workoutId} not found`)
+  let previous: Workout | null = null
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const workout: Workout | null = await prisma.workout.findUnique({ where: { id: workoutId } })
+    if (!workout) throw new Error(`Workout ${workoutId} not found`)
+    if (hasEditedTss(workout)) {
+      return {
+        tss: workout.tss,
+        source: 'manual',
+        confidence: 'high',
+        method: 'Entered by the athlete'
+      }
+    }
+    // Another request has worked it out from the same values, or a provider sent one.
+    const isSettled =
+      previous !== null &&
+      previous.tss !== workout.tss &&
+      previous.durationSec === workout.durationSec &&
+      previous.type === workout.type
+    if (workout.tss === null || isSettled) {
+      return {
+        tss: workout.tss,
+        source: 'none',
+        confidence: 'low',
+        method: 'Changed by another request'
+      }
+    }
 
-  // The heart rate load of Intervals.icu stays
-  const raw = (workout.rawJson ?? {}) as Record<string, unknown>
-  // The workout had a load, so a long one is no device left running: it keeps one of any size.
-  const { result, data } = await deriveTSS(
-    await attachStreamToWorkout(workout),
-    userId,
-    !readIntervalsLoad(raw, 'icu_hrss'),
-    Infinity
-  )
-  await prisma.workout.update({
-    where: { id: workoutId },
-    data: { tss: null, tssEstimate: null, ...data }
-  })
-  return result
+    // The heart rate load of Intervals.icu stays
+    const raw = (workout.rawJson ?? {}) as Record<string, unknown>
+    // The workout had a load, so a long one is no device left running: it keeps one of any size.
+    const { result, data } = await deriveTSS(
+      await attachStreamToWorkout(workout),
+      userId,
+      !readIntervalsLoad(raw, 'icu_hrss'),
+      Infinity
+    )
+    if (await saveCalculatedLoad(workout, { tss: null, tssEstimate: null, ...data })) return result
+    previous = workout
+  }
+  throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)
 }
 
 function streamPower(streams: NormalizedStream | null): number[] | null {

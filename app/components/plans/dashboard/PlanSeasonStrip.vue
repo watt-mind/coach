@@ -59,13 +59,15 @@
   import { useTranslate } from '@tolgee/vue'
   import { chartColors } from '~/utils/chart-colors'
   import { formatStoredDay } from '~/composables/useFormat'
-  import { eventLastDay } from '~~/shared/event-dates'
+  import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '~~/shared/event-dates'
 
   const props = defineProps<{ plan: any; selectedId: string | null }>()
   const emit = defineEmits<{ select: [blockId: string] }>()
 
   const { t } = useTranslate('plans')
-  const { getUserLocalDate, timezone } = useFormat()
+  const { t: tEvents } = useTranslate('events')
+  const { timezone } = useFormat()
+  const { today } = useLocalDay()
 
   const DAY = 24 * 3600 * 1000
 
@@ -85,11 +87,11 @@
     return share >= 0 && share <= 1 ? share * 100 : null
   }
 
-  const todayPosition = computed(() => positionOf(getUserLocalDate().getTime()))
+  const todayPosition = computed(() => positionOf(Date.parse(today.value)))
   // Counted in whole days: a share of the strip can round a week's first day into the week before.
   const currentWeek = computed(() => {
     if (todayPosition.value === null) return null
-    const days = Math.floor((getUserLocalDate().getTime() - planStart.value!) / DAY)
+    const days = Math.floor((Date.parse(today.value) - planStart.value!) / DAY)
     return Math.min(totalWeeks.value, Math.floor(days / 7) + 1)
   })
 
@@ -111,13 +113,17 @@
   })
 
   const countdown = computed(() => {
-    const today = getUserLocalDate().getTime()
     const upcoming = events.value
-      .filter((event) => new Date(event.date).getTime() >= today)
+      .filter((event) => eventLastDay(event) >= today.value)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0]
-    const date = upcoming?.date || props.plan.targetDate
+    if (upcoming && isMultiDayEventRunning(upcoming, today.value))
+      return `${upcoming.title} · ${tEvents.value('table_running')}`
+
+    const { targetDate } = props.plan
+    const date =
+      upcoming?.date || (targetDate && formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd'))
     if (!date) return null
-    const days = Math.round((new Date(date).getTime() - today) / DAY)
+    const days = calendarDaysBetween(today.value, date)
     if (days < 0) return null
     return t.value('dashboard_countdown', {
       name: upcoming?.title || t.value('dashboard_goal_date'),

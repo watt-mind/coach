@@ -129,6 +129,33 @@ describe('manual duplicate groups', () => {
     )
   })
 
+  const corrected = { tss: 0, trainingLoad: 0, manuallyEditedFields: ['tss', 'trainingLoad'] }
+  it.each([
+    ['takes over a corrected load', { tss: 80 }, corrected, 0],
+    ['keeps its own corrected load', { ...corrected, tss: 70 }, corrected, 70],
+    ['does not take over another load', { tss: 80 }, { tss: 60 }, 80],
+    [
+      'does not take over the corrected load of a part',
+      { tss: 80, durationSec: 7200, distanceMeters: 60_000 },
+      { ...corrected, durationSec: 3600, distanceMeters: 30_000 },
+      80
+    ]
+  ])('%s', async (_name, primary, secondary, expected) => {
+    db.workouts = [
+      { ...copy('a'), ...primary },
+      { ...copy('b'), ...secondary }
+    ]
+    await merge('a', 'b')
+    expect(db.workouts[0].tss).toBe(expected)
+    if (expected === 0) expect(db.workouts[0]).toMatchObject(corrected)
+  })
+
+  it('does not take over the corrected load of a copy that was hidden before', async () => {
+    db.workouts = [{ ...copy('a'), tss: 80 }, { ...copy('b', 'c'), ...corrected }, copy('c')]
+    await merge('a', 'b')
+    expect(db.workouts[0].tss).toBe(80)
+  })
+
   it('refreshes the fueling of every day in the group', async () => {
     const dates = ['a', 'b', 'c'].map((_, i) => new Date(`2026-03-2${i + 6}T12:00:00Z`))
     db.workouts = [copy('a'), copy('b'), copy('c', 'b')].map((w, i) => ({ ...w, date: dates[i] }))

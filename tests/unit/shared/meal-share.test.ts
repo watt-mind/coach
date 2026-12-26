@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mealIngredientQuantity, mealShare } from '../../../shared/meal-share'
+import { mealIngredientQuantity, mealShare, parseQuantity } from '../../../shared/meal-share'
 
 describe('mealShare', () => {
   it('takes a stored share between 0 and 1 and the whole recipe otherwise', () => {
@@ -17,5 +17,26 @@ describe('mealIngredientQuantity', () => {
     expect(mealIngredientQuantity(half, { quantity: 100 })).toBe(33.3)
     expect(mealIngredientQuantity(half, { quantity: 'a pinch' })).toBe('a pinch')
     expect(mealIngredientQuantity({}, { quantity: 100 })).toBe(100)
+  })
+})
+
+describe('parseQuantity', () => {
+  it.each([
+    ['1/2', 0.5],
+    ['1 1/2', 1.5],
+    ['1½', 1.5],
+    ['80', 80],
+    [0.04, 0.04],
+    ['1/0', null],
+    ['two', null],
+    ['', null],
+    [null, null]
+  ])('reads %s', (value, expected) => {
+    expect(parseQuantity(value)).toBe(expected)
+  })
+
+  it('takes a share of a fraction without losing small amounts', () => {
+    const tenth = { allocation: { ratio: 0.1 } }
+    expect(mealIngredientQuantity(tenth, { quantity: '1/2' })).toBe(0.05)
   })
 })

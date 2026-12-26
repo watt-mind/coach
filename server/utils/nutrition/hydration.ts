@@ -1,3 +1,4 @@
+import en from '../../../app/i18n/en/nutrition.json' with { type: 'json' }
 import {
   AMOUNT_PATTERN,
   AMOUNT_START,
@@ -79,16 +80,23 @@ export function getHydrationAdviceLevel(debtMl: number): HydrationAdviceLevel {
 }
 
 /** Server-side strategy summary fragment for hydration debt. */
-export function getHydrationAdviceSummary(debtMl: number): string | null {
+export function getHydrationAdviceSummary(
+  debtMl: number,
+  text: Record<
+    'strategy_hydration_severe' | 'strategy_hydration_high' | 'strategy_hydration_moderate',
+    string
+  > = en
+): string | null {
   const level = getHydrationAdviceLevel(debtMl)
+  const amount = String(Math.round(debtMl))
   if (level === 'severe') {
-    return ` WARNING: You are carrying a significant fluid debt of ${Math.round(debtMl)}ml. Prioritize rehydration today.`
+    return ` ${text.strategy_hydration_severe.replace('{amount}', amount)}`
   }
   if (level === 'high') {
-    return ' High fluid debt detected. Add 500ml of water to your next two meals to normalize.'
+    return ` ${text.strategy_hydration_high}`
   }
   if (debtMl > 1000) {
-    return ` Moderate fluid debt of ${Math.round(debtMl)}ml. Increase intake today.`
+    return ` ${text.strategy_hydration_moderate.replace('{amount}', amount)}`
   }
   return null
 }

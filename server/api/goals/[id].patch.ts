@@ -1,7 +1,7 @@
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
-import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
+import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { eventRepository } from '../../utils/repositories/eventRepository'
@@ -239,7 +239,8 @@ export default defineEventHandler(async (event) => {
     const { externalId, source, title, date, ...details } = eventData
     if (externalId && source && date) {
       const where = { userId_source_externalId: { userId, source, externalId } }
-      const eventRecord = await keepGoalDeadlines(userId, { source, externalId }, async () =>
+      const existing = await prisma.event.findUnique({ where, select: { id: true } })
+      const upsert = async () =>
         prisma.event.upsert({
           where,
           update: {
@@ -267,28 +268,23 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
-      )
+      const eventRecord = existing
+        ? await updateEventForUser(userId, existing.id, {
+            ...details,
+            title,
+            date: new Date(date)
+          })
+        : await keepGoalDeadlines(userId, { source, externalId }, upsert)
       data.events = { connect: { id: eventRecord.id } }
     } else if (title && date) {
       // Determine which event to update
       const existingEvent = existingGoal.events[0]
       if (existingEvent) {
-        await keepGoalDeadlines(userId, { id: existingEvent.id }, () =>
-          prisma.event.update({
-            where: { id: existingEvent.id },
-            data: {
-              title,
-              date: new Date(date),
-              endDate: movedEventEnd(existingEvent, new Date(date)),
-              type: details.type,
-              subType: details.subType,
-              distance: details.distance,
-              elevation: details.elevation,
-              expectedDuration: details.expectedDuration,
-              terrain: details.terrain
-            }
-          })
-        )
+        await updateEventForUser(userId, existingEvent.id, {
+          ...details,
+          title,
+          date: new Date(date)
+        })
       } else {
         const eventRecord = await prisma.event.create({
           data: {
@@ -317,10 +313,17 @@ export default defineEventHandler(async (event) => {
   data.updatedAt = new Date()
 
   try {
-    const goal = await prisma.goal.update({
-      where: { id },
-      data
-    })
+    // Other races can bring another last day: the deadline and the plan follow, as when a race is
+    // linked or moved on its own page. A deadline sent along is the athlete's own.
+    const goal = data.events
+      ? await prisma.$transaction(async (tx) => {
+          await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
+            id
+          ])
+          const { targetDate, eventDate } = data
+          return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
+        })
+      : await prisma.goal.update({ where: { id }, data })
 
     if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {
       await applyGoalRaceType({

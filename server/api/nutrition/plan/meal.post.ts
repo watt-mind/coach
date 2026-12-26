@@ -1,38 +1,7 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { planMealSchema } from '../../../utils/nutrition/plan-meal-schema'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
-
-// mealJson flows untouched into grocery aggregation, dashboards, and reconciliation, so the
-// shape is validated here while unknown extra fields still pass through.
-const numberLike = z.union([z.number(), z.string()])
-
-const ingredientSchema = z
-  .object({
-    item: z.string().optional(),
-    name: z.string().optional(),
-    quantity: numberLike.nullish(),
-    unit: z.string().nullish(),
-    category: z.string().nullish()
-  })
-  .passthrough()
-
-const mealSchema = z
-  .object({
-    title: z.string().optional(),
-    name: z.string().optional(),
-    totals: z
-      .object({
-        carbs: numberLike.nullish(),
-        protein: numberLike.nullish(),
-        kcal: numberLike.nullish(),
-        calories: numberLike.nullish(),
-        fat: numberLike.nullish()
-      })
-      .passthrough()
-      .optional(),
-    ingredients: z.array(ingredientSchema).optional()
-  })
-  .passthrough()
 
 const windowAssignmentSchema = z
   .object({
@@ -49,7 +18,7 @@ const windowAssignmentSchema = z
 const lockMealSchema = z.object({
   date: z.string().min(8),
   windowType: z.string().min(1),
-  meal: mealSchema,
+  meal: planMealSchema,
   slotName: z.string().optional(),
   windowKey: z.string().optional(),
   windowAssignments: z.array(windowAssignmentSchema).optional()
@@ -106,6 +75,7 @@ export default defineEventHandler(async (event) => {
       planMeal: result
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('[nutrition/plan/meal.post] failed', {
       userId,
       date: body.date,

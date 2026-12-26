@@ -310,6 +310,14 @@
 
   const props = defineProps<{
     windows: any[]
+    /** Figures of the whole day, also of its windows that are over. */
+    dayTotals?: Array<{
+      dateKey: string
+      totalCarbs: number
+      totalProtein: number
+      plannedCarbs: number
+      plannedProtein: number
+    }>
   }>()
 
   const emit = defineEmits(['export-grocery', 'suggest'])
@@ -328,7 +336,8 @@
     >()
 
     for (const window of props.windows) {
-      const dateKey = window.dateKey || formatDate(window.startTime, 'yyyy-MM-dd')
+      const dateKey =
+        window.eatingDateKey || window.dateKey || formatDate(window.startTime, 'yyyy-MM-dd')
       const existing = groups.get(dateKey)
 
       if (!existing) {
@@ -352,7 +361,10 @@
       }
     }
 
-    return Array.from(groups.values())
+    return Array.from(groups.values(), (group) => ({
+      ...group,
+      ...props.dayTotals?.find((day) => day.dateKey === group.dateKey)
+    }))
   })
 
   function formatGrams(value: number) {
@@ -395,7 +407,12 @@
   function buildWindowAssignments(day: any, selectedWindow: any) {
     const selectedKey = startTimeKey(selectedWindow.startTime)
     const overlappingWindows = day.windows.filter(
-      (window: any) => startTimeKey(window.startTime) === selectedKey
+      (window: any) =>
+        window === selectedWindow ||
+        // A meal chosen for another window at this time stays.
+        (startTimeKey(window.startTime) === selectedKey &&
+          !window.isLocked &&
+          window.dateKey === selectedWindow.dateKey)
     )
     const windowsToAssign = overlappingWindows.length > 1 ? overlappingWindows : [selectedWindow]
     return windowsToAssign.map((window: any) => ({
@@ -422,10 +439,13 @@
       { carbs: 0, protein: 0, kcal: 0 }
     )
     const currentlyAssignedCarbs = day.windows
-      .filter((candidate: any) =>
-        windowAssignments.some(
-          (assignment: any) => assignment.windowKey === resolveWindowKey(candidate)
-        )
+      .filter(
+        (candidate: any) =>
+          // Keys are unique within the day a window is planned with
+          candidate.dateKey === window.dateKey &&
+          windowAssignments.some(
+            (assignment: any) => assignment.windowKey === resolveWindowKey(candidate)
+          )
       )
       .reduce((sum: number, candidate: any) => {
         return sum + Number(candidate.isLocked ? candidate.lockedMeal?.totals?.carbs || 0 : 0)
@@ -433,7 +453,7 @@
 
     emit('suggest', {
       ...window,
-      dateKey: day.dateKey,
+      dateKey: window.dateKey || day.dateKey,
       targetCarbs: mergedTargets.carbs || Number(window.targetCarbs || 0),
       targetProtein: mergedTargets.protein || Number(window.targetProtein || 0),
       targetKcal: mergedTargets.kcal || Number(window.targetKcal || 0),

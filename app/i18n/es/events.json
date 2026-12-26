@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Elige el subtipo",
   "form_start_time": "Hora de salida",
   "form_save_failed": "No se pudo guardar el evento",
+  "form_changed_elsewhere": "Este evento se ha modificado entretanto. Tus datos siguen aquí. Revísalos y vuelve a guardar.",
   "form_date": "Fecha",
   "form_date_required": "La fecha es obligatoria",
   "form_description": "Descripción",
