@@ -8,7 +8,16 @@
         <UFormField :label="t('library_visibility')" :help="t('public_visibility_help')">
           <USelect v-model="plan.visibility" :items="visibilityOptions" class="w-full" />
         </UFormField>
-        <UFormField :label="t('public_access')" :help="t('public_access_help')">
+        <UFormField v-if="plan.visibility === 'TEAM'" :label="t('library_select_team')">
+          <USelectMenu
+            v-model="plan.teamId"
+            value-key="id"
+            :items="teams"
+            :loading="loadingTeams"
+            :placeholder="t('library_choose_team')"
+          />
+        </UFormField>
+        <UFormField v-else :label="t('public_access')" :help="t('public_access_help')">
           <USelect v-model="plan.accessState" :items="accessStateOptions" class="w-full" />
         </UFormField>
       </div>
@@ -174,6 +183,15 @@
     weekOptions: Array<{ id: string; label: string; blockName: string }>
   }>()
   const plan = defineModel<any>('plan', { required: true })
+
+  const { teams, loadingTeams, fetchTeams } = usePlanTeams()
+  watch(
+    () => plan.value.visibility,
+    (visibility) => {
+      if (visibility === 'TEAM') void fetchTeams()
+    },
+    { immediate: true }
+  )
 
   const label = (group: string, value: string) =>
     publicPlanLabel((key) => t.value(key), group, value)

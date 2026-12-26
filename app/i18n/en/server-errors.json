@@ -99,6 +99,7 @@
   "acting_not_available": "This is not available while acting as an athlete",
   "athlete_slug_taken": "That athlete slug is already in use.",
   "coach_slug_taken": "That coach slug is already in use.",
+  "plan_public_access": "Choose free or restricted access for a public plan.",
   "plan_slug_taken": "That plan slug is already in use.",
   "plan_preview_only": "This plan is only a preview. Ask its author to share the full plan with you.",
   "team_plan_needs_team": "Team plans require a team ID.",

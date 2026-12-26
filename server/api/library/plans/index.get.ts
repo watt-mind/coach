@@ -57,6 +57,8 @@ export default defineEventHandler(async (event) => {
     ]
   } else if (type === 'public') {
     where.visibility = 'PUBLIC'
+    where.accessState = { in: ['FREE', 'RESTRICTED'] }
+    where.user = { deactivatedAt: null }
   } else {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }

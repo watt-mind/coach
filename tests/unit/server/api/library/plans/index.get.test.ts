@@ -43,6 +43,14 @@ describe('GET /api/library/plans?type=favorites', () => {
     vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([])
   })
 
+  it('lists only available public plans from active authors', async () => {
+    await callHandler(await getHandler(), { type: 'public' }, { id: 'user' })
+    expect(vi.mocked(prisma.trainingPlan.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      visibility: 'PUBLIC',
+      accessState: { in: ['FREE', 'RESTRICTED'] },
+      user: { deactivatedAt: null }
+    })
+  })
   it('returns 401 without a session', async () => {
     const handler = await getHandler()
     await expect(callHandler(handler, { type: 'favorites' }, null)).rejects.toMatchObject({

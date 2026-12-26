@@ -274,6 +274,7 @@ export function usePlanArchitect(planId: string) {
 
     return {
       visibility: plan.visibility,
+      teamId: plan.visibility === 'TEAM' ? (plan.teamId ?? null) : null,
       accessState: plan.accessState,
       slug: plan.slug || null,
       primarySport: plan.primarySport || null,
