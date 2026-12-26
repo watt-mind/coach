@@ -6,7 +6,7 @@ import { publishActivityEvent } from '../activity-realtime'
 import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { discardAdherenceIfRemeasured } from '../outdated-adherence'
+import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { pbDetectionService } from '../services/pbDetectionService'
@@ -289,7 +289,7 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>,
+    condition?: { [Field in keyof Workout]?: Prisma.WorkoutWhereInput[Field] } & { id?: never },
     /** Runs in the same transaction as the update. */
     afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
   ) {
@@ -384,6 +384,26 @@ export const workoutRepository = {
   },
 
   /**
+   * After an import: marks the analysis when the provider corrected what it describes. A failure is
+   * only logged, as the workout is saved by then. A run that is still working is left alone: without
+   * a result yet, marking it would make the next sync pay for a second automatic analysis.
+   */
+  async markAnalysisOutdatedIfRemeasured(
+    before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>
+  ) {
+    if (!before || !isAnalyzedDifferently(before, after)) return
+    try {
+      await this.markAnalysisOutdated(after.id, ['COMPLETED'])
+    } catch (error) {
+      console.error('[WorkoutRepository] Failed to mark the analysis outdated', {
+        workoutId: after.id,
+        error
+      })
+    }
+  },
+
+  /**
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)
@@ -409,6 +429,7 @@ export const workoutRepository = {
       update: keepManualEdits(updateData, existing)
     })
     await discardAdherenceIfRemeasured(existing, record)
+    await this.markAnalysisOutdatedIfRemeasured(existing, record)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {
