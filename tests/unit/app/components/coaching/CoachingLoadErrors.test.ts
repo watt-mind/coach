@@ -172,3 +172,30 @@ describe('retry while the page reloads', () => {
     expect(retry().attributes('disabled')).toBeDefined()
   })
 })
+
+it.each([
+  ['OWNER', ['ATHLETE', 'COACH', 'ADMIN']],
+  ['ADMIN', ['ATHLETE', 'COACH']],
+  ['COACH', []]
+] as const)('offers only roles a team %s can assign', async (role, allowed) => {
+  const wrapper = await mountPage(TeamPage)
+  const state = (wrapper.vm as any).$.setupState
+  state.team.members[0].role = role
+  expect(state.staffRoleOptions.map((item: any) => item.value)).toEqual(allowed)
+  expect(state.roleLabel('OWNER')).toBe('team_role_owner')
+})
+
+it('only shows an admin the role menu for active non-owners', async () => {
+  const wrapper = await mountPage(TeamPage)
+  const state = (wrapper.vm as any).$.setupState
+  state.team.members[0].role = 'ADMIN'
+  state.team.members.push(
+    { id: 'one', userId: 'one', user: { name: 'Owner' }, status: 'ACTIVE', role: 'OWNER' },
+    { id: 'two', userId: 'two', user: { name: 'Active' }, status: 'ACTIVE', role: 'COACH' },
+    { id: 'three', userId: 'three', user: { name: 'Inactive' }, status: 'INACTIVE', role: 'COACH' }
+  )
+  await flushPromises()
+  expect(wrapper.find('[aria-label^="Active:"]').exists()).toBe(true)
+  expect(wrapper.find('[aria-label^="Owner:"]').exists()).toBe(false)
+  expect(wrapper.find('[aria-label^="Inactive:"]').exists()).toBe(false)
+})
