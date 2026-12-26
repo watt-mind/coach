@@ -235,4 +235,28 @@ describe('Fitbit days to sync', () => {
     expect(writeSyncStatus.mock.lastCall?.[1]).toMatchObject({ syncStatus: 'FAILED' })
     expect(writeSyncStatus.mock.lastCall?.[1]).not.toHaveProperty('lastSyncAt')
   })
+
+  it('leaves the stored food alone when Fitbit cannot deliver the food log', async () => {
+    const { IntegrationProviderError } = await import('../../../server/utils/integration-errors')
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    hasStoredFitbitData.mockReturnValueOnce(true)
+    saveDay.mockClear()
+    fetchFitbitFoodLog.mockRejectedValueOnce(
+      new IntegrationProviderError({
+        provider: 'fitbit',
+        integrationId: 'i1',
+        statusCode: 503,
+        message: 'Fitbit API unavailable: 503 Service Unavailable'
+      })
+    )
+
+    await expect(
+      (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+    ).rejects.toThrow('Fitbit API unavailable')
+    expect(saveDay).not.toHaveBeenCalled()
+  })
 })

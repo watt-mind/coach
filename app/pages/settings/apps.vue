@@ -1065,10 +1065,23 @@
       const description =
         errorMsg === 'no_code'
           ? tr('apps_toast_auth_cancelled', 'Authorization was cancelled or no code was received')
-          : tr('apps_toast_connect_failed_desc', `Failed to connect to ${provider}: ${errorMsg}`, {
-              provider,
-              error: errorMsg
-            })
+          : errorMsg === 'account-already-linked'
+            ? tr(
+                'apps_toast_account_linked_desc',
+                `This ${provider} account is connected to another Coach Watts account. Disconnect it there or contact support.`,
+                { provider }
+              )
+            : errorMsg === 'connection_failed'
+              ? tr(
+                  'apps_toast_connect_failed_retry',
+                  `Failed to connect to ${provider}. Please try again.`,
+                  { provider }
+                )
+              : tr(
+                  'apps_toast_connect_failed_desc',
+                  `Failed to connect to ${provider}: ${errorMsg}`,
+                  { provider, error: errorMsg }
+                )
 
       toast.add({
         title: tr('apps_toast_connection_failed', 'Connection Failed'),

@@ -403,7 +403,8 @@ describe('runIngestStrava summary change detection', () => {
     isPrivate: false,
     gearId: 'b123',
     manuallyEditedFields: [],
-    updatedAt: new Date('2026-07-02T00:00:00.000Z')
+    updatedAt: new Date('2026-07-02T00:00:00.000Z'),
+    rawJson: { ...baseSummary }
   }
 
   beforeEach(() => {
@@ -420,7 +421,7 @@ describe('runIngestStrava summary change detection', () => {
     workoutRepoMock.upsert.mockReset().mockResolvedValue({ isNew: false, record: { id: 'w-555' } })
   })
 
-  it('skips detail fetch when summary fields are unchanged or only differ in manuallyEditedFields', async () => {
+  it('skips detail fetch when summary fields are unchanged or only the stored workout was corrected', async () => {
     strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
     workoutRepoMock.getByExternalId.mockResolvedValueOnce(existingWorkout)
 
@@ -434,8 +435,9 @@ describe('runIngestStrava summary change detection', () => {
     strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
     workoutRepoMock.getByExternalId.mockResolvedValueOnce({
       ...existingWorkout,
+      // Corrected before manuallyEditedFields existed
       title: 'Athlete Hand-Edited Title',
-      manuallyEditedFields: ['title']
+      distanceMeters: 41000
     })
 
     await runIngestStrava({

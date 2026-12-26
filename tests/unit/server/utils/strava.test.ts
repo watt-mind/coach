@@ -40,6 +40,12 @@ function failure(status: number, body = '<html>' + 'x'.repeat(100_000)) {
   return new Response(body, { status, headers: { 'content-type': 'text/html' } })
 }
 
+// What Strava answers for a refresh token it no longer accepts
+const REJECTED_TOKEN = JSON.stringify({
+  message: 'Bad Request',
+  errors: [{ resource: 'RefreshToken', field: 'refresh_token', code: 'invalid' }]
+})
+
 // Attach the rejection handler before advancing timers to avoid unhandled rejections.
 function capture() {
   return fetchStravaActivityStreams(integration, 42).catch((error: unknown) => error)
@@ -187,7 +193,9 @@ describe('Strava token refresh', () => {
   })
 
   async function refreshFailure(status: number, expectMarkedFailed = false) {
-    fetchMock.mockResolvedValue(failure(status))
+    fetchMock.mockResolvedValue(
+      expectMarkedFailed ? failure(status, REJECTED_TOKEN) : failure(status)
+    )
     const error = await refreshStravaToken(stored).catch((error: unknown) => error)
     if (expectMarkedFailed) {
       expect(prisma.integration.update).toHaveBeenCalledExactlyOnceWith({
@@ -208,6 +216,15 @@ describe('Strava token refresh', () => {
     const error = await refreshFailure(status)
     expect(error).toBeInstanceOf(IntegrationProviderError)
     expect(error).toMatchObject({ provider: 'strava', statusCode: status })
+  })
+
+  it('leaves the connection alone when Strava rejects our app credentials', async () => {
+    fetchMock.mockResolvedValue(
+      failure(401, JSON.stringify({ errors: [{ resource: 'Application', code: 'invalid' }] }))
+    )
+    const error = await refreshStravaToken(stored).catch((error: unknown) => error)
+    expect(error).not.toBeInstanceOf(IntegrationAuthError)
+    expect(prisma.integration.update).not.toHaveBeenCalled()
   })
 
   it.each([400, 401])('classifies %i as an authorization error', async (status) => {
@@ -298,7 +315,9 @@ describe('Strava event confirmation', () => {
     })
 
     it('uses the token of a concurrent refresh when its own is rejected', async () => {
-      fetchMock.mockResolvedValueOnce(failure(400)).mockResolvedValueOnce(new Response('{}'))
+      fetchMock
+        .mockResolvedValueOnce(failure(400, REJECTED_TOKEN))
+        .mockResolvedValueOnce(new Response('{}'))
       vi.mocked(prisma.integration.findUnique)
         .mockResolvedValueOnce(expired)
         .mockResolvedValueOnce(expired)
@@ -313,7 +332,7 @@ describe('Strava event confirmation', () => {
     })
 
     it.each([400, 401])('treats a refresh rejected with %i as unauthorized', async (status) => {
-      fetchMock.mockResolvedValue(failure(status))
+      fetchMock.mockResolvedValue(failure(status, REJECTED_TOKEN))
       vi.mocked(prisma.integration.findUnique).mockResolvedValue(expired)
       const state = checkStravaAuthorization(expired)
       await vi.runAllTimersAsync()

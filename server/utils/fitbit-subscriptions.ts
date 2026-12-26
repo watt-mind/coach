@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto'
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import { ensureValidFitbitToken } from './fitbit'
 
 const FITBIT_API_BASE = 'https://api.fitbit.com'
 const LEGACY_FITBIT_SUBSCRIPTION_ID = 'coachwatts'
+const FITBIT_SUBSCRIPTION_TIMEOUT_MS = 5_000
 
 /** Fitbit collection paths we subscribe to for webhook-driven ingest. */
 export const FITBIT_WEBHOOK_COLLECTIONS = ['foods', 'body', 'sleep', 'activities'] as const
@@ -27,6 +29,19 @@ interface FitbitApiSubscriptionEntry {
   subscriptionId?: string
 }
 
+/**
+ * Fitbit wants subscription ids to be unique across all athletes, and short. They change with the
+ * Fitbit account, because the previous account keeps its own.
+ */
+export function getFitbitSubscriptionKey(
+  integration: Pick<Integration, 'id' | 'externalUserId'>
+): string {
+  return createHash('sha256')
+    .update(`${integration.id}:${integration.externalUserId || ''}`)
+    .digest('hex')
+    .slice(0, 24)
+}
+
 export function getFitbitSubscriptionId(
   subscriptionKey: string,
   collection: FitbitWebhookCollection
@@ -42,7 +57,8 @@ async function listFitbitCollectionSubscriptions(
     method: 'GET',
     headers: {
       Authorization: `Bearer ${accessToken}`
-    }
+    },
+    signal: AbortSignal.timeout(FITBIT_SUBSCRIPTION_TIMEOUT_MS)
   })
 
   if (!response.ok) return null
@@ -63,15 +79,53 @@ async function deleteFitbitCollectionSubscription(
       method: 'DELETE',
       headers: {
         Authorization: `Bearer ${accessToken}`
-      }
+      },
+      signal: AbortSignal.timeout(FITBIT_SUBSCRIPTION_TIMEOUT_MS)
     }
   )
 }
 
+async function subscribeCollection(
+  accessToken: string,
+  subscriptionKey: string,
+  collection: FitbitWebhookCollection
+): Promise<{ state: 'subscribed' | 'alreadySubscribed' } | { status: number; message: string }> {
+  const subscriptionId = getFitbitSubscriptionId(subscriptionKey, collection)
+  const post = () =>
+    fetch(
+      `${FITBIT_API_BASE}/1/user/-/${collection}/apiSubscriptions/${encodeURIComponent(subscriptionId)}.json`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(FITBIT_SUBSCRIPTION_TIMEOUT_MS)
+      }
+    )
+
+  let response = await post()
+  if (response.status === 409) {
+    const existing = (await listFitbitCollectionSubscriptions(accessToken, collection)) || []
+    if (existing.some((entry) => entry.subscriptionId === subscriptionId)) {
+      return { state: 'alreadySubscribed' }
+    }
+
+    // Fitbit keeps one of our subscriptions per athlete and collection. Another id is the old
+    // shared one, or left from an earlier connection that could not be removed.
+    const outdated = existing.flatMap((entry) => entry.subscriptionId || [])
+    if (outdated.length > 0) {
+      for (const id of outdated) {
+        await deleteFitbitCollectionSubscription(accessToken, collection, id)
+      }
+      response = await post()
+    }
+  }
+
+  if (response.ok) return { state: 'subscribed' }
+  const errorText = await response.text().catch(() => '')
+  return { status: response.status, message: errorText || response.statusText }
+}
+
 /**
  * Register Fitbit API subscriptions so the app subscriber endpoint receives POST notifications.
- * Uses a unique subscription ID per integration and collection, verifies 409 conflicts against
- * this user's own subscriptions, and migrates any legacy shared subscription ID.
  */
 export async function subscribeFitbitWebhooks(
   accessToken: string,
@@ -83,81 +137,19 @@ export async function subscribeFitbitWebhooks(
     failed: []
   }
 
-  for (const collection of FITBIT_WEBHOOK_COLLECTIONS) {
-    const subscriptionId = getFitbitSubscriptionId(subscriptionKey, collection)
-    const url = `${FITBIT_API_BASE}/1/user/-/${collection}/apiSubscriptions/${encodeURIComponent(subscriptionId)}.json`
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${accessToken}`
-        }
-      })
-
-      if (response.ok) {
-        result.subscribed.push(collection)
-        continue
-      }
-
-      if (response.status === 409) {
-        const conflictText = await response.text().catch(() => '')
-        const existing = await listFitbitCollectionSubscriptions(accessToken, collection)
-
-        if (existing?.some((entry) => entry.subscriptionId === subscriptionId)) {
-          result.alreadySubscribed.push(collection)
-          continue
-        }
-
-        if (existing?.some((entry) => entry.subscriptionId === LEGACY_FITBIT_SUBSCRIPTION_ID)) {
-          const removeLegacy = await deleteFitbitCollectionSubscription(
-            accessToken,
-            collection,
-            LEGACY_FITBIT_SUBSCRIPTION_ID
-          )
-          if (removeLegacy.ok || removeLegacy.status === 404) {
-            const retry = await fetch(url, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${accessToken}`
-              }
-            })
-            if (retry.ok) {
-              result.subscribed.push(collection)
-              continue
-            }
-            const retryText = await retry.text().catch(() => '')
-            result.failed.push({
-              collection,
-              status: retry.status,
-              message: retryText || retry.statusText
-            })
-            continue
-          }
-        }
-
-        result.failed.push({
-          collection,
-          status: 409,
-          message: conflictText || response.statusText || 'Conflict'
-        })
-        continue
-      }
-
-      const errorText = await response.text().catch(() => '')
-      result.failed.push({
-        collection,
-        status: response.status,
-        message: errorText || response.statusText
-      })
-    } catch (error: any) {
-      result.failed.push({
-        collection,
+  const outcomes = await Promise.all(
+    FITBIT_WEBHOOK_COLLECTIONS.map((collection) =>
+      subscribeCollection(accessToken, subscriptionKey, collection).catch((error: any) => ({
         status: 0,
         message: error?.message || 'Network error'
-      })
-    }
-  }
+      }))
+    )
+  )
+  outcomes.forEach((outcome, index) => {
+    const collection = FITBIT_WEBHOOK_COLLECTIONS[index]!
+    if ('state' in outcome) result[outcome.state].push(collection)
+    else result.failed.push({ collection, ...outcome })
+  })
 
   return result
 }
@@ -176,44 +168,37 @@ export async function unsubscribeFitbitWebhooks(
     failed: []
   }
 
-  for (const collection of FITBIT_WEBHOOK_COLLECTIONS) {
-    const subscriptionId = getFitbitSubscriptionId(subscriptionKey, collection)
-
-    try {
-      const response = await deleteFitbitCollectionSubscription(
-        accessToken,
-        collection,
-        subscriptionId
-      )
-
-      if (response.ok) {
-        result.removed.push(collection)
-      } else if (response.status === 404) {
-        result.notFound.push(collection)
-      } else {
+  const outcomes = await Promise.all(
+    FITBIT_WEBHOOK_COLLECTIONS.map(async (collection) => {
+      try {
+        const [response] = await Promise.all([
+          deleteFitbitCollectionSubscription(
+            accessToken,
+            collection,
+            getFitbitSubscriptionId(subscriptionKey, collection)
+          ),
+          options.includeLegacy
+            ? deleteFitbitCollectionSubscription(
+                accessToken,
+                collection,
+                LEGACY_FITBIT_SUBSCRIPTION_ID
+              ).catch(() => null)
+            : null
+        ])
+        if (response.ok) return null
         const errorText = await response.text().catch(() => '')
-        result.failed.push({
-          collection,
-          status: response.status,
-          message: errorText || response.statusText
-        })
+        return { status: response.status, message: errorText || response.statusText }
+      } catch (error: any) {
+        return { status: 0, message: error?.message || 'Network error' }
       }
-
-      if (options.includeLegacy) {
-        await deleteFitbitCollectionSubscription(
-          accessToken,
-          collection,
-          LEGACY_FITBIT_SUBSCRIPTION_ID
-        ).catch(() => {})
-      }
-    } catch (error: any) {
-      result.failed.push({
-        collection,
-        status: 0,
-        message: error?.message || 'Network error'
-      })
-    }
-  }
+    })
+  )
+  outcomes.forEach((failure, index) => {
+    const collection = FITBIT_WEBHOOK_COLLECTIONS[index]!
+    if (!failure) result.removed.push(collection)
+    else if (failure.status === 404) result.notFound.push(collection)
+    else result.failed.push({ collection, ...failure })
+  })
 
   return result
 }
@@ -228,24 +213,24 @@ export async function ensureFitbitWebhookSubscriptions(
 ): Promise<FitbitSubscriptionResult | null> {
   if (!integration?.id || !integration?.accessToken) return null
 
+  const key = getFitbitSubscriptionKey(integration)
   const settings = (integration.settings as Record<string, any> | null) || {}
-  if (!options.force && settings.webhookSubscriptionsKey === integration.id) {
+  if (!options.force && settings.webhookSubscriptionsKey === key) {
     return null
   }
 
   const active = options.force ? integration : await ensureValidFitbitToken(integration)
-  const result = await subscribeFitbitWebhooks(active.accessToken, integration.id)
+  const result = await subscribeFitbitWebhooks(active.accessToken, key)
 
   if (result.failed.every((entry) => entry.status === 403)) {
-    await prisma.integration.update({
-      where: { id: integration.id },
-      data: {
-        settings: {
-          ...settings,
-          webhookSubscriptionsKey: integration.id
-        }
-      }
-    })
+    // Only this key: the athlete may have changed other settings since the row was read.
+    await prisma.$executeRaw`
+      UPDATE "Integration"
+      SET "settings" =
+        CASE WHEN jsonb_typeof("settings") = 'object' THEN "settings" ELSE '{}'::jsonb END ||
+        jsonb_build_object('webhookSubscriptionsKey', ${key}::text)
+      WHERE "id" = ${integration.id}
+    `
   }
 
   return result

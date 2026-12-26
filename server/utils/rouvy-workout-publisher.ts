@@ -20,6 +20,7 @@ function buildRouvyFilename(title: string) {
 }
 
 export async function publishPlannedWorkoutToRouvy(workoutId: string, userId: string) {
+  const requestedAt = new Date()
   const release = await waitForSharedLock(`rouvy-publish:${workoutId}`, {
     waitMs: 20_000,
     busyError: () =>
@@ -48,6 +49,19 @@ export async function publishPlannedWorkoutToRouvy(workoutId: string, userId: st
     }
 
     const { workout, sportSettings, settingsStaleness } = precondition.context
+
+    // A second click waited for the first one, which has sent the workout meanwhile.
+    const published = await plannedWorkoutPublishRepository.getByProvider(workout.id, 'rouvy')
+    if (
+      published?.status === 'SYNCED' &&
+      published.lastSyncedAt &&
+      published.lastSyncedAt >= requestedAt
+    ) {
+      return {
+        success: true,
+        message: appendPublishStalenessWarning('Workout published to ROUVY.', settingsStaleness)
+      }
+    }
 
     const integration = await prisma.integration.findFirst({
       where: { userId, provider: 'rouvy' }

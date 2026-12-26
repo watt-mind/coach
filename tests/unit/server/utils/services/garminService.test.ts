@@ -404,10 +404,14 @@ describe('GarminService.getActivityFileExternalIds', () => {
       .spyOn(GarminService, 'processActivities')
       .mockResolvedValue(undefined)
 
-    await GarminService.processUserSummaries('garmin-1', {
-      activities: [{ userId: 'garmin-1', summaryId: 'a1' }],
-      manuallyUpdatedActivities: [{ userId: 'garmin-1', summaryId: 'm1' }]
-    })
+    await GarminService.processUserSummaries(
+      'garmin-1',
+      {
+        activities: [{ userId: 'garmin-1', summaryId: 'a1' }],
+        manuallyUpdatedActivities: [{ userId: 'garmin-1', summaryId: 'm1' }]
+      },
+      null
+    )
 
     expect(processActivitiesSpy).toHaveBeenCalledWith(
       'user-1',
@@ -416,7 +420,7 @@ describe('GarminService.getActivityFileExternalIds', () => {
         { userId: 'garmin-1', summaryId: 'm1' }
       ],
       expect.anything(),
-      undefined
+      null
     )
   })
 })

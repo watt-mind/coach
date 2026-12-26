@@ -188,13 +188,7 @@ export const ingestFitbitTask = task({
           foodGoals = await fetchFitbitFoodGoals(integration)
         } catch (error) {
           if (isFitbitFatalError(error)) throw error
-          if (isFitbitPermissionError(error)) {
-            logger.warn('Fitbit food goals scope not granted; skipping food goals', { error })
-          } else {
-            errorCount++
-            firstError ??= error
-            logger.warn('Failed to fetch Fitbit food goals', { error })
-          }
+          logger.warn('No Fitbit food goals; importing without them', { error })
         }
       }
 
@@ -262,7 +256,7 @@ export const ingestFitbitTask = task({
 
           let foodLog: Awaited<ReturnType<typeof fetchFitbitFoodLog>> | null = null
           let waterLog: Awaited<ReturnType<typeof fetchFitbitWaterLog>> | null = null
-          let nutritionDenied = false
+          let nutritionMissing = false
 
           if (shouldFetchNutrition) {
             try {
@@ -272,8 +266,9 @@ export const ingestFitbitTask = task({
               waterLog = await fetchFitbitWaterLog(integration, date)
             } catch (error) {
               if (isFitbitFatalError(error)) throw error
+              // Saving the day without the food or the water would erase what is stored.
+              nutritionMissing = true
               if (isFitbitPermissionError(error)) {
-                nutritionDenied = true
                 logger.warn(`[${date}] Fitbit nutrition scope not granted; skipping nutrition`, {
                   error
                 })
@@ -379,7 +374,7 @@ export const ingestFitbitTask = task({
           // deleted in Fitbit disappear here too.
           const hasNutritionData =
             shouldFetchNutrition &&
-            !nutritionDenied &&
+            !nutritionMissing &&
             (!(foodsCount === 0 && calories === 0 && water === 0) ||
               hasStoredFitbitData(await nutritionRepository.getByDate(userId, dateObj)))
 

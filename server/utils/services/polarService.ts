@@ -185,7 +185,8 @@ export const polarService = {
       }
     }
 
-    if (firstError) throw firstError
+    // One bad night must not fail every sync while it stays in Polar's list.
+    if (firstError && count === 0) throw firstError
     return count
   },
 

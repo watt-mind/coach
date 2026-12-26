@@ -5,20 +5,19 @@ import {
   ensureFitbitWebhookSubscriptions,
   FITBIT_WEBHOOK_COLLECTIONS,
   getFitbitSubscriptionId,
+  getFitbitSubscriptionKey,
   subscribeFitbitWebhooks,
   unsubscribeFitbitWebhooks
 } from '../../../../server/utils/fitbit-subscriptions'
 
-const { integrationUpdate, ensureValidFitbitToken } = vi.hoisted(() => ({
-  integrationUpdate: vi.fn(),
+const { executeRaw, ensureValidFitbitToken } = vi.hoisted(() => ({
+  executeRaw: vi.fn(),
   ensureValidFitbitToken: vi.fn(async (integration: Integration) => integration)
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
-    integration: {
-      update: integrationUpdate
-    }
+    $executeRaw: executeRaw
   }
 }))
 vi.mock('../../../../server/utils/fitbit', () => ({
@@ -28,7 +27,7 @@ vi.mock('../../../../server/utils/fitbit', () => ({
 describe('subscribeFitbitWebhooks', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn())
-    integrationUpdate.mockReset().mockResolvedValue({})
+    executeRaw.mockReset().mockResolvedValue({})
     ensureValidFitbitToken.mockClear()
   })
 
@@ -130,6 +129,36 @@ describe('subscribeFitbitWebhooks', () => {
     expect(result.failed).toEqual([])
   })
 
+  it('replaces a subscription left from an earlier connection', async () => {
+    const deleted: string[] = []
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (init?.method === 'DELETE') {
+        deleted.push(url)
+        return new Response(null, { status: 204 })
+      }
+      if (init?.method === 'GET') {
+        return new Response(
+          JSON.stringify({ apiSubscriptions: [{ subscriptionId: 'old-connection' }] })
+        )
+      }
+      return new Response('', { status: deleted.length < 4 ? 409 : 201 })
+    })
+
+    const result = await subscribeFitbitWebhooks('access-token', 'int-new')
+
+    expect(deleted).toHaveLength(FITBIT_WEBHOOK_COLLECTIONS.length)
+    expect(deleted[0]).toContain('/apiSubscriptions/old-connection.json')
+    expect(result.failed).toEqual([])
+  })
+
+  it('uses another short id after connecting a different Fitbit account', () => {
+    const id = '3f0c1f0e-1111-2222-3333-444455556666'
+    const key = getFitbitSubscriptionKey({ id, externalUserId: 'A' })
+    expect(key).not.toBe(getFitbitSubscriptionKey({ id, externalUserId: 'B' }))
+    expect(getFitbitSubscriptionId(key, 'activities').length).toBeLessThanOrEqual(50)
+  })
+
   it('records failures for other HTTP errors', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response('bad request', { status: 400 }))
 
@@ -173,7 +202,7 @@ describe('unsubscribeFitbitWebhooks', () => {
 describe('ensureFitbitWebhookSubscriptions', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 201 })))
-    integrationUpdate.mockReset().mockResolvedValue({})
+    executeRaw.mockReset().mockResolvedValue({})
     ensureValidFitbitToken.mockClear()
   })
 
@@ -192,22 +221,24 @@ describe('ensureFitbitWebhookSubscriptions', () => {
 
     expect(result?.subscribed).toEqual([...FITBIT_WEBHOOK_COLLECTIONS])
     expect(ensureValidFitbitToken).toHaveBeenCalledWith(existing)
-    expect(integrationUpdate).toHaveBeenCalledWith({
-      where: { id: 'int-existing' },
-      data: {
-        settings: {
-          ingestWellness: true,
-          webhookSubscriptionsKey: 'int-existing'
-        }
-      }
-    })
+    // The settings themselves are not written back, only the key.
+    expect(executeRaw.mock.calls[0]!.slice(1)).toEqual([
+      getFitbitSubscriptionKey(existing),
+      'int-existing'
+    ])
   })
 
   it('skips work on subsequent syncs once webhookSubscriptionsKey matches unless forced', async () => {
     const migrated = {
       id: 'int-migrated',
       accessToken: 'at',
-      settings: { webhookSubscriptionsKey: 'int-migrated' }
+      externalUserId: 'fitbit-1',
+      settings: {
+        webhookSubscriptionsKey: getFitbitSubscriptionKey({
+          id: 'int-migrated',
+          externalUserId: 'fitbit-1'
+        })
+      }
     } as unknown as Integration
 
     expect(await ensureFitbitWebhookSubscriptions(migrated)).toBeNull()

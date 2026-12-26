@@ -491,7 +491,7 @@ export async function refreshWithingsToken(integration: Integration): Promise<In
         signal
       })
 
-      if (response.ok === false) {
+      if (!response.ok) {
         if (response.status >= 500) {
           throw new IntegrationProviderError({
             provider: 'withings',

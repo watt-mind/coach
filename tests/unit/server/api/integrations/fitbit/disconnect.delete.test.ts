@@ -28,6 +28,7 @@ vi.mock('../../../../../../server/utils/fitbit', () => ({
   ensureValidFitbitToken
 }))
 vi.mock('../../../../../../server/utils/fitbit-subscriptions', () => ({
+  getFitbitSubscriptionKey: (integration: any) => `key-${integration.id}`,
   unsubscribeFitbitWebhooks
 }))
 
@@ -44,14 +45,14 @@ describe('DELETE /api/integrations/fitbit/disconnect', () => {
     const integration = {
       id: 'int-fitbit-1',
       accessToken: 'at-1',
-      settings: { webhookSubscriptionsKey: 'int-fitbit-1' }
+      settings: { webhookSubscriptionsKey: 'key-int-fitbit-1' }
     }
     prisma.integration.findFirst.mockResolvedValue(integration)
 
     const response = await (handler as any)({})
 
     expect(response).toMatchObject({ success: true })
-    expect(unsubscribeFitbitWebhooks).toHaveBeenCalledWith('at-1', 'int-fitbit-1', {
+    expect(unsubscribeFitbitWebhooks).toHaveBeenCalledWith('at-1', 'key-int-fitbit-1', {
       includeLegacy: false
     })
     expect(prisma.integration.delete).toHaveBeenCalledWith({ where: { id: 'int-fitbit-1' } })
@@ -66,7 +67,7 @@ describe('DELETE /api/integrations/fitbit/disconnect', () => {
     const response = await (handler as any)({})
 
     expect(response).toMatchObject({ success: true })
-    expect(unsubscribeFitbitWebhooks).toHaveBeenCalledWith('at-2', 'int-fitbit-2', {
+    expect(unsubscribeFitbitWebhooks).toHaveBeenCalledWith('at-2', 'key-int-fitbit-2', {
       includeLegacy: true
     })
     expect(prisma.integration.delete).toHaveBeenCalledWith({ where: { id: 'int-fitbit-2' } })

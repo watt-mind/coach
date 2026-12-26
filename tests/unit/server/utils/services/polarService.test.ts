@@ -258,6 +258,19 @@ describe('polarService.syncSleep', () => {
       IntegrationProviderError
     )
   })
+
+  it('imports the other nights when one of them cannot be read', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.mocked(listPolarSleeps).mockResolvedValue([
+      { date: '2026-01-02', url: 'https://example.test/bad' },
+      { date: '2026-01-03', url: 'https://example.test/good' }
+    ] as any)
+    vi.mocked(fetchPolarSleep)
+      .mockRejectedValueOnce(new Error('unreadable'))
+      .mockResolvedValueOnce({ date: '2026-01-03' } as any)
+
+    await expect(polarService.syncSleep(baseIntegration as any)).resolves.toBe(1)
+  })
 })
 
 describe('polarService.syncExercises', () => {

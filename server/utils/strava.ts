@@ -59,7 +59,7 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
       const errorText = await response.text()
       console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
 
-      if (response.status === 400 || response.status === 401) {
+      if (isStravaTokenRejection(response.status, errorText)) {
         throw new IntegrationAuthError({
           provider: 'strava',
           integrationId,

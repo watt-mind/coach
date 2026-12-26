@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Feltöltésre váró fájlok",
   "upload_ready_label": "Feldolgozásra kész",
   "upload_reset": "Visszaállítás",
+  "upload_result_summary": "Elfogadott fájlok: {processed}. Már megvolt: {duplicates}. Sikertelen: {failed}.",
   "upload_select_files": "Fájlok kiválasztása",
   "upload_session_count": "{count, plural, one {# edzés} other {# edzés}}",
   "upload_submit": "Feltöltés",

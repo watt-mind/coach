@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { publishPlannedWorkoutToRouvy } from '../../../../server/utils/rouvy-workout-publisher'
 
-const { waitForSharedLock, pushRouvyWorkout, upsertTarget } = vi.hoisted(() => {
+const { waitForSharedLock, pushRouvyWorkout, upsertTarget, getTarget } = vi.hoisted(() => {
   vi.stubGlobal('createError', (err: any) =>
     Object.assign(new Error(err.message), { statusCode: err.statusCode })
   )
   return {
     waitForSharedLock: vi.fn(),
     pushRouvyWorkout: vi.fn(),
-    upsertTarget: vi.fn()
+    upsertTarget: vi.fn(),
+    getTarget: vi.fn()
   }
 })
 
@@ -23,7 +24,7 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../server/utils/rouvy', () => ({ pushRouvyWorkout }))
 vi.mock('../../../../server/utils/repositories/plannedWorkoutPublishRepository', () => ({
-  plannedWorkoutPublishRepository: { upsert: upsertTarget }
+  plannedWorkoutPublishRepository: { upsert: upsertTarget, getByProvider: getTarget }
 }))
 vi.mock('../../../../server/utils/canonical-workout-serializer', () => ({
   serializeCanonicalDownload: vi.fn(() => '<workout_file/>')
@@ -73,5 +74,18 @@ describe('publishPlannedWorkoutToRouvy shared lock', () => {
     await expect(publishPlannedWorkoutToRouvy('pw-1', 'user-1')).rejects.toMatchObject({
       statusCode: 409
     })
+  })
+
+  it('does not send the workout again when the request waited for another one', async () => {
+    waitForSharedLock.mockResolvedValueOnce(async () => {})
+    getTarget.mockResolvedValueOnce({
+      status: 'SYNCED',
+      lastSyncedAt: new Date(Date.now() + 1000)
+    })
+
+    await expect(publishPlannedWorkoutToRouvy('pw-1', 'user-1')).resolves.toMatchObject({
+      success: true
+    })
+    expect(pushRouvyWorkout).not.toHaveBeenCalled()
   })
 })

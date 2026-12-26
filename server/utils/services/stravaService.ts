@@ -22,57 +22,38 @@ import {
   resetPlanWithoutActivities
 } from '../planned-workout-linking'
 
-function hasStravaSummaryChanged(existing: any, activity: any): boolean {
-  const edited = new Set<string>(existing.manuallyEditedFields || [])
-  const stravaUpdatedAt = activity.updated_at ? new Date(activity.updated_at) : null
-  if (
-    stravaUpdatedAt &&
-    !Number.isNaN(stravaUpdatedAt.getTime()) &&
-    existing.updatedAt &&
-    stravaUpdatedAt > existing.updatedAt
-  ) {
-    return true
-  }
+const STRAVA_SUMMARY_FIELDS = [
+  'name',
+  'sport_type',
+  'type',
+  'start_date',
+  'moving_time',
+  'elapsed_time',
+  'distance',
+  'total_elevation_gain',
+  'commute',
+  'private',
+  'gear_id'
+] as const
 
-  if (!edited.has('title') && (existing.title ?? null) !== (activity.name ?? null)) return true
-  if (
-    !edited.has('type') &&
-    (existing.type ?? null) !== normalizeStravaSportType(activity.sport_type, activity.type)
-  ) {
-    return true
-  }
-  if (!edited.has('date')) {
-    const incomingDate = new Date(activity.start_date).getTime()
-    const storedDate = existing.date ? new Date(existing.date).getTime() : NaN
-    if (Number.isFinite(incomingDate) && incomingDate !== storedDate) return true
-  }
-  if (
-    !edited.has('durationSec') &&
-    (existing.durationSec ?? null) !== (roundOptionalInt(activity.moving_time) ?? 0)
-  ) {
-    return true
-  }
-  if (
-    !edited.has('distanceMeters') &&
-    (existing.distanceMeters ?? null) !== (activity.distance || null)
-  ) {
-    return true
-  }
-  if (
-    !edited.has('elevationGain') &&
-    (existing.elevationGain ?? null) !==
-      (activity.total_elevation_gain ? roundOptionalInt(activity.total_elevation_gain) : null)
-  ) {
-    return true
-  }
+/**
+ * Compares with what Strava sent last time, not with our columns: those also hold the athlete's
+ * corrections and values taken over from copies.
+ */
+function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any): boolean {
+  const previous = existing.rawJson as Record<string, unknown> | null | undefined
+  if (!previous || typeof previous !== 'object') return false
 
-  const incomingElapsed = activity.elapsed_time ? roundOptionalInt(activity.elapsed_time) : null
-  if ((existing.elapsedTimeSec ?? null) !== incomingElapsed) return true
-  if (Boolean(existing.commute) !== Boolean(activity.commute)) return true
-  if (Boolean(existing.isPrivate) !== Boolean(activity.private)) return true
-  if ((existing.gearId ?? null) !== (activity.gear_id || null)) return true
-
-  return false
+  const comparable = (value: unknown) => {
+    if (typeof value === 'number') return Math.round(value)
+    return value || null
+  }
+  return STRAVA_SUMMARY_FIELDS.some(
+    (field) =>
+      field in previous &&
+      field in activity &&
+      (comparable(previous[field]) || null) !== (comparable(activity[field]) || null)
+  )
 }
 
 function buildStravaStreamRepairTrigger(userId: string, workoutId: string, activityId: number) {
