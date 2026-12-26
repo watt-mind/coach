@@ -450,6 +450,11 @@ export async function runAnalyzeNutrition(
       }
     )
 
+    // The schema allows an empty text, which must not replace an earlier analysis.
+    if (!structuredAnalysis.executive_summary?.trim()) {
+      throw new Error('The AI returned an empty nutrition analysis')
+    }
+
     // Also generate markdown for fallback/export
     const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)
 

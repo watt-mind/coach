@@ -251,7 +251,7 @@
   const coachTip = computed(() => {
     const nextWindow = feed.value?.nextWindow
     const portion = feed.value?.suggestedIntake
-    if (!nextWindow || !portion || props.nutrition.percentage >= 35) return undefined
+    if (!nextWindow || !portion || props.nutrition.state !== 3) return undefined
 
     const minutes = Math.round((new Date(nextWindow.startTime).getTime() - Date.now()) / 60000)
     const values = {

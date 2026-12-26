@@ -196,6 +196,9 @@ export const SERVER_MESSAGES = {
   step_out_of_range:
     'Step {step} has a length or a pace outside the possible range. Correct it, then save.',
   link_same_day: 'Workout and planned workout must be on the same day to link.',
+  planned_future_done: 'A workout on a future day cannot be marked as done.',
+  planned_reopen_refused:
+    'Only a workout that you marked as done without an activity can be reopened.',
   workout_rescheduled:
     'This workout was rescheduled in the meantime. Check its new time and try again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
@@ -226,6 +229,8 @@ export const SERVER_MESSAGES = {
     'This recommendation was updated after you opened it. Check the new version before you complete it.',
   recommendation_profile_gone:
     'The sport profile of this recommendation no longer exists, so nothing was changed.',
+  recommendation_other_sport_power:
+    "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation.",
   recommendation_sport_missing:
     'This recommendation does not name a sport, so no workout could be created.',
   metric_key_taken: 'A metric with this key already exists for this scope',

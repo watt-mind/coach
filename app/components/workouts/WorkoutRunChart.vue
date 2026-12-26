@@ -11,7 +11,10 @@
       <!-- Legend -->
       <div class="flex items-center gap-4 text-xs">
         <div>
-          <span class="text-muted">{{
+          <span v-if="isAbsoluteScale" class="text-muted">{{
+            chartPreference === 'pace' ? `${t('chart_pace')} (m/s)` : `${t('chart_power')} (W)`
+          }}</span>
+          <span v-else class="text-muted">{{
             t('chart_intensity', {
               unit:
                 chartPreference === 'hr'
@@ -349,6 +352,8 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { paceToMps } from '#shared/pace-units'
+  import { findZoneIndex, getStepZones } from '~/utils/step-zones'
   import { getStepRepeats } from '~/utils/workout-analytics'
   import { secondsFromDistance, isIntervalsImport } from '#shared/planned-step-distance'
   import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
@@ -532,8 +537,23 @@
   ): WorkoutTarget | undefined {
     if (metric === 'power') return toPowerShare(target)
     if (metric === 'heartRate') return { ramp: target.ramp, ...normalizeMetricTarget(target, 'hr') }
+    return toPaceShare(target)
+  }
+
+  /** Pace as a share of the threshold pace. Without one, a written speed stays in m/s. */
+  function toPaceShare(target: any): WorkoutTarget | undefined {
+    if (!target) return undefined
+    const pace = normalizePaceTarget(target)
+    const toMps = (value: number) => paceToMps(value, pace?.units)
     if (!(Number(effectiveSportSettings.value?.thresholdPace) > 0)) {
-      return normalizeMetricTarget(target, 'pace') || target
+      const absolute = { ramp: target.ramp, units: 'm/s', absolute: true }
+      if (pace?.range) {
+        const [start, end] = [toMps(pace.range.start), toMps(pace.range.end)]
+        if (start && end) return { ...absolute, range: { start, end } }
+      } else if (typeof pace?.value === 'number') {
+        const value = toMps(pace.value)
+        if (value) return { ...absolute, value }
+      }
     }
     return { ramp: target.ramp, ...getRelativePaceTarget(target) }
   }
@@ -741,7 +761,7 @@
   function getStepIntensity(step: any): number {
     const hr = getTargetValue(normalizeMetricTarget(step.heartRate, 'hr'))
     const pwr = getTargetValue(toPowerShare(step.power))
-    const pace = getTargetValue(getRelativePaceTarget(step.pace))
+    const pace = getTargetValue(toPaceShare(step.pace))
 
     if (chartPreference.value === 'hr' && hr !== undefined) return hr
     if (chartPreference.value === 'pace' && pace !== undefined) return pace
@@ -902,7 +922,7 @@
     return Math.max(1.2, maxTarget * 1.1)
   })
 
-  // Watts have no share of the threshold when the athlete has no FTP.
+  // Watts and speeds have no share of a threshold that the athlete does not have.
   const isAbsoluteScale = computed(() =>
     normalizedSteps.value.some((step: any) => getPreferredRenderTarget(step)?.absolute)
   )
@@ -911,7 +931,10 @@
     const labels = []
     const step = chartMaxPower.value / 5
     for (let i = 5; i >= 0; i--) {
-      labels.push(Math.round(i * step * (isAbsoluteScale.value ? 1 : 100)))
+      const value = i * step
+      if (!isAbsoluteScale.value) labels.push(Math.round(value * 100))
+      // A speed in m/s needs its decimal.
+      else labels.push(chartMaxPower.value < 20 ? Math.round(value * 10) / 10 : Math.round(value))
     }
     return labels
   })
@@ -921,45 +944,16 @@
   )
 
   const zoneDistribution = computed(() => {
-    // Default zones if settings are missing
-    let distribution = [
-      { name: 'Z1', min: 0, max: 0.75, duration: 0, color: ZONE_COLORS[0] }, // Green
-      { name: 'Z2', min: 0.75, max: 0.85, duration: 0, color: ZONE_COLORS[1] }, // Blue
-      { name: 'Z3', min: 0.85, max: 0.95, duration: 0, color: ZONE_COLORS[2] }, // Amber
-      { name: 'Z4', min: 0.95, max: 1.05, duration: 0, color: ZONE_COLORS[3] }, // Orange
-      { name: 'Z5', min: 1.05, max: 9.99, duration: 0, color: ZONE_COLORS[4] } // Red
-    ]
-
-    // Use sport specific HR zones if available and preferred
-    if (
-      chartPreference.value === 'hr' &&
-      effectiveSportSettings.value?.hrZones?.length &&
-      effectiveSportSettings.value.lthr
-    ) {
-      const lthr = effectiveSportSettings.value.lthr
-      distribution = effectiveSportSettings.value.hrZones.map((z: any, i: number) => ({
-        name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
-        min: z.min / lthr,
-        max: z.max / lthr,
-        duration: 0,
-        color: ZONE_COLORS[i] || chartColors.gray
-      }))
-    } else if (
-      chartPreference.value === 'pace' &&
-      effectiveSportSettings.value?.paceZones?.length &&
-      effectiveSportSettings.value.thresholdPace
-    ) {
-      const thresholdPace = effectiveSportSettings.value.thresholdPace
-      distribution = effectiveSportSettings.value.paceZones.map((z: any, i: number) => ({
-        name: `Z${i + 1}`,
-        longName: z.name || t.value('chart_zone_number', { number: i + 1 }),
-        min: z.min / thresholdPace,
-        max: z.max / thresholdPace,
-        duration: 0,
-        color: ZONE_COLORS[i] || chartColors.gray
-      }))
-    }
+    const distribution = getStepZones(
+      chartPreference.value,
+      effectiveSportSettings.value,
+      props.userFtp
+    ).map((zone, index) => ({
+      ...zone,
+      longName: zone.longName || t.value('chart_zone_number', { number: index + 1 }),
+      duration: 0,
+      color: ZONE_COLORS[index] || chartColors.gray
+    }))
 
     if (!normalizedSteps.value.length || isAbsoluteScale.value) return distribution
 
@@ -968,8 +962,7 @@
       const duration = step.durationSeconds || step.duration || 0
 
       // Find zone
-      const zone =
-        distribution.find((z) => intensity <= z.max) || distribution[distribution.length - 1]
+      const zone = distribution[findZoneIndex(intensity, distribution)]
       if (zone) zone.duration += duration
     })
 
@@ -979,7 +972,7 @@
   // Functions
   function getZoneSegmentTooltip(zone: any) {
     const percent = Math.round((zone.duration / totalDuration.value) * 100)
-    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(chartPreference.value === 'hr' ? 'chart_hr' : 'chart_power')})`
+    return `${zone.longName || zone.name}: ${formatDuration(zone.duration)} (${percent}%) (${t.value(`chart_${chartPreference.value}`)})`
   }
 
   /** 0 when unknown: no bpm then follows from a share of the threshold. */
@@ -1562,9 +1555,7 @@
 
   function getStepColor(intensity: number): string {
     if (isAbsoluteScale.value) return chartColors.gray
-    const zone =
-      zoneDistribution.value.find((z) => intensity <= z.max) ||
-      zoneDistribution.value[zoneDistribution.value.length - 1]
+    const zone = zoneDistribution.value[findZoneIndex(intensity, zoneDistribution.value)]
     return zone ? zone.color : chartColors.gray
   }
 
@@ -1689,9 +1680,7 @@
   }
 
   function getZoneName(intensity: number): string {
-    const zone =
-      zoneDistribution.value.find((z) => intensity <= z.max) ||
-      zoneDistribution.value[zoneDistribution.value.length - 1]
+    const zone = zoneDistribution.value[findZoneIndex(intensity, zoneDistribution.value)]
     return zone ? zone.name : '-'
   }
 

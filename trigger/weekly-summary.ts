@@ -1,4 +1,5 @@
 import './init'
+import { randomUUID } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
@@ -78,16 +79,62 @@ async function findDueAthletes(now: Date) {
   })
 }
 
+function dispatchSummary(userId: string, reportId: string, delay = 0) {
+  return dispatchTask(
+    'generate-weekly-report',
+    { userId, reportId, automatic: true },
+    {
+      id: `weekly-summary:${reportId}`,
+      concurrencyKey: userId,
+      tags: [`user:${userId}`, `report:${reportId}`],
+      ...(delay ? { delay } : {})
+    }
+  )
+}
+
+/**
+ * Queues reports again whose run was never queued, because the worker stopped right after storing
+ * them. For all others this does nothing: a report has a single run, by its id.
+ */
+async function resumeSummaries(now: Date) {
+  const entries = await prisma.auditLog.findMany({
+    where: {
+      action: AUDIT_ACTION,
+      resourceId: { not: null },
+      createdAt: {
+        gte: new Date(now.getTime() - 3 * DAY_MS),
+        lte: new Date(now.getTime() - START_SPREAD_MS)
+      }
+    },
+    select: { resourceId: true }
+  })
+  if (entries.length === 0) return
+
+  const reports = await prisma.report.findMany({
+    where: { id: { in: entries.map((entry) => entry.resourceId!) }, status: 'PENDING' },
+    select: { id: true, userId: true }
+  })
+  for (const report of reports) {
+    try {
+      await dispatchSummary(report.userId, report.id)
+    } catch (error) {
+      logger.error('Weekly summary could not be resumed', { userId: report.userId, error })
+    }
+  }
+}
+
 async function startSummary(
   { id: userId, timezone, day }: Awaited<ReturnType<typeof findDueAthletes>>[number],
   now: Date,
   delay: number,
   templateId: string | undefined
 ) {
+  const reportId = randomUUID()
   // The log entry keeps the next run from starting another one, also if this one fails later.
-  const [report, entry] = await prisma.$transaction([
+  const [, entry] = await prisma.$transaction([
     prisma.report.create({
       data: {
+        id: reportId,
         userId,
         type: 'WEEKLY_ANALYSIS',
         templateId,
@@ -97,23 +144,20 @@ async function startSummary(
       }
     }),
     prisma.auditLog.create({
-      data: { userId, action: AUDIT_ACTION, resourceType: 'Report', metadata: { day } }
+      data: {
+        userId,
+        action: AUDIT_ACTION,
+        resourceType: 'Report',
+        resourceId: reportId,
+        metadata: { day }
+      }
     })
   ])
   try {
-    await dispatchTask(
-      'generate-weekly-report',
-      { userId, reportId: report.id, automatic: true },
-      {
-        id: `weekly-summary:${report.id}`,
-        concurrencyKey: userId,
-        tags: [`user:${userId}`],
-        ...(delay ? { delay } : {})
-      }
-    )
+    await dispatchSummary(userId, reportId, delay)
   } catch (error) {
     await prisma.$transaction([
-      prisma.report.delete({ where: { id: report.id } }),
+      prisma.report.delete({ where: { id: reportId } }),
       prisma.auditLog.delete({ where: { id: entry.id } })
     ])
     throw error
@@ -127,6 +171,7 @@ export const weeklySummaryCron = task({
   maxDuration: 600,
   run: async () => {
     const now = new Date()
+    await resumeSummaries(now)
     const due = await findDueAthletes(now)
     const interval = Math.min(START_INTERVAL_MS, START_SPREAD_MS / Math.max(1, due.length))
 

@@ -16,6 +16,7 @@ import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus
 } from './structured-workout-persistence'
+import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
@@ -932,7 +933,10 @@ export async function persistIntervalsPlannedWorkoutImport(
         },
         data
       })
-      if (count > 0) return mergedId(data, current.id)
+      if (count > 0) {
+        await discardAdherenceIfReplanned(current, current.id, data)
+        return mergedId(data, current.id)
+      }
       current = await client.plannedWorkout.findUnique({ where: { id: current.id } })
     }
     return
@@ -941,6 +945,7 @@ export async function persistIntervalsPlannedWorkoutImport(
   if (existingRecord && existingRecord.externalId !== externalId) {
     const data = await buildImportUpdate(client, options)
     await client.plannedWorkout.update({ where: { id: existingRecord.id }, data })
+    await discardAdherenceIfReplanned(existingRecord, existingRecord.id, data)
     return mergedId(data, existingRecord.id)
   }
 
@@ -963,7 +968,9 @@ export async function persistIntervalsPlannedWorkoutImport(
     create: createData,
     update: data
   })
-  return recordForUpdate ? mergedId(data, recordForUpdate.id) : undefined
+  if (!recordForUpdate) return undefined
+  await discardAdherenceIfReplanned(recordForUpdate, recordForUpdate.id, data)
+  return mergedId(data, recordForUpdate.id)
 }
 
 /**
@@ -977,13 +984,22 @@ export async function writeCanonicalPlannedWorkoutStructure(
     expectedGenerationRevision?: number
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
+    /** Together with it: writes only while this is the version of Intervals.icu to choose from. */
+    expectedRemoteStructureHash?: string | null
     tx?: DbClient
   }
 ) {
   const client = options.tx || prisma
   const previous = await client.plannedWorkout.findUnique({
     where: { id: options.plannedWorkoutId },
-    select: { type: true, structuredWorkout: true, distanceMeters: true }
+    select: {
+      type: true,
+      structuredWorkout: true,
+      distanceMeters: true,
+      durationSec: true,
+      tss: true,
+      workIntensity: true
+    }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
@@ -1016,6 +1032,9 @@ export async function writeCanonicalPlannedWorkoutStructure(
       },
       data
     })
+    if (result.count > 0) {
+      await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
+    }
     return { canonical, metrics, stale: result.count === 0 }
   }
 
@@ -1025,10 +1044,14 @@ export async function writeCanonicalPlannedWorkoutStructure(
         id: options.plannedWorkoutId,
         ...(options.expectedStructureRevision !== undefined
           ? { structureRevision: options.expectedStructureRevision }
+          : {}),
+        ...(options.expectedRemoteStructureHash !== undefined
+          ? { syncConflict: true, remoteStructureHash: options.expectedRemoteStructureHash }
           : {})
       },
       data
     })
+    await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
     return { canonical, metrics, stale: false, workout }
   } catch (error: any) {
     if (options.expectedStructureRevision === undefined || error?.code !== 'P2025') throw error

@@ -10,6 +10,7 @@ import {
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
 import { athleteTakeoverFields } from './planned-workout-takeover'
 import {
@@ -29,6 +30,7 @@ import {
   findActiveStructureGenerationRun,
   supersedeActiveStructureGenerationRuns
 } from './structure-generation-run'
+import { resolvePreservedPlannedDurationSec } from './planned-workout-manual-structure-edit'
 import { restartStructureGeneration } from './planned-workout-structure-trigger'
 import {
   computeStructuredWorkoutMetrics,
@@ -637,12 +639,14 @@ export async function updatePlannedWorkoutForUser(
       refs,
       fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
       workoutType: body.type || existing.type,
-      preservePlannedDuration:
-        body.durationSec || body.duration_minutes
-          ? body.duration_minutes
-            ? body.duration_minutes * 60
-            : body.durationSec
-          : existing.durationSec
+      preservePlannedDuration: resolvePreservedPlannedDurationSec({
+        canonical: body.structuredWorkout || {},
+        existingDurationSec: existing.durationSec,
+        providedDurationSec: body.duration_minutes ? body.duration_minutes * 60 : body.durationSec,
+        refs,
+        fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+        workoutType: body.type || existing.type
+      })
     })
   }
 
@@ -698,6 +702,7 @@ export async function updatePlannedWorkoutForUser(
         assertScheduleSeen(body, current)
       )
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
+  await discardAdherenceIfReplanned(existing, workoutId, changes)
 
   try {
     const newDate = forcedDate || updated.date

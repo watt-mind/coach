@@ -52,7 +52,12 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: vi.fn(async () => []) }
 }))
 vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: { getForUser: vi.fn(async () => []) }
+  wellnessRepository: {
+    getForUser: vi.fn(async () => [{ recoveryScore: 90 }, { recoveryScore: null }])
+  }
+}))
+vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: { getForUser: vi.fn(async () => []) }
 }))
 vi.mock('../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: { resolveEffectiveWeight: vi.fn(async () => ({ value: null })) }
@@ -69,3 +74,18 @@ it('reviews an FTP goal at the profile FTP and keeps zero values', async () => {
   expect(prompt).toContain('Start Value: 0')
   expect(prompt).toContain('Target Value: 0')
 })
+
+it.each(['review-goals', 'suggest-goals'])(
+  'gives the measured recovery only in %s (CW-1413)',
+  async (file) => {
+    generate.mockClear()
+    const tasks: any =
+      file === 'review-goals'
+        ? await import('../../../trigger/review-goals')
+        : await import('../../../trigger/suggest-goals')
+    await (tasks.reviewGoalsTask ?? tasks.suggestGoalsTask).run({ userId: 'user-1' })
+
+    const prompt = (generate.mock.calls[0] as any)[0] as string
+    expect(prompt).toContain('Average Recovery Score: 90% (1 day with a score)')
+  }
+)

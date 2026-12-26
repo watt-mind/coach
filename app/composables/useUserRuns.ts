@@ -43,6 +43,53 @@ const REALTIME_POLL_INTERVAL_MS = 30000
 // The server has accepted the socket's token. Before that no updates arrive.
 let isReceivingUpdates = false
 
+/** Follows a run this tab started, in case the live update that announces it gets lost. */
+export function trackStartedRun(id: string | undefined, taskIdentifier: string) {
+  if (!id || runs.value.some((run) => run.id === id)) return
+  runs.value = [
+    { id, taskIdentifier, status: 'QUEUED', startedAt: new Date().toISOString() },
+    ...runs.value
+  ]
+}
+
+/**
+ * The current state of a run that the list of active runs no longer holds. The list names a run
+ * only shortly after its end, so a tab that slept would otherwise never learn how it ended.
+ */
+async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<TriggerRun | null> {
+  try {
+    const current = await ($fetch as any)(`/api/runs/${encodeURIComponent(run.id)}`)
+    if (!current?.status) return run
+    if (ACTIVE_STATUSES.includes(current.status)) return { ...run, status: current.status }
+    return {
+      ...run,
+      status: current.status,
+      output: current.output,
+      error: current.error,
+      finishedAt: current.finishedAt || new Date().toISOString(),
+      noticedAt: Date.now()
+    }
+  } catch (error: any) {
+    if ((error?.statusCode ?? error?.status) !== 404) return run
+    const finishedAt = new Date().toISOString()
+    // Only a run that has not started can be cancelled. A started one has ended, and its result was
+    // cleared since, so nobody may be told that it failed.
+    if (run.status === 'EXECUTING') {
+      return { ...run, status: 'COMPLETED', output: null, finishedAt }
+    }
+    // A newer request can take the place of a postponed run, which is removed then.
+    const isReplaced =
+      run.status === 'DELAYED' &&
+      listed.some(
+        (other) =>
+          other.taskIdentifier === run.taskIdentifier && ACTIVE_STATUSES.includes(other.status)
+      )
+    if (isReplaced) return null
+    // A run that was cancelled while it waited is removed.
+    return { ...run, status: 'CANCELED', finishedAt }
+  }
+}
+
 function getSessionUserId(session: { user?: { id?: string } } | null | undefined): string | null {
   const id = session?.user?.id
   return typeof id === 'string' && id.length > 0 ? id : null
@@ -107,12 +154,29 @@ export function useUserRuns() {
 
     if (isLoading.value) return
 
+    const requestedFor = getSessionUserId(session.value)
     isLoading.value = true
     lastPollAt = Date.now()
     try {
       const data = (await ($fetch as any)('/api/runs/active')) as TriggerRun[]
+      const listedIds = new Set(data.map((run) => run.id))
+      const isUnlisted = (run: TriggerRun) =>
+        ACTIVE_STATUSES.includes(run.status) && !listedIds.has(run.id)
+      const unlisted = runs.value.filter(isUnlisted)
+      const answers = await Promise.all(unlisted.map((run) => lookUpRun(run, data)))
+      const lookedUp = answers.filter((run) => run !== null)
+      const lookedUpIds = new Set(unlisted.map((run) => run.id))
+      const startedMeanwhile = runs.value.filter(
+        (run) => isUnlisted(run) && !lookedUpIds.has(run.id)
+      )
+      // The user may have changed while the requests ran.
       const userId = getSessionUserId(session.value)
-      const mergedRuns = mergeActiveRunsFromApi(runs.value, data)
+      if (userId !== requestedFor) return
+      const mergedRuns = mergeActiveRunsFromApi(runs.value, [
+        ...data,
+        ...lookedUp,
+        ...startedMeanwhile
+      ])
       runs.value = pruneRunsForCurrentUser(mergedRuns, userId)
     } catch {
       // Failed to fetch active runs
@@ -277,6 +341,7 @@ export function useUserRuns() {
 
   const cancelRun = async (runId: string) => {
     await $fetch<any, string & {}>(`/api/runs/${runId}`, { method: 'DELETE' as any })
+    handleRunUpdate({ runId, status: 'CANCELED', finishedAt: new Date().toISOString() })
   }
 
   const init = async () => {

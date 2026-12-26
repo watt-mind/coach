@@ -8,6 +8,7 @@ import {
 } from '../../../utils/pacing'
 import {
   calculateZoneSeconds,
+  currentZoneTimes,
   DEFAULT_HR_ZONES,
   DEFAULT_POWER_ZONES
 } from '../../../utils/training-metrics'
@@ -228,21 +229,11 @@ export default defineEventHandler(async (event) => {
       processedStream.powerZones = powerZones
 
       // Always from the current zones: the stored times are from the zones of that time.
-      if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
-        const recalculatedHrZoneTimes = calculateZoneSeconds(
-          workoutStream.time,
-          workoutStream.heartrate as number[],
-          processedStream.hrZones,
-          isValidHeartRate
-        )
-
-        processedStream.hrZoneTimes = recalculatedHrZoneTimes
-
-        if (
-          JSON.stringify(workoutStream.hrZoneTimes || []) !==
-          JSON.stringify(recalculatedHrZoneTimes)
-        ) {
-          updates.hrZoneTimes = recalculatedHrZoneTimes
+      const current = currentZoneTimes(workoutStream, { hrZones, powerZones })
+      for (const key of ['hrZoneTimes', 'powerZoneTimes'] as const) {
+        processedStream[key] = current[key]
+        if (JSON.stringify(workoutStream[key] || []) !== JSON.stringify(current[key] || [])) {
+          updates[key] = current[key]
           zonesUpdated = true
         }
       }

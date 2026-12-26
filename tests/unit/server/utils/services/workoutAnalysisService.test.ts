@@ -15,6 +15,11 @@ import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: {

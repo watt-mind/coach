@@ -62,6 +62,24 @@ describe('planned workout modal (CW-1410)', () => {
     )
   })
 
+  it('takes back a workout that was marked as done, unless an activity completes it', async () => {
+    const fetch = vi.fn().mockResolvedValue({ success: true })
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    await (wrapper.vm as any).undoCompletion()
+    expect(fetch).toHaveBeenCalledWith('/api/planned-workouts/w1/reopen', { method: 'POST' })
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+  })
+
+  it('knows a workout of a future day', async () => {
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    await wrapper.setProps({ plannedWorkout: planned('w1', '2999-01-01') })
+    expect(vm.isOnFutureDay).toBe(true)
+    await wrapper.setProps({ plannedWorkout: planned('w1', '2020-01-01') })
+    expect(vm.isOnFutureDay).toBe(false)
+  })
+
   it('refreshes and closes an outdated view', async () => {
     const outdated = Object.assign(new Error('409'), { statusCode: 409 })
     const wrapper = await saveTime(

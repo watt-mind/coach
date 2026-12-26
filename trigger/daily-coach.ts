@@ -32,6 +32,7 @@ import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { evaluateFitbitRecoveryAlert } from '../server/utils/wellness'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import { formatPromptHeight, formatPromptWeight } from '../server/utils/ai-prompt-format'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 
 const suggestionSchema = {
   type: 'object',
@@ -114,8 +115,9 @@ export const dailyCoachTask = task({
         .then((workouts) => workouts[0]),
       wellnessRepository.getByDate(userId, todayDateOnly),
       wellnessRepository.getForUser(userId, {
-        startDate: getStartOfDaysAgoUTC(timezone, 14),
-        endDate: todayEnd,
+        // Stored by calendar day: the 14 days before today
+        startDate: new Date(todayDateOnly.getTime() - 14 * 86400000),
+        endDate: todayDateOnly,
         where: {
           lastSource: 'fitbit'
         },
@@ -178,6 +180,7 @@ export const dailyCoachTask = task({
         where: { userId_channel: { userId, channel: 'EMAIL' } }
       })
     ])
+    if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
     const activeGoals = filterGoalsForContext(
       sortGoalsByPriority(rawActiveGoals),
       timezone,
@@ -212,7 +215,7 @@ export const dailyCoachTask = task({
     }
 
     // Generate comprehensive training context (Last 30 Days)
-    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
     const trainingContext = await generateTrainingContext(userId, thirtyDaysAgo, todayEnd, {
       includeZones: false, // Skip expensive zone calculation for daily check
       period: 'Last 30 Days',

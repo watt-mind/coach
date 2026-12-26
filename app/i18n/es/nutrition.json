@@ -524,6 +524,9 @@
   "item_muscle_desc": "Recomendación estándar para atletas de resistencia para apoyar la reparación.",
   "item_weight": "Peso del atleta",
   "item_weight_desc": "Tu peso actual usado para el cálculo por kilo.",
+  "assumed_weight_note": "Todavía no conocemos tu peso, así que estos objetivos suponen {weight} kg.",
+  "assumed_weight_link": "Introduce tu peso en tu perfil",
+  "item_weight_assumed_desc": "Peso supuesto, hasta que introduzcas el tuyo.",
   "item_recovery_alloc": "Asignación para recuperación",
   "item_recovery_alloc_desc": "Proteína distribuida específicamente alrededor del entrenamiento.",
   "item_meal_alloc": "Asignación a comidas base",
@@ -698,5 +701,7 @@
   "fueling_suggestion_light_generic": "Con poco basta: un pequeño tentempié con carbohidratos.",
   "prep_carbs": "{grams} g de carbohidratos",
   "prep_protein": "{grams} g de proteínas",
-  "explanation_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días."
+  "explanation_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días.",
+  "rule_volume": "{hours} h de entrenamiento de resistencia\n→ Estado energético {state}",
+  "selected_rule_volume_desc": "Un día largo necesita más carbohidratos, aunque no sea intenso."
 }

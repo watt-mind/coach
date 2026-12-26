@@ -1,5 +1,6 @@
-import type { Workout } from '@prisma/client'
+import type { PlannedWorkout, Workout } from '@prisma/client'
 import { prisma } from './db'
+import { computeStructuredWorkoutHash } from './planned-workout-structure-sync'
 
 export const MEASURED_FIELDS = [
   'durationSec',
@@ -39,6 +40,52 @@ export async function discardPlanAdherence(workoutId: string) {
     await prisma.planAdherence.deleteMany({ where: { workoutId } })
   } catch (error) {
     console.error('[PlanAdherence] Failed to discard an outdated comparison', { workoutId, error })
+  }
+}
+
+const PLANNED_FIELDS = [
+  'type',
+  'durationSec',
+  'distanceMeters',
+  'tss',
+  'workIntensity'
+] as const satisfies Array<keyof PlannedWorkout>
+
+type PlannedSession = Partial<
+  Pick<PlannedWorkout, 'structuredWorkout' | (typeof PLANNED_FIELDS)[number]>
+>
+
+/** The steps and exercises only: messages of the coach change nothing about the session. */
+function plannedStepsHash(structure: any) {
+  const { steps = null, exercises = null, blocks = null } = structure || {}
+  return computeStructuredWorkoutHash({ steps, exercises, blocks })
+}
+
+/**
+ * Discards the comparisons with a planned workout when an update changed what was planned. Like
+ * for an activity, an analysis that is still running cannot save its result. Call it after the
+ * update is saved, with the fields that were written.
+ */
+export async function discardAdherenceIfReplanned(
+  before: PlannedSession | null | undefined,
+  plannedWorkoutId: string,
+  written: Record<string, any>
+) {
+  if (!before) return
+  const isReplanned =
+    PLANNED_FIELDS.some(
+      (field) => written[field] !== undefined && written[field] !== (before[field] ?? null)
+    ) ||
+    (written.structuredWorkout !== undefined &&
+      plannedStepsHash(written.structuredWorkout) !== plannedStepsHash(before.structuredWorkout))
+  if (!isReplanned) return
+  try {
+    await prisma.planAdherence.deleteMany({ where: { plannedWorkoutId } })
+  } catch (error) {
+    console.error('[PlanAdherence] Failed to discard outdated comparisons', {
+      plannedWorkoutId,
+      error
+    })
   }
 }
 

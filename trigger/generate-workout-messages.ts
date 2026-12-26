@@ -13,6 +13,7 @@ import { userReportsQueue } from './queues'
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { computeStructuredWorkoutDurationSec } from '../server/utils/structured-workout-persistence'
 import { resolveWorkoutTargeting } from './utils/workout-targeting'
 
 const messageGenerationSchema = {
@@ -36,6 +37,18 @@ const messageGenerationSchema = {
     }
   },
   required: ['messages']
+}
+
+/** The messages that can be shown: with a text, at a time within the workout. */
+function usableMessages(messages: unknown, workoutSec: number) {
+  if (!Array.isArray(messages)) return []
+  return messages.filter(
+    (message) =>
+      typeof message?.text === 'string' &&
+      message.text.trim() !== '' &&
+      message.timestamp >= 0 &&
+      (!workoutSec || message.timestamp <= workoutSec)
+  )
 }
 
 export const generateWorkoutMessagesTask = task({
@@ -119,11 +132,17 @@ export const generateWorkoutMessagesTask = task({
       }
     )
 
+    const messages = usableMessages(
+      result.messages,
+      Math.max(
+        workout.durationSec || 0,
+        computeStructuredWorkoutDurationSec(structure, workout.type || undefined)
+      )
+    )
+    if (messages.length === 0) throw new Error('The AI returned no usable workout messages')
+
     // Merge messages into existing structure
-    const updatedStructure = {
-      ...structure,
-      messages: result.messages
-    }
+    const updatedStructure = { ...structure, messages }
 
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
@@ -146,8 +165,13 @@ export const generateWorkoutMessagesTask = task({
       },
       fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
       preservePlannedDuration: workout.durationSec,
-      // Messages change no load, and the athlete may have set it by hand.
-      ...(workout.tss != null ? { extra: { tss: workout.tss } } : {})
+      // Messages change nothing about the session. Its numbers may be set by hand or come from older
+      // thresholds, and new ones would discard the comparison with the activity.
+      extra: Object.fromEntries(
+        (['tss', 'workIntensity', 'distanceMeters'] as const).flatMap((field) =>
+          workout[field] != null ? [[field, workout[field]]] : []
+        )
+      )
     })
     // A new attempt writes messages for the changed steps.
     if (write.stale) throw new Error('The workout changed while its messages were generated')
@@ -164,6 +188,6 @@ export const generateWorkoutMessagesTask = task({
       reason: 'updated'
     })
 
-    return { success: true, count: result.messages.length }
+    return { success: true, count: messages.length }
   }
 })

@@ -4142,6 +4142,51 @@ function hasUnclaimedEffort(
   return effortSamples * secondsPerSample >= missedSeconds / 2
 }
 
+/** How much longer or shorter than its step an effort can be and still be that interval. */
+const INTERVAL_MAX_DURATION_RATIO = 1.5
+const INTERVAL_MIN_DURATION_RATIO = 0.5
+/** A break between two efforts is at most this share of their power, speed or heart rate. */
+const BREAK_MAX_EFFORT_SHARE = 0.9
+/** What an interval has measured for the metric of a target. */
+const MEASURED_BY = {
+  power: 'avgPower',
+  pace: 'avgSpeed',
+  heartRate: 'avgHr',
+  rpe: 'avgPower'
+} as const
+
+/**
+ * Whether the efforts matched to the plan are its intervals and not parts of another session,
+ * such as a steady ride cut along the plan: about as long as planned (the last one may have been
+ * cut short), with an easier stretch wherever the plan has a recovery between them (CW-1364).
+ */
+function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boolean {
+  const done = pairs.flatMap(({ planned, actual }, index) =>
+    planned.classification === 'work' && actual ? [{ planned, actual, index }] : []
+  )
+  // Speed says little on hills, so it counts only when the plan is by pace
+  const isEasier = (
+    rest: ActualInterval,
+    effort: ActualInterval,
+    metric: FlattenedPlannedStep['metric']
+  ) =>
+    ([MEASURED_BY[metric ?? 'power'], 'avgPower'] as const).some((key) => {
+      const [easy, hard] = [rest[key], effort[key]]
+      return easy !== null && hard !== null && easy <= hard * BREAK_MAX_EFFORT_SHARE
+    })
+  return done.every(({ planned, actual, index }, position) => {
+    const next = done[position + 1]
+    const ratio = planned.durationSeconds > 0 ? actual.durationSeconds / planned.durationSeconds : 1
+    if (ratio >= INTERVAL_MAX_DURATION_RATIO) return false
+    if (!next) return true
+    if (ratio < INTERVAL_MIN_DURATION_RATIO) return false
+    if (!pairs.slice(index, next.index).some((pair) => isPlannedRecovery(pair.planned))) return true
+    return actualSegments
+      .slice(actualSegments.indexOf(actual) + 1, actualSegments.indexOf(next.actual))
+      .some((segment) => isEasier(segment, actual, planned.metric))
+  })
+}
+
 function deriveAdherence(params: {
   workout: any
   plannedWorkout: any
@@ -4464,14 +4509,32 @@ function deriveAdherence(params: {
   const doneWork = alignment.pairs.filter(
     ({ planned, actual }) => planned.classification === 'work' && actual
   )
+  const doneHits = doneWork.filter(({ planned, actual }) => pairMetric(planned, actual).hit).length
   const stoppedEarly =
-    actualWork.length <= doneWork.length &&
-    doneWork.length > 0 &&
-    doneWork.every(({ planned, actual }) => pairMetric(planned, actual).hit)
+    actualWork.length <= doneWork.length && doneHits > 0 && doneHits === doneWork.length
   const followedPlan =
     hasSkippedWork && (skippedWork.length <= plannedWork.length / 2 || stoppedEarly)
+  // A recording that ends before the plan does, with the intervals until then done as planned
+  // (CW-1364). It has to be shorter by at least half of what is missing, because laps that
+  // join two intervals leave intervals over too
+  const missingWork = alignment.pairs.filter(
+    ({ planned, actual }) => planned.classification === 'work' && !actual
+  )
+  const secondsOf = (steps: FlattenedPlannedStep[]) =>
+    steps.reduce((total, step) => total + step.durationSeconds, 0)
+  const missingSeconds = (plannedDuration || secondsOf(plannedSteps)) - actualDuration
+  const endedEarly =
+    missingSeconds > 0 &&
+    missingSeconds >= secondsOf(missingWork.map(({ planned }) => planned)) / 2 &&
+    (stoppedEarly ||
+      (actualWork.length <= doneWork.length &&
+        missingWork.length <= plannedWork.length / 2 &&
+        doneHits > 0 &&
+        doneHits >= doneWork.length / 2)) &&
+    hasPlannedShape(alignment)
   const structureMatched =
     followedPlan ||
+    endedEarly ||
     (plannedWork.length > 0 &&
       actualWork.length > 0 &&
       Math.abs(plannedWork.length - actualWork.length) <= 1 &&
@@ -4497,7 +4560,12 @@ function deriveAdherence(params: {
 
   let executionClassification: ExecutionClassification = 'as_prescribed'
   if (!structureMatched) executionClassification = 'unstructured_substitution'
-  else if ((durationVsPlanPct ?? 100) < 85 || hasSkippedWork) executionClassification = 'shortened'
+  else if (
+    (durationVsPlanPct ?? 100) < 85 ||
+    hasSkippedWork ||
+    (endedEarly && missingWork.length > 0)
+  )
+    executionClassification = 'shortened'
   else if (plannedWork.length > 0 && scorableWorkSteps === 0)
     executionClassification = 'not_assessable'
   else if ((targetUndershootPct ?? 0) >= 8 && isMostlyBelow)

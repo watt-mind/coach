@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
 import { sampleCoverageSeconds } from './interval-detection'
+import { resolveDisplayZones } from './analytics/display-zones'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -159,6 +160,36 @@ export function calculateZoneSeconds(
 }
 
 /**
+ * A workout's times in zones by the athlete's current boundaries. The stored times were counted
+ * against older ones, so they only stand in for a channel without readings or without zones.
+ */
+export function currentZoneTimes(
+  stream: {
+    time?: unknown
+    heartrate?: unknown
+    watts?: unknown
+    hrZoneTimes?: unknown
+    powerZoneTimes?: unknown
+  },
+  settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
+) {
+  const count = (
+    readings: unknown,
+    zones: unknown,
+    stored: unknown,
+    isReading?: (value: number) => boolean
+  ) =>
+    Array.isArray(readings) && readings.length > 0 && Array.isArray(zones) && zones.length > 0
+      ? calculateZoneSeconds(stream.time, readings, zones, isReading)
+      : stored
+
+  return {
+    hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
+    powerZoneTimes: count(stream.watts, settings?.powerZones, stream.powerZoneTimes)
+  }
+}
+
+/**
  * Calculate zone distribution from workout streams
  */
 export async function calculateZoneDistribution(
@@ -200,88 +231,83 @@ export async function calculateZoneDistribution(
     powerZones = (zoneProfile.powerZones as unknown as Zone[]) || []
   }
 
-  // Fallback to legacy User zones if default profile zones are empty
+  // Without zones in the profile: the legacy ones of the user, else those of the thresholds, as in
+  // the charts, else general ones
   if (hrZones.length === 0 || powerZones.length === 0) {
     const user = await prismaClient.user.findUnique({
       where: { id: userId },
-      select: { hrZones: true, powerZones: true }
+      select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
     })
-    if (hrZones.length === 0) hrZones = (user?.hrZones as unknown as Zone[]) || DEFAULT_HR_ZONES
+    const fromThresholds = resolveDisplayZones(
+      { ...zoneProfile, hrZones: [], powerZones: [] },
+      user
+    )
+    const firstFilled = (...options: unknown[]) =>
+      options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[]
+
+    if (hrZones.length === 0)
+      hrZones = firstFilled(user?.hrZones, fromThresholds.hr, DEFAULT_HR_ZONES)
     if (powerZones.length === 0)
-      powerZones = (user?.powerZones as unknown as Zone[]) || DEFAULT_POWER_ZONES
+      powerZones = firstFilled(user?.powerZones, fromThresholds.power, DEFAULT_POWER_ZONES)
   }
 
-  // Phase 1: read cached zone times only (tiny JSON blobs, no per-second arrays).
-  const cachedZoneMap = await workoutStreamRepository.findZoneTimesByWorkoutIds(workoutIds)
+  // Stored zone times were counted against the boundaries of their day, so they only stand in for
+  // a channel without readings.
+  const [cachedZoneMap, streams] = await Promise.all([
+    workoutStreamRepository.findZoneTimesByWorkoutIds(workoutIds),
+    workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(workoutIds, {
+      heartrate: true,
+      watts: true
+    })
+  ])
 
   const hrZoneTimes = new Array(hrZones.length).fill(0)
   const powerZoneTimes = new Array(powerZones.length).fill(0)
   let hasHrData = false
   let hasPowerData = false
 
-  const missingHrIds: string[] = []
-  const missingPowerIds: string[] = []
-
-  for (const workoutId of workoutIds) {
-    const cached = cachedZoneMap.get(workoutId)
-    if (
-      cached?.hrZoneTimes &&
-      Array.isArray(cached.hrZoneTimes) &&
-      cached.hrZoneTimes.length >= 5
-    ) {
-      hasHrData = true
-      const hrCached = cached.hrZoneTimes as number[]
-      const limit = Math.min(hrCached.length, hrZones.length)
-      for (let i = 0; i < limit; i++) {
-        if (hrCached[i]) hrZoneTimes[i] += hrCached[i]
-      }
-    } else {
-      missingHrIds.push(workoutId)
+  // Adds one workout's seconds to the totals and says whether it had anything to add
+  const addZoneTimes = (
+    totals: number[],
+    zones: Zone[],
+    time: unknown,
+    readings: number[] | null | undefined,
+    cached: unknown,
+    isReading?: (value: number) => boolean
+  ) => {
+    let seconds: number[] | null = null
+    if (Array.isArray(readings) && readings.length > 0) {
+      seconds = calculateZoneSeconds(time, readings, zones, isReading)
+    } else if (Array.isArray(cached) && cached.length >= 5) {
+      seconds = cached as number[]
     }
+    if (!seconds) return false
 
-    if (
-      cached?.powerZoneTimes &&
-      Array.isArray(cached.powerZoneTimes) &&
-      cached.powerZoneTimes.length >= 5
-    ) {
-      hasPowerData = true
-      const powerCached = cached.powerZoneTimes as number[]
-      const limit = Math.min(powerCached.length, powerZones.length)
-      for (let i = 0; i < limit; i++) {
-        if (powerCached[i]) powerZoneTimes[i] += powerCached[i]
-      }
-    } else {
-      missingPowerIds.push(workoutId)
-    }
+    for (let i = 0; i < totals.length; i++) totals[i]! += seconds[i] || 0
+    return true
   }
 
-  // Phase 2: only fetch raw time + heartrate/watts for workouts lacking cached zone times.
-  if (missingHrIds.length > 0 || missingPowerIds.length > 0) {
-    const missingHrSet = new Set(missingHrIds)
-    const missingPowerSet = new Set(missingPowerIds)
-    const fallbackIds = Array.from(new Set([...missingHrIds, ...missingPowerIds]))
-    const fallbackStreams = await workoutStreamRepository.findZoneFallbackSeriesByWorkoutIds(
-      fallbackIds,
-      {
-        heartrate: missingHrIds.length > 0,
-        watts: missingPowerIds.length > 0
-      }
-    )
+  for (const workoutId of workoutIds) {
+    const stream = streams.get(workoutId)
+    const cached = cachedZoneMap.get(workoutId)
 
-    for (const [workoutId, stream] of fallbackStreams) {
-      if (missingHrSet.has(workoutId) && stream.heartrate && Array.isArray(stream.heartrate)) {
-        hasHrData = true
-        calculateZoneSeconds(stream.time, stream.heartrate, hrZones, isValidHeartRate).forEach(
-          (seconds, index) => (hrZoneTimes[index] += seconds)
-        )
-      }
+    if (
+      addZoneTimes(
+        hrZoneTimes,
+        hrZones,
+        stream?.time,
+        stream?.heartrate,
+        cached?.hrZoneTimes,
+        isValidHeartRate
+      )
+    ) {
+      hasHrData = true
+    }
 
-      if (missingPowerSet.has(workoutId) && stream.watts && Array.isArray(stream.watts)) {
-        hasPowerData = true
-        calculateZoneSeconds(stream.time, stream.watts, powerZones).forEach(
-          (seconds, index) => (powerZoneTimes[index] += seconds)
-        )
-      }
+    if (
+      addZoneTimes(powerZoneTimes, powerZones, stream?.time, stream?.watts, cached?.powerZoneTimes)
+    ) {
+      hasPowerData = true
     }
   }
 
@@ -444,7 +470,6 @@ export async function calculateActivityBreakdown(
     where: {
       userId,
       date: { gte: startDate, lte: endDate },
-      durationSec: { gt: 0 },
       isDuplicate: false
     },
     select: {
@@ -590,7 +615,6 @@ export async function generateTrainingContext(
       where: {
         userId,
         date: { gte: startDate, lte: endDate },
-        durationSec: { gt: 0 },
         isDuplicate: false
       },
       select: {

@@ -513,6 +513,7 @@
   "trigger_monitor_header": "バックグラウンドタスク",
   "trigger_monitor_load_more": "以前の実行を読み込む",
   "trigger_monitor_running": "{count} 実行中",
+  "trigger_monitor_stop_failed": "タスクを停止できませんでした。すでに開始または完了している可能性があります。",
   "trigger_monitor_stop_task": "タスクを停止",
   "trigger_monitor_unknown_error": "不明なエラー",
   "upcoming_workouts_empty": "今後予定されているワークアウトはありません。",

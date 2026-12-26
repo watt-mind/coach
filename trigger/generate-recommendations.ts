@@ -251,7 +251,8 @@ export async function runGenerateRecommendations(
   })
 
   // 3. Fetch Recent Daily Analyses
-  const startDate = getStartOfDaysAgoUTC(timezone, 7)
+  // Today is the last of the 7 days.
+  const startDate = getStartOfDaysAgoUTC(timezone, 6)
 
   const recentWorkoutRecords = await prisma.workout.findMany({
     where: {

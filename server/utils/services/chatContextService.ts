@@ -30,6 +30,7 @@ import { getUserAiSettings } from '../ai-user-settings'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { formatReadiness } from '../../../shared/readiness'
+import { bodyMetricResolver } from './bodyMetricResolver'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -318,6 +319,9 @@ export async function buildAthleteContext(
       adjustForTodayUncompletedPlannedTSS: true
     })
   ])
+
+  if (userProfile)
+    userProfile.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
   const calendarNotes = storedNotes
     .map((note) => ({ ...note, lastDay: getCalendarNoteDisplayEndDate(note) ?? note.startDate }))

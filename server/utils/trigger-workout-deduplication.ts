@@ -20,3 +20,29 @@ export async function triggerWorkoutDeduplicationIfEnabled(userId: string): Prom
 
   return true
 }
+
+/** Starts a deduplication after a sync of one provider that brought workouts. Never fails the sync. */
+export async function deduplicateAfterSync(userId: string): Promise<void> {
+  try {
+    await triggerWorkoutDeduplicationIfEnabled(userId)
+  } catch (error) {
+    console.error('Failed to start the workout deduplication:', error)
+  }
+}
+
+/**
+ * `deduplicateAfterSync` for the run function of a sync task. A sync of all providers starts one
+ * itself when it is done.
+ */
+export function withWorkoutDeduplication<
+  P extends { userId: string; partOfSyncAll?: boolean },
+  R extends { counts?: { workouts?: number } }
+>(runSync: (payload: P) => Promise<R>) {
+  return async (payload: P): Promise<R> => {
+    const result = await runSync(payload)
+    if (!payload.partOfSyncAll && (result.counts?.workouts ?? 0) > 0) {
+      await deduplicateAfterSync(payload.userId)
+    }
+    return result
+  }
+}

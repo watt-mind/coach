@@ -7,6 +7,7 @@ import { prisma } from '../../../../server/utils/db'
 import { isProviderActivelySyncing } from '../../../../server/utils/integration-sync-guard'
 import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import { getActiveOnboardingRestart } from '../../../../server/utils/onboarding-restart'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -26,7 +27,8 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../server/utils/date', () => ({
   getUserTimezone: async () => 'UTC',
-  getStartOfDaysAgoUTC: () => new Date('2026-11-25T00:00:00Z'),
+  getStartOfDaysAgoUTC: (_timezone: string, days: number) =>
+    new Date(Date.UTC(2026, 11, 25 - days)),
   getUserLocalDate: () => new Date('2026-12-25T00:00:00Z')
 }))
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
@@ -45,7 +47,7 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
   isTaskRunningForUser: vi.fn(async () => false)
 }))
 vi.mock('../../../../server/utils/onboarding-restart', () => ({
-  getActiveOnboardingRestart: async () => null,
+  getActiveOnboardingRestart: vi.fn(async () => null),
   hasFirstValueViewedSinceRestart: async () => false
 }))
 
@@ -70,6 +72,16 @@ describe('first coaching insight', () => {
 
     expect(count.mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
   })
+})
+
+it('counts the workouts of the 30 days that the athlete profile describes', async () => {
+  const count = vi.mocked(workoutRepository.count)
+  count.mockClear()
+
+  await resolveOnboardingStatus('user-1')
+
+  expect(JSON.stringify(count.mock.calls)).toContain('2026-11-26T00:00:00.000Z')
+  expect(JSON.stringify(count.mock.calls)).not.toContain('2026-11-25T00:00:00.000Z')
 })
 
 describe('setup of a new athlete', () => {
@@ -161,5 +173,44 @@ describe('setup of a new athlete', () => {
 
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValueOnce({ id: 'plan-1' } as any)
     expect((await resolveOnboardingStatus('user-1')).showFullSetupHub).toBe(false)
+  })
+
+  it('names the services that failed also when others have delivered data', async () => {
+    withIntegration({ provider: 'oura', syncStatus: 'FAILED' })
+    vi.mocked(workoutRepository.count).mockResolvedValue(3)
+    vi.mocked(isProviderActivelySyncing).mockResolvedValueOnce(false)
+
+    expect(await resolveOnboardingStatus('user-1')).toMatchObject({
+      importState: 'ready',
+      failedProviders: ['oura']
+    })
+  })
+
+  it('leads to the weekly report when that is the only insight', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+    vi.mocked(prisma.report.findFirst)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'weekly' } as any)
+
+    expect((await resolveOnboardingStatus('user-1')).insightPath).toBe('/report/weekly')
+  })
+
+  it('shows the setup page after a full restart only until the athlete moves on', async () => {
+    withIntegration({ provider: 'strava', syncStatus: 'SUCCESS' })
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue({
+      createdAt: new Date(),
+      metadata: { mode: 'full', providers: ['strava'] }
+    } as any)
+    const hub = async (connectLater = false) =>
+      (await resolveOnboardingStatus('user-1', { connectLater })).showFullSetupHub
+
+    expect(await hub()).toBe(true)
+    expect(await hub(true)).toBe(false)
+
+    withIntegration({ provider: 'oura', syncStatus: 'SUCCESS' })
+    expect(await hub()).toBe(false)
+    vi.mocked(getActiveOnboardingRestart).mockResolvedValue(null)
   })
 })

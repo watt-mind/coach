@@ -541,6 +541,8 @@ describe('runGenerateRecommendations — allowance (CW-1242)', () => {
     const { getStartOfDaysAgoUTC } = await import('../../../server/utils/date')
     vi.mocked(getStartOfDaysAgoUTC).mockReturnValueOnce(new Date('2026-08-07T15:00:00Z'))
     await run({})
+    // Today is one of the 7 days that the prompt names
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('Asia/Tokyo', 6)
     expect(nutritionRepository.getForUser).toHaveBeenCalledWith(
       USER_ID,
       expect.objectContaining({ startDate: new Date('2026-08-08T00:00:00Z') })

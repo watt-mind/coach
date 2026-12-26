@@ -3,6 +3,17 @@ import { activityRecommendationRepository } from '../../utils/repositories/activ
 import { cancelTaskRun, getTaskRun } from '../../utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../utils/task-run-events'
 import { prisma } from '../../utils/db'
+import { workoutRepository } from '../../utils/repositories/workoutRepository'
+import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
+import { failCanceledStructureGenerationRun } from '../../utils/structure-generation-run'
+
+const UNFINISHED_ANALYSIS = ['PENDING', 'PROCESSING']
+const STRUCTURE_TASKS = ['generate-structured-workout', 'adjust-structured-workout']
+
+function taggedId(tags: string[], kind: string) {
+  const prefix = `${kind}:`
+  return tags.find((tag) => tag.startsWith(prefix))?.slice(prefix.length)
+}
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event)
@@ -42,7 +53,7 @@ export default defineEventHandler(async (event) => {
       tags: run.tags
     }).catch((error) => console.warn(`Failed to publish cancellation of run ${runId}:`, error))
 
-    const reportId = run.tags.find((tag) => tag.startsWith('report:'))?.slice('report:'.length)
+    const reportId = taggedId(run.tags, 'report')
     if (reportId) {
       await prisma.report.updateMany({
         where: {
@@ -54,11 +65,41 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const recommendationId = run.tags
-      .find((tag) => tag.startsWith('recommendation:'))
-      ?.slice('recommendation:'.length)
+    const recommendationId = taggedId(run.tags, 'recommendation')
     if (recommendationId) {
       await activityRecommendationRepository.failUnfinished(recommendationId, user.id)
+    }
+
+    const workoutId = taggedId(run.tags, 'workout')
+    if (workoutId && run.taskIdentifier === 'analyze-workout') {
+      await workoutRepository.updateAnalysis(
+        workoutId,
+        UNFINISHED_ANALYSIS,
+        { aiAnalysisStatus: 'FAILED' },
+        { userId: user.id }
+      )
+    }
+    if (workoutId && run.taskIdentifier === 'analyze-plan-adherence') {
+      await prisma.planAdherence.updateMany({
+        where: {
+          workoutId,
+          workout: { userId: user.id },
+          analysisStatus: { in: UNFINISHED_ANALYSIS }
+        },
+        data: { analysisStatus: 'FAILED' }
+      })
+    }
+
+    const nutritionId = taggedId(run.tags, 'nutrition')
+    if (nutritionId && run.taskIdentifier === 'analyze-nutrition') {
+      await nutritionRepository.updateMany(
+        { id: nutritionId, userId: user.id, aiAnalysisStatus: { in: UNFINISHED_ANALYSIS } },
+        { aiAnalysisStatus: 'FAILED' }
+      )
+    }
+
+    if (STRUCTURE_TASKS.includes(run.taskIdentifier)) {
+      await failCanceledStructureGenerationRun(runId, user.id)
     }
 
     return { success: true }

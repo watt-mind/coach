@@ -2,6 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 import PlanWizard from '../../../../../app/components/plans/PlanWizard.vue'
 import { useUserStore } from '../../../../../app/stores/user'
@@ -80,5 +81,109 @@ describe('PlanWizard defaults for a new athlete', () => {
     vm.recommendStrategy()
 
     expect(vm.strategy).toBe('BLOCK')
+  })
+})
+
+describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
+  const fetchMock = vi.fn()
+  let answerWorkouts: () => Promise<unknown>
+
+  beforeEach(() => {
+    answerWorkouts = async () => [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }]
+    fetchMock.mockReset().mockImplementation(async (url: string) => {
+      if (url === '/api/planned-workouts') return answerWorkouts()
+      return { goals: [] }
+    })
+    vi.stubGlobal('$fetch', fetchMock)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const mountWithPlan = async () => {
+    const vm = await mountWizard(null)
+    vm.generatedPlan = {
+      id: 'plan-1',
+      startDate: '2026-03-02T00:00:00.000Z',
+      blocks: [{ id: 'b1', name: 'Base', startDate: '2026-03-02', durationWeeks: 4 }]
+    }
+    return vm
+  }
+
+  it('keeps the workouts left out when the step is opened again', async () => {
+    const vm = await mountWithPlan()
+    vm.step = 4
+    await vi.waitFor(() => expect(vm.anchorWorkoutIds).toEqual(['w1', 'w2', 'w3']))
+    vm.toggleAnchor('w1')
+    vm.toggleAnchor('w2')
+    vm.step = 5
+    await nextTick()
+
+    answerWorkouts = async () => [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }, { id: 'new' }]
+    vm.step = 4
+    await vi.waitFor(() => expect(vm.independentWorkouts).toHaveLength(4))
+
+    expect(vm.anchorWorkoutIds).toEqual(['w3', 'new'])
+  })
+
+  it('says that the lookup failed and keeps the choice for the next try', async () => {
+    const vm = await mountWithPlan()
+    vm.step = 4
+    await vi.waitFor(() => expect(vm.anchorWorkoutIds).toHaveLength(3))
+    vm.toggleAnchor('w1')
+
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const answer = answerWorkouts
+    answerWorkouts = async () => Promise.reject(new Error('offline'))
+    await vm.fetchIndependentWorkouts()
+    expect(vm.workoutsFailed).toBe(true)
+    expect(vm.anchorWorkoutIds).toEqual([])
+
+    answerWorkouts = answer
+    await vm.fetchIndependentWorkouts()
+    expect(vm.workoutsFailed).toBe(false)
+    expect(vm.anchorWorkoutIds).toEqual(['w2', 'w3'])
+  })
+
+  it('waits for the lookup before it goes on', async () => {
+    let finish = (_workouts: unknown) => {}
+    answerWorkouts = () => new Promise((resolve) => (finish = resolve))
+    useUserStore().profile = null as any
+    const wrapper = await mountSuspended(PlanWizard, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.step = 4
+    await nextTick()
+    await nextTick()
+    const next = () => wrapper.findAllComponents({ name: 'UButton' }).at(-1)!
+    expect(next().props('disabled')).toBe(true)
+
+    finish([])
+    await vi.waitFor(() => expect(next().props('disabled')).toBe(false))
+  })
+
+  it('activates the plan with the instructions', async () => {
+    const vm = await mountWithPlan()
+    vm.customInstructions = 'No training on Wednesdays'
+    await vm.confirmPlan()
+
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/plans/plan-1/activate')
+    expect(call![1].body.customInstructions).toBe('No training on Wednesdays')
+  })
+
+  it.each([
+    [{ events: [{ type: 'Run', date: '2026-05-11' }] }, ['Run']],
+    [{ events: [{ type: 'Triathlon', date: '2026-05-11' }] }, ['Ride', 'Run', 'Swim']],
+    [{ eventType: 'Marathon' }, ['Run']],
+    [{ metric: '5k Pace (min/km)' }, ['Run']],
+    [{ metric: 'FTP (Watts)' }, ['Ride']]
+  ])('starts with the sports of the goal %j', async (goal, types) => {
+    const vm = await mountWizard(null)
+    vm.selectGoal({ id: 'goal-1', ...goal })
+    expect(vm.selectedActivityTypes).toEqual(types)
+  })
+
+  it('keeps the sports the athlete chose when the goal changes', async () => {
+    const vm = await mountWizard(null)
+    vm.toggleActivityType('Swim')
+    vm.selectGoal({ id: 'goal-1', eventType: 'Marathon' })
+    expect(vm.selectedActivityTypes).toEqual(['Ride', 'Swim'])
   })
 })
