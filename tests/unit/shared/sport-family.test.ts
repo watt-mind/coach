@@ -74,6 +74,14 @@ describe('sport family', () => {
     expect(profileFor('TrailRun', [fallback, run])).toBe('run')
   })
 
+  it('uses no running, walking or cycling profile for adaptive sports', () => {
+    const profiles = [fallback, run, { id: 'walk', types: ['Walk'] }]
+    expect(profileFor('WheelchairRun', profiles)).toBe('default')
+    expect(profileFor('WheelchairWalk', profiles)).toBe('default')
+    const own = { id: 'wheelchair', types: ['Wheelchair'] }
+    expect(profileFor('WheelchairRun', [...profiles, own])).toBe('wheelchair')
+  })
+
   it('prefers the profile with thresholds when several list the sport', () => {
     const empty = { id: 'empty', types: ['Ride'], ftp: null, lthr: null }
     const filled = { id: 'filled', types: ['Ride'], ftp: 250, lthr: null }

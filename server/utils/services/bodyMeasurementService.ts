@@ -117,7 +117,8 @@ export async function applyMeasurementCorrections<
   const resolve = (row: T, field: keyof typeof CORRECTABLE_FIELDS) => {
     const stored = row[field]
     const metricKey = CORRECTABLE_FIELDS[field]
-    if (stored == null) {
+    // Older records hold 0 for "no weight".
+    if (stored == null || (field === 'weight' && stored === 0)) {
       const moved = corrected.find(
         (entry) =>
           entry.metricKey === metricKey &&
@@ -125,7 +126,8 @@ export async function applyMeasurementCorrections<
           entry.sourceRefId !== row.id &&
           isOnDay(entry, row.date)
       )
-      return moved?.value ?? stored
+      if (moved) return moved.value
+      if (stored == null) return stored
     }
 
     const value = roundToTwoDecimals(stored)
@@ -154,6 +156,63 @@ export async function applyMeasurementCorrections<
     ...('weight' in row ? { weight: resolve(row, 'weight') } : {}),
     ...('bodyFat' in row ? { bodyFat: resolve(row, 'bodyFat') } : {})
   }))
+}
+
+/**
+ * What the athlete moved in Measurements to days without a wellness record, one entry per day.
+ * `applyMeasurementCorrections` covers the days that have one.
+ */
+export async function getMeasurementsOnOtherDays(
+  userIds: string[],
+  range: { startDate: Date; endDate: Date }
+) {
+  const dayOf = (date: Date) => new Date(Math.floor(date.getTime() / 86_400_000) * 86_400_000)
+  const moved = await prisma.bodyMeasurementEntry.findMany({
+    where: {
+      userId: { in: userIds },
+      sourceRefType: 'wellness',
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      isDeleted: false,
+      value: { gt: 0 },
+      recordedAt: {
+        gte: dayOf(range.startDate),
+        lt: new Date(dayOf(range.endDate).getTime() + 86_400_000)
+      },
+      customMetrics: { path: [USER_EDITED_KEY], equals: true }
+    },
+    orderBy: { updatedAt: 'desc' },
+    select: { userId: true, recordedAt: true, metricKey: true, value: true }
+  })
+  if (moved.length === 0) return []
+
+  const recorded = await prisma.wellness.findMany({
+    where: {
+      userId: { in: userIds },
+      date: { in: moved.map((entry) => dayOf(entry.recordedAt)) }
+    },
+    select: { userId: true, date: true }
+  })
+  const keyOf = (userId: string, date: Date) => `${userId}:${dayOf(date).getTime()}`
+  const recordedDays = new Set(recorded.map((row) => keyOf(row.userId, row.date)))
+
+  const days = new Map<
+    string,
+    { userId: string; date: Date; weight: number | null; bodyFat: number | null }
+  >()
+  for (const entry of moved) {
+    const key = keyOf(entry.userId, entry.recordedAt)
+    if (recordedDays.has(key)) continue
+    const day = days.get(key) ?? {
+      userId: entry.userId,
+      date: dayOf(entry.recordedAt),
+      weight: null,
+      bodyFat: null
+    }
+    const field = entry.metricKey === CORRECTABLE_FIELDS.weight ? 'weight' : 'bodyFat'
+    day[field] ??= entry.value
+    days.set(key, day)
+  }
+  return [...days.values()]
 }
 
 /** The wellness measurement that the athlete corrected or moved, of the newest day up to `day`. */

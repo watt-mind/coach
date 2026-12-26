@@ -3,7 +3,10 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
-import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
+import {
+  applyMeasurementCorrections,
+  getMeasurementsOnOtherDays
+} from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 /** Default lookback when startDate/endDate are omitted (preserves prior API behavior). */
@@ -96,7 +99,8 @@ defineRouteMeta({
         name: 'compact',
         in: 'query',
         schema: { type: 'boolean', default: false },
-        description: 'Return the reduced fields used by the web view.'
+        description:
+          'Return the reduced fields used by the web view. Weights that were moved to a day without a record are included with a null id.'
       },
       {
         name: 'allTime',
@@ -273,7 +277,7 @@ export default defineEventHandler(async (event) => {
 
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
-    return wellness.map((w: any) => {
+    const days = wellness.map((w: any) => {
       const usage = usageMap.get(w.id)
       const isSmallReadiness = w.readiness != null && w.readiness <= 10
       return {
@@ -297,6 +301,15 @@ export default defineEventHandler(async (event) => {
         feedbackText: usage?.feedbackText
       }
     })
+    if (!compact) return days
+
+    // For the weight chart only: there is no record that could be opened or edited.
+    const moved = await getMeasurementsOnOtherDays([userId], { startDate, endDate })
+    const weights = moved.flatMap(({ date, weight }) =>
+      weight === null ? [] : [{ id: null, date, weight, readinessScale }]
+    )
+    if (weights.length === 0) return days
+    return [...days, ...weights].sort((a, b) => b.date.getTime() - a.date.getTime())
   } catch (error: any) {
     if (error?.statusCode) throw error
     throw createError({

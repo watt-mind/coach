@@ -24,7 +24,12 @@ vi.mock('../../../../../server/utils/db', () => ({
     wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     dailyMetric: { findMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
-    bodyMeasurementEntry: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() }
+    bodyMeasurementEntry: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(async () => []),
+      create: vi.fn(),
+      update: vi.fn()
+    }
   }
 }))
 
