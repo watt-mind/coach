@@ -260,3 +260,11 @@ describe('OuraService.syncDay SpO2 scope gating', () => {
     }
   })
 })
+
+it('retains VO2 max on an otherwise empty day', async () => {
+  const { normalizeOuraWellness } = await import('../../../../../server/utils/oura')
+  expect(
+    normalizeOuraWellness(null, null, null, [], 'u', new Date(), { vo2max: { vo2_max: 51 } })
+      ?.vo2max
+  ).toBe(51)
+})

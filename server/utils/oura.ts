@@ -437,7 +437,8 @@ export function normalizeOuraWellness(
     !dailyReadiness &&
     (!sleepPeriods || sleepPeriods.length === 0) &&
     !extraData.spo2 &&
-    !extraData.stress
+    !extraData.stress &&
+    extraData.vo2max?.vo2_max == null
   )
     return null
 
