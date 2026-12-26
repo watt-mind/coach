@@ -94,7 +94,12 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     const gte = new Date('2026-06-09')
     expect(db.plannedWorkout.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ userId: 'athlete-1', date: { gte } }),
+        where: expect.objectContaining({
+          userId: 'athlete-1',
+          date: { gte },
+          AND: expect.arrayContaining([{ OR: [{ completed: false }, { completed: null }] }]),
+          completionStatus: { not: 'SKIPPED' }
+        }),
         take: 5
       })
     )

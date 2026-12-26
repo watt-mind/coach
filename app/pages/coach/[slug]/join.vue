@@ -18,6 +18,7 @@
     :proof="joinExperience.proof"
     :active-invite-available="joinExperience.activeInviteAvailable"
     :is-own-page="Boolean(joinPayload?.viewer?.isOwner)"
+    :is-connected="Boolean(joinPayload?.viewer?.isConnected)"
     :session="session"
     :joining="joining"
     :signup-url="signupUrl"
@@ -77,7 +78,7 @@
 
   type CoachJoinResponse = {
     join: CoachJoinExperience
-    viewer?: { isOwner: boolean }
+    viewer?: { isOwner: boolean; isConnected: boolean }
   }
 
   const { t } = useTranslate('public-coach')

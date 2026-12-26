@@ -39,6 +39,24 @@
             <UBadge v-if="myRole" color="neutral" variant="soft" class="font-semibold">
               {{ roleLabel(myRole) }}
             </UBadge>
+            <UButton
+              v-if="canManageMembers"
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-ph-pencil-simple-bold"
+              :label="t('edit_team_title')"
+              @click="isRenameModalOpen = true"
+            />
+            <CoachingEditNameModal
+              v-model:open="isRenameModalOpen"
+              :endpoint="`/api/coaching/teams/${team.id}`"
+              :current="team"
+              :title="t('edit_team_title')"
+              :description="t('edit_team_desc')"
+              :name-label="t('team_name_label')"
+              @saved="refreshTeam"
+            />
           </div>
           <p class="max-w-2xl mt-1 text-sm text-muted">
             {{ team.description || t('team_detail_no_description', 'No description provided.') }}
@@ -904,6 +922,7 @@
   const creatingInvite = ref(false)
   const creatingAthleteInvite = ref(false)
   const isInviteModalOpen = ref(false)
+  const isRenameModalOpen = ref(false)
   const isQuickAddModalOpen = ref(false)
   const quickAdding = ref(false)
   const selectedAthleteToQuickAdd = ref('')

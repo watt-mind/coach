@@ -538,5 +538,19 @@
   "steps_default_new": "新步骤",
   "steps_default_interval": "间歇",
   "modal_note_title": "备注",
-  "modal_note_subtitle": "训练日历中的备注"
+  "modal_note_subtitle": "训练日历中的备注",
+  "modal_note_edit": "编辑备注",
+  "modal_note_edit_desc": "更改此备注的标题和内容。",
+  "modal_note_text": "内容",
+  "modal_note_save": "保存备注",
+  "modal_note_saved": "备注已保存",
+  "modal_note_save_failed": "无法保存备注",
+  "modal_note_move": "移动备注",
+  "modal_note_move_desc": "为此备注选择另一天。",
+  "modal_note_moved": "备注已移动",
+  "modal_note_move_failed": "无法移动备注",
+  "modal_note_delete": "删除备注",
+  "modal_note_delete_desc": "该备注将从日历中永久删除。",
+  "modal_note_deleted": "备注已删除",
+  "modal_note_delete_failed": "无法删除备注"
 }

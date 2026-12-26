@@ -538,5 +538,19 @@
   "steps_default_new": "Nieuwe stap",
   "steps_default_interval": "Interval",
   "modal_note_title": "Notitie",
-  "modal_note_subtitle": "Een notitie in de trainingskalender"
+  "modal_note_subtitle": "Een notitie in de trainingskalender",
+  "modal_note_edit": "Notitie bewerken",
+  "modal_note_edit_desc": "Wijzig de titel en de tekst van deze notitie.",
+  "modal_note_text": "Tekst",
+  "modal_note_save": "Notitie opslaan",
+  "modal_note_saved": "Notitie opgeslagen",
+  "modal_note_save_failed": "De notitie kon niet worden opgeslagen",
+  "modal_note_move": "Notitie verplaatsen",
+  "modal_note_move_desc": "Kies een andere dag voor deze notitie.",
+  "modal_note_moved": "Notitie verplaatst",
+  "modal_note_move_failed": "De notitie kon niet worden verplaatst",
+  "modal_note_delete": "Notitie verwijderen",
+  "modal_note_delete_desc": "De notitie wordt definitief uit de kalender verwijderd.",
+  "modal_note_deleted": "Notitie verwijderd",
+  "modal_note_delete_failed": "De notitie kon niet worden verwijderd"
 }
