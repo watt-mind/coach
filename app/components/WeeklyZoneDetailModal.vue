@@ -154,6 +154,7 @@
 </template>
 
 <script setup lang="ts">
+  import { plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
   import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
   import { getZoneColor } from '~/utils/zone-colors'
@@ -284,37 +285,9 @@
   }
 
   function calculatePlannedZones() {
-    // We only support Power for planned workouts currently as we need FTP
-    const plannedPowerZones = new Array(8).fill(0)
-
-    if (!props.weekData?.plannedActivities || !props.ftp) return plannedPowerZones
-
-    props.weekData.plannedActivities.forEach((workout) => {
-      const steps = workout.structuredWorkout?.steps || []
-      steps.forEach((step: any) => {
-        const duration = step.duration || step.durationSeconds || 0
-        if (!duration) return
-
-        const power = step.power || {}
-        let targetWatts = 0
-
-        // Use average of range or exact value
-        if (power.value) {
-          targetWatts = power.value * props.ftp!
-        } else if (power.range) {
-          targetWatts = ((power.range.start + power.range.end) / 2) * props.ftp!
-        }
-
-        if (targetWatts > 0) {
-          const zoneIndex = getZoneIndex(targetWatts, props.userZones.powerZones)
-          if (zoneIndex >= 0 && zoneIndex < 8) {
-            plannedPowerZones[zoneIndex] += duration
-          }
-        }
-      })
-    })
-
-    return plannedPowerZones
+    return plannedZoneSeconds(props.weekData?.plannedActivities ?? [], props.ftp, (watts) =>
+      getZoneIndex(watts, props.userZones.powerZones)
+    )
   }
   function sampleDuration(stream: any, index: number) {
     const covered = stream.sampleSeconds?.[index]
@@ -436,7 +409,7 @@
   }
 
   function getZoneIndex(value: number, zones: any[]): number {
-    if (!zones) return -1
+    if (!zones?.length) return -1
 
     for (let i = 0; i < zones.length; i++) {
       const zone = zones[i]
