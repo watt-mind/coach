@@ -40,8 +40,9 @@ export async function fetchDashboardToday(
 }
 
 export function scheduledWorkoutSummary(workouts: any[], recommendation: unknown) {
-  const [next] = todayAnswer(workouts, recommendation).open
-  if (!next?.title) return null
+  const { open, clearToTrain } = todayAnswer(workouts, recommendation)
+  const [next] = open
+  if (!clearToTrain || !next?.title) return null
   const details = [
     next.durationSec && formatCompactDuration(Math.round(next.durationSec / 60) * 60),
     next.tss && formatStressScore(next)

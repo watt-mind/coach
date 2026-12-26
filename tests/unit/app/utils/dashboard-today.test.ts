@@ -60,3 +60,10 @@ describe('dashboard first render', () => {
     }
   })
 })
+
+it.each(['rest', 'reduce_intensity', 'modify'])(
+  'withholds the planned session when completed advice says %s',
+  (recommendation) => {
+    expect(scheduledWorkoutSummary([ride], { status: 'COMPLETED', recommendation })).toBeNull()
+  }
+)
