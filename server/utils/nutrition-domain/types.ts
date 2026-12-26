@@ -116,7 +116,8 @@ export interface FuelingProfile {
   baseProteinPerKg?: number
   baseFatPerKg?: number
   dietaryConstraints?: string[]
-  /** The supplements the athlete uses. Without it, every fitting one is listed. */
+  /** The supplements the athlete uses. Without it, every fitting one is listed. Electrolytes are
+   *  always listed: an empty list is also the default of an athlete who never chose. */
   enabledSupplements?: string[]
 }
 

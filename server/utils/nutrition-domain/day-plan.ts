@@ -405,7 +405,8 @@ function extractSupplements(
   if (intensity > 0.9 && durationHours < 0.5 && uses('sodium_bicarbonate')) {
     supplements.push('Sodium Bicarbonate')
   }
-  if (durationHours > 3 && uses('electrolytes')) supplements.push('Electrolytes')
+  // Basic advice for a long session, also for an athlete who never chose any supplements
+  if (durationHours > 3) supplements.push('Electrolytes')
   return supplements
 }
 

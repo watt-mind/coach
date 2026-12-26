@@ -1395,6 +1395,11 @@ describe('nutritionPlanService', () => {
               // What the earlier meals of the day already take
               (plannedCarbs[dateKey] ?? 0)
           )
+          // What is left is shared by the windows that still need a meal
+          const openCarbs = dayPlan.windows
+            .slice(dayPlan.windows.indexOf(win))
+            .reduce((sum: number, w: any) => sum + w.targetCarbs, 0)
+          const share = Math.round((remaining * win.targetCarbs) / openCarbs)
           plannedCarbs[dateKey] = (plannedCarbs[dateKey] ?? 0) + row.mealJson.totals.carbs
           const directOptions = await mealRecommendationService.selectFromCatalog(
             {
@@ -1405,7 +1410,7 @@ describe('nutritionPlanService', () => {
                 lifestyleExclusions: []
               },
               athlete: { weightKg: 70 },
-              targetContext: { dailyCarbStatus: { remaining } }
+              targetContext: { dailyCarbStatus: { remaining: share } }
             },
             'MEAL',
             win.type,

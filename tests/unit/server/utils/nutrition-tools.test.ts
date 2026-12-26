@@ -66,6 +66,9 @@ vi.mock('../../../../server/utils/services/nutritionPlanService', () => ({
   nutritionPlanService: {
     getGroceryList: vi.fn(),
     lockMeal: vi.fn(),
+    getLivePlan: vi.fn(),
+    findPlanForDate: vi.fn(),
+    markSavedMeals: vi.fn(),
     reconcileAfterChange: vi.fn()
   }
 }))
@@ -1224,6 +1227,32 @@ describe('foods the athlete excludes', () => {
     await expect(
       (tools().export_grocery_list as any).execute(range, {} as any)
     ).resolves.not.toHaveProperty('warning')
+  })
+
+  it('calculates the fueling plan of a day that has none stored', async () => {
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    const windows = [{ type: 'PRE_WORKOUT', startTime: '2026-03-10T14:00:00.000Z' }]
+    const meals = [{ id: 'meal-1' }]
+    vi.mocked(nutritionPlanService.getLivePlan).mockResolvedValue({
+      windows,
+      dailyTotals: { calories: 2500, carbs: 300, protein: 120, fat: 70 }
+    })
+    vi.mocked(nutritionPlanService.findPlanForDate).mockResolvedValue({ meals } as any)
+    vi.mocked(nutritionPlanService.markSavedMeals).mockReturnValue([
+      { ...windows[0], lockedMeal: { title: 'Rice' } }
+    ] as any)
+
+    const result: any = await (tools().get_fueling_recommendations as any).execute(
+      { date: '2026-03-10' },
+      {} as any
+    )
+
+    expect(result).toMatchObject({
+      status: 'FOUND',
+      plan: { windows: [{ type: 'PRE_WORKOUT', lockedMeal: { title: 'Rice' } }] },
+      daily_targets: { calories: 2500, carbs: 300, protein: 120, fat: 70 }
+    })
+    expect(nutritionPlanService.markSavedMeals).toHaveBeenCalledWith(windows, meals)
   })
 
   it('marks a saved meal in the fueling plan', async () => {

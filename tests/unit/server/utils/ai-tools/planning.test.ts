@@ -1492,7 +1492,7 @@ describe('planningTools', () => {
         userId,
         [workoutDate],
         expect.any(String),
-        { includePast: true }
+        { includePast: true, createMissing: true }
       )
       expect(result).toEqual({
         success: true,
@@ -1696,7 +1696,7 @@ describe('changes from the chat (CW-1411)', () => {
         userId,
         [day('2027-01-04')],
         expect.any(String),
-        { includePast: true }
+        { includePast: true, createMissing: true }
       )
     })
 
@@ -1800,7 +1800,7 @@ describe('changes from the chat (CW-1411)', () => {
           userId,
           [workout.date],
           expect.any(String),
-          { includePast: true }
+          { includePast: true, createMissing: true }
         )
       }
     )

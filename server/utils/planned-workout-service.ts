@@ -291,7 +291,10 @@ export async function createPlannedWorkoutForUser(
 
 /** The targets of the given days and of the days that load carbohydrate for them. */
 function refreshFueling(userId: string, dates: Date[], action: string) {
-  return refreshStoredFuelingPlans(userId, dates, `PlannedWorkout${action}`, { includePast: true })
+  return refreshStoredFuelingPlans(userId, dates, `PlannedWorkout${action}`, {
+    includePast: true,
+    createMissing: true
+  })
 }
 
 /**

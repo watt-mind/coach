@@ -300,6 +300,32 @@ describe.each([
     })
   })
 
+  it('keeps a chosen meal with a session that was removed and added again', async () => {
+    savedMeal(session('PRE_WORKOUT', '1', 'old-id', 6))
+    generated(session('POST_WORKOUT', '1', 'old-id', 9))
+    const windows = [session('PRE_WORKOUT', '1', 'new-id', 6), slot('Dinner', 19)]
+
+    await change(windows)
+
+    const pre = state.meals.filter((meal) => meal.windowType.startsWith('PRE'))
+    expect(pre).toMatchObject([
+      { mealJson: { title: 'Chosen' }, targetJson: { plannedWorkoutIds: ['new-id'] } }
+    ])
+    // From now on it follows the new session
+    const moved = [session('PRE_WORKOUT', '1', 'new-id', 15)]
+    await change(moved)
+    expect(nutritionPlanService.markSavedMeals(moved, state.meals)[0].lockedMealId).toBe(pre[0].id)
+  })
+
+  it('keeps a drafted meal that the athlete saved in an older version', async () => {
+    // It still carries the marks of the draft, but only a saved meal has an allocation
+    generated(session('PRE_WORKOUT', '1', 'gone', 6), {
+      mealJson: { allocation: { ratio: 1, splitAcrossWindows: false } }
+    })
+    await change([slot('Dinner', 19)])
+    expect(titles()).toContainEqual(['PRE_WORKOUT#1', 'Drafted'])
+  })
+
   it('stores the new targets of the day in the weekly plan', async () => {
     const other = { date: '2026-02-12', targets: { carbs: 1 } }
     state.plans[0].summaryJson = { days: [{ date: DAY, targets: { carbs: 1 } }, other] }
@@ -335,6 +361,12 @@ describe('a new draft', () => {
     state.nutrition = { id: 'n', date, carbs: eaten, carbsGoal: 228, updatedAt: new Date(1) }
     await draft([slot('A', 7), slot('B', 12), slot('C', 15), slot('D', 18)])
     expect(state.meals.reduce((sum, meal) => sum + meal.mealJson.totals.carbs, 0)).toBe(left)
+  })
+
+  it('leaves enough for the last meal when less is left than the day needs', async () => {
+    state.nutrition = { id: 'n', date, carbs: 68, carbsGoal: 228, updatedAt: new Date(1) }
+    await draft([slot('A', 7), slot('B', 12), slot('C', 15), slot('D', 18)])
+    expect(state.meals.map((meal) => meal.mealJson.totals.carbs)).toEqual([40, 40, 40, 40])
   })
 
   it('counts the meals that are already planned', async () => {

@@ -179,6 +179,9 @@ const generatedMealJson = (option: any) => ({
 const hasSameTargets = (a: any, b: any) =>
   ['carbs', 'protein', 'kcal'].every((key) => Number(a?.[key] || 0) === Number(b?.[key] || 0))
 
+const hasSameSessions = (a: any, b: any) =>
+  windowWorkoutIds(a).join() === windowWorkoutIds(b).join()
+
 const isWindowOver = (window: any) =>
   new Date(window.endTime || window.startTime).getTime() <= Date.now()
 
@@ -424,7 +427,9 @@ export const nutritionPlanService = {
       const isMoved = new Date(meal.scheduledAt).getTime() !== scheduledAt.getTime()
       const targetJson = this.buildTargetJson(window, meal.mealJson?.totals)
       if (hasSameTargets(meal.targetJson, targetJson)) {
-        if (isMoved) await updateMealIfUnchanged(meal, { targetJson, scheduledAt })
+        if (isMoved || !hasSameSessions(meal.targetJson, targetJson)) {
+          await updateMealIfUnchanged(meal, { targetJson, scheduledAt })
+        }
         continue
       }
       if (!isGenerated) {
@@ -549,7 +554,8 @@ export const nutritionPlanService = {
         'MEAL',
         window.type,
         {
-          carbs: Number(window.targetCarbs || 0),
+          // Without a target the context gives one, while zero means nothing to eat.
+          carbs: window.targetCarbs == null ? undefined : Number(window.targetCarbs),
           protein: Number(window.targetProtein || 0),
           kcal: Number(window.targetKcal || 0),
           durationHours:
@@ -1038,30 +1044,51 @@ export const nutritionPlanService = {
       // Windows already chosen for this day, so the same template is not proposed twice.
       const usedTemplateIds = new Set<string>()
 
-      for (const window of windows) {
-        if (isWindowOver(window) || mealOfWindow(dayMeals, window, windows)) continue
-        // Only fluid is planned here.
-        if (window.targetCarbs != null && Number(window.targetCarbs) <= 0) continue
+      const openWindows = windows.filter(
+        (window) =>
+          !isWindowOver(window) &&
+          !mealOfWindow(dayMeals, window, windows) &&
+          // Only fluid is planned where the target is zero.
+          (window.targetCarbs == null || Number(window.targetCarbs) > 0)
+      )
+      let openCarbs = openWindows.reduce((sum, window) => sum + Number(window.targetCarbs || 0), 0)
+
+      for (const window of openWindows) {
         if (remainingCarbs !== undefined && remainingCarbs <= 0) break
+        // When less is left than the open windows need, each gets its part, not the first ones all.
+        const windowTarget = Number(window.targetCarbs || 0)
+        const share =
+          remainingCarbs !== undefined && windowTarget > 0
+            ? Math.min(windowTarget, (remainingCarbs * windowTarget) / openCarbs)
+            : remainingCarbs
+        openCarbs -= windowTarget
 
         let targetContext: any = {}
         if (!Number(window.targetCarbs)) {
           fullTargetContext ??= await metabolicService.getMealTargetContext(userId, day)
           targetContext = fullTargetContext
         }
-        if (remainingCarbs !== undefined) {
-          targetContext = {
-            ...targetContext,
-            dailyCarbStatus: {
-              actual: Math.round(dayActualCarbs),
-              target: Math.round(dayTargetCarbs),
-              remaining: Math.round(remainingCarbs),
-              reached: false
-            }
-          }
-        }
+        const pickWithin = (carbs: number | undefined) =>
+          pick(
+            window,
+            carbs === undefined
+              ? targetContext
+              : {
+                  ...targetContext,
+                  dailyCarbStatus: {
+                    actual: Math.round(dayActualCarbs),
+                    target: Math.round(dayTargetCarbs),
+                    remaining: Math.round(carbs),
+                    reached: false
+                  }
+                }
+          )
 
-        const catalogOptions = await pick(window, targetContext)
+        let catalogOptions = await pickWithin(share)
+        // A part can be too small for any meal. One proper meal is then better than none at all.
+        if (catalogOptions.length === 0 && share !== remainingCarbs) {
+          catalogOptions = await pickWithin(remainingCarbs)
+        }
 
         // Prefer the best-scoring option this day has not already used. Rotation is per-day only;
         // the same meal can still recur across the week.

@@ -624,8 +624,9 @@ describe('limits and choices of the athlete (CW-1420)', () => {
 
   it.each([
     [undefined, ['Caffeine (3-6mg/kg)', 'Electrolytes']],
-    [['electrolytes'], ['Electrolytes']],
-    [[], []]
+    [['caffeine'], ['Caffeine (3-6mg/kg)', 'Electrolytes']],
+    // An empty list is also the default, so the basic advice for a long session stays
+    [[], ['Electrolytes']]
   ])('with the supplements %j lists %j', (enabledSupplements, expected) => {
     const { windows } = buildDayFuelingPlan({ ...profile, enabledSupplements }, [longRide], {
       date: DAY,

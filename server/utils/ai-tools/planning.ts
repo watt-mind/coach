@@ -154,7 +154,10 @@ const completionField = ({ completionStatus }: { completionStatus?: string | nul
 
 /** The saved fueling targets of a day depend on its planned workouts. */
 function refreshFuelingTargets(userId: string, date: Date) {
-  return refreshStoredFuelingPlans(userId, [date], 'PlanningTools', { includePast: true })
+  return refreshStoredFuelingPlans(userId, [date], 'PlanningTools', {
+    includePast: true,
+    createMissing: true
+  })
 }
 
 function findFocus(name: string | undefined) {
