@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Unterart wählen",
   "form_start_time": "Startzeit",
   "form_save_failed": "Event konnte nicht gespeichert werden",
+  "form_changed_elsewhere": "Dieses Event wurde inzwischen geändert. Deine Eingaben sind noch da. Prüfe sie und speichere noch einmal.",
   "form_date": "Datum",
   "form_date_required": "Datum ist erforderlich",
   "form_description": "Beschreibung",

@@ -827,12 +827,16 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        distanceMeters: 42000,
-        durationSec: 3600,
-        feel: 4,
-        manuallyEditedFields: ['title', 'distanceMeters', 'feel']
-      })
+      expect(workoutRepository.update).toHaveBeenCalledWith(
+        'w1',
+        {
+          distanceMeters: 42000,
+          durationSec: 3600,
+          feel: 4,
+          manuallyEditedFields: ['title', 'distanceMeters', 'feel']
+        },
+        { manuallyEditedFields: { equals: ['title'] } }
+      )
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
     })
@@ -886,10 +890,14 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.update).toHaveBeenCalledWith('w1', {
-        date: new Date('2026-12-20T17:00:00Z'),
-        manuallyEditedFields: ['date']
-      })
+      expect(workoutRepository.update).toHaveBeenCalledWith(
+        'w1',
+        {
+          date: new Date('2026-12-20T17:00:00Z'),
+          manuallyEditedFields: ['date']
+        },
+        { manuallyEditedFields: { equals: [] } }
+      )
     })
 
     it.each([
@@ -924,21 +932,29 @@ describe('workoutTools', () => {
       const options = { toolCallId: '1', messages: [], context: {} }
 
       await tools.update_workout.execute({ workout_id: 'w1', training_load: 70 }, options)
-      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
-        trainingLoad: 70,
-        tss: 70,
-        manuallyEditedFields: ['tss', 'trainingLoad']
-      })
+      expect(workoutRepository.update).toHaveBeenLastCalledWith(
+        'w1',
+        {
+          trainingLoad: 70,
+          tss: 70,
+          manuallyEditedFields: ['tss', 'trainingLoad']
+        },
+        { manuallyEditedFields: { equals: [] } }
+      )
       expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
 
       const edited = { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
       vi.mocked(workoutRepository.getById).mockResolvedValue({ ...stored, ...edited } as any)
       await tools.update_workout.execute({ workout_id: 'w1', training_load: null }, options)
-      expect(workoutRepository.update).toHaveBeenLastCalledWith('w1', {
-        trainingLoad: null,
-        tss: null,
-        manuallyEditedFields: []
-      })
+      expect(workoutRepository.update).toHaveBeenLastCalledWith(
+        'w1',
+        {
+          trainingLoad: null,
+          tss: null,
+          manuallyEditedFields: []
+        },
+        { manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } }
+      )
     })
 
     it.each([

@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Kies subtype",
   "form_start_time": "Starttijd",
   "form_save_failed": "Evenement opslaan mislukt",
+  "form_changed_elsewhere": "Dit evenement is intussen gewijzigd. Je invoer staat er nog. Controleer die en sla opnieuw op.",
   "form_date": "Datum",
   "form_date_required": "Datum is verplicht",
   "form_description": "Beschrijving",

@@ -28,6 +28,41 @@ export type WorkoutEdit = {
 
 const SUBJECTIVE_FIELDS = ['rpe', 'feel', 'sessionRpe'] as const
 
+const MAX_SAVE_ATTEMPTS = 5
+
+/**
+ * Saves an edit and adds its fields to the corrected ones. Fields of another edit that was saved
+ * since the workout was read must stay marked, or the next calculation or sync replaces them.
+ */
+async function saveEditedFields(
+  workout: Workout,
+  data: any,
+  editedFields: string[],
+  isLoadCleared: boolean
+) {
+  let stored: string[] = workout.manuallyEditedFields ?? []
+  for (let attempt = 1; ; attempt++) {
+    const kept = isLoadCleared
+      ? stored.filter((field) => field !== 'tss' && field !== 'trainingLoad')
+      : stored
+    try {
+      return await workoutRepository.update(
+        workout.id,
+        { ...data, manuallyEditedFields: [...new Set([...kept, ...editedFields])] },
+        { manuallyEditedFields: { equals: stored } }
+      )
+    } catch (error: any) {
+      if (error?.code !== 'P2025' || attempt === MAX_SAVE_ATTEMPTS) throw error
+      const current = await prisma.workout.findUnique({
+        where: { id: workout.id },
+        select: { manuallyEditedFields: true }
+      })
+      if (!current) throw error
+      stored = current.manuallyEditedFields
+    }
+  }
+}
+
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
  * everything that depends on them up to date. `extra` holds other columns to save with them.
@@ -57,7 +92,6 @@ export async function editWorkout(
     if (effort || !(durationSec > 0)) updateData.sessionRpe = getSessionRpe(effort, durationSec)
   }
 
-  let storedEdits: string[] = workout.manuallyEditedFields ?? []
   const isLoadCleared =
     (edit.tss === null && !edit.trainingLoad) ||
     (edit.trainingLoad === null && edit.tss === undefined && workout.tss === null)
@@ -66,12 +100,13 @@ export async function editWorkout(
     const raw = (workout.rawJson ?? {}) as Record<string, unknown>
     const hasProviderLoad =
       workout.source === 'intervals' && typeof raw.icu_training_load === 'number'
-    const unedited = storedEdits.includes('trainingLoad') ? null : workout.trainingLoad
+    const unedited = workout.manuallyEditedFields?.includes('trainingLoad')
+      ? null
+      : workout.trainingLoad
     updateData.tss = null
     updateData.trainingLoad = hasProviderLoad
       ? readIntervalsLoad(raw, 'icu_training_load')
       : unedited
-    storedEdits = storedEdits.filter((field) => field !== 'tss' && field !== 'trainingLoad')
   }
 
   const editedFields = [
@@ -80,9 +115,6 @@ export async function editWorkout(
       (field) => updateData[field] !== undefined && updateData[field] !== workout[field]
     )
   ]
-  if (editedFields.length > 0 || isLoadCleared) {
-    updateData.manuallyEditedFields = [...new Set([...storedEdits, ...editedFields])]
-  }
 
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
   const isLoadOutdated =
@@ -104,7 +136,10 @@ export async function editWorkout(
     updateData.intensity = null
   }
 
-  const updatedWorkout = await workoutRepository.update(workout.id, updateData)
+  const updatedWorkout =
+    editedFields.length > 0 || isLoadCleared
+      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared)
+      : await workoutRepository.update(workout.id, updateData)
 
   if (isLoadCleared && workout.source !== 'manual') {
     try {

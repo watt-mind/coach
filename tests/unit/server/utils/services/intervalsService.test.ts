@@ -53,7 +53,12 @@ vi.mock('../../../../../server/utils/db', () => ({
     planAdherence: { deleteMany: vi.fn() },
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
-    event: { deleteMany: vi.fn(), findFirst: vi.fn() },
+    event: {
+      deleteMany: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(async () => [])
+    },
+    $transaction: vi.fn(async (run: any) => run(prisma)),
     goal: { findMany: vi.fn(async () => []), update: vi.fn() },
     trainingPlan: { findMany: vi.fn(async () => []) }
   }

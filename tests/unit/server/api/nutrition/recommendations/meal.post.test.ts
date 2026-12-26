@@ -20,7 +20,8 @@ vi.mock('../../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn()
 }))
 
-const { findFirst, create, update, findSettings } = vi.hoisted(() => ({
+const { findFirst, create, update, findSettings, findDay } = vi.hoisted(() => ({
+  findDay: vi.fn(),
   findFirst: vi.fn(),
   findSettings: vi.fn(),
   create: vi.fn(),
@@ -30,7 +31,8 @@ const { findFirst, create, update, findSettings } = vi.hoisted(() => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     nutritionRecommendation: { findFirst, create, update },
-    userNutritionSettings: { findUnique: findSettings }
+    userNutritionSettings: { findUnique: findSettings },
+    nutrition: { findUnique: findDay }
   }
 }))
 
@@ -51,6 +53,7 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     findFirst.mockResolvedValue(null)
     findSettings.mockResolvedValue(null)
+    findDay.mockResolvedValue({ carbs: 120.4, carbsGoal: 400 })
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-fresh' })
     create.mockResolvedValue({ id: 'rec-1' })
     update.mockResolvedValue({})
@@ -75,7 +78,8 @@ describe('POST /api/nutrition/recommendations/meal', () => {
       runId: 'run-cached',
       contextJson: {
         requestedTargets: { carbs: 50, protein: 20, kcal: 400 },
-        constraints: context
+        constraints: context,
+        targetContext: { dailyCarbStatus: { actual: 120, target: 400 } }
       },
       options: [{ title: 'Peanut snack' }]
     })
@@ -161,6 +165,40 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     expect(await post({ ...payload, forceLlm: true })).toMatchObject({ cached: false })
     expect(findFirst).not.toHaveBeenCalled()
     expect(dispatchTask).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['food was logged', { carbs: 180, carbsGoal: 400 }],
+    ['the target of the day changed', { carbs: 120.4, carbsGoal: 300 }],
+    ['the day was removed', null]
+  ])('dispatches when %s', async (_, day) => {
+    cached()
+    findDay.mockResolvedValue(day)
+    expect(await post(payload)).toMatchObject({ cached: false })
+    expect(findDay).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId_date: { userId: 'user-1', date: new Date('2026-07-31T00:00:00Z') } }
+      })
+    )
+  })
+
+  it('bypasses the cache for a refresh, without forcing the model', async () => {
+    cached()
+    expect(await post({ ...payload, refresh: true })).toMatchObject({ cached: false })
+    expect(vi.mocked(dispatchTask).mock.calls[0]![1]).toMatchObject({ forceLlm: undefined })
+  })
+
+  it('tells a target of zero from no target', async () => {
+    cached()
+    findFirst.mockResolvedValue({
+      ...(await findFirst()),
+      contextJson: {
+        ...(await findFirst()).contextJson,
+        requestedTargets: { carbs: null, protein: 20, kcal: 400 }
+      }
+    })
+    expect(await post({ ...payload, targetCarbs: 0 })).toMatchObject({ cached: false })
+    expect(await post({ ...payload, targetCarbs: undefined })).toMatchObject({ cached: true })
   })
 
   it('still refreshes when only macro targets change', async () => {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../server/utils/db'
 import { buildWorkoutSummary, generateStructuredAnalysis } from '../../../server/utils/gemini'
+import { sportSettingsRepository } from '../../../server/utils/repositories/sportSettingsRepository'
 import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
 
 import { runGenerateAdHocWorkout } from '../../../trigger/generate-ad-hoc-workout'
@@ -74,6 +75,15 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
+  })
+
+  it('plans with the threshold of the sport (CW-1423)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ ftp: 200 } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({
+      ftp: 300
+    } as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.lastCall![0]).toContain('FTP 300W')
   })
 
   it('refreshes the stored day targets of the new workout (CW-1277)', async () => {

@@ -18,6 +18,7 @@ const clock = vi.hoisted(() => ({ today: '', timezone: 'America/Los_Angeles' }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date(`${clock.today}T00:00:00Z`),
   timezone: { value: clock.timezone },
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
   formatDuration: () => ''
 }))
 

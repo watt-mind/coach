@@ -2,6 +2,10 @@ import { requireAuth } from '../../utils/auth-guard'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { getUserTimezone, getUserLocalDate, parseDateTimeInTimezone } from '../../utils/date'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
+import {
+  dietaryConstraintValues,
+  namesExcludedFood
+} from '../../utils/nutrition/dietary-constraints'
 import { getProfileForItem, getAbsorbedInInterval } from '../../utils/nutrition-domain/absorption'
 
 export default defineEventHandler(async (event) => {
@@ -64,7 +68,24 @@ export default defineEventHandler(async (event) => {
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
       context.dailyCarbStatus?.reached === true
-    const mealRec = staleMealRec ? null : mealRecCandidate
+    // The athlete may have excluded the food after it was recommended
+    const isExcluded = async () =>
+      namesExcludedFood(
+        [mealRecCandidate.item, mealRecCandidate.reasoning],
+        dietaryConstraintValues(
+          await prisma.userNutritionSettings.findUnique({
+            where: { userId },
+            select: {
+              dietaryProfile: true,
+              foodAllergies: true,
+              foodIntolerances: true,
+              lifestyleExclusions: true
+            }
+          })
+        )
+      )
+    const mealRec =
+      staleMealRec || !mealRecCandidate || (await isExcluded()) ? null : mealRecCandidate
 
     const allLoggedItems: any[] = []
     const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const

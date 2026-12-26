@@ -78,6 +78,7 @@
   "form_url_invalid": "Must be a valid URL",
   "form_error": "Error",
   "form_save_failed": "Failed to save event",
+  "form_changed_elsewhere": "This event was changed in the meantime. Your entries are still here. Check them and save again.",
   "table_loading": "Loading events...",
   "table_empty": "No events found. Add your first race or event to get started.",
   "table_add": "Add event",

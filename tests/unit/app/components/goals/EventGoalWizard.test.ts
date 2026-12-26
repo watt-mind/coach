@@ -162,9 +162,8 @@ describe('EventGoalWizard', () => {
       })
       // Nothing was picked, so the event keeps its own race type.
       expect(payload).not.toHaveProperty('eventType')
-      expect(payload.aiContext).toContain(
-        `Distance: ${scenario.distance}km. Elevation: ${scenario.elevation}m. Terrain: ${scenario.terrain}. Expected Duration: ${scenario.duration}h.`
-      )
+      // The race itself says how long it is, also after it changes.
+      expect(payload.aiContext).toBe('Type: EVENT. Goal: Second and others.')
     }
   )
 
@@ -491,6 +490,33 @@ describe('EventGoalWizard', () => {
       await flushPromises()
       return vm
     }
+
+    it('lists past events after those to come', async () => {
+      const past = { id: 'p', title: 'Past race', date: '2026-08-09' }
+      const running = { id: 'r', title: 'Tour', date: '2026-08-08', endDate: '2026-08-10' }
+      const vm = await create()
+      vm.userEvents = [running, past, bRace, aRace]
+
+      expect(vm.eventSections).toEqual([
+        { title: 'Your upcoming events', events: [running, bRace, aRace] },
+        { title: 'Past events', events: [past] }
+      ])
+    })
+
+    it('offers to try again when the events cannot be loaded', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      fetchMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([aRace])
+      const wrapper = mount(EventGoalWizard, { global: { stubs } })
+      const vm = wrapper.vm as any
+      vm.selectType('EVENT')
+      await flushPromises()
+      expect(wrapper.find('[role="alert"]').text()).toContain('Failed to load events')
+      expect(wrapper.text()).not.toContain('No events found')
+
+      await vm.fetchUserEvents()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.text()).toContain('A race')
+    })
 
     it('takes the deadline from the latest selected event, not the last selection', async () => {
       const vm = await create()

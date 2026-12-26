@@ -76,6 +76,19 @@ describe('PATCH /api/nutrition/:id/items', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
   })
 
+  it.each([
+    ['add', { name: 'Feast', calories: 999999 }],
+    ['update', { id: 'item-1', name: 'Eggs', protein: 99999 }]
+  ])('refuses an implausible figure on %s', async (action, item) => {
+    vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+    const handler = await getHandler()
+
+    await expect(
+      handler({ params: { id: 'n1' }, body: { action, mealType: 'breakfast', item } } as any)
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   describe('cross-meal move (action: update)', () => {
     it('commits the source-meal removal and target-meal addition as a single atomic write', async () => {
       const nutrition = baseNutrition()

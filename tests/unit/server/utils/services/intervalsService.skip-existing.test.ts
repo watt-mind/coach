@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
   normalizeIntervalsPlannedWorkout,
+  fetchIntervalsEvent,
   fetchIntervalsPlannedWorkouts,
   normalizeIntervalsCalendarNote
 } from '../../../../../server/utils/intervals'
@@ -38,7 +39,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
-    workoutStream: { upsert: vi.fn() }
+    workoutStream: { upsert: vi.fn() },
+    $transaction: vi.fn()
   }
 }))
 
@@ -47,6 +49,7 @@ vi.mock('../../../../../server/utils/intervals', () => ({
   fetchIntervalsWorkouts: vi.fn(),
   fetchIntervalsActivity: vi.fn(),
   fetchIntervalsWellness: vi.fn(),
+  fetchIntervalsEvent: vi.fn(),
   fetchIntervalsPlannedWorkouts: vi.fn(),
   normalizeIntervalsWorkout: vi.fn((activity: any, userId: string) => ({
     userId,
@@ -129,7 +132,8 @@ vi.mock('../../../../../server/utils/canonical-planned-workout-write', () => ({
   persistIntervalsPlannedWorkoutImport: vi.fn()
 }))
 vi.mock('../../../../../server/utils/repositories/eventRepository', () => ({
-  eventRepository: { upsertExternal: vi.fn() }
+  eventRepository: { upsertExternal: vi.fn() },
+  isUnpublishedEvent: (event: any) => ['PENDING', 'FAILED'].includes(event.syncStatus)
 }))
 vi.mock('../../../../../server/utils/task-runtime', () => ({
   yieldTaskHeartbeat: vi.fn()
@@ -142,6 +146,9 @@ describe('calendar reconciliation with skipExisting', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+    // Gone from Intervals.icu, not just moved.
+    vi.mocked(fetchIntervalsEvent).mockResolvedValue(null)
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({ settings: {} } as any)
     vi.mocked(normalizeIntervalsCalendarNote).mockImplementation(
       (item: any) =>
@@ -239,6 +246,23 @@ describe('calendar reconciliation with skipExisting', () => {
     }
   )
 
+  it('stops asking about missing races when Intervals.icu does not answer', async () => {
+    const ids = Array.from({ length: 10 }, (_, index) => ({ externalId: String(200 + index) }))
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany)
+      .mockResolvedValueOnce(ids as any)
+      .mockResolvedValue([])
+    vi.mocked(prisma.syncQueue.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsEvent).mockRejectedValue(new Error('Intervals API error: 503'))
+
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+    expect(fetchIntervalsEvent).toHaveBeenCalledTimes(3)
+    expect(prisma.event.deleteMany).not.toHaveBeenCalled()
+  })
+
   it.each([
     { skipExisting: true, withNew: true },
     { skipExisting: true, withNew: false },
@@ -299,11 +323,12 @@ describe('calendar reconciliation with skipExisting', () => {
 
       // Exercise the real deletePlannedWorkouts helper, including notes and events.
       const orphanIds = ['201', '202', '203']
+      const published = [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
       expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
         where: expect.objectContaining({ userId, externalId: { in: orphanIds } })
       })
       expect(prisma.event.deleteMany).toHaveBeenCalledWith({
-        where: { userId, source: 'intervals', externalId: { in: orphanIds } }
+        where: { userId, source: 'intervals', externalId: { in: orphanIds }, OR: published }
       })
       expect(calendarNoteRepository.deleteExternal).toHaveBeenCalledWith(
         userId,
@@ -344,7 +369,7 @@ describe('calendar reconciliation with skipExisting', () => {
         select: { externalId: true }
       })
       expect(prisma.event.findMany).toHaveBeenCalledWith({
-        where: { userId, date: { gte: start, lte: end }, source: 'intervals' },
+        where: { userId, date: { gte: start, lte: end }, source: 'intervals', OR: published },
         select: { externalId: true }
       })
     }

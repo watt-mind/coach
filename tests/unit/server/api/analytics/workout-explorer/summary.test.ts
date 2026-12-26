@@ -157,6 +157,15 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(mmp.annotations[0].label).toBe('FTP 220W')
   })
 
+  it('draws no cycling FTP on the power of a run (CW-1423)', async () => {
+    state.type = 'Run'
+    state.settings = { athlete: { ...settings(220, 150), isDefault: true } }
+
+    const mmp = await run('athlete', { summaryType: 'advanced', advancedMode: 'mmp_curve' })
+
+    expect(mmp.annotations).toEqual([])
+  })
+
   it('asks for an FTP instead of assuming one for surges', async () => {
     state.settings = { athlete: { ftp: null } }
 

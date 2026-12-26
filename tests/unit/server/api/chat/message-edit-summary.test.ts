@@ -214,6 +214,8 @@ describe('PATCH /api/chat/messages/:id attached files', () => {
 
 describe('PATCH /api/chat/messages/:id changes that are already saved (CW-1411)', () => {
   const execution = (toolName: string, extra: any = {}) => ({
+    id: `execution-${toolName}`,
+    createdAt: new Date('2026-06-01T10:01:30Z'),
     toolName,
     status: 'COMPLETED',
     result: { id: `${toolName}-1` },
@@ -262,5 +264,86 @@ describe('PATCH /api/chat/messages/:id changes that are already saved (CW-1411)'
     expect(tx.chatTurnToolExecution.findMany.mock.invocationCallOrder[0]).toBeLessThan(
       tx.chatTurn.deleteMany.mock.invocationCallOrder[0]!
     )
+  })
+
+  describe('of retried and edited messages (CW-1423)', () => {
+    const edit = () =>
+      handler({
+        context: { params: { id: 'msg-2' } },
+        body: { content: 'Edited', roomId: 'room-1', regenerateFromEdit: true }
+      })
+    const kept = () => tx.chatMessage.update.mock.calls[0]![0].data.metadata.keptChanges
+
+    beforeEach(() => {
+      vi.clearAllMocks()
+      tx.chatRoom.findUnique.mockResolvedValue({ metadata: {} })
+      db.chatParticipant.findUnique.mockResolvedValue({
+        room: { id: 'room-1', deletedAt: null, createdAt: new Date('2026-05-01T00:00:00Z') }
+      })
+      db.chatMessage.findUnique.mockResolvedValue({
+        id: 'msg-2',
+        roomId: 'room-1',
+        senderId: 'user-1',
+        content: 'Log 500 ml',
+        metadata: {},
+        createdAt: createdAt['msg-2'],
+        turn: { lineageId: 'lineage-1' }
+      })
+    })
+
+    it('covers the own turn of the message, which a retry can save in the same millisecond', async () => {
+      await edit()
+
+      const discarded = {
+        roomId: 'room-1',
+        OR: [{ createdAt: { gt: createdAt['msg-2'] } }, { userMessageId: 'msg-2' }]
+      }
+      expect(tx.chatTurn.findFirst.mock.calls[0]![0].where).toMatchObject(discarded)
+      expect(tx.chatTurn.deleteMany).toHaveBeenCalledWith({ where: discarded })
+      // Earlier attempts stay, but what they saved counts too.
+      const [query] = tx.chatTurnToolExecution.findMany.mock.calls[0] as any[]
+      expect(query.where.turn).toEqual({ OR: [discarded, { lineageId: 'lineage-1' }] })
+    })
+
+    it('takes over what removed messages kept from their own edits, once and in order', async () => {
+      const water = {
+        id: 'e-water',
+        at: '2026-06-01T10:03:00.000Z',
+        toolName: 'log_hydration_intake',
+        args: { volume_ml: 250 },
+        result: {}
+      }
+      // From before the id was stored
+      const oldMeal = { toolName: 'log_nutrition_meal', args: {}, result: {} }
+      const removed = (keptChanges: any[]) => ({
+        files: null,
+        createdAt: createdAt['msg-3'],
+        metadata: { keptChanges }
+      })
+      tx.chatMessage.findMany.mockResolvedValueOnce([
+        removed([oldMeal, oldMeal, water]),
+        // Its retry
+        removed([oldMeal, oldMeal, water]),
+        { files: null, createdAt: createdAt['msg-3'], metadata: null }
+      ])
+      tx.chatTurnToolExecution.findMany.mockResolvedValueOnce([
+        execution('create_planned_workout'),
+        execution('log_hydration_intake', { id: 'e-water' }),
+        execution('delete_hydration', { createdAt: new Date('2026-06-01T10:05:00Z') })
+      ])
+
+      await edit()
+
+      expect(kept().map(({ toolName }: any) => toolName)).toEqual([
+        'create_planned_workout',
+        'log_nutrition_meal',
+        'log_nutrition_meal',
+        'log_hydration_intake',
+        'delete_hydration'
+      ])
+      expect(tx.chatMessage.findMany.mock.invocationCallOrder[0]).toBeLessThan(
+        tx.chatMessage.deleteMany.mock.invocationCallOrder[0]!
+      )
+    })
   })
 })

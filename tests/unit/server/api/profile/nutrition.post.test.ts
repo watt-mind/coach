@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
+import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import { nutritionSettingsRepository } from '../../../../../server/utils/repositories/nutritionSettingsRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -78,6 +79,24 @@ describe('POST /api/profile/nutrition relational validation', () => {
     expect(response).toEqual({ settings: { id: 'settings-1' } })
   })
 
+  it('rejects a meal schedule without a meal', async () => {
+    const err = await postExpectingError({ ...VALID, mealPattern: [] })
+
+    expect(err.data[0].path).toEqual(['mealPattern'])
+    expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('says when the settings are saved but the plans were not recalculated', async () => {
+    // The mocked service has no range calculation, so it throws.
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(true)
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+    expect(await post(VALID)).toEqual({
+      settings: { id: 'settings-1' },
+      recalculationFailed: true
+    })
+  })
+
   it('rejects duplicate meal-slot names', async () => {
     const err = await postExpectingError({
       ...VALID,
@@ -139,6 +158,16 @@ describe('POST /api/profile/nutrition relational validation', () => {
     await post({ ...VALID, fuelState1Trigger: 0.9 })
 
     expect(nutritionSettingsRepository.upsert).toHaveBeenCalled()
+  })
+
+  it('refuses an empty meal list unless it was stored empty', async () => {
+    const getStored = vi.mocked(nutritionSettingsRepository.getByUserId)
+    const payload = { ...VALID, mealPattern: [] }
+    getStored.mockResolvedValueOnce({ mealPattern: [{ name: 'Lunch', time: '12:00' }] } as any)
+    expect((await postExpectingError(payload)).message).toMatch(/At least one meal/)
+
+    getStored.mockResolvedValueOnce({ mealPattern: [] } as any)
+    await expect(post(payload)).resolves.toBeDefined()
   })
 
   it('surfaces a readable message the settings form can show', async () => {

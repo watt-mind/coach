@@ -3,9 +3,14 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import handler from '../../../../../server/api/nutrition/active-feed.get'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 
-vi.hoisted(() => {
+const stored = vi.hoisted(() => {
+  const stored: { recommendation: any; settings: any } = { recommendation: null, settings: null }
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
-  vi.stubGlobal('prisma', { activityRecommendation: { findFirst: async () => null } })
+  vi.stubGlobal('prisma', {
+    activityRecommendation: { findFirst: async () => stored.recommendation },
+    userNutritionSettings: { findUnique: async () => stored.settings }
+  })
+  return stored
 })
 
 vi.mock('../../../../../server/utils/auth-guard', () => ({
@@ -25,6 +30,22 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 describe('GET /api/nutrition/active-feed', () => {
   afterAll(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    [[], 'Oatmeal with peanut butter'],
+    [['PEANUTS'], undefined]
+  ])('with the allergies %j recommends %s', async (foodAllergies, item) => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    stored.recommendation = {
+      analysisJson: { meal_recommendation: { item: 'Oatmeal with peanut butter', carbs: 60 } }
+    }
+    stored.settings = { foodAllergies }
+
+    const result = JSON.stringify(await (handler as any)({}))
+    stored.recommendation = null
+
+    expect(result.includes('peanut butter')).toBe(Boolean(item))
   })
 
   it.each([

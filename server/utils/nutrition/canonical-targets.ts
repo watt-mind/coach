@@ -4,17 +4,37 @@ type NutritionLike = {
   proteinGoal?: number | null
   fatGoal?: number | null
   fuelingPlan?: unknown
+  isManualLock?: boolean | null
 }
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
+
+/** The plan of a day, with the targets the athlete set by hand if the day is locked. */
+export function withLockedTargets<T extends { dailyTotals?: any } | null | undefined>(
+  plan: T,
+  day: NutritionLike | null | undefined
+): T {
+  if (!plan || !day?.isManualLock) return plan
+  const totals = plan.dailyTotals
+  return {
+    ...plan,
+    dailyTotals: {
+      ...totals,
+      calories: day.caloriesGoal ?? totals?.calories,
+      carbs: day.carbsGoal ?? totals?.carbs,
+      protein: day.proteinGoal ?? totals?.protein,
+      fat: day.fatGoal ?? totals?.fat
+    }
+  }
+}
 
 export function applyCanonicalNutritionTargets<T extends NutritionLike>(nutrition: T): T {
   const fuelingPlan =
     nutrition?.fuelingPlan && typeof nutrition.fuelingPlan === 'object'
       ? (nutrition.fuelingPlan as { dailyTotals?: Record<string, unknown> | null })
       : null
-  const dailyTotals = fuelingPlan?.dailyTotals
+  const dailyTotals = fuelingPlan && withLockedTargets(fuelingPlan, nutrition).dailyTotals
   if (!dailyTotals) return nutrition
 
   return {

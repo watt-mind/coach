@@ -46,7 +46,8 @@ export default defineEventHandler(async (event) => {
       senderId: true,
       content: true,
       metadata: true,
-      createdAt: true
+      createdAt: true,
+      turn: { select: { lineageId: true } }
     }
   })
 
@@ -118,13 +119,16 @@ export default defineEventHandler(async (event) => {
       nextMetadata.originalContent = message.content
     }
 
+    // By id too: a retry saves its question and its turn together, so both can have the same time.
+    const discardedTurns = {
+      roomId: message.roomId,
+      OR: [{ createdAt: { gt: message.createdAt } }, { userMessageId: message.id }]
+    }
+
     const removedFiles = await prisma.$transaction(async (tx) => {
       const activeDownstreamTurn = await tx.chatTurn.findFirst({
         where: {
-          roomId: message.roomId,
-          createdAt: {
-            gt: message.createdAt
-          },
+          ...discardedTurns,
           status: {
             in: ACTIVE_CHAT_TURN_STATUSES
           }
@@ -157,15 +161,23 @@ export default defineEventHandler(async (event) => {
           gt: message.createdAt
         }
       }
-      // What the discarded answers saved stays saved, so the new answer has to know about it.
-      nextMetadata = keepChanges(nextMetadata, await findKeptChanges(tx, downstream))
-
-      await tx.chatTurn.deleteMany({ where: downstream })
-
       const removed = await tx.chatMessage.findMany({
         where: downstream,
-        select: { files: true }
+        orderBy: { createdAt: 'asc' },
+        select: { files: true, metadata: true, createdAt: true }
       })
+      // What the discarded answers saved stays saved, so the new answer has to know about it. The
+      // same goes for earlier attempts of a retried message: the new turn starts another lineage.
+      nextMetadata = keepChanges(
+        nextMetadata,
+        await findKeptChanges(tx, {
+          OR: [discardedTurns, ...(message.turn ? [{ lineageId: message.turn.lineageId }] : [])]
+        }),
+        removed
+      )
+
+      await tx.chatTurn.deleteMany({ where: discardedTurns })
+
       await tx.chatMessage.deleteMany({ where: downstream })
 
       await tx.chatMessage.update({

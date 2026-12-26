@@ -1,4 +1,4 @@
-import { defineEventHandler, getQuery } from 'h3'
+import { defineEventHandler, getQuery, setResponseHeader } from 'h3'
 import { parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -35,7 +35,11 @@ export default defineEventHandler(async (event) => {
 
   try {
     const plan = await nutritionPlanService.getPlanForRange(userId, start, end)
-    return plan
+    if (plan) return plan
+
+    // Returning null sends an empty 204, which the mobile app cannot read as "no plan"
+    setResponseHeader(event, 'content-type', 'application/json')
+    return 'null'
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Failed to fetch nutrition plan:', error)

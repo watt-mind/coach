@@ -117,7 +117,7 @@
     (plannedMeal.value?.ingredients ?? [])
       .map(
         (ingredient: any) =>
-          `${mealIngredientQuantity(plannedMeal.value, ingredient)}${ingredient.unit} ${ingredient.item}`
+          `${mealIngredientQuantity(plannedMeal.value, ingredient)}${ingredient.unit} ${ingredient.item || ingredient.name}`
       )
       .join(' · ')
   )

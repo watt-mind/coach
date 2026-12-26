@@ -15,6 +15,12 @@ export function getStressScore(workout: WorkoutLoad): number {
   return tss ?? [trainingLoad, hrLoad, trimp].find((load) => load && load > 0) ?? 0
 }
 
+/** `getStressScore` for a metric called TSS: null for a workout without any load. */
+export function getEffectiveTss(workout: WorkoutLoad): number | null {
+  const load = getStressScore(workout)
+  return load > 0 ? load : (workout.tss ?? null)
+}
+
 /** The fields `getStressScore` reads, for Prisma selects. */
 export const WORKOUT_LOAD_SELECT = {
   tss: true,
@@ -40,7 +46,7 @@ export function getStressScoreFields(workout: WorkoutLoad) {
   const load = getStressScore(workout)
   return getStressScoreUnit(workout) === 'TRIMP'
     ? { tss: null, trimp: load }
-    : { tss: load > 0 ? load : (workout.tss ?? null) }
+    : { tss: getEffectiveTss(workout) }
 }
 
 /** Session-RPE load: effort times minutes. Null without both. */

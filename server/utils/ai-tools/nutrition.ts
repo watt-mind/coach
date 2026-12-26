@@ -5,7 +5,6 @@ import {
   CONCURRENT_UPDATE_CONFLICT,
   nutritionRepository
 } from '../repositories/nutritionRepository'
-import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import {
   getStartOfDayUTC,
   formatUserDate,
@@ -458,8 +457,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
         const changes: Record<string, any> = {}
-        let added: Record<string, any> =
-          mode === 'ADD' ? { ...hydrationItem, addsToSyncedTotal: true } : hydrationItem
+        const added: Record<string, any> =
+          mode === 'ADD'
+            ? { ...hydrationItem, addsToSyncedTotal: true }
+            : { ...hydrationItem, setsHydrationTotal: true }
 
         // SET clears the plain drinks; the new total covers everything else logged so far
         if (day && mode === 'SET') {
@@ -473,7 +474,6 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
                 )
             }
           }
-          added = { ...hydrationItem, setsHydrationTotal: true }
         }
 
         changes.snacks = [...(changes.snacks || day?.snacks || []), added]
@@ -914,35 +914,30 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       const dateUtc = parsedDate.date
 
-      const nutrition = await nutritionRepository.getByDate(userId, dateUtc)
+      const stored = await nutritionRepository.getByDate(userId, dateUtc)
+      let fuelingPlan = stored?.fuelingPlan as Record<string, any> | null | undefined
 
-      if (!nutrition || !nutrition.fuelingPlan) {
-        // Fallback: Check for planned workout to see if we *should* have one
-        const workout = await plannedWorkoutRepository
-          .list(userId, {
-            startDate: dateUtc,
-            endDate: dateUtc,
-            limit: 1,
-            select: { id: true }
-          })
-          .then((list) => list[0])
-
-        if (workout) {
-          return {
-            status: 'PENDING_GENERATION',
-            message:
-              "A planned workout exists but the fueling plan hasn't been generated yet. It should be available shortly."
+      // Most days ahead have no stored plan, and nothing would store one later.
+      if (!fuelingPlan) {
+        fuelingPlan = (await nutritionPlanService.getLivePlan(userId, dateUtc)) as any
+        if (fuelingPlan?.windows?.length) {
+          const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateUtc)
+          fuelingPlan = {
+            ...fuelingPlan,
+            windows: nutritionPlanService.markSavedMeals(fuelingPlan.windows, mealPlan?.meals ?? [])
           }
-        }
-
-        return {
-          status: 'NO_PLAN',
-          message:
-            'No structured fueling plan found. Ensures the user has a planned workout for this date.'
         }
       }
 
-      const storedWindows = (nutrition.fuelingPlan as any).windows
+      if (!fuelingPlan) {
+        return {
+          status: 'NO_PLAN',
+          message: 'The fueling plan of this date could not be calculated.'
+        }
+      }
+
+      const totals = fuelingPlan.dailyTotals
+      const storedWindows = fuelingPlan.windows
       const markMeal =
         Array.isArray(storedWindows) && storedWindows.some((window: any) => window.lockedMeal)
           ? await loadMealMarker(userId)
@@ -951,9 +946,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       return {
         status: 'FOUND',
         plan: {
-          ...(nutrition.fuelingPlan as Record<string, any>),
-          windows: Array.isArray((nutrition.fuelingPlan as any)?.windows)
-            ? (nutrition.fuelingPlan as any).windows.map((window: any) => {
+          ...fuelingPlan,
+          windows: Array.isArray(fuelingPlan.windows)
+            ? fuelingPlan.windows.map((window: any) => {
                 const start = parseDateTimeInTimezone(window.startTime, timezone)
                 const end = parseDateTimeInTimezone(window.endTime, timezone)
 
@@ -971,10 +966,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             : []
         },
         daily_targets: {
-          calories: nutrition.caloriesGoal,
-          carbs: nutrition.carbsGoal,
-          protein: nutrition.proteinGoal,
-          fat: nutrition.fatGoal
+          calories: stored?.caloriesGoal ?? totals?.calories,
+          carbs: stored?.carbsGoal ?? totals?.carbs,
+          protein: stored?.proteinGoal ?? totals?.protein,
+          fat: stored?.fatGoal ?? totals?.fat
         }
       }
     }
@@ -1199,7 +1194,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       "Lock a specific meal option into the user's nutrition plan for a metabolic window.",
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
-      window_type: z.string().describe('The window type (e.g. PRE_WORKOUT)'),
+      window_type: z
+        .string()
+        .describe(
+          'The window type (e.g. PRE_WORKOUT). For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
+        ),
       meal: z.any().describe('The meal object to lock (from get_meal_recommendations)')
     }),
     execute: async ({ date, window_type, meal }) => {
