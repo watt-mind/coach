@@ -1,9 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { assertPossibleSportSettings } from '../../../../../server/utils/services/profileUpdateService'
+import {
+  assertPossibleSportSettings,
+  profileUpdateService
+} from '../../../../../server/utils/services/profileUpdateService'
 
-vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
-vi.mock('../../../../../server/utils/athleteMetricsService', () => ({ athleteMetricsService: {} }))
+const findUser = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { user: { findUnique: findUser } } }))
+vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
+  athleteMetricsService: { updateMetrics: vi.fn() }
+}))
 vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: {}
 }))
@@ -32,6 +38,14 @@ describe('thresholds of a sport profile', () => {
     ['a cycling speed', { types: ['Ride'], thresholdPace: 11 }]
   ])('accepts %s', (_name, setting) => {
     expect(() => save(setting)).not.toThrow()
+  })
+
+  it('lets the values of the Default sport profile pass with other changes', async () => {
+    findUser.mockResolvedValue({ ftp: null, sportSettings: [{ ftp: 720, maxHr: 190, lthr: 170 }] })
+
+    const update = profileUpdateService.updateProfile('u1', { ftp: 720, maxHr: 190, restingHr: 50 })
+    await expect(update).resolves.toBeUndefined()
+    await expect(profileUpdateService.updateProfile('u1', { ftp: 730 })).rejects.toThrow('FTP')
   })
 
   it('leaves odd stored values alone', () => {

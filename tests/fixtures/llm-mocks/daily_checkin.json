@@ -1,9 +1,15 @@
 {
-  "summary": "You are well-recovered today with strong HRV trends. Focus on executing your planned threshold intervals.",
-  "readiness": {
-    "score": 85,
-    "status": "READY",
-    "explanation": "Recovery biometrics support high-intensity training."
-  },
-  "coach_notes": "Hydrate well pre-workout and ensure adequate carbohydrate intake."
+  "openingRemark": "You are well-recovered today. Two quick questions before the threshold intervals.",
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Do your legs feel fresh this morning?",
+      "reasoning": "Yesterday was easy, so fresh legs confirm that the intervals can go ahead."
+    },
+    {
+      "id": "q2",
+      "text": "Did you sleep as well as usual?",
+      "reasoning": "HRV is strong, and a normal night supports it."
+    }
+  ]
 }

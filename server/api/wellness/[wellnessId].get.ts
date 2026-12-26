@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { normalizeStressScore } from '../../utils/wellness'
+import { normalizeStressScore, ownedWhoopSleep } from '../../utils/wellness'
 import { readinessPercent } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
@@ -119,6 +119,11 @@ export default defineEventHandler(async (event) => {
 
   if (!wellnessData) {
     return null
+  }
+
+  if (wellnessData.rawJson?.sleep && !ownedWhoopSleep(wellnessData)) {
+    wellnessData.rawJson = { ...wellnessData.rawJson }
+    delete wellnessData.rawJson.sleep
   }
 
   // Some providers send sleepSecs only. Normalize for UI consumers expecting sleepHours.

@@ -17,6 +17,7 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { t } = useTranslate('analytics')
+  const { t: tActivities } = useTranslate('activities')
   const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('selected'), value: 'selected' },
@@ -254,14 +255,15 @@
     limit: 80
   }))
 
-  const { data: browserData, pending: loadingBrowser } = await useFetch(
-    '/api/analytics/workout-comparison/browse',
-    {
-      method: 'POST',
-      body: workoutBrowserBody,
-      watch: [workoutBrowserBody]
-    }
-  )
+  const {
+    data: browserData,
+    pending: loadingBrowser,
+    error: browserError
+  } = await useFetch('/api/analytics/workout-comparison/browse', {
+    method: 'POST',
+    body: workoutBrowserBody,
+    watch: [workoutBrowserBody]
+  })
 
   const {
     data: selectedWorkoutsData,
@@ -988,6 +990,14 @@
                 <div v-if="loadingBrowser" class="space-y-2">
                   <USkeleton v-for="i in 4" :key="i" class="h-20 rounded-xl" />
                 </div>
+
+                <UAlert
+                  v-else-if="browserError"
+                  color="error"
+                  variant="soft"
+                  icon="i-ph-warning-circle-bold"
+                  :title="tActivities('errors_load_failed')"
+                />
 
                 <div
                   v-else-if="browserWorkouts.length === 0"

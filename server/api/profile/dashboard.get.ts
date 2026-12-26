@@ -375,7 +375,7 @@ export default defineEventHandler(async (event) => {
       wellnessDate
         ? (() => {
             const sevenDaysAgo = new Date(wellnessDate)
-            sevenDaysAgo.setDate(wellnessDate.getDate() - 7)
+            sevenDaysAgo.setUTCDate(wellnessDate.getUTCDate() - 6)
             return wellnessRepository.getForUser(user.id, {
               startDate: sevenDaysAgo,
               endDate: wellnessDate,
@@ -539,6 +539,7 @@ export default defineEventHandler(async (event) => {
         profileLastUpdated: user.profileLastUpdated?.toISOString() ?? null,
         latestWorkoutDate: latestWorkout?.date.toISOString() ?? null,
         nutritionTrackingEnabled: user.nutritionTrackingEnabled,
+        uiLanguage: user.uiLanguage,
         language: user.language,
         sportSettings // Return for frontend context
       }

@@ -788,6 +788,7 @@
 
   const emit = defineEmits<{
     'update:open': [value: boolean]
+    saved: []
   }>()
 
   const { t } = useTranslate('dashboard')
@@ -916,6 +917,9 @@
     analyzingWellness.value = false
   })
 
+  let latestFetch = 0
+  let finishedSaves = 0
+
   // Watch for date changes to fetch data
   watch(
     () => props.date,
@@ -937,8 +941,6 @@
   )
 
   // Only the answer asked for last may fill the modal
-  let latestFetch = 0
-  let finishedSaves = 0
 
   /** A background reload of the open day keeps what is shown and what the athlete is editing. */
   async function fetchWellnessData(date: Date, { background = false } = {}) {
@@ -1006,6 +1008,7 @@
         body: changedValues.value
       })
       finishedSaves++
+      emit('saved')
       if (wellnessData.value?.id === id) {
         wellnessData.value = {
           ...wellnessData.value,

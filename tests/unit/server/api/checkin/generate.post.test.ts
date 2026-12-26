@@ -28,6 +28,31 @@ describe('POST /api/checkin/generate', () => {
     mocks.dispatch.mockResolvedValue({ id: 'run-1' })
   })
 
+  it('queues regeneration for the version the athlete saw', async () => {
+    const handler = (await import('../../../../../server/api/checkin/generate.post')).default
+    const updatedAt = new Date('2026-03-15T10:00Z')
+    mocks.getByDate.mockResolvedValueOnce({ id: 'c1', status: 'COMPLETED', updatedAt })
+    vi.stubGlobal('readBody', vi.fn().mockResolvedValueOnce({ force: true }).mockResolvedValue({}))
+    await (handler as any)({})
+    expect(mocks.dispatch.mock.lastCall?.[1]).toMatchObject({
+      checkinId: 'c1',
+      expectedUpdatedAt: updatedAt.toISOString()
+    })
+  })
+
+  it('queues the exact questions and answers before polling can change the timestamp', async () => {
+    const handler = (await import('../../../../../server/api/checkin/generate.post')).default
+    const questions = [{ id: 'q1', text: 'Rested?', answer: 'NO' }]
+    mocks.getByDate.mockResolvedValueOnce({
+      id: 'c1',
+      status: 'PROCESSING',
+      updatedAt: new Date(),
+      questions
+    })
+    vi.stubGlobal('readBody', vi.fn().mockResolvedValueOnce({ force: true }).mockResolvedValue({}))
+    await (handler as any)({})
+    expect(mocks.dispatch.mock.lastCall?.[1].expectedQuestions).toEqual(questions)
+  })
   it('dispatches two requests for one day under the same key', async () => {
     const handler = (await import('../../../../../server/api/checkin/generate.post')).default
 

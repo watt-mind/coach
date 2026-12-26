@@ -48,12 +48,18 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { endLabelsPlugin } from '~/utils/chart-end-labels'
-  import { recoveryStatus, usualRange, type UsualRange } from '~/utils/recovery-baseline'
+  import {
+    MIN_BASELINE_READINGS,
+    recoveryStatus,
+    usualRange,
+    type UsualRange
+  } from '~/utils/recovery-baseline'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { getWellnessEventsForDate, type WellnessOverlayEvent } from '~/utils/wellness-events'
 
   const props = defineProps<{
+    history?: any[]
     wellnessData: any[]
     wellnessEvents?: WellnessOverlayEvent[]
     loading: boolean
@@ -119,19 +125,24 @@
   // The usual range as it stood on each day.
   function rangesOf(key: 'hrv' | 'restingHr') {
     const size = settings.value.baselineDays || 30
-    const data = chartWellnessData.value
-    return data.map((_, index) =>
-      usualRange(
-        data.slice(Math.max(0, index - size + 1), index + 1).map((w) => w[key]),
-        settings.value.stdDevMultiplier || 1
-      )
-    )
+    const history = [...(props.history ?? props.wellnessData)]
+      .filter((w) => w[key])
+      .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    let end = 0
+    return chartWellnessData.value.map((w) => {
+      const day = +new Date(w.date)
+      while (end < history.length && +new Date(history[end].date) <= day) end++
+      const readings = history.slice(Math.max(0, end - size), end).map((record) => record[key])
+      return readings.length >= MIN_BASELINE_READINGS
+        ? usualRange(readings, settings.value.stdDevMultiplier || 1)
+        : null
+    })
   }
 
-  function band(ranges: UsualRange[]) {
+  function band(ranges: (UsualRange | null)[]) {
     if (!settings.value.showBand) return []
-    const edge = (values: number[], fill: string | false) => ({
-      data: values.map(Math.round),
+    const edge = (values: (number | undefined)[], fill: string | false) => ({
+      data: values.map((value) => (value == null ? null : Math.round(value))),
       isBand: true,
       borderColor: 'transparent',
       backgroundColor: theme.colors.value.chartGrid,
@@ -143,11 +154,11 @@
     })
     return [
       edge(
-        ranges.map((range) => range.high),
+        ranges.map((range) => range?.high),
         false
       ),
       edge(
-        ranges.map((range) => range.low),
+        ranges.map((range) => range?.low),
         '-1'
       )
     ]
@@ -160,7 +171,7 @@
 
     // Only days below the usual range get a point; everything else is just the line.
     const pointColors = data.map((w, i) =>
-      w.hrv < hrvRanges.value[i]!.low ? chartColors.red : 'transparent'
+      w.hrv < (hrvRanges.value[i]?.low ?? 0) ? chartColors.red : 'transparent'
     )
 
     const datasets: any[] = [

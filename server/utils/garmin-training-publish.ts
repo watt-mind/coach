@@ -26,6 +26,8 @@ export const GARMIN_TRAINING_PROVIDER = 'garmin_training'
 
 /** Older than any version of a workout, so that the next run looks at it. */
 const NEVER = new Date(0)
+/** In place of the content hash: the workout was taken out of Garmin because it is skipped. */
+const SKIPPED_CONTENT = 'skipped'
 const DAY_MS = 24 * 60 * 60 * 1000
 /** How long a sent workout is followed after its day, for one that is moved to a later day. */
 const FOLLOWED_DAYS = 14
@@ -264,12 +266,17 @@ export async function sendWorkoutToGarmin(
 }
 
 async function removeFromGarmin(integration: Integration, sent: GarminSentWorkout) {
+  await takeOutOfGarmin(integration, sent)
+  await prisma.garminSentWorkout.deleteMany({ where: { id: sent.id } })
+}
+
+/** The record of what was sent stays, so that the workout can come back. */
+async function takeOutOfGarmin(integration: Integration, sent: GarminSentWorkout) {
   await markOutOfSync(sent.plannedWorkoutId)
   await deleteAtGarmin(integration, sent.garminWorkoutId, sent.garminScheduleId)
   await prisma.plannedWorkoutPublishTarget.deleteMany({
     where: { plannedWorkoutId: sent.plannedWorkoutId, provider: GARMIN_TRAINING_PROVIDER }
   })
-  await prisma.garminSentWorkout.deleteMany({ where: { id: sent.id } })
 }
 
 /** Brings one sent workout at Garmin in line with the planned one. Hold the lock. */
@@ -282,9 +289,26 @@ async function followWorkout(
   if (!sent) return 'unchanged'
   const current = await prisma.plannedWorkout.findUnique({
     where: { id: sent.plannedWorkoutId },
-    select: { updatedAt: true, ...COMPLETION_FIELDS }
+    select: { updatedAt: true, date: true, ...COMPLETION_FIELDS }
   })
   if (current && isCompletedPlannedWorkout(current)) return 'unchanged'
+
+  if (current?.completionStatus === 'SKIPPED') {
+    const isGone = sent.contentHash === SKIPPED_CONTENT
+    if (!isGone) await takeOutOfGarmin(integration, sent)
+    await prisma.garminSentWorkout.update({
+      where: { id: sent.id },
+      data: {
+        garminScheduleId: null,
+        contentHash: SKIPPED_CONTENT,
+        workoutUpdatedAt: current.updatedAt,
+        date: current.date,
+        attempts: 0,
+        error: null
+      }
+    })
+    return isGone ? 'unchanged' : 'removed'
+  }
 
   const loaded = await loadPlannedWorkoutPublishContext(sent.userId, sent.plannedWorkoutId)
   if (!loaded.ok) {
@@ -362,8 +386,9 @@ async function adoptSentWorkouts(firstOpenDay: Date) {
 }
 
 /**
- * Updates the workouts that athletes sent to Garmin and that were changed, moved or deleted since.
- * Past and completed workouts stay as they were on the watch.
+ * Updates the workouts that athletes sent to Garmin and that were changed, moved, skipped or
+ * deleted since. A skipped one comes back when the skip is undone. Past and completed workouts stay
+ * as they were on the watch.
  */
 export async function syncSentGarminWorkouts(now = new Date()) {
   const result = { updated: 0, removed: 0, failed: 0 }

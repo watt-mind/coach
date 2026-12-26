@@ -1,3 +1,4 @@
+import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
@@ -154,7 +155,16 @@ export const profileUpdateService = {
     // This also handles goal syncing and zone recalculation.
     await athleteMetricsService.updateMetrics(
       userId,
-      { ftp, weight: weightChanged ? weight : undefined, maxHr, lthr, restingHr },
+      {
+        ftp,
+        ...(weightChanged && typeof fields.timezone === 'string'
+          ? { date: getUserLocalDate(fields.timezone) }
+          : {}),
+        weight: weightChanged ? weight : undefined,
+        maxHr,
+        lthr,
+        restingHr
+      },
       { weightUpdateSource: 'manual' }
     )
   },

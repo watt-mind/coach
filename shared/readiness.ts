@@ -35,13 +35,19 @@ function lastReadinessWriter(history: unknown): string | null {
   return write?.source ?? null
 }
 
+export function readinessScaleForSource(source: string, scale?: string | null): ReadinessScale {
+  if (writesPercent(source)) return 100
+  if (TEN_POINT_SOURCES.includes(source)) return 10
+  return scale === 'HRV4TRAINING' ? 100 : 10
+}
+
 /** What a stored readiness is out of. */
 export function readinessOutOf(value: number, origin: ReadinessOrigin = {}): ReadinessScale {
   if (value > 10) return 100
   if (origin.readinessOutOf) return origin.readinessOutOf
   const writer = lastReadinessWriter(origin.history)
-  if (writer && writesPercent(writer)) return 100
-  if (TEN_POINT_SOURCES.includes(writer ?? origin.lastSource ?? '')) return 10
+  if (writer) return readinessScaleForSource(writer, origin.readinessScale)
+  if (TEN_POINT_SOURCES.includes(origin.lastSource ?? '')) return 10
   return origin.readinessScale === 'HRV4TRAINING' ? 100 : 10
 }
 

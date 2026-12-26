@@ -82,7 +82,8 @@ vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => (
   }
 }))
 
-vi.mock('../../../../server/utils/zones', () => ({
+vi.mock('../../../../server/utils/zones', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../server/utils/zones')>()),
   calculatePowerZones: vi.fn(() => [{ name: 'Z1', min: 0, max: 100 }]),
   calculateHrZones: vi.fn(() => [{ name: 'HRZ1', min: 0, max: 120 }]),
   calculatePaceZones: vi.fn(() => [{ name: 'PZ1', min: 0, max: 4 }]),
@@ -522,6 +523,21 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     return Object.keys(data).filter((key) => key.endsWith('Zones'))
   }
 
+  it('preserves a one-watt custom bound when FTP is cleared', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValueOnce({
+      id: 'default',
+      ftp: 250,
+      powerZones: [{ name: 'Z1', min: 0, max: 101 }]
+    } as any)
+    await athleteMetricsService.updateMetrics('user-1', { ftp: null })
+    expect(updateSportSettingsMock.mock.calls[0]![0].data.powerZones).toBeUndefined()
+  })
+  it('removes generated power zones with the cleared FTP', async () => {
+    await athleteMetricsService.updateMetrics('user-1', { ftp: null })
+    expect(updateSportSettingsMock.mock.calls[0]![0].data.powerZones).toEqual([])
+  })
   it('leaves zones alone when no threshold is supplied', async () => {
     expect(await writtenZoneKeys({})).toEqual([])
   })

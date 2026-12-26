@@ -1887,6 +1887,8 @@
     })
   }
 
+  const generatedFtp = new WeakMap<object, number>()
+
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
 
@@ -1908,13 +1910,8 @@
     scrollToSection(sectionId, index)
   }
 
-  watch(
-    () => [props.settings?.length, props.focusSection, props.focusRequestId] as const,
-    ([length, section]) => {
-      if (!section || !section.startsWith('sport-') || !length) return
-      focusSportSection(section)
-    },
-    { immediate: true }
+  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
+    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
   )
 
   // Methodology Constants from user request
@@ -1975,6 +1972,7 @@
     editingIndex.value = index
     // Clone content to editForm to avoid direct mutation
     editForm.value = JSON.parse(JSON.stringify(content))
+    if (content.ftp) generatedFtp.set(editForm.value, content.ftp)
 
     // Ensure zones exist
     if (!editForm.value.powerZones) editForm.value.powerZones = []
@@ -2207,10 +2205,6 @@
   }
 
   /** Until a unit is chosen for the sport, its paces follow the athlete's distance unit. */
-  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
-    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
-  )
-
   function getPaceUnitForForm(form: any): PaceDisplayUnit {
     return form?.zoneConfiguration?.paceDisplayUnit || defaultPaceUnit.value
   }
@@ -2358,8 +2352,24 @@
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
     const form = mode === 'add' ? addForm.value : editForm.value
 
-    if (type === 'power' && form.ftp) {
-      form.powerZones = buildPowerZonesFromFtp(form.ftp)
+    if (type === 'power') {
+      if (form.ftp) {
+        generatedFtp.set(form, form.ftp)
+        form.powerZones = buildPowerZonesFromFtp(form.ftp)
+      } else {
+        const previous = generatedFtp.get(form)
+        if (previous) {
+          const calculated = buildPowerZonesFromFtp(previous)
+          if (
+            form.powerZones?.length === calculated.length &&
+            calculated.every(
+              (zone, i) =>
+                zone.min === form.powerZones[i].min && zone.max === form.powerZones[i].max
+            )
+          )
+            form.powerZones = []
+        }
+      }
     }
 
     if (type === 'hr' && (form.lthr || form.maxHr)) {
@@ -2778,6 +2788,16 @@
 
     showConfirmModal.value = false
   }
+
+  // Last, because it opens the form at once, which reads the state above
+  watch(
+    () => [props.settings?.length, props.focusSection, props.focusRequestId] as const,
+    ([length, section]) => {
+      if (!section || !section.startsWith('sport-') || !length) return
+      focusSportSection(section)
+    },
+    { immediate: true }
+  )
 </script>
 
 <style scoped>

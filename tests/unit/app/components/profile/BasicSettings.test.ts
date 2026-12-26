@@ -209,3 +209,21 @@ describe('BasicSettings save', () => {
     expect(save(form)).toEqual({ weight: 71, weightUnits: 'Kilograms' })
   })
 })
+
+it('clears imperial height without recording zero centimetres', async () => {
+  const form = await mountForm()
+  const vm = form.vm as any
+  vm.heightFt = ''
+  vm.heightIn = ''
+  vm.syncHeightFromFtIn()
+  vm.saveProfile()
+  expect(form.emitted('update:modelValue')?.[0]?.[0]).toMatchObject({ height: null })
+})
+it('prevents an invalid weight save and explains the field error', async () => {
+  const form = await mountForm()
+  const vm = form.vm as any
+  vm.localProfile.weight = -10
+  vm.saveProfile()
+  expect(form.emitted('update:modelValue')).toBeUndefined()
+  expect(vm.errors.weight).toBeTruthy()
+})

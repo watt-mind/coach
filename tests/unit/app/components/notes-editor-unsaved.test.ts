@@ -62,6 +62,14 @@ describe('unsaved notes', () => {
     expect((await mount('/notes/a')).find('.ProseMirror').exists()).toBe(false)
   })
 
+  it('keep a blank line that was typed as two line breaks', async () => {
+    const wrapper = await mount('/notes/breaks')
+    await click(wrapper, 'notes_edit')
+    ;(wrapper.vm as any).editor.commands.setContent('<p>a<br><br>b<br>c</p>')
+    await click(wrapper, 'notes_save')
+    expect(patch.mock.calls[0]![1].body).toEqual({ notes: 'a\n\nb\nc' })
+  })
+
   it('are not kept after a cancel or without a change', async () => {
     const cancelled = await mount('/notes/c')
     await click(cancelled, 'notes_edit')

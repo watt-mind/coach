@@ -2012,3 +2012,14 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
     expect(row).not.toHaveProperty('normalizedPower')
   })
 })
+
+it('accepts a corrected Garmin night with zero REM', async () => {
+  const { wellnessRepository } =
+    await import('../../../../../server/utils/repositories/wellnessRepository')
+  const write = vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({} as any)
+  await GarminService.processSleep('u', [
+    { calendarDate: '2026-03-29', durationInSeconds: 28800, remSleepInSeconds: 0 }
+  ])
+  expect(write.mock.calls.at(-1)?.[3].sleepRemSecs).toBe(0)
+  write.mockRestore()
+})

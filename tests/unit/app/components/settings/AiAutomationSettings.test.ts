@@ -28,7 +28,8 @@ it('shows locked switches as off and keeps what was stored', async () => {
 
   const buttons = wrapper.findAll('button')
   await buttons[buttons.length - 1]!.trigger('click')
-  expect(wrapper.emitted('save')?.[0]?.[0]).toMatchObject(settings)
+  // Only changed switches are sent, so the stored ones stay
+  expect(wrapper.emitted('save')?.[0]?.[0]).toEqual({})
 })
 
 it('shows the stored values once they are unlocked', async () => {
