@@ -169,6 +169,34 @@ describe('generateCustomReportTask', () => {
     expect(getWellness.mock.calls[0]![1].startDate).toEqual(new Date('2026-03-09T00:00:00Z'))
   })
 
+  it('reads the workouts of the last logged nutrition days', async () => {
+    getNutrition.mockResolvedValue([
+      { id: 'n-2', date: new Date('2026-12-24T00:00:00Z'), calories: 2000 },
+      { id: 'n-1', date: new Date('2026-12-22T00:00:00Z'), calories: 2300 }
+    ])
+    getWorkouts.mockResolvedValue([
+      // The evening of the 24th in New York, then a day without food between the two
+      { id: 'w-3', date: new Date('2026-12-25T02:00:00Z') },
+      { id: 'w-2', date: new Date('2026-12-23T15:00:00Z') },
+      { id: 'w-1', date: new Date('2026-12-22T15:00:00Z') }
+    ])
+    generateStructuredAnalysis.mockResolvedValue({})
+
+    await expect(
+      run(undefined, { dataType: 'both', timeframeType: 'count', count: 2 })
+    ).resolves.toMatchObject({ dataAnalyzed: { workouts: 2, nutrition: 2 } })
+
+    expect(getNutrition.mock.calls[0]![1]).toMatchObject({
+      where: { calories: { gt: 0 } },
+      limit: 2
+    })
+    expect(getWorkouts.mock.calls[0]![1]).toMatchObject({
+      startDate: new Date('2026-12-22T05:00:00Z'),
+      endDate: new Date('2026-12-25T04:59:59.999Z')
+    })
+    expect(getWorkouts.mock.calls[0]![1].limit).toBeUndefined()
+  })
+
   it('starts a nutrition report on the athlete local day of its oldest record', async () => {
     getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date('2026-01-10T00:00:00Z') }])
     generateStructuredAnalysis.mockResolvedValue({})

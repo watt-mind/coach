@@ -86,7 +86,7 @@ export async function recordQuotaDenial(
   }
 }
 
-type QuotaCheckOptions = {
+export type QuotaCheckOptions = {
   /** Read through this client, so that a check inside a transaction needs no second connection. */
   client?: Prisma.TransactionClient
   /** Allowance held by work that has started but not logged its usage yet. */
