@@ -602,3 +602,48 @@ describe('daily targets on any day (CW-1391)', () => {
     expect(minutesBefore(build({ preWorkoutWindow: 0 }))).toEqual([0])
   })
 })
+
+describe('limits and choices of the athlete (CW-1420)', () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 6, 21, hour))
+  const longRide = workout({ durationSec: 4 * 3600, workIntensity: 0.9, startTime: at(9) })
+
+  it('does not round a meal above its cap', () => {
+    const { windows, dailyTotals } = buildDayFuelingPlan(
+      { ...profile, weight: 60, currentCarbMax: 60, targetAdjustmentPercent: 5 },
+      [longRide],
+      {
+        date: DAY,
+        mealSlots: [7, 12, 15, 18].map((hour) => ({ name: `Meal ${hour}`, at: at(hour) }))
+      }
+    )
+    const meals = windows.filter((w) => w.type !== 'INTRA_WORKOUT')
+
+    expect(Math.max(...meals.map((w) => w.targetCarbs))).toBe(120)
+    expect(windows.reduce((sum, w) => sum + w.targetCarbs, 0)).toBe(dailyTotals.carbs)
+  })
+
+  it.each([
+    [undefined, ['Caffeine (3-6mg/kg)', 'Electrolytes']],
+    [['electrolytes'], ['Electrolytes']],
+    [[], []]
+  ])('with the supplements %j lists %j', (enabledSupplements, expected) => {
+    const { windows } = buildDayFuelingPlan({ ...profile, enabledSupplements }, [longRide], {
+      date: DAY,
+      mealSlots
+    })
+    expect(windows.find((w) => w.type === 'INTRA_WORKOUT')!.supplements).toEqual(expected)
+  })
+
+  it('shares out the targets set by hand, also a target of zero', () => {
+    const { windows, dailyTotals } = buildDayFuelingPlan(profile, [], {
+      date: DAY,
+      mealSlots,
+      dailyTargets: { carbs: 150, protein: 90, fat: 0 }
+    })
+    const total = (key: 'targetCarbs' | 'targetProtein' | 'targetFat') =>
+      windows.reduce((sum, w) => sum + (w[key] || 0), 0)
+
+    expect(dailyTotals).toMatchObject({ carbs: 150, protein: 90, fat: 0 })
+    expect([total('targetCarbs'), total('targetProtein'), total('targetFat')]).toEqual([150, 90, 0])
+  })
+})

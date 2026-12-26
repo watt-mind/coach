@@ -116,6 +116,8 @@ export interface FuelingProfile {
   baseProteinPerKg?: number
   baseFatPerKg?: number
   dietaryConstraints?: string[]
+  /** The supplements the athlete uses. Without it, every fitting one is listed. */
+  enabledSupplements?: string[]
 }
 
 export interface CalorieBreakdown {
@@ -169,6 +171,8 @@ export interface SerializedFuelingWindow {
   targetCarbs: number // grams
   /** Set when the session's strategy limits this meal, so carbohydrate is never added above it. */
   maxCarbs?: number
+  /** Set where a chosen meal stands in for the target of the window. */
+  absorptionType?: string
   targetProtein: number // grams
   targetFat: number // grams
   targetFluid: number // ml

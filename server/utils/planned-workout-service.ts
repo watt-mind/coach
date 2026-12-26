@@ -35,8 +35,7 @@ import { restartStructureGeneration } from './planned-workout-structure-trigger'
 import { hasRenderableStructure } from './structured-workout-persistence'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
-import { metabolicService } from './services/metabolicService'
-import { isNutritionTrackingEnabled } from './nutrition/feature'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
 import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
@@ -280,13 +279,7 @@ export async function createPlannedWorkoutForUser(
     )
   }
 
-  try {
-    if (await isNutritionTrackingEnabled(userId)) {
-      await metabolicService.calculateFuelingPlanForDate(userId, forcedDate, { persist: true })
-    }
-  } catch (err) {
-    console.error('[PlannedWorkoutCreate] Failed to trigger regeneration:', err)
-  }
+  await refreshFueling(userId, [forcedDate], 'Create')
 
   return {
     success: true,
@@ -294,20 +287,9 @@ export async function createPlannedWorkoutForUser(
   }
 }
 
-async function refreshFueling(userId: string, dates: Date[], action: string) {
-  try {
-    if (!(await isNutritionTrackingEnabled(userId))) return
-  } catch (err) {
-    console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
-    return
-  }
-  for (const date of dates) {
-    try {
-      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
-    } catch (err) {
-      console.error(`[PlannedWorkout${action}] Failed to trigger regeneration:`, err)
-    }
-  }
+/** The targets of the given days and of the days that load carbohydrate for them. */
+function refreshFueling(userId: string, dates: Date[], action: string) {
+  return refreshStoredFuelingPlans(userId, dates, `PlannedWorkout${action}`, { includePast: true })
 }
 
 /**
@@ -760,13 +742,7 @@ export async function deletePlannedWorkoutForUser(
 
   await plannedWorkoutRepository.delete(workoutId, userId)
 
-  try {
-    if (await isNutritionTrackingEnabled(userId)) {
-      await metabolicService.calculateFuelingPlanForDate(userId, workout.date, { persist: true })
-    }
-  } catch (err) {
-    console.error('[PlannedWorkoutDelete] Failed to trigger regeneration:', err)
-  }
+  await refreshFueling(userId, [workout.date], 'Delete')
 
   return {
     success: true,

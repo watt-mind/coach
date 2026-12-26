@@ -8,7 +8,7 @@ import { trainingWeekRepository } from '../../../../../server/utils/repositories
 import { trainingPlanRepository } from '../../../../../server/utils/repositories/trainingPlanRepository'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
-import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+import { refreshStoredFuelingPlans } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { planService } from '../../../../../server/utils/services/planService'
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../../server/utils/canonical-planned-workout-write'
 import { hasActiveStructureGenerationRun } from '../../../../../server/utils/structure-generation-run'
@@ -40,6 +40,11 @@ vi.mock('../../../../../server/utils/db', () => ({
 
 vi.mock('../../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: async () => true
+}))
+
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  refreshStoredFuelingPlans: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/planned-workout-intervals-publish', () => ({
@@ -1473,9 +1478,6 @@ describe('planningTools', () => {
         date: workoutDate
       } as any)
       vi.mocked(plannedWorkoutRepository.delete).mockResolvedValueOnce({ id: 'pw-del' } as any)
-      vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValueOnce({
-        success: true
-      } as any)
 
       const result = await tools.delete_planned_workout.execute(
         { workout_id: 'pw-del' },
@@ -1486,12 +1488,11 @@ describe('planningTools', () => {
         include: { publishTargets: expect.anything() }
       })
       expect(plannedWorkoutRepository.delete).toHaveBeenCalledWith('pw-del', userId)
-      expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(
+      expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
         userId,
-        workoutDate,
-        {
-          persist: true
-        }
+        [workoutDate],
+        expect.any(String),
+        { includePast: true }
       )
       expect(result).toEqual({
         success: true,
@@ -1691,10 +1692,11 @@ describe('changes from the chat (CW-1411)', () => {
         structured_workout: { steps: expect.any(Array) },
         duration_minutes: 40
       })
-      expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(
+      expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
         userId,
-        day('2027-01-04'),
-        { persist: true }
+        [day('2027-01-04')],
+        expect.any(String),
+        { includePast: true }
       )
     })
 
@@ -1794,10 +1796,11 @@ describe('changes from the chat (CW-1411)', () => {
         expect(writeCanonicalPlannedWorkoutStructure).toHaveBeenCalledWith(
           expect.objectContaining({ expectedStructureRevision: 4 })
         )
-        expect(metabolicService.calculateFuelingPlanForDate).toHaveBeenCalledWith(
+        expect(refreshStoredFuelingPlans).toHaveBeenCalledWith(
           userId,
-          workout.date,
-          { persist: true }
+          [workout.date],
+          expect.any(String),
+          { includePast: true }
         )
       }
     )

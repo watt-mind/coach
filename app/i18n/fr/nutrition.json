@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Absorption lente (repas dense)",
   "absorption_note_HYPER_LOAD": "Absorption très lente (gros repas)",
   "prep_minutes": "{minutes} min de préparation",
+  "hourly_portions": "{count, plural, one {# portion} other {# portions}}, une par heure, {grams} g de glucides chacune",
   "chart_energy": "Disponibilité énergétique",
   "chart_symptoms": "Symptômes",
   "chart_now": "Maintenant",

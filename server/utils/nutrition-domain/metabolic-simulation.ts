@@ -684,9 +684,10 @@ export function simulateEnergyDay(
           targetKcal,
           targetFluid,
           profile:
-            window.type === 'INTRA_WORKOUT'
+            ABSORPTION_PROFILES[window.absorptionType as AbsorptionType] ??
+            (window.type === 'INTRA_WORKOUT'
               ? ABSORPTION_PROFILES.RAPID
-              : ABSORPTION_PROFILES.BALANCED
+              : ABSORPTION_PROFILES.BALANCED)
         })
       }
     })

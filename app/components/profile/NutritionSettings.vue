@@ -1220,13 +1220,16 @@
     EXTRA_ACTIVE: 2.1
   }
 
+  /** In kilograms. A measured weight comes before the one typed in the profile. */
+  const effectiveWeight = computed(() => props.profile?.effectiveWeight ?? props.profile?.weight)
+
   const isProfileDataMissing = computed(() => {
     const p = props.profile
-    return !p?.weight || !p?.height || !p?.dob || !p?.sex
+    return !effectiveWeight.value || !p?.height || !p?.dob || !p?.sex
   })
 
   const displayWeight = computed(() => {
-    const weightKg = props.profile?.weight
+    const weightKg = effectiveWeight.value
     if (weightKg === undefined || weightKg === null) return undefined
     if (props.profile?.weightUnits === 'Pounds') {
       return Number((weightKg / LBS_TO_KG).toFixed(1))
@@ -1340,8 +1343,7 @@
     }
 
     const p = props.profile
-    // Use weight directly in kilograms as standardized in DB and provided by API
-    const weightKg = p.weight
+    const weightKg = effectiveWeight.value
 
     // Height is already in cm in the profile (as per heightUnits="cm" default)
     const heightCm = p.height

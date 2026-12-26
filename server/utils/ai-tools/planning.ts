@@ -4,7 +4,7 @@ import { prisma } from '../../utils/db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
-import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
@@ -153,13 +153,8 @@ const completionField = ({ completionStatus }: { completionStatus?: string | nul
   completionStatus && completionStatus !== 'PENDING' ? { completion_status: completionStatus } : {}
 
 /** The saved fueling targets of a day depend on its planned workouts. */
-async function refreshFuelingTargets(userId: string, date: Date) {
-  try {
-    if (!(await isNutritionTrackingEnabled(userId))) return
-    await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
-  } catch (error) {
-    console.error('[PlanningTools] Failed to refresh the fueling targets:', error)
-  }
+function refreshFuelingTargets(userId: string, date: Date) {
+  return refreshStoredFuelingPlans(userId, [date], 'PlanningTools', { includePast: true })
 }
 
 function findFocus(name: string | undefined) {

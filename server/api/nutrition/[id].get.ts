@@ -2,7 +2,10 @@ import { requireAuth } from '../../utils/auth-guard'
 import { loadMealMarker } from '../../utils/nutrition/excluded-meals'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
-import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  withLockedTargets
+} from '../../utils/nutrition/canonical-targets'
 import { metabolicService } from '../../utils/services/metabolicService'
 
 export default defineEventHandler(async (event) => {
@@ -150,15 +153,8 @@ export default defineEventHandler(async (event) => {
         }
       } else {
         // Targets set by hand stay, also next to estimated windows
-        const kept = nutrition.isManualLock ? nutrition : null
-        const dailyTotals = {
-          ...estimate.dailyTotals,
-          calories: kept?.caloriesGoal ?? estimate.dailyTotals.calories,
-          protein: kept?.proteinGoal ?? estimate.dailyTotals.protein,
-          carbs: kept?.carbsGoal ?? estimate.dailyTotals.carbs,
-          fat: kept?.fatGoal ?? estimate.dailyTotals.fat
-        }
-        nutrition.fuelingPlan = { ...estimate, dailyTotals }
+        nutrition.fuelingPlan = withLockedTargets(estimate, nutrition)
+        const { dailyTotals } = nutrition.fuelingPlan
         nutrition.caloriesGoal = dailyTotals.calories
         nutrition.proteinGoal = dailyTotals.protein
         nutrition.carbsGoal = dailyTotals.carbs
@@ -167,7 +163,10 @@ export default defineEventHandler(async (event) => {
     }
 
     if (nutrition) {
-      nutrition = applyCanonicalNutritionTargets(nutrition)
+      nutrition = applyCanonicalNutritionTargets({
+        ...nutrition,
+        fuelingPlan: withLockedTargets(nutrition.fuelingPlan, nutrition)
+      })
     }
   }
 

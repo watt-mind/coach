@@ -551,7 +551,9 @@ export const nutritionPlanService = {
         {
           carbs: Number(window.targetCarbs || 0),
           protein: Number(window.targetProtein || 0),
-          kcal: Number(window.targetKcal || 0)
+          kcal: Number(window.targetKcal || 0),
+          durationHours:
+            (new Date(window.endTime).getTime() - new Date(window.startTime).getTime()) / 3_600_000
         },
         templates
       )
