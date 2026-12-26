@@ -5,7 +5,7 @@ import { attachStreamToWorkout } from '../../../utils/repositories/workoutStream
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../../../utils/workout-ftp'
 import { analyzeWorkoutIntervals } from '../../../utils/workout-interval-analysis'
-import { resolveIntervalRefs } from '../../../utils/workout-intervals'
+import { resolveIntervalRefs } from '../../../utils/workout-analysis-facts'
 
 defineRouteMeta({
   openAPI: {

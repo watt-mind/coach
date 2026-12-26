@@ -908,6 +908,7 @@
     getExecutionMetric,
     getPlannedBlocks,
     getPlannedKilojoules,
+    getPlannedSeconds,
     getWorkIntervalRows,
     summarizeIntervalSet
   } from '~/utils/workout-execution'
@@ -2843,8 +2844,11 @@
   )
 
   const plannedKilojoules = computed(() => {
-    const work = getPlannedKilojoules(getBlocks('power'))
-    if (work > 0) return work
+    const work = getPlannedKilojoules(
+      getBlocks('power'),
+      getPlannedSeconds(workout.value?.plannedWorkout)
+    )
+    if (work) return work
     const tss = workout.value?.plannedWorkout?.tss
     return tss ? Math.round(tss * 8.5) : null
   })

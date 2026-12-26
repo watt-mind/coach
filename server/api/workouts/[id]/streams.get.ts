@@ -12,9 +12,10 @@ import { sportSettingsRepository } from '../../../utils/repositories/sportSettin
 import { detectClimbs } from '../../../utils/climb-detection'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
 import { averageSamples } from '../../../utils/stream-sampling'
-import { resolveIntervalRefs, resolveWorkoutIntervals } from '../../../utils/workout-intervals'
+import { resolveWorkoutIntervals } from '../../../utils/workout-intervals'
 import {
   buildWorkoutAnalysisFactsV2,
+  resolveIntervalRefs,
   type WorkoutAnalysisFactsV2
 } from '../../../utils/workout-analysis-facts'
 

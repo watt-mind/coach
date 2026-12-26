@@ -212,6 +212,9 @@ export default defineEventHandler(async (event) => {
   ])
 
   const userProfile = {
+    ftp: user.ftp,
+    lthr: user.lthr,
+    maxHr: user.maxHr,
     weight: (await bodyMetricResolver.resolveEffectiveWeight(user.id, user)).value,
     weightUnits: user.weightUnits,
     distanceUnits: user.distanceUnits,

@@ -112,6 +112,7 @@
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+  import { averageByTime, sampleCoverageSeconds } from '#shared/sample-clock'
   import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
@@ -226,8 +227,10 @@
 
   const average = computed(() => {
     if (!readings.value.length) return '-'
-    const sum = readings.value.reduce((a, b) => a + b, 0)
-    return formatStat(sum / readings.value.length)
+    const values = displayStreamData.value.map((value) => value ?? NaN)
+    const isTimed = timeData.value.length === values.length
+    const seconds = isTimed ? sampleCoverageSeconds(timeData.value) : values.map(() => 1)
+    return formatStat(averageByTime(values, seconds) ?? 0)
   })
 
   const max = computed(() => {
