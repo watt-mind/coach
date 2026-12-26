@@ -24,6 +24,8 @@ export type MemoryCandidate = {
 }
 
 const ACTIVE_MEMORY_STATUS: UserMemoryStatus = 'ACTIVE'
+const FORGOTTEN_MEMORY_STATUSES: UserMemoryStatus[] = ['ARCHIVED', 'DELETED']
+const FORGOTTEN_MEMORY_LIMIT = 50
 const PROMPT_GLOBAL_LIMIT = 8
 const PROMPT_ROOM_LIMIT = 4
 /** Prohibitions may take more than the usual global slots, so that none is dropped (CW-609). */
@@ -57,17 +59,31 @@ function clampConfidence(value: number) {
   return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
 }
 
-export function normalizeMemoryKey(input: string) {
-  const key = input
+const MEMORY_KEY_LENGTH = 120
+
+function normalizeMemoryText(input: string) {
+  const text = input
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
   // Punctuation or emoji only: keep the content, so unrelated memories never
-  // share an empty key. Cut by code point to avoid splitting a surrogate pair.
-  return Array.from(key || input.trim())
-    .slice(0, 120)
-    .join('')
+  // share an empty key.
+  return text || input.trim()
+}
+
+export function normalizeMemoryKey(input: string) {
+  // Cut by code point to avoid splitting a surrogate pair.
+  return Array.from(normalizeMemoryText(input)).slice(0, MEMORY_KEY_LENGTH).join('')
+}
+
+type KeyedMemory = { normalizedKey: string; content: string }
+
+/** The key holds only the start of a long memory, so equal keys are not enough for those. */
+export function isSameMemory(left: KeyedMemory, right: KeyedMemory) {
+  if (left.normalizedKey !== right.normalizedKey) return false
+  if (Array.from(left.normalizedKey).length < MEMORY_KEY_LENGTH) return true
+  return normalizeMemoryText(left.content) === normalizeMemoryText(right.content)
 }
 
 export function inferMemoryCategory(content: string): UserMemoryCategory {
@@ -194,6 +210,12 @@ export function buildMemoryCandidate(input: {
   }
 }
 
+function visibleInRoom(roomId?: string | null): Prisma.UserMemoryWhereInput {
+  return roomId
+    ? { OR: [{ scope: 'GLOBAL' }, { scope: 'ROOM', roomId }] }
+    : { scope: 'GLOBAL' as UserMemoryScope }
+}
+
 class UserMemoryService {
   /** Makes saves of one user's memories take turns, so that two cannot both insert the same one. */
   async lockUserMemories(tx: Prisma.TransactionClient, userId: string) {
@@ -204,6 +226,8 @@ class UserMemoryService {
     userId: string
     scope?: UserMemoryScope
     roomId?: string | null
+    /** Global memories and those of this room. Without a room, only global ones. */
+    visibleInRoom?: string | null
     includeDeleted?: boolean
   }) {
     return await prisma.userMemory.findMany({
@@ -215,9 +239,24 @@ class UserMemoryService {
             ? { roomId: params.roomId }
             : { roomId: null }
           : {}),
+        ...(params.visibleInRoom !== undefined ? visibleInRoom(params.visibleInRoom) : {}),
         ...(params.includeDeleted ? {} : { status: ACTIVE_MEMORY_STATUS })
       },
       orderBy: [{ pinned: 'desc' }, { confidence: 'desc' }, { updatedAt: 'desc' }]
+    })
+  }
+
+  /** What the athlete removed, latest first: an automatic extraction must not bring it back. */
+  async listForgottenMemories(params: { userId: string; roomId?: string | null }) {
+    return await prisma.userMemory.findMany({
+      where: {
+        userId: params.userId,
+        status: { in: FORGOTTEN_MEMORY_STATUSES },
+        ...visibleInRoom(params.roomId)
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: FORGOTTEN_MEMORY_LIMIT,
+      select: { id: true, content: true }
     })
   }
 
@@ -254,16 +293,31 @@ class UserMemoryService {
       scope: candidate.scope,
       roomId: candidate.scope === 'ROOM' ? candidate.roomId || null : null
     }
-    const exact = await db.userMemory.findFirst({
-      where: {
-        ...sameOwner,
-        normalizedKey: candidate.normalizedKey,
-        status: {
-          in: ['ACTIVE', 'ARCHIVED']
-        }
-      },
-      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
-    })
+    const repeats = (
+      await db.userMemory.findMany({
+        where: { userId, normalizedKey: candidate.normalizedKey },
+        orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
+      })
+    ).filter((memory) => isSameMemory(memory, candidate))
+    const exact =
+      repeats.find(
+        (memory) =>
+          memory.status !== 'DELETED' &&
+          memory.scope === sameOwner.scope &&
+          (memory.roomId ?? null) === sameOwner.roomId
+      ) ?? null
+
+    // Only the athlete can bring back what they removed.
+    if (candidate.source === 'AUTO' && exact?.status !== ACTIVE_MEMORY_STATUS) {
+      const forgotten = repeats.find(
+        (memory) =>
+          memory.status !== ACTIVE_MEMORY_STATUS &&
+          (memory.scope === 'GLOBAL' ||
+            candidate.scope === 'GLOBAL' ||
+            memory.roomId === sameOwner.roomId)
+      )
+      if (forgotten) return { memory: forgotten, created: false, updated: false }
+    }
 
     // A reworded prohibition replaces the one it repeats. Both must read as prohibitions, so a
     // wrong match cannot overwrite any other kind of memory.
@@ -406,7 +460,8 @@ class UserMemoryService {
 
   async forgetByContent(params: { userId: string; content: string; roomId?: string | null }) {
     const normalized = normalizeMemoryKey(params.content)
-    const matches = await prisma.userMemory.findMany({
+    const wanted = { normalizedKey: normalized, content: params.content }
+    const found = await prisma.userMemory.findMany({
       where: {
         userId: params.userId,
         status: 'ACTIVE',
@@ -424,6 +479,13 @@ class UserMemoryService {
       },
       orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }]
     })
+
+    const matches = found.filter(
+      (memory) =>
+        memory.normalizedKey !== normalized ||
+        isSameMemory(memory, wanted) ||
+        memory.content.toLowerCase().includes(params.content.toLowerCase())
+    )
 
     if (matches.length === 0) {
       return { status: 'not_found' as const, matches: [] }
@@ -555,7 +617,7 @@ class UserMemoryService {
     const saved: UserMemory[] = []
     for (const candidate of params.candidates) {
       const result = await this.saveMemory(params.userId, candidate, { tx: params.tx })
-      saved.push(result.memory)
+      if (result.created || result.updated) saved.push(result.memory)
     }
 
     return saved

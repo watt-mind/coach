@@ -196,3 +196,27 @@ export function buildChatScrollSignature(messages: any[], status: string, typing
     toolResultsLen
   ].join('|')
 }
+
+/** Tools report expected failures in their result, as in server/utils/chat/tool-execution.ts. */
+export function isFailedToolResult(result: any) {
+  if (!result || typeof result !== 'object') return false
+  return result.success === false || (!!result.error && result.success !== true)
+}
+
+/** A saved call always has the state of a finished one, so its result has to tell how it ended. */
+export function getToolPartStatus(part: any, turnStatus?: unknown) {
+  if (['error', 'output-error', 'output-denied'].includes(part?.state)) return 'error'
+  if (part?.state !== 'result' && part?.state !== 'output-available') return 'loading'
+
+  const result = part.result ?? part.output
+  if (isFailedToolResult(result)) return 'error'
+  // The result of a call that threw was not always saved.
+  const isTurnOver = ['COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(
+    String(turnStatus || '')
+  )
+  return result === undefined && isTurnOver ? 'error' : 'success'
+}
+
+export const isApprovalRequestPart = (part: any) =>
+  part?.type === 'tool-approval-request' ||
+  (String(part?.type || '').startsWith('tool-') && part.state === 'approval-requested')

@@ -565,6 +565,8 @@
   "error_page_home": "Zur Startseite",
   "share_link_failed": "Der Freigabelink konnte nicht erstellt werden. Bitte versuche es erneut.",
   "quick_capture_error_desc": "Keine Verbindung zum Coach möglich. Bitte versuche es erneut.",
+  "quick_capture_needs_approval": "Der Coach braucht deine Zustimmung, um das abzuschließen.",
+  "quick_capture_review_approval": "Prüfen und zustimmen",
   "please_try_again": "Bitte versuche es erneut.",
   "common_cancel": "Abbrechen",
   "common_close": "Schließen",

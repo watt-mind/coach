@@ -249,7 +249,10 @@ export const summarizeChatTask = task({
         ? (async () => {
             const { aiMemoryEnabled } = await getUserAiSettings(userId)
             if (!aiMemoryEnabled) return []
-            const existingMemories = await userMemoryService.listMemories({ userId })
+            const existingMemories = await userMemoryService.listMemories({
+              userId,
+              visibleInRoom: roomId
+            })
             const memoryExtraction = await extractMemoryCandidatesFromConversation({
               userId,
               roomId,
