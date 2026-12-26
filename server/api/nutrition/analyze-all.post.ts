@@ -50,6 +50,14 @@ export default defineEventHandler(async (event) => {
     )
     const totalPending = nutritionToAnalyze.length
 
+    // Days whose analysis failed go last, the longest untried first, so that the same ones don't
+    // fill every batch. The others stay newest first.
+    const failedAt = (n: (typeof nutritionToAnalyze)[number]) =>
+      n.aiAnalysisStatus === 'FAILED' || n.aiAnalysisStatus === 'QUOTA_EXCEEDED'
+        ? n.updatedAt.getTime()
+        : 0
+    nutritionToAnalyze.sort((a, b) => failedAt(a) - failedAt(b))
+
     // Manual bulk analysis is intentionally batched for every tier to avoid excessive token usage.
     nutritionToAnalyze = nutritionToAnalyze.slice(0, MAX_MANUAL_NUTRITION_ANALYSES)
 

@@ -2,6 +2,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { getUserTimezone, getStartOfYearUTC, getUserLocalDate } from '../../utils/date'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -12,7 +13,8 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: 'integer', default: 14 }
+        description: "Number of days including today, 'YTD', or 'all' (also 3650).",
+        schema: { type: ['integer', 'string'], default: 14 }
       },
       {
         name: 'sport',
@@ -98,7 +100,9 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(timezone)
   const startDate = new Date(today)
 
-  if (query.days === 'YTD') {
+  if (isAllTime(query.days)) {
+    startDate.setTime(0)
+  } else if (query.days === 'YTD') {
     startDate.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 14

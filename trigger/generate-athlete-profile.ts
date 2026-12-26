@@ -722,7 +722,10 @@ Average HRV (rMSSD): ${avgHRV ? avgHRV.toFixed(0) + ' ms' : 'N/A'}
 Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
-      .map((w) => `${w.sleepHours?.toFixed(1) || 'N/A'}h`)
+      .map((w) => {
+        const hours = w.sleepHours ?? (w.sleepSecs != null ? w.sleepSecs / 3600 : null)
+        return `${hours?.toFixed(1) || 'N/A'}h`
+      })
       .join(', ')}`
 
     // Planned days have a row with goals but no intake.

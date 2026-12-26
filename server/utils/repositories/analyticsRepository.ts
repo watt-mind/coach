@@ -227,6 +227,8 @@ function toFieldExpression(
     })
   }
 
+  // Some providers send the seconds only
+  if (field === 'sleepHours') return Prisma.raw('COALESCE("sleepHours", "sleepSecs" / 3600.0)')
   // The form is not stored; it follows from fitness and fatigue.
   if (field === 'tsb') return Prisma.raw('("ctl" - "atl")')
   // Stored in joules, shown in kJ.

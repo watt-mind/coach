@@ -878,5 +878,6 @@
   "preset_source_zones": "Workout-Zonen",
   "preset_source_intervals": "Workout-Intervalle",
   "comparison_choose_workouts": "Workouts auswählen",
-  "builder_toast_field_required": "Wähle für jede Metrik ein Feld aus."
+  "builder_toast_field_required": "Wähle für jede Metrik ein Feld aus.",
+  "browser_more_workouts": "Die neuesten {shown} von {total} Trainings werden angezeigt. Grenze Suche oder Filter ein, um ältere zu finden."
 }

@@ -68,7 +68,10 @@ describe('analytics query on Postgres (CW-1405)', () => {
     await prisma.wellness.createMany({
       data: [
         { userId: west, date: new Date('2026-11-08'), weight: 70, ctl: 50, atl: 60 },
-        { userId: west, date: new Date('2026-11-09'), weight: 72, ctl: 51, atl: 65 }
+        { userId: west, date: new Date('2026-11-09'), weight: 72, ctl: 51, atl: 65 },
+        // One provider stores the hours, another the seconds only
+        { userId: east, date: new Date('2026-11-08'), sleepHours: 6 },
+        { userId: east, date: new Date('2026-11-09'), sleepSecs: 28800 }
       ]
     })
     await prisma.nutrition.createMany({
@@ -165,5 +168,20 @@ describe('analytics query on Postgres (CW-1405)', () => {
     ])
     expect(nutrition.labels).toEqual(wellness.labels)
     expect(values(nutrition)).toEqual([[null, 2000, null]])
+  })
+
+  it('counts a night that is stored in seconds only', async () => {
+    const chart = await analyticsRepository.query(east, {
+      source: 'wellness',
+      scope: { target: 'self' },
+      timeRange: {
+        startDate: new Date('2026-11-07T00:00:00.000Z'),
+        endDate: new Date('2026-11-10T23:59:59.999Z')
+      },
+      grouping: 'monthly',
+      metrics: [{ field: 'sleepHours', aggregation: 'avg' }]
+    })
+
+    expect(values(chart)).toEqual([[7]])
   })
 })

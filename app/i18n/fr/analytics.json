@@ -878,5 +878,6 @@
   "preset_source_zones": "Zones de la séance",
   "preset_source_intervals": "Intervalles de la séance",
   "comparison_choose_workouts": "Choisir des séances",
-  "builder_toast_field_required": "Choisissez un champ pour chaque métrique."
+  "builder_toast_field_required": "Choisissez un champ pour chaque métrique.",
+  "browser_more_workouts": "Les {shown} séances les plus récentes sur {total} sont affichées. Affinez la recherche ou les filtres pour trouver les plus anciennes."
 }

@@ -878,5 +878,6 @@
   "preset_source_zones": "ワークアウトのゾーン",
   "preset_source_intervals": "ワークアウトのインターバル",
   "comparison_choose_workouts": "ワークアウトを選ぶ",
-  "builder_toast_field_required": "すべての指標にフィールドを選択してください。"
+  "builder_toast_field_required": "すべての指標にフィールドを選択してください。",
+  "browser_more_workouts": "全{total}件中、新しい{shown}件を表示しています。古いワークアウトは検索やフィルターで絞り込んでください。"
 }

@@ -878,5 +878,6 @@
   "preset_source_zones": "训练区间",
   "preset_source_intervals": "训练间歇",
   "comparison_choose_workouts": "选择训练",
-  "builder_toast_field_required": "请为每个指标选择一个字段。"
+  "builder_toast_field_required": "请为每个指标选择一个字段。",
+  "browser_more_workouts": "显示 {total} 次训练中最新的 {shown} 次。缩小搜索或筛选范围可查找更早的训练。"
 }
