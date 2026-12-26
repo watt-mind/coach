@@ -19,6 +19,8 @@ vi.mock('../../../trigger/queues', () => ({
 }))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
+    workout: { findUnique: vi.fn() },
+    $transaction: vi.fn(),
     integration: {
       findUnique: vi.fn(async () => ({
         id: 'int-liftosaur',
@@ -31,7 +33,7 @@ vi.mock('../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../server/utils/integration-settings', () => ({
-  shouldIngestActivities: () => false
+  shouldIngestActivities: vi.fn(() => false)
 }))
 vi.mock('../../../server/utils/liftosaur', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/liftosaur')>()),
@@ -82,5 +84,45 @@ describe('Liftosaur measurement day bucketing', () => {
     expect(mocks.wellnessUpsert).toHaveBeenCalledTimes(1)
     const storedDate = mocks.wellnessUpsert.mock.calls[0]![1] as Date
     expect(storedDate.toISOString()).toBe('2026-06-15T00:00:00.000Z')
+  })
+})
+
+describe('Liftosaur first workout import', () => {
+  const payload = { userId: 'user-1', startDate: '2026-03-01', endDate: '2026-03-03' }
+  it.each(['lookup', 'transaction', 'malformed'])('handles a %s failure', async (failure) => {
+    vi.clearAllMocks()
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      null,
+      { text: 'missing id' },
+      {
+        id: 1,
+        text:
+          failure === 'malformed'
+            ? 'bad'
+            : '2026-03-01T10:00:00Z / duration: 45m / exercises: {\nSquat / 3x5 100kg\n}'
+      }
+    ] as any)
+    const error = new Error('database unavailable')
+    if (failure === 'lookup') vi.mocked(prisma.workout.findUnique).mockRejectedValueOnce(error)
+    if (failure === 'transaction') vi.mocked(prisma.$transaction).mockRejectedValueOnce(error)
+    const run = (ingestLiftosaurTask as any).run(payload)
+    if (failure === 'malformed') {
+      await expect(run).resolves.toMatchObject({ skipped: 3, success: true })
+      expect(prisma.workout.findUnique).not.toHaveBeenCalled()
+    } else {
+      await expect(run).rejects.toThrow('database unavailable')
+      expect(
+        vi.mocked(prisma.integration.update).mock.calls.map(([args]) => args.data.syncStatus)
+      ).toEqual(['SYNCING', 'FAILED'])
+      for (const [args] of vi.mocked(prisma.integration.update).mock.calls) {
+        expect(args.data).not.toHaveProperty('initialSyncCompleted')
+        expect(args.data).not.toHaveProperty('lastSyncAt')
+      }
+    }
   })
 })

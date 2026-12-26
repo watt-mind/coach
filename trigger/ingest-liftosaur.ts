@@ -144,28 +144,59 @@ export const ingestLiftosaurTask = task({
         logger.log(`[Liftosaur] Fetched ${records.length} history records`)
 
         for (const record of records) {
+          if (record?.id == null || !String(record.id).trim() || typeof record.text !== 'string') {
+            skipped++
+            continue
+          }
+          let parsed
           try {
-            const parsed = parseLiftosaurWorkout(record.text)
+            parsed = parseLiftosaurWorkout(record.text)
             if (parsed.exercises.length === 0) {
               throw new Error('Liftosaur workout contains no parseable exercises.')
             }
-            const externalId = String(record.id)
-            const existing = await prisma.workout.findUnique({
+          } catch (error) {
+            skipped++
+            logger.warn(`[Liftosaur] Skipped history record ${String(record.id)}`, {
+              error: error instanceof Error ? error.message : String(error)
+            })
+            continue
+          }
+          const externalId = String(record.id)
+          const existing = await prisma.workout.findUnique({
+            where: {
+              userId_source_externalId: { userId, source: 'liftosaur', externalId }
+            },
+            select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+          })
+
+          const saved = await prisma.$transaction(async (tx) => {
+            const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
-            })
-
-            const saved = await prisma.$transaction(async (tx) => {
-              const workout = await tx.workout.upsert({
-                where: {
-                  userId_source_externalId: { userId, source: 'liftosaur', externalId }
-                },
-                create: {
-                  userId,
-                  source: 'liftosaur',
-                  externalId,
+              create: {
+                userId,
+                source: 'liftosaur',
+                externalId,
+                date: parsed.date,
+                title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
+                description: parsed.program
+                  ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
+                  : parsed.dayName,
+                type: 'WeightTraining',
+                durationSec: parsed.durationSec,
+                rawJson: {
+                  liftosaur: {
+                    id: record.id,
+                    text: record.text,
+                    metadata: parsed.metadata,
+                    warnings: parsed.warnings,
+                    exercises: parsed.exercises
+                  }
+                }
+              },
+              update: keepManualEdits(
+                {
                   date: parsed.date,
                   title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
                   description: parsed.program
@@ -183,93 +214,66 @@ export const ingestLiftosaurTask = task({
                     }
                   }
                 },
-                update: keepManualEdits(
-                  {
-                    date: parsed.date,
-                    title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
-                    description: parsed.program
-                      ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
-                      : parsed.dayName,
-                    type: 'WeightTraining',
-                    durationSec: parsed.durationSec,
-                    rawJson: {
-                      liftosaur: {
-                        id: record.id,
-                        text: record.text,
-                        metadata: parsed.metadata,
-                        warnings: parsed.warnings,
-                        exercises: parsed.exercises
-                      }
-                    }
-                  },
-                  existing
-                )
-              })
-
-              await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
-
-              for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
-                const externalExerciseId = exerciseExternalId(
-                  parsedExercise.name,
-                  parsedExercise.equipment
-                )
-                const exercise = await tx.exercise.upsert({
-                  where: { externalId: externalExerciseId },
-                  create: {
-                    externalId: externalExerciseId,
-                    title: parsedExercise.equipment
-                      ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                      : parsedExercise.name,
-                    type: 'strength',
-                    secondaryMuscles: []
-                  },
-                  update: {
-                    title: parsedExercise.equipment
-                      ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                      : parsedExercise.name
-                  }
-                })
-
-                const workoutExercise = await tx.workoutExercise.create({
-                  data: {
-                    workoutId: workout.id,
-                    exerciseId: exercise.id,
-                    order: exerciseOrder,
-                    notes: parsedExercise.target
-                      ? `Liftosaur target: ${parsedExercise.target}`
-                      : null
-                  }
-                })
-
-                if (parsedExercise.sets.length > 0) {
-                  await tx.workoutSet.createMany({
-                    data: parsedExercise.sets.map((set, setOrder) => ({
-                      workoutExerciseId: workoutExercise.id,
-                      order: setOrder,
-                      type: set.type,
-                      reps: set.reps,
-                      weight: set.weight,
-                      weightUnit: set.weightUnit,
-                      durationSec: set.durationSec,
-                      rpe: set.rpe
-                    }))
-                  })
-                }
-              }
-              return workout
+                existing
+              )
             })
-            await discardAdherenceIfRemeasured(existing, saved)
 
-            if (!existing) newWorkouts++
-            if (parsed.warnings.length > 0) {
-              logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
-                warningCount: parsed.warnings.length
+            await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+
+            for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
+              const externalExerciseId = exerciseExternalId(
+                parsedExercise.name,
+                parsedExercise.equipment
+              )
+              const exercise = await tx.exercise.upsert({
+                where: { externalId: externalExerciseId },
+                create: {
+                  externalId: externalExerciseId,
+                  title: parsedExercise.equipment
+                    ? `${parsedExercise.name}, ${parsedExercise.equipment}`
+                    : parsedExercise.name,
+                  type: 'strength',
+                  secondaryMuscles: []
+                },
+                update: {
+                  title: parsedExercise.equipment
+                    ? `${parsedExercise.name}, ${parsedExercise.equipment}`
+                    : parsedExercise.name
+                }
               })
+
+              const workoutExercise = await tx.workoutExercise.create({
+                data: {
+                  workoutId: workout.id,
+                  exerciseId: exercise.id,
+                  order: exerciseOrder,
+                  notes: parsedExercise.target ? `Liftosaur target: ${parsedExercise.target}` : null
+                }
+              })
+
+              if (parsedExercise.sets.length > 0) {
+                await tx.workoutSet.createMany({
+                  data: parsedExercise.sets.map((set, setOrder) => ({
+                    workoutExerciseId: workoutExercise.id,
+                    order: setOrder,
+                    type: set.type,
+                    reps: set.reps,
+                    weight: set.weight,
+                    weightUnit: set.weightUnit,
+                    durationSec: set.durationSec,
+                    rpe: set.rpe
+                  }))
+                })
+              }
             }
-          } catch (error) {
-            skipped++
-            logger.warn(`[Liftosaur] Skipped history record ${String(record.id)}`, {
-              error: error instanceof Error ? error.message : String(error)
+            return workout
+          })
+          await discardAdherenceIfRemeasured(existing, saved)
+
+          if (!existing) newWorkouts++
+          if (parsed.warnings.length > 0) {
+            logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
+              warningCount: parsed.warnings.length
             })
           }
         }
