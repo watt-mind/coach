@@ -36,7 +36,14 @@ function escapeHtml(value: string) {
 }
 
 export default defineEventHandler(async (event) => {
-  const body = contactRequestSchema.parse(await readBody(event))
+  const parsed = contactRequestSchema.safeParse(await readBody(event))
+  if (!parsed.success) {
+    throw createError({
+      statusCode: 400,
+      message: parsed.error.issues[0]?.message || 'Invalid contact request.'
+    })
+  }
+  const body = parsed.data
   if (body.website?.trim()) {
     throw createError({ statusCode: 400, message: 'Invalid submission.' })
   }
@@ -74,7 +81,11 @@ export default defineEventHandler(async (event) => {
 
   const where =
     body.role === 'coach'
-      ? { coachProfileSlug: body.slug, coachProfileEnabled: true, deactivatedAt: null }
+      ? {
+          OR: [{ coachProfileSlug: body.slug }, { publicAuthorSlug: body.slug }],
+          coachProfileEnabled: true,
+          deactivatedAt: null
+        }
       : { athleteProfileSlug: body.slug, athleteProfileEnabled: true, deactivatedAt: null }
 
   const user = await prisma.user.findFirst({

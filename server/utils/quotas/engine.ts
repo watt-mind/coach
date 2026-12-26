@@ -1,7 +1,7 @@
 import { createError } from 'h3'
 import type { Prisma, SubscriptionTier } from '@prisma/client'
 import { prisma } from '../db'
-import type { QuotaOperation } from './registry'
+import type { QuotaOperation, EnforcementType } from './registry'
 import {
   QUOTA_REGISTRY,
   mapOperationToQuota,
@@ -11,7 +11,7 @@ import {
 } from './registry'
 import type { QuotaStatus } from '~~/app/types/quotas'
 import { getUserTimezone, getStartOfDayUTC, getEndOfDayUTC } from '../date'
-import { resolveEffectiveTier } from '../../../shared/effective-tier'
+import { resolveConfiguredEffectiveTier } from '../entitlements'
 import { getActivePromotionalGrant } from '../partner-campaigns'
 
 /** The tier that counts for limits: paid plan, trial and promotional grant, highest wins. */
@@ -31,7 +31,7 @@ export async function resolveEffectiveTierForUser(
 
   const activeGrant = await getActivePromotionalGrant(userId)
 
-  return resolveEffectiveTier({
+  return resolveConfiguredEffectiveTier({
     subscriptionTier: user.subscriptionTier,
     subscriptionStatus: user.subscriptionStatus,
     subscriptionPeriodEnd: user.subscriptionPeriodEnd,
@@ -64,7 +64,7 @@ export async function recordQuotaDenial(
     if (!user) return
 
     const activeGrant = await getActivePromotionalGrant(userId)
-    const tier = resolveEffectiveTier({
+    const tier = resolveConfiguredEffectiveTier({
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
       subscriptionPeriodEnd: user.subscriptionPeriodEnd,
@@ -119,7 +119,7 @@ export async function getQuotaStatus(
     if (!user) return null
 
     const activeGrant = await getActivePromotionalGrant(userId, undefined, client)
-    const effectiveTier = resolveEffectiveTier({
+    const effectiveTier = resolveConfiguredEffectiveTier({
       subscriptionTier: user.subscriptionTier,
       subscriptionStatus: user.subscriptionStatus,
       subscriptionPeriodEnd: user.subscriptionPeriodEnd,
@@ -305,32 +305,183 @@ function parseIntervalToMs(interval: string): number {
   return value * 60 * 1000 // default to minutes
 }
 
+export interface QuotaSummaryOptions {
+  enforcement?: EnforcementType
+  throwOnError?: boolean
+  preloaded?: {
+    effectiveTier: SubscriptionTier
+    timezone: string
+  }
+}
+
+type BatchedUsageRow = {
+  operation: string
+  count: number
+  firstUsedAt: Date | string | null
+}
+
 /**
- * Get all quota statuses for a user
+ * Get all quota statuses for a user using batched queries grouped by window.
  */
-export async function getQuotaSummary(userId: string): Promise<QuotaStatus[]> {
+export async function getQuotaSummary(
+  userId: string,
+  options: QuotaSummaryOptions = {}
+): Promise<QuotaStatus[]> {
   try {
-    const effectiveTier = await resolveEffectiveTierForUser(userId)
-    if (!effectiveTier) return []
+    let effectiveTier: SubscriptionTier | null = options.preloaded?.effectiveTier ?? null
+    let timezone = options.preloaded?.timezone || 'UTC'
 
-    const ops = Object.keys(QUOTA_REGISTRY[effectiveTier]) as QuotaOperation[]
+    if (!effectiveTier) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          subscriptionTier: true,
+          subscriptionStatus: true,
+          subscriptionPeriodEnd: true,
+          trialEndsAt: true,
+          timezone: true
+        }
+      })
+      if (!user) return []
+      const activeGrant = await getActivePromotionalGrant(userId)
+      effectiveTier = resolveConfiguredEffectiveTier({
+        subscriptionTier: user.subscriptionTier,
+        subscriptionStatus: user.subscriptionStatus,
+        subscriptionPeriodEnd: user.subscriptionPeriodEnd,
+        trialEndsAt: user.trialEndsAt,
+        promotionalGrantTier: activeGrant?.tier ?? null
+      })
+      timezone = user.timezone || 'UTC'
+    }
 
-    // Use a race to ensure we don't hang forever if DB is slow
-    const results = await promiseTimeout(
-      Promise.all(ops.map((op) => getQuotaStatus(userId, op))),
-      5000 // 5 second timeout for summary
-    )
+    const tierRegistry = QUOTA_REGISTRY[effectiveTier]
+    const ops = (Object.keys(tierRegistry) as QuotaOperation[]).filter((op) => {
+      const def = tierRegistry[op]
+      if (!def) return false
+      return !options.enforcement || def.enforcement === options.enforcement
+    })
+    if (ops.length === 0) return []
 
-    return (results || []).filter((r): r is QuotaStatus => r !== null)
+    const calendarOps: QuotaOperation[] = []
+    const rollingByWindow = new Map<string, QuotaOperation[]>()
+    for (const op of ops) {
+      const def = tierRegistry[op]!
+      if (def.resetType === 'CALENDAR') {
+        calendarOps.push(op)
+      } else {
+        const list = rollingByWindow.get(def.window) ?? []
+        list.push(op)
+        rollingByWindow.set(def.window, list)
+      }
+    }
+
+    const startOfToday = calendarOps.length > 0 ? getStartOfDayUTC(timezone) : null
+    const endOfToday = calendarOps.length > 0 ? getEndOfDayUTC(timezone) : null
+
+    const fetchBuckets = async () => {
+      const bucketPromises: Array<Promise<{ key: string; rows: BatchedUsageRow[] }>> = []
+
+      if (calendarOps.length > 0 && startOfToday) {
+        const allNames = [...new Set(calendarOps.flatMap((op) => quotaUsageOperations(op)))]
+        bucketPromises.push(
+          prisma.$queryRaw<BatchedUsageRow[]>`
+              SELECT "operation", COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
+              FROM "LlmUsage"
+              WHERE "userId" = ${userId}
+                AND "operation" = ANY(${allNames})
+                AND "success" = true
+                AND "counted" = true
+                AND "createdAt" >= ${startOfToday}
+              GROUP BY "operation"
+            `.then((rows) => ({ key: 'CALENDAR', rows }))
+        )
+      }
+
+      for (const [window, windowOps] of rollingByWindow.entries()) {
+        const allNames = [...new Set(windowOps.flatMap((op) => quotaUsageOperations(op)))]
+        bucketPromises.push(
+          prisma.$queryRaw<BatchedUsageRow[]>`
+              SELECT "operation", COUNT(*)::int as count, MIN("createdAt") as "firstUsedAt"
+              FROM "LlmUsage"
+              WHERE "userId" = ${userId}
+                AND "operation" = ANY(${allNames})
+                AND "success" = true
+                AND "counted" = true
+                AND "createdAt" >= NOW() - CAST(${window} AS interval)
+              GROUP BY "operation"
+            `.then((rows) => ({ key: `ROLLING:${window}`, rows }))
+        )
+      }
+
+      return Promise.all(bucketPromises)
+    }
+
+    const bucketResults = await promiseTimeout(fetchBuckets(), 5000)
+    const usageByBucket = new Map<string, Map<string, BatchedUsageRow>>()
+    for (const bucket of bucketResults) {
+      const map = new Map<string, BatchedUsageRow>()
+      for (const row of bucket.rows || []) {
+        map.set(row.operation, row)
+      }
+      usageByBucket.set(bucket.key, map)
+    }
+
+    return ops.map((op) => {
+      const quotaDef = tierRegistry[op]!
+      const isCalendarReset = quotaDef.resetType === 'CALENDAR'
+      const bucketKey = isCalendarReset ? 'CALENDAR' : `ROLLING:${quotaDef.window}`
+      const bucketMap = usageByBucket.get(bucketKey)
+
+      let used = 0
+      let earliestFirstUsedAt: Date | null = null
+      for (const opName of quotaUsageOperations(op)) {
+        const row = bucketMap?.get(opName)
+        if (!row) continue
+        used += Number(row.count || 0)
+        if (row.firstUsedAt) {
+          const ts = new Date(row.firstUsedAt)
+          if (!earliestFirstUsedAt || ts < earliestFirstUsedAt) {
+            earliestFirstUsedAt = ts
+          }
+        }
+      }
+
+      const remaining = Math.max(0, quotaDef.limit - used)
+      let resetsAt: Date | null = null
+      if (isCalendarReset) {
+        resetsAt = endOfToday
+      } else if (used > 0 && earliestFirstUsedAt) {
+        resetsAt = new Date(earliestFirstUsedAt.getTime() + parseIntervalToMs(quotaDef.window))
+      }
+
+      const upgrade = resolveUpgradeForOperation(op, effectiveTier!)
+
+      return {
+        operation: op,
+        allowed: quotaDef.enforcement === 'MEASURE' || used < quotaDef.limit,
+        used,
+        limit: quotaDef.limit,
+        remaining,
+        window: isCalendarReset ? 'calendar day' : quotaDef.window,
+        resetsAt,
+        enforcement: quotaDef.enforcement,
+        nextTier: upgrade?.nextTier ?? null,
+        nextTierLimit: upgrade?.nextTierLimit ?? null
+      }
+    })
   } catch (err) {
     console.error('getQuotaSummary failed:', err)
+    if (options.throwOnError) throw err
     return []
   }
 }
 
 function promiseTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    setTimeout(() => reject(new Error('Quota summary request timed out')), ms)
+    timer = setTimeout(() => reject(new Error('Quota summary request timed out')), ms)
   })
-  return Promise.race([promise, timeout])
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer)
+  })
 }

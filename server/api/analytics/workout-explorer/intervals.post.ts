@@ -1,7 +1,10 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
-import { attachStreamToWorkout } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  attachStreamToWorkout,
+  type WorkoutStreamSeriesField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { getLapMetricValues } from '../../../utils/analytics/lap-metrics'
 import { formatUserDate } from '../../../utils/date'
 
@@ -44,7 +47,13 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Workout not found' })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const requiredSeries: WorkoutStreamSeriesField[] =
+    analysis.field === 'avgPower'
+      ? ['lapSplits', 'time', 'watts']
+      : analysis.field === 'avgHr'
+        ? ['lapSplits', 'time', 'heartrate']
+        : ['lapSplits']
+  const workout = await attachStreamToWorkout(workoutRecord, { series: requiredSeries })
 
   const values = getLapMetricValues(workout.streams, analysis.field)
   if (values.length === 0) {

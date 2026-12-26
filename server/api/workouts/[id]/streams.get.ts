@@ -7,14 +7,10 @@ import {
   DEFAULT_POWER_ZONES
 } from '../../../utils/training-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import {
-  detectIntervals,
-  hasReadings,
-  resolveHrWorkThreshold
-} from '../../../utils/interval-detection'
 import { detectClimbs } from '../../../utils/climb-detection'
 import { formatPromptPace } from '../../../utils/ai-prompt-format'
 import {
+  buildDetectedIntervalCandidate,
   buildWorkoutAnalysisFactsV2,
   type WorkoutAnalysisFactsV2
 } from '../../../utils/workout-analysis-facts'
@@ -107,7 +103,10 @@ export default defineEventHandler(async (event) => {
 
     const user = workout.user
 
-    const workoutStream = await workoutStreamRepository.findByWorkoutId(workoutId)
+    const [workoutStream, sportSettings] = await Promise.all([
+      workoutStreamRepository.findByWorkoutId(workoutId),
+      sportSettingsRepository.getForActivityType(workout.userId, workout.type || '')
+    ])
 
     // CW-436: the pacing card and the AI analysis must agree about whether this
     // session's pacing was gradeable at all, so both are gated on the same v2
@@ -125,10 +124,7 @@ export default defineEventHandler(async (event) => {
       try {
         analysisFactsV2 = buildWorkoutAnalysisFactsV2({
           workout: { ...workout, streams: workoutStream } as any,
-          sportSettings: await sportSettingsRepository.getForActivityType(
-            workout.userId,
-            workout.type || ''
-          ),
+          sportSettings,
           plannedWorkout: (workout as any).plannedWorkout,
           userProfile: user || undefined
         })
@@ -177,6 +173,10 @@ export default defineEventHandler(async (event) => {
       }
 
       // Check if HR zones are missing but we have HR data
+      const hrZones = (sportSettings?.hrZones as any[]) || DEFAULT_HR_ZONES
+      const powerZones = (sportSettings?.powerZones as any[]) || DEFAULT_POWER_ZONES
+
+      // Check if HR zones are missing but we have HR data
       if (
         (!workoutStream.hrZoneTimes ||
           (Array.isArray(workoutStream.hrZoneTimes) && workoutStream.hrZoneTimes.length === 0)) &&
@@ -184,13 +184,6 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.heartrate) &&
         workoutStream.heartrate.length > 0
       ) {
-        // Get settings for activity type
-        const settings = await sportSettingsRepository.getForActivityType(
-          workout.userId,
-          workout.type || ''
-        )
-        const hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
-
         if (hrZones.length > 0) {
           const hrZoneTimes = calculateZoneSeconds(
             workoutStream.time,
@@ -213,12 +206,6 @@ export default defineEventHandler(async (event) => {
         Array.isArray(workoutStream.watts) &&
         workoutStream.watts.length > 0
       ) {
-        const settings = await sportSettingsRepository.getForActivityType(
-          workout.userId,
-          workout.type || ''
-        )
-        const powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
-
         if (powerZones.length > 0) {
           const powerZoneTimes = calculateZoneSeconds(
             workoutStream.time,
@@ -231,34 +218,12 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      // Add zones to response for frontend mapping
-      const settings = await sportSettingsRepository.getForActivityType(
-        workout.userId,
-        workout.type || ''
-      )
+      const processedStream: any = { ...workoutStream }
 
-      // Use JSON parse/stringify to get a clean plain object without Prisma internal state (COACH-WATTS-14)
-      const processedStream: any = JSON.parse(JSON.stringify(workoutStream))
+      processedStream.hrZones = hrZones
+      processedStream.powerZones = powerZones
 
-      processedStream.hrZones = (settings?.hrZones as any[]) || DEFAULT_HR_ZONES
-      processedStream.powerZones = (settings?.powerZones as any[]) || DEFAULT_POWER_ZONES
-
-      // Athlete-level HR references for interval detection, sourced from the PROFILE (the
-      // sport settings loaded above, then the user record) exactly as
-      // `/api/workouts/[id]/intervals` does. They feed two distinct things: the work BAR
-      // (via `resolveHrWorkThreshold`, which prefers 0.82 * LTHR over 0.7 * max HR) and the
-      // zone reference handed to `detectIntervals` as `hrRefs` so HR intervals carry an
-      // `intensity_zone` (CW-400). Never scale these here - `resolveHrWorkThreshold` is the
-      // single place that scaling happens (CW-383/CW-418).
-      const hrRefs = {
-        lthr: settings?.lthr ?? user.lthr,
-        maxHr: settings?.maxHr ?? user.maxHr
-      }
-      const hrWorkThreshold = resolveHrWorkThreshold({
-        ...hrRefs,
-        sessionMaxHr: workout.maxHr
-      })
-
+      // Always from the current zones: the stored times are from the zones of that time.
       if (Array.isArray(workoutStream.heartrate) && processedStream.hrZones.length > 0) {
         const recalculatedHrZoneTimes = calculateZoneSeconds(
           workoutStream.time,
@@ -286,217 +251,66 @@ export default defineEventHandler(async (event) => {
           .catch((e) => console.error('Failed to backfill zones:', e))
       }
 
-      // If we have pacing zones but no strategy, or if we want to ensure consistency
-      // we can re-analyze here, but typically the stream ingestion handles this.
-      // However, since we just updated the formula in `analyzePacingStrategy` and that is used
-      // during ingestion (presumably), we might want to trigger a re-analysis if it's missing or old.
-
-      // For now, let's just return the stream. The user can re-sync or we can run a backfill script
-      // if we want to update all existing streams.
-
-      // Actually, since the `analyzePacingStrategy` utility is used to *compute* the JSON stored in DB,
-      // changing the utility doesn't automatically update the DB.
-      // But if the frontend calls this endpoint, it gets the DB record.
-      // If we want to see the new score immediately without re-ingesting, we should re-calculate it here on the fly
-      // if the necessary data (lapSplits) is present in the stream.
-
-      if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
-        const strategy = analyzePacingStrategy(
+      if (Array.isArray(workoutStream.lapSplits)) {
+        processedStream.pacingStrategy = analyzePacingStrategy(
           workoutStream.lapSplits,
-          await resolveAnalysisFactsV2()
+          workoutStream.lapSplits.length ? await resolveAnalysisFactsV2() : undefined
         )
-
-        // Downsample high-frequency streams to reduce payload size (Fixes COACH-WATTS-B)
-        const TARGET_POINTS = 2000
-        // Already defined processedStream above, just enrich it
-        processedStream.pacingStrategy = strategy as any
         processedStream.lapSplits = withLapPaceUnits(workoutStream.lapSplits, user.distanceUnits)
-
-        // Only downsample if time stream is long enough
-        if (
-          workoutStream.time &&
-          Array.isArray(workoutStream.time) &&
-          workoutStream.time.length > TARGET_POINTS
-        ) {
-          const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
-
-          // Downsample all array fields dynamically
-          Object.keys(processedStream).forEach((key) => {
-            const streamData = (processedStream as any)[key]
-            if (
-              Array.isArray(streamData) &&
-              ![
-                'pacingStrategy',
-                'lapSplits',
-                'surges',
-                'hrZones',
-                'powerZones',
-                'hrZoneTimes',
-                'powerZoneTimes'
-              ].includes(key)
-            ) {
-              const sampled: any[] = []
-              for (let i = 0; i < TARGET_POINTS; i++) {
-                const index = Math.round(i * step)
-                if (index < streamData.length) {
-                  sampled.push(streamData[index])
-                } else {
-                  sampled.push(null)
-                }
-              }
-              ;(processedStream as any)[key] = sampled
-            }
-          })
-
-          processedStream._debugDownsampling = buildDownsamplingDebug(
-            workoutStream as Record<string, any>,
-            TARGET_POINTS
-          )
-        }
-
-        // Enrich with detected segments
-        const time = (workoutStream.time as number[]) || []
-        const watts = (workoutStream.watts as number[]) || []
-        const heartrate = (workoutStream.heartrate as number[]) || []
-        const velocity = (workoutStream.velocity as number[]) || []
-        const cadence = (workoutStream.cadence as number[]) || []
-        const altitude = (workoutStream.altitude as number[]) || []
-        const distance = (workoutStream.distance as number[]) || []
-
-        if (time.length > 0) {
-          // Detect Intervals
-          if (watts.length === time.length && hasReadings(watts)) {
-            ;(processedStream as any).detectedIntervals = detectIntervals(
-              time,
-              watts,
-              'power',
-              user.ftp || undefined,
-              undefined,
-              undefined,
-              cadence
-            )
-          } else if (
-            velocity.length === time.length &&
-            hasReadings(velocity) &&
-            (workout.type === 'Run' || workout.type === 'Swim')
-          ) {
-            ;(processedStream as any).detectedIntervals = detectIntervals(
-              time,
-              velocity,
-              'pace',
-              undefined,
-              undefined,
-              undefined,
-              cadence
-            )
-          } else if (heartrate.length === time.length) {
-            ;(processedStream as any).detectedIntervals = detectIntervals(
-              time,
-              heartrate,
-              'heartrate',
-              hrWorkThreshold,
-              undefined,
-              undefined,
-              cadence,
-              // Zone reference, kept separate from the work bar above (CW-400).
-              hrRefs
-            )
-          }
-
-          // Detect Climbs
-          if (altitude.length === time.length && distance.length === time.length) {
-            ;(processedStream as any).detectedClimbs = detectClimbs(time, altitude, distance)
-          }
-        }
-
-        return processedStream
       }
 
-      // Default downsampling if no lapSplits logic triggered
-      const TARGET_POINTS = 2000
-      if (
-        workoutStream.time &&
-        Array.isArray(workoutStream.time) &&
-        workoutStream.time.length > TARGET_POINTS
-      ) {
-        const step = (workoutStream.time.length - 1) / (TARGET_POINTS - 1)
-
-        // Downsample all array fields dynamically
-        Object.keys(processedStream).forEach((key) => {
-          const streamData = (processedStream as any)[key]
-          if (
-            Array.isArray(streamData) &&
-            ![
-              'pacingStrategy',
-              'lapSplits',
-              'surges',
-              'detectedIntervals',
-              'detectedClimbs',
-              'hrZones',
-              'powerZones',
-              'hrZoneTimes',
-              'powerZoneTimes'
-            ].includes(key)
-          ) {
-            const sampled: any[] = []
-            for (let i = 0; i < TARGET_POINTS; i++) {
-              const index = Math.round(i * step)
-              if (index < streamData.length) {
-                sampled.push(streamData[index])
-              } else {
-                sampled.push(null)
-              }
-            }
-            ;(processedStream as any)[key] = sampled
-          }
-        })
-
+      const time = Array.isArray(workoutStream.time) ? (workoutStream.time as number[]) : []
+      if (!time.length) return processedStream
+      const targetPoints = 2000
+      const indices = getSampledIndices(time.length, targetPoints)
+      if (time.length > targetPoints) {
+        const metadata = new Set([
+          'pacingStrategy',
+          'lapSplits',
+          'surges',
+          'detectedIntervals',
+          'detectedClimbs',
+          'hrZones',
+          'powerZones',
+          'hrZoneTimes',
+          'powerZoneTimes'
+        ])
+        for (const [key, values] of Object.entries(processedStream)) {
+          if (Array.isArray(values) && !metadata.has(key))
+            processedStream[key] = indices.map((i) => values[i] ?? null)
+        }
         processedStream._debugDownsampling = buildDownsamplingDebug(
           workoutStream as Record<string, any>,
-          TARGET_POINTS
+          targetPoints
         )
-
-        const time = (workoutStream.time as number[]) || []
-        const watts = (workoutStream.watts as number[]) || []
-        const heartrate = (workoutStream.heartrate as number[]) || []
-        const velocity = (workoutStream.velocity as number[]) || []
-        const cadence = (workoutStream.cadence as number[]) || []
-        const altitude = (workoutStream.altitude as number[]) || []
-        const distance = (workoutStream.distance as number[]) || []
-
-        if (time.length > 0) {
-          if (watts.length === time.length && hasReadings(watts)) {
-            ;(processedStream as any).detectedIntervals = detectIntervals(
-              time,
-              watts,
-              'power',
-              user.ftp || undefined,
-              undefined,
-              undefined,
-              cadence
-            )
-          } else if (heartrate.length === time.length) {
-            ;(processedStream as any).detectedIntervals = detectIntervals(
-              time,
-              heartrate,
-              'heartrate',
-              hrWorkThreshold,
-              undefined,
-              undefined,
-              cadence,
-              // Zone reference, kept separate from the work bar above (CW-400).
-              hrRefs
-            )
-          }
-
-          if (altitude.length === time.length && distance.length === time.length) {
-            ;(processedStream as any).detectedClimbs = detectClimbs(time, altitude, distance)
-          }
-        }
-
-        return processedStream
       }
 
+      const displayIndex = (index: number) =>
+        Math.round((index * (indices.length - 1)) / Math.max(1, time.length - 1))
+      const onDisplay = <T extends { start_index: number; end_index: number }>(segment: T) => ({
+        ...segment,
+        start_index: displayIndex(segment.start_index),
+        end_index: displayIndex(segment.end_index)
+      })
+      const candidate = buildDetectedIntervalCandidate(
+        { ...workout, streams: workoutStream },
+        workout.plannedWorkout,
+        {
+          ftp: workout.ftp || sportSettings?.ftp || user.ftp || 0,
+          lthr: sportSettings?.lthr ?? user.lthr ?? 0,
+          maxHr: sportSettings?.maxHr ?? user.maxHr ?? 0,
+          thresholdPace: sportSettings?.thresholdPace || 0,
+          powerZones: sportSettings?.powerZones || [],
+          hrZones: sportSettings?.hrZones || [],
+          paceZones: sportSettings?.paceZones || []
+        }
+      )
+      processedStream.detectedIntervals = candidate.intervals.map(onDisplay)
+      const altitude = workoutStream.altitude as number[]
+      const distance = workoutStream.distance as number[]
+      if (altitude?.length === time.length && distance?.length === time.length) {
+        processedStream.detectedClimbs = detectClimbs(time, altitude, distance).map(onDisplay)
+      }
       return processedStream
     }
 
@@ -507,7 +321,10 @@ export default defineEventHandler(async (event) => {
 
       if (splits && Array.isArray(splits) && splits.length > 0) {
         // Transform Strava splits into component-expected format
-        const lapSplits = splits.map((split: any, index: number) => {
+        const measured = splits.filter(
+          (s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0
+        )
+        const lapSplits = measured.map((split: any, index: number) => {
           const time = split.moving_time || split.elapsed_time
           const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
 
@@ -526,16 +343,17 @@ export default defineEventHandler(async (event) => {
         })
 
         // Calculate basic metrics from splits
-        const totalDistance = splits.reduce((sum: number, s: any) => sum + s.distance, 0)
-        const totalTime = splits.reduce(
+        const totalDistance = measured.reduce((sum: number, s: any) => sum + s.distance, 0)
+        const totalTime = measured.reduce(
           (sum: number, s: any) => sum + (s.moving_time || s.elapsed_time),
           0
         )
-        const avgPaceMinPerKm = totalTime / 60 / (totalDistance / 1000)
+        const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
         const paceSeconds = lapSplits.map((s: any) => s.paceSeconds).filter((p: number) => p > 0)
-        const avgPaceSecondsValue =
-          paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
+        const avgPaceSecondsValue = paceSeconds.length
+          ? paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
+          : 0
         const paceVariability =
           paceSeconds.length > 1
             ? Math.sqrt(
@@ -569,10 +387,11 @@ export default defineEventHandler(async (event) => {
         'Pacing data not available for this workout. Stream data may not have been ingested yet.'
     })
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error(`[API] Error in streams.get:`, error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      message: error.message || 'Internal Server Error'
+      statusCode: 500,
+      message: 'Internal Server Error'
     })
   }
 })

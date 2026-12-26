@@ -83,22 +83,31 @@
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
-  const { timezone } = useFormat()
-
   definePageMeta({
     layout: 'share'
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: shareData,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-resource-nutrition-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-nutrition-${token.value}`,
+    async () => {
+      const resource = await ($fetch as any)(`/api/share/${token.value}`)
+      if (resource?.resourceType !== 'NUTRITION') throw createError({ statusCode: 404 })
+      return resource
+    },
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!shareData.value?.data || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
+  }
 
   const nutrition = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)
@@ -126,7 +135,7 @@
       month: 'long',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 

@@ -1,4 +1,6 @@
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
+  isLegacyPaceSpeed,
   isRunningCadenceFamily,
   resolveCadenceUnit,
   toCanonicalCadence
@@ -15,6 +17,7 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function toNumber(value: unknown): number | null {
+  if (value == null || value === '') return null
   const numeric = Number(value)
   if (!Number.isFinite(numeric)) return null
   return numeric
@@ -38,7 +41,11 @@ function isPowerUnits(units: string): boolean {
 
 function isPercentUnits(units: string): boolean {
   const normalized = units.toLowerCase()
-  return normalized.includes('%')
+  return (
+    normalized.includes('%') ||
+    normalized.includes('pct') ||
+    ['relative', 'ftp', 'lthr'].includes(normalized)
+  )
 }
 
 function formatPercentOrRatio(value: number): string {
@@ -50,6 +57,7 @@ function formatPowerTarget(target: any, ftp?: number | null): string | null {
   if (!target || typeof target !== 'object') return null
   const units = String(target.units || '').trim()
   const powerLabel = (value: number): string => {
+    if (/zone/i.test(units)) return `Power zone ${value}`
     if (isPowerUnits(units)) {
       return `${Math.round(value)}W`
     }
@@ -81,7 +89,9 @@ function formatHrTarget(target: any): string | null {
   if (!target || typeof target !== 'object') return null
   const units = String(target.units || '').trim()
   const hrLabel = (value: number): string => {
-    if (isPercentUnits(units) || value <= 2) {
+    if (/zone/i.test(units)) return `HR zone ${value}`
+    if (isMaxHeartRateUnit(units)) return `${formatPercentOrRatio(value)} max HR`
+    if (isPercentUnits(units) || (!units && value <= 2)) {
       return `${formatPercentOrRatio(value)} LTHR`
     }
     return `${Math.round(value)} bpm`
@@ -102,7 +112,14 @@ function formatPaceTarget(target: any): string | null {
   if (!target || typeof target !== 'object') return null
   const units = String(target.units || '').trim()
   const paceLabel = (value: number): string => {
-    if (isPercentUnits(units) || value <= 2) return `${formatPercentOrRatio(value)} threshold pace`
+    if (isLegacyPaceSpeed(value, units)) return `${value} m/s`
+    if (/zone/i.test(units)) return `Pace zone ${value}`
+    if (
+      isPercentUnits(units) ||
+      /^(pace|threshold_pace|percentpace)$/i.test(units) ||
+      (!units && value <= 2)
+    )
+      return `${formatPercentOrRatio(value)} threshold pace`
     return units ? `${value} ${units}` : String(value)
   }
 
@@ -125,10 +142,15 @@ function formatLegacyTarget(step: AnyRecord): string | null {
 }
 
 function extractTarget(step: AnyRecord, ftp?: number | null): string {
+  const targets = new Map([
+    ['power', formatPowerTarget(step.power, ftp)],
+    ['heartRate', formatHrTarget(withPlausibleHeartRateUnit(step.heartRate || step.hr, step.type))],
+    ['pace', formatPaceTarget(step.pace)],
+    ['rpe', isFiniteNumber(step.rpe) ? `RPE ${step.rpe}` : null]
+  ])
   return (
-    formatPowerTarget(step.power, ftp) ||
-    formatHrTarget(step.heartRate || step.hr) ||
-    formatPaceTarget(step.pace) ||
+    targets.get(step.primaryTarget) ||
+    [...targets.values()].find(Boolean) ||
     formatLegacyTarget(step) ||
     'N/A'
   )

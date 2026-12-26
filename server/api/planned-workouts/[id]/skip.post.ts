@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
@@ -41,7 +42,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['workout:write'])
-  const plannedWorkoutId = event.context.params?.id
+  const plannedWorkoutId = getRouterParam(event, 'id')
 
   if (!plannedWorkoutId) {
     throw createError({
@@ -78,7 +79,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error skipping planned workout:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to skip planned workout'
+      message: 'Failed to skip planned workout'
     })
   }
 })

@@ -46,6 +46,11 @@ describe('mcp/async-jobs', () => {
       completed: true,
       failed: false
     })
+    expect(prisma.workoutStructureGenerationRun.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'user-1', OR: [{ id: 'run-1' }, { triggerRunId: 'run-1' }] }
+      })
+    )
   })
 
   it('returns workout analysis status for owned workouts', async () => {

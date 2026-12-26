@@ -1,5 +1,5 @@
 import { toSafeLinkUrl } from '../../shared/safe-url'
-import { isPlanRestrictedPublic, isPlanFullyPublic } from '../../shared/public-plans'
+import { isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
 import { sanitizeSharedPlanWorkout } from './share-response'
 
@@ -89,13 +89,12 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
   const sampleWeekIdSet = new Set((plan.sampleWeeks || []).map((entry: any) => entry.weekId))
   const fullPublicAccess = isPlanFullyPublic(plan)
   const fullAccess = accessMode === 'full' || fullPublicAccess
-  const restrictedPublic = isPlanRestrictedPublic(plan)
 
   const blocks = sortBlocks(plan.blocks || [])
     .map((block) => ({
       ...block,
       weeks: sortWeeks(block.weeks || [])
-        .filter((week) => fullAccess || !restrictedPublic || sampleWeekIdSet.has(week.id))
+        .filter((week) => fullAccess || sampleWeekIdSet.has(week.id))
         .map((week) => ({
           ...week,
           workouts: sortWorkouts(week.workouts || []).map((workout) =>
@@ -107,6 +106,7 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
 
   return {
     ...summary,
+    startDate: plan.startDate ?? null,
     description: plan.description,
     methodology: plan.methodology,
     whoItsFor: plan.whoItsFor,

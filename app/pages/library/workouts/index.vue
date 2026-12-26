@@ -815,6 +815,10 @@
   import { getWorkoutIcon } from '~/utils/activity-types'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { serverError } = useServerMessage()
 
   const {

@@ -45,6 +45,7 @@
   "operation_trend_explanation": "Trenderklärungen",
   "operation_nutrition_photo_estimate": "Schätzungen aus Essensfotos",
   "operation_automatic_workout_analysis": "Automatische Workout-Analyse",
+  "operation_automatic_weekly_report": "Automatischer Wochenbericht",
   "operation_LOG_NUTRITION_AI": "KI-Ernährungseinträge",
   "operation_chat_title_generation": "Erstellung von Chat-Titeln",
   "operation_chat_skill_router": "Chat-Zuordnung",
@@ -66,14 +67,12 @@
   "paywall_none_left": "Keine mehr übrig",
   "paywall_left": "Noch {count}",
   "bullet_higher_limits": "Höhere Limits",
-  "bullet_chat_1": "Schnellere KI-Antworten",
   "bullet_chat_2": "Mehr Trainingskontext",
   "bullet_workout_analysis_1": "Ausführungsbewertung für jede Einheit",
   "bullet_workout_analysis_2": "Klareres Feedback zu Pacing und Belastung",
   "bullet_daily_checkin_1": "Neu erstellen, wenn sich dein Tag ändert",
   "bullet_daily_checkin_2": "Bessere Rückfragen zur Bereitschaft",
   "bullet_activity_recommendation_1": "Empfehlungen mit Feedback verfeinern",
-  "bullet_activity_recommendation_2": "Schnellere Plananpassungen",
   "bullet_weekly_plan_generation_1": "Strukturierte Trainingsblöcke",
   "bullet_weekly_plan_generation_2": "Plananpassungen aus deinem Kalender",
   "bullet_generate_structured_workout_1": "Workouts passend zur Sportart",
@@ -85,5 +84,6 @@
   "bullet_nutrition_analysis_1": "Feedback zum Zeitpunkt der Verpflegung",
   "bullet_nutrition_analysis_2": "Trends, wie gut du dich an den Plan hältst",
   "bullet_wellness_analysis_1": "Erklärungen zu Erholungstrends",
-  "bullet_wellness_analysis_2": "Hinweise auf ungewöhnliche Wellness-Werte"
+  "paywall_unavailable_title": "Nutzungslimits konnten nicht geprüft werden",
+  "paywall_unavailable_desc": "Bitte versuche es in einem Moment erneut."
 }

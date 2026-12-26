@@ -3,6 +3,44 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import type { Prisma } from '@prisma/client'
 
+const FILTER_CACHE_TTL_MS = 5 * 60 * 1000
+let cachedFilters: { operations: string[]; models: string[]; expiresAt: number } | null = null
+
+async function getLogFilterOptions() {
+  const now = Date.now()
+  if (cachedFilters && cachedFilters.expiresAt > now) {
+    return {
+      operations: cachedFilters.operations,
+      models: cachedFilters.models
+    }
+  }
+
+  const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000)
+  const [operations, models] = await Promise.all([
+    prisma.llmUsage.groupBy({
+      by: ['operation'],
+      where: { createdAt: { gte: thirtyDaysAgo } },
+      orderBy: { operation: 'asc' }
+    }),
+    prisma.llmUsage.groupBy({
+      by: ['model'],
+      where: { createdAt: { gte: thirtyDaysAgo } },
+      orderBy: { model: 'asc' }
+    })
+  ])
+
+  cachedFilters = {
+    operations: operations.map((o) => o.operation),
+    models: models.map((m) => m.model),
+    expiresAt: now + FILTER_CACHE_TTL_MS
+  }
+
+  return {
+    operations: cachedFilters.operations,
+    models: cachedFilters.models
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -11,9 +49,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const query = getQuery(event)
-  const page = parseInt(query.page as string) || 1
-  const limit = parseInt(query.limit as string) || 20
-  const search = query.search as string
+  const page = Math.max(1, parseInt(query.page as string) || 1)
+  const limit = Math.max(1, Math.min(100, parseInt(query.limit as string) || 20))
+  const search = typeof query.search === 'string' ? query.search.trim() : ''
   const feedback = query.feedback as string // 'THUMBS_UP', 'THUMBS_DOWN', 'ANY', 'COMMENT'
   const operation = query.operation as string
   const model = query.model as string
@@ -34,8 +72,8 @@ export default defineEventHandler(async (event) => {
     where.model = model
   }
 
-  if (status) {
-    where.success = status === 'success'
+  if (status === 'success') {
+    where.success = true
   } else if (status === 'failure') {
     where.success = false
   }
@@ -54,14 +92,15 @@ export default defineEventHandler(async (event) => {
     where.OR = [
       { user: { email: { contains: search, mode: 'insensitive' } } },
       { user: { name: { contains: search, mode: 'insensitive' } } },
-      { promptFull: { contains: search, mode: 'insensitive' } },
-      { responseFull: { contains: search, mode: 'insensitive' } },
+      { operation: { contains: search, mode: 'insensitive' } },
+      { model: { contains: search, mode: 'insensitive' } },
+      { errorType: { contains: search, mode: 'insensitive' } },
       { errorMessage: { contains: search, mode: 'insensitive' } },
       { feedbackText: { contains: search, mode: 'insensitive' } }
     ]
   }
 
-  const [total, logs] = await Promise.all([
+  const [total, logs, filters] = await Promise.all([
     prisma.llmUsage.count({ where }),
     prisma.llmUsage.findMany({
       where,
@@ -90,19 +129,8 @@ export default defineEventHandler(async (event) => {
           }
         }
       }
-    })
-  ])
-
-  // Fetch unique options for filters
-  const [operations, models] = await Promise.all([
-    prisma.llmUsage.groupBy({
-      by: ['operation'],
-      orderBy: { operation: 'asc' }
     }),
-    prisma.llmUsage.groupBy({
-      by: ['model'],
-      orderBy: { model: 'asc' }
-    })
+    getLogFilterOptions()
   ])
 
   return {
@@ -113,9 +141,6 @@ export default defineEventHandler(async (event) => {
       limit,
       totalPages: Math.ceil(total / limit)
     },
-    filters: {
-      operations: operations.map((o) => o.operation),
-      models: models.map((m) => m.model)
-    }
+    filters
   }
 })

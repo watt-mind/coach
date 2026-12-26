@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ingestHevyTask } from '../../../trigger/ingest-hevy'
+
+const mocks = vi.hoisted(() => ({
+  fetchHevyWorkouts: vi.fn(),
+  fetchHevyExerciseTemplate: vi.fn(),
+  exerciseFindUnique: vi.fn(),
+  exerciseUpsert: vi.fn(),
+  workoutFindUnique: vi.fn(),
+  workoutUpsert: vi.fn(),
+  workoutExerciseCreate: vi.fn(),
+  workoutExerciseDeleteMany: vi.fn(),
+  writeSyncStatus: vi.fn(async () => true)
+}))
+
+vi.mock('../../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', () => ({
+  task: vi.fn((config) => config),
+  queue: vi.fn((config) => config),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}))
+vi.mock('../../../server/utils/db', () => ({
+  prisma: {
+    integration: {
+      findUnique: vi.fn(async () => ({
+        id: 'int-hevy',
+        accessToken: 'hevy-key',
+        ingestWorkouts: true,
+        settings: {}
+      }))
+    },
+    workout: {
+      findUnique: mocks.workoutFindUnique,
+      upsert: mocks.workoutUpsert
+    },
+    exercise: {
+      findUnique: mocks.exerciseFindUnique,
+      upsert: mocks.exerciseUpsert
+    },
+    workoutExercise: {
+      deleteMany: mocks.workoutExerciseDeleteMany,
+      create: mocks.workoutExerciseCreate
+    },
+    $transaction: vi.fn(async (ops: any[]) => Promise.all(ops))
+  }
+}))
+vi.mock('../../../server/utils/integration-sync-status', () => ({
+  integrationDisconnectedResult: vi.fn(),
+  writeSyncStatus: mocks.writeSyncStatus
+}))
+vi.mock('../../../server/utils/outdated-adherence', () => ({
+  discardAdherenceIfRemeasured: vi.fn()
+}))
+vi.mock('../../../server/utils/hevy', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../server/utils/hevy')>()),
+  fetchHevyWorkouts: mocks.fetchHevyWorkouts,
+  fetchHevyExerciseTemplate: mocks.fetchHevyExerciseTemplate
+}))
+
+function makeWorkout(
+  index: number,
+  sets: any[] = [{ index: 0, type: 'normal', weight_kg: 60, reps: 8 }]
+) {
+  return {
+    id: `hevy-${index}`,
+    title: `Workout ${index}`,
+    description: '',
+    start_time: '2026-07-10T10:00:00.000Z',
+    end_time: '2026-07-10T11:00:00.000Z',
+    exercises: [
+      {
+        index: 0,
+        title: 'Bench Press',
+        notes: '',
+        exercise_template_id: 'tpl-bench',
+        sets
+      }
+    ]
+  }
+}
+
+describe('ingest-hevy', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.workoutFindUnique.mockResolvedValue(null)
+    mocks.workoutUpsert.mockImplementation(async ({ create }: any) => ({
+      id: `w-${create.externalId}`,
+      ...create
+    }))
+    mocks.exerciseFindUnique.mockResolvedValue(null)
+    mocks.exerciseUpsert.mockResolvedValue({ id: 'ex-bench', externalId: 'tpl-bench' })
+    mocks.fetchHevyExerciseTemplate.mockResolvedValue({
+      id: 'tpl-bench',
+      title: 'Bench Press',
+      type: 'weight_reps',
+      primary_muscle_group: 'chest',
+      secondary_muscle_groups: ['triceps']
+    })
+  })
+
+  it('stops at page_count when total workouts is an exact multiple of pageSize (10)', async () => {
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({
+      page_count: 1,
+      workouts: Array.from({ length: 10 }, (_, i) => makeWorkout(i))
+    })
+
+    const result = await (ingestHevyTask as any).run({ userId: 'user-1' })
+
+    expect(result.success).toBe(true)
+    expect(result.counts.workouts).toBe(10)
+    expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
+  })
+
+  it('maps Hevy v1 set.type values (warmup, dropset, failure) and upserts exercises safely', async () => {
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({
+      page_count: 1,
+      workouts: [
+        makeWorkout(1, [
+          { index: 0, type: 'warmup', weight_kg: 40, reps: 10 },
+          { index: 1, type: 'normal', weight_kg: 80, reps: 5 },
+          { index: 2, type: 'dropset', weight_kg: 60, reps: 8 },
+          { index: 3, type: 'failure', weight_kg: 50, reps: 12 }
+        ])
+      ]
+    })
+
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+
+    expect(mocks.exerciseUpsert).toHaveBeenCalledWith({
+      where: { externalId: 'tpl-bench' },
+      create: expect.objectContaining({ externalId: 'tpl-bench', title: 'Bench Press' }),
+      update: {}
+    })
+    const createdSets = mocks.workoutExerciseCreate.mock.calls[0]![0].data.sets.create
+    expect(createdSets.map((s: any) => s.type)).toEqual(['WARMUP', 'NORMAL', 'DROPSET', 'FAILURE'])
+  })
+})

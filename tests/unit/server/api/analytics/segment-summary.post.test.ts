@@ -17,7 +17,12 @@ vi.mock('../../../../../server/utils/analyticsScope', () => ({
   getAccessibleWorkout: vi.fn(async () => ({ id: 'w1', type: 'Ride' }))
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { workout: { findUnique: vi.fn(async () => ({ userId: 'user-1', type: 'Ride' })) } }
+  prisma: {
+    workout: {
+      findUnique: vi.fn(async () => ({ userId: 'user-1', type: 'Ride' })),
+      findFirst: vi.fn(async () => ({ id: 'w1', type: 'Ride' }))
+    }
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => {
   const streams = { time: [0, 10, 20], distance: [0, 50, 100], watts: [100, 200, 300] }

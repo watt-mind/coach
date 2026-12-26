@@ -1,6 +1,6 @@
-import { defineEventHandler, getQuery, createError } from 'h3'
+import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
-import { userRepository } from '../../utils/repositories/userRepository'
+import { prisma } from '../../utils/db'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
@@ -65,13 +65,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const months = parseInt(query.months as string) || 12
 
-  const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
-    weight: user.weight,
-    weightSourceMode: (user as any).weightSourceMode,
-    weightUnits: user.weightUnits
-  })
-
-  const timezone = await getUserTimezone(user.id)
+  const timezone = (user as any).timezone || (await getUserTimezone(user.id))
   const endDate = getUserLocalDate(timezone)
   const startDate = getUserLocalDate(timezone)
 
@@ -81,16 +75,48 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCMonth(startDate.getUTCMonth() - months)
   }
 
-  // Body measurements carry the user's corrections and deletions, so they lead the history.
-  // Deleted ones are loaded too: they still shadow the Wellness row they came from.
-  const entries = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: 'weight',
-    includeDeleted: true,
-    orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
-  })
-
   // recordedAt is a timestamp: allow all of the local day, and anything recorded up to now.
   const latestRecordedAt = Math.max(endDate.getTime() + 24 * 60 * 60 * 1000 - 1, Date.now())
+
+  // Body measurements carry the user's corrections and deletions, so they lead the history.
+  // Deleted ones are loaded too: they still shadow the Wellness row they came from.
+  const [effectiveWeight, entries, wellnessHistory, measuredWellness] = await Promise.all([
+    bodyMetricResolver.resolveEffectiveWeight(user.id, {
+      weight: user.weight,
+      weightSourceMode: (user as any).weightSourceMode,
+      weightUnits: user.weightUnits
+    }),
+    bodyMeasurementRepository.listForUser(user.id, {
+      metricKey: 'weight',
+      startDate,
+      endDate: new Date(latestRecordedAt),
+      includeDeleted: true,
+      orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }]
+    }),
+    wellnessRepository.getForUser(user.id, {
+      startDate,
+      endDate,
+      where: {
+        weight: {
+          gt: 0
+        }
+      },
+      select: {
+        id: true,
+        date: true,
+        weight: true
+      },
+      orderBy: {
+        date: 'asc'
+      }
+    }),
+    // Of any day: a corrected date may have moved the measurement out of the range.
+    prisma.bodyMeasurementEntry.findMany({
+      where: { userId: user.id, metricKey: 'weight', sourceRefType: 'wellness' },
+      select: { sourceRefId: true }
+    })
+  ])
+
   const isPreferred = (source: string) =>
     normalizeSourceKey(source) === effectiveWeight.preferredSource
 
@@ -107,28 +133,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Wellness only fills days without an entry
-  const wellnessHistory = await wellnessRepository.getForUser(user.id, {
-    startDate,
-    endDate,
-    where: {
-      weight: {
-        gt: 0
-      }
-    },
-    select: {
-      id: true,
-      date: true,
-      weight: true
-    },
-    orderBy: {
-      date: 'asc'
-    }
-  })
-
-  const measuredWellnessIds = new Set(
-    entries.filter((e) => e.sourceRefType === 'wellness').map((e) => e.sourceRefId)
-  )
+  const measuredWellnessIds = new Set(measuredWellness.map((e) => e.sourceRefId))
 
   // Format data points
   const data = [

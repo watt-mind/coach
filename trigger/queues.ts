@@ -55,6 +55,11 @@ export const userDeduplicationQueue = queue({
   concurrencyLimit: 1
 })
 
+export const userPersonalBestsQueue = queue({
+  name: 'user-personal-bests',
+  concurrencyLimit: 1
+})
+
 /**
  * User Ingestion Queue
  *

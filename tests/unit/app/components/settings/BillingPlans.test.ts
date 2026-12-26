@@ -205,4 +205,33 @@ describe('confirming a plan change (CW-1223)', () => {
     expect(wrapper.text()).not.toContain('modal.upgrade_title')
     expect(changePlan).not.toHaveBeenCalled()
   })
+
+  it('disables paid plan actions when subscriptionsEnabled is false', async () => {
+    const config = useRuntimeConfig().public as any
+    const prev = config.subscriptionsEnabled
+    config.subscriptionsEnabled = false
+    createCheckoutSession.mockClear()
+    changePlan.mockClear()
+    try {
+      const wrapper = await select('pro', 'FREE', 'monthly')
+      expect(wrapper.text()).toContain('btn.unavailable')
+      expect(createCheckoutSession).not.toHaveBeenCalled()
+      expect(changePlan).not.toHaveBeenCalled()
+    } finally {
+      config.subscriptionsEnabled = prev
+    }
+  })
+
+  it('shows guidance instead of redirecting when a store subscriber clicks downgrade to free', async () => {
+    useUserStore().user = {
+      stripeCustomerId: null,
+      subscriptionStatus: 'ACTIVE',
+      subscriptionTier: 'PRO'
+    } as any
+    const wrapper = await mountSuspended(BillingPlans)
+    const vm = wrapper.vm as any
+    await vm.handlePlanSelect(vm.displayedPlans.find((plan: any) => plan.key === 'free'))
+    expect(createCheckoutSession).not.toHaveBeenCalled()
+    expect(changePlan).not.toHaveBeenCalled()
+  })
 })

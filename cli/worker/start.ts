@@ -44,7 +44,8 @@ import {
   getTaskDriver,
   markUserRedisRunInactive,
   recordUserRedisRun,
-  redisBackoffStrategy
+  redisBackoffStrategy,
+  touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError } from '../../server/utils/task-retry'
@@ -55,6 +56,22 @@ import * as Sentry from '@sentry/node'
 import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
+
+/** The task ids in `CW_DISABLED_SCHEDULES`, a comma-separated list. */
+function getDisabledSchedules(scheduledTasks: LoadedTaskDefinition[]) {
+  const ids = (process.env.CW_DISABLED_SCHEDULES || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  for (const id of ids) {
+    if (scheduledTasks.some((task) => task.id === id)) {
+      console.warn(chalk.yellow(`Schedule ${id} is off (CW_DISABLED_SCHEDULES)`))
+    } else {
+      console.warn(chalk.yellow(`CW_DISABLED_SCHEDULES names an unknown schedule: ${id}`))
+    }
+  }
+  return new Set(ids)
+}
 
 export async function registerScheduledTasks(
   queue: {
@@ -76,7 +93,9 @@ export async function registerScheduledTasks(
   },
   taskDefinitions: LoadedTaskDefinition[]
 ): Promise<number> {
-  const scheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const allScheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const disabled = getDisabledSchedules(allScheduledTasks)
+  const scheduledTasks = allScheduledTasks.filter((task) => !disabled.has(task.id))
   const desiredSchedulerIds = new Set(
     scheduledTasks.map((definition) => `task-schedule:${definition.id}`)
   )
@@ -845,7 +864,7 @@ export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
 
       await dispatchTask(
         'ingest-fitbit',
-        { userId, startDate: date, endDate: date },
+        { userId, startDate: date, endDate: date, forceRefresh: true },
         {
           // A retry of this job does not repeat the syncs that were started already.
           idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,
@@ -1811,6 +1830,7 @@ export const startCommand = new Command('start')
     mainTaskWorker.on('ready', () => {
       console.log(chalk.green.bold('🚀 Main Task Worker listening on "mainTaskQueue"'))
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
+      void touchUserRunIndex(connection as any).catch(() => {})
     })
 
     mainTaskWorker.on('failed', handleMainTaskFailure)
@@ -1825,6 +1845,7 @@ export const startCommand = new Command('start')
     // Stats Reporter
     const statsInterval = setInterval(async () => {
       try {
+        void touchUserRunIndex(connection as any).catch(() => {})
         const counts = await webhookQueue.getJobCounts(
           'waiting',
           'active',

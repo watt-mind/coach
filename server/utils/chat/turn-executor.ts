@@ -70,7 +70,7 @@ function createAbortError(message: string) {
   return error
 }
 
-const DRAFT_PERSIST_INTERVAL_MS = 250
+const DRAFT_PERSIST_INTERVAL_MS = 1000
 /** Coalesce streaming text deltas for at most 50 ms to reduce WebSocket/Redis chatter. */
 export const TEXT_DELTA_COALESCE_MS = 50
 const TERMINAL_PERSIST_STATUSES = new Set<string>([
@@ -1179,35 +1179,58 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
   return await (async () => {
     try {
-      const earlyUsage = await chatTurnService.startLlmUsage(turn.id, turn.userId, content || '')
-
-      const draft = await chatTurnService.createAssistantDraft({
-        turnId: turn.id,
-        roomId: turn.roomId,
-        status: CHAT_TURN_STATUS.RUNNING,
-        runId: ownedRunId,
-        existingMessageId: turn.assistantMessageId
-      })
+      const [earlyUsage, draft, athleteContextResult] = await Promise.all([
+        chatTurnService.startLlmUsage(turn.id, turn.userId, content || ''),
+        chatTurnService.createAssistantDraft({
+          turnId: turn.id,
+          roomId: turn.roomId,
+          status: CHAT_TURN_STATUS.RUNNING,
+          runId: ownedRunId,
+          existingMessageId: turn.assistantMessageId
+        }),
+        buildAthleteContext(turn.userId, {
+          includeDomainToolInstructions: false
+        })
+      ])
 
       const {
         systemInstruction: baseSystemInstruction,
         userProfile: contextUserProfile,
         aiSettings: contextAiSettings
-      } = await buildAthleteContext(turn.userId, {
-        includeDomainToolInstructions: false
-      })
+      } = athleteContextResult
       ensureTurnNotAborted()
-      const timezone = contextUserProfile?.timezone || (await getUserTimezone(turn.userId))
-      ensureTurnNotAborted()
-      const aiSettings = contextAiSettings || (await getUserAiSettings(turn.userId))
+      const [timezone, aiSettings] = await Promise.all([
+        contextUserProfile?.timezone
+          ? Promise.resolve(contextUserProfile.timezone)
+          : getUserTimezone(turn.userId),
+        contextAiSettings ? Promise.resolve(contextAiSettings) : getUserAiSettings(turn.userId)
+      ])
       ensureTurnNotAborted()
       const roomMetadata = (turn.room.metadata as any) || {}
-      const { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock } =
-        await userMemoryService.composePromptMemoryBlock({
+
+      const [
+        { globalBlock: globalMemoryBlock, roomBlock: roomMemoryBlock },
+        opSettings,
+        routedSkillSelection
+      ] = await Promise.all([
+        userMemoryService.composePromptMemoryBlock({
           userId: turn.userId,
           roomId: turn.roomId,
           memoryEnabled: aiSettings.aiMemoryEnabled
+        }),
+        getLlmOperationSettings(turn.userId, 'chat', aiSettings?.aiModelPreference),
+        classifyChatSkills({
+          userId: turn.userId,
+          turnId: turn.id,
+          messages: submittedMessages,
+          roomMetadata,
+          requireToolApproval: !!aiSettings?.aiRequireToolApproval,
+          nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
+          abortSignal: executionAbortController.signal
         })
+      ])
+      ensureTurnNotAborted()
+
       const roomSummaryBlock = roomMetadata?.historySummary
         ? `## Previous Conversation Summary\n${roomMetadata.historySummary}`
         : ''
@@ -1221,12 +1244,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         .join('\n\n')
 
       const google = createGeminiProvider()
-      const opSettings = await getLlmOperationSettings(
-        turn.userId,
-        'chat',
-        aiSettings?.aiModelPreference
-      )
-      ensureTurnNotAborted()
       const modelName = opSettings.modelId
       const allTools = getToolsWithContext(turn.userId, timezone, aiSettings, turn.roomId, {
         turnId: turn.id,
@@ -1234,15 +1251,6 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         roomId: turn.roomId,
         userId: turn.userId,
         actorUserId
-      })
-      const routedSkillSelection = await classifyChatSkills({
-        userId: turn.userId,
-        turnId: turn.id,
-        messages: submittedMessages,
-        roomMetadata,
-        requireToolApproval: !!aiSettings?.aiRequireToolApproval,
-        nutritionTrackingEnabled: aiSettings?.nutritionTrackingEnabled !== false,
-        abortSignal: executionAbortController.signal
       })
       const skillSelection = expandSkillSelectionForRequest(routedSkillSelection, content || '')
       ensureTurnNotAborted()
@@ -1296,6 +1304,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
       let assistantText = ''
       let persistedText = draft.content || ' '
       let lastPersistAt = 0
+      let draftMetadataSynced = false
+      let lastPersistedToolCallCount = 0
+      let lastPersistedToolResultCount = 0
       let pendingTextDelta = ''
       let pendingTextDeltaStatus: string = CHAT_TURN_STATUS.STREAMING
       let firstDeltaSent = false
@@ -1749,6 +1760,32 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         const now = Date.now()
         if (!force && now - lastPersistAt < DRAFT_PERSIST_INTERVAL_MS) return
 
+        const isPeriodicStreamingTextCheckpoint =
+          !force &&
+          status === CHAT_TURN_STATUS.STREAMING &&
+          draftMetadataSynced &&
+          Object.keys(extraMetadata).length === 0 &&
+          currentTurnToolCalls.size === lastPersistedToolCallCount &&
+          allToolResults.length === lastPersistedToolResultCount
+
+        if (isPeriodicStreamingTextCheckpoint) {
+          await flushPendingTextDelta()
+          persistedText = assistantText || ' '
+          lastPersistAt = now
+          const lease = await chatTurnService.heartbeat(activeTurn.id, status as any, ownedRunId)
+          if (lease.count === 0) {
+            throw createAbortError('Turn ownership changed while persisting the response.')
+          }
+          const checkpoint = await chatTurnService.updateAssistantDraft({
+            messageId: draft.id,
+            content: persistedText
+          })
+          // Someone who opened the chat meanwhile has an older text, and drops the pieces after it
+          // until the full message arrives.
+          await broadcastAssistantMessage(checkpoint, status)
+          return checkpoint
+        }
+
         // Flush any buffered delta before saving and broadcasting the full draft so clients that
         // append deltas blindly never receive a buffered piece again after the draft upsert.
         await flushPendingTextDelta()
@@ -1811,6 +1848,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
             ...extraMetadata
           } as any
         })
+
+        draftMetadataSynced = true
+        lastPersistedToolCallCount = currentTurnToolCalls.size
+        lastPersistedToolResultCount = allToolResults.length
 
         if (isTerminalStatus) {
           const statusHeartbeat = await chatTurnService.heartbeat(

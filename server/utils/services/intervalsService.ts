@@ -635,6 +635,26 @@ function isIncompleteStravaIntervalsActivity(activity: any): boolean {
   )
 }
 
+const NOT_ACTIVITIES = ['Note', 'Holiday']
+
+/** The rules of the batch import for one activity: no notes, and no empty copy of a Strava ride. */
+async function isLeftOutOfImport(userId: string, activity: any): Promise<boolean> {
+  if (NOT_ACTIVITIES.includes(activity?.type)) return true
+  if (!isIncompleteStravaIntervalsActivity(activity)) return false
+
+  const [strava, existing] = await Promise.all([
+    prisma.integration.findUnique({
+      where: { userId_provider: { userId, provider: 'strava' } },
+      select: { id: true }
+    }),
+    prisma.workout.findFirst({
+      where: { userId, externalId: String(activity.id) },
+      select: { id: true }
+    })
+  ])
+  return Boolean(strava || existing)
+}
+
 /**
  * Remove the racing event left behind when its Intervals item became a regular workout.
  *
@@ -682,7 +702,8 @@ function racingEventData(planned: any, normalized: any, category: string) {
   return {
     title: normalized.title,
     description: planned.description || '',
-    date: new Date(planned.start_date_local),
+    // A calendar day at midnight UTC, the time is in startTime
+    date: normalized.date,
     startTime: timePart && timePart.length >= 5 ? timePart.substring(0, 5) : null,
     type: planned.type || 'Other',
     priority: priorities[category] ?? null,
@@ -893,7 +914,7 @@ export const IntervalsService = {
     // Filter out Notes/Holidays. Keep mirrored Strava activities only when they are the
     // user's only remaining source for that workout after a reconnect/reset.
     const activities = allActivities.filter((activity) => {
-      if (['Note', 'Holiday'].includes(activity.type)) {
+      if (NOT_ACTIVITIES.includes(activity.type)) {
         return false
       }
 
@@ -1868,6 +1889,8 @@ export const IntervalsService = {
         if (!hasDate || activity.stream_types === undefined) {
           activity = await fetchDetailedIntervalsActivityIfNeeded(userId, activityId, activity)
         }
+
+        if (await isLeftOutOfImport(userId, activity)) break
 
         const activityDate = parseIntervalsActivityDate(activity)
 

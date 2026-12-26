@@ -11,7 +11,7 @@ import {
 } from '../server/utils/workout-ai-timeouts'
 import { prisma } from '../server/utils/db'
 import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
-import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
+import { pickStartTimeForDay } from '../server/utils/start-time-slots'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -274,7 +274,13 @@ export async function runGenerateAdHocWorkout(
     id: workoutId,
     userId,
     date: today, // Correctly aligned to user's local day start (UTC)
-    startTime: resolveNewWorkoutStartTime(null, suggestion.type, user?.defaultWorkoutStartTime),
+    startTime: await pickStartTimeForDay({
+      userId,
+      date: today,
+      type: suggestion.type,
+      durationSec: suggestion.durationMinutes * 60,
+      defaultStartTime: user?.defaultWorkoutStartTime
+    }),
     title: suggestion.title,
     description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
       Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0

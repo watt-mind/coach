@@ -8,7 +8,8 @@ export const POWER_CURVE_DURATIONS = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 
 // Raise the number when calculateBestPowers gives other values for the same stream
 const CACHE_VERSION = `v1:${POWER_CURVE_DURATIONS.join('-')}`
 const CACHE_TTL_SECONDS = 30 * 24 * 60 * 60
-const STREAM_BATCH_SIZE = 50
+// A batch is decoded in one go, which blocks the process: about 60 ms for ten long rides
+const STREAM_BATCH_SIZE = 10
 
 /** The last run per athlete in this process. */
 const running = new Map<string, Promise<unknown>>()

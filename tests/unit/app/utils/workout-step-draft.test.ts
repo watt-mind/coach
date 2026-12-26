@@ -6,6 +6,7 @@ import {
   rescaleSteps
 } from '../../../../app/utils/workout-step-draft'
 import { flattenWorkoutSteps } from '../../../../app/utils/workout-analytics'
+import { scaleStructureToDuration } from '../../../../server/utils/planned-workout-structure-sync'
 import { WorkoutConverter } from '../../../../server/utils/workout-converter'
 
 const newStep = (metric: 'power' | 'hr' | 'pace', thresholdPace?: number) =>
@@ -29,6 +30,16 @@ describe('rescaleSteps', () => {
       { name: 'New', durationSeconds: 80, duration: 80 }
     ])
   })
+})
+
+it('scales the rests and send-offs of a swim as well, as the server does', () => {
+  const set = { reps: 10, distance: 100, durationSeconds: 100, sendoffSeconds: 120 }
+  const steps = [set, { reps: 4, distance: 100, durationSeconds: 100, restSeconds: 20 }]
+  const half = cleanDraftSteps(rescaleSteps(steps, 1, 0.5))
+
+  expect(half[0]).toEqual({ reps: 10, distance: 50, durationSeconds: 50, sendoffSeconds: 60 })
+  expect(half[1]).toMatchObject({ distance: 50, restSeconds: 10 })
+  expect(half).toEqual(scaleStructureToDuration({ steps }, null, 840)!.steps)
 })
 
 describe('createDraftStep', () => {

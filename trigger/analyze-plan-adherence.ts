@@ -8,6 +8,7 @@ import { attachStreamToWorkout } from '../server/utils/repositories/workoutStrea
 import { userReportsQueue } from './queues'
 import { queueWorkoutInsightEmail } from '../server/utils/workout-insight-email'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
+import { resolveIntervalArbitrationRefs } from '../server/utils/services/workout-analysis-prompt'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
@@ -107,8 +108,9 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     ftp: workout.ftp || sportSettings?.ftp || workout.user?.ftp || null,
     workoutType: plan.type || workout.type
   })
-  const actualIntervals = formatActualIntervalsForPrompt(workout, plan)
-  const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan)
+  const refs = resolveIntervalArbitrationRefs(workout, sportSettings)
+  const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
+  const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
     workout,
     sportSettings,

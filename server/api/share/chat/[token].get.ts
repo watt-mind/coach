@@ -64,10 +64,15 @@ export default defineEventHandler(async (event) => {
 
   // Find the share token
   const shareToken = await prisma.shareToken.findUnique({
-    where: { token }
+    where: { token },
+    include: {
+      user: {
+        select: { deactivatedAt: true }
+      }
+    }
   })
 
-  if (!shareToken || shareToken.resourceType !== 'CHAT_ROOM') {
+  if (!shareToken || shareToken.resourceType !== 'CHAT_ROOM' || shareToken.user?.deactivatedAt) {
     throw createError({
       statusCode: 404,
       message: 'Chat not found or link is invalid'

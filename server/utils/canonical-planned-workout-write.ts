@@ -18,6 +18,7 @@ import {
 } from './structured-workout-persistence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
+import { nameStepsOutOfRange } from './step-issue-message'
 import { markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
@@ -72,11 +73,12 @@ function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null)
   }
 }
 
-function computeMetrics(structure: unknown, options: CanonicalWriteOptions) {
+function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assumeSpeed = false) {
   return computeStructuredWorkoutMetrics(structure, {
     refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
     fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
-    workoutType: options.workoutType
+    workoutType: options.workoutType,
+    assumeSpeed
   })
 }
 
@@ -91,7 +93,7 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
   const limitIssues = validateStructuredWorkoutLimits(canonical)
   const semanticIssues =
     options.source === 'AI_GENERATION' || options.source === 'MANUAL_EDIT'
-      ? validateCanonicalSemantics(canonical)
+      ? nameStepsOutOfRange(canonical, validateCanonicalSemantics(canonical, options.workoutType))
       : []
   const issues = [
     ...limitIssues,
@@ -963,18 +965,24 @@ export async function writeCanonicalPlannedWorkoutStructure(
   const client = options.tx || prisma
   const previous = await client.plannedWorkout.findUnique({
     where: { id: options.plannedWorkoutId },
-    select: { type: true, structuredWorkout: true }
+    select: { type: true, structuredWorkout: true, distanceMeters: true }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (
-    !metrics.distanceMeters &&
-    computeMetrics(previous?.structuredWorkout, options).distanceMeters
-  ) {
-    data.distanceMeters = null
+  if (!metrics.distanceMeters) {
+    const stored = previous?.structuredWorkout
+    const replacesTotal =
+      computeMetrics(stored, options).distanceMeters > 0 ||
+      (Number(previous?.distanceMeters) > 0 &&
+        previous?.distanceMeters === computeMetrics(stored, options, true).distanceMeters)
+    if (replacesTotal || options.source === 'AI_GENERATION') {
+      // A run by heart rate has no pace, so its total is estimated from the effort.
+      const estimate = computeMetrics(canonical, options, true).distanceMeters
+      if (estimate || replacesTotal) data.distanceMeters = estimate || null
+    }
   }
 
   if (options.source === 'MANUAL_EDIT' && options.incrementRevision !== false) {

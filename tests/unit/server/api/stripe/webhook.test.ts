@@ -822,7 +822,12 @@ describe('POST /api/stripe/webhook customer ownership', () => {
         amount_due: 999,
         amount_paid: 999,
         currency: 'usd',
+        parent: { subscription_details: { subscription: 'sub_coach' } },
         ...overrides
+      })
+
+      beforeEach(() => {
+        vi.mocked(stripe.subscriptions.retrieve).mockResolvedValue(withPeriods(itemEnd) as any)
       })
 
       it.each([

@@ -1,10 +1,9 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import type { SubscriptionTier } from '@prisma/client'
-import { Prisma } from '@prisma/client'
 import { webhookQueue, pingQueue } from '../../utils/queue'
-import { QUOTA_REGISTRY, quotaUsageOperations } from '../../utils/quotas/registry'
+import { countUniqueNearLimitUsers, getAdminQuotaNearLimits } from '../../utils/admin-quota-usage'
+import { getStartOfDaysAgoUTC, getStartOfDayUTC } from '../../utils/date'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -17,38 +16,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Quota Near Limit Check
-  const nearLimitChecks: Promise<any[]>[] = []
-  const validDbTiers = ['FREE', 'SUPPORTER', 'PRO']
-
-  for (const tier of Object.keys(QUOTA_REGISTRY) as SubscriptionTier[]) {
-    if (!validDbTiers.includes(tier)) continue
-
-    const tierQuotas = QUOTA_REGISTRY[tier]
-    for (const [op, def] of Object.entries(tierQuotas)) {
-      if (!def) continue
-      const threshold = Math.max(1, Math.floor(def.limit * 0.8))
-      nearLimitChecks.push(prisma.$queryRaw<any[]>`
-        SELECT u.id
-        FROM "User" u
-        JOIN "LlmUsage" l ON l."userId" = u.id
-        WHERE u."subscriptionTier"::text = ${tier}
-          AND l.operation = ANY(${quotaUsageOperations(op)})
-          AND l.success = true
-          AND l.counted = true
-          AND l."createdAt" >= NOW() - CAST(${def.window} AS interval)
-        GROUP BY u.id
-        HAVING COUNT(l.id) >= ${threshold}
-      `)
-    }
-  }
-  const nearLimitResults = await Promise.all(nearLimitChecks)
-  const uniqueNearLimitUsers = new Set(nearLimitResults.flat().map((r) => r.id))
+  // Quota Near Limit Check (shared batched helper matching /api/admin/stats/llm/quotas)
+  const nearLimitGroups = await getAdminQuotaNearLimits({ showAll: false })
+  const nearLimitUserCount = countUniqueNearLimitUsers(nearLimitGroups)
 
   // Basic totals & System Status
   const [totalUsers, totalWorkouts, dbCheck] = await Promise.all([
     prisma.user.count(),
-    prisma.workout.count(),
+    prisma.workout.count({ where: { isDuplicate: false } }),
     prisma.$queryRaw`SELECT 1`.catch(() => null)
   ])
 
@@ -62,7 +37,7 @@ export default defineEventHandler(async (event) => {
     database: dbCheck ? 'Online' : 'Offline',
     trigger: process.env.TRIGGER_SECRET_KEY ? 'Connected' : 'Not Configured',
     queues: !webhookPaused && !pingPaused ? 'Running' : 'Paused',
-    nearLimitUsers: uniqueNearLimitUsers.size
+    nearLimitUsers: nearLimitUserCount
   }
 
   // AI Costs & Usage (last 30 days)
@@ -70,10 +45,9 @@ export default defineEventHandler(async (event) => {
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
   const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const yesterdayStart = new Date(todayStart)
-  yesterdayStart.setDate(yesterdayStart.getDate() - 1)
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const todayStart = getStartOfDayUTC('UTC', now)
+  const yesterdayStart = getStartOfDaysAgoUTC('UTC', 1)
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
 
   // Efficient Aggregation for AI Usage
   const [llmStats, successfulAiCalls, yesterdayStats, todayStats, mtdStats] = await Promise.all([
@@ -108,8 +82,8 @@ export default defineEventHandler(async (event) => {
   const aiCostToday = todayStats._sum.estimatedCost || 0
   const aiCostMTD = mtdStats._sum.estimatedCost || 0
 
-  // Simple forecast for today
-  const hoursPassed = now.getHours() + now.getMinutes() / 60 || 0.1
+  // Simple forecast for today (UTC day)
+  const hoursPassed = now.getUTCHours() + now.getUTCMinutes() / 60 || 0.1
   const aiCostForecastToday = aiCostToday * (24 / hoursPassed)
 
   // --- Subscription Stats ---
@@ -152,52 +126,59 @@ export default defineEventHandler(async (event) => {
   })
 
   // --- Daily Histograms via Raw SQL for Performance ---
-
-  // Users by day
-  const usersByDayRaw = await prisma.$queryRaw<{ date: string; count: bigint }[]>`
-    SELECT DATE("createdAt") as date, COUNT(*) as count
-    FROM "User"
-    WHERE "createdAt" >= ${thirtyDaysAgo}
-    GROUP BY DATE("createdAt")
-    ORDER BY date ASC
-  `
-
-  // Workouts by day
-  const workoutsByDayRaw = await prisma.$queryRaw<{ date: string; count: bigint }[]>`
-    SELECT DATE("date") as date, COUNT(*) as count
-    FROM "Workout"
-    WHERE "date" >= ${thirtyDaysAgo}
-    GROUP BY DATE("date")
-    ORDER BY date ASC
-  `
-
-  // AI Cost by day
-  const aiCostByDayRaw = await prisma.$queryRaw<{ date: string; cost: number }[]>`
-    SELECT DATE("createdAt") as date, SUM("estimatedCost") as cost
-    FROM "LlmUsage"
-    WHERE "createdAt" >= ${thirtyDaysAgo}
-    GROUP BY DATE("createdAt")
-    ORDER BY date ASC
-  `
-
-  // Active users (unique users who logged a workout in last 30 days)
-  // Using aggregate with distinct to get the count
-  const activeUsersLast30DaysResult = await prisma.workout.groupBy({
-    by: ['userId'],
-    where: {
-      date: { gte: thirtyDaysAgo }
-    }
-  })
-  const activeUsersLast30DaysCount = activeUsersLast30DaysResult.length
-
-  // Also get Active Users by Day (unique users per day)
-  const activeUsersByDayRaw = await prisma.$queryRaw<{ date: string; count: bigint }[]>`
-    SELECT DATE("date") as date, COUNT(DISTINCT "userId") as count
-    FROM "Workout"
-    WHERE "date" >= ${thirtyDaysAgo}
-    GROUP BY DATE("date")
-    ORDER BY date ASC
-  `
+  const [
+    usersByDayRaw,
+    workoutsByDayRaw,
+    aiCostByDayRaw,
+    activeUsersLast30DaysRaw,
+    activeUsersByDayRaw
+  ] = await Promise.all([
+    // Users by day
+    prisma.$queryRaw<{ date: string; count: bigint }[]>`
+      SELECT DATE("createdAt") as date, COUNT(*) as count
+      FROM "User"
+      WHERE "createdAt" >= ${thirtyDaysAgo}
+      GROUP BY DATE("createdAt")
+      ORDER BY date ASC
+    `,
+    // Canonical workouts by day (bounded by now)
+    prisma.$queryRaw<{ date: string; count: bigint }[]>`
+      SELECT DATE("date") as date, COUNT(*) as count
+      FROM "Workout"
+      WHERE "isDuplicate" = false
+        AND "date" >= ${thirtyDaysAgo}
+        AND "date" <= ${now}
+      GROUP BY DATE("date")
+      ORDER BY date ASC
+    `,
+    // AI Cost by day
+    prisma.$queryRaw<{ date: string; cost: number }[]>`
+      SELECT DATE("createdAt") as date, SUM("estimatedCost") as cost
+      FROM "LlmUsage"
+      WHERE "createdAt" >= ${thirtyDaysAgo}
+      GROUP BY DATE("createdAt")
+      ORDER BY date ASC
+    `,
+    // Active users (unique users who logged a canonical workout in last 30 days)
+    prisma.$queryRaw<{ count: bigint }[]>`
+      SELECT COUNT(DISTINCT "userId")::bigint as count
+      FROM "Workout"
+      WHERE "isDuplicate" = false
+        AND "date" >= ${thirtyDaysAgo}
+        AND "date" <= ${now}
+    `,
+    // Active Users by Day (unique users per day)
+    prisma.$queryRaw<{ date: string; count: bigint }[]>`
+      SELECT DATE("date") as date, COUNT(DISTINCT "userId") as count
+      FROM "Workout"
+      WHERE "isDuplicate" = false
+        AND "date" >= ${thirtyDaysAgo}
+        AND "date" <= ${now}
+      GROUP BY DATE("date")
+      ORDER BY date ASC
+    `
+  ])
+  const activeUsersLast30DaysCount = Number(activeUsersLast30DaysRaw[0]?.count || 0)
 
   // --- Formatting Helpers ---
 

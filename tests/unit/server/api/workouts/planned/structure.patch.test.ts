@@ -309,4 +309,66 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
       })
     })
   })
+
+  it.each([{ source: 'INTERVALS_IMPORT' }, { zoneTimes: [] }])(
+    'takes the time typed for a step of an import, also with a distance next to it (%j)',
+    async (origin) => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Run',
+        syncStatus: 'LOCAL_ONLY',
+        structuredWorkout: { ...origin, steps: [{ type: 'Active', duration: 600 }] },
+        user: { ftp: 250 }
+      } as any)
+      const handler = await getHandler()
+
+      await handler({
+        params: { id: 'workout-1' },
+        body: { text: '- 10m on the 2km loop' }
+      } as any)
+
+      const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0] as any
+      expect(written.structure.source).toBe('MANUAL_EDIT')
+      expect(written.structure.steps[0]).toMatchObject({
+        durationSeconds: 600,
+        prescribedBy: 'time'
+      })
+    }
+  )
+
+  it('keeps the pace the athlete switched a run to under the strict default', async () => {
+    const heartRate = { value: 0.8, units: 'LTHR' }
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'Run',
+      syncStatus: 'LOCAL_ONLY',
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 600, heartRate, primaryTarget: 'heartRate' }]
+      },
+      user: { ftp: 250 }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({
+      params: { id: 'workout-1' },
+      body: {
+        steps: [
+          {
+            type: 'Active',
+            durationSeconds: 600,
+            heartRate,
+            pace: { value: 3, units: 'm/s' },
+            primaryTarget: 'pace'
+          }
+        ]
+      }
+    } as any)
+
+    const written = vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.calls[0]![0] as any
+    expect(written.structure.steps[0]).toMatchObject({ primaryTarget: 'pace' })
+    expect(written.structure.steps[0].pace).toBeTruthy()
+    expect(written.structure.steps[0].heartRate).toBeUndefined()
+  })
 })

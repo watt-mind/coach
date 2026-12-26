@@ -17,7 +17,8 @@ const GOAL_SELECT = {
 /**
  * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
  * were derived from the goal's events along with it. A deadline the athlete set to another day
- * stays, and so does the deadline of a goal left without events. `where` finds the changed event,
+ * stays, and so does the deadline of a goal left without events. A plan that ends on the old deadline
+ * or on the day of a moved event follows too, unless it has ended. `where` finds the changed event,
  * if it exists already, and `linkedGoalIds` names the goals the change links it to.
  */
 export async function keepGoalDeadlines<T>(
@@ -49,14 +50,39 @@ export async function keepGoalDeadlines<T>(
     if (!goal.events.length || !events?.length) continue
     const oldDay = latestEventDay(goal.events)
     const newDay = latestEventDay(events)
-    if (oldDay === newDay) continue
 
     const data: Prisma.GoalUpdateInput = {}
     for (const field of ['targetDate', 'eventDate'] as const) {
       const stored = goal[field]
-      if (stored && formatStoredDay(stored, timezone) === oldDay) data[field] = new Date(newDay)
+      if (oldDay !== newDay && stored && formatStoredDay(stored, timezone) === oldDay) {
+        data[field] = new Date(newDay)
+      }
     }
     if (Object.keys(data).length) await tx.goal.update({ where: { id: goal.id }, data })
+
+    // A plan can also end on an earlier race of the goal.
+    const daysWithEvents = new Set(events.map(eventLastDay))
+    const movedDays = new Map<string, string>()
+    for (const event of goal.events) {
+      const day = eventLastDay(event)
+      const moved = events.find(({ id }) => id === event.id)
+      if (moved && !daysWithEvents.has(day)) movedDays.set(day, eventLastDay(moved))
+    }
+    if (oldDay !== newDay) movedDays.set(oldDay, newDay)
+    if (movedDays.size === 0) continue
+
+    const plans = await tx.trainingPlan.findMany({
+      where: { userId, goalId: goal.id, status: { in: ['ACTIVE', 'DRAFT'] }, isTemplate: false },
+      select: { id: true, targetDate: true }
+    })
+    for (const plan of plans) {
+      const day = plan.targetDate && movedDays.get(formatStoredDay(plan.targetDate, timezone))
+      if (!day) continue
+      await tx.trainingPlan.update({
+        where: { id: plan.id },
+        data: { targetDate: new Date(day) }
+      })
+    }
   }
 
   return result

@@ -3,10 +3,15 @@
     middleware: ['auth', 'admin']
   })
 
-  const messages = ref<string[]>([])
+  const { formatTime } = useFormat()
+  const messages = ref<Array<{ time: string; text: string }>>([])
   const status = ref('Disconnected')
   const inputMessage = ref('')
   let ws: WebSocket | null = null
+
+  const pushLog = (text: string) => {
+    messages.value.push({ time: formatTime(new Date(), 'HH:mm:ss'), text })
+  }
 
   const connect = () => {
     if (ws) {
@@ -18,37 +23,37 @@
     const url = `${protocol}//${window.location.host}/api/websocket`
 
     status.value = 'Connecting...'
-    messages.value.push(`System: Connecting to ${url}...`)
+    pushLog(`System: Connecting to ${url}...`)
 
     try {
       ws = new WebSocket(url)
 
       ws.onopen = () => {
         status.value = 'Connected'
-        messages.value.push('System: Connected')
+        pushLog('System: Connected')
       }
 
       ws.onmessage = (event) => {
         try {
           // Try to format JSON nicely if possible
           const data = JSON.parse(event.data)
-          messages.value.push(`Received: ${JSON.stringify(data, null, 2)}`)
+          pushLog(`Received: ${JSON.stringify(data, null, 2)}`)
         } catch (e) {
-          messages.value.push(`Received: ${event.data}`)
+          pushLog(`Received: ${event.data}`)
         }
       }
 
       ws.onclose = (event) => {
         status.value = 'Disconnected'
-        messages.value.push(`System: Disconnected (Code: ${event.code})`)
+        pushLog(`System: Disconnected (Code: ${event.code})`)
       }
 
       ws.onerror = (error) => {
         console.error('WebSocket error:', error)
-        messages.value.push('System: Error occurred (check console)')
+        pushLog('System: Error occurred (check console)')
       }
     } catch (err) {
-      messages.value.push(`System: Failed to create WebSocket connection: ${err}`)
+      pushLog(`System: Failed to create WebSocket connection: ${err}`)
       status.value = 'Error'
     }
   }
@@ -64,7 +69,7 @@
   const sendMessage = () => {
     if (ws && ws.readyState === WebSocket.OPEN && inputMessage.value) {
       ws.send(inputMessage.value)
-      messages.value.push(`Sent: ${inputMessage.value}`)
+      pushLog(`Sent: ${inputMessage.value}`)
       inputMessage.value = ''
     }
   }
@@ -72,7 +77,7 @@
   const sendPing = () => {
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send('ping')
-      messages.value.push('Sent: ping')
+      pushLog('Sent: ping')
     }
   }
 
@@ -185,8 +190,8 @@
             :key="index"
             class="mb-1 whitespace-pre-wrap break-all"
           >
-            <span class="opacity-50 select-none mr-2">[{{ new Date().toLocaleTimeString() }}]</span>
-            {{ msg }}
+            <span class="opacity-50 select-none mr-2">[{{ msg.time }}]</span>
+            {{ msg.text }}
           </div>
         </div>
       </div>

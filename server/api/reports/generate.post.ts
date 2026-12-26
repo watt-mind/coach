@@ -109,6 +109,22 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (resolvedTemplateId) {
+    const template = await prisma.reportTemplate.findFirst({
+      where: {
+        id: resolvedTemplateId,
+        OR: [{ isSystem: true }, { userId }]
+      },
+      select: { id: true }
+    })
+    if (!template) {
+      throw createError({
+        statusCode: 404,
+        message: 'Report template not found'
+      })
+    }
+  }
+
   // A custom report without a template logs its usage under its own operation.
   const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
   await assertQuotaAllowed(
@@ -268,6 +284,7 @@ export default defineEventHandler(async (event) => {
       message: 'Report generation started'
     }
   } catch (error) {
+    console.error('Failed to trigger report generation:', error)
     // Update report status to failed
     await prisma.report.update({
       where: { id: report.id },
@@ -276,7 +293,7 @@ export default defineEventHandler(async (event) => {
 
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger report generation: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger report generation'
     })
   }
 })

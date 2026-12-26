@@ -398,7 +398,7 @@
               <div>
                 <dt class="text-sm text-muted">{{ t('detail_focus') }}</dt>
                 <dd class="font-medium">
-                  {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
+                  {{ weekFocus(workout.trainingWeek) || workout.trainingWeek.block.primaryFocus }}
                 </dd>
               </div>
             </dl>
@@ -719,6 +719,7 @@
     <template #body>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <UButton
+          v-if="isRideExport"
           block
           color="neutral"
           variant="outline"
@@ -797,7 +798,7 @@
             "
           />
           <UButton
-            v-if="rouvyConnected"
+            v-if="rouvyOffered"
             block
             label="ROUVY"
             color="neutral"
@@ -813,7 +814,7 @@
           <UButton
             v-if="garminConnected"
             block
-            label="Garmin Training"
+            label="Garmin"
             color="neutral"
             variant="outline"
             :loading="publishingGarminTraining"
@@ -1247,6 +1248,7 @@
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { weekFocus } from '~/utils/week-focus'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -1259,10 +1261,11 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
+  import { isRideOnlyExportType } from '#shared/workout-support-matrix'
   import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { serverError, errorText } = useServerMessage()
+  const { serverError, errorText, serverText } = useServerMessage()
   const { t: tCommon } = useTranslate('common')
 
   const { t } = useTranslate('planned-workout')
@@ -1677,15 +1680,15 @@
       )
     )
   )
+  const isRideExport = computed(() => isRideOnlyExportType(workout.value?.type))
+  const rouvyOffered = computed(() => rouvyConnected.value && isRideExport.value)
   const publishModalTitle = computed(() => {
-    if (garminConnected.value || rouvyConnected.value) return t.value('detail_publish_workout')
+    if (garminConnected.value || rouvyOffered.value) return t.value('detail_publish_workout')
     return isLocalWorkout.value
       ? t.value('detail_publish_intervals')
       : t.value('detail_update_intervals')
   })
-  const hasMultiplePublishDestinations = computed(
-    () => garminConnected.value || rouvyConnected.value
-  )
+  const hasMultiplePublishDestinations = computed(() => garminConnected.value || rouvyOffered.value)
 
   function openPublishModal() {
     if (!canPublishWorkout.value) return
@@ -1950,7 +1953,7 @@
     const weekLabel = week.weekNumber
       ? t.value('detail_week_number', { week: week.weekNumber })
       : null
-    const focusLabel = week.focus || week.block?.primaryFocus || t.value('detail_no_focus')
+    const focusLabel = weekFocus(week) || week.block?.primaryFocus || t.value('detail_no_focus')
 
     return [planLabel, blockLabel, weekLabel, focusLabel].filter(Boolean).join(' • ')
   })
@@ -2365,12 +2368,11 @@
         showPublishModal.value = false
         toast.add({
           title: t.value('detail_toast_published'),
-          description: publishToastDescription(
-            response,
-            destination === 'training'
+          description: response.warnings
+            ? response.message
+            : destination === 'training'
               ? t.value('detail_toast_published_garmin')
-              : t.value('detail_toast_published_course')
-          ),
+              : t.value('detail_toast_published_course'),
           color: response.warnings?.settings_staleness?.stale ? 'warning' : 'success'
         })
       }
@@ -2423,7 +2425,7 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_download_failed'),
-        description: error?.message || t.value('detail_toast_download_failed_desc'),
+        description: serverText(error?.message || t.value('detail_toast_download_failed_desc')),
         color: 'error'
       })
     }
@@ -2454,7 +2456,8 @@
     showStructureModal.value = true
     try {
       const response = (await ($fetch as any)(
-        `/api/workouts/planned/${workout.value.id}/intervals-preview`
+        `/api/workouts/planned/${workout.value.id}/intervals-preview`,
+        { query: { for: 'editor' } }
       )) as { intervalsDescription: string; structureRevision?: number }
       if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''

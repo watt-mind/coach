@@ -122,8 +122,29 @@ export default defineEventHandler(async (event) => {
       id: workoutId,
       userId: user.id
     },
-    include: {
-      plannedWorkout: true
+    select: {
+      id: true,
+      userId: true,
+      type: true,
+      date: true,
+      ftp: true,
+      maxHr: true,
+      averageHr: true,
+      averageWatts: true,
+      normalizedPower: true,
+      durationSec: true,
+      decoupling: true,
+      rawJson: true,
+      plannedWorkout: {
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          structuredWorkout: true
+        }
+      }
     }
   })
 
@@ -134,14 +155,10 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
-
-  // Athlete-level reference values (FTP / max HR / threshold pace) for the sport of this
-  // workout. Detection needs these so work reps can be separated from recovery blocks.
-  const sportSettings = await sportSettingsRepository.getForActivityType(
-    user.id,
-    workout.type || ''
-  )
+  const [workout, sportSettings] = await Promise.all([
+    attachStreamToWorkout(workoutRecord),
+    sportSettingsRepository.getForActivityType(user.id, workoutRecord.type || '')
+  ])
 
   // Check if workout has stream data
   if (!workout.streams) {
@@ -279,39 +296,20 @@ export default defineEventHandler(async (event) => {
   // `buildDetectedIntervalCandidate` returns engine-shaped `Interval`s, so the
   // `start_index`/`end_index` that enrichment and charting need are already here and
   // nothing is converted between shapes.
-  const detectionCandidate = buildDetectedIntervalCandidate(
-    workout,
-    workout.plannedWorkout,
-    analysisRefs
-  )
+  const needsDetectedIntervals = syncedIntervals.length === 0 || plannedSteps.length > 0 || isDebug
+  const detectionCandidate = needsDetectedIntervals
+    ? buildDetectedIntervalCandidate(workout, workout.plannedWorkout, analysisRefs)
+    : { intervals: [] as Interval[], metric: null as string | null }
   const detectedEngineIntervals = detectionCandidate.intervals
   // The metric the shared builder actually segmented on, not a guess re-derived here.
   const autoDetectionMetric = detectionCandidate.metric ?? ''
 
-  // C. Selection Logic
-  //
-  // Provider laps used to win unconditionally here, while the analysis side arbitrates
-  // between the same two candidates (`chooseActualIntervalsSource`) and can pick either.
-  // The chart and every AI claim could therefore describe the same session with different
-  // reps. The chart now follows the arbitration too (CW-430).
-  //
-  // The facts layer works in `ActualInterval` shape, which carries no stream indices, so we
-  // ask it ONLY which source won and then select between the `Interval`-shaped objects this
-  // endpoint has already built. Nothing is converted between the two shapes.
-  //
-  // Nothing is persisted: the verdict is recomputed on every request, so a chart picks up
-  // detection and threshold fixes as soon as they ship (accepted tradeoff: the segmentation
-  // of a historical workout can change between two views of it).
-  //
-  // `arbitratedSource` stays `null` when there is nothing to arbitrate (one side has no
-  // candidates at all); the fallback below is then the endpoint's long-standing behaviour.
   let arbitratedSource: 'raw' | 'detected' | 'none' | null = null
   if (syncedIntervals.length > 0 && detectedEngineIntervals.length > 0) {
-    arbitratedSource = getActualIntervalsSourceForAnalysis(
-      workout,
-      workout.plannedWorkout,
-      analysisRefs
-    )
+    arbitratedSource =
+      plannedSteps.length > 0
+        ? getActualIntervalsSourceForAnalysis(workout, workout.plannedWorkout, analysisRefs)
+        : 'raw'
   }
 
   // With no linked plan there is nothing to score the two candidates against, and
@@ -337,11 +335,11 @@ export default defineEventHandler(async (event) => {
   const hrRecovery = hasHr ? calculateHeartRateRecovery(time, hrStream!) : null
 
   // 3. ADVANCED METRICS
-  const decoupling =
-    workout.decoupling ??
-    (hasWatts && hasHr
-      ? (calculateAerobicDecoupling(time, wattsStream!, hrStream!) || 0) * 100
-      : null)
+  const drift =
+    workout.decoupling == null && hasWatts && hasHr
+      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!)
+      : null
+  const decoupling = workout.decoupling ?? (drift === null ? null : drift * 100)
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
@@ -393,8 +391,10 @@ export default defineEventHandler(async (event) => {
 
       if (hasWatts && !stats.avg_power) {
         const vals = wattsStream!.slice(startIdx, endIdx + 1)
-        stats.avg_power = vals.reduce((a, b) => a + b, 0) / vals.length
-        stats.max_power = Math.max(...vals)
+        if (vals.length) {
+          stats.avg_power = vals.reduce((a, b) => a + b, 0) / vals.length
+          stats.max_power = Math.max(...vals)
+        }
       }
       if (hasHr && !stats.avg_heartrate) {
         // 0 means the sensor sent no reading
@@ -403,11 +403,11 @@ export default defineEventHandler(async (event) => {
       }
       if (velocityStream && !stats.avg_pace) {
         const vals = velocityStream!.slice(startIdx, endIdx + 1)
-        stats.avg_pace = vals.reduce((a, b) => a + b, 0) / vals.length
+        if (vals.length) stats.avg_pace = vals.reduce((a, b) => a + b, 0) / vals.length
       }
       if (hasCadence && !stats.avg_cadence) {
         const vals = cadenceStream!.slice(startIdx, endIdx + 1)
-        stats.avg_cadence = vals.reduce((a, b) => a + b, 0) / vals.length
+        if (vals.length) stats.avg_cadence = vals.reduce((a, b) => a + b, 0) / vals.length
       }
       return stats
     })

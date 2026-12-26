@@ -45,6 +45,7 @@
   "operation_trend_explanation": "Trendek magyarázata",
   "operation_nutrition_photo_estimate": "Becslés ételfotó alapján",
   "operation_automatic_workout_analysis": "Automatikus edzéselemzés",
+  "operation_automatic_weekly_report": "Automatikus heti jelentés",
   "operation_LOG_NUTRITION_AI": "Étkezésnaplózás AI-jal",
   "operation_chat_title_generation": "Csevegéscím készítése",
   "operation_chat_skill_router": "Csevegés irányítása",
@@ -66,14 +67,12 @@
   "paywall_none_left": "Elfogyott",
   "paywall_left": "Még {count}",
   "bullet_higher_limits": "Magasabb korlátok",
-  "bullet_chat_1": "Gyorsabb AI-válaszok",
   "bullet_chat_2": "Részletesebb edzéskontextus",
   "bullet_workout_analysis_1": "Végrehajtási pontszám minden edzéshez",
   "bullet_workout_analysis_2": "Világosabb visszajelzés a tempóbeosztásról és a terhelésről",
   "bullet_daily_checkin_1": "Újragenerálás, ha változik a napod",
   "bullet_daily_checkin_2": "A készenléted jobb követése",
   "bullet_activity_recommendation_1": "Ajánlások finomítása visszajelzéssel",
-  "bullet_activity_recommendation_2": "Gyorsabb tervmódosítások",
   "bullet_weekly_plan_generation_1": "Strukturált edzésblokkok",
   "bullet_weekly_plan_generation_2": "Tervfrissítések a naptárad alapján",
   "bullet_generate_structured_workout_1": "Sportágra szabott edzések",
@@ -85,5 +84,6 @@
   "bullet_nutrition_analysis_1": "Visszajelzés az energiapótlás időzítéséről",
   "bullet_nutrition_analysis_2": "A terv követésének alakulása",
   "bullet_wellness_analysis_1": "Magyarázat a regeneráció alakulásához",
-  "bullet_wellness_analysis_2": "Jelzés szokatlan közérzeti értékeknél"
+  "paywall_unavailable_title": "Nem sikerült ellenőrizni a használati limiteket",
+  "paywall_unavailable_desc": "Kérjük, próbáld meg újra egy pillanat múlva."
 }

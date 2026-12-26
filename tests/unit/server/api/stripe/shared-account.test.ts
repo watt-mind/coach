@@ -260,6 +260,67 @@ describe('a subscription with an unknown product that was never recorded', () =>
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['invoice.payment_failed', { amount_due: 1500, attempt_count: 1 }],
+    ['invoice.payment_succeeded', { amount_paid: 1500, billing_reason: 'subscription_cycle' }]
+  ])('sends no email and logs for %s of another application', async (eventType, fields) => {
+    subscriptions = [other()]
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      id: 'evt_inv_other',
+      type: eventType,
+      created: now,
+      data: {
+        object: {
+          id: 'in_other',
+          customer: 'cus_1',
+          currency: 'usd',
+          parent: { subscription_details: { subscription: 'sub_other' } },
+          ...fields
+        }
+      }
+    } as any)
+
+    await expect((await load('webhook'))({} as any)).resolves.toEqual({ received: true })
+    expect(dispatchTask).not.toHaveBeenCalled()
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('in_other'))
+  })
+
+  it.each([
+    ['invoice.payment_failed', 'PaymentFailed', { amount_due: 1500, attempt_count: 1 }],
+    [
+      'invoice.payment_succeeded',
+      'PaymentSucceeded',
+      { amount_paid: 1500, billing_reason: 'subscription_cycle' }
+    ]
+  ])(
+    'sends %s email when %s matches a Coach Watts subscription',
+    async (eventType, templateKey, fields) => {
+      vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+        id: 'evt_inv_cw',
+        type: eventType,
+        created: now,
+        data: {
+          object: {
+            id: 'in_cw',
+            customer: 'cus_1',
+            currency: 'usd',
+            parent: { subscription_details: { subscription: 'sub_1' } },
+            ...fields
+          }
+        }
+      } as any)
+
+      await expect((await load('webhook'))({} as any)).resolves.toEqual({ received: true })
+      expect(dispatchTask).toHaveBeenCalledWith(
+        'send-email',
+        expect.objectContaining({
+          templateKey,
+          props: expect.objectContaining({ tier: 'PRO' })
+        })
+      )
+    }
+  )
+
   it('keeps the current plan when a scheduled change names an unknown price', async () => {
     subscriptions = [subscription('sub_1', PRO)]
     vi.mocked(stripe.prices.retrieve).mockResolvedValue({ product: 'prod_other' } as any)
@@ -340,6 +401,16 @@ describe('checkout with a customer that another application uses too', () => {
     ]
 
     await expect(checkout()).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('refuses checkout with 503 when subscriptionsEnabled is false', async () => {
+    ;(config.public as any).subscriptionsEnabled = false
+    try {
+      await expect(checkout()).rejects.toMatchObject({ statusCode: 503 })
+      expect(stripe.checkout.sessions.create).not.toHaveBeenCalled()
+    } finally {
+      delete (config.public as any).subscriptionsEnabled
+    }
   })
 })
 

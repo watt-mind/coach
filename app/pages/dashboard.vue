@@ -133,6 +133,8 @@
                   v-if="nutritionEnabled"
                   class="lg:col-span-2"
                   :nutrition="todayNutrition"
+                  :active-feed="nutritionActiveFeed"
+                  :loading-feed="loadingNutrition"
                   :settings="nutritionSettings"
                   :weight="userStore.currentWeightKg || 75"
                   :loading="loadingNutrition"
@@ -141,6 +143,7 @@
                 <DashboardNextUpCard
                   :class="{ 'lg:col-span-3': !nutritionEnabled }"
                   :workouts="upcomingWorkouts"
+                  :events="dashboardEvents"
                   :loading="loadingUpcoming"
                   :error="upcomingWorkoutsError"
                   @retry="fetchUpcomingWorkouts"
@@ -227,15 +230,22 @@
               >
                 <div class="flex flex-col gap-3 sm:gap-5 lg:col-span-2">
                   <DashboardRecentActivityCard />
-                  <DashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
+                  <LazyDashboardMonthlyComparisonCard v-if="canUseDashboardActions" />
                 </div>
                 <div class="flex flex-col gap-3 sm:gap-5">
                   <DashboardAthleteProfileCard
+                    :today-nutrition="todayNutrition"
+                    :events="dashboardEvents"
+                    :pmc-data="dashboardPmcData"
+                    :pmc-loading="loadingDashboardPmc"
                     @open-wellness="openWellnessModal"
                     @open-training-load="openTrainingLoadModal"
+                    @refresh-nutrition="fetchTodayNutrition"
                   />
                   <DashboardPerformanceScoresCard
                     ref="performanceScoresCard"
+                    :pmc-data="dashboardPmcData"
+                    :pmc-loading="loadingDashboardPmc"
                     @open-score-modal="openScoreModal"
                     @open-training-load="openTrainingLoadModal"
                   />
@@ -280,7 +290,7 @@
 
   <!-- Score Detail Modal -->
   <LazyScoreDetailModal
-    v-if="showScoreModal"
+    v-if="hasScoreModalOpened"
     v-model="showScoreModal"
     :title="scoreModalData.title"
     :score="scoreModalData.score"
@@ -402,16 +412,18 @@
       recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
+      fetchDashboardEvents(),
+      fetchDashboardPmc(),
       checkinStore.fetchToday(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
+    await performanceScoresCard.value?.refresh()
   }
 
   async function handleIngestAllComplete(run: {
     output?: { success?: boolean; failedCount?: number; results?: any[] }
   }) {
     await handleIngestTaskComplete()
-    await performanceScoresCard.value?.refresh()
 
     // Require an explicit success flag — missing output must not look like a full sync.
     const failedCount = Number(run.output?.failedCount || 0)
@@ -483,9 +495,41 @@
   // Also without an app, because a plan made by hand belongs on Today too.
   const showsToday = computed(() => Boolean(onboardingStatus.value) && !showFullSetupHub.value)
   const todayNutrition = ref<any>(null)
+  const nutritionActiveFeed = ref<any>(null)
   const nutritionSettings = ref<any>(null)
   const loadingNutrition = ref(false)
+  const dashboardEvents = ref<any[] | null>(null)
+  const dashboardPmcData = ref<any>(null)
+  const loadingDashboardPmc = ref(false)
   const hasLoadedDashboardWidgets = ref(false)
+
+  const trainingLoadDisplayMode = computed(
+    () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
+  )
+
+  async function fetchDashboardEvents() {
+    try {
+      const events = await ($fetch as any)('/api/events')
+      dashboardEvents.value = Array.isArray(events) ? events : []
+    } catch (error) {
+      console.error('Failed to fetch dashboard events:', error)
+      dashboardEvents.value = []
+    }
+  }
+
+  async function fetchDashboardPmc() {
+    loadingDashboardPmc.value = true
+    try {
+      dashboardPmcData.value = await ($fetch as any)('/api/performance/pmc', {
+        query: { days: 8, displayMode: trainingLoadDisplayMode.value }
+      })
+    } catch (error) {
+      console.error('Failed to fetch dashboard PMC:', error)
+      dashboardPmcData.value = null
+    } finally {
+      loadingDashboardPmc.value = false
+    }
+  }
 
   async function loadDashboardWidgets() {
     if (!showsToday.value || hasLoadedDashboardWidgets.value) {
@@ -498,6 +542,8 @@
       recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
+      fetchDashboardEvents(),
+      fetchDashboardPmc(),
       checkinStore.fetchToday(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
@@ -506,6 +552,7 @@
   async function fetchTodayNutrition() {
     if (!nutritionEnabled.value) {
       todayNutrition.value = null
+      nutritionActiveFeed.value = null
       nutritionSettings.value = null
       loadingNutrition.value = false
       return
@@ -513,12 +560,13 @@
     loadingNutrition.value = true
     try {
       const dateStr = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-      const [nData, sData] = await Promise.all([
+      const [nData, sData, feedData] = await Promise.all([
         ($fetch as any)(`/api/nutrition/${dateStr}`),
-        ($fetch as any)('/api/profile/nutrition')
+        ($fetch as any)('/api/profile/nutrition'),
+        ($fetch as any)('/api/nutrition/active-feed').catch(() => null)
       ])
       todayNutrition.value = nData
-
+      nutritionActiveFeed.value = feedData
       nutritionSettings.value = sData.settings
     } catch (error: any) {
       if (error.statusCode !== 404) {
@@ -593,18 +641,33 @@
 
   useSetupProgress({ onImported: handleIngestTaskComplete })
 
+  // The layout loads the profile on the server for every first page, not only for this one
+  const isFirstPage = useNuxtApp().isHydrating
+
   // Initial data fetch
   onMounted(async () => {
     try {
+      const skipFreshSsrRefresh =
+        isFirstPage && userStore.profileHydratedFromSsr && Boolean(userStore.profile)
+      if (skipFreshSsrRefresh) {
+        userStore.profileHydratedFromSsr = false
+      }
       await Promise.all([
         integrationStore.fetchStatus(),
-        // A profile cached before this visit misses what was added or deleted since.
-        userStore.fetchProfile(Boolean(userStore.profile)),
+        // A profile cached before this visit misses what was added or deleted since,
+        // but a profile just hydrated by SSR for this visit does not need a second fetch.
+        userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
         refreshOnboardingStatus()
       ])
       void loadDashboardWidgets()
     } finally {
       isLoading.value = false
+    }
+  })
+
+  watch(trainingLoadDisplayMode, () => {
+    if (hasLoadedDashboardWidgets.value) {
+      void fetchDashboardPmc()
     }
   })
 
@@ -634,6 +697,7 @@
 
   // Score detail modal state
   const showScoreModal = ref(false)
+  const hasScoreModalOpened = useOpenedOnce(showScoreModal)
   const scoreModalData = ref<{
     title: string
     score: number | null

@@ -10,6 +10,7 @@
     title: 'AI Failed Requests'
   })
 
+  const { formatDate, formatTime } = useFormat()
   // Options for filters
   const feedbackOptions = [
     { label: 'All Feedback', value: 'ANY' },
@@ -29,6 +30,14 @@
 
   // Debounce search
   const searchDebounced = refDebounced(search, 500)
+
+  watch(
+    [searchDebounced, feedback, operation, model, userId],
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
 
   // Fetch Data - strictly failures
   const { data, pending, refresh } = await useFetch('/api/admin/ai/logs', {
@@ -182,10 +191,8 @@
                       class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400"
                     >
                       <div class="flex flex-col">
-                        <span>{{ new Date(log.createdAt).toLocaleDateString() }}</span>
-                        <span class="text-xs">{{
-                          new Date(log.createdAt).toLocaleTimeString()
-                        }}</span>
+                        <span>{{ formatDate(log.createdAt) }}</span>
+                        <span class="text-xs">{{ formatTime(log.createdAt) }}</span>
                       </div>
                     </td>
                     <td class="px-6 py-4 whitespace-nowrap">

@@ -319,6 +319,15 @@
                 </div>
               </UCard>
             </div>
+            <div v-if="reportStore.hasMore" class="flex justify-center p-4">
+              <UButton
+                color="neutral"
+                variant="outline"
+                :loading="reportStore.loadingMore"
+                @click="reportStore.fetchReports(true)"
+                >{{ t('list_load_more') }}</UButton
+              >
+            </div>
           </div>
         </div>
       </div>

@@ -483,14 +483,7 @@
               >
                 <client-only>
                   <StreamChart
-                    :datasets="
-                      selectedStreams.map((key) => ({
-                        label: getStreamMetadata(key).label,
-                        data: displayStreams[key],
-                        color: getStreamMetadata(key).color,
-                        unit: getStreamMetadata(key).unit
-                      }))
-                    "
+                    :datasets="unifiedChartDatasets"
                     :labels="zoomedStreams.time"
                     :height-class="'h-full'"
                     :highlight-index="zoomedHoverIndex"
@@ -611,6 +604,10 @@
   import { moveItem } from '~/utils/reorder'
   import StreamChart from '~/components/charts/streams/BaseStreamChart.vue'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('workout')
@@ -619,7 +616,7 @@
 
   const route = useRoute()
   const userStore = useUserStore()
-  const workoutId = route.params.id as string
+  const workoutId = computed(() => String(route.params.id || ''))
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -656,6 +653,17 @@
   const selectedStreamObjects = ref<{ label: string; value: string }[]>([])
   const selectedStreamValues = ref<string[]>([])
   const selectedStreams = computed(() => selectedStreamObjects.value.map((s) => s.value))
+  const unifiedChartDatasets = computed(() =>
+    selectedStreams.value.map((key) => {
+      const meta = getStreamMetadata(key)
+      return {
+        label: meta.label,
+        data: displayStreams.value[key],
+        color: meta.color,
+        unit: meta.unit
+      }
+    })
+  )
   const summaryPolylineCoordinates = computed<[number, number][]>(() => {
     const polyline = workout.value?.summaryPolyline
     if (!polyline) return []
@@ -762,6 +770,8 @@
     ]
   })
 
+  let isHydratingStreamSelection = false
+
   // Save selection and order when changed
   watch(
     selectedStreamObjects,
@@ -776,9 +786,14 @@
         selectedStreamValues.value = newValues
       }
 
+      if (isHydratingStreamSelection) return
+
       // Save preference including ORDER
       if (newValues.length > 0) {
-        userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        const saved = userStore.user?.dashboardSettings?.mapSelectedStreams
+        if (JSON.stringify(saved) !== JSON.stringify(newValues)) {
+          userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        }
       }
     },
     { deep: true }
@@ -946,17 +961,17 @@
   })
 
   // useFetch forwards the SSR request cookies; raw $fetch inside useAsyncData does not.
-  const workoutEndpoint: string = `/api/workouts/${workoutId}`
-  const streamsEndpoint: string = `/api/workouts/${workoutId}/streams`
+  const workoutEndpoint = computed(() => `/api/workouts/${workoutId.value}`)
+  const streamsEndpoint = computed(() => `/api/workouts/${workoutId.value}/streams`)
   const [{ data: workoutData, error: workoutError }, { data: streamsData, error: streamsError }] =
     (await Promise.all([
       useFetch(workoutEndpoint as any, {
-        key: `workout-map-${workoutId}`,
+        key: () => `workout-map-${workoutId.value}`,
         query: { includeStreams: false },
         lazy: true
       }),
       useFetch(streamsEndpoint as any, {
-        key: `workout-streams-${workoutId}`,
+        key: () => `workout-streams-${workoutId.value}`,
         lazy: true
       })
     ])) as any
@@ -1020,21 +1035,29 @@
               .filter(Boolean)
           }
         } // Initialize from user settings or auto-detect
-        const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
-        if (Array.isArray(savedSelection) && savedSelection.length > 0) {
-          selectedStreamObjects.value = savedSelection.map((key) => ({
-            label: getStreamMetadata(key).label,
-            value: key
-          }))
-        } else if (selectedStreamObjects.value.length === 0) {
-          const initial: string[] = []
-          if (newStreams.heartrate) initial.push('heartrate')
-          if (newStreams.altitude) initial.push('altitude')
-          if (newStreams.watts) initial.push('watts')
+        // Initialize from user settings or auto-detect
+        isHydratingStreamSelection = true
+        try {
+          const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
+          if (Array.isArray(savedSelection) && savedSelection.length > 0) {
+            selectedStreamObjects.value = savedSelection.map((key) => ({
+              label: getStreamMetadata(key).label,
+              value: key
+            }))
+          } else if (selectedStreamObjects.value.length === 0) {
+            const initial: string[] = []
+            if (newStreams.heartrate) initial.push('heartrate')
+            if (newStreams.altitude) initial.push('altitude')
+            if (newStreams.watts) initial.push('watts')
 
-          selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
-            initial.includes(option.value)
-          )
+            selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
+              initial.includes(option.value)
+            )
+          }
+        } finally {
+          nextTick(() => {
+            isHydratingStreamSelection = false
+          })
         }
 
         loading.value = false
@@ -1094,7 +1117,7 @@
 
     try {
       peakPowerLoading.value = true
-      const data = await ($fetch as any)(`/api/workouts/${workoutId}/power-curve`)
+      const data = await ($fetch as any)(`/api/workouts/${workoutId.value}/power-curve`)
       peakPowerWindows.value = Array.isArray(data?.powerCurve) ? data.powerCurve : []
     } catch (e) {
       console.error('Failed to load peak power windows:', e)
@@ -1110,7 +1133,7 @@
 
     try {
       selectedSegmentSummary.value = await ($fetch as any)(
-        `/api/workouts/${workoutId}/segment-summary`,
+        `/api/workouts/${workoutId.value}/segment-summary`,
         {
           method: 'POST',
           body: { startTime, endTime }
@@ -1391,7 +1414,7 @@
     const toast = useToast()
     try {
       isExporting.value = true
-      const response = await fetch(`/api/workouts/${workoutId}/export/gpx`, {
+      const response = await fetch(`/api/workouts/${workoutId.value}/export/gpx`, {
         credentials: 'include'
       })
       if (!response.ok) {
@@ -1401,7 +1424,7 @@
       const blob = await response.blob()
       const disposition = response.headers.get('content-disposition')
       const filenameMatch = disposition?.match(/filename="([^"]+)"/)
-      const filename = filenameMatch?.[1] || `workout-${workoutId}.gpx`
+      const filename = filenameMatch?.[1] || `workout-${workoutId.value}.gpx`
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url

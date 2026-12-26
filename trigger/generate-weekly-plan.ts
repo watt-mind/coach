@@ -11,7 +11,9 @@ import {
 } from '../server/utils/event-schedule'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { prisma } from '../server/utils/db'
-import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
+import { createStartTimePicker } from '../server/utils/start-time-slots'
+import { isRestWeek } from '../shared/rest-week'
+import { weekFocus } from '../app/utils/week-focus'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
@@ -472,6 +474,8 @@ export async function runGenerateWeeklyPlan(payload: {
         distanceMeters: true,
         tss: true,
         targetArea: true,
+        startTime: true,
+        managedBy: true,
         ...SETTLED_FIELDS
       }
     }),
@@ -588,7 +592,8 @@ CONTEXT FROM MASTER PLAN:
 - Current Block: "${plannedWeek.block.name}" (${plannedWeek.block.type} Phase)
 - Block Focus: ${plannedWeek.block.primaryFocus}
 - Current Week: Week ${plannedWeek.weekNumber} of ${plannedWeek.block.durationWeeks} in this block.
-- Week Focus: ${plannedWeek.focus || 'Standard Progression'}
+- Week Focus: ${weekFocus(plannedWeek) || 'Standard Progression'}
+- Recovery Week: ${plannedWeek.isRecovery ? 'Yes. Keep the volume and intensity low.' : 'No'}
 - Target Weekly Volume: ${Math.round(plannedWeek.volumeTargetMinutes / 60)} hours
 - Target Weekly TSS: ${weekTssTarget ?? 'not set'}
 `
@@ -625,6 +630,33 @@ CONTEXT FROM MASTER PLAN:
       }
     }
   }
+
+  // Weeks set to 0 hours among the planned days: the week asked for, else those of the live plan.
+  const findRestWeeks = async (client: Prisma.TransactionClient) =>
+    client.trainingWeek.findMany({
+      where: {
+        ...(trainingWeekId
+          ? { id: trainingWeekId }
+          : { block: { plan: { userId, status: 'ACTIVE' } } }),
+        volumeTargetMinutes: 0,
+        tssTarget: 0,
+        startDate: { lte: calendarEnd },
+        endDate: { gte: calendarStart }
+      },
+      select: { startDate: true, endDate: true }
+    })
+  const isWithin = (date: string, weeks: Array<{ startDate: Date; endDate: Date }>) =>
+    weeks.some(
+      (week) => date >= formatDateUTC(week.startDate) && date <= formatDateUTC(week.endDate)
+    )
+  let restWeeks: Array<{ startDate: Date; endDate: Date }> = []
+  if (!plannedWeek) restWeeks = await findRestWeeks(prisma)
+  else if (isRestWeek(plannedWeek)) restWeeks = [plannedWeek]
+  const plannedDays = Array.from({ length: effectiveDaysToPlan }, (_, day) =>
+    formatDateUTC(new Date(calendarStart.getTime() + day * 86400000))
+  ).filter((date) => date >= firstPlannedDay)
+  const restDays = plannedDays.filter((date) => isWithin(date, restWeeks))
+  const isWeekOff = restDays.length === plannedDays.length
 
   // Calculate current and target TSS values
   const currentWeeklyTSS = trainingContext.loadTrend.weeklyTSSAvg
@@ -764,7 +796,7 @@ ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTION
 TRAINING AVAILABILITY (when user can train):
 ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
-USER INSTRUCTIONS (HIGHEST PRIORITY):
+${restDays.length ? `DAYS OFF (the athlete set this week to 0 hours, add no workouts): ${restDays.join(', ')}\n\n` : ''}USER INSTRUCTIONS (HIGHEST PRIORITY):
 ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above everything else. They override standard progression and availability constraints.` : 'No special instructions.'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
@@ -892,7 +924,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       counted
     })
 
-  let plan = await generatePlan(prompt)
+  // With every day off there is nothing to ask. The run still removes what was generated before.
+  let plan: any = isWeekOff
+    ? { weekSummary: '', totalTSS: 0, days: [] }
+    : await generatePlan(prompt)
 
   // Validate the generated week against the plan week's volume budget (when linked)
   // and duration sanity bounds. One corrective retry, then deterministic clamping,
@@ -922,7 +957,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const takeDays = (): any[] => {
     if (!Array.isArray((plan as any)?.days)) return []
     ;(plan as any).days = (plan as any).days.filter(
-      (d: any) => d.date >= firstPlannedDay || completedDays.has(d.date)
+      (d: any) =>
+        completedDays.has(d.date) || (d.date >= firstPlannedDay && !restDays.includes(d.date))
     )
     return (plan as any).days
   }
@@ -1014,6 +1050,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       : 0
   }
 
+  // Kept and hand-made workouts stay on their day; new ones go around them.
+  const pickStartTime = createStartTimePicker({
+    availability,
+    defaultStartTime: user?.defaultWorkoutStartTime,
+    booked: existingPlannedWorkouts.filter((w) => isAnchored(w) || w.managedBy === 'USER')
+  })
+
   // Insert new workouts from the generated plan
   const daysArray = Array.isArray((plan as any)?.days) ? (plan as any).days : []
   const workoutsToCreate = daysArray
@@ -1076,10 +1119,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       return {
         userId,
         date: workoutDate, // Stored as UTC start of day for user
-        startTime: resolveNewWorkoutStartTime(
-          null,
+        startTime: pickStartTime(
+          workoutDate,
           normalizeGeneratedWorkoutType(d.workoutType),
-          user?.defaultWorkoutStartTime
+          (d.durationMinutes || 0) * 60
         ),
         title: d.title,
         description: d.description + (d.reasoningText ? `\n\nReasoning: ${d.reasoningText}` : ''),
@@ -1128,7 +1171,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       })
     )?.id
 
-  if (workoutsToCreate.length === 0) {
+  if (workoutsToCreate.length === 0 && !isWeekOff) {
     logger.warn('No workouts to create found in plan - keeping existing workouts')
     return { success: false, reason: 'NO_WORKOUTS_GENERATED' }
   }
@@ -1162,6 +1205,25 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       // schedule instead of adding to it. NO KEY leaves inserts that reference the user free.
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
 
+      // The athlete can set a week to 0 hours while the model answers.
+      const currentRestWeeks = await findRestWeeks(tx)
+      const isStillPlanned = (w: { date: Date }) =>
+        !isWithin(formatDateUTC(w.date), currentRestWeeks)
+      const allowedWorkouts = workoutsToCreate.filter(isStillPlanned)
+      if (allowedWorkouts.length < workoutsToCreate.length) {
+        const days = daysArray.filter(
+          (d: any) => !isWithin(d.date, currentRestWeeks) || completedDays.has(d.date)
+        )
+        const sum = (field: string) =>
+          days.reduce((total: number, d: any) => total + (d[field] || 0), 0)
+        Object.assign(planData, {
+          planJson: { ...(plan as any), days, totalTSS: sum('targetTSS') },
+          totalTSS: sum('targetTSS'),
+          totalDuration: sum('durationMinutes') * 60,
+          workoutCount: days.filter((d: any) => d.workoutType !== 'Rest').length
+        })
+      }
+
       // The lock makes a plan that is being ended right now wait for this save, or the reverse.
       if (targetTrainingWeekId) {
         const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
@@ -1188,12 +1250,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         if (!isSameWeek) return PLAN_CHANGED_RESULT
         if (isPreview) {
           return {
-            preview: await saveDraftWeekPreview(
-              tx,
-              planData,
-              targetTrainingWeekId,
-              workoutsToCreate
-            )
+            preview: await saveDraftWeekPreview(tx, planData, targetTrainingWeekId, allowedWorkouts)
           }
         }
       }
@@ -1210,7 +1267,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       const settledDays = daysOf(current.filter(isSettled))
       const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
       scope.id.notIn.push(...current.filter(isOnSettledDay).map((w) => w.id))
-      const newWorkouts = workoutsToCreate.filter((w: { date: Date }) => !isOnSettledDay(w))
+      const newWorkouts = allowedWorkouts.filter((w: { date: Date }) => !isOnSettledDay(w))
 
       // Read again: the plan may have been deleted, or created by another run, in the meantime.
       const existingPlan = await tx.weeklyTrainingPlan.findFirst({

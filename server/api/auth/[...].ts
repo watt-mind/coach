@@ -6,7 +6,15 @@ import { PrismaAdapter } from '@next-auth/prisma-adapter'
 import { prisma } from '../../utils/db'
 import { getCachedSessionLookup, lookupSessionByToken } from '../../utils/session-lookup'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { deleteCookie, eventHandler, getCookie, isMethod, readBody, setCookie } from 'h3'
+import {
+  deleteCookie,
+  eventHandler,
+  getCookie,
+  getRouterParam,
+  isMethod,
+  readBody,
+  setCookie
+} from 'h3'
 import { logAction } from '../../utils/audit'
 import { COOKIE_CONSENT_NAME } from '../../../shared/cookie-consent'
 import { DEFAULT_TRIAL_DAYS } from '../../../shared/trial-config'
@@ -165,7 +173,8 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        syncStatus: 'SUCCESS'
+        syncStatus: 'SUCCESS',
+        errorMessage: null
       },
       create: {
         userId: user.id,
@@ -177,6 +186,19 @@ const syncIntervalsIntegration = async (user: any, account: any) => {
         scope: account.scope,
         syncStatus: 'SUCCESS',
         ingestWorkouts: true
+      }
+    })
+    await prisma.account.updateMany({
+      where: {
+        userId: user.id,
+        provider: 'intervals',
+        providerAccountId: account.providerAccountId
+      },
+      data: {
+        access_token: account.access_token ?? null,
+        refresh_token: account.refresh_token ?? null,
+        expires_at: account.expires_at ?? null,
+        scope: account.scope ?? null
       }
     })
     console.log('Successfully synced Intervals.icu integration')
@@ -216,7 +238,8 @@ const syncStravaIntegration = async (user: any, account: any) => {
         expiresAt: account.expires_at ? new Date(account.expires_at * 1000) : undefined,
         externalUserId: account.providerAccountId,
         scope: account.scope,
-        syncStatus: 'SUCCESS'
+        syncStatus: 'SUCCESS',
+        errorMessage: null
       },
       create: {
         userId: user.id,
@@ -565,7 +588,7 @@ const authHandler = NuxtAuthHandler({
 })
 
 export default eventHandler(async (event) => {
-  const [action, provider] = event.context.params?._?.split('/') ?? []
+  const [action, provider] = getRouterParam(event, '_')?.split('/') ?? []
   if (action === 'signin' && isMethod(event, 'POST')) {
     const body = await readBody(event).catch(() => null)
     const asksToLink = String(body?.link) === 'true'

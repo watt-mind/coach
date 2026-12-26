@@ -128,8 +128,15 @@ export default defineEventHandler(async (event) => {
     }
   })
 
+  // Of somebody else's template only the name is shown
+  const accessibleTemplate =
+    report.template && !report.template.isSystem && report.template.userId !== user.id
+      ? { name: report.template.name }
+      : report.template
+
   return {
     ...report,
+    template: accessibleTemplate,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

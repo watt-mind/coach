@@ -437,10 +437,12 @@
   import PublicPageHero from './PublicPageHero.vue'
   import PublicPageMissing from './PublicPageMissing.vue'
   import PublicPageSection from './PublicPageSection.vue'
-  import PublicProfileEditorRail from './PublicProfileEditorRail.vue'
   import PublicQuote from './PublicQuote.vue'
   import PublicRichText from './PublicRichText.vue'
   import PublicTagList from './PublicTagList.vue'
+  const PublicProfileEditorRail = defineAsyncComponent(
+    () => import('./PublicProfileEditorRail.vue')
+  )
 
   const { serverError, serverText } = useServerMessage()
 
@@ -481,9 +483,19 @@
       : {}
   )
 
-  const { data, pending, refresh } = await useFetch(publicEndpoint, {
+  const {
+    data,
+    pending,
+    error: publicError,
+    refresh
+  } = await useFetch(publicEndpoint, {
     key: () => `${props.role}-public-profile-${slug.value}`
   })
+
+  if (import.meta.server && !(data.value as any)?.profile) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, publicError.value?.statusCode ?? 404)
+  }
 
   const notFoundTitle = computed(() =>
     t.value(props.role === 'coach' ? 'pp_coach_not_found' : 'pp_athlete_not_found')
@@ -581,9 +593,9 @@
       t.value(props.role === 'coach' ? 'pp_seo_coach_desc' : 'pp_seo_athlete_desc')
   })
 
-  useHead({
+  useHead(() => ({
     link: [{ rel: 'canonical', href: canonicalUrl.value }]
-  })
+  }))
 
   function formatSectionLabel(type: string) {
     return (

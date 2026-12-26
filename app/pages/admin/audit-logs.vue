@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { watchDebounced } from '@vueuse/core'
+  import { refDebounced } from '@vueuse/core'
 
   definePageMeta({
     layout: 'admin',
@@ -20,42 +20,33 @@
   const limit = ref(20)
   const searchAction = ref('')
   const searchUser = ref('')
+  const debouncedAction = refDebounced(searchAction, 500)
+  const debouncedUser = refDebounced(searchUser, 500)
 
-  const { data, pending, refresh } = await useFetch('/api/admin/audit-logs', {
+  watch(
+    [debouncedAction, debouncedUser],
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
+
+  const { data, pending, error, refresh } = await useFetch('/api/admin/audit-logs', {
     query: {
       page,
       limit,
-      action: searchAction,
-      userId: searchUser
+      action: debouncedAction,
+      userId: debouncedUser
     },
-    watch: [page, searchAction]
+    watch: [page, debouncedAction, debouncedUser]
   })
-
-  // Debounce user search
-  watchDebounced(
-    searchUser,
-    () => {
-      page.value = 1
-      refresh()
-    },
-    { debounce: 500, maxWait: 1000 }
-  )
-
-  // Debounce action search
-  watchDebounced(
-    searchAction,
-    () => {
-      page.value = 1
-      refresh()
-    },
-    { debounce: 500, maxWait: 1000 }
-  )
 
   const logs = computed(() => data.value?.logs || [])
   const total = computed(() => data.value?.total || 0)
 
+  const { formatDateTime } = useFormat()
   const formatDate = (dateStr: string) => {
-    return new Date(dateStr).toLocaleString()
+    return formatDateTime(dateStr)
   }
 
   useHead({
@@ -120,7 +111,15 @@
               <tbody
                 class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
               >
-                <tr v-for="row in logs as any[]" :key="row.id">
+                <tr v-if="error">
+                  <td colspan="7" class="px-6 py-12 text-center text-sm space-y-3">
+                    <p class="font-medium text-error">Failed to load audit logs.</p>
+                    <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+                      Retry
+                    </UButton>
+                  </td>
+                </tr>
+                <tr v-for="row in logs as any[]" v-else :key="row.id">
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {{ formatDate(row.createdAt) }}
                   </td>

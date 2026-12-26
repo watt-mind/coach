@@ -99,7 +99,7 @@
                   {{ msg.dismissals }}
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                  {{ new Date(msg.createdAt).toLocaleDateString() }}
+                  {{ formatDate(msg.createdAt) }}
                 </td>
                 <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                   <div class="flex justify-end gap-2">
@@ -251,6 +251,7 @@
     middleware: ['auth', 'admin']
   })
 
+  const { formatDate } = useFormat()
   const {
     data: messagesData,
     pending,
@@ -328,9 +329,18 @@
 
   async function deleteMessage(id: string) {
     if (!confirm('Are you sure?')) return
-    await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
-    refresh()
-    toast.add({ title: 'Message deleted' })
+    try {
+      await $fetch<any, string & {}>(`/api/admin/system-messages/${id}`, { method: 'DELETE' })
+      refresh()
+      toast.add({ title: 'Message deleted', color: 'success' })
+    } catch (e: any) {
+      console.error(e)
+      toast.add({
+        title: 'Error deleting message',
+        description: e?.data?.message || e?.message || 'Failed to delete message',
+        color: 'error'
+      })
+    }
   }
 
   function getTypeColor(type: string) {

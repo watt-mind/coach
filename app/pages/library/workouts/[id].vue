@@ -65,6 +65,7 @@
           <WorkoutTemplatePreview
             :template="template"
             :user-ftp="userFtp"
+            :sport-settings="sportSettings"
             :loading="loading"
             :generating="generating"
             :allow-edit="true"
@@ -277,6 +278,7 @@
 
   const userFtp = ref<number | undefined>(undefined)
   const userLthr = ref<number | undefined>(undefined)
+  const sportSettings = ref<any>(null)
   const generating = ref(false)
   const adjusting = ref(false)
   const isEditorOpen = ref(false)
@@ -321,6 +323,7 @@
       template.value = data.template
       userFtp.value = data.userFtp
       userLthr.value = data.userLthr
+      sportSettings.value = data.sportSettings
     } catch (error: any) {
       const statusCode = error?.statusCode || error?.status
       loadError.value = {
@@ -420,7 +423,11 @@
       await fetchTemplate()
       activeStepsTab.value = 'view'
     } catch (error: any) {
-      toast.add({ title: t.value('workout_toast_update_failed'), color: 'error' })
+      toast.add({
+        title: t.value('workout_toast_update_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
     }
   }
 

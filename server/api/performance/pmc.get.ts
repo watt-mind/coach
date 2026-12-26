@@ -3,10 +3,13 @@ import { prisma } from '../../utils/db'
 import { getUserTimezone, getUserLocalDate } from '../../utils/date'
 import type { PMCMetrics } from '../../utils/training-stress'
 import {
+  addDays,
   calculatePMCForDateRange,
   getInitialPMCValues,
   getCurrentFitnessSummary,
-  getFormStatus
+  getFormStatus,
+  LOAD_HISTORY_DAYS,
+  loadRowsForRange
 } from '../../utils/training-stress'
 
 const DEFAULT_DAYS = 90
@@ -86,15 +89,22 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const days = parseDays(query.days)
   const userId = user.id
-  const timezone = await getUserTimezone(userId)
   const requestedDisplayMode =
     query.displayMode === 'intervals' || query.displayMode === 'adjusted'
       ? (query.displayMode as 'intervals' | 'adjusted')
       : null
-  const settingsUser = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { dashboardSettings: true }
-  })
+
+  const [timezone, settingsUser] = await Promise.all([
+    (user as any).timezone
+      ? Promise.resolve((user as any).timezone as string)
+      : getUserTimezone(userId),
+    requestedDisplayMode || (user as any).dashboardSettings !== undefined
+      ? Promise.resolve({ dashboardSettings: (user as any).dashboardSettings })
+      : prisma.user.findUnique({
+          where: { id: userId },
+          select: { dashboardSettings: true }
+        })
+  ])
   const savedDisplayMode =
     (settingsUser?.dashboardSettings as any)?.trainingLoad?.displayMode === 'intervals'
       ? 'intervals'
@@ -104,12 +114,34 @@ export default defineEventHandler(async (event) => {
   // This mode promises the values of Intervals.icu, so ours must not correct them.
   const exactProviderLoads = displayMode === 'intervals'
 
-  // Get current fitness summary first to determine the true end date
-  const summary = await getCurrentFitnessSummary(userId, undefined, {
-    adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
-    timezone,
-    exactProviderLoads
-  })
+  let startDate = getUserLocalDate(timezone)
+  if (days === 'YTD') {
+    // January 1 of the athlete's year, as a calendar day.
+    startDate = new Date(Date.UTC(startDate.getUTCFullYear(), 0, 1))
+  } else {
+    // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
+    startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
+  }
+  startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
+
+  const preloadedRows = !exactProviderLoads
+    ? await loadRowsForRange(userId, addDays(startDate, -LOAD_HISTORY_DAYS), prisma)
+    : undefined
+
+  // Get current fitness summary and initial CTL/ATL in parallel using the shared rows
+  const [summary, initialValues] = await Promise.all([
+    getCurrentFitnessSummary(userId, undefined, {
+      adjustForTodayUncompletedPlannedTSS: displayMode === 'adjusted',
+      timezone,
+      exactProviderLoads,
+      ...(preloadedRows ? { rows: preloadedRows } : {})
+    }),
+    getInitialPMCValues(userId, startDate, undefined, {
+      exactProviderLoads,
+      timezone,
+      ...(preloadedRows ? { rows: preloadedRows } : {})
+    })
+  ])
 
   // Default end date is today (User Local Time @ UTC Midnight)
   let endDate = getUserLocalDate(timezone)
@@ -129,23 +161,6 @@ export default defineEventHandler(async (event) => {
   // Ensure we include the full end date by setting to end of day in UTC (since dates are UTC aligned)
   endDate.setUTCHours(23, 59, 59, 999)
 
-  let startDate = getUserLocalDate(timezone)
-
-  if (days === 'YTD') {
-    // January 1 of the athlete's year, as a calendar day.
-    startDate = new Date(Date.UTC(startDate.getUTCFullYear(), 0, 1))
-  } else {
-    // Start date is relative to TODAY, regardless of extended end date (to keep window consistent)
-    startDate.setUTCDate(startDate.getUTCDate() - (days - 1))
-  }
-
-  startDate.setUTCHours(0, 0, 0, 0) // Start from beginning of the start day (UTC)
-
-  // Get initial CTL/ATL values from before the date range
-  const initialValues = await getInitialPMCValues(userId, startDate, undefined, {
-    exactProviderLoads
-  })
-
   // Calculate PMC for date range
   const metrics = await calculatePMCForDateRange(
     startDate,
@@ -154,7 +169,7 @@ export default defineEventHandler(async (event) => {
     initialValues.ctl,
     initialValues.atl,
     undefined,
-    { timezone, exactProviderLoads }
+    { timezone, exactProviderLoads, ...(preloadedRows ? { rows: preloadedRows } : {}) }
   )
 
   // In adjusted mode the summary leaves out what is still planned for today, and so must the chart.

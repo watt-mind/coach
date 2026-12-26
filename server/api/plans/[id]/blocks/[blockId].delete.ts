@@ -1,7 +1,11 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftPlanDates
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
   processQueuedRemovals,
@@ -47,11 +51,14 @@ export default defineEventHandler(async (event) => {
 
     const deltaDays = -block.durationWeeks * 7
 
-    // 1. Delete AI workouts in this block; completed and USER ones are only unlinked
+    const linkedIds = await findPlanWorkoutIds(tx, planId!)
+
+    // 1. Delete AI workouts in this block; past, completed and USER ones are only unlinked
     queuedRemovals = await removeGeneratedPlannedWorkouts(
       tx,
       user.id,
-      block.weeks.map((w) => w.id)
+      block.weeks.map((w) => w.id),
+      today
     )
 
     // 2. Shift subsequent blocks backward
@@ -74,6 +81,7 @@ export default defineEventHandler(async (event) => {
 
     // 4. Delete the block
     await trainingBlockRepository.delete(blockId!, tx)
+    await relinkPlanWorkouts(tx, planId!, linkedIds)
 
     return { success: true }
   })

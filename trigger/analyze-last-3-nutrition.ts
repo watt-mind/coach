@@ -243,7 +243,7 @@ export const analyzeLast3NutritionTask = task({
       // Fetch last 3 days of nutrition data
       // Planning rows of future days and days without intake must not take up the limit
       const nutritionDays = await nutritionRepository.getForUser(userId, {
-        startDate,
+        startDate: getUserLocalDate(timezone, startDate),
         endDate: getUserLocalDate(timezone),
         where: { calories: { gt: 0 } },
         limit: 3,
@@ -296,8 +296,8 @@ export const analyzeLast3NutritionTask = task({
         {
           userId,
           operation: 'unified_report_generation',
-          entityType: 'Nutrition',
-          entityId: undefined
+          entityType: 'Report',
+          entityId: reportId
         }
       )) as any
 

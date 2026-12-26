@@ -53,7 +53,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
     event: { deleteMany: vi.fn(), findFirst: vi.fn() },
-    goal: { findMany: vi.fn(async () => []), update: vi.fn() }
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() },
+    trainingPlan: { findMany: vi.fn(async () => []) }
   }
 }))
 
@@ -278,6 +279,31 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       workoutId: 'w-1',
       activityId: 'i123'
     })
+  })
+
+  it.each([
+    ['a note', { type: 'Note' }, null],
+    [
+      'the empty copy of a Strava ride',
+      { type: 'Ride', source: 'STRAVA', _note: 'STRAVA activities are not available via the API' },
+      { id: 'strava-1' }
+    ]
+  ])('does not import %s from a webhook (CW-1368)', async (_, fields, strava) => {
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
+    const activity = {
+      id: 'i123',
+      start_date: '2026-01-21T19:11:43Z',
+      stream_types: [],
+      ...fields
+    }
+    vi.mocked(prisma.integration.findUnique).mockImplementation((({ where }: any) =>
+      Promise.resolve(
+        where.userId_provider?.provider === 'strava' ? strava : { id: 'i-1', ingestWorkouts: true }
+      )) as any)
+
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPLOADED', { activity })
+
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
   })
 
   it('keeps the payload when the fetched activity has no usable date (CW-1222)', async () => {
@@ -979,7 +1005,7 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
     vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({
       externalId: '12345',
       title: 'Sunday ride',
-      date: new Date('2026-07-13T08:00:00Z'),
+      date: new Date('2026-07-13T00:00:00Z'),
       type: 'Ride',
       userId: 'user-1'
     } as any)
@@ -999,6 +1025,15 @@ describe('a race changed into a regular workout on Intervals (CW-840)', () => {
         else events.push(create)
       })
     }
+  })
+
+  it.each(imports)('%s stores a race on its calendar day (CW-1368)', async (_, run) => {
+    await run('RACE_A')
+
+    expect(events[0]).toMatchObject({
+      date: new Date('2026-07-13T00:00:00Z'),
+      startTime: '08:00'
+    })
   })
 
   it.each(imports)('%s keeps what Intervals.icu does not send about a race', async (_, run) => {

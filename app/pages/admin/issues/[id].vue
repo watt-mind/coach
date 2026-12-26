@@ -13,13 +13,21 @@
   })
 
   const route = useRoute()
-  const id = route.params.id as string
+  const id = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const supportActionLoading = ref<'deactivate' | 'reactivate' | 'delete' | null>(null)
 
-  const { data: report, refresh: refreshReport } = await useFetch(`/api/admin/issues/${id}`)
+  const {
+    data: report,
+    pending: reportPending,
+    error: reportError,
+    refresh: refreshReport
+  } = await useFetch(() => `/api/admin/issues/${id.value}`, {
+    key: () => `admin-issue-${id.value}`
+  })
   const { data: comments, refresh: refreshComments } = await useFetch(
-    `/api/admin/issues/${id}/comments`
+    () => `/api/admin/issues/${id.value}/comments`,
+    { key: () => `admin-issue-comments-${id.value}` }
   )
   const showEditModal = ref(false)
   const deletingIssue = ref(false)
@@ -47,7 +55,7 @@
 
   async function updateStatus(newStatus: string) {
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { status: newStatus }
       })
@@ -60,7 +68,7 @@
 
   async function updatePriority(newPriority: string) {
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { priority: newPriority }
       })
@@ -84,7 +92,7 @@
   async function saveMetadata() {
     try {
       const currentMetadata = (report.value?.metadata as any) || {}
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: {
           metadata: {
@@ -121,7 +129,7 @@
     if (!newComment.value.trim()) return
     sendingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments`, {
         method: 'POST',
         body: { content: newComment.value, type: newCommentType.value }
       })
@@ -153,10 +161,13 @@
     if (!editingCommentId.value || !editingCommentContent.value.trim()) return
     savingComment.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments/${editingCommentId.value}`, {
-        method: 'PATCH',
-        body: { content: editingCommentContent.value }
-      })
+      await $fetch<any, string & {}>(
+        `/api/admin/issues/${id.value}/comments/${editingCommentId.value}`,
+        {
+          method: 'PATCH',
+          body: { content: editingCommentContent.value }
+        }
+      )
       toast.add({ title: 'Comment updated', color: 'success' })
       closeEditCommentModal()
       await refreshComments()
@@ -174,7 +185,7 @@
   async function deleteComment(commentId: string) {
     deletingCommentId.value = commentId
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments/${commentId}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments/${commentId}`, {
         method: 'DELETE'
       })
       toast.add({ title: 'Comment deleted', color: 'success' })
@@ -191,7 +202,7 @@
     acknowledgingCommentId.value = commentId
     try {
       const updatedComment = await ($fetch as any)(
-        `/api/admin/issues/${id}/comments/${commentId}/acknowledge`,
+        `/api/admin/issues/${id.value}/comments/${commentId}/acknowledge`,
         {
           method: 'POST'
         }
@@ -216,7 +227,7 @@
     reactingIssueId.value = true
     isIssueReactionPopoverOpen.value = false
     try {
-      await ($fetch as any)(`/api/admin/issues/${id}/reaction`, {
+      await ($fetch as any)(`/api/admin/issues/${id.value}/reaction`, {
         method: 'POST',
         body: { emoji }
       } as any)
@@ -234,7 +245,7 @@
     reactingCommentId.value = commentId
     openReactionCommentId.value = null
     try {
-      await ($fetch as any)(`/api/admin/issues/${id}/comments/${commentId}/reaction`, {
+      await ($fetch as any)(`/api/admin/issues/${id.value}/comments/${commentId}/reaction`, {
         method: 'POST',
         body: { emoji }
       } as any)
@@ -261,7 +272,7 @@
   async function deleteIssue() {
     deletingIssue.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, { method: 'DELETE' })
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, { method: 'DELETE' })
       toast.add({ title: 'Issue deleted', color: 'success' })
       await navigateTo('/admin/issues')
     } catch {
@@ -273,7 +284,7 @@
   }
 
   async function addSupportActionNote(content: string) {
-    await $fetch<any, string & {}>(`/api/admin/issues/${id}/comments`, {
+    await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments`, {
       method: 'POST',
       body: { content, type: 'NOTE' }
     })
@@ -304,7 +315,7 @@
         await addSupportActionNote('Admin reactivated the account from the ticket workspace.')
       }
 
-      await $fetch<any, string & {}>(`/api/admin/issues/${id}`, {
+      await $fetch<any, string & {}>(`/api/admin/issues/${id.value}`, {
         method: 'PUT',
         body: { status: 'RESOLVED' }
       })
@@ -575,7 +586,18 @@
 
     <template #body>
       <div class="w-full p-4 sm:p-6 space-y-6 max-w-4xl mx-auto">
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div v-if="reportPending" class="flex items-center justify-center p-12">
+          <UIcon name="i-ph-circle-notch-bold" class="animate-spin h-8 w-8 text-gray-400" />
+        </div>
+        <div v-else-if="reportError || !report" class="p-12 text-center space-y-4">
+          <UIcon name="i-ph-warning-circle-bold" class="h-12 w-12 text-red-500 mx-auto" />
+          <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Issue not found</h2>
+          <p class="text-sm text-gray-500">
+            {{ reportError?.statusMessage || 'This issue could not be loaded.' }}
+          </p>
+          <UButton to="/admin/issues" color="neutral" variant="outline">Back to Issues</UButton>
+        </div>
+        <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           <!-- Main Content (2/3) -->
           <div class="lg:col-span-2 space-y-6">
             <!-- Issue Title Section -->
@@ -1187,19 +1209,19 @@
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Workouts</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.workouts || 0 }}
+                      {{ (report?.user as any)?._count?.workouts || 0 }}
                     </p>
                   </div>
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Planned</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.plannedWorkouts || 0 }}
+                      {{ (report?.user as any)?._count?.plannedWorkouts || 0 }}
                     </p>
                   </div>
                   <div class="text-center p-1.5 bg-gray-50 dark:bg-gray-900 rounded">
                     <p class="text-[9px] font-black text-gray-400 uppercase">Wellness</p>
                     <p class="text-xs font-bold">
-                      {{ (report?.user as any)._count?.wellness || 0 }}
+                      {{ (report?.user as any)?._count?.wellness || 0 }}
                     </p>
                   </div>
                 </div>
@@ -1213,7 +1235,7 @@
                       >Total LLM Cost</span
                     >
                     <span class="text-sm font-black text-primary-700 dark:text-primary-300">
-                      ${{ (report?.user as any).totalLlmCost?.toFixed(4) || '0.0000' }}
+                      ${{ (report?.user as any)?.totalLlmCost?.toFixed(4) || '0.0000' }}
                     </span>
                   </div>
                 </div>

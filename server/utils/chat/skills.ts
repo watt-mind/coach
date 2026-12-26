@@ -127,7 +127,7 @@ export function expandSkillSelectionForRequest(
 
 type ChatSkillRouterParams = {
   userId: string
-  turnId: string
+  turnId?: string
   messages: any[]
   roomMetadata?: Record<string, any> | null
   requireToolApproval?: boolean
@@ -1324,7 +1324,7 @@ export function getRetryContinuationSkillSelection(messages: any[]): ChatSkillSe
 
 async function logRouterUsage(params: {
   userId: string
-  turnId: string
+  turnId?: string
   provider: string
   model: string
   success: boolean

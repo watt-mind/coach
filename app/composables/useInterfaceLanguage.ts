@@ -1,35 +1,35 @@
 import { useTolgee } from '@tolgee/vue'
-import { en } from '@nuxt/ui/locale'
+import en from '@nuxt/ui/runtime/locale/en.js'
 
-const UI_LOCALE_KEY_MAP: Record<string, string> = {
-  de: 'de',
-  es: 'es',
-  fr: 'fr',
-  hu: 'hu',
-  it: 'it',
-  ja: 'ja',
-  nl: 'nl',
-  ru: 'ru',
-  zh: 'zh_cn'
+const UI_LOCALE_LOADERS: Record<string, () => Promise<{ default: typeof en }>> = {
+  de: () => import('@nuxt/ui/runtime/locale/de.js'),
+  es: () => import('@nuxt/ui/runtime/locale/es.js'),
+  fr: () => import('@nuxt/ui/runtime/locale/fr.js'),
+  hu: () => import('@nuxt/ui/runtime/locale/hu.js'),
+  it: () => import('@nuxt/ui/runtime/locale/it.js'),
+  ja: () => import('@nuxt/ui/runtime/locale/ja.js'),
+  nl: () => import('@nuxt/ui/runtime/locale/nl.js'),
+  ru: () => import('@nuxt/ui/runtime/locale/ru.js'),
+  zh: () => import('@nuxt/ui/runtime/locale/zh_cn.js')
 }
 
-const SUPPORTED_UI_LOCALES = new Set(['en', ...Object.keys(UI_LOCALE_KEY_MAP)])
+const SUPPORTED_UI_LOCALES = new Set(['en', ...Object.keys(UI_LOCALE_LOADERS)])
 const loadedUiLocales = shallowRef<Record<string, typeof en>>({ en })
 const pendingUiLocales = new Map<string, Promise<typeof en>>()
 
-/** Loads the Nuxt UI locale pack on demand so English visitors only bundle `en`. */
+/** Loads the Nuxt UI locale pack on demand so visitors only bundle their active language. */
 export async function loadUiLocale(language?: string | null): Promise<typeof en> {
   if (!language || language === 'en') return en
   if (loadedUiLocales.value[language]) return loadedUiLocales.value[language]!
 
-  const exportKey = UI_LOCALE_KEY_MAP[language]
-  if (!exportKey) return en
+  const loadLocale = UI_LOCALE_LOADERS[language]
+  if (!loadLocale) return en
 
   let promise = pendingUiLocales.get(language)
   if (!promise) {
-    promise = import('@nuxt/ui/locale')
+    promise = loadLocale()
       .then((mod) => {
-        const locale = (mod as Record<string, typeof en>)[exportKey] ?? en
+        const locale = mod.default ?? en
         loadedUiLocales.value = { ...loadedUiLocales.value, [language]: locale }
         return locale
       })

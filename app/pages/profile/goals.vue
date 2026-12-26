@@ -18,7 +18,7 @@
   const showWizard = computed(() => !!route.query.new || !!route.query.edit)
   const editingGoalId = computed(() => route.query.edit as string)
 
-  const { data, pending: loading, refresh } = await useFetch('/api/goals')
+  const { data, pending: loading, error: goalsError, refresh } = await useFetch('/api/goals')
 
   const PRIORITY_RANK: Record<string, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 }
   const goalDay = (goal: any) => goal.eventDate || goal.targetDate || '9999'
@@ -1036,6 +1036,21 @@
 
           <div v-if="loading" class="space-y-3 sm:space-y-4">
             <USkeleton v-for="i in 2" :key="i" class="h-32 w-full rounded-xl" />
+          </div>
+
+          <div
+            v-else-if="goalsError && !showWizard"
+            class="rounded-xl border border-default bg-default p-6 text-center space-y-3"
+          >
+            <p class="text-base font-semibold text-highlighted">
+              {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+            </p>
+            <p class="text-sm text-muted">
+              {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+            </p>
+            <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+              {{ $t({ key: 'retry', ns: 'common' }) }}
+            </UButton>
           </div>
 
           <UiEmptyState

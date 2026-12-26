@@ -162,6 +162,7 @@ async function loadTriggerModules() {
     import('../../trigger/poll-ultrahuman'),
     import('../../trigger/process-resend-webhook'),
     import('../../trigger/process-sync-queue'),
+    import('../../trigger/rebuild-personal-bests'),
     import('../../trigger/recalculate-training-load'),
     import('../../trigger/recommend-nutrition-meal'),
     import('../../trigger/recommend-today-activity'),
@@ -173,7 +174,10 @@ async function loadTriggerModules() {
     import('../../trigger/sentry-error-test'),
     import('../../trigger/suggest-goals'),
     import('../../trigger/summarize-chat'),
-    import('../../trigger/trial-ending-reminder')
+    import('../../trigger/sync-garmin-workouts'),
+    import('../../trigger/trial-ending-reminder'),
+    import('../../trigger/weekly-summary'),
+    import('../../trigger/proactive-alerts')
   ])
 
   for (const manifest of resourceCatalog.listTaskManifests()) {

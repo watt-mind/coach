@@ -1,4 +1,4 @@
-import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import { findAdjustedHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -16,6 +16,7 @@ import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
+import { formatCurrentPrescription } from './utils/current-prescription'
 import {
   resolveWorkoutTargeting,
   type WorkoutTargetingOverride,
@@ -69,10 +70,12 @@ import {
   hasValidRepeatBlockRecovery
 } from '../server/utils/structured-workout-validation'
 import {
+  computeStructuredWorkoutMetrics,
   estimateStepDistanceMeters,
   estimateStepDurationSeconds,
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
+  settleStepLength,
   computeStrengthExerciseMetrics,
   hasRenderableStructure
 } from '../server/utils/structured-workout-persistence'
@@ -575,10 +578,11 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
+  thresholdPace?: number
 }) {
-  const { plannedDurationSec, actualDurationSec, steps, workout } = params
+  const { plannedDurationSec, actualDurationSec, steps, workout, thresholdPace } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps)
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -825,6 +829,8 @@ export async function runAdjustStructuredWorkout(
       targetPolicyPrimary: targetPolicy.primaryMetric
     })
 
+    const currentDurationMinutes = Math.round((workout.durationSec || 0) / 60)
+
     // Apply adjustment metadata in-memory for the AI prompt; persist with the structure write.
     if (adjustments.durationMinutes || adjustments.intensity) {
       workout.durationSec = adjustments.durationMinutes
@@ -903,14 +909,25 @@ export async function runAdjustStructuredWorkout(
       adjustments.feedback || 'Please regenerate with the new duration/intensity parameters.'
     const recentWorkoutsSummary =
       contextProfile === 'rich' ? buildConciseWorkoutSummary(recentWorkouts, timezone) : ''
+    const hasCurrentSteps = hasRenderableStructure(workout.structuredWorkout)
+    const currentPrescription = hasCurrentSteps
+      ? `CURRENT PRESCRIPTION (change only what the request needs and keep everything else exactly as written: lengths, repeats, targets and their units, cadence, loads, rests and names; this takes precedence over the sport rules). A request for another effort, duration or sport needs every step that it affects to change, such as easier targets or fewer repeats:
+${formatCurrentPrescription(workout.structuredWorkout, workout.type)}`
+      : ''
     const sharedAdjustHeader = `ORIGINAL WORKOUT:
 - Title: ${workout.title}
-- Duration: ${durationMinutes} minutes
+- Duration: ${currentDurationMinutes || durationMinutes} minutes${
+      currentDurationMinutes && currentDurationMinutes !== durationMinutes
+        ? `\n- Requested duration: ${durationMinutes} minutes`
+        : ''
+    }
 - Intensity: ${adjustments.intensity || 'Same as before'}
 - Description: ${workout.description || 'No specific description'}
 
 USER FEEDBACK / ADJUSTMENTS:
 "${feedback}"
+
+${currentPrescription}
 
 USER PROFILE:
 ${formatAthleteIdentity(workout.user)}
@@ -931,7 +948,7 @@ ${recentWorkoutsSummary ? `RECENT WORKOUTS (brief):\n${recentWorkoutsSummary}\n`
 
 ${sharedAdjustHeader}
 
-${buildDraftOutputRules({ preserveExistingStructure: false })}
+${buildDraftOutputRules({ preserveExistingStructure: hasCurrentSteps })}
 
 INSTRUCTIONS:
 - Respect the user's feedback; preserve the workout objective unless explicitly changed.
@@ -953,13 +970,27 @@ ${buildLegacyStructureJsonRules(workout.type)}
 ${buildLegacyStructureInstructions({
   workoutType: workout.type,
   durationMinutes,
-  mode: 'adjust'
+  mode: 'adjust',
+  preserveExistingStructure: hasCurrentSteps
 })}
 
 SPORT RULES:
 ${sportSpecificInstructions}
 
 OUTPUT JSON matching the schema.`
+
+    // A corrective retry replaces the prompt, and its answer replaces the workout.
+    const buildRetryPrompt = (params: Parameters<typeof buildCorrectiveStructureRetryPrompt>[0]) =>
+      buildCorrectiveStructureRetryPrompt({
+        ...params,
+        extraInstructions: [
+          params.extraInstructions,
+          `USER FEEDBACK / ADJUSTMENTS:\n"${feedback}"`,
+          currentPrescription
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+      })
 
     let promptForAttempt = generatorMode === 'draft_json_v1' ? draftPrompt : legacyPrompt
     logStage('prompt-built', {
@@ -1044,7 +1075,7 @@ OUTPUT JSON matching the schema.`
           attempt
         })
         if (attempt === 1) {
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: aiError.message,
             previousDraft: lastAiOutputForRetry,
@@ -1098,7 +1129,7 @@ OUTPUT JSON matching the schema.`
             )
           }
 
-          promptForAttempt = buildCorrectiveStructureRetryPrompt({
+          promptForAttempt = buildRetryPrompt({
             workout,
             reason: strengthValidation.reason ?? 'Strength validation failed',
             previousDraft: lastAiOutputForRetry,
@@ -1116,7 +1147,7 @@ OUTPUT JSON matching the schema.`
 
       const isCyclingRide = workout.type === 'Ride' || workout.type === 'VirtualRide'
       if (!ftp && sanitizePowerWithoutFtp(structure.steps, isCyclingRide) > 0 && attempt === 1) {
-        promptForAttempt = buildCorrectiveStructureRetryPrompt({
+        promptForAttempt = buildRetryPrompt({
           workout,
           reason: 'Power targets were given in watts but the athlete FTP is unknown',
           previousDraft: lastAiOutputForRetry,
@@ -1140,7 +1171,7 @@ OUTPUT JSON matching the schema.`
         workoutType: workout.type || ''
       })
 
-      totals = normalizeAndCalculate(structure.steps || [])
+      totals = calculateTotals(structure.steps || [])
       const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
         ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
         : structure.exercises
@@ -1153,6 +1184,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
+        thresholdPace,
         workout
       })
       console.log('[AdjustStructuredWorkout] Coverage validation result', {
@@ -1175,7 +1207,7 @@ OUTPUT JSON matching the schema.`
         workout.type === 'Swim'
           ? 'For swim workouts, account for sendoffSeconds/restSeconds and targetSplit so total pool time matches the planned duration.'
           : undefined
-      promptForAttempt = buildCorrectiveStructureRetryPrompt({
+      promptForAttempt = buildRetryPrompt({
         workout,
         reason: coverageValidation.reason ?? 'Coverage validation failed',
         previousDraft: lastAiOutputForRetry,
@@ -1193,6 +1225,31 @@ OUTPUT JSON matching the schema.`
         attempt,
         reason: coverageValidation.reason
       })
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = {
+        ftp,
+        lthr,
+        maxHr,
+        thresholdPace,
+        hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
+        powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
+        paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
+      }
+      const metrics = computeStructuredWorkoutMetrics(
+        { steps },
+        {
+          refs,
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout!.type || ''
+        }
+      )
+      return { distance, duration: metrics.durationSec, tss: metrics.tss || tss }
     }
 
     function normalizeAndCalculate(steps: any[], depth = 0, parentStep: any = null) {
@@ -1346,8 +1403,7 @@ OUTPUT JSON matching the schema.`
           stepDuration = nested.duration
           stepTSS = nested.tss
         } else {
-          stepDistance = step.distance || 0
-          stepDuration = estimateStepDurationSeconds(step, {
+          const stepContext = {
             refs: {
               ftp,
               lthr,
@@ -1358,24 +1414,13 @@ OUTPUT JSON matching the schema.`
               'power' | 'heartRate' | 'pace' | 'rpe'
             >,
             workoutType: workout!.type || ''
-          })
+          }
+          settleStepLength(step, stepContext)
+          stepDuration = estimateStepDurationSeconds(step, stepContext)
           if (!step.durationSeconds && stepDuration > 0 && !structure.exercises) {
             step.durationSeconds = stepDuration
           }
-          stepDistance =
-            stepDistance ||
-            estimateStepDistanceMeters(step, {
-              refs: {
-                ftp,
-                lthr,
-                maxHr,
-                thresholdPace: Number(sportSettings?.thresholdPace || 0)
-              },
-              fallbackOrder: targetPolicy.fallbackOrder as Array<
-                'power' | 'heartRate' | 'pace' | 'rpe'
-              >,
-              workoutType: workout!.type || ''
-            })
+          stepDistance = estimateStepDistanceMeters(step, stepContext)
 
           const intensity = selectStepIntensity(
             step,
@@ -1405,7 +1450,7 @@ OUTPUT JSON matching the schema.`
       return { distance, duration, tss }
     }
 
-    const computedTotals = totals || normalizeAndCalculate(structure.steps || [])
+    const computedTotals = totals || calculateTotals(structure.steps || [])
     if (workout.type === 'Ride' || workout.type === 'VirtualRide') {
       enforceCyclingCadenceVariation(structure)
     }
@@ -1482,6 +1527,18 @@ OUTPUT JSON matching the schema.`
       throw new Error('Adjusted workout contains unresolved target units')
     }
     if (entityType === 'PlannedWorkout') {
+      // Read again: the load may have been set while the model was working
+      const current = await prisma.plannedWorkout.findUnique({
+        where: { id: plannedWorkoutId! }
+      })
+      const handSetLoad =
+        current && hasRenderableStructure(current.structuredWorkout)
+          ? await findAdjustedHandSetLoad(
+              { ...current, type: current.type || '' },
+              canonicalStructure,
+              [workout.userId]
+            )
+          : null
       const write = await writeCanonicalPlannedWorkoutStructure({
         plannedWorkoutId: plannedWorkoutId!,
         source: 'AI_GENERATION',
@@ -1496,6 +1553,7 @@ OUTPUT JSON matching the schema.`
           ...(adjustments.intensity
             ? { workIntensity: getIntensityScore(adjustments.intensity) }
             : {}),
+          ...(handSetLoad !== null ? { tss: handSetLoad } : {}),
           lastGenerationSettingsSnapshot: settingsSnapshot,
           lastGenerationContext: generationContext,
           ...(!(workout as any).createdFromSettingsSnapshot
@@ -1608,7 +1666,9 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: workoutTemplateId! }
       })
-      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+      const handSetLoad = current
+        ? await findAdjustedHandSetLoad(current, canonicalStructure, [workout.userId])
+        : null
       const updatedTemplate = await (prisma as any).workoutTemplate.update({
         where: { id: workoutTemplateId! },
         data: {

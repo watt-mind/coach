@@ -27,6 +27,7 @@ export const calendarNoteRepository = {
       startDate?: Date
       endDate?: Date
       orderBy?: Prisma.CalendarNoteOrderByWithRelationInput
+      select?: Prisma.CalendarNoteSelect
     } = {}
   ) {
     const where: Prisma.CalendarNoteWhereInput = {
@@ -35,22 +36,29 @@ export const calendarNoteRepository = {
 
     if (options.startDate && options.endDate) {
       // Overlap query for ranged notes:
-      // note.start <= rangeEnd AND (note.end IS NULL OR note.end >= rangeStart)
+      // note.start <= rangeEnd AND (single-day note.start >= rangeStart OR note.end >= rangeStart)
       where.AND = [
         { startDate: { lte: options.endDate } },
         {
-          OR: [{ endDate: null }, { endDate: { gte: options.startDate } }]
+          OR: [
+            { endDate: null, startDate: { gte: options.startDate } },
+            { endDate: { gte: options.startDate } }
+          ]
         }
       ]
     } else if (options.startDate) {
-      where.OR = [{ endDate: null }, { endDate: { gte: options.startDate } }]
+      where.OR = [
+        { endDate: null, startDate: { gte: options.startDate } },
+        { endDate: { gte: options.startDate } }
+      ]
     } else if (options.endDate) {
       where.startDate = { lte: options.endDate }
     }
 
     return prisma.calendarNote.findMany({
       where,
-      orderBy: options.orderBy || { startDate: 'asc' }
+      orderBy: options.orderBy || { startDate: 'asc' },
+      ...(options.select ? { select: options.select } : {})
     })
   },
 

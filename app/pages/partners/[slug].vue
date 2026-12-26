@@ -29,9 +29,21 @@
   } = useAnalytics()
 
   const slug = computed(() => String(route.params.slug || '').toLowerCase())
-  const campaignData = ref<any>(null)
-  const loading = ref(true)
-  const error = ref<string | null>(null)
+  const {
+    data: campaignData,
+    pending: loading,
+    error: fetchError,
+    refresh: refreshCampaign
+  } = await (useFetch as any)(() => `/api/partners/${slug.value}`, {
+    key: () => `partner-campaign-${slug.value}`
+  })
+
+  if (import.meta.server && (!campaignData.value?.campaign || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
+  }
+
+  const error = computed(() => (fetchError.value ? t.value('error_offer_not_found') : null))
   const redeeming = ref(false)
   const autoRedeeming = ref(false)
   const joiningSlug = ref<string | null>(null)
@@ -175,16 +187,7 @@
   }
 
   async function fetchCampaign() {
-    loading.value = true
-    error.value = null
-    try {
-      campaignData.value = await $fetch<any, string & {}>(`/api/partners/${slug.value}`)
-      trackPartnerPageView(slug.value, campaignData.value.campaign.availability)
-    } catch {
-      error.value = t.value('error_offer_not_found')
-    } finally {
-      loading.value = false
-    }
+    await refreshCampaign()
   }
 
   async function redeemOffer() {
@@ -288,7 +291,11 @@
     }
   }
 
-  onMounted(fetchCampaign)
+  onMounted(() => {
+    if (campaignData.value?.campaign?.availability) {
+      trackPartnerPageView(slug.value, campaignData.value.campaign.availability)
+    }
+  })
 
   watchEffect(() => {
     if (

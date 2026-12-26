@@ -53,7 +53,13 @@ export const summarizeChatTask = task({
           : {})
       },
       orderBy: { createdAt: 'asc' },
-      take: 50 // Process next chunk
+      take: 50, // Process next chunk
+      select: {
+        id: true,
+        senderId: true,
+        content: true,
+        turnId: true
+      }
     })
 
     // An answer that is still being written waits for the next run, with everything after it.
@@ -85,7 +91,7 @@ export const summarizeChatTask = task({
       )
     }
 
-    const formatConversation = (list: typeof messages) =>
+    const formatConversation = (list: Pick<(typeof messages)[number], 'senderId' | 'content'>[]) =>
       list
         .map((m) => `${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`)
         .join('\n\n')
@@ -99,7 +105,11 @@ export const summarizeChatTask = task({
       const recent = await prisma.chatMessage.findMany({
         where: { roomId },
         orderBy: { createdAt: 'desc' },
-        take: 50
+        take: 50,
+        select: {
+          senderId: true,
+          content: true
+        }
       })
       titleContext = [
         metadata.historySummary ? `Summary so far: ${metadata.historySummary}` : '',

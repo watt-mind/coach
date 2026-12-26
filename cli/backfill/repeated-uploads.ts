@@ -1,12 +1,18 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { Prisma, type PrismaClient } from '@prisma/client'
+import type { PrismaClient } from '@prisma/client'
 import {
   deduplicationService,
   type DuplicateGroup
 } from '../../server/utils/services/deduplicationService'
 import { attachStreamsToWorkouts } from '../../server/utils/repositories/workoutStreamRepository'
 import { recalculateStressAfterDate } from '../../server/utils/calculate-workout-stress'
+import {
+  attachRecordingSizes,
+  compareRepeatedUploads,
+  coversRecording,
+  isEditedUpload
+} from '../../server/utils/repeated-uploads'
 import { findAccountId, linksOfMerge, restoreRun, withoutConsoleLog } from './hidden-duplicates'
 import { readUndoFile, UndoFile, UndoFileError } from './hidden-duplicates-undo'
 import { describeError, runRepair } from './repair-undo'
@@ -31,30 +37,14 @@ const hasSameSummary = (copy: any, kept: any) =>
       Math.abs(copy[field] - kept[field]) < 1
   )
 
-/** Whether the athlete put something into it that a merge would not keep in view. */
-const isEdited = (workout: any) =>
-  workout.manuallyEditedFields.length > 0 ||
-  Boolean(workout.notes || workout.feedback || workout.feedbackText)
-
-/** What the athlete worked on stays in any case, otherwise a copy with more sensors does too. */
+/** Never hides what the athlete worked on, or more of a recording than the kept one has. */
 const isCopyOf = (copy: any, kept: any) =>
-  !isEdited(copy) &&
+  !isEditedUpload(copy) &&
   hasSameSummary(copy, kept) &&
-  (isEdited(kept) ||
-    ((!copy.averageHr || kept.averageHr) && (!copy.averageWatts || kept.averageWatts)))
-
-/** The workouts whose recording has a GPS track. */
-async function findWithTrack(prisma: PrismaClient, ids: string[]): Promise<Set<string>> {
-  const rows = await prisma.$queryRaw<{ workoutId: string }[]>`
-    SELECT "workoutId" FROM "WorkoutStreamV2"
-    WHERE "workoutId" IN (${Prisma.join(ids)}) AND cardinality("lat") > 0
-    UNION
-    SELECT "workoutId" FROM "WorkoutStream"
-    WHERE "workoutId" IN (${Prisma.join(ids)})
-      AND jsonb_typeof("latlng") = 'array' AND "latlng" <> '[]'::jsonb
-  `
-  return new Set(rows.map(({ workoutId }) => workoutId))
-}
+  coversRecording(kept, copy) &&
+  (isEditedUpload(kept) ||
+    ((!copy.averageHr || kept.averageHr || kept.recording?.heartRate > 0) &&
+      (!copy.averageWatts || kept.averageWatts || kept.recording?.power > 0)))
 
 /** Whether anything about the workouts is different from when they were read. */
 async function hasChangedSince(prisma: PrismaClient, workouts: any[]): Promise<boolean> {
@@ -89,19 +79,17 @@ export async function findRepeatedUploads(
       orderBy: { createdAt: 'asc' }
     })
     if (records.length < 2) continue // changed meanwhile
-    const workouts = await attachStreamsToWorkouts(records, { fields: [] })
-    const withTrack = await findWithTrack(
+    const workouts = await attachRecordingSizes(
       prisma,
-      workouts.map((w) => w.id)
+      await attachStreamsToWorkouts(records, { fields: [] }),
+      records.map((w) => w.id)
     )
-    // A merge doesn't move the track, and what the athlete corrected or wrote about stays visible.
-    const rank = (w: any) => (isEdited(w) ? 2 : withTrack.has(w.id) ? 1 : 0)
     let grouped = 0
     // The deduplication decides which ones belong together and which one has the most data.
     for (const group of deduplicationService.findDuplicateGroups(workouts)) {
       let rest = [...group.workouts].sort(
         (a, b) =>
-          rank(b) - rank(a) ||
+          compareRepeatedUploads(a, b) ||
           Number(b.id === group.bestWorkoutId) - Number(a.id === group.bestWorkoutId)
       )
       // Uploads that only look alike can have copies of their own.
@@ -192,11 +180,13 @@ repeatedUploadsCommand
     `
 Covers visible uploads of one account that have the same start, duration and summary. One of them
 stays, if possible one with a GPS track. The others are linked to it, and nothing is deleted.
-Uploads with another summary keep one upload each. Uploads that the athlete separated, corrected
-or wrote about, and other sources stay as they are.
+Uploads with another summary, or with more heart rate, power or track, keep one upload each.
+Uploads that the athlete separated, corrected or wrote about, and other sources stay as they are.
 A comparison with the plan is worked out again if the workout that stays gets new data.
 
-Fitness and fatigue of each changed account are recalculated and fall, because each copy counted.
+Fitness and fatigue of each changed account are recalculated from the first hidden copy on. They
+fall, because each copy counted, or rise where the stored values were out of date. The undo file
+doesn't have the old values: restoring a run works them out again.
 --apply needs --expect and stops if the number of copies is another one. It saves the state before
 each change to a file in backups/, or to --undo-file; keep it.
 

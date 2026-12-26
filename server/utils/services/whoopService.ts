@@ -9,8 +9,7 @@ import {
 } from '../wellness-edits'
 import {
   fetchWhoopWorkout,
-  fetchWhoopRecoveryBySleepId,
-  fetchWhoopSleep,
+  fetchWhoopRecoveryWithSleep,
   normalizeWhoopWorkout,
   normalizeWhoopRecovery,
   resolveWhoopRecoveryDay
@@ -153,22 +152,16 @@ export const WhoopService = {
       return
     }
 
-    // 1. Fetch Recovery (using Sleep ID to find it)
-    const recovery = await fetchWhoopRecoveryBySleepId(integration, sleepId)
-    if (!recovery) {
+    // 1. Fetch Recovery and its Sleep in one flow
+    const recoveryWithSleep = await fetchWhoopRecoveryWithSleep(integration, sleepId)
+    if (!recoveryWithSleep) {
       console.warn(`[WhoopService] No recovery found for sleep ${sleepId}`)
-      // It might be a nap or unprocessed sleep.
-      // If it is just a sleep update without recovery, we might strictly speak
-      // be interested in sleep metrics, but our Wellness model is keyed by Date
-      // and usually implies recovery. If we just have sleep, we could partly update
-      // but normalizeWhoopRecovery expects a recovery object.
       return
     }
 
-    // 2. Fetch Sleep (to get full sleep details)
-    const sleep = await fetchWhoopSleep(integration, sleepId)
+    const { recovery, sleep } = recoveryWithSleep
 
-    // 3. Normalize
+    // 2. Normalize
     const timezone = await getUserTimezone(userId)
     const normalizedWellness = normalizeWhoopRecovery(recovery, userId, sleep, timezone)
     if (!normalizedWellness) {

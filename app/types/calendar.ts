@@ -2,6 +2,7 @@ export interface CalendarActivity {
   id: string
   title: string
   date: string // ISO date string
+  dateKey?: string // Athlete-timezone YYYY-MM-DD key matching daySummaries
   startTime?: string | null
   type?: string
   source: 'completed' | 'planned' | 'note' | 'wellness' | 'nutrition' | 'goal' | 'threshold' | 'pb'

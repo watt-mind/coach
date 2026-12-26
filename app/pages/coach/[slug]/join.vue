@@ -8,7 +8,7 @@
     :title="t('join_unavailable_title')"
     :text="(error?.data as { message?: string } | undefined)?.message || t('join_unavailable_desc')"
   >
-    <UButton to="/join" size="xl" class="public-action" :label="t('join_enter_code')" />
+    <UButton :to="localePath('/')" size="xl" class="public-action" :label="t('go_home')" />
   </PublicPageMissing>
 
   <CoachJoinPage
@@ -77,6 +77,7 @@
   }
 
   const { t } = useTranslate('public-coach')
+  const localePath = useLocalePath()
   const route = useRoute()
   // Forwards the session cookie on the server render, so owners get their own page.
   const requestFetch = useRequestFetch()
@@ -105,6 +106,11 @@
     if (!join?.coach?.name || !join.joinPage || !join.proof) return null
     return join
   })
+
+  if (import.meta.server && !joinExperience.value) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, 404)
+  }
 
   useSeoMeta({
     title: () => (joinExperience.value ? undefined : t.value('join_unavailable_title'))

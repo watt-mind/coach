@@ -1,9 +1,9 @@
 <template>
   <div>
     <SharePageState v-if="pending" loading :message="t('profile_loading')" />
-    <SharePageState v-else-if="error" :message="t('profile_unavailable_description')" />
+    <SharePageState v-else-if="error || !profile" :message="t('profile_unavailable_description')" />
 
-    <template v-else-if="profile">
+    <template v-else>
       <SharePageHeader
         :byline="t('profile_owner', { name: sharedData?.user?.name || t('common_default_user') })"
         :image="sharedData?.user?.image || null"
@@ -287,12 +287,13 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { serializeJsonLd } from '~/utils/publicRichText'
 
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const { timezone } = useFormat()
 
@@ -314,8 +315,10 @@
     data: sharedData,
     pending,
     error
-  } = (await useAsyncData<any>(`share-resource-profile-${token}`, () =>
-    ($fetch as any)(`/api/share/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-resource-profile-${token.value}`,
+    () => ($fetch as any)(`/api/share/${token.value}`),
+    { watch: [token] }
   )) as any
 
   const profile = computed(() => {
@@ -327,6 +330,11 @@
     }
     return null
   })
+
+  if (import.meta.server && (!profile.value || error.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
+  }
 
   const pageTitle = computed(() =>
     profile.value
@@ -359,7 +367,7 @@
       {
         type: 'application/ld+json',
         innerHTML: computed(() =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'ProfilePage',
             mainEntity: {

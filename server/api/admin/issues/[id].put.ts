@@ -1,3 +1,4 @@
+import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { issuesRepository } from '../../../utils/repositories/issuesRepository'
 import { z } from 'zod/v3'
@@ -41,7 +42,7 @@ export default defineEventHandler(async (event) => {
     if (result.data.status && report) {
       await createUserNotification(report.userId, {
         title: 'Issue Updated',
-        message: `Your issue "${report.title}" status is now ${report.status.replace('_', ' ')}.`,
+        message: `Your issue "${report.title}" status is now ${report.status.replaceAll('_', ' ')}.`,
         icon: 'i-ph-bug-bold',
         link: `/issues/${report.id}`
       })
@@ -49,11 +50,12 @@ export default defineEventHandler(async (event) => {
 
     return report
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('[AdminIssuesUpdate] Error:', error)
     throw createError({
-      statusCode: error.statusCode || 500,
-      statusMessage: error.statusMessage || 'Internal Server Error',
-      message: error.message || 'An unexpected error occurred while updating the bug report'
+      statusCode: 500,
+      statusMessage: 'Internal Server Error',
+      message: 'An unexpected error occurred while updating the bug report'
     })
   }
 })

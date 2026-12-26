@@ -1,66 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { pbDetectionService } from '../../utils/services/pbDetectionService'
-import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
+import { dispatchTask } from '../../utils/task-dispatcher'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
-
-const personalBestSelect = {
-  id: true,
-  type: true,
-  category: true,
-  value: true,
-  unit: true,
-  date: true,
-  workoutId: true,
-  metadata: true,
-  workout: {
-    select: {
-      averageHr: true,
-      averageCadence: true
-    }
-  }
-} as const
-
-async function ensurePersonalBestsBackfilled(userId: string) {
-  const workouts = await prisma.workout.findMany({
-    where: {
-      userId,
-      isDuplicate: false,
-      OR: [{ streams: { isNot: null } }, { streamsV2: { isNot: null } }]
-    },
-    orderBy: { date: 'asc' },
-    select: {
-      id: true,
-      userId: true,
-      type: true,
-      date: true,
-      elevationGain: true,
-      averageHr: true,
-      averageCadence: true,
-      maxHr: true,
-      maxCadence: true
-    }
-  })
-  // Nothing to look at yet: an import may still bring the history.
-  if (workouts.length === 0) return
-
-  // detectPBs reads only these series. Fetching more for a whole history is slow (CW-224).
-  const streams = await workoutStreamRepository.findSeriesByWorkoutIds(
-    workouts.map((workout) => workout.id),
-    ['time', 'watts', 'distance']
-  )
-
-  for (const workout of workouts) {
-    const workoutStreams = streams.get(workout.id)
-    if (!workoutStreams) continue
-    await pbDetectionService.detectPBs({ ...workout, streams: workoutStreams }, prisma)
-  }
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: { personalBestsBackfilledAt: new Date() }
-  })
-}
 
 defineRouteMeta({
   openAPI: {
@@ -108,38 +49,77 @@ defineRouteMeta({
   }
 })
 
+const personalBestSelect = {
+  id: true,
+  type: true,
+  category: true,
+  value: true,
+  unit: true,
+  date: true,
+  workoutId: true,
+  metadata: true,
+  workout: {
+    select: {
+      averageHr: true,
+      averageCadence: true
+    }
+  }
+} as const
+
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['performance:read'])
 
-  const user = (await prisma.user.findUnique({
-    where: { id: authUser.id },
-    select: {
-      id: true,
-      name: true,
-      ftp: true,
-      weight: true,
-      maxHr: true,
-      nutritionTrackingEnabled: true,
-      personalBestsBackfilledAt: true,
-      currentFitnessScore: true,
-      recoveryCapacityScore: true,
-      nutritionComplianceScore: true,
-      trainingConsistencyScore: true,
-      profileLastUpdated: true,
-      currentFitnessExplanation: true,
-      recoveryCapacityExplanation: true,
-      nutritionComplianceExplanation: true,
-      trainingConsistencyExplanation: true,
-      currentFitnessExplanationJson: true,
-      recoveryCapacityExplanationJson: true,
-      nutritionComplianceExplanationJson: true,
-      trainingConsistencyExplanationJson: true,
-      personalBests: {
-        select: personalBestSelect,
-        orderBy: { type: 'asc' }
+  const [user, reports, latestReport] = (await Promise.all([
+    prisma.user.findUnique({
+      where: { id: authUser.id },
+      select: {
+        id: true,
+        name: true,
+        ftp: true,
+        weight: true,
+        maxHr: true,
+        nutritionTrackingEnabled: true,
+        personalBestsBackfilledAt: true,
+        currentFitnessScore: true,
+        recoveryCapacityScore: true,
+        nutritionComplianceScore: true,
+        trainingConsistencyScore: true,
+        profileLastUpdated: true,
+        currentFitnessExplanation: true,
+        recoveryCapacityExplanation: true,
+        nutritionComplianceExplanation: true,
+        trainingConsistencyExplanation: true,
+        currentFitnessExplanationJson: true,
+        recoveryCapacityExplanationJson: true,
+        nutritionComplianceExplanationJson: true,
+        trainingConsistencyExplanationJson: true,
+        personalBests: {
+          select: personalBestSelect,
+          orderBy: { type: 'asc' }
+        }
       }
-    }
-  })) as any
+    }),
+    prisma.report.findMany({
+      where: {
+        userId: authUser.id,
+        type: 'ATHLETE_PROFILE',
+        status: 'COMPLETED'
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 6, // Current one + 5 previous
+      select: {
+        analysisJson: true,
+        createdAt: true
+      }
+    }),
+    // The scores only change when a profile generation succeeds, so a newer failed one leaves
+    // them out of date (CW-606).
+    prisma.report.findFirst({
+      where: { userId: authUser.id, type: 'ATHLETE_PROFILE' },
+      orderBy: { createdAt: 'desc' },
+      select: { status: true }
+    })
+  ])) as [any, any[], any]
 
   if (!user) {
     throw createError({
@@ -148,36 +128,37 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  let personalBestsPending = false
   if (!user.personalBestsBackfilledAt) {
     try {
-      await ensurePersonalBestsBackfilled(user.id)
-      user.personalBests = await prisma.personalBest.findMany({
-        where: { userId: user.id },
-        select: personalBestSelect,
-        orderBy: { type: 'asc' }
+      const hasStreamedWorkout = await prisma.workout.findFirst({
+        where: {
+          userId: user.id,
+          isDuplicate: false,
+          OR: [{ streams: { isNot: null } }, { streamsV2: { isNot: null } }]
+        },
+        select: { id: true }
       })
+      if (hasStreamedWorkout) {
+        personalBestsPending = true
+        await dispatchTask(
+          'rebuild-personal-bests',
+          { userId: user.id, mode: 'backfill' },
+          {
+            concurrencyKey: user.id,
+            tags: [`user:${user.id}`],
+            idempotencyKey: `pb-backfill:${user.id}`,
+            idempotencyKeyTTL: '10m'
+          }
+        )
+      }
     } catch (error) {
-      console.warn('Failed to backfill personal bests during athlete profile load', {
+      console.warn('Failed to enqueue personal bests backfill during athlete profile load', {
         userId: user.id,
         error
       })
     }
   }
-
-  // Fetch historical scores from reports
-  const reports = await prisma.report.findMany({
-    where: {
-      userId: user.id,
-      type: 'ATHLETE_PROFILE',
-      status: 'COMPLETED'
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 6, // Current one + 5 previous
-    select: {
-      analysisJson: true,
-      createdAt: true
-    }
-  })
 
   const history = reports
     .map((r) => {
@@ -195,14 +176,6 @@ export default defineEventHandler(async (event) => {
     })
     .reverse()
 
-  // The scores only change when a profile generation succeeds, so a newer failed one leaves
-  // them out of date (CW-606).
-  const latestReport = await prisma.report.findFirst({
-    where: { userId: user.id, type: 'ATHLETE_PROFILE' },
-    orderBy: { createdAt: 'desc' },
-    select: { status: true }
-  })
-
   return {
     user: {
       id: user.id,
@@ -213,6 +186,7 @@ export default defineEventHandler(async (event) => {
       wkg: user.ftp && user.weight ? (user.ftp / user.weight).toFixed(2) : null
     },
     personalBests: withSportRecordTypes(user.personalBests),
+    personalBestsPending,
     scores: {
       currentFitness: user.currentFitnessScore,
       currentFitnessExplanation: user.currentFitnessExplanation,

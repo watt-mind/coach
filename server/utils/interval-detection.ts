@@ -1,4 +1,5 @@
 import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from './zones'
+import { paceToMps } from '../../shared/pace-units'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 
 /**
@@ -1121,25 +1122,6 @@ function getTargetMidpoint(
   return null
 }
 
-const PACE_DISTANCE_METERS: Record<string, number> = {
-  km: 1000,
-  mi: 1609.344,
-  mile: 1609.344,
-  '100m': 100,
-  '100y': 91.44,
-  '100yd': 91.44
-}
-
-/** Converter to m/s for a unit of time per distance (`/km`, `min/mi`, `s/km`), else null. */
-function getPaceConverter(units: string): ((value: number) => number) | null {
-  const [time = '', distance = ''] = units.split('/')
-  const meters = PACE_DISTANCE_METERS[distance]
-  if (!meters || !/^(|min|mins|minutes|s|sec|secs|seconds)$/.test(time)) return null
-  // A plain `/km` is in minutes, but some plans store seconds (see `paceValueToMps`)
-  const inSeconds = (value: number) => time.startsWith('s') || (!time && value > 40)
-  return (value) => meters / (inSeconds(value) ? value : value * 60)
-}
-
 function getPlannedTargetForMetric(
   step: PlannedStep,
   metricType: 'power' | 'heartrate' | 'pace'
@@ -1149,8 +1131,10 @@ function getPlannedTargetForMetric(
   const units = String(target?.units || '')
     .toLowerCase()
     .replace(/\s+/g, '')
-  const toMps = metricType === 'pace' ? getPaceConverter(units) : null
-  if (!target || !toMps) return { value: getTargetMidpoint(target), units }
+  // Another unit, such as a zone, keeps its values.
+  const isPace = metricType === 'pace' && paceToMps(1, units) !== null
+  const toMps = (pace: number) => paceToMps(pace, units) as number
+  if (!target || !isPace) return { value: getTargetMidpoint(target), units }
 
   const { value, range } = target
   const speed = getTargetMidpoint({
@@ -3217,14 +3201,14 @@ export function calculateCoastingStats(
 
   for (let i = 0; i < powerValues.length; i++) {
     const p = powerValues[i]
-    const c = cadenceValues ? cadenceValues[i] : 0
-    const v = velocityValues ? velocityValues[i] : 5 // Assume moving if no velocity stream
+    const c = cadenceValues?.length ? cadenceValues[i] : 0
+    const v = velocityValues?.length ? velocityValues[i] : 5 // Assume moving if no velocity stream
 
     if (p === undefined || c === undefined || v === undefined) continue
 
     // Check if moving but not pedaling
     // If cadence data exists, rely on it primarily. If not, use power < 10W.
-    const isPedaling = cadenceValues ? c > minCadence : p > minPower
+    const isPedaling = cadenceValues?.length ? c > minCadence : p > minPower
     const isMoving = v > minVelocity
 
     if (isMoving && !isPedaling) {

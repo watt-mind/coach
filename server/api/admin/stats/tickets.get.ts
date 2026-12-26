@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
   const priorities = priorityStats.reduce(
     (acc, curr) => {
       const p = curr.priority || 'MEDIUM'
-      acc[p] = Number(curr._count._all)
+      acc[p] = (acc[p] || 0) + Number(curr._count._all)
       return acc
     },
     {} as Record<string, number>

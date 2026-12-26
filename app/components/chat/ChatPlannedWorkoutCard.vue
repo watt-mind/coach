@@ -39,6 +39,7 @@
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
+  const LOST_RUN_FOLLOW_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -438,6 +439,16 @@
     }
   }
 
+  const isWorkoutPending = () => {
+    const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
+    const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
+    const shouldContinueForStructure = expectsStructure.value && !hasVisualization.value
+    return shouldContinueForSync || shouldContinueForStructure
+  }
+
+  let runLostAt: number | null = null
+  const isFollowingLostRun = () => runLostAt !== null && Date.now() - runLostAt < LOST_RUN_FOLLOW_MS
+
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
 
@@ -452,6 +463,13 @@
     } catch (error: any) {
       runError.value = errorText(error) || t.value('planned_run_read_failed')
       clearRunPolling()
+      // Without the run, only the workout itself can still show the change. A run that is gone
+      // has ended.
+      if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
+      if (!isWorkoutPending() && !isFollowingLostRun()) {
+        clearWorkoutPolling()
+        isPolling.value = false
+      }
     }
   }
 
@@ -474,6 +492,7 @@
     const pollingStart = ++latestPollingStart
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
+    runLostAt = null
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
@@ -487,36 +506,22 @@
 
     isPolling.value = true
 
-    if (hasWorkout) {
-      await fetchWorkout()
-      if (isSuperseded()) return
-      workoutPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearPolling()
-          return
-        }
-        if (checkStructureWaitTimeout()) {
-          pollError.value = t.value('planned_no_generation')
-          clearPolling()
-          return
-        }
-
-        await fetchWorkout()
-
-        const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-        const hasStructure = hasVisualization.value
-        const shouldContinueForSync = SYNC_PENDING_STATUSES.has(syncStatus)
-        const shouldContinueForStructure = expectsStructure.value && !hasStructure
-
-        if (!shouldContinueForSync && !shouldContinueForStructure && !hasRun) {
-          clearPolling()
-        }
-      }, 4000)
-    }
-
     if (hasRun) {
       await fetchRunStatus()
       if (isSuperseded()) return
+    }
+
+    if (hasWorkout) {
+      await fetchWorkout()
+      if (isSuperseded()) return
+    }
+
+    const runFinished =
+      !hasRun ||
+      Boolean(runError.value) ||
+      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
+
+    if (!runFinished) {
       runPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearRunPolling()
@@ -531,15 +536,36 @@
             await fetchWorkout()
           }
 
-          const syncStatus = String(liveWorkout.value?.syncStatus || '').toUpperCase()
-          const waitingSync = SYNC_PENDING_STATUSES.has(syncStatus)
-          const waitingStructure = expectsStructure.value && !hasVisualization.value
-          if (!waitingSync && !waitingStructure) {
+          if (!isWorkoutPending()) {
             clearWorkoutPolling()
             isPolling.value = false
           }
         }
       }, 3000)
+    }
+
+    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer) || isFollowingLostRun())) {
+      workoutPollTimer = setInterval(async () => {
+        if (!cardActive) {
+          clearPolling()
+          return
+        }
+        if (checkStructureWaitTimeout()) {
+          pollError.value = t.value('planned_no_generation')
+          clearPolling()
+          return
+        }
+
+        await fetchWorkout()
+
+        if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
+          clearPolling()
+        }
+      }, 4000)
+    }
+
+    if (!workoutPollTimer && !runPollTimer) {
+      isPolling.value = false
     }
   }
 

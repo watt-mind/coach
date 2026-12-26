@@ -45,6 +45,7 @@
   "operation_trend_explanation": "トレンドの解説",
   "operation_nutrition_photo_estimate": "食事写真からの推定",
   "operation_automatic_workout_analysis": "ワークアウトの自動分析",
+  "operation_automatic_weekly_report": "週間レポートの自動生成",
   "operation_LOG_NUTRITION_AI": "AIによる食事記録",
   "operation_chat_title_generation": "チャット名の生成",
   "operation_chat_skill_router": "チャットの振り分け",
@@ -66,14 +67,12 @@
   "paywall_none_left": "残りなし",
   "paywall_left": "残り{count}回",
   "bullet_higher_limits": "より高い上限",
-  "bullet_chat_1": "AIの応答がより速く",
   "bullet_chat_2": "より深いトレーニング情報の活用",
   "bullet_workout_analysis_1": "毎回のセッションに遂行度スコア",
   "bullet_workout_analysis_2": "ペース配分と負荷のより明確なフィードバック",
   "bullet_daily_checkin_1": "予定が変わったら再生成",
   "bullet_daily_checkin_2": "レディネスのより良いフォローアップ",
   "bullet_activity_recommendation_1": "フィードバックで提案を調整",
-  "bullet_activity_recommendation_2": "プランのより速い調整",
   "bullet_weekly_plan_generation_1": "構造化されたトレーニングブロック",
   "bullet_weekly_plan_generation_2": "カレンダーからプランを更新",
   "bullet_generate_structured_workout_1": "種目に合わせたワークアウト設計",
@@ -85,5 +84,6 @@
   "bullet_nutrition_analysis_1": "補給タイミングのフィードバック",
   "bullet_nutrition_analysis_2": "目標遵守の推移",
   "bullet_wellness_analysis_1": "回復傾向の説明",
-  "bullet_wellness_analysis_2": "ウェルネス値の異常をお知らせ"
+  "paywall_unavailable_title": "利用上限を確認できませんでした",
+  "paywall_unavailable_desc": "しばらくしてからもう一度お試しください。"
 }

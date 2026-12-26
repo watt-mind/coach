@@ -91,7 +91,46 @@ export default defineEventHandler(async (event) => {
       startDate,
       endDate,
       limit,
-      orderBy: { date: 'desc' }
+      orderBy: { date: 'desc' },
+      select: {
+        id: true,
+        userId: true,
+        date: true,
+        calories: true,
+        protein: true,
+        carbs: true,
+        fat: true,
+        fiber: true,
+        sugar: true,
+        breakfast: true,
+        lunch: true,
+        dinner: true,
+        snacks: true,
+        caloriesGoal: true,
+        proteinGoal: true,
+        carbsGoal: true,
+        fatGoal: true,
+        waterMl: true,
+        aiAnalysisStatus: true,
+        aiAnalyzedAt: true,
+        overallScore: true,
+        macroBalanceScore: true,
+        qualityScore: true,
+        adherenceScore: true,
+        hydrationScore: true,
+        fuelingPlan: true,
+        // The mobile app fills its day notes editor from this list.
+        notes: true,
+        notesUpdatedAt: true,
+        isManualLock: true,
+        sourcePrecedence: true,
+        startingGlycogenPercentage: true,
+        startingFluidDeficit: true,
+        endingGlycogenPercentage: true,
+        endingFluidDeficit: true,
+        createdAt: true,
+        updatedAt: true
+      }
     })
 
     // Format dates to avoid timezone issues
@@ -102,20 +141,23 @@ export default defineEventHandler(async (event) => {
 
     // Fetch LLM usage for these nutrition records
     const nutritionIds = nutrition.map((n) => n.id)
-    const llmUsages = await prisma.llmUsage.findMany({
-      where: {
-        entityId: { in: nutritionIds },
-        entityType: 'Nutrition'
-      },
-      // The map below keeps the last row of an entry, so the newest one.
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        entityId: true,
-        feedback: true,
-        feedbackText: true
-      }
-    })
+    const llmUsages =
+      nutritionIds.length > 0
+        ? await prisma.llmUsage.findMany({
+            where: {
+              entityId: { in: nutritionIds },
+              entityType: 'Nutrition'
+            },
+            // The map below keeps the last row of an entry, so the newest one.
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              entityId: true,
+              feedback: true,
+              feedbackText: true
+            }
+          })
+        : []
 
     // Create a map for faster lookup
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
