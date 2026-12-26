@@ -101,6 +101,47 @@ describe('normalizeTSS estimate from the duration', () => {
   })
 })
 
+describe('normalizeTSS with the effort score of Strava (CW-1408)', () => {
+  const strava = (score: number) => ({
+    source: 'strava',
+    trimp: score,
+    averageHr: 152,
+    rawJson: { suffer_score: score }
+  })
+
+  it.each([
+    [90, 90, 'strava_suffer'],
+    [150, 150, 'strava_suffer'],
+    [200, 64, 'estimated'],
+    [350, 64, 'estimated']
+  ])('of %i for an hour gives %i', async (score, tss, source) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    Object.assign(state, { heartrate: [], watts: null, loads: strava(score) })
+    vi.mocked(prisma.user.findUnique)
+      .mockReset()
+      .mockResolvedValueOnce({ maxHr: null } as any)
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss, source })
+  })
+})
+
+describe('normalizeTSS estimate of a long day (CW-1408)', () => {
+  it.each([
+    [8.5, 155, null, 566],
+    [8.5, null, null, 306],
+    [16, null, null, null],
+    // A maximum in the profile that is far too low
+    [2, 165, 90, null]
+  ])('%d hours at %s bpm, maximum %s: %s', async (hours, averageHr, maxHr, tss) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const durationSec = hours * 3600
+    Object.assign(state, { heartrate: [], watts: null, loads: { averageHr, durationSec } })
+    vi.mocked(prisma.user.findUnique)
+      .mockReset()
+      .mockResolvedValueOnce({ maxHr } as any)
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(tss)
+  })
+})
+
 describe('normalizeTSS power load', () => {
   beforeEach(() => {
     vi.spyOn(console, 'log').mockImplementation(() => {})

@@ -895,5 +895,19 @@
   "today_also": "今日のほかの予定",
   "today_see_result": "結果を見る",
   "today_skipped": "スキップ",
-  "today_workout_load_failed": "今日のワークアウトを読み込めませんでした。"
+  "today_workout_load_failed": "今日のワークアウトを読み込めませんでした。",
+  "proposal_title_missed": "できなかったセッションを移動しますか？",
+  "proposal_reason_missed": "重要なセッションができませんでした。今週中なら、負荷を増やさずに組み込めます。",
+  "proposal_title_unwell": "回復するまで軽めにしますか？",
+  "proposal_reason_unwell": "病気またはけがが記録されています。数日休み、軽めの内容から再開します。",
+  "proposal_title_low_week": "プランに少しずつ戻りますか？",
+  "proposal_reason_low_week": "この1週間の練習は予定を大きく下回りました。セッションを短くして、次の7日間の急な負荷増を防ぎます。",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}：スキップ",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "プランを変更",
+  "proposal_dismiss": "このままにする",
+  "proposal_accepted_title": "プランを変更しました",
+  "proposal_undo": "元に戻す",
+  "proposal_failed": "プランを変更できませんでした"
 }

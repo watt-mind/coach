@@ -895,5 +895,19 @@
   "today_also": "今天还有",
   "today_see_result": "查看结果",
   "today_skipped": "已跳过",
-  "today_workout_load_failed": "无法加载今天的训练。"
+  "today_workout_load_failed": "无法加载今天的训练。",
+  "proposal_title_missed": "要移动错过的训练吗？",
+  "proposal_reason_missed": "你错过了一次重要训练，本周仍可安排，且不会增加负荷。",
+  "proposal_title_unwell": "恢复期间放轻松一些？",
+  "proposal_reason_unwell": "你记录了疾病或受伤。这样可以休息几天，并更轻松地恢复训练。",
+  "proposal_title_low_week": "循序渐进地回到计划？",
+  "proposal_reason_low_week": "过去一周你的训练量远低于计划。缩短训练可避免接下来 7 天负荷骤增。",
+  "proposal_change_move": "{from} → {to}",
+  "proposal_change_skip": "{date}：跳过",
+  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_accept": "更改计划",
+  "proposal_dismiss": "保持不变",
+  "proposal_accepted_title": "你的计划已更改",
+  "proposal_undo": "撤销",
+  "proposal_failed": "无法更改你的计划"
 }

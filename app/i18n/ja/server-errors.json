@@ -8,6 +8,7 @@
   "workout_not_found": "ワークアウトが見つかりません。",
   "planned_workout_not_found": "予定ワークアウトが見つかりません。",
   "plan_not_found": "プランが見つかりません。",
+  "plan_proposal_stale": "その間にプランが変わったため、この提案は合わなくなりました。",
   "folder_not_found": "フォルダーが見つかりません。",
   "template_not_found": "ワークアウトテンプレートが見つかりません。",
   "chat_room_not_found": "このチャットは存在しないか、アクセス権がありません。",
