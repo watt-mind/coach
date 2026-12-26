@@ -100,6 +100,8 @@ const RUN = [
   '- Hills 45s 110%',
   '- Easy 10m',
   '- 5km',
+  '- 1609m 5:00/km',
+  '- 400yd Z2',
   'Warmup\n- 10m 60-70% LTHR\n\nMain Set\n4x\n  - 800m 4:00/km\n  - Jog 2m 60% LTHR\n\nCooldown\n- 10m 60% LTHR',
   'Warmup\n- 10m 6:00/km\n- Rest 2m\n\nMain Set\n- 20m 4:30/km'
 ]
@@ -120,6 +122,8 @@ const RIDE = [
   '- 10km 65%',
   '- Rest 5m 50%',
   '- 10m',
+  '- Rest 5m',
+  '- Easy 10m',
   '- Climb 8m30s 95-100%',
   'Warmup\n- 10m 50-70%\n\nMain Set\n5x\n  - 3m 110%\n  - 3m 50%\n\nCooldown\n- 10m 60-40%',
   '- 20m 90% 85rpm',
@@ -239,8 +243,48 @@ describe('a step planned by distance', () => {
   })
 })
 
-it('gives a swim rest without a target none', () => {
+it('gives a rest without a target none', () => {
   const steps = [{ type: 'Rest', durationSeconds: 30 }]
   expect(editorText('Swim', { steps }, swimSettings)).toBe('- Rest 30s')
-  expect(editorText('Ride', { steps }, settings)).toBe('- Rest 30s 50%')
+  expect(editorText('Ride', { steps }, settings)).toBe('- Rest 30s')
+})
+
+it('adds no target to a typed step, also when the athlete trains by one metric only', () => {
+  const sport = {
+    ...settings,
+    targetPolicy: {
+      primaryMetric: 'power',
+      fallbackOrder: ['power', 'heartRate', 'pace', 'rpe'],
+      strictPrimary: true,
+      allowMixedTargetsPerStep: false
+    }
+  }
+  for (const text of ['- Rest 5m', '- Steady 20m']) {
+    expect(editorText('Ride', save('Ride', text, sport).structure, sport)).toBe(text)
+  }
+})
+
+it('reads uneven metres and yards on a run', () => {
+  const step = (text: string) =>
+    WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' })[0] as any
+  expect(step('- 1609m 5:00/km')).toMatchObject({ distance: 1609 })
+  expect(step('- 400yd Z2')).toMatchObject({ distance: 366 })
+  expect(step('- 210m Z2 HR')).toMatchObject({ durationSeconds: 12600 })
+})
+
+it.each([
+  ['2 mile loop', { durationSeconds: 90 }, '- 2-mile loop 90s 60%'],
+  ['1 mile rep', { distance: 1609 }, '- 1-mile rep 1609mtr 60%'],
+  ['50 yd strides', { durationSeconds: 600 }, '- 50-yd strides 10m 60%']
+])('reads no length from the name %s', (name, length, text) => {
+  const power = { value: 0.6, units: '%' }
+  const written = editorText(
+    'Ride',
+    { steps: [{ type: 'Active', name, ...length, power }] },
+    settings
+  )
+  expect(written).toBe(text)
+  const [step] = WorkoutParser.parseIntervalsICU(written, { workoutType: 'Ride' })
+  expect(step).toMatchObject(length)
+  expect('distance' in step! && 'durationSeconds' in step!).toBe(false)
 })

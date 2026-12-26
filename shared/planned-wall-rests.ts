@@ -47,7 +47,16 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
     if (!step || typeof step !== 'object') return [step]
 
     if (hasSteps(step)) {
-      const children = expandWallRests(step.steps, options)
+      const [only, ...others] = step.steps
+      // The send-off of a set with a single swim is the one of that swim.
+      const isSwimSet =
+        Number(step.sendoffSeconds) > 0 &&
+        !(Number(step.restSeconds) > 0) &&
+        !others.length &&
+        !hasSteps(only) &&
+        plannedStepReps(only) === 1
+      const own = isSwimSet ? [{ sendoffSeconds: step.sendoffSeconds, ...only }] : step.steps
+      const children = expandWallRests(own, options)
       const rest = Math.round(Number(step.restSeconds))
       if (rest > 0 && !isRestStep(children[children.length - 1])) children.push(restStep(rest))
       return [{ ...withoutRestFields(step), steps: children }]

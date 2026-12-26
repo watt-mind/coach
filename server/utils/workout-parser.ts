@@ -43,11 +43,13 @@ function timedPace(match: RegExpMatchArray, meters: number): ParsedWorkoutStep['
 
 /**
  * "400m" on a run. Intervals.icu reads "m" as minutes, but a track or road distance is meant when
- * the line has a pace, or when that many minutes would be longer than three hours.
+ * the line has a pace, or when that many minutes would be longer than three hours. Only an amount
+ * that cannot be minutes at all may be an uneven one, such as "1609m".
  */
 function runMeters(token: string, hasPace: boolean): number | null {
   const amount = Number(token.match(/^(\d+)m$/i)?.[1])
-  return amount >= 100 && amount % 50 === 0 && (hasPace || amount > 180) ? amount : null
+  const isEven = amount >= 100 && amount % 50 === 0
+  return amount > 600 || (isEven && (hasPace || amount > 180)) ? amount : null
 }
 
 export const WorkoutParser = {
@@ -250,11 +252,14 @@ export const WorkoutParser = {
 
     // 4. Extract Distance: "1000m", "1.5km", "400mtr"
     if (!step.distance && !(meters && step.durationSeconds)) {
-      const distanceMatch = text.match(/\b(\d+(\.\d+)?)\s*(km|mi(?:les?)?|mtr|mtrs|m)\b/i)
+      const distanceMatch = text.match(
+        /\b(\d+(\.\d+)?)\s*(km|mi(?:les?)?|yr?ds?|yards?|mtr|mtrs|m)\b/i
+      )
       if (distanceMatch) {
         const val = parseFloat(distanceMatch[1] || '0')
         const unit = (distanceMatch[3] || 'm').toLowerCase()
-        const perUnit = unit === 'km' ? 1000 : unit.startsWith('mi') ? 1609.344 : 1
+        const perUnit =
+          unit === 'km' ? 1000 : unit.startsWith('mi') ? 1609.344 : unit[0] === 'y' ? 0.9144 : 1
         step.distance = Math.round(val * perUnit)
         text = text.replace(distanceMatch[0] || '', '').trim()
       }

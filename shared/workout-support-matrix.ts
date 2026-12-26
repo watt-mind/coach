@@ -135,6 +135,7 @@ const RUN_TARGETS: Record<TargetKind, MatrixCell> = {
   freeform: RIDE_TARGETS.freeform
 }
 
+// Garmin gets the targets of a swim as text in the step, see garmin-push.ts.
 const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
   power: { editor: 'rejected', chart: 'rejected', share: 'rejected', intervals: 'rejected' },
   heartRate: {
@@ -142,7 +143,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     chart: 'canonical',
     share: 'canonical',
     intervals: 'converted',
-    garmin: 'display_only',
+    garmin: 'converted',
     rouvy: 'rejected',
     zwo: 'rejected',
     fit: 'converted',
@@ -154,7 +155,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     chart: 'canonical',
     share: 'canonical',
     intervals: 'converted',
-    garmin: 'display_only',
+    garmin: 'converted',
     rouvy: 'rejected',
     zwo: 'rejected',
     fit: 'converted',
@@ -167,7 +168,7 @@ const SWIM_TARGETS: Record<TargetKind, MatrixCell> = {
     chart: 'display_only',
     share: 'display_only',
     intervals: 'converted',
-    garmin: 'display_only',
+    garmin: 'converted',
     rouvy: 'rejected',
     zwo: 'rejected',
     fit: 'display_only',

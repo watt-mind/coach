@@ -4,6 +4,7 @@ import {
   type WorkoutExportDestination
 } from '../../../../server/utils/canonical-workout-serializer'
 import { computeStructuredWorkoutMetrics } from '../../../../server/utils/structured-workout-persistence'
+import { WorkoutParser } from '../../../../server/utils/workout-parser'
 import { expandWallRests } from '../../../../shared/planned-wall-rests'
 import { flattenWorkoutSteps } from '../../../../app/utils/workout-analytics'
 
@@ -34,7 +35,6 @@ const session = (target: Record<string, unknown>) => ({
 
 const ride = session({ power: { value: 0.7, units: '%' } })
 const run = session({ power: { value: 0.7, units: '%' } })
-// Swim targets are not sent to Garmin, so this swim is planned by time only.
 const swim = session({})
 const strength = {
   blocks: [{ title: 'Main', steps: [{ name: 'Squat', prescriptionMode: 'reps' }] }],
@@ -134,6 +134,44 @@ describe('rests at the wall', () => {
     expect(repeat.steps[1]).toMatchObject({ intensity: 'REST', durationValue: 20 })
     const plain = send('fit', 'Swim', { steps: [rep] }) as Uint8Array
     expect((send('fit', 'Swim', structure) as Uint8Array).length).toBeGreaterThan(plain.length)
+  })
+
+  it('applies the send-off of a set to its only swim', () => {
+    const { reps: _reps, ...swim } = rep
+    const set = { steps: [{ type: 'Active', reps: 4, sendoffSeconds: 120, steps: [swim] }] }
+    expect(metrics(set).durationSec).toBe(480)
+    expect(send('intervals', 'Swim', set)).toMatch(/4x\n {2}- .*\n {2}- Rest 20s$/)
+  })
+
+  it('gives a Garmin swim its targets as text, without a machine-readable one', () => {
+    const steps = [
+      { ...rep, reps: 1, restSeconds: 20 },
+      {
+        type: 'Active',
+        distance: 200,
+        heartRate: { range: { start: 140, end: 150 }, units: 'bpm' }
+      }
+    ]
+    const sent = send('garmin', 'Swim', { steps }).segments[0].steps
+    expect(sent.map((step: any) => step.description)).toEqual([
+      'Swim - 1:40/100m',
+      undefined,
+      '140-150 bpm'
+    ])
+    for (const step of sent) {
+      expect(step.targetType).toBe('OPEN')
+      expect(step).not.toHaveProperty('targetValue')
+      expect(step).not.toHaveProperty('secondaryTargetType')
+    }
+    expect(sent[0]).toMatchObject({ durationType: 'DISTANCE', durationValue: 100 })
+  })
+
+  it('has them once after the text is saved', () => {
+    const steps = WorkoutParser.parseIntervalsICU(send('intervals', 'Swim', structure), {
+      workoutType: 'Swim'
+    })
+    expect(expandWallRests(steps)).toEqual(steps)
+    expect(metrics({ steps }).durationSec).toBe(720)
   })
 
   it('adds no second rest, and restSeconds wins over the send-off', () => {

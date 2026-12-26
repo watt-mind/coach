@@ -316,7 +316,7 @@ function assertHasPowerTargets(workout: WorkoutData) {
 
 /** An amount in a step name that a reader of the text would take for a length. */
 const NAMED_AMOUNT =
-  /(?<![\w.:/])(\d+(?:\.\d+)?)\s*(km|mtrs?|minutes?|mins?|m|hours?|h|seconds?|secs?|s)(?![\w/])/gi
+  /(?<![\w.:/])(\d+(?:\.\d+)?)\s*(km|miles?|mi|yards?|yr?ds?|mtrs?|minutes?|mins?|m|hours?|h|seconds?|secs?|s)(?![\w/])/gi
 
 /** The same limit as MAX_STRENGTH_SETS, so that a typed set number cannot grow the list. */
 const MAX_GYM_SETS = 100
@@ -1112,7 +1112,6 @@ export const WorkoutConverter = {
     const sportType = workout.type?.toLowerCase() || ''
     const isSwim = sportType.includes('swim')
     const isRun = !isSwim && sportType.includes('run')
-    const isRide = normalizeWorkoutSport(workout.type) === 'ride'
     // HR-first matches the system Default profile for athletes without power meters.
     const fallbackLoadPreference = 'HR_PACE_POWER'
     const currentPolicySource = workout.sportSettings || null
@@ -1398,7 +1397,13 @@ export const WorkoutConverter = {
           (primaryExportMetric === 'pace' && !pace) ||
           (primaryExportMetric === 'rpe' && typeof step.rpe !== 'number')
 
-        if (hasExplicitTargetPolicy && normalizedPolicy.strictPrimary && missingPrimaryTarget) {
+        // What the athlete entered without a target stays without one.
+        if (
+          hasExplicitTargetPolicy &&
+          normalizedPolicy.strictPrimary &&
+          missingPrimaryTarget &&
+          !workout.keepPrimaryTarget
+        ) {
           const value = defaultTargetValue(step.type, primaryExportMetric)
           if (primaryExportMetric === 'power') power = { value, units: '%' }
           if (primaryExportMetric === 'heartRate') heartRate = { value, units: 'LTHR' }
@@ -1466,8 +1471,6 @@ export const WorkoutConverter = {
             intensities.push(fallback)
           } else if (isRun && step.type !== 'Rest') {
             intensities.push('60% LTHR')
-          } else if (step.type === 'Rest' && (!workout.type || isRide)) {
-            intensities.push('50%')
           }
         }
 
@@ -1481,6 +1484,7 @@ export const WorkoutConverter = {
           // that repeats the length stands for it; any other one is written so that it is no amount.
           name = name.replace(NAMED_AMOUNT, (text, digits, rawUnit) => {
             const unit = rawUnit.toLowerCase()
+            if (/^(mi(les?)?|y.*)$/.test(unit)) return `${digits}-${rawUnit}`
             const amount = Number(digits)
             const meters =
               /^(k|mt)/.test(unit) || unit === 'm' ? amount * (unit === 'km' ? 1000 : 1) : 0
