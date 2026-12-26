@@ -29,7 +29,7 @@ vi.mock('../../../server/utils/db', () => {
   return {
     prisma: {
       nutrition,
-      user: { findFirst: async () => db.user },
+      user: { findFirst: async () => db.user, findUnique: async () => db.user },
       $transaction: (fn: (tx: unknown) => unknown) => fn({ nutrition }),
       $disconnect: vi.fn()
     }
@@ -69,6 +69,18 @@ beforeEach(() => {
   vi.stubEnv('DATABASE_URL', 'mock')
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
+it('rejects a write without an explicit user before reading nutrition records', async () => {
+  const previous = process.exitCode
+  try {
+    db.list.mockResolvedValue([])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await fixDates.parseAsync(['--apply'], { from: 'user' })
+    expect(process.exitCode).toBe(1)
+    expect(db.list).not.toHaveBeenCalled()
+  } finally {
+    process.exitCode = previous
+  }
+})
 it('moves only misplaced meals and recomputes both days from fresh data', async () => {
   const moved = {
     logged_at: '2026-03-08T03:00:00Z',
@@ -92,7 +104,10 @@ it('moves only misplaced meals and recomputes both days from fresh data', async 
   db.target.mockResolvedValueOnce({ id: 't', dinner: [{ calories: 20, protein: 3 }] })
   await fixDates.parseAsync([], { from: 'user' })
   expect(db.update).not.toHaveBeenCalled()
-  await fixDates.parseAsync(['--apply'], { from: 'user' })
+  expect(console.log).toHaveBeenCalledWith(
+    expect.stringMatching(/dinner.*2026-03-08T03:00:00Z.*2026-03-07/)
+  )
+  await fixDates.parseAsync(['--apply', '--user', 'test@example.invalid'], { from: 'user' })
   const [source, target] = db.update.mock.calls.map(([args]) => args.data)
   expect(source).toMatchObject({
     dinner: [stays, { calories: 12 }],

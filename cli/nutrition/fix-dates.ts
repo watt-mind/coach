@@ -14,11 +14,14 @@ const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 type Meal = (typeof meals)[number]
 type Changes = Partial<Record<Meal, any[]>>
 
+function itemTime(item: any) {
+  return typeof item?.logged_at === 'string' && item.logged_at.includes('T')
+    ? item.logged_at
+    : item?.date
+}
+
 function itemDay(item: any, timezone: string) {
-  const value =
-    typeof item?.logged_at === 'string' && item.logged_at.includes('T')
-      ? item.logged_at
-      : item?.date
+  const value = itemTime(item)
   if (typeof value !== 'string') return null
   if (parseCalendarDate(value)) return value
   if (!value.includes('T') || !parseCalendarDate(value.split('T')[0]!)) return null
@@ -50,14 +53,23 @@ const fixDatesCommand = new Command('fix-dates')
   .description('Fix nutrition items assigned to the wrong date record')
   .option('-u, --user <email>', 'User email to clean up')
   .option('-d, --date <date>', 'Specific date record to clean (YYYY-MM-DD)')
-  .option('--apply', 'Apply changes to database')
+  .option('--apply', 'Move items for one --user after checking their current timezone')
   .action(async (options) => {
     try {
       const where: any = {}
 
-      if (options.user) {
-        const user = await prisma.user.findFirst({
-          where: { email: { contains: options.user, mode: 'insensitive' } }
+      const email = options.user?.trim()
+      if (options.apply && !email) {
+        console.error(
+          '--apply requires --user <email>. Preview the dates in the current timezone first.'
+        )
+        process.exitCode = 1
+        return
+      }
+      if (email) {
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true }
         })
         if (!user) {
           console.error(chalk.red('User not found'))
@@ -84,10 +96,18 @@ const fixDatesCommand = new Command('fix-dates')
         const timezone = record.user.timezone || 'UTC'
         const preview = misplacedItems(record, timezone)
         if (!preview.destinations.size) continue
-        console.log(
-          `Moving items from ${formatDateUTC(record.date)} to ${[...preview.destinations.keys()].join(', ')}`
-        )
-        if (!options.apply) continue
+        if (!options.apply) {
+          for (const [target, changes] of preview.destinations) {
+            for (const meal of meals) {
+              for (const item of changes[meal] ?? []) {
+                console.log(
+                  `[Preview] ${record.userId} ${formatDateUTC(record.date)} ${meal} ${itemTime(item)} -> ${target} (current timezone: ${timezone})`
+                )
+              }
+            }
+          }
+          continue
+        }
 
         await prisma.$transaction(
           async (tx) => {
