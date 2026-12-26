@@ -81,6 +81,22 @@ describe('formatWellnessEventsForPrompt', () => {
 })
 
 describe('getWellnessEventOverlaysForUser', () => {
+  it.each([
+    ['2026-01-01T00:00:00Z', 0],
+    ['2026-05-07T00:00:00Z', 1]
+  ])('takes a note without an end from %s as one day', async (startDate, count) => {
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([
+      { id: 'n1', title: 'Sick', category: 'SICK', startDate: new Date(startDate), endDate: null }
+    ] as any)
+
+    const events = await getWellnessEventOverlaysForUser('user-1', {
+      startDate: new Date('2026-05-07T00:00:00Z'),
+      endDate: new Date('2026-05-20T23:59:59Z')
+    })
+
+    expect(events).toHaveLength(count)
+  })
+
   it('ends an Intervals.icu note on its last day (CW-1353)', async () => {
     const note = {
       id: 'n1',

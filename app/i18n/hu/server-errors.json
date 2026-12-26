@@ -203,6 +203,7 @@
   "body_fat_out_of_range": "A testzsírnak 0 és 80% között kell lennie.",
   "wellness_values_impossible": "Néhány érték nem lehet helyes. Ellenőrizd a testsúlyt, az alvást, a pulzust és a vérnyomást.",
   "report_no_data": "Ebben az időszakban nincs mit elemezni. Válassz hosszabb időszakot vagy más adatokat.",
+  "wellness_no_data": "Ezen a napon nincs mit elemezni. Adj meg HRV-t, nyugalmi pulzust, alvást vagy készenlétet.",
   "support_rate_limited": "Az utóbbi időben túl sok támogatási üzenet érkezett. Próbáld újra később.",
   "event_start_time_invalid": "A rajtidőt ÓÓ:PP formában add meg, például 07:30.",
   "food_kcal_limit": "Egy étel nem lehet több 20 000 kcal-nál.",

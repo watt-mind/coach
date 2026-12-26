@@ -74,6 +74,84 @@ function isLockedByUserEdit(
   return !Array.isArray(previous) || previous.includes(value)
 }
 
+const CORRECTABLE_FIELDS = { weight: 'weight', bodyFat: 'body_fat_pct' } as const
+
+/**
+ * The wellness days as the athlete left them in Measurements: a corrected measurement replaces the
+ * value it corrected, a deleted one takes it away, and a moved one shows on its new day.
+ */
+export async function applyMeasurementCorrections<
+  T extends { id: string; date: Date; weight?: number | null; bodyFat?: number | null }
+>(userId: string, rows: T[], client: Prisma.TransactionClient = prisma): Promise<T[]> {
+  if (!rows.some((row) => row.weight != null || row.bodyFat != null)) return rows
+
+  const corrected = await client.bodyMeasurementEntry.findMany({
+    where: {
+      userId,
+      sourceRefType: 'wellness',
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      OR: [{ isDeleted: true }, { customMetrics: { path: [USER_EDITED_KEY], equals: true } }]
+    },
+    orderBy: { updatedAt: 'desc' }
+  })
+  if (corrected.length === 0) return rows
+  // Several sources can have recorded the same day.
+  const others = await client.bodyMeasurementEntry.findMany({
+    where: {
+      userId,
+      sourceRefType: 'wellness',
+      sourceRefId: { in: [...new Set(corrected.flatMap((entry) => entry.sourceRefId ?? []))] },
+      metricKey: { in: Object.values(CORRECTABLE_FIELDS) },
+      isDeleted: false,
+      id: { notIn: corrected.map((entry) => entry.id) }
+    }
+  })
+
+  const isOnDay = (entry: BodyMeasurementEntry, date: Date) =>
+    entry.recordedAt.toISOString().slice(0, 10) === date.toISOString().slice(0, 10)
+
+  const resolve = (row: T, field: keyof typeof CORRECTABLE_FIELDS) => {
+    const stored = row[field]
+    const metricKey = CORRECTABLE_FIELDS[field]
+    if (stored == null) {
+      const moved = corrected.find(
+        (entry) =>
+          entry.metricKey === metricKey &&
+          !entry.isDeleted &&
+          entry.sourceRefId !== row.id &&
+          isOnDay(entry, row.date)
+      )
+      return moved?.value ?? stored
+    }
+
+    const value = roundToTwoDecimals(stored)
+    const same = others.filter(
+      (entry) =>
+        entry.sourceRefId === row.id && entry.metricKey === metricKey && entry.value === value
+    )
+    // The athlete entered this value on the day itself, which is no part of the correction.
+    if (same.some((entry) => entry.source === 'manual_edit')) return stored
+
+    const entry = corrected.find((candidate) => {
+      if (candidate.sourceRefId !== row.id || candidate.metricKey !== metricKey) return false
+      if (candidate.value === value) return true
+      const previous = (candidate.customMetrics as Record<string, unknown> | null)?.[
+        PREVIOUS_VALUES_KEY
+      ]
+      return Array.isArray(previous) && previous.includes(value)
+    })
+    if (!entry) return stored
+    if (entry.isDeleted || !isOnDay(entry, row.date)) return same.length > 0 ? stored : null
+    return entry.value === value ? stored : entry.value
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    ...('weight' in row ? { weight: resolve(row, 'weight') } : {}),
+    ...('bodyFat' in row ? { bodyFat: resolve(row, 'bodyFat') } : {})
+  }))
+}
+
 function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase()
 }

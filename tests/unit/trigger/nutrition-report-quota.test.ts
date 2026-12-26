@@ -19,7 +19,8 @@ const { reportUpdate, userFindUnique, txReportUpdate, reportNutritionCreateMany 
   })
 )
 
-const { nutritionGetForUser } = vi.hoisted(() => ({
+const { nutritionGetForUser, REQUESTED_AT } = vi.hoisted(() => ({
+  REQUESTED_AT: new Date('2026-03-08T04:59:00Z'),
   nutritionGetForUser: vi.fn()
 }))
 
@@ -27,7 +28,7 @@ vi.mock('../../../trigger/init', () => ({}))
 
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
-    report: { update: reportUpdate },
+    report: { update: reportUpdate, findUnique: async () => ({ dateRangeEnd: REQUESTED_AT }) },
     user: { findUnique: userFindUnique },
     $transaction: vi.fn(async (callback: any) =>
       callback({
@@ -51,7 +52,7 @@ vi.mock('../../../server/utils/date', () => ({
   getStartOfLocalDateUTC: vi.fn((_zone: string, day: string) => new Date(`${day}T05:00:00Z`)),
   getStartOfDaysAgoUTC: vi.fn(() => new Date('2026-03-01T00:00:00.000Z')),
   getUserLocalDate: vi.fn((_zone: string, date?: Date) =>
-    date ? new Date('2026-03-01T00:00:00Z') : new Date('2026-03-08T00:00:00.000Z')
+    date === REQUESTED_AT ? new Date('2026-03-08T00:00:00Z') : new Date('2026-03-01T00:00:00Z')
   )
 }))
 
@@ -135,6 +136,9 @@ describe('nutrition report quota tracking (CW-846)', () => {
       'user-1',
       expect.objectContaining({ startDate: new Date('2026-03-01T00:00:00Z') })
     )
+    // The period ends with the request, not when the job happens to start
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('America/New_York', days - 1, REQUESTED_AT)
+    expect(date.getUserLocalDate).toHaveBeenCalledWith('America/New_York', REQUESTED_AT)
   })
 
   it('tracks last-3 nutrition generation as unified_report_generation and completes the report', async () => {
@@ -175,7 +179,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-3' })
     // Today and the 2 days before
-    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 2)
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 2, REQUESTED_AT)
     expect(nutritionGetForUser).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({
@@ -228,7 +232,7 @@ describe('nutrition report quota tracking (CW-846)', () => {
     expect(reportNutritionCreateMany).toHaveBeenCalledTimes(1)
     expect(result).toMatchObject({ success: true, reportId: 'report-7' })
     // Today and the 6 days before
-    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 6)
+    expect(getStartOfDaysAgoUTC).toHaveBeenCalledWith('UTC', 6, REQUESTED_AT)
     expect(nutritionGetForUser).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({ endDate: new Date('2026-03-08T00:00:00.000Z'), limit: 7 })

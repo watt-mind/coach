@@ -88,7 +88,7 @@ export async function runGenerateReport(
 
   try {
     // 2. Fetch Context Data based on template configuration
-    const context = await fetchReportContext(userId, template.inputConfig)
+    const context = await fetchReportContext(userId, template.inputConfig, report.dateRangeEnd)
 
     // Check if this is a nutrition report and if nutrition tracking is disabled
     const isNutritionReport = template.name.toLowerCase().includes('nutrition')

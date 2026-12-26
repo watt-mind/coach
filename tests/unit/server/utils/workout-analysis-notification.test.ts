@@ -1,0 +1,46 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { sendExpoPushToUser } from '../../../../server/utils/expo-push'
+import { createUserNotification } from '../../../../server/utils/notifications'
+import { announceWorkoutAnalysis } from '../../../../server/utils/workout-analysis-notification'
+
+vi.mock('../../../../server/utils/expo-push', () => ({ sendExpoPushToUser: vi.fn() }))
+vi.mock('../../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))
+
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000)
+const workout = { id: 'w1', userId: 'u1', title: 'Tempo Ride', date: hoursAgo(2) }
+
+describe('announceWorkoutAnalysis', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(createUserNotification).mockResolvedValue({ id: 'n1' } as any)
+  })
+
+  it("sends the push that the athlete's preference controls, in their language", async () => {
+    await announceWorkoutAnalysis(workout, 'de')
+
+    expect(sendExpoPushToUser).toHaveBeenCalledExactlyOnceWith('u1', {
+      title: 'Deine Trainingsanalyse ist da',
+      body: 'Zu „Tempo Ride“ gibt es eine neue Analyse.',
+      type: 'WORKOUT_ANALYSIS_READY',
+      path: '/activities/w1',
+      notificationId: 'n1',
+      extra: { workoutId: 'w1' }
+    })
+  })
+
+  it('only writes to the inbox for an activity from an import of older days', async () => {
+    await announceWorkoutAnalysis({ ...workout, date: hoursAgo(25) })
+
+    expect(createUserNotification).toHaveBeenCalledOnce()
+    expect(sendExpoPushToUser).not.toHaveBeenCalled()
+  })
+
+  it('announces an activity once', async () => {
+    vi.mocked(createUserNotification).mockRejectedValue({ code: 'P2002' })
+
+    await announceWorkoutAnalysis(workout)
+
+    expect(vi.mocked(createUserNotification).mock.calls[0]![2]).toBe('workout-analysis:w1')
+    expect(sendExpoPushToUser).not.toHaveBeenCalled()
+  })
+})

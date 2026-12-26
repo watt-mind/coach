@@ -3,6 +3,7 @@ import { prisma } from '../../utils/db'
 import { normalizeStressScore, ownedWhoopSleep } from '../../utils/wellness'
 import { readinessPercent } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 defineRouteMeta({
@@ -125,6 +126,8 @@ export default defineEventHandler(async (event) => {
     wellnessData.rawJson = { ...wellnessData.rawJson }
     delete wellnessData.rawJson.sleep
   }
+
+  ;[wellnessData] = await applyMeasurementCorrections(userId, [wellnessData])
 
   // Some providers send sleepSecs only. Normalize for UI consumers expecting sleepHours.
   wellnessData.sleepHours = toSleepHours(wellnessData.sleepHours, wellnessData.sleepSecs)

@@ -240,5 +240,5 @@ it('keeps the present behavior for admin impersonation', async () => {
   signInAs('admin-1', true)
   const headers = { cookie: impersonationCookies(ATHLETE) }
   await call('profile/wellness.delete.ts', headers)
-  expect(touched).toEqual(['wellness.deleteMany'])
+  expect(touched).toEqual(['$transaction'])
 })

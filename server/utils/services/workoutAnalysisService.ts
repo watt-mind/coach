@@ -8,7 +8,7 @@ import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
 import { publishWorkoutSummaryToIntervals } from './workout-summary-publish'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
-import { createUserNotification } from '../notifications'
+import { announceWorkoutAnalysis } from '../workout-analysis-notification'
 import { thresholdDetectionService } from './thresholdDetectionService'
 import { pbDetectionService } from './pbDetectionService'
 import { isWorkoutEligibleForAutomaticInsights } from '../automatic-workout-insights'
@@ -343,18 +343,7 @@ export async function runWorkoutAnalysis(
       return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
     }
 
-    if (source === 'AUTOMATIC') {
-      try {
-        await createUserNotification(workout.userId, {
-          title: 'Workout Analysis Ready',
-          message: `Your workout "${workout.title || 'Untitled workout'}" has a new AI analysis.`,
-          icon: 'i-ph-chart-bar-bold',
-          link: `/activities/${workoutId}`
-        })
-      } catch {
-        // ignore notification error
-      }
-    }
+    if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout, user?.language)
 
     try {
       await publishWorkoutSummaryToIntervals(workoutId, workout.userId)
