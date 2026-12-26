@@ -20,8 +20,8 @@ This document defines the subscription tiers, entitlements, and technical implem
 | Sync Mode           | Manual             | Automatic             | Automatic             |
 | Workout Analysis    | On-Demand (Manual) | Automatic (Always-On) | Automatic (Always-On) |
 | AI Engine           | Standard (Fast)    | Standard (Fast)       | Deep Reasoning        |
-| Priority Processing | No                 | Yes                   | Yes                   |
-| Proactivity         | No                 | No                    | Yes                   |
+| Priority Processing | No                 | Not built             | Not built             |
+| Proactivity         | No                 | No                    | Not built             |
 
 ## 4. Technical Entitlement Object
 
