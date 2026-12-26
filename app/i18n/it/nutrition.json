@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Assorbimento lento (pasto denso)",
   "absorption_note_HYPER_LOAD": "Assorbimento molto lento (pasto abbondante)",
   "prep_minutes": "{minutes} min di preparazione",
+  "hourly_portions": "{count, plural, one {# porzione} other {# porzioni}}, una all’ora, {grams} g di carboidrati ciascuna",
   "chart_energy": "Disponibilità energetica",
   "chart_symptoms": "Sintomi",
   "chart_now": "Ora",

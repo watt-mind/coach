@@ -25,11 +25,11 @@ describe('NutritionSettings save', () => {
     vi.stubGlobal('$fetch', fetchMock)
   })
 
-  const mount = async () =>
+  const mount = async (profile = {}) =>
     (
       await mountSuspended(NutritionSettings, {
         shallow: true,
-        props: { settings: {}, profile: {} }
+        props: { settings: {}, profile }
       })
     ).vm as any
 
@@ -54,5 +54,19 @@ describe('NutritionSettings save', () => {
     await vm.saveSettings()
 
     expect(toast.mock.calls.at(-1)![0].description).toMatch(/Sweat.*: Too high/)
+  })
+
+  it('shows and uses the measured weight before the one in the profile', async () => {
+    const person = { height: 180, dob: '1990-01-01', sex: 'Male', weightUnits: 'Kilograms' }
+    const bmrOf = async (profile: object) => {
+      const vm = await mount({ ...person, ...profile })
+      vm.calculateBMR()
+      return [vm.displayWeight, vm.localSettings.bmr]
+    }
+
+    const [weight, bmr] = await bmrOf({ weight: 80, effectiveWeight: 70 })
+    expect(weight).toBe(70)
+    expect([weight, bmr]).toEqual(await bmrOf({ weight: 70 }))
+    expect(bmr).not.toBe((await bmrOf({ weight: 80 }))[1])
   })
 })

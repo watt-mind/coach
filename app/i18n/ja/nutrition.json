@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "吸収: ゆっくり（高密度の食事）",
   "absorption_note_HYPER_LOAD": "吸収: とてもゆっくり（大盛りの食事）",
   "prep_minutes": "調理 {minutes}分",
+  "hourly_portions": "{count, plural, other {#回分}}、1時間に1回、1回あたり炭水化物 {grams} g",
   "chart_energy": "利用可能エネルギー",
   "chart_symptoms": "症状",
   "chart_now": "現在",

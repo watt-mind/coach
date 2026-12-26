@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Усвоение: медленное (плотная пища)",
   "absorption_note_HYPER_LOAD": "Усвоение: очень медленное (большая порция)",
   "prep_minutes": "{minutes} мин готовки",
+  "hourly_portions": "{count, plural, one {# порция} few {# порции} many {# порций} other {# порции}}, по одной в час, по {grams} г углеводов",
   "chart_energy": "Доступность энергии",
   "chart_symptoms": "Симптомы",
   "chart_now": "Сейчас",

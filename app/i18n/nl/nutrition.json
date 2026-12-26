@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Langzame opname (stevige maaltijd)",
   "absorption_note_HYPER_LOAD": "Zeer langzame opname (grote maaltijd)",
   "prep_minutes": "{minutes} min bereiding",
+  "hourly_portions": "{count, plural, one {# portie} other {# porties}}, één per uur, elk {grams} g koolhydraten",
   "chart_energy": "Energiebeschikbaarheid",
   "chart_symptoms": "Symptomen",
   "chart_now": "Nu",

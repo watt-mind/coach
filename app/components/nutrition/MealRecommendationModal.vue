@@ -122,12 +122,30 @@
 
         <!-- Error / Empty State -->
         <div v-else class="flex flex-col items-center justify-center py-12 text-center">
-          <UIcon name="i-ph-magnifying-glass-bold" class="size-5 shrink-0 text-muted mb-4" />
-          <p class="text-sm font-semibold">{{ t('no_matches') }}</p>
+          <UIcon
+            :name="failure ? 'i-ph-warning-circle-bold' : 'i-ph-magnifying-glass-bold'"
+            class="size-5 shrink-0 text-muted mb-4"
+          />
+          <p class="text-sm font-semibold">{{ failure?.title ?? t('no_matches') }}</p>
           <p class="text-xs text-muted mt-1 max-w-xs">
-            {{ t('no_matches_desc') }}
+            {{ failure?.description ?? t('no_matches_desc') }}
           </p>
           <UButton
+            v-if="failure"
+            class="mt-6"
+            color="primary"
+            icon="i-ph-arrows-clockwise-bold"
+            :loading="loadingLlm"
+            @click="
+              () => {
+                void retryRequest()
+              }
+            "
+          >
+            {{ t('regenerate') }}
+          </UButton>
+          <UButton
+            v-else
             class="mt-6"
             color="primary"
             icon="i-ph-sparkle-bold"
@@ -185,11 +203,6 @@
   const { t } = useTranslate('nutrition')
   const { showQuotaPaywall } = useQuotaPaywall()
 
-  const recommendationCache = new Map<
-    string,
-    { recommendations: any[]; source: 'catalog' | 'llm' }
-  >()
-
   const props = defineProps<{
     date: string
     targetCarbs: number
@@ -221,11 +234,12 @@
   const recommendations = ref<any[]>([])
   const source = ref<'catalog' | 'llm'>('catalog')
   const selectedOption = ref<any>(null)
+  /** Why the last request gave no answer. Not set when the answer was that nothing matches. */
+  const failure = ref<{ title: string; description: string } | null>(null)
+  let lastRequest: { forceLlm?: boolean; refresh?: boolean } = {}
   const currentRunId = ref<string | null>(null)
   // Every request takes a new number. An answer that arrives for an older one is dropped.
   let requestGeneration = 0
-  /** The cache key of the request in progress, fixed when it was made. */
-  let requestCacheKey = ''
   const loadingStageIndex = ref(0)
   let loadingStageTimer: NodeJS.Timeout | null = null
   let loadingStageOrder: number[] = []
@@ -341,11 +355,6 @@
     if (!target) return 0
     return Math.round(target - projectedDayCarbs.value)
   })
-  const cacheKey = computed(
-    () =>
-      // Prefer windowKey so two PRE_WORKOUT slots with the same targets don't share suggestions.
-      `${props.date}|${props.windowKey || props.windowType || 'GENERAL'}|${props.slotName || ''}|${props.targetCarbs}|${props.targetProtein || 0}|${props.targetKcal || 0}`
-  )
 
   const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
@@ -453,24 +462,23 @@
     })
 
     if (normalizedOutput?.recommendations) {
-      recommendations.value = normalizedOutput.recommendations
-      source.value = normalizedOutput.source || 'catalog'
-      recommendationCache.set(requestCacheKey, {
-        recommendations: recommendations.value,
-        source: source.value
-      })
+      showRecommendations(normalizedOutput)
       console.log('[MealRecommendationModal] applyRunOutput:appliedRecommendations', {
         count: recommendations.value.length,
         source: source.value
       })
     } else {
-      recommendations.value = []
-      source.value = 'catalog'
       console.warn('[MealRecommendationModal] applyRunOutput:noRecommendationsInOutput', {
         runId: run.id,
         status: output?.status,
         message: output?.message
       })
+      // The model answered, but with nothing that fits the athlete
+      const noMatch = (output?.reason ?? output?.output?.reason) === 'NO_MATCH'
+      if (!noMatch || recommendations.value.length) {
+        finishWithError(t.value('rec_failed'), t.value('rec_failed_desc'))
+        return
+      }
     }
 
     loading.value = false
@@ -479,6 +487,12 @@
       loading: loading.value,
       loadingLlm: loadingLlm.value
     })
+  }
+
+  function showRecommendations(payload: { recommendations: any[]; source?: 'catalog' | 'llm' }) {
+    recommendations.value = payload.recommendations
+    source.value = payload.source || 'catalog'
+    selectedOption.value = null
   }
 
   async function showQuotaExhausted() {
@@ -517,22 +531,12 @@
       return
     }
 
-    loading.value = false
-    loadingLlm.value = false
+    finishWithError(t.value('rec_failed'), t.value('rec_failed_desc'))
   })
 
   onTaskFailed('recommend-nutrition-meal', async (run) => {
     if (!runIdsMatch(currentRunId.value, run.id)) return
-    stopLoadingStageRotation()
-    loading.value = false
-    loadingLlm.value = false
-    recommendations.value = []
-    toast.add({
-      title: t.value('rec_failed'),
-      description: run.error?.message || t.value('rec_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
+    finishWithError(t.value('rec_failed'), run.error?.message || t.value('rec_failed_desc'))
   })
 
   // The window the dialog shows can also change while it stays open
@@ -543,28 +547,20 @@
       abandonRequest()
       recommendations.value = []
       selectedOption.value = null
+      failure.value = null
       if (!isOpen.value) {
         loadingStageIndex.value = 0
         stopLoadingStageRotation()
         return
       }
 
-      const cached = recommendationCache.get(cacheKey.value)
-      if (cached?.recommendations?.length) {
-        recommendations.value = cached.recommendations
-        source.value = cached.source
-        console.log('[MealRecommendationModal] loaded cached recommendations', {
-          key: cacheKey.value,
-          count: cached.recommendations.length,
-          source: cached.source
-        })
-        return
-      }
+      // The server reuses a recent answer while targets, food eaten and dietary settings are the same
       void triggerRecommendations()
     }
   )
 
-  async function triggerRecommendations(forceLlm = false) {
+  async function triggerRecommendations(request: typeof lastRequest = {}) {
+    const { forceLlm = false, refresh = false } = request
     console.log('[MealRecommendationModal] triggerRecommendations:start', {
       forceLlm,
       date: props.date,
@@ -575,9 +571,10 @@
       targetKcal: props.targetKcal
     })
     const generation = ++requestGeneration
-    const key = cacheKey.value
-    requestCacheKey = key
+    lastRequest = request
     currentRunId.value = null
+    selectedOption.value = null
+    failure.value = null
     if (forceLlm) loadingLlm.value = true
     else loading.value = true
     startDeadline()
@@ -591,6 +588,7 @@
           // that happens to share this type.
           windowType: props.windowKey || props.windowType,
           forceLlm,
+          refresh,
           targetCarbs: props.targetCarbs,
           targetProtein: props.targetProtein,
           targetKcal: props.targetKcal
@@ -609,12 +607,7 @@
         const payload = extractRecommendationsPayload(stored?.recommendation?.resultJson)
 
         if (payload?.recommendations?.length) {
-          recommendations.value = payload.recommendations
-          source.value = payload.source || 'catalog'
-          recommendationCache.set(key, {
-            recommendations: recommendations.value,
-            source: source.value
-          })
+          showRecommendations(payload)
           loading.value = false
           loadingLlm.value = false
           return
@@ -626,7 +619,7 @@
           console.warn(
             '[MealRecommendationModal] triggerRecommendations:emptyCachedResult, regenerating'
           )
-          await triggerRecommendations(true)
+          await triggerRecommendations({ forceLlm: true })
           return
         }
 
@@ -642,8 +635,7 @@
           currentRunId: currentRunId.value
         })
       } else {
-        loading.value = false
-        loadingLlm.value = false
+        finishWithError(t.value('rec_failed'), t.value('rec_failed_desc'))
         console.warn('[MealRecommendationModal] triggerRecommendations:noRunId')
       }
     } catch (e: any) {
@@ -652,8 +644,7 @@
         await showQuotaExhausted()
         return
       }
-      loading.value = false
-      loadingLlm.value = false
+      finishWithError(t.value('rec_failed'), errorText(e) || t.value('rec_failed_desc'))
       console.error('[MealRecommendationModal] triggerRecommendations:error', e)
       console.error('Failed to trigger recommendations:', e)
     }
@@ -692,6 +683,8 @@
       console.warn('[MealRecommendationModal] polling timed out', { runId: currentRunId.value })
       requestGeneration += 1
       currentRunId.value = null
+      // The run may still finish, so a retry first looks for its answer
+      lastRequest = {}
       finishWithError(t.value('still_working'), t.value('still_working_desc'))
     }, POLL_MAX_TOTAL_MS)
   }
@@ -709,7 +702,7 @@
     stopLoadingStageRotation()
     loading.value = false
     loadingLlm.value = false
-    recommendations.value = []
+    failure.value = { title, description }
     toast.add({
       title,
       description,
@@ -789,15 +782,16 @@
 
   async function getLlmRecommendations() {
     console.log('[MealRecommendationModal] getLlmRecommendations clicked')
-    triggerRecommendations(true)
+    await triggerRecommendations({ forceLlm: true })
   }
 
   async function regenerateRecommendations() {
     console.log('[MealRecommendationModal] regenerateRecommendations clicked')
-    recommendationCache.delete(cacheKey.value)
-    recommendations.value = []
-    selectedOption.value = null
-    await triggerRecommendations(false)
+    await triggerRecommendations({ refresh: true, forceLlm: source.value === 'llm' })
+  }
+
+  async function retryRequest() {
+    await triggerRecommendations(lastRequest)
   }
 
   async function confirmSelection() {

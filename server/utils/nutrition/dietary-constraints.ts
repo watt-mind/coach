@@ -335,6 +335,9 @@ const RULES: Record<string, Rule | Rule[]> = {
   KOSHER: [PORK, SHELLFISH, { terms: list('catfish, eel') }]
 }
 
+/** Every constraint value with rules of its own. */
+export const DIETARY_CONSTRAINT_VALUES = Object.keys(RULES)
+
 /**
  * One food of up to three words with a "free from" label in parentheses. Longer or combined names
  * don't match, because the label may not cover all of it.

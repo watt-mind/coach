@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import messages from '../../../../app/i18n/en/nutrition.json'
+import {
+  DIETARY_CONSTRAINT_VALUES,
+  namesExcludedFood
+} from '../../../../server/utils/nutrition/dietary-constraints'
 import { fuelingSuggestionKey } from '../../../../app/utils/nutrition-suggestions'
 
 const fuelingSuggestionText = (...args: Parameters<typeof fuelingSuggestionKey>) =>
@@ -77,5 +81,32 @@ describe('fuelingSuggestionText', () => {
     expect(
       fuelingSuggestionText(100, { ...NO_RESTRICTIONS, foodAllergies: ['SHELLFISH'] })
     ).toContain('bagel')
+  })
+
+  it.each([100, 50, 10])('names no food that the meal rules exclude, at %s g', (carbs) => {
+    const named = fuelingSuggestionText(carbs, NO_RESTRICTIONS)
+    const excluding = DIETARY_CONSTRAINT_VALUES.filter((value) =>
+      namesExcludedFood([named], [value])
+    )
+
+    expect(excluding).not.toEqual([])
+    for (const value of excluding) {
+      expect(
+        fuelingSuggestionText(carbs, { ...NO_RESTRICTIONS, dietaryProfile: [value] })
+      ).not.toBe(named)
+    }
+  })
+
+  it('does not name oatmeal with honey on a low-FODMAP diet', () => {
+    expect(
+      fuelingSuggestionText(50, { ...NO_RESTRICTIONS, dietaryProfile: ['LOW_FODMAP'] })
+    ).not.toContain('honey')
+  })
+
+  it('honours a food the athlete typed', () => {
+    const text = (food: string) =>
+      fuelingSuggestionText(100, { ...NO_RESTRICTIONS, foodAllergies: [food] })
+    expect(text('Bananas')).not.toContain('banana')
+    expect(text('Kiwi')).toContain('banana')
   })
 })

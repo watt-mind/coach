@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
 import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
@@ -10,6 +10,8 @@ import {
   updatePlannedWorkoutForUser
 } from '../../../../server/utils/planned-workout-service'
 import { plannedWorkoutRepository } from '../../../../server/utils/repositories/plannedWorkoutRepository'
+import { isNutritionTrackingEnabled } from '../../../../server/utils/nutrition/feature'
+import { metabolicService } from '../../../../server/utils/services/metabolicService'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -63,6 +65,19 @@ vi.mock('../../../../server/utils/repositories/plannedWorkoutRepository', () => 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
     calculateFuelingPlanForDate: vi.fn()
+  }
+}))
+
+// Every day has a stored row
+vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: {
+    getForUser: vi.fn(async (_userId: string, range: { startDate: Date; endDate: Date }) => {
+      const rows = []
+      for (let at = +range.startDate; at <= +range.endDate; at += 86_400_000) {
+        rows.push({ date: new Date(at) })
+      }
+      return rows
+    })
   }
 }))
 
@@ -619,6 +634,46 @@ describe('takeOverPlannedWorkout (CW-1270)', () => {
   })
 })
 
+/** The days whose stored targets were refreshed. */
+const refreshedDays = () =>
+  vi
+    .mocked(metabolicService.calculateFuelingPlanForDate)
+    .mock.calls.map(([, date]) => date.toISOString().slice(0, 10))
+
+describe('fueling after a change of planned workouts (CW-1420)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-10T12:00:00Z') })
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+  })
+
+  const withLoadingDays = ['2026-07-11', '2026-07-12', '2026-07-13', '2026-07-14']
+
+  it('refreshes the days that load for a new workout', async () => {
+    vi.mocked(plannedWorkoutRepository.create).mockResolvedValue({ id: 'w1' } as any)
+    await createPlannedWorkoutForUser('user-1', {
+      title: 'Long ride',
+      date: '2026-07-14',
+      type: 'Ride',
+      durationSec: 18000
+    } as any)
+    expect(refreshedDays()).toEqual(withLoadingDays)
+  })
+
+  it('refreshes the days that loaded for a deleted workout', async () => {
+    vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue({
+      id: 'w1',
+      date: new Date('2026-07-14T00:00:00Z')
+    } as any)
+    await deletePlannedWorkoutForUser('user-1', 'w1')
+    expect(refreshedDays()).toEqual(withLoadingDays)
+  })
+})
+
 describe('updatePlannedWorkoutForUser fueling', () => {
   const monday = new Date('2026-07-13T00:00:00.000Z')
   const tuesday = new Date('2026-07-14T00:00:00.000Z')
@@ -626,9 +681,6 @@ describe('updatePlannedWorkoutForUser fueling', () => {
   async function update(body: Record<string, unknown>, date = monday, tracking = true) {
     const { plannedWorkoutRepository } =
       await import('../../../../server/utils/repositories/plannedWorkoutRepository')
-    const { isNutritionTrackingEnabled } =
-      await import('../../../../server/utils/nutrition/feature')
-    const { metabolicService } = await import('../../../../server/utils/services/metabolicService')
     const { updatePlannedWorkoutForUser } =
       await import('../../../../server/utils/planned-workout-service')
     const { syncPlannedWorkoutToIntervals } =
@@ -641,32 +693,34 @@ describe('updatePlannedWorkoutForUser fueling', () => {
 
     await updatePlannedWorkoutForUser('user-1', 'w1', body)
 
-    return vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls
+    return refreshedDays()
   }
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-12T12:00:00Z') })
   })
+  afterEach(() => vi.useRealTimers())
 
-  it('regenerates both days when a workout moves', async () => {
+  it('regenerates both days, and those that load for them, once when a workout moves', async () => {
     expect(await update({ date: '2026-07-14' }, tuesday)).toEqual([
-      ['user-1', tuesday, { persist: true }],
-      ['user-1', monday, { persist: true }]
+      '2026-07-12',
+      '2026-07-13',
+      '2026-07-14'
     ])
   })
 
   it('still regenerates the other day when one fails', async () => {
-    const { metabolicService } = await import('../../../../server/utils/services/metabolicService')
     vi.mocked(metabolicService.calculateFuelingPlanForDate).mockRejectedValueOnce(new Error('x'))
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    expect(await update({ date: '2026-07-14' }, tuesday)).toHaveLength(2)
+    expect(await update({ date: '2026-07-14' }, tuesday)).toHaveLength(3)
     expect(logged).toHaveBeenCalledTimes(1)
     logged.mockRestore()
   })
 
   it('regenerates once when the day is unchanged', async () => {
-    expect(await update({ date: '2026-07-13' })).toEqual([['user-1', monday, { persist: true }]])
+    expect(await update({ date: '2026-07-13' })).toEqual(['2026-07-12', '2026-07-13'])
   })
 
   it('does not regenerate with nutrition tracking off', async () => {
@@ -675,16 +729,17 @@ describe('updatePlannedWorkoutForUser fueling', () => {
 })
 
 describe('movePlannedWorkoutForUser fueling', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-12T12:00:00Z') })
+  })
+  afterEach(() => vi.useRealTimers())
+
   it('regenerates the source and target days after a calendar move', async () => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../../server/utils/db')
-    const { isNutritionTrackingEnabled } =
-      await import('../../../../server/utils/nutrition/feature')
-    const { metabolicService } = await import('../../../../server/utils/services/metabolicService')
     const { movePlannedWorkoutForUser } =
       await import('../../../../server/utils/planned-workout-service')
     const monday = new Date('2026-07-13T00:00:00.000Z')
-    const tuesday = new Date('2026-07-14T00:00:00.000Z')
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(true)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) =>
       fn({
@@ -699,10 +754,7 @@ describe('movePlannedWorkoutForUser fueling', () => {
 
     await movePlannedWorkoutForUser('user-1', 'w1', '2026-07-14T00:00:00.000Z')
 
-    expect(vi.mocked(metabolicService.calculateFuelingPlanForDate).mock.calls).toEqual([
-      ['user-1', tuesday, { persist: true }],
-      ['user-1', monday, { persist: true }]
-    ])
+    expect(refreshedDays()).toEqual(['2026-07-12', '2026-07-13', '2026-07-14'])
   })
 })
 

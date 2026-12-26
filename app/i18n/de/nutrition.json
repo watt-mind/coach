@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Langsame Aufnahme (gehaltvolle Mahlzeit)",
   "absorption_note_HYPER_LOAD": "Sehr langsame Aufnahme (große Mahlzeit)",
   "prep_minutes": "{minutes} Min. Zubereitung",
+  "hourly_portions": "{count, plural, one {# Portion} other {# Portionen}}, eine pro Stunde, je {grams} g Kohlenhydrate",
   "chart_energy": "Energieverfügbarkeit",
   "chart_symptoms": "Symptome",
   "chart_now": "Jetzt",

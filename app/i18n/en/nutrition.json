@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Slow absorption (dense meal)",
   "absorption_note_HYPER_LOAD": "Very slow absorption (large meal)",
   "prep_minutes": "{minutes}m prep",
+  "hourly_portions": "{count, plural, one {# portion} other {# portions}}, one per hour, {grams} g carbs each",
   "chart_energy": "Energy availability",
   "chart_symptoms": "Symptoms",
   "chart_now": "Now",

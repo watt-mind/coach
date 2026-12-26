@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "Lassú felszívódás (tartalmas étkezés)",
   "absorption_note_HYPER_LOAD": "Nagyon lassú felszívódás (nagy étkezés)",
   "prep_minutes": "{minutes} perc elkészítés",
+  "hourly_portions": "{count, plural, other {# adag}}, óránként egy, adagonként {grams} g szénhidrát",
   "chart_energy": "Energiaellátottság",
   "chart_symptoms": "Tünetek",
   "chart_now": "Most",

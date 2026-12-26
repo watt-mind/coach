@@ -235,6 +235,7 @@
   "absorption_note_DENSE": "缓慢吸收（高密度餐）",
   "absorption_note_HYPER_LOAD": "极慢吸收（大餐）",
   "prep_minutes": "准备 {minutes} 分钟",
+  "hourly_portions": "{count, plural, other {# 份}}，每小时一份，每份 {grams} g 碳水",
   "chart_energy": "能量可用性",
   "chart_symptoms": "症状",
   "chart_now": "现在",
