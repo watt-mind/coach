@@ -1,12 +1,13 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
-import { recordedByNow } from '../recorded-measurements'
+import { recordedByNow, buildSourceWhereFilter } from '../recorded-measurements'
 
 export const bodyMeasurementRepository = {
   async listForUser(
     userId: string,
     options: {
       metricKey?: string
+      source?: string
       startDate?: Date
       endDate?: Date
       limit?: number
@@ -23,6 +24,7 @@ export const bodyMeasurementRepository = {
       where: {
         userId,
         metricKey: options.metricKey,
+        source: options.source ? buildSourceWhereFilter(options.source) : undefined,
         isDeleted: options.includeDeleted ? undefined : false,
         ...(options.cursorRecordedAt
           ? {

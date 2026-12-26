@@ -117,3 +117,28 @@ it('gives custom names in other scripts their own keys and keeps older ones', as
   await vi.waitFor(() => expect(keyFor('hüfte')).toBe('custom:h_fte'))
   wrapper.unmount()
 })
+
+it('starts a new history page when filtering for an older measurement', async () => {
+  const height = { metricKey: 'height', source: 'manual_edit', value: 180, unit: 'cm' }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({
+      items: [],
+      latestByMetric: { height },
+      pageInfo: { hasMore: true, nextCursor: { id: 'old', recordedAt: '2026-01-01' } }
+    })
+    .mockResolvedValue({ items: [height] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  await vi.waitFor(() => expect(vm.hasMoreEntries).toBe(true))
+  vm.historyMetricFilter = 'height'
+  vm.historySourceFilter = 'manual'
+  await vi.waitFor(() => expect(vm.filteredEntries).toEqual([height]))
+  expect(fetch.mock.calls.at(-1)?.[1].query).toEqual({
+    limit: 250,
+    historyMetricKey: 'height',
+    historySource: 'manual'
+  })
+  wrapper.unmount()
+})

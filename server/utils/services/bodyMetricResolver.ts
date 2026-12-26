@@ -1,5 +1,5 @@
+import { buildSourceWhereFilter, recordedByNow } from '../recorded-measurements'
 import { prisma } from '../db'
-import { recordedByNow } from '../recorded-measurements'
 import { bodyMeasurementRepository } from '../repositories/bodyMeasurementRepository'
 
 type WeightSourceInfo = {
@@ -76,22 +76,6 @@ async function getLatestMeasurementEntry(userId: string, metricKey: string) {
     where: { userId, metricKey, isDeleted: false, value: { gt: 0 }, ...recordedByNow() },
     orderBy: { recordedAt: 'desc' }
   })
-}
-
-function buildSourceWhereFilter(preferredSource: string) {
-  if (preferredSource === 'profile') {
-    return { in: ['profile', 'profile_manual', 'profile_locked'] }
-  }
-  if (preferredSource === 'manual') {
-    return { in: ['manual', 'manual_measurement', 'manual_edit'] }
-  }
-  if (preferredSource === 'oauth') {
-    return { startsWith: 'oauth:' }
-  }
-  if (preferredSource === 'unknown') {
-    return { in: ['unknown', ''] }
-  }
-  return preferredSource
 }
 
 async function getPreferredMeasurementEntry(

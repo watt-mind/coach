@@ -5,6 +5,8 @@ import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurem
 
 const querySchema = z.object({
   metricKey: z.string().optional(),
+  historyMetricKey: z.string().optional(),
+  historySource: z.string().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
   limit: z.coerce.number().int().positive().max(500).default(250),
@@ -36,7 +38,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const pagedItems = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: query.metricKey,
+    metricKey: query.metricKey ?? query.historyMetricKey,
+    source: query.historySource,
     startDate,
     endDate,
     limit: query.limit + 1,

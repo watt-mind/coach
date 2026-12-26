@@ -619,12 +619,16 @@
     return options
   })
 
+  let historyRequest = 0
   async function loadMeasurements(options: { reset?: boolean } = {}) {
+    const request = ++historyRequest
     const reset = options.reset ?? false
     const query: Record<string, string | number> = {
       limit: PAGE_SIZE
     }
 
+    if (historyMetricFilter.value !== 'all') query.historyMetricKey = historyMetricFilter.value
+    if (historySourceFilter.value !== 'all') query.historySource = historySourceFilter.value
     if (!reset && nextCursor.value) {
       query.cursorRecordedAt = nextCursor.value.recordedAt
       query.cursorId = nextCursor.value.id
@@ -642,6 +646,7 @@
       }
     }
 
+    if (request !== historyRequest) return
     latestMetricEntries.value = response.latestByMetric || {}
     latestMetricSourceEntries.value = response.latestByMetricSource || {}
     entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
@@ -666,7 +671,12 @@
 
   // In the browser only: a `$fetch` during the server render has no session cookie.
   const loading = ref(true)
-  onMounted(async () => {
+  watch([historyMetricFilter, historySourceFilter], loadHistory)
+  onMounted(loadHistory)
+  async function loadHistory() {
+    hasMoreEntries.value = false
+    nextCursor.value = null
+    loading.value = true
     try {
       await refreshMeasurements()
     } catch (error: any) {
@@ -681,7 +691,7 @@
     } finally {
       loading.value = false
     }
-  })
+  }
 
   function formatMetricName(entry: any) {
     const knownMetric = metricOptions.value.find((option) => option.value === entry.metricKey)

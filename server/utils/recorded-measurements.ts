@@ -22,3 +22,19 @@ export function isRecordedByNow(
   const lead = entry.sourceRefType === 'wellness' ? WELLNESS_DAY_LEAD_MS : CLOCK_SKEW_MS
   return entry.recordedAt.getTime() <= now.getTime() + lead
 }
+
+export function buildSourceWhereFilter(preferredSource: string) {
+  if (preferredSource === 'profile') {
+    return { in: ['profile', 'profile_manual', 'profile_locked'] }
+  }
+  if (preferredSource === 'manual') {
+    return { in: ['manual', 'manual_measurement', 'manual_edit'] }
+  }
+  if (preferredSource === 'oauth') {
+    return { startsWith: 'oauth:' }
+  }
+  if (preferredSource === 'unknown') {
+    return { in: ['unknown', ''] }
+  }
+  return preferredSource
+}
