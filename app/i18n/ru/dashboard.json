@@ -856,7 +856,6 @@
   "store_workout_started": "Тренировка создаётся",
   "store_workout_started_desc": "ИИ составляет вашу тренировку...",
   "store_workout_start_failed_desc": "Не удалось начать создание тренировки. Попробуйте ещё раз.",
-  "store_workout_sick_or_injured": "По календарю вы сегодня больны или травмированы, поэтому тренировка не создаётся.",
   "store_workout_ready": "Тренировка готова",
   "store_workout_failed": "Тренировка не создана",
   "store_workout_failed_desc": "Не удалось создать тренировку.",

@@ -856,7 +856,6 @@
   "store_workout_started": "Creando el entrenamiento",
   "store_workout_started_desc": "La IA está diseñando tu entrenamiento...",
   "store_workout_start_failed_desc": "No se pudo iniciar la creación del entrenamiento. Inténtalo de nuevo.",
-  "store_workout_sick_or_injured": "Tu calendario indica que hoy estás enfermo o lesionado, así que no se genera ningún entrenamiento.",
   "store_workout_ready": "Entrenamiento listo",
   "store_workout_failed": "Entrenamiento no creado",
   "store_workout_failed_desc": "No se pudo crear el entrenamiento.",

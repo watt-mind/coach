@@ -856,7 +856,6 @@
   "store_workout_started": "Création de la séance",
   "store_workout_started_desc": "L’IA conçoit votre séance...",
   "store_workout_start_failed_desc": "Impossible de lancer la création de la séance. Veuillez réessayer.",
-  "store_workout_sick_or_injured": "Votre calendrier indique que vous êtes malade ou blessé aujourd'hui : aucun entraînement n'est généré.",
   "store_workout_ready": "Séance prête",
   "store_workout_failed": "Séance non créée",
   "store_workout_failed_desc": "Impossible de créer la séance.",

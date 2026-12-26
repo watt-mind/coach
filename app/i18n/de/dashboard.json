@@ -856,7 +856,6 @@
   "store_workout_started": "Workout wird erstellt",
   "store_workout_started_desc": "Die KI entwirft dein Workout...",
   "store_workout_start_failed_desc": "Die Erstellung des Workouts konnte nicht gestartet werden. Bitte versuche es erneut.",
-  "store_workout_sick_or_injured": "Dein Kalender führt dich heute als krank oder verletzt, daher wird kein Training erstellt.",
   "store_workout_ready": "Workout fertig",
   "store_workout_failed": "Workout nicht erstellt",
   "store_workout_failed_desc": "Das Workout konnte nicht erstellt werden.",

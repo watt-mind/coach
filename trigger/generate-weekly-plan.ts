@@ -794,7 +794,8 @@ CONTEXT FROM MASTER PLAN:
   // Nor on a day of illness or injury, or one without training time that the athlete did not name.
   const interruptions = await loadInterruptions(prisma, userId, calendarStart, calendarEnd)
   const illDays = plannedDays.filter((date) => isIllOrInjured(date, interruptions))
-  const namingInstructions = [athleteInstructions, planInstructions].filter(Boolean).join('\n')
+  // What the athlete says about this week goes before the instructions for the whole plan.
+  const namingInstructions = [athleteInstructions, planInstructions]
   const unavailableDays = plannedDays.filter(
     (date) =>
       isMarkedUnavailable(

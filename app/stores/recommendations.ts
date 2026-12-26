@@ -165,12 +165,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
         return
       }
 
-      const isIll = error.statusCode === 409 || error.status === 409
-      toast.add({
-        title: t('daily_checkin_generation_failed'),
-        ...(isIll && { description: t('store_workout_sick_or_injured') }),
-        color: 'error'
-      })
+      toast.add({ title: t('daily_checkin_generation_failed'), color: 'error' })
     }
   }
 

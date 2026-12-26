@@ -121,12 +121,13 @@ export async function runGenerateAdHocWorkout(
   const localTime = formatUserDate(dateObj, timezone, 'HH:mm')
   const today = new Date(`${dateStr}T00:00:00Z`)
 
-  // The athlete asks for today, so availability says nothing here. Illness and injury still count.
+  // The athlete asks for today, and only Intervals.icu can change a note that is out of date. So
+  // illness and injury make the workout easier, but refuse none.
   const interruptions = await loadInterruptions(prisma, userId, today, today)
-  if (isIllOrInjured(dateStr, interruptions)) {
-    logger.log('No workout on a day of illness or injury', { userId, date: today })
-    return { success: false, reason: 'SICK_OR_INJURED' }
-  }
+  const unwellRule = isIllOrInjured(dateStr, interruptions)
+    ? `
+    - The calendar marks the athlete as sick or injured today. They ask for a workout all the same, so the note may be out of date. Unless their instructions say that they are well again, keep it short and easy whatever intensity they chose, put no load on an injured part, and tell them in the description to rest instead if they still have symptoms.`
+    : ''
 
   logger.log('Generating ad-hoc workout', {
     userId,
@@ -285,7 +286,7 @@ export async function runGenerateAdHocWorkout(
     COACHING RULES:
     - The workout must have one clear physiological objective (recovery, aerobic endurance, tempo, threshold, VO2, neuromuscular).
     - Match stimulus to readiness: lower risk and lower dose when recovery is poor.
-    - Avoid prescribing maximal work if current recovery markers are low.
+    - Avoid prescribing maximal work if current recovery markers are low.${unwellRule}
     - Keep the session realistic and executable in the requested time.
     - Prefer minimum effective dose over excessive load when uncertainty exists.
     - Use the athlete's defined zones/thresholds when setting intensity language.
