@@ -153,7 +153,7 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
     routeId = 'failed-profile'
     fetchMock.mockRejectedValueOnce(new Error('[GET] "/api/coaching/athletes/failed-profile": 500'))
     const wrapper = await mountPage()
-    expect(wrapper.findComponent({ name: 'UAlert' }).props('description')).toBe(
+    expect(wrapper.findComponent({ name: 'UiEmptyState' }).props('description')).toBe(
       'Could not load athlete profile.'
     )
     wrapper.unmount()

@@ -534,5 +534,7 @@
   "modal_value_side": "{value}/côté",
   "view_more": "Plus d’actions",
   "steps_default_new": "Nouvelle étape",
-  "steps_default_interval": "Intervalle"
+  "steps_default_interval": "Intervalle",
+  "modal_note_title": "Note",
+  "modal_note_subtitle": "Une note dans le calendrier d'entraînement"
 }

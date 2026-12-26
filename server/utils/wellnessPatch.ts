@@ -2,7 +2,10 @@ import type { H3Event } from 'h3'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
 import { readinessOutOf } from '../../shared/readiness'
+import { impossibleFields } from '../../shared/body-ranges'
+import { impossibleWellnessError } from './body-range-errors'
 import { requireAuth } from './auth-guard'
+import { athleteMetricsService } from './athleteMetricsService'
 import { prisma } from './db'
 import { bodyMeasurementService } from './services/bodyMeasurementService'
 import { isUniqueConflict } from './unique-conflict'
@@ -30,7 +33,7 @@ export const wellnessPatchSchema = z.object({
   stress: z.number().int().nullable().optional(),
   mood: z.number().int().nullable().optional(),
   motivation: z.number().int().nullable().optional(),
-  weight: z.number().nullable().optional(), // New values must be positive, checked below
+  weight: z.number().nullable().optional(),
   spO2: z.number().nullable().optional(),
   ctl: z.number().nullable().optional(),
   atl: z.number().nullable().optional(),
@@ -118,11 +121,6 @@ export async function handleWellnessPatch(
 
   const body = result.data
 
-  // The web form sends every field back, so a stored zero weight may return unchanged.
-  if (body.weight != null && body.weight <= 0 && body.weight !== wellness.weight) {
-    throw createError({ statusCode: 400, message: 'Weight must be greater than zero' })
-  }
-
   const incomingData: Record<string, any> = {}
 
   for (const [key, value] of Object.entries(body)) {
@@ -198,6 +196,12 @@ export async function handleWellnessPatch(
     }
   }
 
+  // Only what this edit changes: an old odd value may come back with the rest.
+  const impossible = impossibleFields(updateData, wellness)
+  if (impossible.length > 0) {
+    throw impossibleWellnessError(impossible)
+  }
+
   const clearedMetricKeys: Array<'weight' | 'body_fat_pct'> = []
   if (body.weight === null) clearedMetricKeys.push('weight')
   if (body.bodyFat === null) clearedMetricKeys.push('body_fat_pct')
@@ -231,8 +235,8 @@ export async function handleWellnessPatch(
     ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
     : {}
 
-  try {
-    const updated = await prisma.$transaction(async (tx) => {
+  const save = () =>
+    prisma.$transaction(async (tx) => {
       const updated = await tx.wellness.update({
         // An import may have written since the read above; its history must not get lost.
         where: { id: wellness.id, updatedAt: wellness.updatedAt },
@@ -271,6 +275,12 @@ export async function handleWellnessPatch(
       )
       return updated
     })
+
+  try {
+    const changesWeight = updateData.weight !== undefined || updateData.date !== undefined
+    const updated = changesWeight
+      ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
+      : await save()
 
     return {
       success: true,

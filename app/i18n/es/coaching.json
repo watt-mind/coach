@@ -517,5 +517,13 @@
   "nutrition_sodium_target": "Objetivo de sodio (mg/l)",
   "feed_title": "Actividad reciente de atletas",
   "feed_empty": "No hay actividad reciente de tus atletas.",
-  "feed_yesterday": "Ayer"
+  "feed_yesterday": "Ayer",
+  "athlete_detail_unavailable_title": "Este atleta no está disponible",
+  "athlete_detail_unavailable_desc": "No tienes conexión con este atleta o la conexión ha terminado.",
+  "athlete_detail_back_to_athletes": "Volver a mis atletas",
+  "name_too_short": "Escribe un nombre de al menos 2 caracteres.",
+  "calendar_day_note": "Nota",
+  "join_own_athlete_invite": "Este es tu propio enlace de invitación. Envíalo al atleta que quieres entrenar.",
+  "join_own_coaching_invite": "Este es tu propio código de invitación. Dáselo a tu entrenador.",
+  "join_own_open_coaching": "Abrir coaching"
 }

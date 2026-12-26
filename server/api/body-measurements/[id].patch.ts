@@ -1,4 +1,5 @@
 import { z } from 'zod/v3'
+import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
@@ -64,12 +65,15 @@ export default defineEventHandler(async (event) => {
       )
       // The stored value is already converted, so a unit sent on its own never converts it again.
       if (body.value !== undefined || normalized.value === existing.value) {
+        if (normalized.value !== existing.value) {
+          bodyMeasurementService.assertPossibleValue(existing.metricKey, normalized.value)
+        }
         updateData.value = normalized.value
         updateData.unit = normalized.unit
       }
     } catch (error) {
       if (error instanceof MeasurementUnitError) {
-        throw createError({ statusCode: 400, statusMessage: error.message })
+        throw createError({ statusCode: 400, message: error.message })
       }
       throw error
     }
@@ -92,10 +96,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const entry = await prisma.bodyMeasurementEntry.update({
-    where: { id },
-    data: updateData
-  })
+  const save = () => prisma.bodyMeasurementEntry.update({ where: { id }, data: updateData })
+  const entry =
+    existing.metricKey === 'weight' && isCorrection
+      ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
+      : await save()
 
   return {
     success: true,

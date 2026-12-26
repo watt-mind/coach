@@ -8,6 +8,7 @@ import { calculatePowerZones, calculateHrZones } from './zones'
 import { movePaceZones, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
+import { bodyMetricResolver } from './services/bodyMetricResolver'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -227,6 +228,19 @@ export const athleteMetricsService = {
     }
 
     return updatedUser
+  },
+
+  /**
+   * Runs a write that may change the weight in use, and has the fueling plans follow. For writes
+   * that leave the profile weight alone, such as a wellness entry or a body measurement.
+   */
+  async withFuelingFollowingWeight<T>(userId: string, write: () => Promise<T>): Promise<T> {
+    const weight = async () =>
+      (await bodyMetricResolver.resolveEffectiveWeight(userId).catch(() => null))?.value
+    const before = await weight()
+    const result = await write()
+    if ((await weight()) !== before) await this.updateFuelingPlans(userId, true)
+    return result
   },
 
   async updateFuelingPlans(userId: string, includeDaysAhead: boolean) {

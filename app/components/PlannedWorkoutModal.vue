@@ -2,13 +2,13 @@
   <UModal v-model:open="isOpen" :dismissible="!loading" :close="loading ? false : undefined">
     <template #title>
       <h3 class="text-base font-semibold text-highlighted truncate">
-        {{ t('detail_meta_title') }}
+        {{ isNote ? t('modal_note_title') : t('detail_meta_title') }}
       </h3>
     </template>
 
     <template #description>
       <p class="text-2xs text-muted font-medium line-clamp-1">
-        {{ t('modal_subtitle') }}
+        {{ isNote ? t('modal_note_subtitle') : t('modal_subtitle') }}
       </p>
     </template>
 
@@ -19,7 +19,7 @@
       <div v-if="plannedWorkout" class="space-y-4">
         <!-- Workout Details -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h4 v-if="!isNote" class="text-sm font-semibold text-highlighted">
             {{ t('detail_title') }}
           </h4>
           <div class="bg-default rounded-xl border border-default overflow-hidden">
@@ -47,7 +47,7 @@
                 </div>
               </div>
 
-              <div class="px-5 py-3.5 flex justify-between items-center group">
+              <div v-if="!isNote" class="px-5 py-3.5 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
                   <UiSportIcon :type="plannedWorkout.type" size="sm" />
@@ -79,6 +79,7 @@
               </div>
 
               <div
+                v-if="!isNote"
                 v-press
                 class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
@@ -132,7 +133,7 @@
                 }}</span>
               </div>
 
-              <div class="px-5 py-3 flex justify-between items-center group">
+              <div v-if="!isNote" class="px-5 py-3 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{
                   t('modal_fueling_strategy')
                 }}</span>
@@ -158,7 +159,7 @@
 
         <div v-if="plannedWorkout.description" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted">
-            {{ t('modal_description') }}
+            {{ isNote ? t('modal_note_title') : t('modal_description') }}
           </h4>
           <div class="bg-muted rounded-xl p-5 border border-default">
             <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
@@ -188,7 +189,10 @@
         </div>
 
         <!-- Workout Visualization -->
-        <div v-if="plannedWorkout.structuredWorkout" class="mt-4 pt-4 border-t border-default">
+        <div
+          v-if="plannedWorkout.structuredWorkout && !isNote"
+          class="mt-4 pt-4 border-t border-default"
+        >
           <div class="flex justify-between items-center mb-6">
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('modal_structure') }}
@@ -333,7 +337,9 @@
 
         <!-- Mark Complete Section -->
         <div
-          v-if="showCompletionActions && !plannedWorkout.completed && !showWorkoutSelector"
+          v-if="
+            showCompletionActions && !isNote && !plannedWorkout.completed && !showWorkoutSelector
+          "
           class="flex flex-col gap-3 pt-4"
         >
           <UButton
@@ -844,6 +850,7 @@
 
 <script setup lang="ts">
   import { formatStressScore } from '~~/shared/training-load'
+  import { isPlannedNote } from '~~/shared/planned-note'
   import { useTranslate } from '@tolgee/vue'
 
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
@@ -916,7 +923,9 @@
   const plannedWorkoutViewBase = computed(() => props.viewPathBase || '/workouts/planned')
   const showCompletionActions = computed(() => props.showCompletionActions)
   const showStructureActions = computed(() => props.showStructureActions)
-  const showViewDetails = computed(() => props.showViewDetails)
+  // A note has no page of its own: the workout page would read as an empty session.
+  const isNote = computed(() => isPlannedNote(props.plannedWorkout || {}))
+  const showViewDetails = computed(() => props.showViewDetails && !isNote.value)
   const showSaveToLibrary = computed(() => props.showSaveToLibrary)
 
   const loading = ref(false)

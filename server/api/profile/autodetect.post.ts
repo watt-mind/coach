@@ -1,3 +1,4 @@
+import { isOutOfRange } from '../../../shared/body-ranges'
 import { getServerSession } from '../../utils/session'
 import { IntervalsService } from '../../utils/services/intervalsService'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
@@ -62,7 +63,11 @@ export default defineEventHandler(async (event) => {
     // Database is now standardized to Kilograms.
     const userWeightInKg = user.weight || 0
 
-    if (intervalsProfile.weight && Math.abs(userWeightInKg - intervalsProfile.weight) > 0.1) {
+    if (
+      intervalsProfile.weight &&
+      !isOutOfRange('weight', intervalsProfile.weight) &&
+      Math.abs(userWeightInKg - intervalsProfile.weight) > 0.1
+    ) {
       // Return the weight in the user's preferred unit for the UI diff
       const detectedWeight =
         user.weightUnits === 'Pounds'

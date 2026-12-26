@@ -650,5 +650,19 @@
   "enum_corrected": "Korrigiert",
   "enum_disabled": "Aus",
   "enum_explicit": "Aufgezeichnet",
-  "enum_inferred": "Aus den Daten geschätzt"
+  "enum_inferred": "Aus den Daten geschätzt",
+  "enum_planned": "Geplant",
+  "enum_missed": "Verpasst",
+  "enum_skipped": "Übersprungen",
+  "enum_completedplan": "Abgeschlossen",
+  "validation_value": "Bitte prüfe diesen Wert.",
+  "validation_number": "Gib eine Zahl ein.",
+  "validation_min": "Gib mindestens {limit, number} ein.",
+  "validation_max": "Gib höchstens {limit, number} ein.",
+  "validation_more_than": "Gib mehr als {limit, number} ein.",
+  "validation_less_than": "Gib weniger als {limit, number} ein.",
+  "validation_min_length": "Gib mindestens {limit, plural, one {# Zeichen} other {# Zeichen}} ein.",
+  "validation_max_length": "Gib höchstens {limit, plural, one {# Zeichen} other {# Zeichen}} ein.",
+  "validation_min_items": "Füge mindestens {limit, number} hinzu.",
+  "validation_max_items": "Füge höchstens {limit, number} hinzu."
 }

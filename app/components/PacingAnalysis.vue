@@ -89,7 +89,7 @@
             formatStrategy(streams.pacingStrategy.strategy)
           }}</span>
           <span class="block text-sm text-muted mt-1">{{
-            streams.pacingStrategy.description
+            pacingDescriptionText(streams.pacingStrategy, t)
           }}</span>
         </div>
 
@@ -339,6 +339,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { pacingDescriptionText } from '~/utils/stored-texts'
   import {
     convertPaceSeconds,
     convertVelocity,

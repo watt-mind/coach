@@ -26,7 +26,11 @@
         :cover-alt="startExperience.startPage.settings.heroImageAlt || startExperience.coach.name"
       >
         <div class="mt-8 flex flex-wrap gap-3">
+          <UButton v-if="isConnected" to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
           <UButton
+            v-else
             size="xl"
             class="public-action"
             @click="
@@ -60,7 +64,7 @@
         </div>
 
         <p
-          v-if="viewer?.hasActiveCoach && !ownerMode"
+          v-if="viewer?.hasActiveCoach && !isConnected && !ownerMode"
           class="mt-6 max-w-[56ch] border-l-2 border-warning pl-4 text-toned"
         >
           {{ t('start_already_connected', { names: viewer.activeCoachNames.join(', ') }) }}
@@ -228,6 +232,16 @@
         </PublicPageSection>
 
         <PublicPageSection
+          v-else-if="section.type === 'intakeForm' && isConnected && !ownerMode"
+          :title="t('start_connected_title')"
+          :intro="t('start_connected_desc')"
+        >
+          <UButton to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
+        </PublicPageSection>
+
+        <PublicPageSection
           v-else-if="section.type === 'intakeForm'"
           :title="
             section.headline ||
@@ -279,7 +293,9 @@
 
             <p v-if="!formFields.length && ownerMode" class="text-muted">{{ t('intake_empty') }}</p>
 
-            <div v-if="!ownerMode" class="flex flex-wrap gap-3">
+            <p v-if="viewer?.isOwner && !ownerMode" class="text-muted">{{ t('start_own_page') }}</p>
+
+            <div v-else-if="!ownerMode" class="flex flex-wrap gap-3">
               <UButton
                 size="xl"
                 class="public-action"
@@ -311,7 +327,11 @@
           :title="sectionTitle(section, 'footer_title')"
           :intro="section.intro || ownerHint('footer_intro')"
         >
+          <UButton v-if="isConnected" to="/coaching/team" size="xl" class="public-action">
+            {{ t('start_connected_action') }}
+          </UButton>
           <UButton
+            v-else
             size="xl"
             class="public-action"
             @click="
@@ -420,6 +440,7 @@
     () => (data.value as any)?.viewer || { isOwner: false, isAuthenticated: false }
   )
   const ownerMode = computed(() => viewer.value?.isOwner && route.query.edit === '1')
+  const isConnected = computed(() => Boolean(viewer.value?.isConnected))
   const editableStartPage = ref<any>(null)
   const attemptedSave = ref(false)
   const saving = ref(false)
@@ -630,7 +651,7 @@
   }
 
   async function submitRequest() {
-    if (ownerMode.value || !startExperience.value) return
+    if (ownerMode.value || !startExperience.value || isConnected.value) return
 
     attemptedSubmit.value = true
     if (Object.keys(formValidationErrors.value).length) {
@@ -668,6 +689,11 @@
       })
       await router.replace({ query: { submitted: '1' } })
     } catch (error: any) {
+      // Connected since the page was loaded: show that instead of the form.
+      if (error?.statusCode === 409) {
+        pendingRequestCookie.value = null
+        await refresh()
+      }
       toast.add({
         title: t.value('toast_request_failed'),
         description: serverText(
