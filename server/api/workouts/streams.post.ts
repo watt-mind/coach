@@ -41,6 +41,10 @@ defineRouteMeta({
                 description:
                   'Target number of points for downsampling (default 2000, at most 10000)'
               },
+              zonesOnly: {
+                type: 'boolean',
+                description: 'Select only zone totals and their fallback series, overriding keys.'
+              },
               keys: {
                 type: 'array',
                 items: { type: 'string' },
@@ -146,15 +150,25 @@ export default defineEventHandler(async (event) => {
   // Default keys if none specified (optimized for bulk fetching)
   const defaultKeys = ['time', 'watts', 'heartrate', 'cadence', 'hrZoneTimes', 'powerZoneTimes']
 
-  const requestedKeys =
-    keys && Array.isArray(keys) ? keys.filter((k) => allowedKeys.includes(k)) : defaultKeys
+  const zoneKeys = ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'] as const
+  const requestedKeys: string[] =
+    body.zonesOnly === true
+      ? [...zoneKeys]
+      : keys && Array.isArray(keys)
+        ? keys.filter((k) => allowedKeys.includes(k))
+        : defaultKeys
 
   const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
-  const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
-    verifiedIds,
-    // An empty `fields` list would only test for presence.
-    optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
-  )
+  const streamMap =
+    body.zonesOnly === true
+      ? await workoutStreamRepository.findSeriesByWorkoutIds(verifiedIds, zoneKeys, {
+          numericJson: true
+        })
+      : await workoutStreamRepository.findManyByWorkoutIds(
+          verifiedIds,
+          // An empty `fields` list would only test for presence.
+          optionalFields.length ? { fields: optionalFields } : { baselineOnly: true }
+        )
   const streams = Array.from(streamMap.values()).map((stream) => {
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {

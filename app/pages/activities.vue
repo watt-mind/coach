@@ -1039,7 +1039,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
-  import { markRaw, nextTick } from 'vue'
+  import { nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
@@ -1398,59 +1398,6 @@
   })
 
   const metabolicWavePoints = computed(() => metabolicWaveResponse.value?.points || [])
-
-  // Bulk fetch streams for visible activities
-  const streamsMap = shallowRef<Record<string, any>>({})
-  const streamsLoading = ref(false)
-  let latestStreamsRequest = 0
-
-  watch(
-    activities,
-    async (newActivities) => {
-      if (import.meta.server) return
-
-      const request = ++latestStreamsRequest
-      streamsLoading.value = false
-
-      if (!newActivities?.length) {
-        streamsMap.value = {}
-        return
-      }
-
-      // Only fetch streams for completed workouts that actually have streams
-      const ids = newActivities
-        .filter((a) => a.source === 'completed' && a.hasStreams)
-        .map((a) => a.id)
-
-      if (ids.length === 0) {
-        streamsMap.value = {}
-        return
-      }
-
-      streamsLoading.value = true
-      try {
-        const streams = (await ($fetch as any)('/api/workouts/streams', {
-          method: 'POST',
-          body: {
-            workoutIds: ids,
-            keys: ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'],
-            points: 150
-          }
-        })) as any[]
-        if (request !== latestStreamsRequest) return
-
-        // Create map (raw stream arrays do not need deep reactive proxies)
-        const map: Record<string, any> = {}
-        streams.forEach((s) => (map[s.workoutId] = markRaw(s)))
-        streamsMap.value = map
-      } catch (e) {
-        console.error('Error fetching bulk streams:', e)
-      } finally {
-        if (request === latestStreamsRequest) streamsLoading.value = false
-      }
-    },
-    { immediate: true }
-  )
 
   // Reuse sport settings already loaded into userStore by the default layout
   if (!userStore.profile) {
@@ -1998,6 +1945,25 @@
     calendarDays.value.findIndex((day) => getDateKey(day.date) === openedDayKey.value)
   )
   const openedDay = computed(() => calendarDays.value[openedDayIndex.value] || null)
+
+  const monthKey = computed(() => calendarRange.value.startDate)
+  watch(
+    monthKey,
+    () => {
+      showWeekZoneModal.value = false
+      showDayPanel.value = false
+    },
+    { flush: 'sync' }
+  )
+  const visibleRecordings = computed(() =>
+    [
+      ...(showDayPanel.value ? (openedDay.value?.activities ?? []) : []),
+      ...(showWeekZoneModal.value ? (selectedWeekData.value?.activities ?? []) : [])
+    ]
+      .filter((a) => a.source === 'completed' && a.hasStreams)
+      .map((a) => a.id as string)
+  )
+  const { streamsMap, streamsLoading } = useCalendarRecordings(monthKey, visibleRecordings)
 
   function openDay(date: Date) {
     openedDayKey.value = getDateKey(date)

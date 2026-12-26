@@ -16,7 +16,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: { workout: { findMany: mocks.findMany } }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findManyByWorkoutIds: mocks.streams }
+  workoutStreamRepository: {
+    findManyByWorkoutIds: mocks.streams,
+    findSeriesByWorkoutIds: mocks.streams
+  }
 }))
 
 const call = (body: Record<string, unknown>) => (handler as any)({ body })
@@ -56,6 +59,14 @@ describe('POST /api/workouts/streams limits', () => {
     expect(stream.time.at(-1)).toBe(24999)
   })
 
+  it('limits calendar reads to verified workouts and the zone series', async () => {
+    await call({ workoutIds: ids(2), zonesOnly: true })
+    expect(mocks.streams).toHaveBeenCalledWith(
+      ['w-0'],
+      ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'],
+      { numericJson: true }
+    )
+  })
   it('reads only the baseline when no optional series is asked for', async () => {
     await call({ workoutIds: ['w-0'], keys: ['hrZoneTimes', 'heartrate', 'watts', 'time'] })
 
