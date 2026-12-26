@@ -2,6 +2,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../../../../server/utils/repositories/workoutStreamRepository'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const { prismaMock, workoutRepositoryMock } = vi.hoisted(() => {
   const prismaObj = {
     workout: {
@@ -37,6 +42,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({
     id: 'user-1',
     weight: 72,
+    dashboardSettings: null,
     weightUnits: 'Kilograms',
     distanceUnits: 'Kilometers',
     language: 'en'

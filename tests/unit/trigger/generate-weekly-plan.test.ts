@@ -5,6 +5,11 @@ import { getEndOfDayUTC, getUserLocalDate } from '../../../server/utils/date'
 import { NOT_COMPLETED } from '../../../server/utils/plan-logic'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@trigger.dev/sdk/v3')>()
   return {

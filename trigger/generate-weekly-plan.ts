@@ -485,6 +485,7 @@ export async function runGenerateWeeklyPlan(payload: {
     // Sport Specific Settings
     sportSettingsRepository.getByUserId(userId)
   ])
+  if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
 
   if (!user) {
     throw new Error('User not found')

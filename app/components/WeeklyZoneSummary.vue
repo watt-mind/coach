@@ -136,25 +136,12 @@
 
         const timeArray = stream.time
 
-        // Priority 1: Use cached zone times if available (much faster and uses less data)
-        if (
-          stream.hrZoneTimes &&
-          Array.isArray(stream.hrZoneTimes) &&
-          stream.hrZoneTimes.length > 0
-        ) {
-          hasHrData = true
-          stream.hrZoneTimes.forEach((duration: number, index: number) => {
-            if (index < 8) hrZoneTimes[index] += duration
-          })
-        } else if (
-          'heartrate' in stream &&
-          Array.isArray(stream.heartrate) &&
-          props.userZones?.hrZones
-        ) {
-          // Fallback to manual calculation from stream
+        // Stored zone times are from the boundaries of their day, so they only stand in without
+        // readings to count against the current ones.
+        if (stream.heartrate?.length && props.userZones?.hrZones) {
           hasHrData = true
           stream.heartrate.forEach((hr: number, index: number) => {
-            if (hr === null || hr === undefined) return
+            if (hr === null || hr === undefined || hr <= 0) return
 
             let duration = 1
             if (timeArray && Array.isArray(timeArray) && timeArray.length > index) {
@@ -170,24 +157,14 @@
             const zoneIndex = getZoneIndex(hr, props.userZones.hrZones)
             if (zoneIndex >= 0 && zoneIndex < 8) hrZoneTimes[zoneIndex] += duration
           })
+        } else if (stream.hrZoneTimes?.length) {
+          hasHrData = true
+          stream.hrZoneTimes.forEach((duration: number, index: number) => {
+            if (index < 8) hrZoneTimes[index] += duration
+          })
         }
 
-        // Priority 1: Use cached zone times if available
-        if (
-          stream.powerZoneTimes &&
-          Array.isArray(stream.powerZoneTimes) &&
-          stream.powerZoneTimes.length > 0
-        ) {
-          hasPowerData = true
-          stream.powerZoneTimes.forEach((duration: number, index: number) => {
-            if (index < 8) powerZoneTimes[index] += duration
-          })
-        } else if (
-          'watts' in stream &&
-          Array.isArray(stream.watts) &&
-          props.userZones?.powerZones
-        ) {
-          // Fallback to manual calculation from stream
+        if (stream.watts?.length && props.userZones?.powerZones) {
           hasPowerData = true
           stream.watts.forEach((watts: number, index: number) => {
             if (watts === null || watts === undefined) return
@@ -205,6 +182,11 @@
 
             const zoneIndex = getZoneIndex(watts, props.userZones.powerZones)
             if (zoneIndex >= 0 && zoneIndex < 8) powerZoneTimes[zoneIndex] += duration
+          })
+        } else if (stream.powerZoneTimes?.length) {
+          hasPowerData = true
+          stream.powerZoneTimes.forEach((duration: number, index: number) => {
+            if (index < 8) powerZoneTimes[index] += duration
           })
         }
       })

@@ -15,6 +15,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
+import { calculateZoneSeconds } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -169,7 +170,11 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
       : null,
     streams: streams
       ? {
-          avgPacePerKm: streams.avgPacePerKm,
+          // Over the moving time, as the workout page has it. The stored one can include stops.
+          avgPacePerKm:
+            streams.avgPacePerKm && workout.durationSec && workout.distanceMeters
+              ? workout.durationSec / 60 / (workout.distanceMeters / 1000)
+              : streams.avgPacePerKm,
           paceVariability: streams.paceVariability,
           hrZoneTimes: streams.hrZoneTimes,
           powerZoneTimes: streams.powerZoneTimes,
@@ -177,6 +182,36 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
           pacingStrategy: streams.pacingStrategy
         }
       : null
+  }
+}
+
+// Stored zone times were counted against the boundaries of their day. With readings at hand, count
+// them against the boundaries in force now.
+async function withCurrentZoneTimes(userId: string, workout: Record<string, any>) {
+  const stream = workout.streams
+  if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
+
+  const settings = (await sportSettingsRepository.getForActivityType(
+    userId,
+    workout.type || ''
+  )) as any
+  const count = (readings: unknown, zones: any, stored: unknown, isHeartRate = false) =>
+    Array.isArray(readings) && readings.length && Array.isArray(zones) && zones.length
+      ? calculateZoneSeconds(
+          stream.time,
+          readings,
+          zones,
+          isHeartRate ? (value) => value > 0 : undefined
+        )
+      : stored
+
+  return {
+    ...workout,
+    streams: {
+      ...stream,
+      hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, true),
+      powerZoneTimes: count(stream.watts, settings?.powerZones, stream.powerZoneTimes)
+    }
   }
 }
 
@@ -399,7 +434,7 @@ export const workoutTools = (
         const workout = await attachStreamToWorkout(workoutRecord)
 
         return {
-          ...toCompletedDetails(workout, timezone),
+          ...toCompletedDetails(await withCurrentZoneTimes(userId, workout), timezone),
           ...(await resolveDetailIntervals(userId, workout))
         }
       } catch (error: any) {

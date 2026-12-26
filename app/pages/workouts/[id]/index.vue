@@ -911,7 +911,7 @@
 
   const { units, distanceValue, distanceUnit, distanceText, elevationValue, elevationUnit } =
     useDistanceUnits()
-  const { formatTime } = useFormat()
+  const { formatTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const { trackWorkoutViewDetail, trackWorkoutSectionView } = useAnalytics()
   const isPageActive = ref(true)
@@ -2282,7 +2282,8 @@
       weekday: 'long',
       year: 'numeric',
       month: 'long',
-      day: 'numeric'
+      day: 'numeric',
+      timeZone: timezone.value
     })
   }
 

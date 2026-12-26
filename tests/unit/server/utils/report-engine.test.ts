@@ -7,6 +7,11 @@ import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { attachStreamsToWorkouts } from '../../../../server/utils/repositories/workoutStreamRepository'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 vi.mock('../../../../server/utils/db', () => ({ prisma: { user: { findUnique: vi.fn() } } }))
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: vi.fn() }
