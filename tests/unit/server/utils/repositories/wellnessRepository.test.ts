@@ -6,6 +6,7 @@ import { Prisma } from '@prisma/client'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    integration: { findUnique: vi.fn() },
     wellness: {
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -472,6 +473,28 @@ describe('wellnessRepository', () => {
       expect(row.recoveryScore).toBe(77)
     })
 
+    it('changes 8% to 8/10 when Garmin matches a low HRV4Training value', async () => {
+      vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+        settings: { readinessScale: 'HRV4TRAINING' }
+      } as any)
+      await save('intervals', { readiness: 8 }, { readinessScale: 'HRV4TRAINING' })
+      row.aiAnalysisStatus = 'COMPLETED'
+      const result = await save('garmin', { readiness: 8 })
+      expect(formatReadiness(row.readiness, { ...row, readinessScale: 'HRV4TRAINING' })).toBe(
+        '8/10'
+      )
+      expect(row.aiAnalysisStatus).toBe('NOT_STARTED')
+      expect(result.isChanged).toBe(true)
+      expect(prisma.integration.findUnique).toHaveBeenCalledTimes(1)
+    })
+    it('skips readiness lookups for known scales, changing or unambiguous scores and other metrics', async () => {
+      await save('intervals', { readiness: 81 })
+      await save('healthkit', { readiness: 81 })
+      await save('garmin', { readiness: 9 })
+      await save('intervals', { readiness: 9 }, { readinessScale: 'HRV4TRAINING' })
+      await save('garmin', { hrv: 55 })
+      expect(prisma.integration.findUnique).not.toHaveBeenCalled()
+    })
     it('recognizes a low HRV4Training percentage matching the previous device score', async () => {
       await save('oura', { readiness: 7 })
       await save('intervals', { readiness: 7 }, { readinessScale: 'HRV4TRAINING' })

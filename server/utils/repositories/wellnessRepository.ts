@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
+import { getReadinessScale } from '../readiness-scale'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
 import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
@@ -115,6 +116,7 @@ function mergeWellness(
     const isRescaled = (key: string, value: unknown) =>
       key === 'readiness' &&
       typeof value === 'number' &&
+      value <= 10 &&
       existing.readiness === value &&
       readinessOutOf(value, { ...existing, readinessScale: options.readinessScale }) !==
         readinessScaleForSource(source, options.readinessScale)
@@ -200,10 +202,11 @@ function mergeWellness(
   // alone is no change: with two providers, the last source alternates at every sync.
   if (
     existing &&
-    getWellnessAnalysisInputs(existing) !==
+    getWellnessAnalysisInputs({ ...existing, readinessScale: options.readinessScale }) !==
       getWellnessAnalysisInputs({
         ...existing,
         ...finalUpdateData,
+        readinessScale: options.readinessScale,
         lastSource: existing.lastSource
       })
   ) {
@@ -365,6 +368,15 @@ export const wellnessRepository = {
         if (revision(existing.rawJson) > revision(updateData.rawJson)) {
           return { record: existing, isChanged: false, isNew: false, stale: true }
         }
+      }
+      // Intervals already supplies its setting, including an unset default.
+      if (
+        !('readinessScale' in options) &&
+        typeof updateData.readiness === 'number' &&
+        updateData.readiness <= 10 &&
+        updateData.readiness === existing?.readiness
+      ) {
+        options = { ...options, readinessScale: (await getReadinessScale(userId)) ?? undefined }
       }
       const { create, update, isChanged } = mergeWellness(
         existing,
