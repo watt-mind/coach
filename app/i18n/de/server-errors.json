@@ -200,5 +200,10 @@
   "body_fat_out_of_range": "Der Körperfettanteil muss zwischen 0 und 80 % liegen.",
   "wellness_values_impossible": "Einige Werte können nicht stimmen. Prüfe Gewicht, Schlaf, Herzfrequenz und Blutdruck.",
   "report_no_data": "In diesem Zeitraum gibt es nichts auszuwerten. Wähle einen längeren Zeitraum oder andere Daten.",
-  "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut."
+  "support_rate_limited": "In letzter Zeit wurden zu viele Supportnachrichten gesendet. Bitte versuche es später erneut.",
+  "event_start_time_invalid": "Gib die Startzeit als HH:MM ein, zum Beispiel 07:30.",
+  "food_kcal_limit": "Ein Lebensmittel kann nicht mehr als 20.000 kcal haben.",
+  "food_grams_limit": "Ein Lebensmittel kann nicht mehr als 5.000 g Eiweiß, Kohlenhydrate, Fett, Ballaststoffe oder Zucker enthalten.",
+  "day_kcal_limit": "Ein Tag kann nicht mehr als 50.000 kcal haben.",
+  "day_grams_limit": "Ein Tag kann nicht mehr als 10.000 g Eiweiß, Kohlenhydrate oder Fett haben."
 }

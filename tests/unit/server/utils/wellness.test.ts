@@ -62,3 +62,16 @@ describe('evaluateFitbitRecoveryAlert', () => {
     ).toBe(4)
   })
 })
+
+it('keeps a stress correction when Garmin later updates HRV', async () => {
+  const { getCanonicalWellnessStress } = await import('../../../../server/utils/wellness')
+  const day = {
+    stress: 9,
+    lastSource: 'garmin',
+    history: [
+      { source: 'manual_edit', changes: { stress: { old: null, new: 9 } } },
+      { source: 'garmin', changes: { hrv: { old: 60, new: 63 } } }
+    ]
+  }
+  expect(getCanonicalWellnessStress(day)).toBe(9)
+})

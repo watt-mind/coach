@@ -1,7 +1,11 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { createEventForUser } from '../../utils/event-service'
-import { parseEventEndDate } from '../../utils/event-schedule'
+import {
+  invalidStartTime,
+  parseEventEndDate,
+  parseEventStartTime
+} from '../../utils/event-schedule'
 
 const eventSchema = z.object({
   // Chosen by the client, so that a repeated request finds the event it has already created.
@@ -79,11 +83,13 @@ export default defineEventHandler(async (event) => {
   const { id, ...input } = result.data
   const date = new Date(input.date)
   const endDate = parseEventEndDate(date, input.endDate)
+  const startTime = input.startTime === undefined ? undefined : parseEventStartTime(input.startTime)
+  if (startTime === null) throw invalidStartTime()
 
   try {
     const created = await createEventForUser(
       userId,
-      { ...input, priority: input.priority || null, date, endDate },
+      { ...input, startTime, priority: input.priority || null, date, endDate },
       id
     )
 

@@ -399,15 +399,9 @@ async function buildIntervalsWellnessContext(userId: string, records: any[]) {
   const timezone = await getUserTimezone(userId)
   const localToday = getUserLocalDate(timezone)
 
-  // Except on the HRV4Training scale, only a small value is unclear.
-  const isUnclear = ({ readiness }: any) =>
-    typeof readiness === 'number' &&
-    (readinessScale === 'HRV4TRAINING' || (readiness > 0 && readiness <= 10))
   const days = records.flatMap((record) => parseIntervalsWellnessDate(record?.id) ?? [])
   const readinessHistory =
-    needsReadinessHistory(readinessScale) &&
-    days.length > 0 &&
-    records.some((record) => record && isUnclear(record))
+    days.length > 0 && needsReadinessHistory(readinessScale, records)
       ? await loadReadinessHistory(
           userId,
           new Date(Math.min(...days.map(Number))),
@@ -466,8 +460,13 @@ function readinessBefore(history: ReadinessHistory, day: Date): number[] {
 }
 
 /** Whether earlier raw values are needed to read a readiness. */
-function needsReadinessHistory(scale: string | undefined) {
-  return !scale || scale === 'STANDARD' || scale === 'HRV4TRAINING'
+function needsReadinessHistory(scale: string | undefined, records: any[]) {
+  if (scale && scale !== 'STANDARD' && scale !== 'HRV4TRAINING') return false
+  return records.some(
+    (record) =>
+      typeof record?.readiness === 'number' &&
+      (scale === 'HRV4TRAINING' || (record.readiness > 0 && record.readiness <= 10))
+  )
 }
 
 /**
@@ -547,7 +546,8 @@ async function upsertIntervalsWellnessSnapshot(
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  } & RefusedDays
+  } & RefusedDays,
+  intervalsWebhook = false
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -568,19 +568,21 @@ async function upsertIntervalsWellnessSnapshot(
     normalizedWellness.weight = roundToTwoDecimals(normalizedWellness.weight)
   }
 
-  context.readinessHistory?.set(wellnessDate.getTime(), wellness.readiness)
-
-  const { record, isChanged } = await wellnessRepository.upsert(
+  const { record, isChanged, stale } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
     normalizedWellness,
     normalizedWellness,
     'intervals',
     {
+      readinessScale: context.readinessScale,
+      intervalsWebhook,
       clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation'],
       replaceRawJson: true
     }
   )
+  if (stale) return false
+  context.readinessHistory?.set(wellnessDate.getTime(), wellness.readiness)
 
   await bodyMeasurementService.recordWellnessMetrics(
     userId,
@@ -633,7 +635,6 @@ async function upsertIntervalsFitnessSnapshot(
   const rawJsonPatch: Record<string, any> = {
     id: record.id
   }
-  if (record.updated !== undefined) rawJsonPatch.updated = record.updated
   if (record.sportInfo !== undefined) rawJsonPatch.sportInfo = record.sportInfo
   if (record.atlLoad !== undefined) rawJsonPatch.atlLoad = record.atlLoad
   if (record.ctlLoad !== undefined) rawJsonPatch.ctlLoad = record.ctlLoad
@@ -1516,7 +1517,7 @@ export const IntervalsService = {
         )
       }
 
-      if (needsReadinessHistory(readinessScale) && sortedWellness.length > 0) {
+      if (needsReadinessHistory(readinessScale, sortedWellness)) {
         context.readinessHistory = await loadReadinessHistory(userId, effectiveStart, currentEnd)
       }
 
@@ -1568,7 +1569,7 @@ export const IntervalsService = {
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)
-          : await upsertIntervalsWellnessSnapshot(userId, record, context)
+          : await upsertIntervalsWellnessSnapshot(userId, record, context, true)
 
       if (isNew) upsertedCount++
     }

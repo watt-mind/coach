@@ -1,4 +1,22 @@
+import { athleteEditedFields, sleepSource, SAME_NIGHT_TOLERANCE_SECS } from './wellness-edits'
 import { readinessOutOf } from '../../shared/readiness'
+
+export function ownedWhoopSleep(wellness: Record<string, any>) {
+  const sleep = wellness.rawJson?.sleep
+  if (!sleep) return undefined
+  const owner = sleepSource(wellness.history)
+  if (owner !== 'whoop' && owner !== 'unknown') return undefined
+  const stages = sleep.score?.stage_summary
+  if (stages && wellness.sleepSecs != null) {
+    const asleep =
+      (stages.total_light_sleep_time_milli ?? 0) +
+      (stages.total_rem_sleep_time_milli ?? 0) +
+      (stages.total_slow_wave_sleep_time_milli ?? 0)
+    if (asleep && Math.abs(asleep / 1000 - wellness.sleepSecs) > SAME_NIGHT_TOLERANCE_SECS)
+      return undefined
+  }
+  return sleep
+}
 
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
@@ -222,6 +240,7 @@ export function normalizeWellnessStress(stress: any): number | null {
 export function getCanonicalWellnessStress(
   wellness:
     | {
+        history?: unknown
         stress?: number | null
         lastSource?: string | null
         rawJson?: any | null
@@ -231,6 +250,8 @@ export function getCanonicalWellnessStress(
 ): number | null {
   if (!wellness) return null
 
+  if (athleteEditedFields(wellness.history, wellness).has('stress'))
+    return normalizeStressScoreForStorage(wellness.stress)
   const source = `${wellness.lastSource || ''}`.toLowerCase()
   const raw = wellness.rawJson
   const nonSubjectiveSources = new Set([
@@ -359,7 +380,7 @@ export function getWellnessAnalysisInputs(wellness: any): string {
     // The same number reads as out of 10 or out of 100, depending on who wrote it.
     wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
-    raw?.sleep?.score,
+    ownedWhoopSleep(wellness)?.score,
     raw?.sportInfo?.[0],
     raw?.rampRate,
     raw?.recovery?.score?.skin_temp_celsius,

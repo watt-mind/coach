@@ -708,5 +708,14 @@
   "prep_protein": "{grams} 克蛋白质",
   "explanation_period_unavailable": "详细的 AI 分析仅适用于最近 7、14、30 或 90 天。",
   "rule_volume": "{hours} 小时耐力训练\n→ 补给状态 {state}",
-  "selected_rule_volume_desc": "长时间训练日即使强度不高，也需要更多碳水。"
+  "selected_rule_volume_desc": "长时间训练日即使强度不高，也需要更多碳水。",
+  "strategy_fueled_days": "未来一周需要重点补给的天数：{count} 天。",
+  "strategy_performance": "需要大量补充碳水的高强度训练：{count} 次。",
+  "strategy_steady": "请专注于代谢效率和稳定的耐力。",
+  "strategy_gi_distress": "注意：你最近记录了严重的肠胃不适。我们已为下一次训练启用应急补给方案（低纤维/流质）。",
+  "strategy_recovery": "恢复提醒：记录到明显疲劳或肌肉酸痛。我们已提高你未来 24 小时的碳水目标。",
+  "strategy_hydration_severe": "警告：你的水分缺口较大，达 {amount} 毫升。今天请优先补水。",
+  "strategy_hydration_high": "水分缺口较高。请在接下来两餐各多喝 500 毫升水。",
+  "strategy_hydration_moderate": "水分缺口为 {amount} 毫升。今天请多喝水。",
+  "strategy_hydration_flush": "你的水分缺口很高。是否喝了水但没有记录？点按可归零。"
 }

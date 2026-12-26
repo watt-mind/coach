@@ -246,7 +246,13 @@ export const SERVER_MESSAGES = {
     'Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.',
   report_no_data:
     'There is nothing to analyze in this period. Choose a longer period or other data.',
-  support_rate_limited: 'Too many support messages sent recently. Please try again later.'
+  support_rate_limited: 'Too many support messages sent recently. Please try again later.',
+  event_start_time_invalid: 'Enter the start time as HH:MM, for example 07:30.',
+  food_kcal_limit: 'One food cannot have more than 20,000 kcal.',
+  food_grams_limit:
+    'One food cannot have more than 5,000 g of protein, carbs, fat, fiber or sugar.',
+  day_kcal_limit: 'One day cannot have more than 50,000 kcal.',
+  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

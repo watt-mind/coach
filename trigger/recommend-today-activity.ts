@@ -40,6 +40,7 @@ import {
   getCurrentFitnessSummary,
   correctWorkoutLoads
 } from '../server/utils/training-stress'
+import { plannedTss } from '../server/utils/planned-tss'
 import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -461,6 +462,7 @@ export async function runRecommendTodayActivity(
           title: true,
           type: true,
           tss: true,
+          durationSec: true,
           description: true
         }
       }),
@@ -608,13 +610,16 @@ export async function runRecommendTodayActivity(
 
     // Calculate Projected PMC Trends
     // The current values cover today's completed workouts; the projection also needs the open ones.
-    const endOfToday = addOpenLoad(currentFitness, plannedWorkouts)
+    const endOfToday = addOpenLoad(
+      currentFitness,
+      plannedWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    )
     const projectedMetrics = calculateProjectedPMC(
       new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000),
       endOfToday.ctl,
       endOfToday.atl,
-      futureWorkouts
+      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
     )
 
     // Calculate local time context

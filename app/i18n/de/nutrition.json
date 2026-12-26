@@ -708,5 +708,14 @@
   "prep_protein": "{grams} g Protein",
   "explanation_period_unavailable": "Detaillierte KI-Einblicke gibt es für die letzten 7, 14, 30 oder 90 Tage.",
   "rule_volume": "{hours} h Ausdauertraining\n→ Energiestatus {state}",
-  "selected_rule_volume_desc": "Ein langer Tag braucht mehr Kohlenhydrate, auch wenn er nicht intensiv ist."
+  "selected_rule_volume_desc": "Ein langer Tag braucht mehr Kohlenhydrate, auch wenn er nicht intensiv ist.",
+  "strategy_fueled_days": "Tage mit gezielter Energiezufuhr in deiner kommenden Woche: {count}.",
+  "strategy_performance": "Intensive Einheiten, die ein konsequentes Carboloading brauchen: {count}.",
+  "strategy_steady": "Setze auf Stoffwechseleffizienz und gleichmäßige Ausdauer.",
+  "strategy_gi_distress": "ACHTUNG: Du hast kürzlich starke Magen-Darm-Beschwerden eingetragen. Für deine nächste Einheit gilt ein Schonplan (ballaststoffarm/flüssig).",
+  "strategy_recovery": "ERHOLUNGSHINWEIS: Starke Müdigkeit oder Muskelschmerzen eingetragen. Deine Kohlenhydratziele sind für die nächsten 24 Stunden erhöht, um die Speicher aufzufüllen.",
+  "strategy_hydration_severe": "WARNUNG: Dir fehlen deutlich Flüssigkeiten ({amount} ml). Trink heute vorrangig nach.",
+  "strategy_hydration_high": "Großes Flüssigkeitsdefizit erkannt. Trink zu deinen nächsten zwei Mahlzeiten je 500 ml Wasser zusätzlich.",
+  "strategy_hydration_moderate": "Mäßiges Flüssigkeitsdefizit von {amount} ml. Trink heute mehr.",
+  "strategy_hydration_flush": "Dein Flüssigkeitsdefizit ist hoch. Hast du getrunken, ohne es einzutragen? Tippe, um es auf null zu setzen."
 }

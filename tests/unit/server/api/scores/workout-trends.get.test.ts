@@ -85,4 +85,34 @@ describe('GET /api/scores/workout-trends', () => {
     expect(getForUser.mock.calls[1]![1].startDate).toEqual(new Date('2014-06-10T07:00:00.000Z'))
     expect(result.summary.total).toBe(1)
   })
+
+  it('does not fill the decades after a badly dated import (CW-1423)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    query.days = 'all'
+    getForUser.mockReset()
+    getForUser.mockResolvedValue(
+      ['1970-01-02', '2026-06-01', '2026-06-05'].map((day) => ({
+        id: day,
+        date: new Date(`${day}T18:00:00Z`)
+      }))
+    )
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const all = await handler({})
+    getForUser.mockResolvedValue([{ id: 'only', date: new Date('1970-01-02T18:00:00Z') }])
+    const only = await handler({})
+    vi.useRealTimers()
+    query.days = '3'
+
+    // The old one, and every day from June 1 to 10
+    expect(all.workouts).toHaveLength(11)
+    expect(all.workouts.filter((w: any) => !w.isGhost).map((w: any) => w.id)).toEqual([
+      '1970-01-02',
+      '2026-06-01',
+      '2026-06-05'
+    ])
+    expect(only.workouts.map((w: any) => w.isGhost)).toEqual([false, true])
+  })
 })

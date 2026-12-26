@@ -8,3 +8,15 @@ describe('buildHrZonesFromThreshold', () => {
     expect(buildHrZonesFromThreshold(null, 190)).toHaveLength(7)
   })
 })
+
+it('keeps seven contiguous bands when max HR is close to threshold', () => {
+  const zones = buildHrZonesFromThreshold(175, 180)
+  expect(zones).toHaveLength(7)
+  let min = 0
+  for (const zone of zones) {
+    expect(zone.min).toBe(min)
+    expect(zone.max).toBeGreaterThanOrEqual(min)
+    min = zone.max + 1
+  }
+  expect(min).toBe(181)
+})

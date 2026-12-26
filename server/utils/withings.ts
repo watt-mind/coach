@@ -766,7 +766,11 @@ export function normalizeWithingsMeasureGroup(
   }
 
   // Only return if we have at least one meaningful metric
-  if (!weight && !fatRatio && !heartRate && !spo2) {
+  if (
+    [weight, fatRatio, heartRate, spo2, muscleMass, boneMass, hydration].every(
+      (value) => value == null
+    )
+  ) {
     return null
   }
 

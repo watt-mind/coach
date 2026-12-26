@@ -18,6 +18,7 @@ import {
   recalculateTotalsAfterItemChange
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
+import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
 
 const foodItemSchema = z.object({
   name: z.string().optional(),
@@ -146,6 +147,7 @@ export default defineEventHandler(async (event) => {
 
   const { date, items = [], rawJson, ...totals } = result.data
   const userId = user.id
+  for (const item of items) assertPlausibleFood(item)
 
   // 3. Setup date and timezone
   if (!parseIsoDateOrTimestamp(date)) {
@@ -223,6 +225,7 @@ export default defineEventHandler(async (event) => {
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
+    assertPlausibleDay(totals, existing)
 
     // OAuth / companion clients often POST one item at a time. Append for oauth so
     // incremental quick-logs do not wipe prior same-source items. Session/API-key

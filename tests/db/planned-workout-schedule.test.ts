@@ -74,6 +74,49 @@ describe('a change from a view of the old schedule (CW-1410)', () => {
     expect(await read()).toMatchObject({ structureRevision: 1, durationSec: 1800 })
   })
 
+  it('waits for a generation that starts meanwhile, instead of a deadlock (CW-1423)', async () => {
+    const run = await prisma.workoutStructureGenerationRun.create({
+      data: {
+        plannedWorkoutId: id,
+        userId,
+        mode: 'generate',
+        generationRevision: 0,
+        idempotencyKey: crypto.randomUUID(),
+        status: 'RUNNING',
+        source: 'api'
+      }
+    })
+    let update!: Promise<unknown>
+    // As in beginStructureGenerationRun: the runs first, then the workout
+    await prisma.$transaction(async (tx) => {
+      await tx.workoutStructureGenerationRun.update({
+        where: { id: run.id },
+        data: { status: 'SUPERSEDED' }
+      })
+      update = updatePlannedWorkoutForUser(userId, id, {
+        date: '2027-03-04',
+        durationSec: 1800,
+        sourceDate: '2027-03-01'
+      })
+      update.catch(() => {})
+      await vi.waitFor(
+        async () => {
+          const [row] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+            SELECT count(*) AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`
+          expect(Number(row!.waiting)).toBe(1)
+        },
+        { timeout: 4000, interval: 20 }
+      )
+      await tx.plannedWorkout.update({
+        where: { id },
+        data: { generationRevision: { increment: 1 } }
+      })
+    })
+    await update
+    expect(await read()).toMatchObject({ date: day('2027-03-04'), durationSec: 1800 })
+  })
+
   it('lets one of two changes at the same time win, and saves one without a source', async () => {
     const seen = { sourceDate: '2027-03-01', sourceStartTime: '08:00' }
     const results = await Promise.allSettled(

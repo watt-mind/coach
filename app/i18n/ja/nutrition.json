@@ -708,5 +708,14 @@
   "prep_protein": "たんぱく質 {grams} g",
   "explanation_period_unavailable": "詳しいAI分析は、直近7日・14日・30日・90日について利用できます。",
   "rule_volume": "持久系トレーニング {hours} 時間\n→ 補給状態 {state}",
-  "selected_rule_volume_desc": "長時間の日は、強度が高くなくてもより多くの糖質が必要です。"
+  "selected_rule_volume_desc": "長時間の日は、強度が高くなくてもより多くの糖質が必要です。",
+  "strategy_fueled_days": "今週、重点的に栄養補給する日：{count}日。",
+  "strategy_performance": "しっかりとしたカーボローディングが必要な高強度セッション：{count}回。",
+  "strategy_steady": "代謝効率と安定した持久力を意識しましょう。",
+  "strategy_gi_distress": "ご注意：最近、強い胃腸の不調が記録されました。次のセッションには低食物繊維・流動食中心の補給プランを適用しています。",
+  "strategy_recovery": "回復のお知らせ：強い疲労または筋肉痛が記録されました。今後24時間の炭水化物目標を増やしています。",
+  "strategy_hydration_severe": "警告：水分が {amount} ml と大きく不足しています。今日は水分補給を優先してください。",
+  "strategy_hydration_high": "水分が大きく不足しています。次の2回の食事に水を500 ml追加してください。",
+  "strategy_hydration_moderate": "水分が {amount} ml やや不足しています。今日は多めに飲みましょう。",
+  "strategy_hydration_flush": "水分不足が大きくなっています。記録せずに水を飲みましたか？タップするとゼロに戻せます。"
 }

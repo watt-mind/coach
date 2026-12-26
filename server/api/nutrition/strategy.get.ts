@@ -7,6 +7,8 @@ import {
   getHydrationRingStatus,
   HYDRATION_DEBT_FLUSH_THRESHOLD_ML
 } from '../../utils/nutrition/hydration'
+import { strategyText } from '../../utils/nutrition/strategy-text'
+import { prisma } from '../../utils/db'
 
 defineRouteMeta({
   openAPI: {
@@ -95,15 +97,22 @@ export default defineEventHandler(async (event) => {
       })
     }
 
+    const text = strategyText(
+      await prisma.user.findUnique({
+        where: { id: userId },
+        select: { language: true, uiLanguage: true }
+      })
+    )
+
     // 3. Simple Strategic Summary (Static for now, could be AI later)
     const highIntensityDays = fuelingMatrix.filter((d) => d.state >= 2).length
     const performanceDays = fuelingMatrix.filter((d) => d.state === 3).length
 
-    let summary = `Your upcoming week features ${highIntensityDays} fueled days.`
+    let summary = text.strategy_fueled_days.replace('{count}', String(highIntensityDays))
     if (performanceDays > 0) {
-      summary += ` You have ${performanceDays} high-performance session(s) requiring aggressive carb loading.`
+      summary += ` ${text.strategy_performance.replace('{count}', String(performanceDays))}`
     } else {
-      summary += ` Focus on metabolic efficiency and steady endurance.`
+      summary += ` ${text.strategy_steady}`
     }
 
     let symptomAlert: 'gi_distress' | 'fatigue' | null = null
@@ -113,14 +122,14 @@ export default defineEventHandler(async (event) => {
       )
       if (isActivated) {
         symptomAlert = 'gi_distress'
-        summary += ` HEADS UP: You recently logged severe GI distress. We've activated a rescue fueling protocol (low-fiber/liquid) for your next session.`
+        summary += ` ${text.strategy_gi_distress}`
       }
     } else if (override) {
       symptomAlert = 'fatigue'
-      summary += ` RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.`
+      summary += ` ${text.strategy_recovery}`
     }
 
-    const hydrationAdvice = getHydrationAdviceSummary(hydrationDebt)
+    const hydrationAdvice = getHydrationAdviceSummary(hydrationDebt, text)
     if (hydrationAdvice) {
       summary += hydrationAdvice
     }
@@ -132,9 +141,7 @@ export default defineEventHandler(async (event) => {
       hydrationAdvice,
       showHydrationFlushPrompt: hydrationDebt >= HYDRATION_DEBT_FLUSH_THRESHOLD_ML,
       hydrationFlushPrompt:
-        hydrationDebt >= HYDRATION_DEBT_FLUSH_THRESHOLD_ML
-          ? 'Your hydration debt is high. Have you been drinking water without logging? Tap to reset to zero.'
-          : null,
+        hydrationDebt >= HYDRATION_DEBT_FLUSH_THRESHOLD_ML ? text.strategy_hydration_flush : null,
       fuelingMatrix,
       symptomAlert,
       summary

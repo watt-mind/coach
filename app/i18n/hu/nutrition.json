@@ -708,5 +708,14 @@
   "prep_protein": "{grams} g fehérje",
   "explanation_period_unavailable": "Részletes AI-elemzés az elmúlt 7, 14, 30 vagy 90 napra érhető el.",
   "rule_volume": "{hours} óra állóképességi edzés\n→ {state}. energiaállapot",
-  "selected_rule_volume_desc": "Egy hosszú naphoz több szénhidrát kell, akkor is, ha nem intenzív."
+  "selected_rule_volume_desc": "Egy hosszú naphoz több szénhidrát kell, akkor is, ha nem intenzív.",
+  "strategy_fueled_days": "Fokozott energiabevitelű napok a következő heteden: {count}.",
+  "strategy_performance": "Nagy intenzitású edzések, amelyekhez erős szénhidráttöltés kell: {count}.",
+  "strategy_steady": "Figyelj az anyagcsere hatékonyságára és az egyenletes állóképességre.",
+  "strategy_gi_distress": "FIGYELEM: Nemrég súlyos emésztési panaszt rögzítettél. A következő edzésedre kímélő (rostszegény/folyékony) étrendet állítottunk be.",
+  "strategy_recovery": "REGENERÁCIÓS FIGYELMEZTETÉS: Nagy fáradtságot vagy izomfájdalmat rögzítettél. A következő 24 órára megemeltük a szénhidrátcélodat.",
+  "strategy_hydration_severe": "FIGYELMEZTETÉS: Jelentős, {amount} ml folyadékhiányod van. Ma elsősorban a folyadékpótlásra figyelj.",
+  "strategy_hydration_high": "Nagy folyadékhiány. A következő két étkezésedhez igyál meg plusz 500 ml vizet.",
+  "strategy_hydration_moderate": "Mérsékelt, {amount} ml folyadékhiány. Ma igyál többet.",
+  "strategy_hydration_flush": "Nagy a folyadékhiányod. Ittál vizet, amit nem rögzítettél? Koppints a nullázáshoz."
 }

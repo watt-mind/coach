@@ -200,5 +200,10 @@
   "body_fat_out_of_range": "Il grasso corporeo deve essere compreso tra 0 e 80%.",
   "wellness_values_impossible": "Alcuni valori non possono essere corretti. Controlla peso, sonno, frequenza cardiaca e pressione sanguigna.",
   "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati.",
-  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi."
+  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi.",
+  "event_start_time_invalid": "Inserisci l’orario di partenza come HH:MM, ad esempio 07:30.",
+  "food_kcal_limit": "Un alimento non può superare 20.000 kcal.",
+  "food_grams_limit": "Un alimento non può contenere più di 5.000 g di proteine, carboidrati, grassi, fibre o zuccheri.",
+  "day_kcal_limit": "Un giorno non può superare 50.000 kcal.",
+  "day_grams_limit": "Un giorno non può contenere più di 10.000 g di proteine, carboidrati o grassi."
 }

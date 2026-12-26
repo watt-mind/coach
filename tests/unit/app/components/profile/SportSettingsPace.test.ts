@@ -85,3 +85,27 @@ describe('threshold pace input', () => {
     expect(toast).toHaveBeenCalledWith({ title: 'sports_pace_zone_error', color: 'error' })
   })
 })
+
+it.each([true, false])(
+  'clearing inherited FTP preserves only custom zones (custom %s)',
+  async (custom) => {
+    const wrapper = await mountSuspended(SportSettings, {
+      shallow: true,
+      props: { settings: [], profile: { ftp: 250 } as any }
+    })
+    const vm = wrapper.vm as any
+    vm.openAddModal()
+    if (custom) vm.addForm.powerZones[0].max = 130
+    vm.addForm.ftp = ''
+    vm.handleThresholdChange('power', 'add')
+    expect(vm.addForm.powerZones).toHaveLength(custom ? 8 : 0)
+  }
+)
+
+it('opens a focused profile with existing power zones on first render', async () => {
+  const wrapper = await mountSuspended(SportSettings, {
+    shallow: true,
+    props: { settings: [{ ...run, ftp: 250 }], focusSection: 'sport-power' }
+  })
+  expect((wrapper.vm as any).editForm.ftp).toBe(250)
+})

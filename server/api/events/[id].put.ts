@@ -1,7 +1,12 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { updateEventForUser } from '../../utils/event-service'
-import { parseEventEndDate } from '../../utils/event-schedule'
+import {
+  invalidStartTime,
+  parseEventEndDate,
+  parseEventStartTime
+} from '../../utils/event-schedule'
+import { prisma } from '../../utils/db'
 
 const eventSchema = z.object({
   title: z.string().min(1),
@@ -46,11 +51,26 @@ export default defineEventHandler(async (event) => {
   const date = new Date(input.date)
   const endDate = parseEventEndDate(date, input.endDate)
 
+  let { startTime } = input
+  if (startTime !== undefined) {
+    const parsed = parseEventStartTime(startTime)
+    if (parsed === null) {
+      // The forms send the stored value back, which must not block other changes
+      const stored = await prisma.event.findFirst({
+        where: { id, userId },
+        select: { startTime: true }
+      })
+      if (stored?.startTime?.trim() !== startTime.trim()) throw invalidStartTime()
+    } else {
+      startTime = parsed
+    }
+  }
+
   try {
     const updated = await updateEventForUser(
       userId,
       id,
-      { ...input, priority: input.priority || null, date, endDate },
+      { ...input, startTime, priority: input.priority || null, date, endDate },
       updatedAt ? new Date(updatedAt) : undefined
     )
 

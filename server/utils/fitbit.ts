@@ -667,7 +667,7 @@ export function normalizeFitbitWellness(
   const mainSleep =
     sleepLog?.sleep?.find((entry) => entry?.isMainSleep) ||
     (Array.isArray(sleepLog?.sleep) ? sleepLog?.sleep[0] : null)
-  const sleepSummary = sleepLog?.summary || {}
+  const sleepSummary = (mainSleep && sleepLog?.summary) || {}
 
   const summaryStageMinutes = sleepSummary.stages || {}
   const levelSummary = mainSleep?.levels?.summary || {}
@@ -736,8 +736,8 @@ export function normalizeFitbitWellness(
     getNestedValue(mainSleep, ['score']),
     getNestedValue(mainSleep, ['sleepScore']),
     getNestedValue(mainSleep, ['levels', 'summary', 'sleepScore']),
-    getNestedValue(sleepLog, ['summary', 'sleepScore']),
-    getNestedValue(sleepLog, ['summary', 'sleep_score'])
+    getNestedValue(sleepSummary, ['sleepScore']),
+    getNestedValue(sleepSummary, ['sleep_score'])
   )
 
   const sleepScore = sleepScoreRaw != null ? Math.round(sleepScoreRaw) : null
