@@ -542,7 +542,11 @@ It has multiple lines.
       })
 
       it.each([
-        ['a chosen percentage', 9, 'STANDARD', [], 1, 10],
+        ['a chosen percentage and nothing before', 7, 'STANDARD', [], 7, 70],
+        ['a chosen percentage and percentages before', 9, 'STANDARD', [64, 71], 1, 10],
+        ['a chosen percentage but small values before', 7, 'STANDARD', [7, 8], 7, 70],
+        ['a chosen percentage and sources of both scales', 7, 'STANDARD', [64, 7, 71, 8], 7, 70],
+        ['a chosen percentage but a fraction', 7.6, 'STANDARD', [], 7.6, 76],
         ['a chosen percentage of zero', 0, 'STANDARD', [], 0, 0],
         ['no choice but percentages before', 9, undefined, [64, 71], 1, 10],
         ['no choice and small values before', 9, undefined, [7, 8], 9, 90],
