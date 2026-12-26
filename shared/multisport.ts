@@ -4,6 +4,11 @@ import { sportFamily, type SportFamily } from './sport-family'
 export const MULTISPORT = /triathlon|duathlon|aquathlon|aquabike|swim-?run|multi-?sport|\bbrick\b/i
 export const UNSPECIFIC_TYPE = /^(other|workout|activity)?$/i
 
+const WHOLE_SESSION = /triathlon|duathlon|aquathlon|aquabike|swim-?run|multi-?sport/i
+
+/** `Aquabike` and `Swimrun` would otherwise read as a ride and a run. */
+export const isWholeSession = (type?: string | null) => WHOLE_SESSION.test(type || '')
+
 type PlanName = { type?: string | null; title?: string | null }
 
 /** A planned triathlon, duathlon or brick session. */
@@ -16,6 +21,7 @@ export function isMultisportPlan({ type, title }: PlanName) {
 
 /** The sport of an activity that can be a leg of a multisport session. Lifting weights is none. */
 export function legSport(type?: string | null): SportFamily | null {
+  if (isWholeSession(type)) return null
   const family = sportFamily(type)
   return family === 'Strength' ? null : family
 }

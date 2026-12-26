@@ -114,9 +114,23 @@ function changedName(result: any, args: any): string | null {
   return names.find((name) => typeof name === 'string' && name.trim())?.trim() ?? null
 }
 
+/** The change is not all there: a part of it failed, was left out or still waits. */
+function isIncomplete(result: any, args: any) {
+  return Boolean(
+    result?.structure_error ||
+    result?.structure_generation_skipped_reason ||
+    result?.outcome === 'already_exists' ||
+    result?.status === 'PENDING' ||
+    result?.sync_status === 'PENDING' ||
+    // Clearing the snacks keeps what is no snack.
+    (args?.meal_type && !args.item_id && !args.item_name && result?.remaining_items?.length)
+  )
+}
+
 /**
  * What a tool did, for the athlete. Tools describe it in English. In another language a short text
- * for the kind of outcome replaces that, with the name of what was changed.
+ * for the kind of outcome replaces that, with the name of what was changed. Only the
+ * tool says what is missing from an incomplete change, so its own text stays then.
  */
 export function describeToolOutcome(
   locale: UiLocale,
@@ -133,10 +147,14 @@ export function describeToolOutcome(
   if (locale === 'en') return message || `Completed ${tool}.`
   if (STARTS_A_JOB.test(toolName)) return answerText(locale, 'chat_tool_started', { tool })
 
+  const missing = message && isIncomplete(result, args) ? toolText(locale, message) : ''
+  if (missing && result.outcome === 'already_exists') return missing
+
   const name = changedName(result, args)
-  return name
+  const done = name
     ? answerText(locale, 'chat_tool_done_named', { tool, name })
     : answerText(locale, 'chat_tool_done', { tool })
+  return missing ? `${done}\n\n${missing}` : done
 }
 
 export function describeToolWarning(locale: UiLocale, result: any): string {
