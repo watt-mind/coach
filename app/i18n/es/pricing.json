@@ -64,10 +64,10 @@
     },
     "pro": {
       "name": "Pro",
-      "description": "Avisos y planes de carrera",
+      "description": "Análisis más a fondo y los límites más altos",
       "feature_1": "Hasta 20 sugerencias al día",
       "feature_2": "Todo lo de Supporter",
-      "feature_3": "Avisos cuando te arriesgas a hacer demasiado",
+      "feature_3": "El máximo de chat con tu entrenador",
       "feature_4": "Análisis detallado de entrenamientos"
     },
     "supporter": {
@@ -76,7 +76,7 @@
       "feature_1": "Hasta 5 sugerencias al día",
       "feature_2": "Sincronización automática",
       "feature_3": "Análisis de cada entrenamiento",
-      "feature_4": "Resúmenes semanales"
+      "feature_4": "Más chat con tu entrenador"
     }
   },
   "upgrade_modal": {

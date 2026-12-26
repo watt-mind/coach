@@ -73,11 +73,7 @@ The system utilizes Google Gemini (in background tasks) for two-stage generation
 
 ## 4. Dynamic Adaptation
 
-The system is designed to handle the "Chaos of Life" via the **Adaptation Wizard**:
-
-- **Push Forward**: Shifting the remaining schedule if a week is missed.
-- **Recalculate**: Adjusting the intensity of the remaining block based on recent performance or fatigue.
-- **Mark Sick**: Inserting rest periods and adjusting the ramp rate for the return to training.
+Only **Recalculate week** is built (`RECALCULATE_WEEK` in `trigger/adapt-training-plan.ts`), started by the athlete. Pushing the schedule forward and marking a sick period are not.
 
 ## 5. External Integrations
 

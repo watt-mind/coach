@@ -451,7 +451,6 @@
         bullets: [
           t.value('dashboard_bullet_weekly_plans'),
           t.value('dashboard_bullet_blocks'),
-          t.value('dashboard_bullet_race'),
           t.value('dashboard_bullet_analysis')
         ]
       })
