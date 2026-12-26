@@ -1420,6 +1420,7 @@ This workout was linked to a planned training session. Compare the actual execut
     // Extract detailed structured plan if available (from numeric target fields, not step title text)
     const formattedPlan = formatStructuredPlanForPrompt(plannedWorkout.structuredWorkout, {
       ftp: workoutData.ftp || sportSettings?.ftp || null,
+      thresholdPace: sportSettings?.thresholdPace,
       workoutType: plannedWorkout.type || workoutData.type
     })
     if (formattedPlan !== 'N/A') {

@@ -13,6 +13,7 @@ import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
+import { protectNameTargets } from './workout-parser'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -935,14 +936,17 @@ export const WorkoutConverter = {
       if (seconds % 60 === 0 && !(isSwim && seconds >= 25 * 60)) return `${seconds / 60}m`
       return `${seconds}s`
     }
-    const toDistanceToken = (meters?: number) => {
-      if (!meters || meters <= 0) return ''
+    const toDistanceToken = (exactMeters?: number) => {
+      if (!exactMeters || exactMeters <= 0) return ''
+      // Three decimals would read as thousands: 402.336 m is a quarter mile, not 402 km.
+      const meters = Math.round(exactMeters * 100) / 100
       if (meters % 1000 === 0) return `${meters / 1000}km`
       if (isSwim && !Number.isInteger(meters)) {
-        if (!workout.exactTargets) return `${Math.round(meters)}mtr`
-        const yards = meters / 0.9144
+        const yards = exactMeters / 0.9144
         const isYards = Math.abs(yards - Math.round(yards)) < 0.01
-        return isYards ? `${Math.round(yards)}yd` : `${Math.round(meters * 100) / 100}mtr`
+        // Intervals.icu knows yards as "y".
+        if (isYards) return `${Math.round(yards)}${workout.exactTargets ? 'yd' : 'y'}`
+        if (!workout.exactTargets) return `${Math.round(meters)}mtr`
       }
       return `${meters}mtr`
     }
@@ -1035,16 +1039,22 @@ export const WorkoutConverter = {
       })
       return zoneIdx >= 0 ? `Z${zoneIdx + 1} Pace` : null
     }
+    /** "2:00/500m" on a rower, "1:40/100m" in a pool. */
+    const paceUnit =
+      normalizeWorkoutSport(workout.type) === 'swim'
+        ? { meters: 100, label: '100m' }
+        : /row/.test(sportType)
+          ? { meters: 500, label: '500m' }
+          : { meters: 1000, label: 'km' }
     /** "5:00/km Pace" or "5:00-4:45/km Pace": Intervals.icu reads no speed in m/s. */
     const formatSpeed = (start: number, end = start) => {
       if (!(start > 0 && end > 0)) return ''
-      const isPool = normalizeWorkoutSport(workout.type) === 'swim'
       const clock = (speed: number) => {
-        const seconds = Math.round((isPool ? 100 : 1000) / speed)
+        const seconds = Math.round(paceUnit.meters / speed)
         return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
       }
       const [from, to] = [clock(start), clock(end)]
-      return `${from === to ? from : `${from}-${to}`}/${isPool ? '100m' : 'km'} Pace`
+      return `${from === to ? from : `${from}-${to}`}/${paceUnit.label} Pace`
     }
     /** A speed as it was meant: as a share of the threshold pace, or as a pace. */
     const formatEnteredSpeed = (kind: string | undefined, start: number, end = start) => {
@@ -1584,9 +1594,6 @@ export const WorkoutConverter = {
           })
         }
 
-        // The first percentage on the line is read as the target, but not with a space in it.
-        if (workout.exactTargets) name = name.replace(/(\d)%/g, '$1 %')
-
         if (isRun && name) {
           name = name
             .replace(/\s*\(\s*\d+(-\d+)?\s*w\s*\)/gi, '')
@@ -1602,6 +1609,9 @@ export const WorkoutConverter = {
 
         const lengthStr = nameHasLength ? '' : distanceStr || durationStr
         const isLengthFirst = isSetName || (isSwim && Boolean(distanceStr))
+        if (workout.exactTargets && name) {
+          name = protectNameTargets(name, !intensityStr || nameHasLength || isLengthFirst)
+        }
         if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
         if (lengthStr && !isLengthFirst) line += ` ${lengthStr}`
