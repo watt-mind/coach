@@ -114,6 +114,11 @@ export async function refreshFuelingAfterImport<T>(
   action: string,
   runImport: () => Promise<T>
 ): Promise<T> {
+  const enabled = await isNutritionTrackingEnabled(userId).catch((error) => {
+    console.error(`[${action}] Failed to check nutrition tracking:`, error)
+    return true
+  })
+  if (!enabled) return runImport()
   const before = await readCompletedWorkouts(userId, action)
   try {
     return await runImport()

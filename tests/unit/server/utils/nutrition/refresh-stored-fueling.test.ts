@@ -156,3 +156,12 @@ describe('upcomingFuelingDays', () => {
     expect(upcomingFuelingDays(day('2026-07-21'), 1)).toEqual(days.slice(1))
   })
 })
+
+it('does not snapshot imports with nutrition off', async () => {
+  const { isNutritionTrackingEnabled } =
+    await import('../../../../../server/utils/nutrition/feature')
+  vi.mocked(isNutritionTrackingEnabled).mockResolvedValueOnce(false)
+  workoutFindMany.mockClear().mockResolvedValue([])
+  expect(await refreshFuelingAfterImport('u', 'import', async () => 42)).toBe(42)
+  expect(workoutFindMany).not.toHaveBeenCalled()
+})
