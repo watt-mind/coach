@@ -144,10 +144,10 @@ function teardownGlobalListeners() {
 
 export function useUserRuns() {
   const { data: session } = useAuth()
-  const coaching = useCoachingStore()
+  const actingAs = useActingAsUserId()
   const runOwner = computed(() => {
     const account = getSessionUserId(session.value)
-    return account && (coaching.actingAsUserId || account)
+    return account && (actingAs.value || account)
   })
   const hasUserSession = computed(() => Boolean(runOwner.value))
 
