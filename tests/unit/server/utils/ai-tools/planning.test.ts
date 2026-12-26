@@ -1685,6 +1685,8 @@ describe('changes from the chat (CW-1411)', () => {
         reps: 5,
         steps: [{ durationSeconds: 180 }, { durationSeconds: 180 }]
       })
+      expect(result).toMatchObject({ date: '2027-01-04', start_time: created.startTime })
+      expect(created.startTime).toMatch(/^\d{2}:\d{2}$/)
       expect(created.durationSec).toBe(2400)
       expect(created.tss).toBeGreaterThan(0)
       expect(result).toMatchObject({

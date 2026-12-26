@@ -1503,6 +1503,8 @@ export const planningTools = (
         return {
           success: true,
           workout_id: existingByExternalId.id,
+          date: formatDateUTC(existingByExternalId.date),
+          start_time: existingByExternalId.startTime,
           outcome: 'already_exists',
           ...(requestedGenerate ? { structure_generation: structureStatus } : {}),
           ...(generationSkippedByPolicy
@@ -1597,6 +1599,9 @@ export const planningTools = (
       return {
         success: true,
         workout_id: workout.id,
+        // A later move has to name them, and the start time is often picked here
+        date: formatDateUTC(parsedDate.date),
+        start_time: workout.startTime,
         outcome: 'created',
         ...(structure && {
           structure_generation: 'exists' as const,
