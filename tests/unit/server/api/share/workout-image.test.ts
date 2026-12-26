@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { imageGenerator } from '../../../../../server/utils/sharing/image-generator'
 import {
@@ -28,7 +29,11 @@ vi.stubGlobal('createError', (err: any) => {
 })
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamToWorkout: vi.fn(async (workout) => ({ ...workout, streams: null }))
+  attachStreamToWorkout: vi.fn(async (workout, options) =>
+    options.fields && workout.streams
+      ? { ...workout, streams: { id: 's', updatedAt: new Date() } }
+      : workout
+  )
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -101,6 +106,10 @@ describe('GET /api/share/workouts/[token]/image', () => {
       style: 'map',
       ratio: 'story'
     })
+    expect(attachStreamToWorkout).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'workout-1' }),
+      { series: ['latlng', 'heartrate'] }
+    )
     expect(buildWorkoutImageCacheKey).toHaveBeenCalled()
     expect(vi.mocked(imageGenerator.generateWorkoutImage).mock.calls[0]?.[0]).toMatchObject({
       distanceUnits: 'Miles'
@@ -182,6 +191,10 @@ describe('GET /api/share/workouts/[token]/image', () => {
 
     const result = await handler({ params: { token: 'share-123' } } as any)
 
+    expect(attachStreamToWorkout).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'workout-1' }),
+      { fields: [] }
+    )
     expect(result).toBe(cachedPng)
     expect(imageGenerator.generateWorkoutImage).not.toHaveBeenCalled()
     expect(setCachedWorkoutImage).not.toHaveBeenCalled()

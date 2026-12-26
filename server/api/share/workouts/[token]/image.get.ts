@@ -81,7 +81,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const workout = {
-    ...(await attachStreamToWorkout(workoutRecord)),
+    ...(await attachStreamToWorkout(workoutRecord, { fields: [] })),
     distanceUnits: shareToken.user.distanceUnits
   }
 
@@ -101,7 +101,10 @@ export default defineEventHandler(async (event) => {
       return cachedPngBuffer
     }
 
-    const pngBuffer = await imageGenerator.generateWorkoutImage(workout as any, {
+    const renderWorkout = workout.streams
+      ? await attachStreamToWorkout(workout, { series: ['latlng', 'heartrate'] })
+      : workout
+    const pngBuffer = await imageGenerator.generateWorkoutImage(renderWorkout as any, {
       variant,
       style,
       ratio
