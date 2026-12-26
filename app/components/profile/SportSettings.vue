@@ -1677,6 +1677,7 @@
     buildPaceZonesFromThreshold,
     buildPowerZonesFromFtp
   } from '#shared/sport-zones'
+  import { namedWorkoutSport } from '#shared/workout-support-matrix'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { changedFields } from '~/utils/sportSettings'
@@ -1746,6 +1747,18 @@
     powerZones: [],
     hrZones: []
   })
+
+  // The FTP that the form starts with is the one for cycling, which fits no other sport
+  watch(
+    () => addForm.value.types,
+    (types: string[]) => {
+      const isOtherSport =
+        types.length > 0 && types.every((type) => !['ride', null].includes(namedWorkoutSport(type)))
+      if (!isOtherSport || addForm.value.ftp !== props.profile?.ftp) return
+      addForm.value.ftp = null
+      addForm.value.powerZones = []
+    }
+  )
 
   // Auto-detect State
   const autodetecting = ref(false)
