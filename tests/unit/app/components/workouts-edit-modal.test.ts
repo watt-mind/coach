@@ -1,11 +1,18 @@
 // @vitest-environment nuxt
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import WorkoutsEditModal from '../../../../app/components/workouts/WorkoutsEditModal.vue'
 
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: computed(() => (key: string) => key) })
+}))
+
+const { units } = vi.hoisted(() => ({ units: { value: 'Kilometers' } }))
+mockNuxtImport('useDistanceUnits', () => () => ({
+  units: computed(() => units.value),
+  distanceUnit: computed(() => 'km'),
+  elevationUnit: computed(() => 'm')
 }))
 
 const save = async (
@@ -64,5 +71,25 @@ describe('WorkoutsEditModal', () => {
 
     expect(body).toMatchObject({ tss: 0, trainingLoad: 0 })
     expect(body.date).toBeDefined()
+  })
+
+  it.each([
+    ['a short swim after a time correction', { type: 'Swim', distanceMeters: 25 }, 9, undefined],
+    ['a distance just under the limit', { durationSec: 432000 }, 432000, 3106.5]
+  ])('accepts %s with miles', async (_, values, seconds, miles) => {
+    units.value = 'Miles'
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+    const wrapper = await mountSuspended(WorkoutsEditModal, {
+      shallow: true,
+      props: { open: true, workout: { ...workout, ...values } }
+    })
+    const vm = wrapper.vm as any
+    vm.durationHours = Math.floor(seconds / 3600)
+    vm.durationMinutes = 0
+    vm.durationSeconds = seconds % 3600
+    if (miles) vm.state.distanceKm = miles
+
+    expect(vm.validateValues()).toEqual([])
+    units.value = 'Kilometers'
   })
 })
