@@ -20,6 +20,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { formatPromptWeight, formatPromptHeight, formatPromptDistance } from '../ai-prompt-format'
 import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '../training-stress'
 import { bodyMetricResolver } from './bodyMetricResolver'
+import { plannedTss } from '../planned-tss'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
 import { filterGoalsForContext } from '../goal-context'
@@ -454,7 +455,7 @@ export async function runGenerateDailyCheckin(
 
       prisma.plannedWorkout.findMany({
         where: { userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE },
-        select: { tss: true }
+        select: { tss: true, durationSec: true, type: true }
       })
     ])
 
@@ -466,13 +467,16 @@ export async function runGenerateDailyCheckin(
     })
 
     // The projection starts after today, so it counts today's completed and open workouts.
-    const endOfToday = addOpenLoad(completedFitness, openWorkouts)
+    const endOfToday = addOpenLoad(
+      completedFitness,
+      openWorkouts.map((w) => ({ tss: plannedTss(w) }))
+    )
     const projectedMetrics = calculateProjectedPMC(
       new Date(today.getTime() + 24 * 60 * 60 * 1000),
       new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
       endOfToday.ctl,
       endOfToday.atl,
-      futureWorkouts.map((w) => ({ date: w.date, tss: w.tss }))
+      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
     )
 
     let prompt = `You are Coach Watts generating a Daily Check-in for an athlete.
