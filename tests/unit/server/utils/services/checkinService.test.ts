@@ -176,6 +176,11 @@ describe('check-in stream context', () => {
     } as any)
     vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(true)
 
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
+      title: 'Hill repeats',
+      type: 'Run',
+      completed: true
+    } as any)
     const result = await runGenerateDailyCheckin({
       userId: 'user',
       checkinId: 'checkin',
@@ -185,11 +190,22 @@ describe('check-in stream context', () => {
 
     expect(result.success).toBe(true)
     expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('- Weight: 71.5')
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
+      'COMPLETED TODAY (marked done without a recording): Hill repeats'
+    )
     // The current values cover the 15th, so the projection starts on the next day.
     const [from, to] = vi.mocked(calculateProjectedPMC).mock.calls[0]!
     expect([from, to]).toEqual([new Date('2026-03-16'), new Date('2026-03-22')])
     // Sessions that are done or skipped no longer count towards the projected load.
     const planned = vi.mocked(prisma.plannedWorkout.findMany).mock.calls.map(([arg]) => arg!.where)
+    expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ completionStatus: { not: 'SKIPPED' } })
+      })
+    )
+    expect(vi.mocked(prisma.plannedWorkout.findFirst).mock.calls[0]![0]?.where).not.toHaveProperty(
+      'completed'
+    )
     expect(planned).toHaveLength(2)
     for (const where of planned) {
       expect(where).toMatchObject({

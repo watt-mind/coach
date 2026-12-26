@@ -6,7 +6,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 
 vi.mock('h3', () => ({
   defineEventHandler: (fn: unknown) => fn,
-  getQuery: () => ({ days: '90' }),
+  getQuery: (event: any) => ({ days: '90', sport: event.sport }),
   createError: (err: any) => err
 }))
 
@@ -30,6 +30,19 @@ describe('GET /api/scores/efficiency-trends', () => {
     vi.clearAllMocks()
   })
 
+  it.each([
+    ['Run', ['Run', 'TrailRun', 'VirtualRun']],
+    ['TrailRun', ['TrailRun']]
+  ])('filters SQL by %s', async (sport, types) => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([])
+    const handler = (await import('../../../../../server/api/scores/efficiency-trends.get'))
+      .default as any
+    await handler({ sport })
+    const sql = vi.mocked(prisma.$queryRaw).mock.calls[0]![0] as any
+    expect(
+      sql.values.filter((value: unknown) => typeof value === 'string' && value.includes('Run'))
+    ).toEqual(types)
+  })
   it('extracts decoupling via $queryRaw without loading full rawJson and matches buildEfficiencyTrendData', async () => {
     const d1 = new Date('2026-12-10T08:00:00.000Z')
     const d2 = new Date('2026-12-12T08:00:00.000Z')

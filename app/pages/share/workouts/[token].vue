@@ -314,11 +314,7 @@
 </template>
 
 <script setup lang="ts">
-  import {
-    formatCadenceWithUnit,
-    isRunningCadenceFamily,
-    toCanonicalCadence
-  } from '#shared/cadence'
+  import { formatCadenceWithUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
@@ -636,8 +632,7 @@
     if (w.maxHr) metrics.push({ key: 'maxHr', label: 'Max HR', value: `${w.maxHr} bpm` })
 
     // Cadence metrics
-    const cadence = (value: number) =>
-      formatCadenceWithUnit(toCanonicalCadence(value, isRunningCadenceFamily(w.type)), w.type)
+    const cadence = (value: number) => formatCadenceWithUnit(workoutCadence(w, value), w.type)
     if (w.averageCadence)
       metrics.push({ key: 'avgCad', label: 'Average Cadence', value: cadence(w.averageCadence) })
     if (w.maxCadence)

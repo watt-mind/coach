@@ -31,7 +31,8 @@ import { getJsonObject } from './prisma-json'
  */
 export function countPlannedSessions(dayActivities: any[]) {
   const linked = new Map<string, any>()
-  for (const { source, linkedPlannedWorkout: plan } of dayActivities) {
+  for (const { source, dateKey, linkedPlannedWorkout: plan } of dayActivities) {
+    if (dateKey && plan?.date && plan.date.slice(0, 10) !== dateKey) continue
     if (source === 'completed' && plan && plan.type !== 'Rest') linked.set(plan.id, plan)
   }
   const unlinked = dayActivities.filter(
@@ -482,14 +483,20 @@ export async function getCalendarDataForUser(
     })
   }
 
-  const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
+  const sameDayLinks = new Set<string>()
+  const recordings = workouts.map((w) => {
+    const linkedPlan = (w as any).plannedWorkout
+    const dateKey = getTimestampDateKey(w.date, timezone)
+    if (linkedPlan && formatDateUTC(linkedPlan.date) === dateKey) sameDayLinks.add(linkedPlan.id)
+    return { w, dateKey, linkedPlan }
+  })
   const activitiesByDate = new Map<string, any[]>()
 
   // Intervals.icu imports a race as both a plan and an event. Once it is done, the plan is hidden
   // behind the workout, and the event stays.
   const plannedEntries = new Set(
     plannedWorkouts
-      .filter((p) => p.externalId && !completedPlannedIds.has(p.id))
+      .filter((p) => p.externalId && !sameDayLinks.has(p.id))
       .map((p) => p.date.toISOString().slice(0, 10) + '/' + p.externalId)
   )
   for (const event of standaloneEvents) {
@@ -654,12 +661,11 @@ export async function getCalendarDataForUser(
     })
   }
 
-  for (const w of workouts) {
-    const linkedPlan = (w as any).plannedWorkout
-    const dateKey = getTimestampDateKey(w.date, timezone)
+  for (const { w, dateKey, linkedPlan } of recordings) {
     if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
     activitiesByDate.get(dateKey)!.push({
       id: w.id,
+      dateKey,
       title: w.title,
       date: w.date.toISOString(),
       type: w.type || 'Activity',
@@ -708,7 +714,7 @@ export async function getCalendarDataForUser(
   }
 
   for (const p of plannedWorkouts) {
-    if (completedPlannedIds.has(p.id)) continue
+    if (sameDayLinks.has(p.id)) continue
     let status = 'planned'
     // The workout that completed it can lie outside the days shown.
     const isCompleted = p.completed || Boolean(p.completedWorkouts?.length)
@@ -736,6 +742,7 @@ export async function getCalendarDataForUser(
       source: 'planned',
       status,
       completionStatus: p.completionStatus,
+      hasLinkedRecording: Boolean(p.completedWorkouts?.length),
       duration: p.durationSec || 0,
       durationSec: p.durationSec || 0,
       distance: p.distanceMeters,

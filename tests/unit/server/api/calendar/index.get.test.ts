@@ -274,7 +274,13 @@ describe('GET /api/calendar threshold milestones', () => {
       { id: 'plan', externalId: '42', date, title: 'Tour' }
     ] as any)
     vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
-      { id: 'ride', date, title: 'Ride', plannedWorkoutId: 'plan' }
+      {
+        id: 'ride',
+        date,
+        title: 'Ride',
+        plannedWorkoutId: 'plan',
+        plannedWorkout: { id: 'plan', date }
+      }
     ] as any)
     vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
       { id: 'race', externalId: '42', date, title: 'Tour' }
@@ -283,6 +289,31 @@ describe('GET /api/calendar threshold milestones', () => {
       await getHandler()
     )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
     expect(result.activities.map((a: any) => a.id).sort()).toEqual(['race', 'ride'])
+  })
+  it('shows only the scheduled entry when a race was recorded the next day', async () => {
+    const date = new Date('2026-01-01')
+    const plan = {
+      id: 'plan',
+      externalId: '42',
+      date,
+      title: 'Tour',
+      completedWorkouts: [{ id: 'ride' }]
+    }
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([plan] as any)
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      {
+        id: 'ride',
+        date: new Date('2026-01-02T12:00Z'),
+        plannedWorkoutId: plan.id,
+        plannedWorkout: plan
+      }
+    ] as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([{ ...plan, id: 'race' }] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
+    expect(result.activities.map((a: any) => a.id).sort()).toEqual(['plan', 'ride'])
   })
   it('shows a plan as done when its workout lies outside the days shown', async () => {
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])

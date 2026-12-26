@@ -146,6 +146,7 @@
   "race_plan_basis_run": "Basato su {distance} in {time} il {date}:",
   "race_plan_basis_threshold": "Basato sul tuo passo di soglia, perché nelle ultime 12 settimane non ci sono corse di almeno 5 km.",
   "race_plan_today": "È il tempo per la tua forma di oggi.",
+  "race_plan_no_long_run": "Senza un lungo recente, è più probabile un tempo vicino al limite più lento della stima.",
   "race_plan_long_run": "La tua corsa recente più lunga è stata di {distance}. È poco per questa distanza, quindi l'estremo più lento è più probabile.",
   "race_plan_none_distance_missing": "Aggiungi la distanza della gara per vedere un tempo finale probabile.",
   "race_plan_none_distance_range": "Il tempo finale probabile è disponibile per corse su strada da 5 km alla maratona.",

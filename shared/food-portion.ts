@@ -20,7 +20,7 @@ export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\
 /** Not in the middle of a word or of another number. */
 export const AMOUNT_START = String.raw`(?<![\p{L}\p{N}/⁄])(?<!\p{N}[.,])`
 
-// In these units "1,000" and "1.000" can only mean a thousand
+// Units in which a thousands separator is common in localized free text.
 const SMALL_UNITS = /^(ml|milliliters?|millilitres?|g|gr|grams?|mg|kcal)$/i
 
 export function parseAmount(text: string, unit = ''): number | null {
@@ -91,7 +91,10 @@ export function findVolumes(text: string): Volume[] {
 }
 
 /** The number and unit of a quantity such as "150g", "2 cups" or "3 x 40 g"; null for any other text. */
-export function parseQuantity(quantity: unknown): Portion | null {
+export function parseQuantity(
+  quantity: unknown,
+  source: 'text' | 'stored' | 'edit' = 'text'
+): Portion | null {
   const match = String(quantity ?? '')
     .trim()
     .match(
@@ -102,7 +105,15 @@ export function parseQuantity(quantity: unknown): Portion | null {
     )
   if (!match) return null
   const [, count, number, unit, times] = match
-  const amount = parseAmount(number!, unit)
+  // Generated quantity text uses a decimal point. A localized edit with one
+  // separator and three trailing digits needs an explicit numeric amount.
+  const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && SMALL_UNITS.test(unit!)
+  // A single portion of 100 kg, 100 litres or 100,000 kcal is implausible.
+  // Milligrams can still be grouped at that size.
+  const storedDecimal =
+    source === 'stored' && number!.includes('.') && Number(number) >= 100 && !/^mg$/i.test(unit!)
+  if (ambiguous && source !== 'text' && !storedDecimal) return null
+  const amount = ambiguous && storedDecimal ? Number(number) : parseAmount(number!, unit)
   if (amount === null) return null
   // Without the digits a product of decimals can end in: 3 x 0.1
   const total = Number((amount * Number(count ?? times ?? 1)).toPrecision(12))
@@ -113,7 +124,9 @@ export function parseQuantity(quantity: unknown): Portion | null {
 export function portionOf(item: Record<string, any>): Portion | null {
   return Number(item.amount) > 0
     ? { amount: Number(item.amount), unit: String(item.unit ?? '') }
-    : parseQuantity(item.quantity)
+    : item.quantityIsAmbiguous
+      ? null
+      : parseQuantity(item.quantity, 'stored')
 }
 
 const comparableUnit = (unit: string) => unit.trim().toLowerCase().replace(/s$/, '')

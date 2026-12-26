@@ -866,6 +866,22 @@ describe('deduplicationService.mergeDuplicateGroup energy', () => {
     await deduplicationService.mergeDuplicateGroup(group)
     return (workoutUpdate.mock.calls[0]![0] as any).data
   }
+  it('stores a Strava run cadence in steps when Garmin wins the merge', async () => {
+    const data = await merge(
+      { type: 'Run', source: 'garmin' },
+      { type: 'TrailRun', source: 'strava', averageCadence: 84, maxCadence: 97 }
+    )
+    expect(data).toMatchObject({ averageCadence: 168, maxCadence: 194 })
+  })
+
+  it('preserves cycling rpm and an existing Garmin reading', async () => {
+    const copy = { averageCadence: 84, maxCadence: 97 }
+    expect(await merge({}, copy)).toMatchObject(copy)
+    const data = await merge({ type: 'Run', averageCadence: 166 }, { type: 'Run', ...copy })
+    expect(data).not.toHaveProperty('averageCadence')
+    expect(data.maxCadence).toBe(194)
+  })
+
   const oldWhoop = { source: 'whoop', kilojoules: 2092, calories: null }
 
   it.each([0, 45])('keeps a load of %i that the athlete entered on a copy', async (tss) => {

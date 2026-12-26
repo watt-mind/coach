@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Event, Prisma } from '@prisma/client'
+import type { Event, PlannedWorkout, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
@@ -759,6 +759,11 @@ function assertScheduleSeen(
   }
 }
 
+/** Throws when the stored workout is no longer the one that a change was made for. */
+type AssertCurrent = (
+  current: Pick<PlannedWorkout, 'date' | 'startTime' | 'durationSec' | 'tss'>
+) => void
+
 /**
  * Updates a planned workout and its Intervals.icu event. With `publishLocal: false`, a workout
  * that was never published stays in Coach Watts only. With `restartGeneration: false`, the caller
@@ -773,6 +778,7 @@ export async function updatePlannedWorkoutForUser(
     publishLocal?: boolean
     restartGeneration?: boolean
     returnPendingOnSyncError?: boolean
+    assertCurrent?: AssertCurrent
   } = {}
 ) {
   const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
@@ -785,6 +791,7 @@ export async function updatePlannedWorkoutForUser(
   // Before anything is saved, and again together with the update.
   const checksSchedule = Boolean(body.sourceDate) || body.sourceStartTime !== undefined
   if (checksSchedule) assertScheduleSeen(body, existing)
+  options.assertCurrent?.(existing)
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
   const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
@@ -850,7 +857,7 @@ export async function updatePlannedWorkoutForUser(
     // Also without synchronization: Intervals.icu does not have this version of its event.
     ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   }
-  // Before the update of the other fields. With a schedule to check, in the same transaction, so
+  // Before the update of the other fields. With something to check, in the same transaction, so
   // that a refused edit changes nothing.
   const saveSteps = async (tx?: Prisma.TransactionClient) => {
     if (structureEdit.supersedesGeneration) {
@@ -879,10 +886,12 @@ export async function updatePlannedWorkoutForUser(
       })
     })
   }
-  if (!checksSchedule) await saveSteps()
-  const updated: any = checksSchedule
+  const checksCurrent = checksSchedule || options.assertCurrent
+  if (!checksCurrent) await saveSteps()
+  const updated: any = checksCurrent
     ? await plannedWorkoutRepository.update(workoutId, userId, changes, async (current, tx) => {
-        assertScheduleSeen(body, current)
+        if (checksSchedule) assertScheduleSeen(body, current)
+        options.assertCurrent?.(current)
         await saveSteps(tx)
       })
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
@@ -1044,7 +1053,8 @@ export async function movePlannedWorkoutForUser(
   workoutId: string,
   targetDateInput: string,
   targetWorkoutId?: string,
-  sourceDateInput?: string
+  sourceDateInput?: string,
+  assertCurrent?: AssertCurrent
 ) {
   const targetDate = normalizePlannedWorkoutDate(targetDateInput)
   // Only the workout the athlete chose swaps places; without one, this is a plain move.
@@ -1068,6 +1078,7 @@ export async function movePlannedWorkoutForUser(
     if (!sourceWorkout) {
       throw createError({ statusCode: 404, message: 'Workout not found' })
     }
+    assertCurrent?.(sourceWorkout)
     if (
       sourceDateInput &&
       normalizePlannedWorkoutDate(sourceDateInput).getTime() !== sourceWorkout.date.getTime()

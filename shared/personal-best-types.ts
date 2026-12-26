@@ -39,3 +39,5 @@ export function withSportRecordTypes<T extends RecordType>(records: T[]): T[] {
     return types.has(type) ? [] : [{ ...record, type }]
   })
 }
+
+export const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/

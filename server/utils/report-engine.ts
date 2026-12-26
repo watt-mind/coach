@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../shared/sport-family'
 import { knownIntake } from '../../shared/nutrition-intake'
 import { prisma } from './db'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -103,7 +104,7 @@ export async function fetchReportContext(
           data = await workoutRepository.getForUser(userId, {
             startDate,
             endDate,
-            where: types.length ? { type: { in: types } } : undefined,
+            where: types.length ? { type: { in: expandSportTypes(types) } } : undefined,
             limit: source.limit,
             orderBy: source.orderBy || { date: 'desc' },
             includeDuplicates: false

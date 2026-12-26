@@ -1,3 +1,4 @@
+import { expandSportTypes } from '../../../shared/sport-family'
 import type { PrismaClient } from '@prisma/client'
 
 // ------------------------------------------------------------------
@@ -316,7 +317,7 @@ export const seed = async (prisma: PrismaClient, options: { force?: boolean } = 
           {
             entity: 'workout',
             key: 'workouts',
-            filter: { type: ['Ride', 'VirtualRide', 'Cycling'] },
+            filter: { type: expandSportTypes(['Ride', 'Cycling']) },
             limit: 3,
             orderBy: { date: 'desc' }
           },

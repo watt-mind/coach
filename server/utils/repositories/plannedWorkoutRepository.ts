@@ -88,7 +88,12 @@ export const plannedWorkoutRepository = {
     userId: string,
     data: Prisma.PlannedWorkoutUpdateInput,
     beforeUpdate?: (
-      current: { date: Date; startTime: string | null },
+      current: {
+        date: Date
+        startTime: string | null
+        durationSec: number | null
+        tss: number | null
+      },
       tx: Prisma.TransactionClient
     ) => void | Promise<void>,
     /** Throws P2025, without saving anything, when the workout does not match it. */
@@ -105,7 +110,7 @@ export const plannedWorkoutRepository = {
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
           const current = await tx.plannedWorkout.findFirst({
             where: { id, userId },
-            select: { date: true, startTime: true }
+            select: { date: true, startTime: true, durationSec: true, tss: true }
           })
           if (current) await beforeUpdate(current, tx)
           return await tx.plannedWorkout.update(args)

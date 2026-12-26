@@ -194,3 +194,12 @@ describe('FoodItemModal', () => {
     expect(fetchMock.mock.calls[0]![1].body.item.logged_at).toBe('2026-07-21T23:59:00.000Z')
   })
 })
+
+it('warns when an ambiguous portion prevents automatic scaling', async () => {
+  const vm = await openEditor({ ...rice, quantity: '1.500 g', calories: 1100 })
+  vm.state.amount = 750
+  vm.state.unit = 'g'
+  await flushPromises()
+  expect(vm.state.calories).toBe(1100)
+  expect(vm.nutrientsUnscaled).toBe(true)
+})

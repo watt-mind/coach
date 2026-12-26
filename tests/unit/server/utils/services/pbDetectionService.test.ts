@@ -470,6 +470,13 @@ describe('batched backfillUserPBs parity with sequential detectPBs', () => {
       .mockResolvedValue(streams)
     try {
       await pbDetectionService.backfillUserPBs('user-1', client)
+      expect(client.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: {
+          personalBestsBackfilledAt: expect.any(Date),
+          runningRecordsV1At: state.backfilledAt
+        }
+      })
       expect(state.records.find((r) => r.type === 'RUN_5K')).toMatchObject({
         workoutId: 'winner',
         value: 999

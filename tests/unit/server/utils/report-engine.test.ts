@@ -76,7 +76,19 @@ describe('fetchReportContext ranges', () => {
     })
 
     expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-      where: { type: { in: ['Ride'] } },
+      where: {
+        type: {
+          in: [
+            'Ride',
+            'VirtualRide',
+            'GravelRide',
+            'MountainBikeRide',
+            'EBikeRide',
+            'EMountainBikeRide',
+            'TrackRide'
+          ]
+        }
+      },
       limit: 3
     })
     expect(context.dateRange).toEqual({

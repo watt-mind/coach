@@ -71,7 +71,8 @@ export const useNutritionDay = (
       calendar.status === 'fulfilled'
         ? getCalendarActivities(calendar.value).filter(
             (activity: any) =>
-              (activity.source === 'completed' || activity.source === 'planned') &&
+              (activity.source === 'completed' ||
+                (activity.source === 'planned' && !activity.hasLinkedRecording)) &&
               activity.type !== 'Rest' &&
               activity.type !== 'Note' &&
               !isSkippedWorkout(activity) &&

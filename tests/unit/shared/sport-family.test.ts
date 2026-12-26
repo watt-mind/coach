@@ -60,3 +60,8 @@ describe('sport family', () => {
     expect(sportProfileMatches([fallback], 'Ride')).toEqual([])
   })
 })
+
+it('links old weight training imports to gym sessions', () => {
+  expect(workoutTypeMatchesPlan('weighttraining', 'gym')).toBe(true)
+  expect(workoutTypeMatchesPlan('gym', 'weighttraining')).toBe(true)
+})

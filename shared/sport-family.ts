@@ -1,6 +1,6 @@
 import { sportProfileTypes } from './ski-types'
 
-export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing'
+export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Gym'
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
@@ -8,7 +8,8 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
-  [/row/, 'Rowing']
+  [/row/, 'Rowing'],
+  [/^(gym|weighttraining)$/, 'Gym']
 ]
 
 /**
@@ -59,10 +60,32 @@ export function findSportProfile<
   )
 }
 
-/**
- * The sport filter of the Performance page: the recorded type itself, as the sport selector lists
- * them, so that one choice means the same in every chart.
- */
-export function sportTypeFilter(sport?: string | null): { type: string } | undefined {
-  return sport && sport !== 'all' ? { type: sport } : undefined
+/** Plain sport filters include recordings saved under more specific types. */
+export const SPORT_TYPE_GROUPS = {
+  Ride: [
+    'Ride',
+    'VirtualRide',
+    'GravelRide',
+    'MountainBikeRide',
+    'EBikeRide',
+    'EMountainBikeRide',
+    'TrackRide'
+  ],
+  Run: ['Run', 'TrailRun', 'VirtualRun']
+}
+
+export function expandSportTypes(types: string[]): string[] {
+  return [
+    ...new Set(
+      types.flatMap((type) =>
+        type === 'Ride' || type === 'Run' ? SPORT_TYPE_GROUPS[type] : [type]
+      )
+    )
+  ]
+}
+
+export function sportTypeFilter(sport?: string | null) {
+  if (!sport || sport === 'all') return undefined
+  const types = expandSportTypes([sport])
+  return { type: types.length === 1 ? sport : { in: types } }
 }

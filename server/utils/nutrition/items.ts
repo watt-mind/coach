@@ -41,6 +41,7 @@ const REPLACED_FIELDS = [
   'hydrationFactor',
   'hydrationContributionMl',
   'quantity',
+  'quantityIsAmbiguous',
   'entryType',
   'setsHydrationTotal',
   'addsToSyncedTotal'
@@ -55,7 +56,7 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
     edit.amount !== undefined
       ? { amount: Number(edit.amount), unit: String(edit.unit ?? stored.unit ?? '') }
       : edit.unit === undefined
-        ? parseQuantity(edit.quantity)
+        ? parseQuantity(edit.quantity, 'edit')
         : null
   const factor = portionFactor(portionOf(stored), to)
   if (!factor) return null
@@ -82,7 +83,7 @@ function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) 
     return edit
   }
   if (Number(stored.amount) > 0) return edit
-  const portion = parseQuantity(stored.quantity)
+  const portion = portionOf(stored)
   return portion ? { ...edit, unit: portion.unit } : edit
 }
 
@@ -91,9 +92,10 @@ function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) 
  * text keeps it so while the unit stays: its values are scaled by the text.
  */
 function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, any>) {
-  const portion = parseQuantity(edit.quantity)
-  if (!portion || edit.amount !== undefined || edit.unit !== undefined) return edit
-  if (edit.quantity === stored.quantity) return edit
+  const portion = parseQuantity(edit.quantity, 'edit')
+  if (edit.amount !== undefined || edit.unit !== undefined || edit.quantity === stored.quantity)
+    return edit
+  if (!portion) return parseQuantity(edit.quantity) ? { ...edit, quantityIsAmbiguous: true } : edit
   if (stored.amount == null && portionFactor(portionOf(stored), portion)) return edit
   return { ...edit, ...portion }
 }
@@ -153,6 +155,15 @@ function applyFields(
     if (edit.amount === undefined) delete merged.amount
     if (edit.amount === undefined && edit.unit === undefined) delete merged.unit
   }
+
+  if (
+    (edit.quantity !== undefined &&
+      edit.quantity !== stored.quantity &&
+      !edit.quantityIsAmbiguous) ||
+    amountChanged ||
+    unitChanged
+  )
+    delete merged.quantityIsAmbiguous
 
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =

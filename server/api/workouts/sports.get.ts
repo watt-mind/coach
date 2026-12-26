@@ -1,3 +1,4 @@
+import { expandSportTypes, sportFamily } from '../../../shared/sport-family'
 import { defineEventHandler, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -34,5 +35,12 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  return sports.map((s) => s.type)
+  const options = new Set<string>()
+  for (const { type } of sports) {
+    if (!type) continue
+    options.add(type)
+    const family = sportFamily(type)
+    if (family && expandSportTypes([family]).includes(type)) options.add(family)
+  }
+  return [...options].sort()
 })

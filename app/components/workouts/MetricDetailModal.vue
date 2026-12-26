@@ -437,6 +437,7 @@
   })
 
   type HistoryPoint = {
+    cadenceScale?: number
     workoutId: string
     date: string
     title: string
@@ -583,10 +584,17 @@
   // Only the answer asked for last may fill the modal
   let latestFetch = 0
 
-  function withCanonicalCadence<T extends { value: number }>(points: T[]): T[] {
+  function withCanonicalCadence<T extends { value: number; cadenceScale?: number }>(
+    points: T[]
+  ): T[] {
     if (streamKey.value !== 'cadence') return points
     const isRunning = isRunningCadenceFamily(props.activityType)
-    return points.map((point) => ({ ...point, value: toCanonicalCadence(point.value, isRunning)! }))
+    return points.map((point) => ({
+      ...point,
+      value: point.cadenceScale
+        ? point.value * point.cadenceScale
+        : toCanonicalCadence(point.value, isRunning)!
+    }))
   }
 
   async function fetchMetricHistory() {

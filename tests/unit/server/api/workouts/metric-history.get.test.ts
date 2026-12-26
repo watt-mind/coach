@@ -85,7 +85,7 @@ it('returns every activity of the period for the averages, also those that are n
 
   expect(points).toHaveLength(12)
   expect(periodPoints).toHaveLength(60)
-  expect(periodPoints[0]).toEqual({ date: rides[0]!.date, value: 83 })
+  expect(periodPoints[0]).toEqual({ date: rides[0]!.date, value: 83, cadenceScale: 2 })
 })
 
 it.each([

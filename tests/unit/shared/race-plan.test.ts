@@ -303,3 +303,17 @@ describe('longestRunMeters', () => {
     expect(longestRunMeters([impossible])).toBe(0)
   })
 })
+it.each([10800, 10900])(
+  'keeps rounded carbs within the trained maximum for %s seconds',
+  (seconds) => {
+    const fuel = raceFueling({
+      seconds,
+      weightKg: 70,
+      carbLimitPerHour: 48,
+      sweatRateLph: 0.6,
+      sodiumMgPerLiter: 600
+    })
+    expect(fuel.carbsPerHour).toBeLessThanOrEqual(48)
+    expect(fuel.carbsTotal).toBeLessThanOrEqual((48 * seconds) / 3600)
+  }
+)

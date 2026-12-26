@@ -21,6 +21,15 @@ describe('useUserStore Pinia Store', () => {
     vi.stubGlobal('$fetch', vi.fn())
   })
 
+  it.each(['TrackRide', 'EMountainBikeRide', 'EBikeRide'])(
+    'uses FTP from a %s profile for cycling',
+    (type) => {
+      const store = useUserStore()
+      store.profile = { sportSettings: [{ types: [type], ftp: 236 }] }
+      expect(store.rideFtp).toBe(236)
+    }
+  )
+
   it('initializes with default empty state', () => {
     const store = useUserStore()
     expect(store.user).toBeNull()
