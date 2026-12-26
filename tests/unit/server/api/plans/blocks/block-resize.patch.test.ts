@@ -121,7 +121,12 @@ describe('PATCH block resize', () => {
       expect(state.committed).toContain('meta')
     })
     await resize()
-    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-2'])
+    expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(
+      tx,
+      'user-a',
+      ['week-2'],
+      expect.any(Date)
+    )
     expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
   })
 

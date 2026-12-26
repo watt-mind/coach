@@ -12,6 +12,7 @@ import {
   sanitizeSharedTrainingPlan,
   sanitizeSharedWorkout
 } from '../../utils/share-response'
+import { weekFocus } from '../../../app/utils/week-focus'
 
 defineRouteMeta({
   openAPI: {
@@ -128,6 +129,8 @@ export default defineEventHandler(async (event) => {
           select: {
             weekNumber: true,
             focus: true,
+            focusKey: true,
+            focusLabel: true,
             block: {
               select: {
                 name: true,
@@ -139,6 +142,8 @@ export default defineEventHandler(async (event) => {
         }
       }
     })
+    const week = plannedWorkout?.trainingWeek
+    if (week) week.focus = weekFocus(week)
     data = plannedWorkout
       ? sanitizeSharedPlannedWorkout(plannedWorkout, shareToken.accessMode)
       : null
@@ -187,6 +192,8 @@ export default defineEventHandler(async (event) => {
 
       plan.blocks.forEach((block: any) => {
         block.weeks.forEach((week: any) => {
+          // Library templates are edited through `focus`.
+          if (!plan.isTemplate) week.focus = weekFocus(week)
           week.workouts.forEach((workout: any) => {
             const token = tokenMap.get(workout.id)
             workout.shareToken = token ? { token } : null

@@ -682,6 +682,7 @@
   "dashboard_today_week": "Vandaag: week {week} van {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {vandaag} one {over # dag} other {over # dagen}}",
   "dashboard_goal_date": "Doeldatum",
+  "dashboard_ends_before_goal": "Het plan eindigt vóór je doeldatum.",
   "architect_default_workout": "Nieuwe workout",
   "architect_default_note": "Nieuwe notitie",
   "architect_default_block": "Nieuw blok {number}",

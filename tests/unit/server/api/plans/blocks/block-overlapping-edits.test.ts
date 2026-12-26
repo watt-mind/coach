@@ -149,7 +149,7 @@ function planDatabase() {
     try {
       return await fn({
         $queryRaw: async (sql: TemplateStringsArray) => {
-          if (!sql.join('?').includes('"TrainingPlan"')) return []
+          if (!sql.join('?').includes('FOR UPDATE')) return []
           const previous = held
           held = new Promise<void>((resolve) => (release = resolve))
           await previous

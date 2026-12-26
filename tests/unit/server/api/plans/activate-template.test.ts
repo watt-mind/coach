@@ -38,7 +38,12 @@ const db = vi.hoisted(() => {
     },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) },
     trainingWeek: { findMany: async () => [] },
-    plannedWorkout: { updateMany: vi.fn(), count: async () => 0 }
+    trainingAvailability: { findMany: vi.fn(async (): Promise<any[]> => []) },
+    plannedWorkout: {
+      updateMany: vi.fn(),
+      count: async () => 0,
+      findMany: vi.fn(async (): Promise<any[]> => [])
+    }
   }
   const prisma = {
     ...client,
@@ -85,13 +90,13 @@ const structuredWorkout = {
   ]
 }
 
-function template(workouts: any[]) {
+function template(workouts: any[], week: object = {}) {
   db.prisma.trainingPlan.findFirst.mockResolvedValue({
     id: 'template',
     isTemplate: true,
     status: 'ACTIVE',
     name: 'Base',
-    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts, ...week }] }]
   })
 }
 
@@ -143,6 +148,40 @@ describe('activating a template', () => {
     expect(structured).toMatchObject(load)
     expect(estimated.tss).toBeCloseTo(49, 0)
     expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
+  })
+
+  it.each([
+    ['their load', { durationSec: 5400, tss: 80 }, { volumeTargetMinutes: 90, tssTarget: 80 }],
+    ['the usual volume', {}, { volumeTargetMinutes: 450, tssTarget: 375 }]
+  ])(
+    'gives a week without targets %s when it has workouts, so it is no week off (CW-1381)',
+    async (_name, load, targets) => {
+      const empty = { volumeTargetMinutes: 0, tssTarget: 0 }
+      template([{ dayIndex: 0, title: 'Ride', type: 'Ride', ...load }], empty)
+      await activate(event)
+      expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(targets)
+    }
+  )
+
+  it('keeps a week off that has only rest days (CW-1381)', async () => {
+    const off = { volumeTargetMinutes: 0, tssTarget: 0 }
+    template([{ dayIndex: 0, title: 'Rest', type: 'Rest' }], off)
+    await activate(event)
+    expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(off)
+  })
+
+  it("starts workouts around the athlete's own ones (CW-1381)", async () => {
+    // 5 January 2026 is a Monday.
+    db.prisma.trainingAvailability.findMany.mockResolvedValueOnce([
+      { dayOfWeek: 1, slots: [{ startTime: '06:00', duration: 120 }] }
+    ])
+    db.prisma.plannedWorkout.findMany.mockResolvedValueOnce([
+      { date: new Date('2026-01-05T00:00:00Z'), startTime: '06:00', durationSec: 3600 }
+    ])
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', durationSec: 3600 }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.startTime).toBe('07:00')
   })
 
   it("marks the workouts as the plan's own, so they leave the calendar with the plan", async () => {

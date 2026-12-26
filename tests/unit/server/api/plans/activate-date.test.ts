@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -41,7 +41,8 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: (fn: any) => fn(tx),
-    user: { findUnique: async () => null }
+    user: { findUnique: async () => null },
+    trainingAvailability: { findMany: async () => [] }
   }
 }))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
@@ -71,7 +72,13 @@ async function activate(startDate?: unknown) {
 }
 
 describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
+    // Before every start date below, so the replaced plan is cleared from the new start.
+    vi.useFakeTimers({ now: new Date('2025-12-01T12:00:00Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     repo.getById.mockResolvedValue(template)
     repo.list.mockResolvedValue([{ id: 'new-plan' }, { id: 'old-plan', isTemplate: false }])
@@ -100,16 +107,20 @@ describe(`POST /api/plans/:id/activate start date (TZ=${process.env.TZ})`, () =>
     expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', day)
   })
 
-  it('falls back to the user-local today when startDate is omitted', async () => {
-    vi.useFakeTimers()
+  it('clears the replaced plan from today when the new one starts in the past', async () => {
     vi.setSystemTime(new Date('2026-03-09T23:30:00Z'))
-    try {
-      const plan = await activate()
 
-      expect(plan.startDate).toEqual(new Date('2026-03-10T00:00:00.000Z'))
-    } finally {
-      vi.useRealTimers()
-    }
+    await activate('2026-03-02')
+
+    expect(clearPlan).toHaveBeenCalledWith(tx, 'user-1', 'old-plan', new Date('2026-03-10'))
+  })
+
+  it('falls back to the user-local today when startDate is omitted', async () => {
+    vi.setSystemTime(new Date('2026-03-09T23:30:00Z'))
+
+    const plan = await activate()
+
+    expect(plan.startDate).toEqual(new Date('2026-03-10T00:00:00.000Z'))
   })
 
   it.each([

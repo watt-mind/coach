@@ -682,6 +682,7 @@
   "dashboard_today_week": "Сегодня: неделя {week} из {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {сегодня} one {через # день} few {через # дня} many {через # дней} other {через # дня}}",
   "dashboard_goal_date": "Дата цели",
+  "dashboard_ends_before_goal": "План заканчивается раньше даты цели.",
   "architect_default_workout": "Новая тренировка",
   "architect_default_note": "Новая заметка",
   "architect_default_block": "Новый блок {number}",

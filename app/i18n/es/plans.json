@@ -682,6 +682,7 @@
   "dashboard_today_week": "Hoy: semana {week} de {total}",
   "dashboard_countdown": "{name} · {days, plural, =0 {hoy} one {en # día} other {en # días}}",
   "dashboard_goal_date": "Fecha objetivo",
+  "dashboard_ends_before_goal": "El plan termina antes de tu fecha objetivo.",
   "architect_default_workout": "Nuevo entrenamiento",
   "architect_default_note": "Nueva nota",
   "architect_default_block": "Nuevo bloque {number}",

@@ -53,6 +53,48 @@ export async function shiftUpcomingWorkouts(
 }
 
 /**
+ * The workouts linked to the weeks of a plan. Read them before the weeks change and pass them to
+ * `relinkPlanWorkouts` afterwards. A template's workouts stay with their weeks.
+ */
+export async function findPlanWorkoutIds(
+  tx: Prisma.TransactionClient,
+  planId: string
+): Promise<string[]> {
+  const workouts = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT workout."id" FROM "PlannedWorkout" workout
+    JOIN "TrainingWeek" week ON week."id" = workout."trainingWeekId"
+    JOIN "TrainingBlock" block ON block."id" = week."blockId"
+    JOIN "TrainingPlan" plan ON plan."id" = block."trainingPlanId"
+    WHERE plan."id" = ${planId} AND plan."isTemplate" = false`
+  return workouts.map((workout) => workout.id)
+}
+
+/**
+ * Links each of these workouts to the week of the plan that holds its date, or to none. Completed
+ * and past workouts keep their date when the weeks move.
+ */
+export async function relinkPlanWorkouts(
+  tx: Prisma.TransactionClient,
+  planId: string,
+  workoutIds: string[]
+) {
+  if (workoutIds.length === 0) return
+
+  await tx.$executeRaw`
+    UPDATE "PlannedWorkout" AS workout
+    SET "trainingWeekId" = (
+      SELECT week."id" FROM "TrainingWeek" week
+      JOIN "TrainingBlock" block ON block."id" = week."blockId"
+      WHERE block."trainingPlanId" = ${planId}
+        AND workout."date" BETWEEN week."startDate"::date AND week."endDate"::date
+      ORDER BY week."startDate"
+      LIMIT 1
+    )
+    WHERE workout."id" = ANY(${workoutIds})
+  `
+}
+
+/**
  * Shifts the dates of blocks, weeks, and upcoming workouts in a plan.
  * Used when a block's duration changes or a block is added/deleted.
  *

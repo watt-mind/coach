@@ -4,6 +4,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
+import { weekFocus } from '../../../../app/utils/week-focus'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -123,7 +124,7 @@ export default defineEventHandler(async (event) => {
             volumeTargetMinutes: week.volumeTargetMinutes,
             tssTarget: week.tssTarget,
             isRecovery: week.isRecovery,
-            focus: week.focus
+            focus: weekFocus(week)
           }
         })
 
