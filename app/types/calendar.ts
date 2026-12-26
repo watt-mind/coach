@@ -43,6 +43,7 @@ export interface CalendarActivity {
   feel?: number
   averageHr?: number | null // Average heart rate in BPM
   averageWatts?: number | null // Average power in Watts
+  hasLinkedRecording?: boolean
   plannedWorkoutId?: string | null
   trimp?: number
   trainingLoad?: number
