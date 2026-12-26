@@ -84,4 +84,22 @@ describe('POST /api/subscriptions/reconcile', () => {
 
     expect(db.users[0]).toMatchObject(none)
   })
+
+  it('keeps an active paid plan without Stripe ids during RevenueCat reconcile', async () => {
+    db.seed({
+      id: 'user_1',
+      stripeCustomerId: null,
+      stripeSubscriptionId: null,
+      subscriptionTier: 'PRO',
+      subscriptionStatus: 'ACTIVE',
+      subscriptionPeriodEnd: future
+    })
+
+    await expect(reconcile({ supporter_store: listed() })).resolves.toMatchObject({
+      tier: 'PRO',
+      acquisitionSuppressed: true
+    })
+
+    expect(db.users[0]).toMatchObject({ subscriptionTier: 'PRO', subscriptionStatus: 'ACTIVE' })
+  })
 })

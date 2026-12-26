@@ -24,6 +24,7 @@ import {
   hasRunningStorePlan,
   reconcileRevenueCatSubscriber
 } from '../../utils/revenuecat'
+import { preservePaidPlanWithoutStripeData } from '../../utils/old-stripe-plan'
 
 type RevenueCatEvent = {
   id: string
@@ -337,7 +338,10 @@ export default defineEventHandler(async (h3Event) => {
     }
 
     // A store row recomputes the plan, which would drop a Stripe plan that has no row yet.
-    if (provider !== 'STRIPE') await ensureLegacyStripeSubscription(user.id)
+    if (provider !== 'STRIPE') {
+      await ensureLegacyStripeSubscription(user.id)
+      await preservePaidPlanWithoutStripeData(user.id)
+    }
 
     const result = await recordRevenueCatSubscription(
       {
