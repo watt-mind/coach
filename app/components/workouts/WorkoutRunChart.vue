@@ -298,7 +298,7 @@
             :sport-settings="sportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
-            :structure-source="getStructuredWorkoutPayload(workout)?.source"
+            :is-import="isIntervalsImport(getStructuredWorkoutPayload(workout))"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
@@ -350,7 +350,7 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { getStepRepeats } from '~/utils/workout-analytics'
-  import { secondsFromDistance } from '#shared/planned-step-distance'
+  import { secondsFromDistance, isIntervalsImport } from '#shared/planned-step-distance'
   import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'

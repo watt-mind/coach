@@ -149,7 +149,8 @@ export const WorkoutParser = {
     const rpeMatch = isSwim ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.-])/i) : null
     if (rpeMatch) {
       step.rpe = Number(rpeMatch[1])
-      step.primaryTarget = 'rpe'
+      // Behind a pace, the effort is only a cue.
+      if (!/\d:\d{2}|\bpace\b/i.test(text.slice(0, rpeMatch.index))) step.primaryTarget = 'rpe'
       text = text.replace(rpeMatch[0], '').trim()
     }
 

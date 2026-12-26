@@ -67,7 +67,8 @@ function isTimedStep(step: any, distance: number, seconds: number): boolean {
 }
 
 /** Whether the steps are as Intervals.icu gave them, in the canonical form or as saved before it. */
-function isIntervalsImport(structure: any): boolean {
+export function isIntervalsImport(structure: any): boolean {
+  if (!structure) return false
   if (structure.source) return structure.source === 'INTERVALS_IMPORT'
   return !structure.schemaVersion && ('zoneTimes' in structure || 'locales' in structure)
 }
@@ -166,8 +167,12 @@ export function inferStepSpeedMps(
   return null
 }
 
+/** An amount behind a sign or a decimal point, as in "CSS +10s/100m", is no split of its own. */
 const SPLIT =
-  /(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?)(?:\s*[-–]\s*(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d{2,3})\s*(m(?!i)|y)/i
+  /(?<![\d.:,\-–]|\+\s*)(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?)(?:\s*[-–]\s*(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d{2,3})\s*(m(?!i)|y)/i
+
+/** From 5:33 to 0:37 per 100 m. Anything else in a written split is not the pace of a swim. */
+const SWIM_MPS = { min: 0.3, max: 2.7 }
 
 /** The speeds of a written split such as "1:40/100m", "1:40-1:45/100m" or "50s/50yd". */
 function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null {
@@ -178,10 +183,11 @@ function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null 
     const time = seconds ? Number(seconds) : Number(minutes) * 60 + Number(rest)
     return time > 0 ? [Number((meters / time).toFixed(4))] : []
   })
+  if (speeds.some((speed) => speed < SWIM_MPS.min || speed > SWIM_MPS.max)) return null
   return speeds.length ? { min: Math.min(...speeds), max: Math.max(...speeds) } : null
 }
 
-const hasPaceValue = (pace: any) =>
+export const hasPaceValue = (pace: any) =>
   Boolean(pace) &&
   !pace.unresolved &&
   (typeof pace === 'number' || typeof pace.value === 'number' || pace.range || pace.rangeMps)

@@ -3,12 +3,13 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
-import { listExecutablePlannedSteps, plannedStepReps } from '../../shared/planned-step-traversal'
+import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
   RIDE_SPEED_MPS,
   estimateDistanceStepSeconds,
   getTargetMidpoint,
+  hasPaceValue,
   inferStepSpeedMps,
   markImportedLengths,
   matchesSplit,
@@ -430,21 +431,63 @@ function collectPrimaryTargets(
 }
 
 /**
- * How long each distance without a pace took in the structure before an edit. Text holds only the
- * distance, so the total of an unchanged set, such as one with a send-off, would change.
+ * Finds how long a distance took in the structure before an edit. Text holds only the distance, so
+ * the total of an unchanged set, such as one with a send-off, would change. Asked for each step in
+ * order, as several swims of 100 m can each have a time of their own.
  */
 function previousDistanceSeconds(previous: unknown, context: NormalizeContext) {
-  const secondsOf = new Map<number, number>()
-  const steps = expandWallRests(markImportedLengths(previous as any)?.steps, {
-    thresholdPace: context.refs.thresholdPace
-  })
-  for (const { step } of listExecutablePlannedSteps(steps)) {
-    const seconds = Number(step.durationSeconds || step.duration)
-    if (!(Number(step.distance) > 0) || !(seconds > 0) || step.type === 'Rest') continue
-    if (prescribedStepLength(step, context.workoutType).type !== 'distance') continue
-    secondsOf.set(Number(step.distance), secondsOf.get(Number(step.distance)) ?? seconds)
+  const known: { distance: number; name: string; seconds: number; isUsed: boolean }[] = []
+  const nameOf = (step: any) =>
+    String(step.name || '')
+      .trim()
+      .toLowerCase()
+  const collect = (steps: any[]) => {
+    for (const step of steps) {
+      if (step?.steps?.length) collect(step.steps)
+      else if (prescribedStepLength(step, context.workoutType).type === 'distance') {
+        known.push({
+          distance: Math.round(Number(step.distance)),
+          name: nameOf(step),
+          seconds: Number(step.durationSeconds || step.duration) || 0,
+          isUsed: false
+        })
+      }
+    }
   }
-  return secondsOf
+  collect(
+    expandWallRests(markImportedLengths(previous as any)?.steps, {
+      thresholdPace: context.refs.thresholdPace
+    })
+  )
+
+  return (step: any): number => {
+    const same = known.filter(({ distance }) => distance === Math.round(Number(step.distance)))
+    const named = same.filter(({ name }) => name === nameOf(step))
+    const match =
+      named.find(({ isUsed }) => !isUsed) || named[0] || same.find(({ isUsed }) => !isUsed)
+    if (match) match.isUsed = true
+    return (match || same[0])?.seconds || 0
+  }
+}
+
+/** The written splits before an edit, each with the pace that its step had. */
+function collectSplits(steps: any[] | undefined, found = new Map<string, Set<string>>()) {
+  for (const step of steps || []) {
+    if (step?.targetSplit && hasPaceValue(step.pace)) {
+      const paces = found.get(step.targetSplit) || new Set<string>()
+      found.set(step.targetSplit, paces.add(paceKey(step.pace)))
+    }
+    collectSplits(step?.steps, found)
+  }
+  return found
+}
+
+const paceKey = (pace: any) => {
+  const { value, units, range, rangeMps } = pace || {}
+  return JSON.stringify([
+    units,
+    rangeMps ? [rangeMps.min, rangeMps.max] : range ? [range.start, range.end] : value
+  ])
 }
 
 export function normalizeStructuredWorkoutForPersistence(
@@ -460,6 +503,7 @@ export function normalizeStructuredWorkoutForPersistence(
     targetPolicy.fallbackOrder as StepMetric[]
   )
   const keptSeconds = manualEdit ? previousDistanceSeconds(manualEdit.previous, context) : null
+  const previousSplits = collectSplits((manualEdit?.previous as any)?.steps)
   const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
   const visitStep = (step: any) => {
@@ -472,15 +516,20 @@ export function normalizeStructuredWorkoutForPersistence(
 
     const chosenTarget = manualEdit ? handChosenTarget(step) : undefined
 
+    if (manualEdit && step.targetSplit) {
+      // Once the athlete changed or removed the pace, the written split is out of date.
+      const paces = previousSplits.get(step.targetSplit)
+      const isStale = paces
+        ? !paces.has(paceKey(step.pace)) && !matchesSplit(step)
+        : matchesSplit(step) === false
+      if (isStale) delete step.targetSplit
+    }
     const splitPace = isSwim ? splitPaceTarget(step) : null
     if (splitPace) {
       step.pace = splitPace
       if (!TARGET_METRICS.some((metric) => metric !== 'pace' && hasMetricTarget(step, metric))) {
         step.primaryTarget = 'pace'
       }
-    } else if (manualEdit && matchesSplit(step) === false) {
-      // The athlete changed the pace, so the written split is out of date.
-      delete step.targetSplit
     }
 
     const primaryTarget = normalizePrimaryTarget(
@@ -500,6 +549,8 @@ export function normalizeStructuredWorkoutForPersistence(
       // Other sports keep the targets they have, except those left behind by a switch of metric.
       isSingleTarget &&
       chosenTarget &&
+      // An effort is typed next to a pace, and does not replace it.
+      chosenTarget !== 'rpe' &&
       hasMetricTarget(step, chosenTarget) &&
       !previousPrimaryTargets.has(chosenTarget)
     ) {
@@ -552,13 +603,9 @@ export function normalizeStructuredWorkoutForPersistence(
       fallbackOrder: targetPolicy.fallbackOrder as StepMetric[],
       workoutType: context.workoutType
     }
-    const seconds = keptSeconds?.get(Number(step.distance))
-    if (
-      seconds &&
-      !step.steps?.length &&
-      !step.durationSeconds &&
-      !targetDistanceStepSeconds(step, lengthContext)
-    ) {
+    const isDistance = !step.steps?.length && Number(step.distance) > 0
+    const seconds = isDistance ? keptSeconds?.(step) : 0
+    if (seconds && !step.durationSeconds && !targetDistanceStepSeconds(step, lengthContext)) {
       step.durationSeconds = seconds
     }
     settleStepLength(step, lengthContext)

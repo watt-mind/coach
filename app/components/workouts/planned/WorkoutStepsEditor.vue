@@ -209,8 +209,8 @@
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
     workoutType?: string | null
-    /** Where the stored steps come from, which tells how old imports are planned. */
-    structureSource?: string | null
+    /** The stored steps are as Intervals.icu gave them, which tells how old ones are planned. */
+    isImport?: boolean
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
@@ -462,7 +462,9 @@
 
   const initialSteps = (steps: any[]) =>
     settleLengths(
-      initializeSteps(markImportedLengths({ source: props.structureSource, steps }).steps)
+      initializeSteps(
+        props.isImport ? markImportedLengths({ source: 'INTERVALS_IMPORT', steps }).steps : steps
+      )
     )
 
   editedSteps.value = initialSteps(props.steps)

@@ -26,10 +26,18 @@ describe('paceToMps', () => {
   })
 
   it.each([
+    [12, 'km/h', 3.3333],
+    [7.5, 'mph', 3.3528],
+    [4.5, 'min per km', 3.7037],
+    [4.5, 'min/kilometer', 3.7037]
+  ])('reads %d %s, which no share of the threshold is', (value, unit, speed) => {
+    expect(paceToMps(value, unit)).toBeCloseTo(speed, 3)
+  })
+
+  it.each([
     [5, ''],
     [0.9, 'Pace'],
     [5, '/m'],
-    [10, 'km/h'],
     [0, '/km'],
     ['x', '/km']
   ])('does not guess %s %j', (value, unit) => {

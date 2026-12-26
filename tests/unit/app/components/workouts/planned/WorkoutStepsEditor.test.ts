@@ -452,6 +452,14 @@ describe('WorkoutStepsEditor length and metric', () => {
     expect((await save(wrapper))[0].distance).toBe(1000)
   })
 
+  it('knows that an old import with a distance is planned by it', async () => {
+    const steps = [step('Block', { durationSeconds: 600, distance: 2000 })]
+    const [imported] = await save(mountEditor({ steps, workoutType: 'Run', isImport: true }))
+    expect(imported).toMatchObject({ distance: 2000, prescribedBy: 'distance' })
+    const [own] = await save(mountEditor({ steps, workoutType: 'Run' }))
+    expect(own).not.toHaveProperty('prescribedBy')
+  })
+
   it('times a step planned by distance by its pace, as saving does', async () => {
     const thresholdPace = 4
     const pace = { value: 4, units: 'm/s' }

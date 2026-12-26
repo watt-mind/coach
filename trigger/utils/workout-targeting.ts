@@ -14,7 +14,7 @@ import {
   isMaxHeartRateUnit,
   withPlausibleHeartRateUnit
 } from '../../shared/heart-rate-units'
-import { paceToMps } from '../../shared/pace-units'
+import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
 import { matchesSplit, splitPaceTarget } from '../../shared/planned-step-distance'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
@@ -311,8 +311,9 @@ function mpsToPaceUnit(mps: number, units: string, originalValue: number): numbe
   if (!Number.isFinite(mps) || mps <= 0) return null
   const normalized = units.trim().toLowerCase()
   if (normalized === 'm/s') return Number(mps.toFixed(3))
-  const original = normalized.startsWith('m/') ? null : paceToMps(originalValue, normalized)
+  const original = paceToMps(originalValue, normalized)
   if (original === null) return null
+  if (isSpeedUnit(normalized)) return Number(((originalValue * mps) / original).toFixed(2))
   // A time per distance gets shorter as the speed goes up, in minutes or seconds as it was.
   const time = (originalValue * original) / mps
   return time > 45 ? Math.round(time) : Number(time.toFixed(2))

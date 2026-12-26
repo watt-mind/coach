@@ -283,7 +283,7 @@
             :sport-settings="sportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
-            :structure-source="getStructuredWorkoutPayload(workout)?.source"
+            :is-import="isIntervalsImport(getStructuredWorkoutPayload(workout))"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"
@@ -393,7 +393,7 @@
     type TargetMetric
   } from '~/utils/workout-target-share'
   import { getStepRepeats } from '~/utils/workout-analytics'
-  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
   import { ensureStepUids, moveTargetTop, targetTop } from '~/utils/workout-step-draft'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'

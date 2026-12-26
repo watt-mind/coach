@@ -238,6 +238,8 @@ export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   return 'other'
 }
 
+export const isHike = (type?: string | null) => /\bhik/i.test(String(type || ''))
+
 /** Sports without a place of their own in the matrix, by the words that name them. */
 const OTHER_SPORTS =
   /row|snowboard|ski(?!ll)|skat|kayak|canoe|paddl|surf|sail|yoga|pilates|elliptical|stair|climb|boulder|crossfit|hyrox|hiit|box|martial|golf|tennis|squash|badminton|soccer|football|basketball|baseball|volleyball/
@@ -248,6 +250,8 @@ const OTHER_SPORTS =
  */
 export function namedWorkoutSport(type?: string | null): string | null {
   const sport = normalizeWorkoutSport(type)
+  // A hike has the targets of a run, but the steps of a run do not fit it.
+  if (sport === 'run' && isHike(type)) return 'hike'
   if (sport !== 'other') return sport
   return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
 }

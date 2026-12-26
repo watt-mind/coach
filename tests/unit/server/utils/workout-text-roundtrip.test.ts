@@ -16,6 +16,7 @@ import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot
 } from '../../../../shared/structured-workout-contract'
+import { isIntervalsImport, splitPaceTarget } from '../../../../shared/planned-step-distance'
 import { resolveWorkoutTargeting } from '../../../../trigger/utils/workout-targeting'
 
 const { fitMessages } = vi.hoisted(() => ({
@@ -567,4 +568,99 @@ describe('an exact heart rate', () => {
     expect(text('- 20m 145bpm', { ...settings, ...sport })).toBe('- 20m 85% LTHR')
     expect(text('- 20m 145bpm', sport)).toBe('- 20m Z2 HR')
   })
+})
+
+it('sends a hike to a watch as a hike', () => {
+  const steps = [{ type: 'Active', durationSeconds: 3600 }]
+  const sportOf = (type: string) => {
+    fitSteps(type, { steps }, settings)
+    return fitMessages.find(({ name }) => name === 'workout')!.data.sport
+  }
+  expect(['Hike', 'Run', 'Ride', 'Swim'].map(sportOf)).toEqual([
+    'hiking',
+    'running',
+    'cycling',
+    'swimming'
+  ])
+})
+
+describe('an edit of a swim', () => {
+  const edit = (steps: any[], previous: any) => {
+    const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(swimSettings)
+    return normalizeStructuredWorkoutForPersistence(
+      { steps },
+      {
+        refs: swimSettings,
+        workoutType: 'Swim',
+        targetPolicy,
+        targetFormatPolicy,
+        manualEdit: { previous }
+      }
+    ).steps
+  }
+
+  it.each(['- 100mtr 1:40/100m Pace RPE 7', '- 100mtr RPE 7 1:40/100m Pace'])(
+    'keeps both the pace and the effort of %j',
+    (text) => {
+      const previous = save('Swim', '- 100m 1:40/100m Pace', swimSettings).structure
+      const { structure } = save('Swim', text, swimSettings, previous)
+      expect(structure.steps[0]).toMatchObject({ rpe: 7, pace: { rangeMps: { min: 1, max: 1 } } })
+      expect(structure.steps[0].primaryTarget).toBe(text.includes('Pace RPE') ? 'pace' : 'rpe')
+      expect(editorText('Swim', structure, swimSettings, true)).toBe(text)
+    }
+  )
+
+  it.each([
+    ['named', 'Easy', 'Fast'],
+    ['unnamed', undefined, undefined]
+  ])('keeps the time of each of two %s sets of the same distance', (_, easy, fast) => {
+    const set = { type: 'Active', distance: 100 }
+    const previous = {
+      steps: [
+        { ...set, name: easy, reps: 4, sendoffSeconds: 180 },
+        { ...set, name: fast, reps: 8, sendoffSeconds: 110 }
+      ]
+    }
+    const text = editorText('Swim', previous, swimSettings, true)
+    expect(metricsOf('Swim', previous, swimSettings).durationSec).toBe(1600)
+    expect(save('Swim', text, swimSettings, previous).metrics.durationSec).toBe(1600)
+  })
+
+  it('drops the written split when its pace is made relative, a zone, or removed', () => {
+    const step = { ...swimSet, targetSplit: '1:40/100m' }
+    const { structure } = generate('Swim', [step], swimSettings)
+    const { pace: _pace, primaryTarget: _primary, ...open } = structure.steps[0]
+    for (const pace of [{ value: 0.8, units: 'Pace' }, { value: 1, units: 'zone' }, undefined]) {
+      const [edited] = edit([{ ...open, ...(pace && { pace }) }], structure)
+      expect(edited).not.toHaveProperty('targetSplit')
+      expect(Boolean(edited.pace)).toBe(Boolean(pace))
+    }
+  })
+
+  it('keeps a split next to another pace that nobody changed', () => {
+    const steps = [
+      {
+        type: 'Active',
+        distance: 100,
+        targetSplit: '1:40/100m',
+        pace: { value: 0.9, units: 'm/s' }
+      }
+    ]
+    expect(edit(steps, { steps })[0].targetSplit).toBe('1:40/100m')
+  })
+})
+
+it.each(['CSS +10s/100m', 'CSS + 10 sec per 100m', '42.55s/50m', '-10s/100m', '10s/100m'])(
+  'does not read %j as the pace of a swim',
+  (targetSplit) => {
+    expect(splitPaceTarget({ targetSplit })).toBeNull()
+  }
+)
+
+it('tells the untouched imports, also in their oldest form', () => {
+  expect(isIntervalsImport({ source: 'INTERVALS_IMPORT' })).toBe(true)
+  expect(isIntervalsImport({ steps: [], zoneTimes: [] })).toBe(true)
+  expect(isIntervalsImport({ steps: [], zoneTimes: [], source: 'MANUAL_EDIT' })).toBe(false)
+  expect(isIntervalsImport({ steps: [] })).toBe(false)
+  expect(isIntervalsImport(null)).toBe(false)
 })

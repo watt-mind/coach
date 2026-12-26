@@ -4,7 +4,7 @@ import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
 import { paceToMps } from '../../shared/pace-units'
-import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { isHike, normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
@@ -304,7 +304,7 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
 
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
-  if (sport === 'run') return 'running'
+  if (sport === 'run') return isHike(type) ? 'hiking' : 'running'
   if (sport === 'swim') return 'swimming'
   return 'cycling'
 }
@@ -1464,6 +1464,10 @@ export const WorkoutConverter = {
         // A pace per 100 m tells a swimmer how fast to go, whichever metric comes first.
         const poolPace = isSwim && rawPace?.kind === 'absolute' ? getPaceStr() : ''
         if (poolPace && !intensities.includes(poolPace)) intensities.push(poolPace)
+
+        // The editor would lose an effort that the profile leaves out of the text.
+        const effort = isSwim && workout.exactTargets ? getRpeStr() : ''
+        if (effort && !intensities.includes(effort)) intensities.push(effort)
 
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`

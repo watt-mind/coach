@@ -169,6 +169,8 @@ export default defineEventHandler(async (event) => {
   const structuredWorkout = {
     ...((workout.structuredWorkout as any) || {}),
     ...(Array.isArray(providedSteps) || typeof text === 'string' ? { steps } : {}),
+    // What the athlete typed says itself how long a step is, also in a workout that was imported.
+    ...(Array.isArray(providedSteps) || typeof text !== 'string' ? {} : { source: 'MANUAL_EDIT' }),
     ...(normalizedStrengthStructure || {})
   }
   const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
