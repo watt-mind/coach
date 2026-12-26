@@ -77,7 +77,7 @@
       @click.stop="$emit('activity-click', goal)"
     >
       <UIcon
-        :name="goal.priority === 'HIGH' ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
+        :name="isTopPriority(goal) ? 'i-ph-star-bold' : 'i-ph-flag-bold'"
         class="mt-px size-3.5 shrink-0 text-warning"
       />
       <span
@@ -245,10 +245,14 @@
     () => dayDateKey.value === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
   )
 
+  function isTopPriority(activity: CalendarActivity) {
+    return activity.source === 'event' ? activity.priority === 'A' : activity.priority === 'HIGH'
+  }
+
   const goals = computed(() =>
     props.activities
       .filter((a) => a.source === 'goal' || a.source === 'event')
-      .sort((a, b) => Number(b.priority === 'HIGH') - Number(a.priority === 'HIGH'))
+      .sort((a, b) => Number(isTopPriority(b)) - Number(isTopPriority(a)))
   )
   const thresholds = computed(() => props.activities.filter((a) => a.source === 'threshold'))
   const bests = computed(() => props.activities.filter((a) => a.source === 'pb'))

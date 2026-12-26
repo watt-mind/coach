@@ -190,3 +190,25 @@ it('retains the day workouts and lets the athlete retry unavailable recordings',
   await panel.get('[role="alert"] button').trigger('click')
   expect(panel.emitted('retry-streams')).toHaveLength(1)
 })
+
+it('sorts A races with high priority goals and gives both a star', async () => {
+  const cell = await mountSuspended(CalendarDayCell, {
+    props: {
+      date,
+      isOtherMonth: false,
+      activities: ['B', 'HIGH', 'C', 'A'].map((priority) =>
+        workout(priority, { priority, source: priority === 'HIGH' ? 'goal' : 'event' })
+      )
+    },
+    global: { stubs: { UIcon: { props: ['name'], template: '<span :data-icon="name" />' } } }
+  })
+  const entries = cell.findAll('button').filter((button) => button.text().includes('Ride'))
+  expect(
+    entries.map((button) => [button.text(), button.get('[data-icon]').attributes('data-icon')])
+  ).toEqual([
+    ['Ride HIGH', 'i-ph-star-bold'],
+    ['Ride A', 'i-ph-star-bold'],
+    ['Ride B', 'i-ph-flag-bold'],
+    ['Ride C', 'i-ph-flag-bold']
+  ])
+})
