@@ -53,6 +53,7 @@ const planned = (id: string, startTime: string | null, extra: object = {}) => ({
   durationSec: 5400,
   workIntensity: 0.75,
   completed: false,
+  category: null as string | null,
   ...extra
 })
 
