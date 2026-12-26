@@ -1,28 +1,12 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
-import { PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 import chalk from 'chalk'
 
 const syncQueueCommand = new Command('sync-queue-stats')
   .description('Show statistics for the SyncQueue table')
   .option('--prod', 'Use production database')
   .action(async (options) => {
-    // Check if --prod flag is used
-    if (options.prod) {
-      console.log(chalk.yellow('⚠️  Running against PRODUCTION database'))
-      if (!process.env.DATABASE_URL_PROD) {
-        console.error(chalk.red('Error: DATABASE_URL_PROD environment variable is not set.'))
-        process.exit(1)
-      }
-      process.env.DATABASE_URL = process.env.DATABASE_URL_PROD
-    } else {
-      console.log(chalk.blue('Running against LOCAL database'))
-    }
-
-    const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    const { prisma, close } = openCliDatabase(options.prod)
 
     try {
       console.log(chalk.gray('Connecting to database...'))
@@ -141,7 +125,7 @@ const syncQueueCommand = new Command('sync-queue-stats')
     } catch (error) {
       console.error(chalk.red('Error fetching SyncQueue stats:'), error)
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 

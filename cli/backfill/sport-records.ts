@@ -154,7 +154,8 @@ account is moved again when its next workout with power or climbing arrives.
         orderBy: [{ userId: 'asc' }, { type: 'asc' }]
       })
       const typesByUser = new Map<string, string[]>()
-      for (const record of records.filter(isMisfiledRecord)) {
+      const misfiled = records.filter(isMisfiledRecord)
+      for (const record of misfiled) {
         typesByUser.set(record.userId, [...(typesByUser.get(record.userId) ?? []), record.type])
       }
 
@@ -177,7 +178,7 @@ account is moved again when its next workout with power or climbing arrives.
         failed++
       }
       console.log(chalk.green(`\n${apply ? 'Done.' : 'Dry run complete.'}`))
-      console.log(`Accounts: ${typesByUser.size}, records: ${records.length}, failed: ${failed}`)
+      console.log(`Accounts: ${typesByUser.size}, records: ${misfiled.length}, failed: ${failed}`)
       if (failed > 0) process.exitCode = 1
     })
   )

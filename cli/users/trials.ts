@@ -12,6 +12,7 @@ trialsCommand
   .description('Initialize trial periods for existing users')
   .option('--prod', 'Use production database')
   .option('--days <number>', 'Number of trial days to grant from creation date', '14')
+  .option('--apply', 'Save the trial periods')
   .action(async (options) => {
     const isProd = options.prod
     const trialDays = parseInt(options.days)
@@ -53,13 +54,18 @@ trialsCommand
 
       console.log(chalk.yellow(`Found ${users.length} users to update.`))
 
+      if (!options.apply) {
+        console.log('Dry run. Use --apply to initialize these trials.')
+        return
+      }
+
       let updatedCount = 0
       for (const user of users) {
         const trialEndsAt = new Date(user.createdAt)
         trialEndsAt.setDate(trialEndsAt.getDate() + trialDays)
 
         await prisma.user.update({
-          where: { id: user.id },
+          where: { id: user.id, trialEndsAt: null },
           data: { trialEndsAt }
         })
 
@@ -72,7 +78,7 @@ trialsCommand
       console.log(chalk.green(`✅ Success! Updated ${updatedCount} users.`))
     } catch (e) {
       console.error(chalk.red('Error during backfill:'), e)
-      process.exit(1)
+      process.exitCode = 1
     } finally {
       await prisma.$disconnect()
       await pool.end()

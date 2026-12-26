@@ -14,6 +14,7 @@ type CandidateRow = {
   elevationGain: number | null
   minAltitude: string | null
   maxAltitude: string | null
+  altitudeV2: number[] | null
   altitude: unknown
 }
 
@@ -79,9 +80,10 @@ backfillElevationGainCommand
           w."elevationGain",
           w."rawJson"->>'min_altitude' AS "minAltitude",
           w."rawJson"->>'max_altitude' AS "maxAltitude",
-          ws.altitude
+          ws2.altitude AS "altitudeV2", ws.altitude
         FROM "Workout" w
         JOIN "User" u ON u.id = w."userId"
+        LEFT JOIN "WorkoutStreamV2" ws2 ON ws2."workoutId" = w.id
         LEFT JOIN "WorkoutStream" ws ON ws."workoutId" = w.id
         WHERE w.source = ${source}
           AND w.date >= ${since}
@@ -104,8 +106,6 @@ backfillElevationGainCommand
 
       let processed = 0
       let changed = 0
-      let setFromStream = 0
-      let nulled = 0
       let unchanged = 0
 
       for (const row of candidates) {
@@ -113,11 +113,10 @@ backfillElevationGainCommand
         const altitudeArray = Array.isArray(row.altitude)
           ? (row.altitude as Array<number | null>)
           : null
-        const streamGain = computeElevationGainFromAltitudeStream(altitudeArray)
-        const targetElevation = streamGain !== null ? streamGain : null
-
-        const isDifferent = row.elevationGain !== targetElevation
-        if (!isDifferent) {
+        const targetElevation =
+          computeElevationGainFromAltitudeStream(row.altitudeV2) ??
+          computeElevationGainFromAltitudeStream(altitudeArray)
+        if (targetElevation === null || row.elevationGain === targetElevation) {
           unchanged++
           continue
         }
@@ -134,8 +133,6 @@ backfillElevationGainCommand
         }
 
         changed++
-        if (targetElevation === null) nulled++
-        else setFromStream++
 
         if (!isDryRun && changed % 50 === 0) process.stdout.write('.')
       }
@@ -147,8 +144,6 @@ backfillElevationGainCommand
       if (userEmail) console.log(`User filter:            ${userEmail}`)
       console.log(`Candidates processed:   ${processed}`)
       console.log(`Changed:                ${changed}`)
-      console.log(`Set from stream gain:   ${setFromStream}`)
-      console.log(`Set to null:            ${nulled}`)
       console.log(`Unchanged:              ${unchanged}`)
     } catch (error: any) {
       console.error(chalk.red('Error:'), error?.message || error)

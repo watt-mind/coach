@@ -85,6 +85,7 @@ function describeZones(zones: unknown): string {
  */
 async function recomputeExistingProfiles(dryRun: boolean) {
   const profiles = await prisma.sportSettings.findMany({
+    where: { isDefault: true },
     select: { id: true, name: true, userId: true, ftp: true, lthr: true, maxHr: true }
   })
 
@@ -109,7 +110,7 @@ async function recomputeExistingProfiles(dryRun: boolean) {
 
     if (!dryRun) {
       await prisma.sportSettings.update({
-        where: { id: profile.id },
+        where: { id: profile.id, isDefault: true },
         data: {
           ...(hrZones.length > 0 ? { hrZones: zonesJson(hrZones) } : {}),
           ...(powerZones.length > 0 ? { powerZones: zonesJson(powerZones) } : {})

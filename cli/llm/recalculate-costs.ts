@@ -114,6 +114,7 @@ const recalculateCostsCommand = new Command('recalculate-costs')
         console.log(chalk.green(`\nSuccessfully updated ${updatedCount} records!`))
       }
     } catch (e) {
+      process.exitCode = 1
       console.error(chalk.red('Error recalculating LLM costs:'), e)
     } finally {
       await prisma.$disconnect()

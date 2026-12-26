@@ -1,23 +1,80 @@
+import type { Nutrition } from '@prisma/client'
+import {
+  formatDateUTC,
+  getTimestampDateKey,
+  parseCalendarDate,
+  parseDateTimeInTimezone
+} from '../../server/utils/date'
+import { recalculateTotalsAfterItemChange } from '../../server/utils/nutrition/totals'
 import { Command } from 'commander'
 import { prisma } from '../../server/utils/db'
 import chalk from 'chalk'
+
+const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
+type Meal = (typeof meals)[number]
+type Changes = Partial<Record<Meal, any[]>>
+
+function itemTime(item: any) {
+  return typeof item?.logged_at === 'string' && item.logged_at.includes('T')
+    ? item.logged_at
+    : item?.date
+}
+
+function itemDay(item: any, timezone: string) {
+  const value = itemTime(item)
+  if (typeof value !== 'string') return null
+  if (parseCalendarDate(value)) return value
+  if (!value.includes('T') || !parseCalendarDate(value.split('T')[0]!)) return null
+  const instant = parseDateTimeInTimezone(value, timezone)
+  return instant && getTimestampDateKey(instant, timezone)
+}
+
+function misplacedItems(record: Nutrition, timezone: string) {
+  const source: Changes = {}
+  const destinations = new Map<string, Changes>()
+  const day = formatDateUTC(record.date)
+  for (const meal of meals) {
+    const items = record[meal]
+    if (!Array.isArray(items)) continue
+    const kept = items.filter((item) => {
+      const target = itemDay(item, timezone)
+      if (!target || target === day) return true
+      const changes = destinations.get(target) ?? {}
+      ;(changes[meal] ??= []).push(item)
+      destinations.set(target, changes)
+      return false
+    })
+    if (kept.length !== items.length) source[meal] = kept
+  }
+  return { source, destinations }
+}
 
 const fixDatesCommand = new Command('fix-dates')
   .description('Fix nutrition items assigned to the wrong date record')
   .option('-u, --user <email>', 'User email to clean up')
   .option('-d, --date <date>', 'Specific date record to clean (YYYY-MM-DD)')
-  .option('--apply', 'Apply changes to database')
+  .option('--apply', 'Move items for one --user after checking their current timezone')
   .action(async (options) => {
     try {
       const where: any = {}
 
-      if (options.user) {
-        const user = await prisma.user.findFirst({
-          where: { email: { contains: options.user, mode: 'insensitive' } }
+      const email = options.user?.trim()
+      if (options.apply && !email) {
+        console.error(
+          '--apply requires --user <email>. Preview the dates in the current timezone first.'
+        )
+        process.exitCode = 1
+        return
+      }
+      if (email) {
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true }
         })
         if (!user) {
           console.error(chalk.red('User not found'))
-          process.exit(1)
+          process.exitCode = 1
+          return
         }
         where.userId = user.id
       }
@@ -31,140 +88,59 @@ const fixDatesCommand = new Command('fix-dates')
       const records = await prisma.nutrition.findMany({
         where,
         orderBy: { date: 'desc' },
-        include: { user: true }
+        include: { user: { select: { timezone: true } } }
       })
 
       console.log(`Found ${records.length} records to inspect.`)
-
       for (const record of records) {
-        const recordDateStr = record.date.toISOString().split('T')[0]
-        const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
-        const itemsToMove: { item: any; targetDate: string; originalMeal: string }[] = []
-        let hasChanges = false
-
-        // 1. Identify misplaced items
-        for (const meal of meals) {
-          const items = (record[meal] as any[]) || []
-          const cleanItems: any[] = []
-
-          for (const item of items) {
-            let itemDateStr = ''
-
-            // Check logged_at timestamp
-            if (item.logged_at && item.logged_at.includes('T')) {
-              itemDateStr = item.logged_at.split('T')[0]
-            } else if (item.date && item.date.includes('T')) {
-              itemDateStr = item.date.split('T')[0] // legacy field sometimes present
-            } else if (item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date)) {
-              itemDateStr = item.date
-            }
-
-            if (itemDateStr && itemDateStr !== recordDateStr) {
-              console.log(
-                chalk.yellow(
-                  `[Found Misplaced] ${item.name} (${itemDateStr}) in Record ${recordDateStr}`
+        const timezone = record.user.timezone || 'UTC'
+        const preview = misplacedItems(record, timezone)
+        if (!preview.destinations.size) continue
+        if (!options.apply) {
+          for (const [target, changes] of preview.destinations) {
+            for (const meal of meals) {
+              for (const item of changes[meal] ?? []) {
+                console.log(
+                  `[Preview] ${record.userId} ${formatDateUTC(record.date)} ${meal} ${itemTime(item)} -> ${target} (current timezone: ${timezone})`
                 )
-              )
-              itemsToMove.push({ item, targetDate: itemDateStr, originalMeal: meal })
-              hasChanges = true
-            } else {
-              cleanItems.push(item) // Keep correct items
+              }
             }
           }
-
-          if (hasChanges) {
-            // We only update if apply is true, but for logic we track what WOULd happen
-            if (options.apply) {
-              await prisma.nutrition.update({
-                where: { id: record.id },
-                data: { [meal]: cleanItems }
-              })
-            }
-          }
+          continue
         }
 
-        // 2. Move items to correct records
-        if (itemsToMove.length > 0) {
-          console.log(chalk.cyan(`Found ${itemsToMove.length} items to move from ${recordDateStr}`))
-
-          if (options.apply) {
-            // Group by target date
-            const byDate: Record<string, typeof itemsToMove> = {}
-            itemsToMove.forEach((i) => {
-              ;(byDate[i.targetDate] ??= []).push(i)
+        await prisma.$transaction(
+          async (tx) => {
+            // A previous move may have appended items to this same day.
+            const current = await tx.nutrition.findUniqueOrThrow({ where: { id: record.id } })
+            const { source, destinations } = misplacedItems(current, timezone)
+            if (!destinations.size) return
+            await tx.nutrition.update({
+              where: { id: current.id },
+              data: { ...source, ...recalculateTotalsAfterItemChange(current, source) }
             })
-
-            for (const [targetDateStr, moves] of Object.entries(byDate)) {
-              console.log(`Moving ${moves.length} items to ${targetDateStr}...`)
-              const targetDate = new Date(`${targetDateStr}T00:00:00Z`)
-
-              // Upsert usage to get/create record
-              // We can't use upsert easily with dynamic item appending logic without reading first
-              let targetRecord = await prisma.nutrition.findUnique({
-                where: { userId_date: { userId: record.userId, date: targetDate } }
-              })
-
-              if (!targetRecord) {
-                targetRecord = await prisma.nutrition.create({
-                  data: {
-                    userId: record.userId,
-                    date: targetDate,
-                    breakfast: [],
-                    lunch: [],
-                    dinner: [],
-                    snacks: []
-                  }
-                })
+            for (const [day, additions] of destinations) {
+              const key = { userId: current.userId, date: parseCalendarDate(day)! }
+              const target = await tx.nutrition.findUnique({ where: { userId_date: key } })
+              const changes: Changes = {}
+              for (const meal of meals) {
+                const added = additions[meal]
+                if (added) changes[meal] = [...((target?.[meal] as any[]) ?? []), ...added]
               }
-
-              // Append items
-              const updates: any = {}
-              for (const move of moves) {
-                const meal = move.originalMeal // Keep same meal type? Or infer? Let's keep same.
-                const currentItems =
-                  (targetRecord[meal as keyof typeof targetRecord] as any[]) || []
-                updates[meal] = [...currentItems, move.item]
-                // Update local object to reflect accumulating changes if multiple moves hit same meal
-                ;(targetRecord as any)[meal] = updates[meal]
+              const data = {
+                ...changes,
+                ...recalculateTotalsAfterItemChange(target ?? {}, changes)
               }
-
-              await prisma.nutrition.update({
-                where: { id: targetRecord.id },
-                data: updates
-              })
+              if (target) await tx.nutrition.update({ where: { id: target.id }, data })
+              else await tx.nutrition.create({ data: { ...key, ...data } })
             }
-
-            // Recalculate source record totals
-            // Use our internal recalculate logic or simpler inline?
-            // Actually safer to let the user run 'recalculate' separately or include logic here.
-            // Let's do a quick recalc for the source record at least.
-            // Actually, since we modified the source record's item lists above (in the hasChanges block),
-            // we MUST recalculate its totals or they will be wrong (still high).
-
-            // ... Recalc logic for record ...
-            const updatedSource = await prisma.nutrition.findUnique({ where: { id: record.id } })
-            if (updatedSource) {
-              let newCal = 0
-              meals.forEach((m) => {
-                const its = (updatedSource[m] as any[]) || []
-                its.forEach((i: any) => (newCal += i.calories || 0))
-              })
-              await prisma.nutrition.update({
-                where: { id: record.id },
-                data: { calories: newCal } // simple recalc
-              })
-              console.log(`Recalculated source record ${recordDateStr}: ${newCal} kcals`)
-            }
-
-            // Recalc target records?? Ideally yes.
-            // For now, let's trust the user to run 'recalculate' command if needed, or rely on next log/edit.
-            // But better to be clean.
-          }
-        }
+          },
+          { isolationLevel: 'Serializable' }
+        )
       }
     } catch (e) {
       console.error(chalk.red('Error:'), e)
-      process.exit(1)
+      process.exitCode = 1
     } finally {
       await prisma.$disconnect()
     }

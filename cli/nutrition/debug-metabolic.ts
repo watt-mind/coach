@@ -1,7 +1,7 @@
 import { Command, Option } from 'commander'
 import { prisma } from '../../server/utils/db'
 import { metabolicService } from '../../server/utils/services/metabolicService'
-import { formatDateUTC } from '../../server/utils/date'
+import { getTimestampDateKey } from '../../server/utils/date'
 import chalk from 'chalk'
 import { spawnSync } from 'node:child_process'
 
@@ -61,7 +61,7 @@ const debugMetabolicCommand = new Command('debug-metabolic')
       }
 
       const userId = user.id
-      const dateStr = options.date || formatDateUTC(new Date())
+      const dateStr = options.date || getTimestampDateKey(new Date(), user.timezone || 'UTC')
       const targetDate = new Date(dateStr + 'T00:00:00Z')
 
       let now = new Date()
@@ -122,10 +122,12 @@ const debugMetabolicCommand = new Command('debug-metabolic')
 
       // 3. Simulation (write-path used by repair/finalize flows)
       console.log(chalk.yellow('\n3. Metabolic Chain Simulation:'))
-      const chainState = await metabolicService.repairMetabolicChain(userId, targetDate)
-      console.log(
-        `- repairMetabolicChain returned: ${chalk.green(chainState.startingGlycogen.toFixed(1))}%`
-      )
+      const stateForDay = (day: Date) =>
+        options.recalculate
+          ? metabolicService.repairMetabolicChain(userId, day)
+          : metabolicService.getMetabolicStateForDate(userId, day)
+      const chainState = await stateForDay(targetDate)
+      console.log(`- Chain start: ${chalk.green(chainState.startingGlycogen.toFixed(1))}%`)
 
       // 4. Unified Simulation (Chart + Tank)
       const { points, liveStatus } = await metabolicService.getDailyTimeline(
@@ -154,7 +156,9 @@ const debugMetabolicCommand = new Command('debug-metabolic')
       }
 
       // 4. Read-only state (matches /api/nutrition/:id behavior)
-      const readOnlyState = await metabolicService.getMetabolicStateForDate(userId, targetDate)
+      const readOnlyState = options.recalculate
+        ? await metabolicService.getMetabolicStateForDate(userId, targetDate)
+        : chainState
       console.log(chalk.yellow('\n4. Read-only State (Used by /api/nutrition/:id):'))
       console.log(
         `- getMetabolicStateForDate: ${chalk.cyan(readOnlyState.startingGlycogen.toFixed(1))}%`
@@ -212,7 +216,7 @@ const debugMetabolicCommand = new Command('debug-metabolic')
       // 6. Check Next Day start
       const tomorrow = new Date(targetDate)
       tomorrow.setUTCDate(targetDate.getUTCDate() + 1)
-      const tomorrowState = await metabolicService.repairMetabolicChain(userId, tomorrow)
+      const tomorrowState = await stateForDay(tomorrow)
       console.log(
         `\n- Tomorrow Morning Start (Calculated): ${chalk.cyan(tomorrowState.startingGlycogen.toFixed(1))}%`
       )

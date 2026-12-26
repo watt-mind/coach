@@ -435,7 +435,8 @@ export const thresholdDetectionService = {
     const sportSettings = await sportSettingsRepository.getForActivityType(
       workout.userId,
       workout.type || '',
-      prisma
+      prisma,
+      { createDefault: !dryRun }
     )
 
     const sportName = sportSettings?.name?.trim() || null

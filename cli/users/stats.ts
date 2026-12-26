@@ -77,6 +77,7 @@ Total Users: ${chalk.white(totalUsers)}`)
 
         const activeUsers = await prisma.llmUsage.findMany({
           where: {
+            userId: { not: null },
             createdAt: {
               gte: start,
               lte: end
