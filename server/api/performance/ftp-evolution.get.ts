@@ -3,6 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { usesGeneralFtp } from '../../utils/workout-ftp'
 import {
   getBestPowersByWorkout,
   POWER_CURVE_DURATIONS
@@ -154,7 +155,7 @@ export default defineEventHandler(async (event) => {
       ? ftpValidationLookbackStart
       : startDate
 
-  const unionWorkouts = (await workoutRepository.getForUser(user.id, {
+  const foundWorkouts = (await workoutRepository.getForUser(user.id, {
     startDate: unionStartDate,
     endDate,
     tags,
@@ -175,6 +176,10 @@ export default defineEventHandler(async (event) => {
       date: 'asc'
     }
   })) as any[]
+  // The chart shows the FTP for cycling. Runs with power have a threshold of their own.
+  const unionWorkouts = sport
+    ? foundWorkouts
+    : foundWorkouts.filter((workout) => usesGeneralFtp(workout.type))
 
   const periodWorkouts = unionWorkouts.filter((workout) => new Date(workout.date) >= startDate)
 

@@ -460,6 +460,32 @@ describe('thresholdDetectionService', () => {
   // from the strongest 20 minutes of an easy session, and a first nomination has
   // nothing to beat. Each metric now needs corroboration on an axis it is not
   // itself derived from.
+  it.each([
+    ['nothing without a profile of its own', { isDefault: true, ftp: 200, lthr: 170 }, null],
+    ['nothing in a profile that rides share', { types: ['Ride', 'Run'], ftp: 200 }, null],
+    ['its own profile', { name: 'Running', ftp: 260, lthr: 170 }, { old: 260, new: 266 }],
+    ['its own profile without an FTP', { name: 'Running', lthr: 170 }, { old: 0, new: 266 }]
+  ])('compares the power of a run with %s (CW-1406)', async (_name, profile, expected) => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+    const results = await thresholdDetectionService.detectThresholdIncreases({
+      id: 'run-with-power',
+      userId: 'user-1',
+      type: 'Run',
+      title: 'Run',
+      durationSec: 3600,
+      date: new Date('2025-04-01T06:00:00Z'),
+      streams: sessionWith20mEffort({
+        warmupHr: 115,
+        effortHr: 168,
+        warmupWatts: 150,
+        effortWatts: 280
+      }),
+      user: { ftp: 200 }
+    })
+    if (expected) expect(results?.ftp).toMatchObject({ ...expected, detected: true })
+    else expect(results?.ftp).toBeNull()
+  })
+
   describe('first FTP nomination (athlete has none)', () => {
     it('nominates one from a 20 minute effort held in the threshold heart rate band', async () => {
       const workoutDate = new Date('2025-04-01T06:00:00Z')
