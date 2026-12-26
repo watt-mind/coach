@@ -278,6 +278,10 @@
     br: ''
   })
 
+  /** Two breaks in a row are a blank line, which Turndown would drop. */
+  const toMarkdown = (html: string) =>
+    turndownService.turndown(html.replace(/(?:<br\s*\/?>\s*){2,}/gi, '</p><p>'))
+
   const emit = defineEmits<{
     'update:modelValue': [value: string | null]
     'update:notesUpdatedAt': [value: Date | null]
@@ -371,7 +375,7 @@
       const html = editor.value.getHTML()
       const key = draftKey()
       // Convert HTML to Markdown before saving
-      const content = editor.value.getText().trim() ? turndownService.turndown(html) : null
+      const content = editor.value.getText().trim() ? toMarkdown(html) : null
 
       const response = await $fetch<any, string & {}>(props.apiEndpoint, {
         method: 'PATCH',

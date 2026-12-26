@@ -79,7 +79,12 @@ export const profileUpdateService = {
         ftp: true,
         maxHr: true,
         lthr: true,
-        restingHr: true
+        restingHr: true,
+        sportSettings: {
+          where: { isDefault: true },
+          select: { ftp: true, maxHr: true, lthr: true },
+          take: 1
+        }
       }
     })
 
@@ -103,7 +108,14 @@ export const profileUpdateService = {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
     }
 
-    assertPossibleThresholds({ ftp, maxHr, lthr, restingHr }, currentUser)
+    // Clients show the values of the Default sport profile, and send them back
+    const shown = currentUser?.sportSettings?.[0]
+    const entered = Object.fromEntries(
+      Object.entries({ ftp, maxHr, lthr }).filter(([field, value]) => {
+        return value == null || value !== shown?.[field as keyof typeof shown]
+      })
+    )
+    assertPossibleThresholds({ ...entered, restingHr }, currentUser)
 
     if (typeof fields.dob === 'string' && fields.dob) {
       const birthDate = fields.dob.slice(0, 10)

@@ -643,14 +643,16 @@ function toTargetObject(target: any): any {
           start: Number(target.range.start ?? target.range[0]) || 0,
           end: Number(target.range.end ?? target.range[1]) || 0
         },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }
     if (target.start !== undefined && target.end !== undefined) {
       return {
         range: { start: Number(target.start) || 0, end: Number(target.end) || 0 },
-        ramp: target.ramp === true,
+        // A range that never said so stays recognisable as a widened single value
+        ...(target.ramp === undefined ? {} : { ramp: target.ramp === true }),
         units: target.units
       }
     }

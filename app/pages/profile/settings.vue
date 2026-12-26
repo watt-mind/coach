@@ -911,6 +911,14 @@
         description: serverError(error) || t.value('settings_page_toast_sports_failed'),
         color: 'error'
       })
+      // Refused values would be sent again, and refused again, with every later save
+      if (error.statusCode === 400 && sportSettingsBeforePendingSave.value) {
+        sportSettings.value = sportSettingsBeforePendingSave.value
+        deletedSportSettingIds.value = []
+        pendingSportSettingsSave.value = null
+        sportSettingsBeforePendingSave.value = null
+        showSportSettingsWarningModal.value = false
+      }
     } finally {
       savingSportSettings.value = false
     }

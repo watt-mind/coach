@@ -310,8 +310,11 @@
     )
   }
 
+  /** A coach plans for athletes with thresholds of their own, so that every target is on offer. */
   const thresholdsFor = (type: string) =>
-    getSportSettingsForActivity(userStore.profile?.sportSettings || [], type)
+    activeOwnerScope.value === 'coach' || !userStore.profile
+      ? undefined
+      : getSportSettingsForActivity(userStore.profile.sportSettings || [], type)
 
   const convertSteps = createStepsConverter()
 
@@ -332,17 +335,10 @@
     pace: 'steps_metric_pace_threshold'
   } as const
 
-  /** A coach plans for athletes with thresholds of their own, so that every target is on offer. */
-  const targetThresholds = computed(() =>
-    activeOwnerScope.value === 'coach' || !userStore.profile
-      ? undefined
-      : thresholdsFor(localTemplate.value.type)
-  )
-
   /** The targets of the sport, and the one a step has already. */
   function metricOptions(step: any) {
     const current = stepMetric(step)
-    const metrics = new Set(templateMetrics(localTemplate.value.type, targetThresholds.value))
+    const metrics = new Set(templateMetrics(localTemplate.value.type, thresholdsFor(localTemplate.value.type)))
     if (current) metrics.add(current)
     return [
       ...[...metrics].map((metric) => ({ label: tp.value(METRIC_LABELS[metric]), value: metric })),
