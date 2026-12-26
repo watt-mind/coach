@@ -2,14 +2,11 @@ import { prisma } from '../../../utils/db'
 import { sendTelegramMessage } from '../../../utils/telegram'
 import { secretsMatch } from '../../../utils/secret-compare'
 import { dispatchTask, getTaskDriver } from '../../../utils/task-dispatcher'
+import { ANSWER_LIMIT_MS, UNFINISHED_REPLY } from '../../../utils/telegram-recovery'
 import { runTelegramUpdate } from '../../../utils/telegram-coach'
 
 /** PENDING is reserved for the generic webhook poller. */
 const ANSWERING = 'PROCESSING'
-/** Longer than any answer takes. A row that is still open by then belongs to a server that is gone. */
-const ANSWER_LIMIT_MS = 5 * 60 * 1000
-const UNFINISHED_REPLY =
-  "I was interrupted and couldn't finish your last request. Part of it may already be saved, so please check and ask me again."
 
 /** Closes an update whose answer was cut off. Returns false while it is still being answered. */
 async function closeUnfinishedUpdate(updateId: number, chatId: string) {

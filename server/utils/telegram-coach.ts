@@ -1,3 +1,4 @@
+import { recoverInterruptedTelegramReplies } from './telegram-recovery'
 import { prisma } from './db'
 import { chatService } from './services/chatService'
 import { sendTelegramMessage, sendTelegramAction } from './telegram'
@@ -39,6 +40,7 @@ function buildQuotaReply(data: {
 
 // Jobs for a busy chat can be delayed in a different order. Take the smallest waiting update ID.
 export async function answerNextTelegramMessage(chatId: string) {
+  await recoverInterruptedTelegramReplies(chatId)
   const next = await prisma.webhookLog.findFirst({
     where: {
       provider: 'telegram',
@@ -51,11 +53,26 @@ export async function answerNextTelegramMessage(chatId: string) {
   if (!next) return
   const claim = await prisma.webhookLog.updateMany({
     where: { id: next.id, status: 'TELEGRAM_QUEUED' },
-    data: { status: 'PROCESSING', message: null }
+    data: { status: 'PROCESSING', message: null, processedAt: new Date() }
   })
   if (!claim.count) return
   const { text } = next.payload as { text: string }
-  return runTelegramUpdate(next.id, { message: { chat: { id: chatId }, text } }, true)
+  // While PROCESSING, processedAt is the last proof that the worker is still answering.
+  const heartbeat = setInterval(async () => {
+    try {
+      await prisma.webhookLog.updateMany({
+        where: { id: next.id, status: 'PROCESSING' },
+        data: { processedAt: new Date() }
+      })
+    } catch {
+      console.error('[Telegram] Could not renew reply claim')
+    }
+  }, 30000)
+  try {
+    return await runTelegramUpdate(next.id, { message: { chat: { id: chatId }, text } }, true)
+  } finally {
+    clearInterval(heartbeat)
+  }
 }
 
 export async function runTelegramUpdate(logId: string, body: any, queued: boolean) {

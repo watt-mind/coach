@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => {
     create: vi.fn(async ({ data }: any) => data),
     dispatch: vi.fn(),
     findFirst: vi.fn(),
+    findMany: vi.fn(async (_args: any): Promise<any[]> => []),
     updateMany: vi.fn(),
     update: vi.fn(),
     send: vi.fn(),
@@ -56,4 +57,83 @@ it('queues by chat and claims the oldest waiting update once even if jobs run ou
   })
   expect(mocks.send).toHaveBeenCalledOnce()
   vi.unstubAllEnvs()
+})
+
+it('closes abandoned replies before the next message and does not close a renewed lease', async () => {
+  vi.clearAllMocks()
+  const { answerNextTelegramMessage } = await import('../../../../server/utils/telegram-coach')
+  mocks.findFirst.mockResolvedValue(null)
+  const old = new Date(Date.now() - 600000)
+  mocks.findMany.mockResolvedValueOnce(
+    ['abandoned', 'renewed'].map((id) => ({ id, processedAt: old, payload: { chatId: '42' } }))
+  )
+  mocks.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 })
+  await answerNextTelegramMessage('42')
+  expect(mocks.findMany.mock.calls[0]![0].where).toMatchObject({
+    status: 'PROCESSING',
+    provider: 'telegram',
+    payload: { path: ['chatId'], equals: '42' },
+    OR: [{ processedAt: { lt: expect.any(Date) } }, expect.anything()]
+  })
+  expect(mocks.updateMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({ id: 'renewed', status: 'PROCESSING', processedAt: old }),
+      data: expect.objectContaining({ status: 'FAILED' })
+    })
+  )
+  expect(mocks.send).toHaveBeenCalledExactlyOnceWith('42', expect.stringContaining('interrupted'))
+  expect(mocks.send.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.findFirst.mock.invocationCallOrder[0]!
+  )
+  expect(mocks.lookup).not.toHaveBeenCalled()
+})
+
+it('sweeps a bounded set of abandoned chats without another job', async () => {
+  vi.clearAllMocks()
+  const { recoverInterruptedTelegramReplies } =
+    await import('../../../../server/utils/telegram-recovery')
+  mocks.findMany.mockResolvedValueOnce([
+    { id: 'stale', processedAt: null, payload: { chatId: '7' } }
+  ])
+  mocks.updateMany.mockResolvedValueOnce({ count: 1 })
+  await recoverInterruptedTelegramReplies()
+  expect(mocks.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      take: 25,
+      where: expect.objectContaining({
+        provider: 'telegram',
+        status: 'PROCESSING',
+        OR: [expect.anything(), { processedAt: null, createdAt: { lt: expect.any(Date) } }]
+      })
+    })
+  )
+  expect(mocks.send).toHaveBeenCalledExactlyOnceWith('7', expect.stringContaining('interrupted'))
+})
+it('renews a live claim and stops renewal when the reply is complete', async () => {
+  vi.clearAllMocks()
+  const { answerNextTelegramMessage } = await import('../../../../server/utils/telegram-coach')
+  vi.useFakeTimers()
+  try {
+    mocks.findFirst.mockResolvedValueOnce({ id: 'busy', payload: { chatId: '42', text: 'hello' } })
+    mocks.updateMany.mockResolvedValue({ count: 1 })
+    let finish!: () => void
+    mocks.lookup.mockImplementationOnce(
+      () =>
+        new Promise<null>((resolve) => {
+          finish = () => resolve(null)
+        })
+    )
+    const answering = answerNextTelegramMessage('42')
+    await vi.advanceTimersByTimeAsync(31000)
+    expect(mocks.updateMany).toHaveBeenCalledWith({
+      where: { id: 'busy', status: 'PROCESSING' },
+      data: { processedAt: expect.any(Date) }
+    })
+    finish()
+    await answering
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(mocks.updateMany).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
 })
