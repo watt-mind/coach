@@ -67,6 +67,23 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    it('totals the whole of today, also workouts stored at noon that is still ahead', async () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+
+      await tools.analyze_training_load.execute!(
+        { start_date: '2026-12-26' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      vi.useRealTimers()
+
+      expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({ endDate: new Date('2026-12-26T23:59:59.999Z') })
+      )
+    })
+
     it('should calculate aggregated metrics', async () => {
       const mockWorkouts = [
         { tss: 50, durationSec: 3600 },

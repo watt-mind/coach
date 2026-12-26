@@ -3275,9 +3275,10 @@ export function calculateCoastingStats(
   times: number[],
   powerValues: number[],
   cadenceValues: number[],
-  velocityValues?: number[]
+  velocityValues?: number[],
+  /** For a segment, in which a cadence sensor can read nothing but zeros. */
+  hasCadence = cadenceValues?.some((value) => value > 0)
 ): { totalTime: number; percentTime: number; eventCount: number } {
-  const hasCadence = cadenceValues?.some((value) => value > 0)
   const length = powerValues?.length || (hasCadence ? cadenceValues.length : 0)
   if (length === 0) {
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
