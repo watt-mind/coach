@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Résumé nutritionnel",
   "calendar_settings_reset": "Réinitialiser",
   "calendar_settings_wellness": "Indicateurs de bien-être",
+  "errors_recordings_failed": "Impossible de charger les enregistrements des séances.",
   "errors_load_failed": "Échec du chargement des activités. Veuillez réessayer.",
   "header_chat": "Discussion",
   "header_menu_deduplicate": "Dédupliquer",

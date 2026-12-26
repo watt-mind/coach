@@ -56,3 +56,12 @@ it('counts sampled coverage over five minutes for power and heart rate', async (
   expect(modal.text()).toContain('Aerobic')
   expect(modal.text()).toContain('20m')
 })
+
+it('offers a retry instead of empty zone bars after a failed request', async () => {
+  const modal = await openWeek()
+  await modal.setProps({ streamsLoading: false, streamsError: true })
+  expect(modal.find('[role="img"]').exists()).toBe(false)
+  expect(modal.get('[role="alert"]').text()).toContain('errors_recordings_failed')
+  await modal.get('[role="alert"] button').trigger('click')
+  expect(modal.emitted('retry-streams')).toHaveLength(1)
+})

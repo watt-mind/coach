@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Riepilogo nutrizionale",
   "calendar_settings_reset": "Ripristina predefiniti",
   "calendar_settings_wellness": "Metriche di benessere",
+  "errors_recordings_failed": "Impossibile caricare le registrazioni degli allenamenti.",
   "errors_load_failed": "Impossibile caricare le attività. Riprova.",
   "header_chat": "Chat",
   "header_menu_deduplicate": "Deduplica",

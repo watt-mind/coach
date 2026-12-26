@@ -80,3 +80,29 @@ it('revalidates the open selection after refresh without blanking rows or accept
     vi.unstubAllGlobals()
   }
 })
+
+it('retries failed and omitted recordings without refetching successful rows', async () => {
+  const scope = effectScope()
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce([{ workoutId: 'a' }])
+    .mockResolvedValueOnce([{ workoutId: 'b' }])
+  vi.stubGlobal('$fetch', fetch)
+  try {
+    const { streamsError, retryStreams, streamsMap } = scope.run(() =>
+      useCalendarRecordings(ref('Jan'), ref(['a', 'b']))
+    )!
+    await nextTick()
+    expect(streamsError.value).toBe(true)
+    await retryStreams()
+    expect(streamsError.value).toBe(true)
+    await retryStreams()
+    expect(fetch.mock.calls[2]![1].body.workoutIds).toEqual(['b'])
+    expect(streamsError.value).toBe(false)
+    expect(Object.keys(streamsMap.value)).toEqual(['a', 'b'])
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})

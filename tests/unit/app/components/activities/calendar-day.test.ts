@@ -181,3 +181,12 @@ it('shows a standalone event as a race on both the day and its panel', async () 
     expect(view.text()).not.toContain('1h')
   }
 })
+
+it('retains the day workouts and lets the athlete retry unavailable recordings', async () => {
+  const panel = await mountPanel([workout('a', { hasStreams: true })])
+  await panel.setProps({ streamsError: true })
+  expect(panel.text()).toContain('Ride a')
+  expect(panel.get('[role="alert"]').text()).toContain('errors_recordings_failed')
+  await panel.get('[role="alert"] button').trigger('click')
+  expect(panel.emitted('retry-streams')).toHaveLength(1)
+})

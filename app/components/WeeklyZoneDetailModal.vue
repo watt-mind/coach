@@ -64,7 +64,8 @@
                 : t('week_zones_power_distribution')
             }}
           </h3>
-          <USkeleton v-if="streamsLoading || loading" class="h-32 w-full" />
+          <CalendarRecordingError v-if="streamsError" @retry="$emit('retry-streams')" />
+          <USkeleton v-else-if="streamsLoading" class="h-32 w-full" />
           <div v-else class="space-y-3">
             <div v-for="(zone, index) in zoneBreakdown" :key="index" class="space-y-1">
               <div class="flex items-center justify-between text-xs">
@@ -154,6 +155,7 @@
 </template>
 
 <script setup lang="ts">
+  import CalendarRecordingError from './activities/CalendarRecordingError.vue'
   import { plannedZoneSeconds } from './activities/plannedZoneSeconds'
   import { useTranslate } from '@tolgee/vue'
   import { getSportSettingsForActivity, getPreferredMetric } from '~/utils/sportSettings'
@@ -184,12 +186,14 @@
     } | null
     userZones: any
     allSportSettings?: any[]
-    streams?: any[]
+    streamsError?: boolean
+    streams: any[]
     streamsLoading?: boolean
     ftp?: number
   }>()
 
   const emit = defineEmits<{
+    'retry-streams': []
     'update:modelValue': [value: boolean]
   }>()
 
@@ -201,7 +205,6 @@
   const aggregatedZones = ref<number[]>([])
   const aggregatedPlannedZones = ref<number[]>([])
   const zoneType = ref<'hr' | 'power' | 'pace'>('hr')
-  const loading = ref(false)
 
   const zoneBreakdown = computed(() => {
     if (!props.userZones) return []
@@ -299,7 +302,7 @@
     return !Number.isFinite(seconds) || seconds > 300 ? 1 : Math.max(0, seconds)
   }
 
-  async function fetchZoneData() {
+  function aggregateZones() {
     if (import.meta.server) return
     if (!props.weekData || !props.weekData.workoutIds || props.weekData.workoutIds.length === 0) {
       // Even if no completed workouts, we might have planned ones
@@ -313,98 +316,76 @@
       return
     }
 
-    loading.value = true
+    // Aggregate Actuals
+    const hrZoneTimes = new Array(8).fill(0)
+    const powerZoneTimes = new Array(8).fill(0)
+    let hasHrData = false
+    let hasPowerData = false
 
-    try {
-      let streams = props.streams
+    props.streams.forEach((stream) => {
+      if (!stream) return
 
-      if (!streams) {
-        streams = await $fetch<any[], string & {}>('/api/workouts/streams', {
-          method: 'POST',
-          body: {
-            workoutIds: props.weekData.workoutIds,
-            keys: ['hrZoneTimes', 'powerZoneTimes', 'heartrate', 'watts', 'time'],
-            zonesOnly: true,
-            points: 150
-          }
-        }).catch(() => [])
+      const activity = props.weekData?.activities.find((a) => a.id === stream.workoutId)
+      const zones = getActivityZones(activity)
+      if (!zones) return
+
+      if (
+        stream.hrZoneTimes &&
+        Array.isArray(stream.hrZoneTimes) &&
+        stream.hrZoneTimes.length > 0
+      ) {
+        hasHrData = true
+        stream.hrZoneTimes.forEach((duration: number, index: number) => {
+          if (index < 8) hrZoneTimes[index] += duration
+        })
+      } else if ('heartrate' in stream && Array.isArray(stream.heartrate) && zones.hrZones) {
+        hasHrData = true
+        stream.heartrate.forEach((hr: number, index: number) => {
+          if (hr === null || hr === undefined) return
+          const duration = sampleDuration(stream, index)
+          const zoneIndex = getZoneIndex(hr, zones.hrZones)
+          if (zoneIndex >= 0 && zoneIndex < 8) hrZoneTimes[zoneIndex] += duration
+        })
       }
 
-      // Aggregate Actuals
-      const hrZoneTimes = new Array(8).fill(0)
-      const powerZoneTimes = new Array(8).fill(0)
-      let hasHrData = false
-      let hasPowerData = false
-
-      streams.forEach((stream) => {
-        if (!stream) return
-
-        const activity = props.weekData?.activities.find((a) => a.id === stream.workoutId)
-        const zones = getActivityZones(activity)
-        if (!zones) return
-
-        if (
-          stream.hrZoneTimes &&
-          Array.isArray(stream.hrZoneTimes) &&
-          stream.hrZoneTimes.length > 0
-        ) {
-          hasHrData = true
-          stream.hrZoneTimes.forEach((duration: number, index: number) => {
-            if (index < 8) hrZoneTimes[index] += duration
-          })
-        } else if ('heartrate' in stream && Array.isArray(stream.heartrate) && zones.hrZones) {
-          hasHrData = true
-          stream.heartrate.forEach((hr: number, index: number) => {
-            if (hr === null || hr === undefined) return
-            const duration = sampleDuration(stream, index)
-            const zoneIndex = getZoneIndex(hr, zones.hrZones)
-            if (zoneIndex >= 0 && zoneIndex < 8) hrZoneTimes[zoneIndex] += duration
-          })
-        }
-
-        if (
-          stream.powerZoneTimes &&
-          Array.isArray(stream.powerZoneTimes) &&
-          stream.powerZoneTimes.length > 0
-        ) {
-          hasPowerData = true
-          stream.powerZoneTimes.forEach((duration: number, index: number) => {
-            if (index < 8) powerZoneTimes[index] += duration
-          })
-        } else if ('watts' in stream && Array.isArray(stream.watts) && zones.powerZones) {
-          hasPowerData = true
-          stream.watts.forEach((watts: number, index: number) => {
-            if (watts === null || watts === undefined) return
-            const duration = sampleDuration(stream, index)
-            const zoneIndex = getZoneIndex(watts, zones.powerZones)
-            if (zoneIndex >= 0 && zoneIndex < 8) powerZoneTimes[zoneIndex] += duration
-          })
-        }
-      })
-
-      // Calculate Planned (Always Power for now)
-      const plannedZones = calculatePlannedZones()
-      aggregatedPlannedZones.value = plannedZones
-
-      // Auto-select zone type: respect preference
-      const hasPlannedPower = plannedZones.some((v) => v > 0)
-
-      zoneType.value = getPreferredMetric(props.userZones, {
-        hasHr: hasHrData,
-        hasPower: hasPowerData || hasPlannedPower
-      })
-
-      if (zoneType.value === 'power') {
-        aggregatedZones.value = powerZoneTimes
-      } else {
-        aggregatedZones.value = hrZoneTimes
-        // Reset planned for HR mode as we don't have planned HR zones implemented yet
-        aggregatedPlannedZones.value = new Array(8).fill(0)
+      if (
+        stream.powerZoneTimes &&
+        Array.isArray(stream.powerZoneTimes) &&
+        stream.powerZoneTimes.length > 0
+      ) {
+        hasPowerData = true
+        stream.powerZoneTimes.forEach((duration: number, index: number) => {
+          if (index < 8) powerZoneTimes[index] += duration
+        })
+      } else if ('watts' in stream && Array.isArray(stream.watts) && zones.powerZones) {
+        hasPowerData = true
+        stream.watts.forEach((watts: number, index: number) => {
+          if (watts === null || watts === undefined) return
+          const duration = sampleDuration(stream, index)
+          const zoneIndex = getZoneIndex(watts, zones.powerZones)
+          if (zoneIndex >= 0 && zoneIndex < 8) powerZoneTimes[zoneIndex] += duration
+        })
       }
-    } catch (e) {
-      console.error('Error fetching zone data for modal:', e)
-    } finally {
-      loading.value = false
+    })
+
+    // Calculate Planned (Always Power for now)
+    const plannedZones = calculatePlannedZones()
+    aggregatedPlannedZones.value = plannedZones
+
+    // Auto-select zone type: respect preference
+    const hasPlannedPower = plannedZones.some((v) => v > 0)
+
+    zoneType.value = getPreferredMetric(props.userZones, {
+      hasHr: hasHrData,
+      hasPower: hasPowerData || hasPlannedPower
+    })
+
+    if (zoneType.value === 'power') {
+      aggregatedZones.value = powerZoneTimes
+    } else {
+      aggregatedZones.value = hrZoneTimes
+      // Reset planned for HR mode as we don't have planned HR zones implemented yet
+      aggregatedPlannedZones.value = new Array(8).fill(0)
     }
   }
 
@@ -425,7 +406,6 @@
     return -1
   }
 
-  // Fetch data when modal opens
   watch(
     () => [
       props.modelValue,
@@ -438,7 +418,7 @@
     ],
     ([isOpen]) => {
       if (isOpen && !props.streamsLoading && props.weekData && props.userZones) {
-        fetchZoneData()
+        aggregateZones()
       }
     },
     { immediate: true }

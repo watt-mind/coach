@@ -65,6 +65,7 @@
   "calendar_settings_nutrition": "Resumen nutricional",
   "calendar_settings_reset": "Restablecer",
   "calendar_settings_wellness": "Métricas de bienestar",
+  "errors_recordings_failed": "No se pudieron cargar los registros de entrenamiento.",
   "errors_load_failed": "No se pudieron cargar las actividades. Inténtalo de nuevo.",
   "header_chat": "Chat",
   "header_menu_deduplicate": "Desduplicar",

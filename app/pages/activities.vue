@@ -805,10 +805,12 @@
     :has-previous="openedDayIndex > 0"
     :has-next="openedDayIndex < calendarDays.length - 1"
     :nutrition-enabled="nutritionEnabled"
+    :streams-error="streamsError"
     :streams="streamsMap"
     :zones-for="getActivityZones"
     :chart-preference-for="getActivityChartPreference"
     :saving-activity-id="savingToLibraryId"
+    @retry-streams="retryStreams"
     @step="stepDay"
     @activity-click="openActivity"
     @wellness-click="openWellnessModal"
@@ -852,9 +854,11 @@
     :week-data="selectedWeekData"
     :user-zones="userZones"
     :all-sport-settings="allSportSettings"
+    :streams-error="streamsError"
     :streams="selectedWeekStreams"
     :streams-loading="streamsLoading"
     :ftp="userStore.currentFtp"
+    @retry-streams="retryStreams"
   />
 
   <CalendarNoteModal v-model:open="showCalendarNoteModal" :note="selectedCalendarNote" />
@@ -1989,7 +1993,7 @@
       .filter((a) => a.source === 'completed' && a.hasStreams)
       .map((a) => a.id as string)
   )
-  const { streamsMap, streamsLoading } = useCalendarRecordings(
+  const { streamsMap, streamsLoading, streamsError, retryStreams } = useCalendarRecordings(
     monthKey,
     visibleRecordings,
     calendarResponse
