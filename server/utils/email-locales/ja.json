@@ -1,0 +1,104 @@
+{
+  "common": {
+    "greeting": "{name}さん、こんにちは。",
+    "hello": "こんにちは。",
+    "tagline": "あなたに合わせて進化するAI持久力コーチング。",
+    "registered": "Coach Watts にご登録いただいた方にお送りしています。",
+    "before": "いつでも",
+    "preferences": "メールの受信設定",
+    "after": "を変更できます。",
+    "stop": "このメールが不要な場合は、こちらからお手続きください。",
+    "unsubscribe": "配信停止"
+  },
+  "WorkoutAnalysisReady": {
+    "preview": "お疲れさまでした。「{title}」の分析が完了しました。",
+    "heading": "お疲れさまでした。トレーニングの分析が完了しました。",
+    "intro": "今回のトレーニング",
+    "findings": "を分析し、次の練習で特に効果が期待できる改善点をまとめました。",
+    "recent": "直近のトレーニング",
+    "execution": "今回の実行スコア",
+    "insight": "重要なポイント",
+    "observations": "気づいた点",
+    "effort": "運動強度の概要",
+    "hr": "平均心拍数：",
+    "power": "平均パワー：",
+    "adherence": "計画の達成度",
+    "score": "スコア：",
+    "review": "次の練習で優先したいペース配分、運動強度、実践方法を分析結果で確認しましょう。",
+    "action": "優先事項を見る"
+  },
+  "TrialEndingSoon": {
+    "preview": "無料体験は{date}に終了します。Supporter のAI機能を引き続きご利用ください。",
+    "heading": "無料体験がまもなく終了します",
+    "intro": "Supporter の無料体験は",
+    "afterTrial": "に終了します。アップグレードしない場合、AIの利用上限は Free プランに戻ります。",
+    "usage": "今週のご利用状況",
+    "benefits": "Supporter で引き続き利用できる機能",
+    "action": "プランと料金を見る",
+    "reason": "無料体験の終了が近づいているため、このメールをお送りしています。",
+    "settings": "メールの受信設定",
+    "feature": "AI機能"
+  },
+  "Welcome": {
+    "preview": "最初のステップが完了しました。データソースを接続し、Coach Watts のコミュニティに参加しましょう。",
+    "heading": "登録完了。もっと効率よく練習しませんか？",
+    "intro": "Coach Watts へようこそ。アカウントの準備ができました。あなたに合わせたAI分析で、より効果的な練習をサポートします。",
+    "next": "次のステップ",
+    "connect": "トレーニングのデータソースを接続すると、ダッシュボードが使えるようになります。所要時間は約2分です。",
+    "why": "データを連携するメリット",
+    "tracking": "自動記録：",
+    "trackingText": "手入力は不要です。練習がすぐに同期されます。",
+    "analysis": "詳しいAI分析：",
+    "analysisText": "毎回の練習に専門的なフィードバックが届きます。",
+    "guidance": "個別のアドバイス：",
+    "guidanceText": "疲労や目標に合わせて提案が変わります。",
+    "prediction": "スマートな予測：",
+    "predictionText": "体力の変化を時系列で確認できます。",
+    "action": "最初のデータソースを接続",
+    "paste": "ボタンが使えない場合は、このリンクをコピーして貼り付けてください。",
+    "community": "コミュニティ",
+    "join": "ご質問やご意見はありませんか？ Discord に参加して、ほかのアスリートと交流しましょう。",
+    "discord": "Coach Watts の Discord に参加"
+  },
+  "OnboardingDripDay2": {
+    "preview": "スポーツアプリを接続して、Coach Watts で自分に合ったAIコーチングを受けましょう。",
+    "heading": "トレーニングサービスを接続",
+    "intro": "Strava、Garmin、Oura、Intervals.icu など、普段使っているサービスを Coach Watts に接続しましょう。練習と回復のデータが自動同期され、AIが毎日の提案に活用します。",
+    "action": "アプリを接続"
+  },
+  "OnboardingDripDay7": {
+    "preview": "Coach Watts での最初の1週間はいかがでしたか？",
+    "heading": "最初の1週間の振り返り",
+    "intro": "Coach Watts を始めて1週間が経ちました。更新された選手プロフィール、体力の推移、あなたへの提案をダッシュボードで確認しましょう。",
+    "action": "ダッシュボードと推移を見る"
+  },
+  "PaymentFailed": {
+    "preview": "Coach Watts のお支払いに失敗しました。お支払い方法を更新してください。",
+    "heading": "お支払いに失敗しました。ご確認ください",
+    "intro": "{tier} のお支払い{amount}を処理できませんでした。引き続きご利用いただくには、お支払い方法を更新してください。",
+    "action": "お支払い方法を更新"
+  },
+  "PaymentSucceeded": {
+    "preview": "Coach Watts のお支払いが完了しました。",
+    "heading": "お支払いを受け付けました",
+    "intro": "{tier} のお支払い{amount}ありがとうございます。プランは引き続き有効です。",
+    "action": "請求設定を見る"
+  },
+  "SubscriptionStarted": {
+    "preview": "{tier} プランが有効になり、高度なコーチングを利用できるようになりました。",
+    "heading": "{tier} が有効になりました",
+    "intro": "新しいプランが適用されました。",
+    "changes": "変更点",
+    "sync": "接続したアプリとの自動同期",
+    "automatic": "AI設定で自動分析を設定可能",
+    "model": "AI設定で最も高性能なAIモデルを選択可能",
+    "limits": "チャット、トレーニング分析、プランの利用上限が増加",
+    "action": "Coach Watts を開く"
+  },
+  "SubscriptionCanceled": {
+    "preview": "Coach Watts の定期購入が終了しました。",
+    "heading": "解約が完了しました",
+    "intro": "{tier} の定期購入が終了しました。現在、Free プランをご利用中です。トレーニングデータはそのまま残ります。",
+    "action": "定期購入を再開"
+  }
+}

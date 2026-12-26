@@ -16,6 +16,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       siteUrl?: string
       logoUrl?: string
@@ -30,7 +32,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -43,7 +45,7 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>How was your first week with Coach Watts?</EPreview>
+    <EPreview>{{ copy?.preview ?? `How was your first week with Coach Watts?` }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -93,14 +95,16 @@
               letter-spacing: -0.025em;
             "
           >
-            Your First Week Review
+            {{ copy?.heading ?? `Your First Week Review` }}
           </EHeading>
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">
-            Hi {{ name || 'Athlete' }},
+            {{ copy?.greeting ?? `Hi ${name || 'Athlete'},` }}
           </EText>
           <EText style="font-size: 15px; line-height: 1.6; color: #71717a; margin-bottom: 20px">
-            You've been with Coach Watts for one week! Check out your updated athlete profile,
-            fitness trends, and personalized recommendations on your dashboard.
+            {{
+              copy?.intro ??
+              `You've been with Coach Watts for one week! Check out your updated athlete profile, fitness trends, and personalized recommendations on your dashboard.`
+            }}
           </EText>
           <div style="text-align: center; margin-bottom: 24px">
             <EButton
@@ -116,7 +120,7 @@
                 display: inline-block;
               "
             >
-              View Dashboard & Trends
+              {{ copy?.action ?? `View Dashboard & Trends` }}
             </EButton>
           </div>
         </ESection>
@@ -127,12 +131,12 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 12px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
           <EText v-if="unsubscribeUrl" style="font-size: 12px; color: #a1a1aa; margin: 0">
-            Don't want these emails?
+            {{ copy?.stop ?? `Don't want these emails?` }}
             <ELink :href="unsubscribeUrl" style="color: #00c16a; text-decoration: underline">
-              Unsubscribe
+              {{ copy?.unsubscribe ?? `Unsubscribe` }}
             </ELink>
           </EText>
         </ESection>

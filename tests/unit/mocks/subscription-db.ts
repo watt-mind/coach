@@ -83,6 +83,7 @@ export function createSubscriptionDb() {
         return { ...create }
       })
     },
+    partnerCampaignRedemption: { findFirst: vi.fn(async (): Promise<Row | null> => null) },
     auditLog: { create: vi.fn(async () => ({})) }
   }
 
