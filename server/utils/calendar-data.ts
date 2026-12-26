@@ -210,6 +210,7 @@ export async function getCalendarDataForUser(
       orderBy: { date: 'asc' },
       select: {
         id: true,
+        externalId: true,
         title: true,
         date: true,
         startTime: true,
@@ -274,6 +275,7 @@ export async function getCalendarDataForUser(
           },
           select: {
             id: true,
+            externalId: true,
             title: true,
             date: true,
             endDate: true,
@@ -449,9 +451,16 @@ export async function getCalendarDataForUser(
   const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
   const activitiesByDate = new Map<string, any[]>()
 
+  // Intervals.icu imports a race as both a plan and an event.
+  const plannedEntries = new Set(
+    plannedWorkouts
+      .filter((p) => p.externalId)
+      .map((p) => p.date.toISOString().slice(0, 10) + '/' + p.externalId)
+  )
   for (const event of standaloneEvents) {
     for (const dateKey of eventDays(event)) {
       if (dateKey < firstDay || dateKey > lastDay) continue
+      if (event.externalId && plannedEntries.has(dateKey + '/' + event.externalId)) continue
       if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
       activitiesByDate.get(dateKey)!.push({
         id: event.id,

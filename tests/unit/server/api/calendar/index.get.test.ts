@@ -191,6 +191,35 @@ describe('GET /api/calendar threshold milestones', () => {
     expect(result.activities[0].displayEndDate).toBe('2026-01-02T00:00:00.000Z')
     expect(result.activities[0]).not.toHaveProperty('rawJson')
   })
+  it('keeps the plan and omits only the matching day of an imported race', async () => {
+    const date = new Date('2026-01-01')
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+      { id: 'plan', externalId: '42', date, title: 'Tour' }
+    ] as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { id: 'race', externalId: '42', date, endDate: new Date('2026-01-02'), title: 'Tour' },
+      { id: 'other', externalId: '43', date, title: 'Tour' },
+      { id: 'local', externalId: null, date, title: 'Tour' }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-02' } } as any)
+    const selection = expect.objectContaining({
+      select: expect.objectContaining({ externalId: true })
+    })
+    expect(prisma.event.findMany).toHaveBeenCalledWith(selection)
+    expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith(selection)
+    expect(result.activities.map((a: any) => a.id).sort()).toEqual([
+      'local',
+      'other',
+      'plan',
+      'race'
+    ])
+    expect(result.activities.find((a: any) => a.id === 'race').date).toBe(
+      '2026-01-02T00:00:00.000Z'
+    )
+  })
   it('includes overlapping standalone events on each visible date without duplicating goals', async () => {
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
     vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
