@@ -40,13 +40,14 @@ interface ZoneBound {
   color: string
 }
 
-function buildZones(bounds: ZoneBound[], step: 0 | 1): Zone[] {
+function buildZones(bounds: ZoneBound[], step: 0 | 1, ceiling = Infinity): Zone[] {
   let min = 0
-  return bounds.map(({ name, upper, color }) => {
+  return bounds.map(({ name, upper, color }, index) => {
     // A band never ends below where it starts: guards degenerate references
     // (e.g. a max HR that sits under the top LTHR band's floor) from producing
     // an inverted band that would swallow the boundary.
-    const max = Math.max(upper, min)
+    const remaining = bounds.length - index - 1
+    const max = Math.max(min, Math.min(upper, ceiling - remaining * step))
     const zone: Zone = { name, min, max, color }
     min = max + step
     return zone
@@ -81,6 +82,7 @@ export function calculatePowerZones(ftp: number, model: PowerZoneModel = 'coggan
  * Currently implements Friel LTHR as primary recommendation for serious training.
  */
 export function calculateHrZones(lthr: number | null, maxHr: number | null): Zone[] {
+  if (maxHr && maxHr < (lthr ? 6 : 4)) return []
   // Prefer LTHR if available (Friel for Cycling)
   if (lthr) {
     return buildZones(
@@ -96,7 +98,8 @@ export function calculateHrZones(lthr: number | null, maxHr: number | null): Zon
         { name: 'Z5b Aerobic Capacity', upper: Math.round(lthr * 1.06), color: 'red' },
         { name: 'Z5c Anaerobic', upper: maxHr || 220, color: 'purple' }
       ],
-      1
+      1,
+      maxHr || 220
     )
   }
 

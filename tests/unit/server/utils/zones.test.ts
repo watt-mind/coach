@@ -396,3 +396,10 @@ describe('Zone Utils', () => {
     })
   })
 })
+
+it('keeps calculated profile zones below the supplied maximum', () => {
+  const zones = calculateHrZones(175, 180)
+  expect(zones).toHaveLength(7)
+  expect(zones.at(-1)?.max).toBe(180)
+  expectIntegerSweepCovers(zones, 'LTHR 175 / max HR 180')
+})

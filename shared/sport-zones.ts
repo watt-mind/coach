@@ -52,13 +52,17 @@ export function buildHrZonesFromThreshold(lthr?: number | null, maxHrInput?: num
   if (!threshold) return []
   const maxHr = maxHrInput || Math.round(threshold * 1.1)
 
+  if (maxHr < HR_PCT.length - 1) return []
+  let min = 0
   return HR_PCT.map((pct, i) => {
-    const prevPct = i === 0 ? 0 : (HR_PCT[i - 1] ?? 0)
-    return {
-      name: HR_NAMES[i]!,
-      min: Math.round(threshold * prevPct) + (i === 0 ? 0 : 1),
-      max: i === HR_PCT.length - 1 ? maxHr : Math.round(threshold * pct)
-    }
+    const remaining = HR_PCT.length - i - 1
+    const max =
+      remaining === 0
+        ? maxHr
+        : Math.max(min, Math.min(Math.round(threshold * pct), maxHr - remaining))
+    const zone = { name: HR_NAMES[i]!, min, max }
+    min = max + 1
+    return zone
   })
 }
 
