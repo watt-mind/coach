@@ -1162,7 +1162,7 @@
   const showWellnessModal = ref(false)
   const selectedWellnessDate = ref<Date | null>(null)
   const showWeekZoneModal = ref(false)
-  const selectedWeekData = ref<any>(null)
+  const selectedWeekStart = ref<number>()
 
   const showMergeModal = ref(false)
   const mergeSource = ref<CalendarActivity | null>(null)
@@ -1975,6 +1975,12 @@
     },
     { flush: 'sync' }
   )
+  const selectedWeekData = computed(() => {
+    const week = calendarWeeks.value.find(
+      (days) => days[0]?.date.getTime() === selectedWeekStart.value
+    )
+    return week ? buildWeekData(week) : null
+  })
   const visibleRecordings = computed(() =>
     [
       ...(showDayPanel.value ? (openedDay.value?.activities ?? []) : []),
@@ -1983,7 +1989,11 @@
       .filter((a) => a.source === 'completed' && a.hasStreams)
       .map((a) => a.id as string)
   )
-  const { streamsMap, streamsLoading } = useCalendarRecordings(monthKey, visibleRecordings)
+  const { streamsMap, streamsLoading } = useCalendarRecordings(
+    monthKey,
+    visibleRecordings,
+    calendarResponse
+  )
 
   function openDay(date: Date) {
     openedDayKey.value = getDateKey(date)
@@ -2678,6 +2688,11 @@
   )
 
   function openWeekZoneDetail(week: any[]) {
+    selectedWeekStart.value = week[0]?.date.getTime()
+    showWeekZoneModal.value = true
+  }
+
+  function buildWeekData(week: any[]) {
     const summary = getWeekSummary(week)
     const completedActivities: CalendarActivity[] = []
     const allPlannedActivities: CalendarActivity[] = []
@@ -2692,7 +2707,7 @@
       })
     })
 
-    selectedWeekData.value = {
+    return {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
       completedWorkouts: completedActivities.length,
       totalDuration: summary.duration,
@@ -2709,8 +2724,6 @@
       activities: completedActivities,
       plannedActivities: allPlannedActivities
     }
-
-    showWeekZoneModal.value = true
   }
 
   function handleRefresh() {

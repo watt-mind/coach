@@ -42,3 +42,41 @@ it('fetches on open, shares requests and isolates late results by selection and 
     vi.unstubAllGlobals()
   }
 })
+
+it('revalidates the open selection after refresh without blanking rows or accepting stale responses', async () => {
+  const scope = effectScope()
+  const older = Promise.withResolvers<any[]>()
+  const latest = Promise.withResolvers<any[]>()
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce([{ workoutId: 'a', hr: [100] }, { workoutId: 'b' }])
+    .mockReturnValueOnce(older.promise)
+    .mockReturnValueOnce(latest.promise)
+  vi.stubGlobal('$fetch', fetch)
+  try {
+    const calendar = ref({}),
+      visible = ref(['a', 'b'])
+    const { streamsMap, streamsLoading } = scope.run(() =>
+      useCalendarRecordings(ref('Jan'), visible, calendar)
+    )!
+    await nextTick()
+    visible.value = ['a']
+    calendar.value = {}
+    await nextTick()
+    expect(fetch.mock.calls[1]![1].body.workoutIds).toEqual(['a'])
+    expect(streamsMap.value).toEqual({ a: { workoutId: 'a', hr: [100] } })
+    expect(streamsLoading.value).toBe(false)
+    calendar.value = {}
+    visible.value = ['a', 'c']
+    await nextTick()
+    expect(fetch.mock.calls[2]![1].body.workoutIds).toEqual(['a', 'c'])
+    latest.resolve([{ workoutId: 'a', hr: [120] }, { workoutId: 'c' }])
+    await nextTick()
+    older.resolve([{ workoutId: 'a', hr: [110] }])
+    await nextTick()
+    expect(streamsMap.value).toEqual({ a: { workoutId: 'a', hr: [120] }, c: { workoutId: 'c' } })
+  } finally {
+    scope.stop()
+    vi.unstubAllGlobals()
+  }
+})
