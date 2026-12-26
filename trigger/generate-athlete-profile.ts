@@ -496,6 +496,10 @@ export async function runGenerateAthleteProfile(
     return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
   }
 
+  // Before the quota: a restarted job may have finished its report already, or has to give back what
+  // the attempt that died took.
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+
   // Check Quota
   try {
     await checkQuota(userId, 'athlete_profile_generation')
@@ -510,9 +514,6 @@ export async function runGenerateAthleteProfile(
     }
     throw quotaError
   }
-
-  // Update report status
-  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
   try {
     const aiSettings = await getUserAiSettings(userId)

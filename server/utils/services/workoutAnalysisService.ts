@@ -24,6 +24,7 @@ import { registerTaskHandler } from '../task-registry'
 import { allowsAutomaticAi } from '../ai-consent'
 import { isRetryAttempt, type TaskAttemptContext } from '../task-retry'
 import {
+  getClaimableAnalysisStatuses,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
@@ -97,7 +98,9 @@ export async function runWorkoutAnalysis(
     // OUTDATED, and no later write of this run replaces that.
     const claimed = await workoutRepository.updateAnalysis(
       workoutId,
-      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+      isRetryAttempt(context)
+        ? getStartableAnalysisStatuses(context)
+        : getClaimableAnalysisStatuses(source),
       { aiAnalysisStatus: 'PROCESSING' }
     )
     // Only a later attempt of the same job may continue what is PROCESSING. Another queued job

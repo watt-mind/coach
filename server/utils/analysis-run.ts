@@ -25,6 +25,17 @@ export function getStartableAnalysisStatuses(context?: TaskAttemptContext): stri
   return [...new Set([...getOwnedAnalysisStatuses(context), 'PENDING'])]
 }
 
+/**
+ * Statuses the first attempt of a queued workout analysis may claim. When an athlete asks again
+ * while an automatic job has waited for long, both jobs are queued. The automatic one may then end
+ * without an analysis, for a reason that does not hold for the request of the athlete.
+ */
+export function getClaimableAnalysisStatuses(source: 'AUTOMATIC' | 'MANUAL'): string[] {
+  return source === 'AUTOMATIC'
+    ? ['PENDING']
+    : ['PENDING', 'NOT_STARTED', 'QUOTA_EXCEEDED', 'SKIPPED_UNSUPPORTED_TYPE']
+}
+
 /** A run that finds no workout to claim uses it to tell a deleted workout from one that is taken. */
 export async function workoutExists(id: string): Promise<boolean> {
   return Boolean(await prisma.workout.findUnique({ where: { id }, select: { id: true } }))

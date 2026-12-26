@@ -30,6 +30,7 @@ import { saveWorkoutAnalysis } from '../server/utils/workout-analysis-result'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
+  getClaimableAnalysisStatuses,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
@@ -73,7 +74,9 @@ export const analyzeWorkoutTask = task({
       // OUTDATED, and no later write of this run replaces that.
       const claimed = await workoutRepository.updateAnalysis(
         workoutId,
-        isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['PENDING'],
+        isRetryAttempt(context)
+          ? getStartableAnalysisStatuses(context)
+          : getClaimableAnalysisStatuses(source),
         { aiAnalysisStatus: 'PROCESSING' }
       )
       // Only a later attempt of the same job may continue what is PROCESSING. Another queued job

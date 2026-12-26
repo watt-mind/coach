@@ -1,9 +1,10 @@
 import { NoObjectGeneratedError } from 'ai'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   athleteProfileSchema,
   runGenerateAthleteProfile
 } from '../../../trigger/generate-athlete-profile'
+import { checkQuota } from '../../../server/utils/quotas/engine'
 import { getUserTimezone } from '../../../server/utils/date'
 import { nutritionRepository } from '../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../server/utils/repositories/workoutRepository'
@@ -14,6 +15,8 @@ import { getCheckinHistoryContext } from '../../../server/utils/services/checkin
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   reportUpdate: vi.fn(),
+  reportUpdateMany: vi.fn(async () => ({ count: 1 })),
+  usages: [] as any[],
   reportDelete: vi.fn(),
   findUser: vi.fn(async (): Promise<any> => ({ id: 'user-1' })),
   userUpdate: vi.fn()
@@ -33,12 +36,18 @@ vi.mock('../../../server/utils/db', () => {
       createdAt: new Date('2026-03-10T08:00:00Z')
     })),
     update: mocks.reportUpdate,
+    updateMany: mocks.reportUpdateMany,
     deleteMany: mocks.reportDelete
   }
   return {
     prisma: {
       $queryRaw: vi.fn(async () => []),
       report,
+      llmUsage: {
+        findMany: vi.fn(async () => mocks.usages.filter((usage) => usage.counted)),
+        count: vi.fn(async () => 0),
+        updateMany: vi.fn(async ({ data }) => Object.assign(mocks.usages[0], data))
+      },
       user: { findUnique: mocks.findUser, updateMany: mocks.userUpdate },
       plannedWorkout: empty,
       activityRecommendation: empty,
@@ -195,6 +204,47 @@ describe('athlete profile generation retry (CW-1052)', () => {
 
     expect(mocks.generate).toHaveBeenCalledTimes(1)
     expect(statuses()).toEqual(['PROCESSING', 'FAILED'])
+  })
+})
+
+describe('athlete profile of a job whose worker died', () => {
+  const restart = () =>
+    runGenerateAthleteProfile(
+      { userId: 'user-1', reportId: 'report-1' },
+      { attemptNumber: 1, maxAttempts: 3, isRestart: true }
+    )
+
+  beforeEach(() => {
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: {} })
+    mocks.reportUpdate.mockReset()
+    mocks.usages = [
+      { id: 'usage-1', userId: 'user-1', operation: 'athlete_profile_generation', counted: true }
+    ]
+    // One profile a day
+    vi.mocked(checkQuota).mockImplementation(async () => {
+      if (mocks.usages.some((usage) => usage.counted)) {
+        throw Object.assign(new Error('quota'), { statusCode: 429 })
+      }
+      return {} as any
+    })
+  })
+  afterEach(() => {
+    mocks.usages = []
+    vi.mocked(checkQuota).mockReset()
+  })
+
+  it('leaves a finished profile as it is', async () => {
+    mocks.reportUpdateMany.mockResolvedValueOnce({ count: 0 })
+
+    await expect(restart()).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(mocks.reportUpdate).not.toHaveBeenCalled()
+  })
+
+  it('is not refused for what the dead attempt used', async () => {
+    await expect(restart()).resolves.toMatchObject({ success: true })
+
+    expect(statuses()).toEqual(['COMPLETED'])
   })
 })
 
