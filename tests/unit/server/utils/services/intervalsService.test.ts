@@ -770,7 +770,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       )
       vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue(defaultProfile as any)
       await IntervalsService.syncActivityStream(userId, workoutId, activityId)
-      expect(resolver.getByUserId).toHaveBeenCalledWith(userId, undefined)
+      expect(resolver.getByUserId).toHaveBeenCalledWith(userId, undefined, undefined)
       const payload = vi.mocked(workoutStreamRepository.upsert).mock.calls[0]?.[1] as any
       expect(payload.hrZoneTimes).toEqual(specific ? [1, 2] : [3])
       expect(payload.powerZoneTimes).toEqual(specific ? [1, 2] : [3])
