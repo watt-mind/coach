@@ -4,6 +4,7 @@ import { prisma } from '../../utils/db'
 import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
+import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 
@@ -21,6 +22,7 @@ defineRouteMeta({
             properties: {
               title: { type: 'string' },
               description: { type: 'string' },
+              notes: { type: 'string', description: "The athlete's own notes on the workout" },
               type: { type: 'string' },
               date: {
                 type: 'string',
@@ -72,6 +74,26 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // An entered 0 is a load of 0, not a missing one.
+  const enteredNumber = (value: unknown) =>
+    value === undefined || value === null || value === '' ? null : Number(value)
+  const durationSec = Math.trunc(Number(body.durationSec))
+  const distanceMeters = enteredNumber(body.distanceMeters) || null
+  const tss = enteredNumber(body.tss)
+  const rpe = enteredNumber(body.rpe) || null
+  const valueError = workoutValueError({ durationSec, distanceMeters, tss, rpe })
+  if (valueError) throw createError({ statusCode: 400, message: valueError })
+
+  const timezone = await getUserTimezone(userId)
+  const date = parseWorkoutInstant(String(body.date), timezone)
+  if (Number.isNaN(date.getTime())) {
+    throw createError({ statusCode: 400, message: 'Invalid date' })
+  }
+  // A planned session can be done, and marked as such, before its day.
+  if (!body.plannedWorkoutId && isFutureWorkoutDay(date, timezone)) {
+    throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
+  }
+
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -99,14 +121,14 @@ export default defineEventHandler(async (event) => {
       source: 'manual',
       title: body.title,
       description: body.description || null,
+      ...(body.notes ? { notes: body.notes, notesUpdatedAt: new Date() } : {}),
       type: body.type || 'Activity',
-      date: parseWorkoutInstant(body.date, await getUserTimezone(userId)),
-      durationSec: parseInt(body.durationSec),
-      distanceMeters: body.distanceMeters ? parseFloat(body.distanceMeters) : null,
-      // An entered 0 is a load of 0, not a missing one.
-      tss: body.tss || body.tss === 0 ? parseFloat(body.tss) : null,
-      rpe: body.rpe ? parseInt(body.rpe) : null,
-      sessionRpe: getSessionRpe(body.rpe ? parseInt(body.rpe) : null, parseInt(body.durationSec)),
+      date,
+      durationSec,
+      distanceMeters,
+      tss,
+      rpe: rpe && Math.trunc(rpe),
+      sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     })
 

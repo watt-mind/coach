@@ -150,6 +150,14 @@
   "export_ride_only": "ROUVY, ZWO, MRC and ERG take rides only. Use FIT or Intervals.icu for this workout.",
   "export_garmin_strength": "Strength workouts cannot be sent to Garmin yet. Publish to Intervals.icu instead.",
   "export_open_step_power": "The step \"{step}\" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.",
+  "export_step_target_unsupported": "The step \"{step}\" has a target that this sport or format does not support. Choose another kind of target, or none.",
+  "workout_duration_range": "The duration must be between 1 second and 7 days.",
+  "workout_distance_range": "The distance must be between 0 and 5,000 km.",
+  "workout_load_range": "The training load must be between 0 and 5,000.",
+  "workout_calories_range": "The calories must be between 0 and 100,000.",
+  "workout_elevation_range": "The elevation gain must be between 0 and 100,000 m.",
+  "workout_rpe_range": "The perceived exertion must be between 1 and 10.",
+  "workout_future_day": "A workout cannot be logged for a future day.",
   "step_pace_unresolved": "Step {step} has a pace that cannot be calculated. Set the pace again, or add your threshold pace in the sport settings.",
   "step_out_of_range": "Step {step} has a length or a pace outside the possible range. Correct it, then save.",
   "link_same_day": "Workout and planned workout must be on the same day to link.",
@@ -190,5 +198,11 @@
   "body_fat_out_of_range": "Body fat must be between 0 and 80%.",
   "wellness_values_impossible": "Some of the values cannot be right. Check weight, sleep, heart rate and blood pressure.",
   "report_no_data": "There is nothing to analyze in this period. Choose a longer period or other data.",
-  "support_rate_limited": "Too many support messages sent recently. Please try again later."
+  "support_rate_limited": "Too many support messages sent recently. Please try again later.",
+  "measurement_impossible": "This value cannot be right for this measurement. Check the number.",
+  "birth_date_invalid": "Enter a date of birth in the past.",
+  "goal_title_required": "Enter a title for the goal.",
+  "goal_deadline_past": "The deadline must not be in the past.",
+  "goal_value_too_low": "A goal needs a target above zero, and its other values must not be negative.",
+  "goal_weekly_hours_too_high": "A week has only 168 hours."
 }

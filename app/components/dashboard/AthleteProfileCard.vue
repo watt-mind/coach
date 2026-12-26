@@ -814,7 +814,7 @@
   const showSettingsModal = ref(false)
   const hasSettingsModalOpened = useOpenedOnce(showSettingsModal)
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     profileInfo: {
       metrics: [
         { key: 'maxHr', label: 'Max HR', visible: false },
@@ -833,13 +833,13 @@
     },
     corePerformance: {
       metrics: [
-        { key: 'ftp', label: 'Default FTP', visible: true },
+        { key: 'ftp', label: 'Default FTP', visible: userStore.usesPower },
         { key: 'rideFtp', label: 'Ride FTP', visible: false },
         { key: 'runFtp', label: 'Run FTP', visible: false },
         { key: 'swimFtp', label: 'Swim FTP', visible: false },
         { key: 'skiFtp', label: 'Ski FTP', visible: false },
         { key: 'weight', label: 'Weight', visible: true },
-        { key: 'wKg', label: 'Default W/kg', visible: true },
+        { key: 'wKg', label: 'Default W/kg', visible: userStore.usesPower },
         { key: 'wPrime', label: "W' (W-Prime)", visible: false },
         { key: 'thresholdPace', label: 'Threshold Pace', visible: false }
       ]
@@ -868,22 +868,22 @@
     upcomingEvents: {
       enabled: false
     }
-  }
+  }))
 
   const settings = computed(() => {
     const userSettings = userStore.user?.dashboardSettings?.athleteProfile
     if (userSettings) {
-      return { ...defaultSettings, ...userSettings }
+      return { ...defaultSettings.value, ...userSettings }
     }
-    return defaultSettings
+    return defaultSettings.value
   })
 
   type MetricSectionKey = 'profileInfo' | 'trainingLoad' | 'corePerformance' | 'wellness'
 
   const getVisibleMetrics = (sectionKey: MetricSectionKey) => {
-    return (settings.value[sectionKey]?.metrics || defaultSettings[sectionKey].metrics).filter(
-      (m: any) => m.visible
-    )
+    return (
+      settings.value[sectionKey]?.metrics || defaultSettings.value[sectionKey].metrics
+    ).filter((m: any) => m.visible)
   }
 
   const showUpcomingEventsSection = computed(() => {

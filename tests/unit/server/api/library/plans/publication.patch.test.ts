@@ -9,7 +9,7 @@ vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message),
 vi.mock('../../../../../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
-    trainingPlan: { findFirst: vi.fn(), update: vi.fn() },
+    trainingPlan: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     teamMember: { findFirst: vi.fn() },
     trainingPlanPublicSampleWeek: { deleteMany: vi.fn(), createMany: vi.fn() },
     $transaction: vi.fn()
@@ -49,6 +49,7 @@ describe('plan publication team authorization', () => {
     }
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'owner' } } as any)
     vi.mocked(prisma.trainingPlan.findFirst).mockImplementation((async () => plan) as any)
+    vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([])
     vi.mocked(prisma.teamMember.findFirst).mockResolvedValue(null)
     vi.mocked(prisma.$transaction).mockImplementation(async (fn: any) => fn(prisma))
     vi.mocked(prisma.trainingPlan.update).mockResolvedValue(plan)
@@ -151,6 +152,40 @@ describe('plan publication team authorization', () => {
     plan.name = 'Base Block'
     await handler({ visibility: 'PUBLIC' })
     expect(writtenSlug()).toBe('base-block')
+  })
+  it.each([undefined, 'base-block'])(
+    'numbers a slug made from the name when other plans have it (sent: %s)',
+    async (slug) => {
+      plan.slug = null
+      plan.name = 'Base Block'
+      vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([
+        { slug: 'base-block' },
+        { slug: 'base-block-2' }
+      ] as any)
+      await handler({ visibility: 'PUBLIC', slug })
+      expect(writtenSlug()).toBe('base-block-3')
+    }
+  )
+  it('tries another number when the slug was taken in the meantime', async () => {
+    plan.slug = null
+    plan.name = 'Base Block'
+    vi.mocked(prisma.trainingPlan.findMany)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ slug: 'base-block' }] as any)
+    vi.mocked(prisma.trainingPlan.update).mockRejectedValueOnce({ code: 'P2002' })
+    await expect(handler({ visibility: 'PUBLIC' })).resolves.toMatchObject({ success: true })
+    expect(vi.mocked(prisma.trainingPlan.update).mock.calls[1]![0].data.slug).toBe('base-block-2')
+  })
+  it('gives a private plan no slug', async () => {
+    plan.slug = null
+    await handler({ visibility: 'PRIVATE', slug: null })
+    expect(writtenSlug()).toBeUndefined()
+  })
+  it('publishes a plan whose name has no letters for a link', async () => {
+    plan.slug = null
+    plan.name = '训练计划'
+    await handler({ visibility: 'PUBLIC' })
+    expect(writtenSlug()).toBe('training-plan')
   })
   it('reports a slug that another plan has', async () => {
     vi.mocked(prisma.trainingPlan.update).mockRejectedValue({ code: 'P2002' })

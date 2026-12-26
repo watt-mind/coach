@@ -11,6 +11,7 @@ import { lttb } from '../../../utils/analytics/lttb'
 import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
+import { lapSplitsForAthlete } from '../../../utils/pacing'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
@@ -158,7 +159,11 @@ export default defineEventHandler(async (event) => {
       : [analysis.field]
 
   const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'latlng', 'lapSplits'])
-  if (analysis.alignment === 'distance' || analysis.range?.alignment === 'distance') {
+  if (
+    analysis.alignment === 'distance' ||
+    analysis.range?.alignment === 'distance' ||
+    user.distanceUnits === 'Miles'
+  ) {
     requiredSeries.add('distance')
   }
   for (const field of requestedFields) {
@@ -432,7 +437,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 7. Lap band shading from lapSplits
-  const lapSplits = Array.isArray(workout.streams.lapSplits) ? workout.streams.lapSplits : []
+  const lapSplits = lapSplitsForAthlete(workout.streams, user.distanceUnits, workout.type) ?? []
   const totalTime = rawStreams.time[rawStreams.time.length - 1] ?? 0
   const totalDistance = rawStreams.distance[rawStreams.distance.length - 1] ?? 0
   const lapAnnotations = buildLapAnnotations(

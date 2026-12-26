@@ -306,7 +306,8 @@
                       >
                         <USelectMenu
                           v-model="editForm.loadPreference"
-                          :items="LOAD_PREFERENCES"
+                          :items="loadPreferenceItems"
+                          value-key="value"
                           size="xs"
                           class="w-full"
                           @update:model-value="syncTargetingPolicy(editForm, 'loadPreference')"
@@ -318,7 +319,7 @@
                         {{ t('sports_form_load_priority') }}
                       </div>
                       <div class="text-sm font-medium h-7 flex items-center">
-                        {{ item.content.loadPreference || '-' }}
+                        {{ formatLoadPreference(item.content.loadPreference) }}
                       </div>
                       <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_load_priority_help') }}
@@ -336,7 +337,8 @@
                         >
                           <USelectMenu
                             v-model="editForm.targetPolicy.primaryMetric"
-                            :items="TARGET_METRICS"
+                            :items="targetMetricItems"
+                            value-key="value"
                             size="xs"
                             class="w-full"
                             @update:model-value="syncTargetingPolicy(editForm, 'primaryMetric')"
@@ -349,7 +351,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetPolicy.defaultTargetStyle"
-                              :items="TARGET_STYLES"
+                              :items="targetStyleItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -384,7 +387,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.heartRate.mode"
-                              :items="HR_TARGET_FORMATS"
+                              :items="hrFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -395,7 +399,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.power.mode"
-                              :items="POWER_TARGET_FORMATS"
+                              :items="powerFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -406,7 +411,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.pace.mode"
-                              :items="PACE_TARGET_FORMATS"
+                              :items="paceFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -417,7 +423,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.cadence.mode"
-                              :items="CADENCE_TARGET_FORMATS"
+                              :items="cadenceFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -1487,7 +1494,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetPolicy.primaryMetric"
-                    :items="TARGET_METRICS"
+                    :items="targetMetricItems"
+                    value-key="value"
                     class="w-full"
                     @update:model-value="syncTargetingPolicy(addForm, 'primaryMetric')"
                   />
@@ -1499,7 +1507,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetPolicy.defaultTargetStyle"
-                    :items="TARGET_STYLES"
+                    :items="targetStyleItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1537,7 +1546,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.heartRate.mode"
-                    :items="HR_TARGET_FORMATS"
+                    :items="hrFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1548,7 +1558,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.power.mode"
-                    :items="POWER_TARGET_FORMATS"
+                    :items="powerFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1559,7 +1570,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.pace.mode"
-                    :items="PACE_TARGET_FORMATS"
+                    :items="paceFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1570,7 +1582,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.cadence.mode"
-                    :items="CADENCE_TARGET_FORMATS"
+                    :items="cadenceFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1581,7 +1594,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.loadPreference"
-                    :items="LOAD_PREFERENCES"
+                    :items="loadPreferenceItems"
+                    value-key="value"
                     class="w-full"
                     @update:model-value="syncTargetingPolicy(addForm, 'loadPreference')"
                   />
@@ -1725,9 +1739,7 @@
     hrLoadType: 'HRSS',
     thresholdPace: null,
     paceZones: [],
-    zoneConfiguration: {
-      paceDisplayUnit: 'PER_KM'
-    },
+    zoneConfiguration: {},
     warmupTime: 10,
     cooldownTime: 10,
     loadPreference: 'HR_PACE_POWER',
@@ -2149,14 +2161,15 @@
     if (!form.zoneConfiguration || typeof form.zoneConfiguration !== 'object') {
       form.zoneConfiguration = {}
     }
-    if (!form.zoneConfiguration.paceDisplayUnit) {
-      form.zoneConfiguration.paceDisplayUnit = 'PER_KM'
-    }
   }
 
+  /** Until a unit is chosen for the sport, its paces follow the athlete's distance unit. */
+  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
+    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
+  )
+
   function getPaceUnitForForm(form: any): PaceDisplayUnit {
-    ensurePaceConfig(form)
-    return form.zoneConfiguration.paceDisplayUnit
+    return form?.zoneConfiguration?.paceDisplayUnit || defaultPaceUnit.value
   }
 
   // The zone columns are headed /km or /mi, so a bare 4.5 may be meant as minutes: only min:sec is
@@ -2223,7 +2236,7 @@
     const mps = Number(sport?.thresholdPace || 0)
     if (!mps) return '-'
 
-    const unit = (sport?.zoneConfiguration?.paceDisplayUnit || 'PER_KM') as PaceDisplayUnit
+    const unit = getPaceUnitForForm(sport)
     return `${formatThresholdPaceForInput(mps, unit)}${formatPaceUnitSuffix(unit)}`
   }
 
@@ -2327,9 +2340,7 @@
       hrLoadType: 'HRSS',
       thresholdPace: null,
       paceZones: [],
-      zoneConfiguration: {
-        paceDisplayUnit: 'PER_KM'
-      },
+      zoneConfiguration: {},
       warmupTime: 10,
       cooldownTime: 10,
       loadPreference: 'HR_PACE_POWER',
@@ -2418,6 +2429,15 @@
     return t.value('sports_metric_power')
   }
 
+  function formatLoadPreference(preference?: string): string {
+    if (!preference) return '-'
+    const metrics: Record<string, string> = { HR: 'heartRate', PACE: 'pace', POWER: 'power' }
+    return preference
+      .split('_')
+      .map((code) => formatMetricTarget(metrics[code]))
+      .join(', ')
+  }
+
   function formatTargetStyle(style?: string): string {
     return style === 'value' ? t.value('sports_style_value') : t.value('sports_style_range')
   }
@@ -2444,13 +2464,32 @@
     return 'rpm'
   }
 
+  const labelled = (values: string[], label: (value: string) => string) =>
+    values.map((value) => ({ value, label: label(value) }))
+  const loadPreferenceItems = computed(() => labelled(LOAD_PREFERENCES, formatLoadPreference))
+  const targetMetricItems = computed(() => labelled(TARGET_METRICS, formatMetricTarget))
+  const targetStyleItems = computed(() => labelled(TARGET_STYLES, formatTargetStyle))
+  const hrFormatItems = computed(() =>
+    labelled(HR_TARGET_FORMATS, (mode) => formatTargetFormat('hr', mode))
+  )
+  const powerFormatItems = computed(() =>
+    labelled(POWER_TARGET_FORMATS, (mode) => formatTargetFormat('power', mode))
+  )
+  const paceFormatItems = computed(() =>
+    labelled(PACE_TARGET_FORMATS, (mode) => formatTargetFormat('pace', mode))
+  )
+  const cadenceFormatItems = computed(() =>
+    labelled(CADENCE_TARGET_FORMATS, (mode) => formatTargetFormat('cadence', mode))
+  )
+
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {
     if (value === null || value === undefined) return '-'
     if (metric === 'ftp') return `${formatNumber(value)} W`
     if (metric === 'lthr' || metric === 'maxHr') return `${Math.round(value)} bpm`
     if (metric === 'thresholdPace') {
       const detectUnit =
-        (workoutDetectionResult.value?.sportSetting?.paceDisplayUnit as PaceDisplayUnit) || 'PER_KM'
+        (workoutDetectionResult.value?.sportSetting?.paceDisplayUnit as PaceDisplayUnit) ||
+        defaultPaceUnit.value
       const suffixMap: Record<PaceDisplayUnit, string> = {
         PER_KM: '/km',
         PER_MILE: '/mi',

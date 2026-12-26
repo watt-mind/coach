@@ -78,6 +78,17 @@ export function normalizePublicPlanSlug(value?: string | null, fallbackName?: st
   return slug || null
 }
 
+/** The slug itself, or with the first number behind it that no other plan has. */
+export function firstFreePlanSlug(slug: string, takenSlugs: Iterable<string | null>) {
+  const taken = new Set(takenSlugs)
+  let candidate = slug
+  for (let number = 2; taken.has(candidate); number += 1) {
+    const suffix = `-${number}`
+    candidate = `${slug.slice(0, 80 - suffix.length)}${suffix}`
+  }
+  return candidate
+}
+
 export function validatePublicationState(input: {
   visibility?: string | null
   accessState?: string | null

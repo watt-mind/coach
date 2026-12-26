@@ -537,9 +537,9 @@ describe('multisession FIT files', () => {
 
       const rows = [...db.workouts].sort((a, b) => a.date - b.date)
       expect(rows.map((w) => [w.type, w.durationSec, w.distanceMeters])).toEqual([
-        ['Swimming', 100, 100],
-        ['Cycling', 200, 2000],
-        ['Running', 100, 300]
+        ['Swim', 100, 100],
+        ['Ride', 200, 2000],
+        ['Run', 100, 300]
       ])
       const streams = rows.map((w) => db.streams.get(w.id))
       expect(streams.map((s) => s.time.length)).toEqual([10, 20, 10])
@@ -575,7 +575,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ type: 'Running', externalId: `fit_${start}_race_fit` }])
+    expect(db.workouts).toMatchObject([{ type: 'Run', externalId: `fit_${start}_race_fit` }])
   })
 
   it('links the file only after every session is stored', async () => {
@@ -592,7 +592,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Swimming' }])
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Swim' }])
     const streams = db.streams.get(db.workouts[0].id)
     expect(streams.time).toEqual(records.map((record) => record.elapsed_time))
     expect(streams.distance).toEqual(records.map((record) => record.distance))
@@ -603,7 +603,7 @@ describe('multisession FIT files', () => {
 
     await run()
 
-    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Activity' }])
+    expect(db.workouts).toMatchObject([{ externalId: `fit_${start}_race_fit`, type: 'Other' }])
   })
 
   it('uses select: { id: true } when linking the fitFile without mutating the stored file row', async () => {

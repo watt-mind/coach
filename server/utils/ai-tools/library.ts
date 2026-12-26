@@ -141,7 +141,7 @@ export const libraryTools = (
                     template.userId
                   )
                 })),
-          message: `Found ${templates.length} workout templates.`
+          message: `Found ${templates.length} workout ${templates.length === 1 ? 'template' : 'templates'}.`
         }
       } catch (error: any) {
         return { success: false, message: error.message }

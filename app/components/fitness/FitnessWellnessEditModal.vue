@@ -274,14 +274,10 @@
           </h3>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <UFormField
-              :label="t('wellness_edit_weight')"
-              name="weight"
-              :description="t('wellness_edit_weight_help')"
-            >
+            <UFormField :label="t('wellness_edit_weight')" name="weight">
               <UInput v-model="state.weight" type="number" step="any" class="w-full">
                 <template #trailing>
-                  <span class="text-xs text-muted pr-2">kg</span>
+                  <span class="text-xs text-muted pr-2">{{ units.weight.label }}</span>
                 </template>
               </UInput>
             </UFormField>
@@ -303,7 +299,7 @@
             >
               <UInput v-model="state.abdomen" type="number" step="any" min="0" class="w-full">
                 <template #trailing>
-                  <span class="text-xs text-muted pr-2">cm</span>
+                  <span class="text-xs text-muted pr-2">{{ units.abdomen.label }}</span>
                 </template>
               </UInput>
             </UFormField>
@@ -443,6 +439,13 @@
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { readinessPercent } from '#shared/readiness'
+  import {
+    bodyValue,
+    bodyValueToStored,
+    bodyLengthUnit,
+    bodyWeightUnit
+  } from '~/utils/display-units'
+  import type { BodyUnit } from '~/utils/display-units'
   import { BODY_RANGES, impossibleFields, isOutOfRange } from '#shared/body-ranges'
 
   const { errorText } = useServerMessage()
@@ -459,6 +462,11 @@
   const toast = useToast()
   const { t } = useTranslate('fitness')
   const { formatDateUTC } = useFormat()
+  const userStore = useUserStore()
+  const units = computed(() => ({
+    weight: bodyWeightUnit(userStore.profile?.weightUnits),
+    abdomen: bodyLengthUnit(userStore.profile?.heightUnits)
+  }))
   const saving = ref(false)
   const formId = useId()
 
@@ -510,7 +518,7 @@
   let openedBody: ReturnType<typeof formBody> | null = null
 
   watch(
-    [isOpen, () => props.wellness],
+    [isOpen, () => props.wellness, units],
     ([open]) => {
       if (!open || !props.wellness) return
 
@@ -533,11 +541,11 @@
       state.stress = numberOrEmpty(props.wellness.stress)
       state.mood = numberOrEmpty(props.wellness.mood)
       state.motivation = numberOrEmpty(props.wellness.motivation)
-      state.weight = numberOrEmpty(props.wellness.weight)
+      state.weight = measurementOrEmpty(props.wellness.weight, units.value.weight)
       state.spO2 = numberOrEmpty(props.wellness.spO2)
-      state.ctl = numberOrEmpty(props.wellness.ctl)
-      state.atl = numberOrEmpty(props.wellness.atl)
-      state.abdomen = numberOrEmpty(props.wellness.abdomen)
+      state.ctl = numberOrEmpty(props.wellness.ctl, 1)
+      state.atl = numberOrEmpty(props.wellness.atl, 1)
+      state.abdomen = measurementOrEmpty(props.wellness.abdomen, units.value.abdomen)
       state.bloodGlucose = numberOrEmpty(props.wellness.bloodGlucose)
       state.bodyFat = numberOrEmpty(props.wellness.bodyFat)
       state.diastolic = numberOrEmpty(props.wellness.diastolic)
@@ -555,8 +563,13 @@
     { immediate: true }
   )
 
-  function numberOrEmpty(value: number | null | undefined) {
-    return value == null ? '' : String(value)
+  /** Calculated values have many decimals. What the field shows is not sent unless it changes. */
+  function numberOrEmpty(value: number | null | undefined, decimals = 2) {
+    return value == null ? '' : String(Number(value.toFixed(decimals)))
+  }
+
+  function measurementOrEmpty(value: number | null | undefined, unit: BodyUnit) {
+    return numberOrEmpty(value == null ? value : bodyValue(value, unit))
   }
 
   function stringOrEmpty(value: string | null | undefined) {
@@ -573,6 +586,11 @@
     if (!normalized) return null
     const parsed = Number(normalized)
     return Number.isFinite(parsed) ? parsed : null
+  }
+
+  function parseMeasurement(value: unknown, unit: BodyUnit) {
+    const typed = parseFloatOrNull(value)
+    return typed === null ? null : bodyValueToStored(typed, unit)
   }
 
   function parseIntOrNull(value: unknown) {
@@ -613,11 +631,11 @@
       stress: parseIntOrNull(state.stress),
       mood: parseIntOrNull(state.mood),
       motivation: parseIntOrNull(state.motivation),
-      weight: parseFloatOrNull(state.weight),
+      weight: parseMeasurement(state.weight, units.value.weight),
       spO2: parseFloatOrNull(state.spO2),
       ctl: parseFloatOrNull(state.ctl),
       atl: parseFloatOrNull(state.atl),
-      abdomen: parseFloatOrNull(state.abdomen),
+      abdomen: parseMeasurement(state.abdomen, units.value.abdomen),
       bloodGlucose: parseFloatOrNull(state.bloodGlucose),
       bodyFat: parseFloatOrNull(state.bodyFat),
       diastolic: parseIntOrNull(state.diastolic),
@@ -643,6 +661,13 @@
 
   const SCORES = ['sleepQuality', 'soreness', 'fatigue', 'stress', 'mood', 'motivation'] as const
 
+  /** The limits in the unit of the field, rounded so that both of them are accepted. */
+  function shownRange(field: keyof typeof BODY_RANGES) {
+    const { min, max } = BODY_RANGES[field]
+    const { factor } = field === 'weight' ? units.value.weight : { factor: 1 }
+    return { min: Math.ceil(min / factor), max: Math.floor(max / factor) }
+  }
+
   /** Only for what was changed: an old odd value must not stop the athlete from saving the rest. */
   function findErrors() {
     const body = formBody()
@@ -656,7 +681,7 @@
       .filter((field) => field !== 'sleepSecs')
       .map((field) =>
         isOutOfRange(field, body[field as keyof typeof body])
-          ? range(field, BODY_RANGES[field])
+          ? range(field, shownRange(field))
           : { name: field as string, message: t.value('wellness_edit_error_pressure') }
       )
     for (const field of SCORES) {

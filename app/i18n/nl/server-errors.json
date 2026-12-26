@@ -150,6 +150,14 @@
   "export_ride_only": "ROUVY, ZWO, MRC en ERG accepteren alleen fietstrainingen. Gebruik FIT of Intervals.icu voor deze training.",
   "export_garmin_strength": "Krachttrainingen kunnen nog niet naar Garmin worden gestuurd. Publiceer ze in plaats daarvan op Intervals.icu.",
   "export_open_step_power": "De stap „{step}” heeft geen vermogensdoel, wat MRC- en ERG-bestanden niet kunnen weergeven. Gebruik FIT of ZWO.",
+  "export_step_target_unsupported": "De stap \"{step}\" heeft een doel dat deze sport of dit formaat niet ondersteunt. Kies een ander soort doel of geen doel.",
+  "workout_duration_range": "De duur moet tussen 1 seconde en 7 dagen liggen.",
+  "workout_distance_range": "De afstand moet tussen 0 en 5.000 km liggen.",
+  "workout_load_range": "De trainingsbelasting moet tussen 0 en 5.000 liggen.",
+  "workout_calories_range": "De calorieën moeten tussen 0 en 100.000 liggen.",
+  "workout_elevation_range": "De hoogtewinst moet tussen 0 en 100.000 m liggen.",
+  "workout_rpe_range": "De ervaren inspanning moet tussen 1 en 10 liggen.",
+  "workout_future_day": "Een training kan niet voor een toekomstige dag worden vastgelegd.",
   "step_pace_unresolved": "Het tempo van stap {step} kan niet worden berekend. Stel het opnieuw in of voeg je drempeltempo toe in de sportinstellingen.",
   "step_out_of_range": "Stap {step} heeft een lengte of tempo buiten het mogelijke bereik. Corrigeer dit en sla dan op.",
   "link_same_day": "Om te koppelen moeten de workout en de geplande workout op dezelfde dag vallen.",
@@ -190,5 +198,11 @@
   "body_fat_out_of_range": "Het vetpercentage moet tussen 0 en 80% liggen.",
   "wellness_values_impossible": "Sommige waarden kunnen niet kloppen. Controleer gewicht, slaap, hartslag en bloeddruk.",
   "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens.",
-  "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw."
+  "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw.",
+  "measurement_impossible": "Deze waarde kan niet kloppen voor deze meting. Controleer het getal.",
+  "birth_date_invalid": "Vul een geboortedatum in het verleden in.",
+  "goal_title_required": "Vul een titel voor het doel in.",
+  "goal_deadline_past": "De deadline mag niet in het verleden liggen.",
+  "goal_value_too_low": "Een doel heeft een streefwaarde boven nul nodig en de andere waarden mogen niet negatief zijn.",
+  "goal_weekly_hours_too_high": "Een week heeft maar 168 uur."
 }

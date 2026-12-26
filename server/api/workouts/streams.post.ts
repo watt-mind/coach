@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { withLapPaceUnits } from '../../utils/pacing'
+import { lapSplitsForAthlete } from '../../utils/pacing'
 import {
   workoutStreamRepository,
   type WorkoutStreamOptionalField
@@ -113,12 +113,14 @@ export default defineEventHandler(async (event) => {
     },
     select: {
       id: true,
+      type: true,
       user: { select: { distanceUnits: true } }
     }
   })
 
   const verifiedIds = workouts.map((w) => w.id)
   const distanceUnits = workouts[0]?.user?.distanceUnits
+  const types = new Map(workouts.map((w) => [w.id, w.type]))
 
   if (verifiedIds.length === 0) {
     return []
@@ -149,7 +151,12 @@ export default defineEventHandler(async (event) => {
   const requestedKeys =
     keys && Array.isArray(keys) ? keys.filter((k) => allowedKeys.includes(k)) : defaultKeys
 
-  const optionalFields = OPTIONAL_STREAM_FIELDS.filter((field) => requestedKeys.includes(field))
+  const optionalFields = OPTIONAL_STREAM_FIELDS.filter(
+    (field) =>
+      requestedKeys.includes(field) ||
+      // Splits per mile are cut from the distance
+      (field === 'distance' && distanceUnits === 'Miles' && requestedKeys.includes('lapSplits'))
+  )
   const streamMap = await workoutStreamRepository.findManyByWorkoutIds(
     verifiedIds,
     // An empty `fields` list would only test for presence.
@@ -159,7 +166,9 @@ export default defineEventHandler(async (event) => {
     const filtered: Record<string, unknown> = { id: stream.id, workoutId: stream.workoutId }
     for (const k of requestedKeys) {
       filtered[k] =
-        k === 'lapSplits' ? withLapPaceUnits(stream.lapSplits, distanceUnits) : (stream as any)[k]
+        k === 'lapSplits'
+          ? lapSplitsForAthlete(stream, distanceUnits, types.get(stream.workoutId))
+          : (stream as any)[k]
     }
     return filtered
   })

@@ -158,7 +158,7 @@
                 data-mouse-shortcut
                 :class="
                   (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                  (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
+                  isCompared(rel.athleteId)
                     ? 'bg-primary/10'
                     : 'hover:bg-muted'
                 "
@@ -190,11 +190,11 @@
                   </UButton>
                   <UButton
                     size="xs"
-                    :color="secondaryAthleteId === rel.athleteId ? 'primary' : 'neutral'"
-                    :variant="secondaryAthleteId === rel.athleteId ? 'solid' : 'soft'"
-                    :aria-pressed="secondaryAthleteId === rel.athleteId"
-                    :disabled="!isSplitView && secondaryAthleteId !== rel.athleteId"
-                    @click.stop="setSecondaryAthlete(rel.athleteId)"
+                    :color="isCompared(rel.athleteId) ? 'primary' : 'neutral'"
+                    :variant="isCompared(rel.athleteId) ? 'solid' : 'soft'"
+                    :aria-pressed="isCompared(rel.athleteId)"
+                    :disabled="primaryAthleteId === rel.athleteId"
+                    @click.stop="toggleCompare(rel.athleteId)"
                   >
                     {{ t('calendar_compare') }}
                   </UButton>
@@ -645,13 +645,8 @@
                   v-for="rel in filteredAthletes"
                   :key="rel.athleteId"
                   class="w-full rounded-lg p-3 text-left transition-colors"
-                  :aria-pressed="[primaryAthleteId, secondaryAthleteId].includes(rel.athleteId)"
-                  :class="
-                    (primaryAthleteId && primaryAthleteId === rel.athleteId) ||
-                    (secondaryAthleteId && secondaryAthleteId === rel.athleteId)
-                      ? 'bg-primary/10'
-                      : 'hover:bg-muted'
-                  "
+                  :aria-pressed="primaryAthleteId === rel.athleteId"
+                  :class="primaryAthleteId === rel.athleteId ? 'bg-primary/10' : 'hover:bg-muted'"
                   @click="
                     () => {
                       void setPrimaryAthlete(rel.athleteId)
@@ -1042,6 +1037,20 @@
         : t.value('calendar_toast_compare_removed'),
       color: 'success'
     })
+  }
+
+  // An athlete can be chosen for the second panel before it is open.
+  function isCompared(athleteId: string) {
+    return isSplitView.value && secondaryAthleteId.value === athleteId
+  }
+
+  function toggleCompare(athleteId: string) {
+    if (isCompared(athleteId)) {
+      toggleSplitView()
+      return
+    }
+    if (!isSplitView.value) toggleSplitView()
+    setSecondaryAthlete(athleteId)
   }
 
   function enableCompareLane() {

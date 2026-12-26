@@ -102,7 +102,10 @@ export default defineEventHandler(async (event) => {
     data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
-    const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
+    const strengthMetrics = computeStrengthExerciseMetrics(
+      data.structuredWorkout.exercises,
+      data.durationSec
+    )
     if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity

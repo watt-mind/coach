@@ -452,7 +452,7 @@
           </div>
 
           <div v-if="collapsed" class="flex justify-center pb-0">
-            <UTooltip :text="buildVersionDisplay" :popper="{ placement: 'right' }">
+            <UTooltip :text="buildVersionDisplay" :content="{ side: 'right' }">
               <span class="text-[10px] text-gray-400 dark:text-gray-400 font-mono cursor-default">
                 {{ config.public.version }}
               </span>

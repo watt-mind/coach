@@ -248,7 +248,7 @@
     Filler
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
-  import { formatPace as formatPaceShared } from '~/utils/metrics'
+  import { formatActivityPace, formatVelocity, isRideWorkoutType } from '~/utils/metrics'
 
   const { serverError } = useServerMessage()
 
@@ -276,13 +276,17 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
+    ownerUnits?: string | null
     /** The answer of the intervals endpoint, when the page already has it. */
     analysis?: Record<string, any> | null
   }>()
 
   const theme = useTheme()
   const userStore = useUserStore()
-  const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
+  const distanceUnits = computed(
+    () => props.ownerUnits || userStore.profile?.distanceUnits || 'Kilometers'
+  )
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -422,7 +426,9 @@
           tooltip: {
             callbacks: {
               label: function (context: any) {
-                return `${context.dataset.label}: ${Math.round(context.parsed.y)} ${unit}`
+                const { y } = context.parsed
+                const value = unit === 'm/s' ? formatPace(y) : `${Math.round(y)} ${unit}`
+                return `${context.dataset.label}: ${value}`
               },
               afterBody: function (tooltipItems: any[]) {
                 // Find if we are hovering over an interval
@@ -620,7 +626,8 @@
 
   function formatPace(mps: number): string {
     if (!mps) return '-'
-    return formatPaceShared(1000 / mps, distanceUnits.value)
+    if (isRideWorkoutType(data.value?.workoutType)) return formatVelocity(mps, distanceUnits.value)
+    return formatActivityPace(1000 / mps, distanceUnits.value, data.value?.workoutType)
   }
 
   onMounted(() => {

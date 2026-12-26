@@ -150,6 +150,14 @@
   "export_ride_only": "A ROUVY, a ZWO, az MRC és az ERG csak kerékpáros edzést fogad. Ehhez az edzéshez használd a FIT formátumot vagy az Intervals.icu-t.",
   "export_garmin_strength": "Az erősítő edzések még nem küldhetők a Garminra. Tedd közzé inkább az Intervals.icu-n.",
   "export_open_step_power": "A(z) „{step}” lépésnek nincs teljesítménycélja, amit az MRC és ERG fájlok nem tudnak kifejezni. Használj FIT vagy ZWO formátumot.",
+  "export_step_target_unsupported": "A(z) „{step}” lépés célját ez a sportág vagy formátum nem támogatja. Válassz másfajta célt, vagy hagyd cél nélkül.",
+  "workout_duration_range": "Az időtartamnak 1 másodperc és 7 nap között kell lennie.",
+  "workout_distance_range": "A távolságnak 0 és 5000 km között kell lennie.",
+  "workout_load_range": "Az edzésterhelésnek 0 és 5000 között kell lennie.",
+  "workout_calories_range": "A kalóriának 0 és 100 000 között kell lennie.",
+  "workout_elevation_range": "A szintemelkedésnek 0 és 100 000 m között kell lennie.",
+  "workout_rpe_range": "Az érzett erőfeszítésnek 1 és 10 között kell lennie.",
+  "workout_future_day": "Jövőbeli napra nem lehet edzést rögzíteni.",
   "step_pace_unresolved": "A(z) {step} lépés tempója nem számítható ki. Add meg újra, vagy add meg a küszöbtempódat a sportbeállításokban.",
   "step_out_of_range": "A(z) {step} lépés hossza vagy tempója a lehetséges tartományon kívül esik. Javítsd ki, majd mentsd el.",
   "link_same_day": "Az összekapcsoláshoz az edzésnek és a tervezett edzésnek azonos napon kell lennie.",
@@ -190,5 +198,11 @@
   "body_fat_out_of_range": "A testzsírnak 0 és 80% között kell lennie.",
   "wellness_values_impossible": "Néhány érték nem lehet helyes. Ellenőrizd a testsúlyt, az alvást, a pulzust és a vérnyomást.",
   "report_no_data": "Ebben az időszakban nincs mit elemezni. Válassz hosszabb időszakot vagy más adatokat.",
-  "support_rate_limited": "Az utóbbi időben túl sok támogatási üzenet érkezett. Próbáld újra később."
+  "support_rate_limited": "Az utóbbi időben túl sok támogatási üzenet érkezett. Próbáld újra később.",
+  "measurement_impossible": "Ez az érték nem lehet helyes ennél a mérésnél. Ellenőrizd a számot.",
+  "birth_date_invalid": "Adj meg egy múltbeli születési dátumot.",
+  "goal_title_required": "Adj címet a célnak.",
+  "goal_deadline_past": "A határidő nem lehet múltbeli.",
+  "goal_value_too_low": "A cél célértékének nullánál nagyobbnak kell lennie, a többi értéke pedig nem lehet negatív.",
+  "goal_weekly_hours_too_high": "Egy hét csak 168 órából áll."
 }

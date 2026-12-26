@@ -418,6 +418,7 @@ export function validateCanonicalForDestination(
             path: stepPath,
             target,
             level,
+            stepName: step.name || step.type || String(index + 1),
             message: `${target} targets are ${level} for ${sport} exports to ${destination}`
           })
         }

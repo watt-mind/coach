@@ -986,14 +986,8 @@
         method: 'DELETE'
       })
 
-      toast.add({
-        title: t.value('danger_toast_account_deleted_title'),
-        description: t.value('danger_toast_account_deleted_desc'),
-        color: 'success'
-      })
-
-      // Give a moment for the toast to be seen? No, just sign out.
-      await logout('/login')
+      // Signing out reloads the page, so the login page confirms the deletion.
+      await logout('/login?deleted=1')
     } catch (error) {
       console.error('Failed to delete account', error)
       toast.add({

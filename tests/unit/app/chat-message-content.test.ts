@@ -33,6 +33,17 @@ describe('ChatMessageContent', () => {
     expect(wrapper.find('.message-part').exists()).toBe(false)
   })
 
+  it('shows what a person wrote as typed', () => {
+    const text = 'pace <target> was 5:00\n<b>easy</b> **run** https://example.com'
+    const wrapper = mount(ChatMessageContent, {
+      props: { message: { id: 'm', role: 'user', parts: [{ type: 'text', text }] } },
+      global: { stubs: { MDC: true } }
+    })
+    expect(wrapper.find('.whitespace-pre-wrap').element.textContent).toBe(text)
+    expect(wrapper.find('a').attributes('href')).toBe('https://example.com')
+    expect(wrapper.find('b').exists()).toBe(false)
+  })
+
   it('reports the address of an image that does not load (CW-1250)', async () => {
     const url = 'https://example.com/expired.png'
     const wrapper = mount(ChatMessageContent, {

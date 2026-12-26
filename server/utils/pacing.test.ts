@@ -7,7 +7,7 @@ import {
   detectSurges,
   calculateAveragePace,
   formatPace,
-  withLapPaceUnits
+  lapSplitsForAthlete
 } from './pacing'
 
 describe('Pacing Utils', () => {
@@ -85,25 +85,36 @@ describe('Pacing Utils', () => {
     })
   })
 
-  describe('withLapPaceUnits', () => {
-    const stored = calculateLapSplits([0, 300, 630], [0, 1000, 2000])
+  describe('lapSplitsForAthlete', () => {
+    const time = [0, 300, 630]
+    const distance = [0, 1000, 2000]
+    const stored = calculateLapSplits(time, distance)
 
-    it('writes stored per-km paces per mile for a Miles athlete', () => {
-      expect(stored.map((split) => split.pace)).toEqual(['5:00/km', '5:30/km'])
-
-      const splits = withLapPaceUnits(stored, 'Miles')
-
-      expect(splits.map((split) => split.pace)).toEqual(['8:03/mi', '8:51/mi'])
-      expect(splits.map((split) => split.paceSeconds)).toEqual([300, 330])
+    it('leaves the stored km splits of a Kilometers athlete unchanged', () => {
+      const streams = { time, distance, lapSplits: stored }
+      expect(lapSplitsForAthlete(streams, 'Kilometers')).toEqual(stored)
+      expect(lapSplitsForAthlete(streams, null)).toEqual(stored)
+      expect(lapSplitsForAthlete({ lapSplits: null }, 'Miles')).toBeNull()
     })
 
-    it('leaves a Kilometers athlete, unknown units and rows without a pace unchanged', () => {
-      expect(withLapPaceUnits(stored, 'Kilometers')).toEqual(stored)
-      expect(withLapPaceUnits(stored, null)).toEqual(stored)
-      expect(withLapPaceUnits([{ lap: 1, pace: '5:00/km' }], 'Miles')).toEqual([
-        { lap: 1, pace: '5:00/km' }
-      ])
-      expect(withLapPaceUnits(null, 'Miles')).toBeNull()
+    it('cuts the splits of a Miles athlete per mile', () => {
+      const seconds = Array.from({ length: 1201 }, (_, index) => index)
+      const meters = seconds.map((second) => second * 4)
+      const splits: any[] = lapSplitsForAthlete(
+        { time: seconds, distance: meters, lapSplits: calculateLapSplits(seconds, meters) },
+        'Miles'
+      )
+
+      expect(splits[0].distance).toBeGreaterThan(1600)
+      expect(splits[0].distance).toBeLessThan(1620)
+      expect(splits[0].pace).toMatch(/^6:4\d\/mi$/)
+      expect(splits[0].paceSeconds).toBeCloseTo(250, 0)
+    })
+
+    it('writes paces per mile when there is no distance stream to cut', () => {
+      const splits: any[] = lapSplitsForAthlete({ lapSplits: stored }, 'Miles')
+      expect(splits.map((split) => split.pace)).toEqual(['8:03/mi', '8:51/mi'])
+      expect(splits.map((split) => split.paceSeconds)).toEqual([300, 330])
     })
   })
 

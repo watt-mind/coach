@@ -72,3 +72,31 @@ it('picks a range of the workout only when the athlete zooms', async () => {
   expect(picked).toHaveBeenCalledTimes(1)
   off()
 })
+
+it('gives two metrics their own named axes and shows a missing value as missing', async () => {
+  mount(ChartRenderer, {
+    props: {
+      data: {
+        labels: ['Ride', 'Run'],
+        datasets: [
+          { label: 'Normalized Power', unit: 'W', yAxisID: 'y', data: [210, null] },
+          { label: 'TSS', unit: 'tss', yAxisID: 'y1', data: [80, 40] }
+        ]
+      },
+      config: {},
+      axisUnits: { x: '', y: 'W', y1: 'tss' },
+      visualType: 'bar'
+    }
+  })
+  await flushPromises()
+
+  const { y, y1 } = chart.options.scales
+  expect(y.title.text).toBe('Normalized Power (W)')
+  expect(y1.title.text).toBe('TSS')
+  expect(y1.ticks.callback(80, 0, [])).toBe('80')
+
+  const label = chart.options.plugins.tooltip.callbacks.label
+  const dataset = { label: 'Normalized Power', unit: 'W' }
+  expect(label({ dataset, parsed: { x: 1, y: null } })).toBe('Normalized Power: —')
+  expect(label({ dataset, parsed: { x: 0, y: 210 } })).toBe('Normalized Power: 210 W')
+})

@@ -8,6 +8,7 @@ vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 
 const { user } = vi.hoisted(() => ({ user: { timezone: 'America/Los_Angeles' } }))
 mockNuxtImport('useAuth', () => () => ({ data: { value: { user } } }) as any)
+mockNuxtImport('useUserStore', () => () => ({ profile: null }) as any)
 
 async function expandedText(toolName: string, response: any) {
   const wrapper = mount(ChatDomainToolCard, {

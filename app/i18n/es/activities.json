@@ -170,7 +170,7 @@
   "dedup_done_button": "Listo",
   "dedup_done": "Deduplicación completada",
   "dedup_duplicate": "Duplicado",
-  "dedup_found": "Se encontraron <b>{count}</b> grupos de actividades duplicadas.",
+  "dedup_found": "{count, plural, one {Se encontró <b>#</b> grupo de actividades duplicadas.} other {Se encontraron <b>#</b> grupos de actividades duplicadas.}}",
   "dedup_group": "Grupo",
   "dedup_intro": "Busca entrenamientos duplicados en tu historial. Identificamos actividades similares por hora, duración y metadatos para que las revises antes de fusionarlas.",
   "dedup_keeping": "Se conserva (mejor versión)",

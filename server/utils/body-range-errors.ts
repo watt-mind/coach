@@ -4,7 +4,9 @@ import type { RangedField } from '../../shared/body-ranges'
 export const BODY_RANGE_ERRORS = {
   weight: 'Weight must be between 20 and 350 kg (45 and 771 lb).',
   height: 'Height must be between 90 and 250 cm (3 ft and 8 ft 2 in).',
-  bodyFat: 'Body fat must be between 0 and 80%.'
+  bodyFat: 'Body fat must be between 0 and 80%.',
+  measurement: 'This value cannot be right for this measurement. Check the number.',
+  dob: 'Enter a date of birth in the past.'
 }
 
 export function impossibleWellnessError(fields: RangedField[]) {

@@ -170,7 +170,7 @@
   "dedup_done_button": "Done",
   "dedup_done": "Deduplication complete",
   "dedup_duplicate": "Duplicate",
-  "dedup_found": "Found <b>{count}</b> sets of duplicate activities.",
+  "dedup_found": "{count, plural, one {Found <b>#</b> set of duplicate activities.} other {Found <b>#</b> sets of duplicate activities.}}",
   "dedup_group": "Group",
   "dedup_intro": "Scan your activity history for duplicate workouts. We'll identify similar activities based on time, duration, and metadata, and let you review them before merging.",
   "dedup_keeping": "Keeping (best version)",

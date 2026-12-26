@@ -200,7 +200,14 @@
     return formatNumber(value, 1)
   }
 
-  function formatAxisTick(value: number | string, rawUnit = '') {
+  /** Enough decimals that neighbouring ticks of a distance differ: laps of 0.98 and 1 mi. */
+  function distanceTick(value: number, metersPerUnit: number, ticks: { value: number }[]) {
+    const step = Math.abs((ticks[1]?.value ?? 0) - (ticks[0]?.value ?? 0)) / metersPerUnit
+    const digits = step > 0 ? Math.min(3, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9))) : 1
+    return formatNumber(value, digits)
+  }
+
+  function formatAxisTick(value: number | string, rawUnit = '', ticks: { value: number }[] = []) {
     const raw = Number(value)
     if (Number.isNaN(raw)) return String(value)
     const { value: numeric, unit } = localizeChartValue(raw, rawUnit, distanceUnits.value)
@@ -212,8 +219,12 @@
     }
 
     if (unit === 'm' && rawUnit !== 'elevation') {
-      if (Math.abs(numeric) >= 1000) return `${roundValue(numeric / 1000)} km`
+      if (Math.abs(numeric) >= 1000) return `${distanceTick(numeric / 1000, 1000, ticks)} km`
       return `${formatNumber(numeric)} m`
+    }
+
+    if (unit === 'mi' && rawUnit === 'm') {
+      return `${distanceTick(numeric, 1609.344, ticks)} mi`
     }
 
     if (unit === 'ml') {
@@ -229,12 +240,25 @@
     return `${roundValue(numeric)} ${unit}`
   }
 
+  function hasAxis(id: string) {
+    return Boolean(props.data?.datasets?.some((dataset: any) => dataset.yAxisID === id))
+  }
+
+  /** What an axis of its own shows: "Normalized Power (W)". */
+  function metricTitle(id: string, unit = '') {
+    const label = props.data?.datasets?.find((dataset: any) => dataset.yAxisID === id)?.label || ''
+    const shown = axisTitle(unit)
+    return shown && !label.includes(shown) ? `${label} (${shown})` : label
+  }
+
   const chartOptions = computed(() => {
     const visualType = props.visualType
     const stacked = visualType === 'stackedBar'
     const isHorizontal = visualType === 'horizontalBar'
     const isScatter = visualType === 'scatter'
     const isCombo = visualType === 'combo'
+    // Two metrics of different units, such as watts and TSS, each on its own axis.
+    const splitAxes = !isCombo && hasAxis('y1')
     const settings = props.config.settings || {}
     const { triggerScrub, triggerZoom } = useAnalyticsBus()
 
@@ -308,7 +332,7 @@
                 return `${pointLabel}${formatUnitValue(xValue, props.axisUnits.x)} / ${formatUnitValue(yValue, props.axisUnits.y)}`
               }
 
-              return `${context.dataset.label}: ${formatUnitValue(context.parsed?.y ?? context.parsed?.x, datasetUnit || props.axisUnits.y)}`
+              return `${context.dataset.label}: ${formatUnitValue(isHorizontal ? context.parsed?.x : context.parsed?.y, datasetUnit || props.axisUnits.y)}`
             }
           }
         },
@@ -378,7 +402,7 @@
                       xType === 'logarithmic' ||
                       xType === 'linear'
                     ) {
-                      return formatAxisTick(value, props.axisUnits.x)
+                      return formatAxisTick(value, props.axisUnits.x, ticks)
                     }
 
                     if (typeof value === 'number' && Array.isArray(props.data?.labels)) {
@@ -411,18 +435,20 @@
                   font: { size: 12, weight: 600 },
                   maxTicksLimit: 6,
                   // Let the category scale resolve its labels for horizontal bars.
-                  callback: (value: number | string) =>
+                  callback: (value: number | string, _index: number, ticks: any[]) =>
                     isHorizontal
                       ? (props.data?.labels?.[Number(value)] ?? value)
-                      : formatAxisTick(value, props.axisUnits.y)
+                      : formatAxisTick(value, props.axisUnits.y, ticks)
                 },
                 title: {
-                  display: Boolean(axisTitle(props.axisUnits.y)) && !isHorizontal,
-                  text: axisTitle(props.axisUnits.y)
+                  display: (splitAxes || Boolean(axisTitle(props.axisUnits.y))) && !isHorizontal,
+                  text: splitAxes
+                    ? metricTitle('y', props.axisUnits.y)
+                    : axisTitle(props.axisUnits.y)
                 },
                 border: { display: false }
               },
-              ...(isCombo
+              ...(isCombo || splitAxes
                 ? {
                     y1: {
                       position: 'left' as const,
@@ -430,12 +456,20 @@
                       ticks: {
                         font: { size: 12, weight: 600 },
                         maxTicksLimit: 6,
-                        callback: (value: number | string) =>
-                          formatAxisTick(value, props.axisUnits.y1 || props.axisUnits.y)
+                        callback: (value: number | string, _index: number, ticks: any[]) =>
+                          formatAxisTick(
+                            value,
+                            splitAxes
+                              ? props.axisUnits.y1
+                              : props.axisUnits.y1 || props.axisUnits.y,
+                            ticks
+                          )
                       },
                       title: {
-                        display: Boolean(axisTitle(props.axisUnits.y1)),
-                        text: axisTitle(props.axisUnits.y1)
+                        display: splitAxes || Boolean(axisTitle(props.axisUnits.y1)),
+                        text: splitAxes
+                          ? metricTitle('y1', props.axisUnits.y1)
+                          : axisTitle(props.axisUnits.y1)
                       },
                       border: { display: false }
                     }

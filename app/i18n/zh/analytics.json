@@ -869,5 +869,6 @@
   "preset_source_summary": "训练概要",
   "preset_source_zones": "训练区间",
   "preset_source_intervals": "训练间歇",
-  "comparison_choose_workouts": "选择训练"
+  "comparison_choose_workouts": "选择训练",
+  "builder_toast_field_required": "请为每个指标选择一个字段。"
 }

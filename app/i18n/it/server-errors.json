@@ -150,6 +150,14 @@
   "export_ride_only": "ROUVY, ZWO, MRC ed ERG accettano solo allenamenti in bici. Usa FIT o Intervals.icu per questo allenamento.",
   "export_garmin_strength": "Gli allenamenti di forza non possono ancora essere inviati a Garmin. Pubblicali invece su Intervals.icu.",
   "export_open_step_power": "Il passaggio «{step}» non ha un obiettivo di potenza, cosa che i file MRC ed ERG non possono esprimere. Usa FIT o ZWO.",
+  "export_step_target_unsupported": "Il passo \"{step}\" ha un obiettivo non supportato da questo sport o formato. Scegli un altro tipo di obiettivo o nessuno.",
+  "workout_duration_range": "La durata deve essere compresa tra 1 secondo e 7 giorni.",
+  "workout_distance_range": "La distanza deve essere compresa tra 0 e 5.000 km.",
+  "workout_load_range": "Il carico di allenamento deve essere compreso tra 0 e 5.000.",
+  "workout_calories_range": "Le calorie devono essere comprese tra 0 e 100.000.",
+  "workout_elevation_range": "Il dislivello positivo deve essere compreso tra 0 e 100.000 m.",
+  "workout_rpe_range": "Lo sforzo percepito deve essere compreso tra 1 e 10.",
+  "workout_future_day": "Non è possibile registrare un allenamento per un giorno futuro.",
   "step_pace_unresolved": "Non è possibile calcolare il ritmo del passo {step}. Impostalo di nuovo o aggiungi il tuo ritmo soglia nelle impostazioni dello sport.",
   "step_out_of_range": "Il passo {step} ha una lunghezza o un ritmo fuori dall’intervallo possibile. Correggilo, poi salva.",
   "link_same_day": "Per collegarli, l’allenamento e quello pianificato devono essere nello stesso giorno.",
@@ -190,5 +198,11 @@
   "body_fat_out_of_range": "Il grasso corporeo deve essere compreso tra 0 e 80%.",
   "wellness_values_impossible": "Alcuni valori non possono essere corretti. Controlla peso, sonno, frequenza cardiaca e pressione sanguigna.",
   "report_no_data": "Non c’è nulla da analizzare in questo periodo. Scegli un periodo più lungo o altri dati.",
-  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi."
+  "support_rate_limited": "Sono stati inviati troppi messaggi di assistenza di recente. Riprova più tardi.",
+  "measurement_impossible": "Questo valore non può essere corretto per questa misura. Controlla il numero.",
+  "birth_date_invalid": "Inserisci una data di nascita nel passato.",
+  "goal_title_required": "Inserisci un titolo per l’obiettivo.",
+  "goal_deadline_past": "La scadenza non può essere nel passato.",
+  "goal_value_too_low": "Un obiettivo deve avere un valore finale maggiore di zero e gli altri valori non possono essere negativi.",
+  "goal_weekly_hours_too_high": "Una settimana ha solo 168 ore."
 }

@@ -46,7 +46,8 @@ const SUMMARY_FIELDS = {
   cadence: ['averageCadence', 'maxCadence'],
   velocity: ['averageSpeed'],
   distance: ['distanceMeters'],
-  altitude: ['elevationGain']
+  altitude: ['elevationGain'],
+  temp: ['avgTemp']
 } as const
 
 const hasSamples = (series: unknown): series is unknown[] =>

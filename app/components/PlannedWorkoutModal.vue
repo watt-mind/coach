@@ -553,82 +553,7 @@
             </UButton>
           </div>
 
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_field_title') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.title"
-              aria-required="true"
-              :aria-label="t('modal_field_title')"
-              :placeholder="t('modal_title_placeholder')"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.durationMinutes"
-              aria-required="true"
-              :aria-label="t('detail_duration_minutes')"
-              type="number"
-              step="any"
-              placeholder="60"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_distance_unit', { unit: distanceUnit }) }}
-            </label>
-            <UInput
-              v-model="manualWorkout.distanceKm"
-              :aria-label="t('modal_distance_unit', { unit: distanceUnit })"
-              type="number"
-              step="0.1"
-              placeholder="10.5"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_tss_load') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.tss"
-              :aria-label="t('modal_tss_load')"
-              type="number"
-              placeholder="85"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_rpe') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.rpe"
-              :aria-label="t('modal_rpe')"
-              type="number"
-              min="1"
-              max="10"
-              placeholder="7"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_notes') }}
-            </label>
-            <UTextarea
-              v-model="manualWorkout.description"
-              :aria-label="t('modal_notes')"
-              :placeholder="t('modal_notes_placeholder')"
-              :rows="3"
-            />
-          </div>
+          <ManualWorkoutFields v-model="manualWorkout" :errors="manualWorkoutErrors" />
 
           <div class="flex gap-2 pt-2">
             <UButton
@@ -853,9 +778,10 @@
   import { isPlannedNote } from '~~/shared/planned-note'
   import { useTranslate } from '@tolgee/vue'
 
+  import ManualWorkoutFields from '~/components/workouts/ManualWorkoutFields.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+  import { useManualWorkout } from '~/composables/useManualWorkout'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
-  import { distanceInputToKm } from '~/utils/display-units'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import {
     normalizeStrengthBlocks,
@@ -1072,27 +998,13 @@
     }
   }
 
-  const manualWorkout = ref({
-    title: '',
-    durationMinutes: '',
-    distanceKm: '',
-    tss: '',
-    rpe: '',
-    description: ''
-  })
-
-  // Minutes may have decimals: 30.5 minutes are 1830 seconds.
-  const manualDurationSec = computed(() =>
-    Math.round(Number(String(manualWorkout.value.durationMinutes).replace(',', '.')) * 60)
-  )
-
-  const isManualWorkoutValid = computed(() => {
-    return (
-      manualWorkout.value.title.trim() !== '' &&
-      Number.isFinite(manualDurationSec.value) &&
-      manualDurationSec.value > 0
-    )
-  })
+  const {
+    draft: manualWorkout,
+    values: manualWorkoutValues,
+    errors: manualWorkoutErrors,
+    isValid: isManualWorkoutValid,
+    reset: resetManualWorkout
+  } = useManualWorkout()
 
   // Watch for workout selector opening
   watch(showWorkoutSelector, async (show) => {
@@ -1123,17 +1035,6 @@
   /** Closes the modal unless it shows another workout by now. */
   function closeModalFor(plannedWorkoutId: string) {
     if (props.plannedWorkout?.id === plannedWorkoutId) closeModal()
-  }
-
-  function resetManualWorkout() {
-    manualWorkout.value = {
-      title: '',
-      durationMinutes: '',
-      distanceKm: '',
-      tss: '',
-      rpe: '',
-      description: ''
-    }
   }
 
   function cancelManualEntry() {
@@ -1225,11 +1126,6 @@
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      const durationSec = manualDurationSec.value
-      const distanceMeters = manualWorkout.value.distanceKm
-        ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
-        : null
-
       // Planned dates are calendar days. With a planned start time, send that moment; without one,
       // send the day so the server applies the user's timezone.
       const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
@@ -1241,14 +1137,9 @@
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: {
-          title: manualWorkout.value.title,
+          ...manualWorkoutValues.value,
           type: props.plannedWorkout.type || 'Activity',
           date,
-          durationSec,
-          distanceMeters,
-          tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
-          rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
-          description: manualWorkout.value.description || null,
           plannedWorkoutId: id
         }
       })

@@ -2,6 +2,7 @@ import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { movedEventEnd } from '../../../shared/event-dates'
 import { prisma } from '../../utils/db'
+import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
@@ -85,7 +86,7 @@ const goalEventDataSchema = z.object({
 
 const goalPatchSchema = z.object({
   type: z.string().optional(),
-  title: z.string().optional(),
+  title: z.string().trim().optional(),
   description: z.string().nullable().optional(),
   metric: z.string().nullable().optional(),
   currentValue: z.number().finite().nullable().optional(),
@@ -148,6 +149,21 @@ export default defineEventHandler(async (event) => {
     })
   }
   const body = parsed.data
+
+  const timezone =
+    body.targetDate || body.eventDate || existingGoal.targetDate
+      ? await getUserTimezone(userId)
+      : 'UTC'
+  const storedDay = (date: Date | string) =>
+    toStoredDay(new Date(date), timezone).toISOString().slice(0, 10)
+  assertPossibleGoal(
+    { ...body, targetDate: body.targetDate && storedDay(body.targetDate) },
+    timezone,
+    {
+      ...existingGoal,
+      targetDate: existingGoal.targetDate && storedDay(existingGoal.targetDate)
+    }
+  )
 
   // Handle Event updates
   const { eventData, eventId, eventIds } = body
@@ -283,7 +299,7 @@ export default defineEventHandler(async (event) => {
   // Convert date strings to Date objects for Prisma
   for (const field of ['targetDate', 'eventDate'] as const) {
     if (data[field] && typeof data[field] === 'string') {
-      data[field] = toStoredDay(new Date(data[field]), await getUserTimezone(userId))
+      data[field] = toStoredDay(new Date(data[field]), timezone)
     }
   }
   data.updatedAt = new Date()

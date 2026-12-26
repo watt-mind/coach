@@ -667,7 +667,7 @@
             class="max-w-none"
             :ui="mobileListCardUi"
           >
-            <MDC :value="report.markdown" :components="{}" />
+            <MDC :value="report.markdown" :cache-key="`report-${report.id}`" :components="{}" />
           </UCard>
 
           <!-- Nutrition Analyzed -->

@@ -209,6 +209,16 @@
     }
   })
 
+  /** Workouts compared by two metrics that do not share a scale, such as watts and TSS. */
+  const splitsMetrics = computed(() => {
+    if (!['bar', 'line'].includes(visualType.value)) return false
+    if (props.config.comparison?.mode !== 'summary' || props.config.metrics?.length !== 2) {
+      return false
+    }
+    const scaleOf = (unit: string) => (unit === 'tss' ? 'load' : unit)
+    return scaleOf(axisUnits.value.y) !== scaleOf(axisUnits.value.y1)
+  })
+
   /** The recorded field behind a series, for units that depend on it. */
   function datasetField(index: number): string | undefined {
     const analysis = props.config.analysis
@@ -403,7 +413,12 @@
       borderDash: ds.borderDash,
       tension: ds.tension ?? (settings.smooth === false ? 0 : datasetType === 'line' ? 0.35 : 0),
       fill: ds.fill ?? false,
-      yAxisID: ds.yAxisID || (visualType.value === 'combo' && datasetType === 'line' ? 'y1' : 'y'),
+      yAxisID:
+        ds.yAxisID ||
+        ((visualType.value === 'combo' && datasetType === 'line') ||
+        (splitsMetrics.value && index === 1 && !ds.overlayMeta)
+          ? 'y1'
+          : 'y'),
       pointRadius:
         ds.pointRadius ??
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),

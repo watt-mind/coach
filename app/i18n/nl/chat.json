@@ -551,7 +551,7 @@
   "tool_call_ticket_prepared": "Ticketreactie voorbereid",
   "tool_call_ticket_update": "Update van ticketreactie",
   "tool_call_ticket_completed": "Ticketactie voltooid",
-  "tool_call_found": "{count} resultaten gevonden",
+  "tool_call_found": "{count, plural, one {# resultaat gevonden} other {# resultaten gevonden}}",
   "tool_call_success": "Bewerking geslaagd",
   "tool_call_input": "Invoerparameters",
   "tool_call_error": "Fout",

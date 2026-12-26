@@ -160,19 +160,6 @@
   "goals_empty_desc": "Tűzd ki az első célodat, hogy személyre szabott edzésajánlásokat kapj.",
   "goals_empty_title": "Nincs aktív cél",
   "goals_header": "Teljesítménycélok",
-  "goals_settings_title": "Célok",
-  "goals_settings_toast_deleted": "Cél törölve",
-  "goals_settings_toast_delete_failed": "Nem sikerült törölni a célt",
-  "goals_settings_toast_error": "Hiba",
-  "goals_settings_add": "Cél hozzáadása",
-  "goals_settings_create_title": "Új cél létrehozása",
-  "goals_settings_create_first": "Első cél létrehozása",
-  "goals_settings_cancel": "Mégse",
-  "goals_settings_delete_title": "Törlöd a célt?",
-  "goals_settings_delete_description": "Biztosan törlöd ezt a célt? Ez nem vonható vissza.",
-  "goals_settings_delete": "Cél törlése",
-  "goals_settings_empty_title": "Nincs kitűzött cél",
-  "goals_settings_empty_description": "Hozz létre egy célt személyre szabott AI-edzői tanácsokért.",
   "measurements_button_add": "Mérés hozzáadása",
   "measurements_button_cancel": "Mégse",
   "measurements_button_delete": "Törlés",
@@ -854,5 +841,6 @@
   "trophy_half_marathon": "Félmaraton",
   "trophy_marathon": "Maraton",
   "basic_error_range": "Adj meg egy értéket {min} és {max} között.",
-  "basic_error_name": "Add meg a neved."
+  "basic_error_name": "Add meg a neved.",
+  "basic_error_dob": "Adj meg egy múltbeli születési dátumot."
 }

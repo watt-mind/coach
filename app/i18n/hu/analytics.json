@@ -869,5 +869,6 @@
   "preset_source_summary": "Edzés összegzése",
   "preset_source_zones": "Edzés zónái",
   "preset_source_intervals": "Edzés intervallumai",
-  "comparison_choose_workouts": "Edzések kiválasztása"
+  "comparison_choose_workouts": "Edzések kiválasztása",
+  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz."
 }

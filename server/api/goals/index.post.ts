@@ -4,6 +4,7 @@ import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
@@ -74,9 +75,12 @@ defineRouteMeta({
 
 const goalSchema = z.object({
   type: z.enum(['BODY_COMPOSITION', 'EVENT', 'PERFORMANCE', 'CONSISTENCY']),
-  title: z.string(),
+  title: z.string().trim(),
   description: z.string().optional(),
-  targetDate: z.string().optional(), // ISO string
+  targetDate: z
+    .string()
+    .refine((value) => !value || !Number.isNaN(new Date(value).getTime()), 'Invalid date')
+    .optional(), // ISO string
   eventDate: z.string().optional(), // Added for other goals
   eventType: z.string().optional(), // Added for other goals
   metric: z.string().optional(),
@@ -123,6 +127,10 @@ export default defineEventHandler(async (event) => {
   }
 
   const data = result.data
+
+  const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
+  let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
+  assertPossibleGoal({ ...data, targetDate: finalTargetDate?.toISOString().slice(0, 10) }, timezone)
 
   // Consistency Check: Event driven goals must have at least one event
   const hasEventIds = (data.eventIds && data.eventIds.length > 0) || !!data.eventId
@@ -229,9 +237,6 @@ export default defineEventHandler(async (event) => {
     }
 
     // Determine targetDate if not set (use latest event date)
-    const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
-    let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
-
     if (!finalTargetDate && eventsToConnect.length > 0) {
       // We need to fetch the dates of the events to determine the latest one
       // Optimization: If we just created one, we know the date.

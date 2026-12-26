@@ -592,7 +592,7 @@
   import {
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace as formatPaceShared,
+    formatActivityPace,
     formatVelocity,
     isRideWorkoutType
   } from '~/utils/metrics'
@@ -1472,7 +1472,11 @@
   function formatPace(metersPerSecond: number) {
     if (!metersPerSecond || metersPerSecond <= 0) return '-'
     const paceSeconds = 1000 / metersPerSecond
-    return formatPaceShared(paceSeconds, userStore.profile?.distanceUnits || 'Kilometers')
+    return formatActivityPace(
+      paceSeconds,
+      userStore.profile?.distanceUnits || 'Kilometers',
+      workout.value?.type
+    )
   }
 
   const isRide = computed(() => isRideWorkoutType(workout.value?.type))

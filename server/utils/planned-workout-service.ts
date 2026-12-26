@@ -30,7 +30,10 @@ import {
   supersedeActiveStructureGenerationRuns
 } from './structure-generation-run'
 import { restartStructureGeneration } from './planned-workout-structure-trigger'
-import { hasRenderableStructure } from './structured-workout-persistence'
+import {
+  computeStructuredWorkoutMetrics,
+  hasRenderableStructure
+} from './structured-workout-persistence'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
@@ -170,10 +173,14 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
     where: { id: body.libraryTemplateId },
     select: { userId: true }
   })
-  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
-    userId,
-    ...(template ? [template.userId] : [])
-  ])
+  return isHandSetLoad(
+    body.tss,
+    body.workIntensity,
+    body.structuredWorkout,
+    body.type || 'Ride',
+    [userId, ...(template ? [template.userId] : [])],
+    body.durationSec
+  )
 }
 
 /**
@@ -478,6 +485,25 @@ function isOtherSport(from: string | null | undefined, to: string) {
   return newSport !== null && newSport !== oldSport
 }
 
+/** The load of a strength session follows its length, unless somebody chose it. */
+function strengthLoadAfterEdit(existing: any, durationSec: number) {
+  const structure = existing.structuredWorkout
+  if (structure?.steps?.length || !(structure?.exercises?.length || structure?.blocks?.length)) {
+    return {}
+  }
+  const rate = (sessionDurationSec?: number | null) =>
+    computeStructuredWorkoutMetrics(structure, {
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: [],
+      sessionDurationSec
+    })
+  // It used to be the load of the sets alone.
+  const isCalculated = [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss)
+  if (!isCalculated) return {}
+  const { tss, workIntensity } = rate(durationSec)
+  return { tss, workIntensity }
+}
+
 /**
  * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
  * go; for another duration they are stretched. Either way a generation that still runs worked from
@@ -524,7 +550,8 @@ async function structureFieldsAfterEdit(
       ...(hasOnlySteps(existing.structuredWorkout) && {
         distanceMeters: stretch(existing.distanceMeters),
         tss: stretch(existing.tss)
-      })
+      }),
+      ...strengthLoadAfterEdit(existing, edit.durationSec!)
     },
     restart
   }

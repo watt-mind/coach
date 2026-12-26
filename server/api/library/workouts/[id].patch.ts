@@ -144,7 +144,10 @@ export default defineEventHandler(async (event) => {
     )
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
-    const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
+    const strengthMetrics = computeStrengthExerciseMetrics(
+      data.structuredWorkout.exercises,
+      data.durationSec
+    )
     // An emptied load is calculated again; one that was not sent stays.
     const needsLoad = data.tss === undefined ? !existing.tss : !data.tss
     if (needsLoad && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
@@ -153,10 +156,21 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (data.structuredWorkout) {
+  // The load of a strength session follows its length, which can change alone.
+  const nextStructure =
+    data.structuredWorkout ??
+    (data.structuredWorkout === undefined &&
+      data.durationSec &&
+      !hasTemplateSteps(existing.structuredWorkout) &&
+      existing.structuredWorkout)
+  if (nextStructure) {
     const { isHandSet, load } = await recalculateTemplateLoad(
       existing,
-      { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
+      {
+        type: data.type ?? existing.type,
+        structuredWorkout: nextStructure,
+        durationSec: data.durationSec ?? existing.durationSec
+      },
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {
@@ -167,7 +181,8 @@ export default defineEventHandler(async (event) => {
       data.structuredWorkout,
       setsLoad ? isSentLoadHandSet : isHandSet
     )
-  } else if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
+  }
+  if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
 

@@ -1,3 +1,5 @@
+import { lapSplitsForAthlete } from '../pacing'
+
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
 
 interface LapStreams {
@@ -26,6 +28,17 @@ function readLap(split: any, field: LapMetricField): number | null {
     if (value !== null) return value
   }
   return null
+}
+
+/** The streams of a workout with its splits in the unit of the athlete who reads the chart. */
+export function withAthleteSplits(
+  workout: { type?: string | null; streams?: any },
+  distanceUnits?: string | null
+) {
+  const { streams } = workout
+  return (
+    streams && { ...streams, lapSplits: lapSplitsForAthlete(streams, distanceUnits, workout.type) }
+  )
 }
 
 /**

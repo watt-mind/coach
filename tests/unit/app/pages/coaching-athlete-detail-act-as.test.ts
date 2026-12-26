@@ -9,6 +9,7 @@ import AthleteCard from '../../../../app/components/coaching/AthleteCard.vue'
 import AthleteNutritionSummary from '../../../../app/components/coaching/AthleteNutritionSummary.vue'
 import AthleteDetailPage from '../../../../app/pages/coaching/athletes/[id]/index.vue'
 import { useCoachingStore } from '../../../../app/stores/coaching'
+import { useUserStore } from '../../../../app/stores/user'
 
 // Untranslated-key passthrough: `useCoachingI18n().tr` falls back to the
 // default string and interpolates `{name}` itself when Tolgee returns the key,
@@ -42,7 +43,7 @@ let athletePayload: Record<string, any> | null = null
 mockNuxtImport('useRoute', () => () => ({ params: { id: routeId }, query: {} }))
 mockNuxtImport('useAuth', () => () => ({
   status: ref('authenticated'),
-  data: ref({ user: { id: 'coach-1', weightUnits: 'Pounds', onboardingCompleted: true } }),
+  data: ref({ user: { id: 'coach-1', onboardingCompleted: true } }),
   getSession: vi.fn().mockResolvedValue(null),
   refresh: vi.fn().mockResolvedValue(null)
 }))
@@ -141,6 +142,7 @@ describe('Athlete detail act-as trigger accessible label (CW-642)', () => {
   it('shows recovery weight in the viewing coach’s unit', async () => {
     routeId = 'weight'
     athletePayload = buildAthleteResponse({ readinessSummary: { weight: 70 } })
+    useUserStore(useNuxtApp().$pinia as any).profile = { weightUnits: 'Pounds' } as any
     const wrapper = await mountPage()
     expect((wrapper.vm as any).$.setupState.recoveryMetrics).toContainEqual({
       label: 'athlete_detail_weight',

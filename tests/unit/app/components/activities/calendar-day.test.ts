@@ -168,3 +168,50 @@ describe('a week in the calendar', () => {
     expect(text).not.toContain('status_planned 0')
   })
 })
+
+describe('dropping a planned workout on a completed one', () => {
+  const drop = async (planned: Record<string, unknown>) => {
+    const cell = await mountCell([workout('done')])
+    const data = JSON.stringify({ id: 'plan', source: 'planned', status: 'planned', ...planned })
+    await cell.get('[draggable]').trigger('drop', { dataTransfer: { getData: () => data } })
+    return cell.emitted()
+  }
+
+  it('offers the link on the same day', async () => {
+    const emitted = await drop({ date: '2026-01-14T00:00:00.000Z' })
+    expect(emitted['link-activity']).toHaveLength(1)
+    expect(emitted['reschedule-activity']).toBeUndefined()
+  })
+
+  it('moves it from another day, because those cannot be linked', async () => {
+    const emitted = await drop({ date: '2026-01-12T00:00:00.000Z' })
+    expect(emitted['link-activity']).toBeUndefined()
+    expect(emitted['reschedule-activity']).toHaveLength(1)
+  })
+})
+
+describe('adding to the opened day', () => {
+  const buttons = async (day: string) => {
+    const panel = await mountSuspended(CalendarDayPanel, {
+      props: {
+        open: true,
+        day: { date: new Date(`${day}T00:00:00.000Z`), activities: [] },
+        hasPrevious: false,
+        hasNext: false,
+        nutritionEnabled: false,
+        streams: {},
+        zonesFor: () => null,
+        chartPreferenceFor: () => 'power' as const
+      },
+      global: { stubs: panelStubs }
+    })
+    return panel.text()
+  }
+
+  it('offers to log an activity up to today', async () => {
+    expect(await buttons('2026-01-14')).toContain('log_title')
+    const future = await buttons('2999-01-01')
+    expect(future).not.toContain('log_title')
+    expect(future).toContain('day_add_from_library')
+  })
+})

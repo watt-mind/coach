@@ -75,6 +75,9 @@ describe('PATCH /api/profile checks what was entered', () => {
     [{ weight: 6.1 }, 'Weight'],
     [{ weight: 1400, weightUnits: 'Pounds' }, 'Weight'],
     [{ height: 18 }, 'Height'],
+    [{ height: -180 }, 'Height'],
+    [{ dob: '2999-01-01' }, 'date of birth'],
+    [{ dob: 'soon' }, 'date of birth'],
     [{ name: '' }, 'name'],
     [{ name: '   ' }, 'name'],
     [{ name: null }, 'name']

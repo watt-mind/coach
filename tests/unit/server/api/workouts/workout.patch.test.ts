@@ -51,7 +51,7 @@ describe('fueling after a workout edit', () => {
     )
   })
 
-  it.each([{ calories: 1200 }, { calories: 0 }, { durationSec: 5400 }, { durationSec: 0 }])(
+  it.each([{ calories: 1200 }, { calories: 0 }, { durationSec: 5400 }])(
     'recalculates the day once for %o',
     async (body) => {
       await patch(body)
@@ -233,5 +233,35 @@ describe('a load of our own after an edit (CW-1392)', () => {
     vi.mocked(isDerivedTSS).mockResolvedValue(isDerived)
     await patch(body)
     expect(recalculateDerivedTSS).not.toHaveBeenCalled()
+  })
+})
+
+describe('impossible values in a workout edit', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
+    vi.mocked(workoutRepository.update).mockResolvedValue({ ...workout } as any)
+  })
+
+  it.each([
+    { durationSec: 0 },
+    { durationSec: -60 },
+    { durationSec: 8 * 86400 },
+    { distanceMeters: -4000 },
+    { calories: -1 },
+    { elevationGain: -5 }
+  ])('refuses %o', async (body) => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...workout } as any)
+
+    await expect(patch(body)).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('does not let an old one block other changes', async () => {
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ ...workout, durationSec: 0 } as any)
+
+    await patch({ title: 'Renamed', durationSec: 0 })
+
+    expect(workoutRepository.update).toHaveBeenCalled()
   })
 })

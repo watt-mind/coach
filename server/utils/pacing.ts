@@ -1,6 +1,9 @@
 import { resolveSplitPacingVerdictApplicability } from './services/workout-analysis-prompt'
 import type { WorkoutAnalysisFactsV2 } from './workout-analysis-facts'
 import { formatPromptPace } from './ai-prompt-format'
+import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
+
+const METERS_PER_MILE = 1609.344
 
 /**
  * Plain-language stand-in shown to the athlete when the split-strategy verdict
@@ -27,25 +30,66 @@ export interface PacingStrategyAnalysis {
   verdictWithheldReason: string | null
 }
 
+/** The pace of a split as its sport is read. */
+export function formatSplitPace(
+  paceSeconds: number,
+  distanceUnits?: string | null,
+  activityType?: string | null
+): string {
+  const swimPace = isSwimActivity(activityType) ? swimPaceText(paceSeconds) : null
+  return swimPace ?? formatPromptPace(paceSeconds, distanceUnits)
+}
+
+/** Strava sends splits per km (`metric`) and per mile (`standard`). */
+export function pickProviderSplits(
+  raw: { splits_metric?: unknown; splits_standard?: unknown },
+  distanceUnits?: string | null
+): any {
+  return distanceUnits === 'Miles'
+    ? raw.splits_standard || raw.splits_metric
+    : raw.splits_metric || raw.splits_standard
+}
+
+interface SplitStreams {
+  lapSplits?: unknown
+  time?: unknown
+  distance?: unknown
+}
+
 /**
- * Lap splits with the pace text in the athlete's distance unit.
+ * The distance splits of a workout as its athlete reads them: one per mile for miles, with paces
+ * per mile, and paces per 100 m for a swim.
  *
- * Splits are stored with per-km text, but also with `paceSeconds` (always seconds per
- * km). Writing the text again when splits are read keeps stored data independent of
- * the unit setting: old workouts need no backfill and a changed setting applies at once.
+ * Splits are stored per km, with `paceSeconds` always in seconds per km. Working them out again
+ * when they are read keeps stored data independent of the unit setting: old workouts need no
+ * backfill and a changed setting applies at once. Without the distance stream the stored ones stay.
  */
-export function withLapPaceUnits<T>(lapSplits: T, distanceUnits?: string | null): T {
+export function lapSplitsForAthlete(
+  streams: SplitStreams,
+  distanceUnits?: string | null,
+  activityType?: string | null
+): any {
+  const { lapSplits, time, distance } = streams
   if (!Array.isArray(lapSplits)) return lapSplits
-  return lapSplits.map((split) =>
-    split && split.paceSeconds > 0
-      ? { ...split, pace: formatPromptPace(split.paceSeconds, distanceUnits) }
-      : split
-  ) as T
+
+  const canCutMiles =
+    distanceUnits === 'Miles' &&
+    !isSwimActivity(activityType) &&
+    lapSplits.length > 0 &&
+    Array.isArray(time) &&
+    Array.isArray(distance) &&
+    time.length === distance.length
+  const miles = canCutMiles ? calculateLapSplits(time, distance, METERS_PER_MILE) : []
+
+  return (miles.length > 0 ? miles : lapSplits).map((split) => {
+    if (!(split?.paceSeconds > 0)) return split
+    return { ...split, pace: formatSplitPace(split.paceSeconds, distanceUnits, activityType) }
+  })
 }
 
 /**
  * Calculate lap splits from time and distance streams. The pace text is per km; read
- * stored splits through `withLapPaceUnits` before showing them.
+ * stored splits through `lapSplitsForAthlete` before showing them.
  * @param timeData - Array of elapsed time in seconds
  * @param distanceData - Array of cumulative distance in meters
  * @param lapDistance - Distance per lap in meters (default: 1000m = 1km)

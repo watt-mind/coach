@@ -2,16 +2,15 @@
 
 ## Overview
 
-This document outlines the comprehensive improvement plan for the Goals feature on `/profile/settings`. The goals feature allows users to set and track fitness goals across four categories: Body Composition, Event Preparation, Performance, and Consistency.
+This document outlines the comprehensive improvement plan for the Goals feature on `/profile/goals`. The goals feature allows users to set and track fitness goals across four categories: Body Composition, Event Preparation, Performance, and Consistency.
 
 ## Current Implementation
 
 ### Files
 
-- [`app/pages/profile/settings.vue`](../../../app/pages/profile/settings.vue) - Main settings page with tabs
-- [`app/components/profile/GoalsSettings.vue`](../../../app/components/profile/GoalsSettings.vue) - Goals tab container
+- [`app/pages/profile/goals.vue`](../../../app/pages/profile/goals.vue) - Goals page
 - [`app/components/goals/GoalCard.vue`](../../../app/components/goals/GoalCard.vue) - Individual goal display
-- [`app/components/goals/GoalWizard.vue`](../../../app/components/goals/GoalWizard.vue) - Goal creation wizard
+- [`app/components/goals/EventGoalWizard.vue`](../../../app/components/goals/EventGoalWizard.vue) - Form to add and edit goals
 - [`server/api/goals/index.get.ts`](../../../server/api/goals/index.get.ts) - Fetch goals API
 - [`server/api/goals/index.post.ts`](../../../server/api/goals/index.post.ts) - Create goal API
 - [`server/api/goals/[id].delete.ts`](../../../server/api/goals/[id].delete.ts) - Delete goal API
@@ -101,7 +100,7 @@ export default defineEventHandler(async (event) => {
 
 **Solution**:
 
-- Add status filter tabs in GoalsSettings (Active, Completed, Archived)
+- Add status filter tabs on the goals page (Active, Completed, Archived)
 - Add "Mark Complete" action to GoalCard
 - Show completion celebration modal with achievement stats
 - Display completion date and time to achieve
@@ -172,7 +171,7 @@ export default defineEventHandler(async (event) => {
 
 ### 7. Filtering & Organization
 
-**Add to GoalsSettings**:
+**Add to the goals page**:
 
 - Filter by:
   - Goal type (multi-select)

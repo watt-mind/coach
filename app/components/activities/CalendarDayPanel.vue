@@ -98,8 +98,18 @@
           </div>
         </section>
 
-        <div v-else class="flex flex-col items-start gap-3">
-          <p class="text-sm text-muted">{{ t('day_no_workouts') }}</p>
+        <p v-else class="text-sm text-muted">{{ t('day_no_workouts') }}</p>
+
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            v-if="!isFutureDay"
+            color="neutral"
+            variant="outline"
+            icon="i-ph-plus-bold"
+            @click="$emit('log-activity', day.date)"
+          >
+            {{ tWorkout('log_title') }}
+          </UButton>
           <UButton
             color="neutral"
             variant="outline"
@@ -232,6 +242,7 @@
     'merge-activity': [data: { source: CalendarActivity; target: CalendarActivity }]
     'save-to-library': [activity: CalendarActivity]
     'open-library': []
+    'log-activity': [date: Date]
   }>()
 
   const open = defineModel<boolean>('open', { default: false })
@@ -268,6 +279,11 @@
         })
       : ''
   )
+
+  const todayKey = computed(() => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'))
+  const dayKey = computed(() => (props.day ? formatDateUTC(props.day.date, 'yyyy-MM-dd') : ''))
+  /** What is done is logged; a day to come only has plans. */
+  const isFutureDay = computed(() => dayKey.value > todayKey.value)
 
   const activities = computed(() => props.day?.activities || [])
   /** A coach's note is stored with the planned workouts and reads like any other note. */
@@ -352,8 +368,7 @@
 
   const nutritionBarClass = computed(() => {
     // A day that isn't over yet has no verdict.
-    const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    if (!props.day || formatDateUTC(props.day.date, 'yyyy-MM-dd') >= today) return 'bg-data-gray'
+    if (!props.day || dayKey.value >= todayKey.value) return 'bg-data-gray'
     const share = nutrition.value?.share ?? 0
     if (share >= 0.9 && share <= 1.1) return 'bg-data-green'
     if (share >= 0.8 && share <= 1.2) return 'bg-data-amber'

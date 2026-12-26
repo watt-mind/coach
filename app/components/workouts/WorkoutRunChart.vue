@@ -363,6 +363,7 @@
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
   import WorkoutStepsEditor from './planned/WorkoutStepsEditor.vue'
+  import { enteredPaceText } from '~/utils/step-pace'
   import { convertDistance, formatPace, usesImperialDistance } from '~/utils/metrics'
 
   const { enumLabel } = useEnumLabel()
@@ -1397,6 +1398,13 @@
       if (typeof power?.value === 'number') return `${label(power.value)}${suffix}`
       return null
     }
+
+    const entered = enteredPaceText(target, {
+      workoutType: props.workout?.type,
+      distanceUnits: userStore.profile?.distanceUnits,
+      paceLabel: t.value('chart_pace')
+    })
+    if (entered) return entered
 
     const paceZoneLabel = getPaceZoneLabel(target as any)
     if (paceZoneLabel) return `${paceZoneLabel} ${t.value('chart_pace')}`

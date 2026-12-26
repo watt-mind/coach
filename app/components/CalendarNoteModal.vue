@@ -24,7 +24,7 @@
 
         <!-- Description -->
         <div v-if="note.description" class="max-w-none">
-          <MDC :value="note.description" />
+          <MDC :value="note.description" :cache-key="`calendar-note-${note.id}`" />
         </div>
         <div v-else class="text-sm text-muted">{{ t('note_no_description') }}</div>
       </div>

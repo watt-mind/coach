@@ -869,5 +869,6 @@
   "preset_source_summary": "Workout summary",
   "preset_source_zones": "Workout zones",
   "preset_source_intervals": "Workout intervals",
-  "comparison_choose_workouts": "Choose workouts"
+  "comparison_choose_workouts": "Choose workouts",
+  "builder_toast_field_required": "Choose a field for every metric."
 }

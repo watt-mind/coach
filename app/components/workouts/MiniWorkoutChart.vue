@@ -183,7 +183,15 @@
     )
   )
 
-  const zoneProfileSnapshot = computed(() => normalizedWorkout.value?.zoneProfileSnapshot || null)
+  // Zone targets in watts and bpm refer to the same thresholds as the zones drawn.
+  const zoneProfileSnapshot = computed(() => {
+    const { powerZones, hrZones } = effectiveSportSettings.value
+    return {
+      ...normalizedWorkout.value?.zoneProfileSnapshot,
+      power: { unit: 'watts' as const, ranges: powerZones },
+      heartRate: { unit: 'bpm' as const, ranges: hrZones }
+    }
+  })
 
   const chartMetric = computed<ChartMetric>(() =>
     props.preference === 'hr' ? 'hr' : props.preference === 'pace' ? 'pace' : 'power'

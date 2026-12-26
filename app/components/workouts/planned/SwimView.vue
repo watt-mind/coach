@@ -43,8 +43,10 @@
               <span v-else-if="row.step.durationSeconds || row.step.duration">{{
                 formatCompactDuration(row.step.durationSeconds || row.step.duration)
               }}</span>
-              <span class="mx-2">•</span>
-              <span>{{ row.step.description || t('view_steady') }}</span>
+              <template v-for="detail in stepDetails(row.step)" :key="detail">
+                <span class="mx-2">•</span>
+                <span>{{ detail }}</span>
+              </template>
             </div>
             <div v-else-if="row.step.description" class="text-sm text-muted">
               {{ row.step.description }}
@@ -74,12 +76,14 @@
   import { plannedStepReps } from '#shared/planned-step-traversal'
   import { isIntervalsImport } from '#shared/planned-step-distance'
   import { expandWallRests } from '#shared/planned-wall-rests'
+  import { enteredTargetText } from '~/utils/step-pace'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
 
   const { t } = useTranslate('planned-workout')
+  const { units: distanceUnits } = useDistanceUnits()
   const props = defineProps<{
     workout: any
     userFtp?: number
@@ -97,6 +101,17 @@
     get: () => props.stepsTab || 'view',
     set: (val) => emit('update:stepsTab', val)
   })
+
+  /** The target as it was entered and the note of a step; without either it is a steady one. */
+  function stepDetails(step: any): string[] {
+    const target = enteredTargetText(step, {
+      workoutType: props.workout.type,
+      distanceUnits: distanceUnits.value,
+      paceLabel: t.value('steps_metric_upper_pace')
+    })
+    const details = [target, step.description].filter(Boolean)
+    return details.length ? details : [t.value('view_steady')]
+  }
 
   /** Each step once, under the number of times it is done; a group is followed by its steps. */
   function listRows(nodes: any[], depth = 0): any[] {

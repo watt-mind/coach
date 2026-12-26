@@ -891,7 +891,7 @@
     convertElevation,
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     formatVelocity,
     getElevationUnitLabel,
@@ -1829,7 +1829,7 @@
     if (metric === 'hr') return `${Math.round(value)} bpm`
     // Runs, walks and swims are read as pace, everything else as speed.
     if (!isPaceSport.value) return formatVelocity(value, units.value)
-    return value > 0 ? formatPace(1000 / value, units.value) : '–'
+    return value > 0 ? formatActivityPace(1000 / value, units.value, workout.value?.type) : '–'
   }
 
   // Shared by the execution table, the interval section and the advanced section.
@@ -2347,7 +2347,7 @@
     const { distanceMeters, durationSec } = workout.value ?? {}
     if (!distanceMeters || !durationSec) return ''
     return isPaceSport.value
-      ? formatPace((durationSec / distanceMeters) * 1000, units.value)
+      ? formatActivityPace((durationSec / distanceMeters) * 1000, units.value, workout.value?.type)
       : formatVelocity(distanceMeters / durationSec, units.value)
   })
 

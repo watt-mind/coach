@@ -55,7 +55,7 @@
           />
         </UFormField>
 
-        <UFormField :label="t('basic_form_dob')" name="dob">
+        <UFormField :label="t('basic_form_dob')" name="dob" :error="errors.dob">
           <UInput
             id="profile-dob-input"
             v-model="dobValue"
@@ -577,7 +577,7 @@
   import { countries } from '~/utils/countries'
   import { cmToFtIn, formatHeight, ftInToCm, LBS_TO_KG } from '~/utils/metrics'
   import { measurementSourceLabel } from '~/utils/measurement-source'
-  import { BODY_RANGES, isOutOfRange } from '#shared/body-ranges'
+  import { BODY_RANGES, isOutOfRange, isPossibleBirthDate } from '#shared/body-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
   import { uiLanguageFormValue } from '#shared/ui-locale'
@@ -1063,17 +1063,20 @@
   // Shown from the first attempt to save, and gone as soon as the value is right. An old value
   // that was not touched never stops the rest from being saved.
   const showErrors = ref(false)
-  const errors = computed<{ name?: string; weight?: string; height?: string }>(() =>
-    showErrors.value ? findErrors() : {}
-  )
+  type FieldErrors = { name?: string; dob?: string; weight?: string; height?: string }
+  const errors = computed<FieldErrors>(() => (showErrors.value ? findErrors() : {}))
 
   function findErrors() {
     const { current, changes } = changedFields()
     const range = (min: string, max: string) =>
       tr('basic_error_range', `Enter a value between ${min} and ${max}.`, { min, max })
-    const found: { name?: string; weight?: string; height?: string } = {}
+    const found: FieldErrors = {}
 
     if ('name' in changes && !changes.name) found.name = tr('basic_error_name', 'Enter your name.')
+    const today = new Date().toISOString().slice(0, 10)
+    if (typeof changes.dob === 'string' && !isPossibleBirthDate(changes.dob.slice(0, 10), today)) {
+      found.dob = tr('basic_error_dob', 'Enter a date of birth in the past.')
+    }
 
     const { weight, height } = BODY_RANGES
     if (changes.weight != null) {
@@ -1102,7 +1105,7 @@
 
   function saveProfile() {
     showErrors.value = true
-    const field = (['name', 'weight', 'height'] as const).find((key) => errors.value[key])
+    const field = (['name', 'dob', 'weight', 'height'] as const).find((key) => errors.value[key])
     if (field) {
       document.querySelector<HTMLElement>(`input[id^="profile-${field}-"]`)?.focus()
       return

@@ -7,6 +7,7 @@ import {
   mergeWorkoutTags,
   normalizeTagList
 } from '../../utils/workout-tags'
+import { workoutValueError } from '../../utils/workout-values'
 import { editWorkout } from '../../utils/services/workoutEditService'
 
 const patchSchema = z.object({
@@ -130,6 +131,12 @@ export default defineEventHandler(async (event) => {
       message: 'Workout not found or access denied'
     })
   }
+
+  const valueError = workoutValueError(
+    { durationSec, distanceMeters, trainingLoad, tss, calories, elevationGain },
+    workout
+  )
+  if (valueError) throw createError({ statusCode: 400, message: valueError })
 
   const extra: Record<string, any> = {}
   if (customMetrics !== undefined) extra.customMetrics = toPrismaInputJsonValue(customMetrics)

@@ -1,6 +1,7 @@
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import {
+  firstFreePlanSlug,
   normalizePublicPlanSlug,
   planPublicationSchema,
   validatePublicationState
@@ -63,10 +64,26 @@ export default defineEventHandler(async (event) => {
   const sampleWeekIds = (
     body.sampleWeekIds ?? existingPlan.sampleWeeks.map(({ weekId }) => weekId)
   ).filter((weekId) => availableWeekIds.has(weekId))
-  // Links use the slug, so a saved one only changes when another is sent.
-  const slug =
-    normalizePublicPlanSlug(body.slug) ??
-    (existingPlan.slug ? undefined : normalizePublicPlanSlug(existingPlan.name))
+  // Links use the slug, so a saved one only changes when another is sent. A plan without one gets
+  // it from its name once it is published. Many plans have the same name, so that slug must not
+  // fail when it is taken; only one the author typed can.
+  const nameSlug = normalizePublicPlanSlug(existingPlan.name) ?? 'training-plan'
+  const sentSlug = normalizePublicPlanSlug(body.slug)
+  const isDerivedSlug = !existingPlan.slug && (!sentSlug || sentSlug === nameSlug)
+  const findDerivedSlug = async () => {
+    // Shortened, so that it also finds long slugs that gave way to a number.
+    const plans = await prisma.trainingPlan.findMany({
+      where: { slug: { startsWith: nameSlug.slice(0, 70) }, id: { not: id } },
+      select: { slug: true }
+    })
+    return firstFreePlanSlug(
+      nameSlug,
+      plans.map((plan) => plan.slug)
+    )
+  }
+  let slug: string | undefined
+  if (!isDerivedSlug) slug = sentSlug ?? undefined
+  else if (visibility !== 'PRIVATE') slug = await findDerivedSlug()
 
   validatePublicationState({
     visibility,
@@ -78,8 +95,8 @@ export default defineEventHandler(async (event) => {
     sampleWeekIds
   })
 
-  const updated = await prisma
-    .$transaction(async (tx) => {
+  const save = () =>
+    prisma.$transaction(async (tx) => {
       const plan = await tx.trainingPlan.update({
         where: { id },
         data: {
@@ -123,6 +140,14 @@ export default defineEventHandler(async (event) => {
       }
 
       return plan
+    })
+
+  const updated = await save()
+    .catch(async (error: any) => {
+      // Another plan took the slug a moment ago.
+      if (error?.code !== 'P2002' || !isDerivedSlug) throw error
+      slug = await findDerivedSlug()
+      return save()
     })
     .catch((error: any) => {
       if (error?.code === 'P2002') {

@@ -67,7 +67,8 @@ function holdsSummary(stored: StoredWorkout, summary: Session['summary']): boole
 /** Whether a stored workout has every channel of a recording, with no fewer samples. */
 async function holdsRecords(workoutId: string, records: any[]): Promise<boolean> {
   const channels = Object.entries(extractFitStreams(records)).filter(
-    ([, samples]) => samples.length > 0
+    // Imports from before the temperature was read lack it, and are the same recording.
+    ([channel, samples]) => samples.length > 0 && channel !== 'temp'
   )
   if (channels.length === 0) return true
   const stored = (await workoutStreamRepository.findByWorkoutId(workoutId)) as Record<

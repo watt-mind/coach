@@ -3,6 +3,7 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
+import { strengthSessionTss } from '../../shared/strength-load'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -563,14 +564,8 @@ export function normalizeStructuredWorkoutForPersistence(
     }
 
     const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
-    applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, {
-      ftp: context.refs.ftp,
-      lthr: context.refs.lthr,
-      maxHr: context.refs.maxHr,
-      thresholdPace: context.refs.thresholdPace,
-      hrZones: context.refs.hrZones,
-      powerZones: context.refs.powerZones,
-      paceZones: context.refs.paceZones
+    applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
+      keepSingleValues: Boolean(manualEdit)
     })
     if (typedPace) step.pace = typedPace
     applyStepIntentGuard(
@@ -766,14 +761,22 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   return Math.round(workDurationSec + sets * restDurationSec)
 }
 
-export function computeStrengthExerciseMetrics(exercises: any[] | undefined | null) {
+/**
+ * The load of a strength session. With a `sessionDurationSec`, that length is rated rather than the
+ * estimated time of the sets, which leaves out setting up and anything else around them.
+ */
+export function computeStrengthExerciseMetrics(
+  exercises: any[] | undefined | null,
+  sessionDurationSec?: number | null
+) {
   let durationSec = 0
 
   for (const exercise of exercises || []) {
     durationSec += estimateStrengthExerciseDurationSec(exercise)
   }
+  if (durationSec > 0 && sessionDurationSec) durationSec = sessionDurationSec
 
-  const tss = durationSec > 0 ? Math.round((durationSec / 3600) * 40) : 0
+  const tss = strengthSessionTss(durationSec)
   const workIntensity =
     durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
 
@@ -794,6 +797,8 @@ export function computeStructuredWorkoutMetrics(
     refs: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
     fallbackOrder: StepMetric[]
     workoutType?: string | null
+    /** The length of the whole session, which the load of one with only exercises is rated by. */
+    sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
   }
@@ -841,7 +846,8 @@ export function computeStructuredWorkoutMetrics(
     expandWallRests(structuredWorkout?.steps, { thresholdPace: context.refs.thresholdPace })
   )
   const strengthMetrics = computeStrengthExerciseMetrics(
-    collectStrengthExercises(structuredWorkout)
+    collectStrengthExercises(structuredWorkout),
+    structuredWorkout?.steps?.length ? null : context.sessionDurationSec
   )
   const durationSec = Math.round(totals.duration + strengthMetrics.durationSec)
   const tss = Math.round(totals.tss + strengthMetrics.tss)

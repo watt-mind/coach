@@ -94,6 +94,7 @@ export const TIMEZONE_COOKIE_NAME = 'cw_tz'
 
 export const useFormat = () => {
   const { data } = useAuth()
+  const userStore = useUserStore()
   const tzCookie = useCookie<string | null>(TIMEZONE_COOKIE_NAME, {
     maxAge: 60 * 60 * 24 * 365,
     sameSite: 'lax'
@@ -226,7 +227,7 @@ export const useFormat = () => {
   ) => {
     if (weightKg === null || weightKg === undefined) return '-'
 
-    const unit = overrideUnits || (data.value?.user as any)?.weightUnits || 'Kilograms'
+    const unit = overrideUnits || userStore.profile?.weightUnits || 'Kilograms'
     let value = weightKg
 
     if (unit === 'Pounds') {

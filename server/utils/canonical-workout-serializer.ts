@@ -93,6 +93,9 @@ function refusalMessage(issue: DestinationValidationIssue): string {
   if (issue.reason === 'open_step') {
     return `The step "${issue.stepName}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.`
   }
+  if (issue.stepName) {
+    return `The step "${issue.stepName}" has a target that this sport or format does not support. Choose another kind of target, or none.`
+  }
   return issue.message
 }
 

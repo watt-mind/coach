@@ -1,5 +1,6 @@
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
+import { usesPower } from '../../../shared/power-use'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
@@ -32,7 +33,8 @@ export default defineEventHandler(async (event) => {
       workoutCount,
       nutritionCount,
       wellnessCount,
-      latestWorkout
+      latestWorkout,
+      powerWorkout
     ] = await Promise.all([
       // Get Sport Settings via Repository (ensures Default exists)
       sportSettingsRepository.getByUserId(user.id),
@@ -216,6 +218,14 @@ export default defineEventHandler(async (event) => {
         where: { userId: user.id },
         orderBy: { date: 'desc' },
         select: { date: true }
+      }),
+      prisma.workout.findFirst({
+        where: {
+          userId: user.id,
+          isDuplicate: false,
+          OR: [{ averageWatts: { gt: 0 } }, { normalizedPower: { gt: 0 } }]
+        },
+        select: { id: true }
       })
     ])
 
@@ -441,7 +451,13 @@ export default defineEventHandler(async (event) => {
     const effectiveMaxHr = defaultProfile?.maxHr || user.maxHr
     const effectiveRestingHr = recentRestingHR || defaultProfile?.restingHr || user.restingHr
 
-    if (!effectiveFtp) missingFields.push('Functional Threshold Power (FTP)')
+    const athleteUsesPower = usesPower({
+      hasPowerData: Boolean(powerWorkout),
+      ftp: effectiveFtp,
+      profiles: sportSettings as { ftp?: number | null; types?: string[] | null }[]
+    })
+
+    if (!effectiveFtp && athleteUsesPower) missingFields.push('Functional Threshold Power (FTP)')
     if (!recentWeight) missingFields.push('Weight')
     if (!effectiveMaxHr || !effectiveRestingHr) missingFields.push('Heart Rate Settings (HRR)')
 
@@ -458,6 +474,7 @@ export default defineEventHandler(async (event) => {
       connected: true,
       hasReports: reportCount > 0,
       missingFields,
+      usesPower: athleteUsesPower,
       dataSyncStatus: {
         workouts: workoutCount > 0,
         nutrition: nutritionCount > 0,

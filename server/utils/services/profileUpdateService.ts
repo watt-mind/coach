@@ -5,7 +5,7 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
-import { isOutOfRange } from '../../../shared/body-ranges'
+import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
 import { BODY_RANGE_ERRORS } from '../body-range-errors'
 
 /** A value that must not be saved; the message is for the athlete. */
@@ -38,7 +38,8 @@ export const profileUpdateService = {
       select: {
         name: true,
         weight: true,
-        height: true
+        height: true,
+        dob: true
       }
     })
 
@@ -60,6 +61,14 @@ export const profileUpdateService = {
     }
     if (heightChanged && isOutOfRange('height', fields.height)) {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
+    }
+
+    if (typeof fields.dob === 'string' && fields.dob) {
+      const birthDate = fields.dob.slice(0, 10)
+      const isChanged = birthDate !== currentUser?.dob?.toISOString().slice(0, 10)
+      if (isChanged && !isPossibleBirthDate(birthDate, new Date().toISOString().slice(0, 10))) {
+        throw new ProfileInputError(BODY_RANGE_ERRORS.dob)
+      }
     }
 
     if (Object.keys(fields).length > 0) {
