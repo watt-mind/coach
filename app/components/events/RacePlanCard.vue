@@ -49,7 +49,9 @@
             >{{ prediction.basis.workout.title }}</NuxtLink
           >
         </p>
-        <p class="mt-1 text-sm text-muted">{{ t('race_plan_today') }}</p>
+        <p class="mt-1 text-sm text-muted">
+          {{ t(prediction.mayBeFaster ? 'race_plan_today_easy' : 'race_plan_today') }}
+        </p>
         <p v-if="prediction.shortLongestRunM" class="mt-1 text-sm text-muted">
           {{ t('race_plan_long_run', { distance: distanceLabel(prediction.shortLongestRunM, 0) }) }}
         </p>
@@ -64,7 +66,7 @@
         </h3>
         <p v-if="plan.unlikelyDuration" class="mt-1 text-sm text-muted">
           {{
-            t(plan.unlikelyDuration.isFaster ? 'race_plan_goal_fast' : 'race_plan_goal_slow', {
+            t(durationNoteKey, {
               time: formatClock(plan.unlikelyDuration.seconds)
             })
           }}
@@ -96,11 +98,12 @@
           <p v-if="!plan.sections.length && plan.target" class="mt-1 text-sm text-muted">
             {{ t('race_plan_fueling_for', { time: formatClock(plan.target.seconds) }) }}
           </p>
-          <p v-if="!fueling.carbsPerHour" class="mt-2 text-sm text-muted">
+          <p v-if="fueling.isShort" class="mt-2 text-sm text-muted">
             {{ t('race_plan_no_fuel') }}
           </p>
           <div v-else class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
             <UiStatCard
+              v-if="fueling.carbsPerHour"
               flat
               :label="t('race_plan_carbs')"
               :value="formatNumber(fueling.carbsPerHour)"
@@ -121,7 +124,10 @@
               :unit="t('race_plan_unit_sodium')"
             />
           </div>
-          <p v-if="fueling.carbsPerHour" class="mt-2 text-sm text-muted">
+          <p v-if="fueling.fluidPerHourMl" class="mt-2 text-sm text-muted">
+            {{ t('race_plan_thirst') }}
+          </p>
+          <p v-if="fueling.carbsPerHour" class="mt-1 text-sm text-muted">
             {{ t('race_plan_carbs_total', { grams: formatNumber(fueling.carbsTotal) }) }}
           </p>
         </template>
@@ -184,6 +190,11 @@
   const fueling = computed(() => plan.value?.fueling)
   const hasClimb = computed(() => (props.event.elevation ?? 0) > 0)
 
+  const durationNoteKey = computed(() => {
+    if (!plan.value?.unlikelyDuration?.isFaster) return 'race_plan_goal_slow'
+    return plan.value.target?.source === 'event' ? 'race_plan_goal_brave' : 'race_plan_goal_fast'
+  })
+
   const basisText = computed(() => {
     const basis = prediction.value?.basis
     if (!basis) return ''
@@ -216,7 +227,7 @@
     t.value('race_plan_range', { from: distanceNumber(fromM, 1), to: distanceLabel(toM, 1) })
 
   const rangeText = ({ low, high }: { low: number; high: number }) =>
-    t.value('race_plan_range', { from: formatNumber(low), to: formatNumber(high) })
+    `${formatNumber(low)}–${formatNumber(high)}`
 
   // The event's date is a calendar day at UTC midnight.
   const dayLabel = (daysBefore: number) =>

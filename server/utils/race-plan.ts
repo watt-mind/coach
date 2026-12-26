@@ -8,6 +8,7 @@ import {
   raceFueling,
   raceSections,
   raceSport,
+  raceTarget,
   raceWeek,
   thresholdEffort,
   type RaceEffort,
@@ -49,7 +50,8 @@ async function recentRunEfforts(userId: string, now: Date) {
       date: true,
       type: true,
       distanceMeters: true,
-      durationSec: true
+      durationSec: true,
+      elapsedTimeSec: true
     }
   })
   const runs = workouts.filter((workout) => sportCategory(workout.type) === 'RUN')
@@ -63,10 +65,18 @@ async function recentRunEfforts(userId: string, now: Date) {
     )
     for (const run of batch) {
       const workout = { id: run.id, title: run.title, date: run.date.toISOString() }
-      efforts.push({ distanceM: run.distanceMeters!, durationSec: run.durationSec, workout })
-
       const { time, distance } = streams.get(run.id) ?? {}
-      if (!Array.isArray(time) || !Array.isArray(distance)) continue
+      if (!Array.isArray(time) || !Array.isArray(distance) || !time.length || !distance.length) {
+        const durationSec = run.elapsedTimeSec ?? run.durationSec
+        efforts.push({ distanceM: run.distanceMeters!, durationSec, workout })
+        continue
+      }
+      // By the clock and not by the stored duration, which can leave out rests between intervals.
+      efforts.push({
+        distanceM: Number(distance.at(-1)) - Number(distance[0]),
+        durationSec: Number(time.at(-1)) - Number(time[0]),
+        workout
+      })
       const stretches = pbDetectionService.findFastestDistanceSegments(
         time as number[],
         distance as number[]
@@ -138,16 +148,9 @@ export async function buildRacePlan(
   const expectedSec = Math.round((event.expectedDuration ?? 0) * 3600)
   const { prediction } = plan
   if (prediction) {
-    const isLikely = expectedSec >= prediction.fastSec && expectedSec <= prediction.slowSec
-    if (expectedSec > 0 && !isLikely) {
-      const isFaster = expectedSec < prediction.fastSec
-      plan.unlikelyDuration = { seconds: expectedSec, isFaster }
-    }
-    plan.target = isLikely
-      ? { seconds: expectedSec, source: 'event' }
-      : { seconds: prediction.middleSec, source: 'prediction' }
+    Object.assign(plan, raceTarget(prediction, expectedSec, distanceM!))
     const unitM = user.distanceUnits === 'Miles' ? 1609.344 : 1000
-    plan.sections = raceSections(distanceM!, plan.target.seconds, unitM)
+    plan.sections = raceSections(distanceM!, plan.target!.seconds, unitM)
   } else if (expectedSec > 0) {
     plan.target = { seconds: expectedSec, source: 'event' }
   }
@@ -167,6 +170,8 @@ export async function buildRacePlan(
   }
 
   plan.week = raceWeek({
+    subType: event.subType,
+    priority: event.priority,
     hasNutrition: plan.hasNutrition,
     hasCarbLoading: plan.fueling?.hasCarbLoading ?? false
   })

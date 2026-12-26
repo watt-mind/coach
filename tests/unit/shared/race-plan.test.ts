@@ -7,6 +7,7 @@ import {
   raceFueling,
   raceSections,
   raceSport,
+  raceTarget,
   raceWeek,
   thresholdEffort,
   type RaceEffort
@@ -98,10 +99,11 @@ describe('predictRace', () => {
   })
 
   it('says how sure it is', () => {
-    const recent = [run('a', 10000, 2400), run('b', 10000, 2450)]
-    expect(predict(HALF, recent).confidence).toBe('high')
+    const hard = [run('a', 10000, 2400), run('b', 10000, 2450)]
+    const easy = ['c', 'd', 'e'].map((id) => run(id, 10000, 3000))
+    expect(predict(HALF, [...hard, ...easy]).confidence).toBe('high')
     // One run alone can be a wrong recording
-    expect(predict(HALF, [recent[0]!]).confidence).toBe('medium')
+    expect(predict(HALF, [hard[0]!, ...easy]).confidence).toBe('medium')
     expect(predict(HALF, [run('a', 10000, 2400, 70)]).confidence).toBe('low')
     expect(predict(MARATHON, [run('a', 5000, 1200), run('b', 5000, 1210)]).confidence).toBe('low')
     expect(predict(HALF, [], { threshold: thresholdEffort(4) }).confidence).toBe('low')
@@ -109,7 +111,19 @@ describe('predictRace', () => {
 
   it('counts two stretches of the same run once', () => {
     const both = [run('a', 10000, 2400), run('a', 5000, 1155)]
-    expect(predict(HALF, both).confidence).toBe('medium')
+    const easy = ['c', 'd', 'e'].map((id) => run(id, 10000, 3000))
+    expect(predict(HALF, [...both, ...easy]).confidence).toBe('medium')
+  })
+
+  it('leaves room for a faster race when all runs may have been easy', () => {
+    const easy = predict(10000, [run('a', 10000, 4200), run('b', 9000, 3800), run('c', 9500, 4000)])
+    expect(easy).toMatchObject({ mayBeFaster: true, confidence: 'medium' })
+    expect(easy.fastSec).toBeLessThan(64 * 60)
+    const withRace = predict(10000, [
+      run('race', 10000, 3600),
+      ...['a', 'b', 'c'].map((id) => run(id, 10000, 4200))
+    ])
+    expect(withRace.mayBeFaster).toBe(false)
   })
 
   it('names a longest run that is short for the race', () => {
@@ -131,8 +145,41 @@ describe('predictRace', () => {
 it('sorts out drives, walks and short jogs', () => {
   expect(isPlausibleEffort(run('a', 5000, 1500))).toBe(true)
   expect(isPlausibleEffort(run('a', 5000, 500))).toBe(false)
-  expect(isPlausibleEffort(run('a', 5000, 5000))).toBe(false)
+  expect(isPlausibleEffort(run('a', 5000, 6000))).toBe(false)
   expect(isPlausibleEffort(run('a', 3000, 900))).toBe(false)
+})
+
+describe('raceTarget', () => {
+  const target = (
+    distanceM: number,
+    efforts: RaceEffort[],
+    expectedSec: number,
+    longestRunM = distanceM
+  ) => raceTarget(predictRace({ distanceM, efforts, longestRunM, now })!, expectedSec, distanceM)
+  const fiveK = [run('a', 5000, 1200)]
+
+  it('always follows a careful time', () => {
+    expect(target(MARATHON, fiveK, 4.5 * 3600, 8000)).toEqual({
+      target: { seconds: 16200, source: 'event' },
+      unlikelyDuration: { seconds: 16200, isFaster: false }
+    })
+  })
+
+  it('does not pace a marathon for a time that is far too fast', () => {
+    const { target: used, unlikelyDuration } = target(MARATHON, fiveK, 2.5 * 3600)
+    expect(used!.source).toBe('prediction')
+    expect(unlikelyDuration).toEqual({ seconds: 9000, isFaster: true })
+  })
+
+  it('follows a brave time for a short race', () => {
+    expect(target(10000, [run('a', 10000, 4200)], 3600).target!.source).toBe('event')
+    expect(target(10000, [run('a', 10000, 4200)], 1800).target!.source).toBe('prediction')
+  })
+
+  it('takes the slow end when the long runs are missing', () => {
+    const prediction = predictRace({ distanceM: MARATHON, efforts: fiveK, longestRunM: 8000, now })!
+    expect(raceTarget(prediction, 0, MARATHON).target!.seconds).toBe(prediction.slowSec)
+  })
 })
 
 describe('raceSections', () => {
@@ -176,6 +223,20 @@ describe('raceFueling', () => {
     expect(fuel(0.4).fluidPerHourMl).toBeNull()
   })
 
+  it('plans less fluid for light athletes and long hours on the course', () => {
+    expect(fuel(3, { weightKg: 48 }).fluidPerHourMl!.high).toBe(600)
+    expect(fuel(6).fluidPerHourMl!.high).toBe(600)
+  })
+
+  it('does not call a long race short when the athlete eats nothing on the way', () => {
+    expect(fuel(3, { carbLimitPerHour: 0 })).toMatchObject({ carbsPerHour: 0, isShort: false })
+    expect(fuel(0.4).isShort).toBe(true)
+  })
+
+  it('limits carb loading for heavy athletes', () => {
+    expect(fuel(3, { weightKg: 110 }).loadingCarbsPerDay!.high).toBe(800)
+  })
+
   it('adds sodium and carb loading for long races only', () => {
     expect(fuel(1)).toMatchObject({ sodiumPerHourMg: null, hasCarbLoading: false })
     expect(fuel(3)).toMatchObject({
@@ -199,4 +260,14 @@ it('leaves food out of the race week when nutrition tracking is off', () => {
     raceWeek({ hasNutrition, hasCarbLoading: true }).map(({ step }) => step)
   expect(steps(true)).toEqual(['taper', 'gear', 'carbs', 'logistics', 'breakfast', 'start'])
   expect(steps(false)).toEqual(['taper', 'gear', 'logistics', 'start'])
+})
+
+it('fits the race week to the kind of race', () => {
+  const steps = (more: object) =>
+    raceWeek({ hasNutrition: false, hasCarbLoading: false, ...more }).map(({ step }) => step)
+  expect(steps({ priority: 'C' })).not.toContain('taper')
+  expect(steps({ priority: 'A' })).toContain('taper')
+  expect(steps({ subType: 'Criterium' })).not.toContain('start')
+  expect(steps({ subType: 'road_race' })).not.toContain('start')
+  expect(raceSport({ type: 'Ride', subType: 'Social Ride' })).toBeNull()
 })

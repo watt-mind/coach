@@ -144,15 +144,15 @@
   "race_plan_confidence_low": "Sehr grobe Schätzung",
   "race_plan_basis_run": "Basiert auf {distance} in {time} am {date}:",
   "race_plan_basis_threshold": "Basiert auf deinem Schwellentempo, weil es in den letzten 12 Wochen keinen Lauf ab 5 km gibt.",
-  "race_plan_today": "Diese Zeit gilt für deine heutige Form. Wenn du zuletzt nie annähernd voll gelaufen bist, bist du vielleicht schneller.",
+  "race_plan_today": "Diese Zeit gilt für deine heutige Form.",
   "race_plan_long_run": "Dein längster Lauf der letzten Wochen war {distance}. Das ist wenig für diese Distanz, daher ist das langsamere Ende wahrscheinlicher.",
   "race_plan_none_distance_missing": "Trage die Distanz des Rennens ein, um eine voraussichtliche Zielzeit zu sehen.",
   "race_plan_none_distance_range": "Eine voraussichtliche Zielzeit gibt es für Straßenläufe von 5 km bis Marathon.",
   "race_plan_none_course": "Auf so einer Strecke entscheidet das Gelände über die Zeit, deshalb steht hier keine Zielzeit.",
   "race_plan_none_no_runs": "Für eine voraussichtliche Zielzeit braucht es einen Lauf ab 5 km aus den letzten 12 Wochen.",
   "race_plan_pacing": "Renneinteilung für {time}",
-  "race_plan_goal_fast": "Die erwartete Dauer des Events von {time} ist schneller, als deine Läufe vermuten lassen. Die Einteilung nutzt deshalb die Mitte des Bereichs.",
-  "race_plan_goal_slow": "Die erwartete Dauer des Events von {time} ist langsamer, als deine Läufe vermuten lassen. Die Einteilung nutzt deshalb die Mitte des Bereichs.",
+  "race_plan_goal_fast": "Die erwartete Dauer des Events von {time} ist schneller, als deine Läufe vermuten lassen. Die Einteilung nutzt deshalb eine wahrscheinlichere Zeit.",
+  "race_plan_goal_slow": "Die erwartete Dauer des Events von {time} ist langsamer, als deine Läufe vermuten lassen. Die Einteilung richtet sich danach.",
   "race_plan_section": "Abschnitt",
   "race_plan_pace": "Tempo",
   "race_plan_clock": "Rennzeit",
@@ -177,5 +177,8 @@
   "race_plan_step_logistics": "Hol deine Startnummer ab, sieh dir die Strecke an und leg deine Sachen bereit. Geh früh schlafen.",
   "race_plan_step_breakfast": "Iss etwa 3 Stunden vor dem Start ein gewohntes, kohlenhydratreiches Frühstück.",
   "race_plan_step_breakfast_grams": "Iss 3 Stunden vor dem Start ein gewohntes Frühstück mit etwa {grams} g Kohlenhydraten.",
-  "race_plan_step_start": "Starte langsamer, als es sich richtig anfühlt. Die ersten Minuten fühlen sich immer leicht an."
+  "race_plan_step_start": "Starte langsamer, als es sich richtig anfühlt. Die ersten Minuten fühlen sich immer leicht an.",
+  "race_plan_today_easy": "Diese Zeit gilt für deine heutige Form. Wenn du zuletzt nie annähernd voll gelaufen bist, bist du vielleicht schneller.",
+  "race_plan_goal_brave": "Die erwartete Dauer des Events von {time} ist schneller, als deine Läufe vermuten lassen. Die Einteilung richtet sich danach, also achte auf deinen Körper.",
+  "race_plan_thirst": "Trink, wenn du Durst hast, und zwing dich nicht. Zu viel Wasser ist auch gefährlich."
 }

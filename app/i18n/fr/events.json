@@ -144,15 +144,15 @@
   "race_plan_confidence_low": "Estimation très approximative",
   "race_plan_basis_run": "D'après {distance} en {time} le {date} :",
   "race_plan_basis_threshold": "D'après votre allure au seuil, car il n'y a aucune course de 5 km ou plus sur les 12 dernières semaines.",
-  "race_plan_today": "Ce temps correspond à votre forme du jour. Si aucune de vos courses récentes n'était proche du maximum, vous serez peut-être plus rapide.",
+  "race_plan_today": "Ce temps correspond à votre forme du jour.",
   "race_plan_long_run": "Votre plus longue course récente était de {distance}. C'est peu pour cette distance : la fin lente de la fourchette est plus probable.",
   "race_plan_none_distance_missing": "Ajoutez la distance de la course pour obtenir un temps d'arrivée probable.",
   "race_plan_none_distance_range": "Le temps d'arrivée probable est disponible pour les courses sur route de 5 km au marathon.",
   "race_plan_none_course": "Sur ce type de parcours, le terrain décide du temps. Il n'y a donc pas de temps d'arrivée ici.",
   "race_plan_none_no_runs": "Un temps d'arrivée probable nécessite une course d'au moins 5 km sur les 12 dernières semaines.",
   "race_plan_pacing": "Allure pour {time}",
-  "race_plan_goal_fast": "La durée prévue de l'événement, {time}, est plus rapide que ce que suggèrent vos courses. L'allure utilise donc le milieu de la fourchette.",
-  "race_plan_goal_slow": "La durée prévue de l'événement, {time}, est plus lente que ce que suggèrent vos courses. L'allure utilise donc le milieu de la fourchette.",
+  "race_plan_goal_fast": "La durée prévue de l'événement, {time}, est plus rapide que ce que suggèrent vos courses. L'allure utilise donc un temps plus probable.",
+  "race_plan_goal_slow": "La durée prévue de l'événement, {time}, est plus lente que ce que suggèrent vos courses. L'allure s'y conforme.",
   "race_plan_section": "Section",
   "race_plan_pace": "Allure",
   "race_plan_clock": "Temps de course",
@@ -177,5 +177,8 @@
   "race_plan_step_logistics": "Retirez votre dossard, regardez le parcours et préparez vos affaires. Couchez-vous tôt.",
   "race_plan_step_breakfast": "Prenez un petit-déjeuner habituel, riche en glucides, environ 3 heures avant le départ.",
   "race_plan_step_breakfast_grams": "Prenez un petit-déjeuner habituel avec environ {grams} g de glucides, 3 heures avant le départ.",
-  "race_plan_step_start": "Partez plus lentement que ce qui vous semble juste. Les premières minutes paraissent toujours faciles."
+  "race_plan_step_start": "Partez plus lentement que ce qui vous semble juste. Les premières minutes paraissent toujours faciles.",
+  "race_plan_today_easy": "Ce temps correspond à votre forme du jour. Si aucune de vos courses récentes n'était proche du maximum, vous serez peut-être plus rapide.",
+  "race_plan_goal_brave": "La durée prévue de l'événement, {time}, est plus rapide que ce que suggèrent vos courses. L'allure s'y conforme, alors écoutez votre corps.",
+  "race_plan_thirst": "Buvez quand vous avez soif, sans vous forcer. Trop d'eau est aussi dangereux."
 }

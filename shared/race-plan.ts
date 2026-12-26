@@ -29,9 +29,13 @@ const BEYOND_HALF = { fast: RIEGEL, middle: 1.12, slow: 1.18 }
 export const RACE_EFFORT_WINDOW_DAYS = 84
 export const MIN_EFFORT_M = 4900
 const RECENT_EFFORT_DAYS = 42
+/** A run counts as hard when it promises a time at least this much better than the usual run. */
+const HARD_RUN_SHARE = 0.93
+/** How much faster than their easy runs suggest a runner may well be in a race. */
+const EASY_RUN_RESERVE = 0.08
 
 const FASTEST_5K_SEC = 720
-const SLOWEST_MPS = 1.2
+const SLOWEST_MPS = 0.9
 
 const HOUR = 3600
 /** About how long the stores of a rested athlete last at race effort. */
@@ -60,6 +64,8 @@ export interface RacePrediction {
   slowSec: number
   confidence: RaceConfidence
   basis: RaceEffort
+  /** True when no run stands out from the others, so that all of them may have been easy. */
+  mayBeFaster: boolean
   /** Set when no run of the last weeks came near the race distance. */
   shortLongestRunM: number | null
 }
@@ -84,6 +90,8 @@ export interface RaceFueling {
   /** Grams a day on the two days before; null when the race is too short for it. */
   loadingCarbsPerDay: { low: number; high: number } | null
   hasCarbLoading: boolean
+  /** The race is too short to need food or a drink on the way. */
+  isShort: boolean
 }
 
 export type RaceWeekStep = 'taper' | 'gear' | 'carbs' | 'logistics' | 'breakfast' | 'start'
@@ -93,7 +101,10 @@ export interface RacePlan {
   noPrediction: NoPredictionReason | null
   /** The time that pacing and fueling are worked out for. */
   target: { seconds: number; source: 'event' | 'prediction' } | null
-  /** The expected duration of the event when it is outside of what the runs suggest. */
+  /**
+   * The expected duration of the event when it is outside of what the runs suggest. The target
+   * still follows it unless it is dangerously fast.
+   */
   unlikelyDuration: { seconds: number; isFaster: boolean } | null
   sections: RaceSection[]
   fueling: RaceFueling | null
@@ -104,6 +115,7 @@ export interface RacePlan {
 
 /** Null for events a race plan makes no sense for, such as swims and workshops. */
 export function raceSport({ type, subType }: Pick<RaceEvent, 'type' | 'subType'>) {
+  if (/^social.ride$/i.test(subType || '')) return null
   const name = (type || '').toLowerCase()
   if (/triathlon|duathlon/.test(`${name} ${(subType || '').toLowerCase()}`)) return 'TRIATHLON'
   if (name.includes('run')) return 'RUN'
@@ -137,6 +149,17 @@ function riegel(seconds: number, from: number, to: number, beyondHalf: number) {
   return seconds * (start / from) ** RIEGEL * (to / start) ** (to > start ? beyondHalf : RIEGEL)
 }
 
+/** The best prediction of every run, the fastest first. */
+function bestOfEachRun(efforts: RaceEffort[], distanceM: number) {
+  const best = new Map<string | undefined, { effort: RaceEffort; middle: number }>()
+  for (const effort of efforts.filter(isPlausibleEffort)) {
+    const id = effort.workout?.id
+    const middle = riegel(effort.durationSec, effort.distanceM, distanceM, BEYOND_HALF.middle)
+    if (middle < (best.get(id)?.middle ?? Infinity)) best.set(id, { effort, middle })
+  }
+  return [...best.values()].sort((a, b) => a.middle - b.middle)
+}
+
 /** False for a drive recorded as a run, a jump of the GPS, or a walk. */
 export function isPlausibleEffort({ distanceM, durationSec }: RaceEffort) {
   if (!(distanceM >= MIN_EFFORT_M) || !(durationSec > 0)) return false
@@ -168,14 +191,7 @@ export function predictRace(options: {
   now: Date
 }): RacePrediction | null {
   const { distanceM, threshold, longestRunM, now } = options
-  const runs = options.efforts
-    .filter(isPlausibleEffort)
-    .map((effort) => ({
-      effort,
-      middle: riegel(effort.durationSec, effort.distanceM, distanceM, BEYOND_HALF.middle)
-    }))
-    .sort((a, b) => a.middle - b.middle)
-
+  const runs = bestOfEachRun(options.efforts, distanceM)
   const basis = runs[0]?.effort ?? threshold
   if (!basis) return null
 
@@ -188,23 +204,55 @@ export function predictRace(options: {
   const isRecent = basis.workout
     ? daysBetween(basis.workout.date, now) <= RECENT_EFFORT_DAYS
     : false
-  const isBacked = runs.some(
-    ({ effort, middle }) =>
-      effort.workout?.id !== basis.workout?.id && middle <= runs[0]!.middle * 1.06
-  )
+  const isBacked = runs.length > 1 && runs[1]!.middle <= runs[0]!.middle * 1.06
+  // Easy runs back each other up as well. A hard one is clearly faster than the usual run.
+  const usual = runs[Math.floor(runs.length / 2)]?.middle ?? 0
+  const mayBeFaster = Boolean(basis.workout) && runs[0]!.middle > usual * HARD_RUN_SHARE
   const isLongRunShort = distanceM > 15000 && longestRunM < distanceM * 0.6
 
   let confidence: RaceConfidence = 'medium'
   if (!basis.workout || ratio > 4.5 || (!isRecent && !isBacked)) confidence = 'low'
-  else if (ratio <= 2.2 && isRecent && isBacked && !isLongRunShort) confidence = 'high'
+  else if (ratio <= 2.2 && isRecent && isBacked && !isLongRunShort && !mayBeFaster) {
+    confidence = 'high'
+  }
 
   return {
-    fastSec: roundTime(at(BEYOND_HALF.fast) * (1 - spread), distanceM),
+    fastSec: roundTime(
+      at(BEYOND_HALF.fast) * (1 - spread - (mayBeFaster ? EASY_RUN_RESERVE : 0)),
+      distanceM
+    ),
     middleSec: roundTime(at(BEYOND_HALF.middle) * (1 + climb / 2), distanceM),
     slowSec: roundTime(at(BEYOND_HALF.slow) * (1 + spread + climb), distanceM),
     confidence,
     basis,
+    mayBeFaster,
     shortLongestRunM: isLongRunShort ? longestRunM : null
+  }
+}
+
+/**
+ * The time to pace for. The athlete's own time wins, because training runs are rarely all-out.
+ * Only one that is far too fast does not, and beyond the half marathon that is soon the case.
+ */
+export function raceTarget(
+  prediction: RacePrediction,
+  expectedSec: number,
+  distanceM: number
+): Pick<RacePlan, 'target' | 'unlikelyDuration'> {
+  const { fastSec, slowSec } = prediction
+  const likelySec = prediction.shortLongestRunM ? slowSec : prediction.middleSec
+  if (!(expectedSec > 0)) {
+    return { target: { seconds: likelySec, source: 'prediction' }, unlikelyDuration: null }
+  }
+
+  const tolerance = distanceM > HALF_MARATHON_M ? 0.03 : 0.15
+  const isFollowed = expectedSec >= fastSec * (1 - tolerance)
+  const isLikely = expectedSec >= fastSec && expectedSec <= slowSec
+  return {
+    target: isFollowed
+      ? { seconds: expectedSec, source: 'event' }
+      : { seconds: likelySec, source: 'prediction' },
+    unlikelyDuration: isLikely ? null : { seconds: expectedSec, isFaster: expectedSec < fastSec }
   }
 }
 
@@ -254,16 +302,22 @@ export function raceFueling(options: {
   const { seconds, weightKg } = options
   const carbs = roundTo(carbsPerHour(seconds, options.carbLimitPerHour), 5)
 
-  // Drinking more than is sweated out is the bigger danger, so the sweat rate is the ceiling.
-  const high = Math.min(options.sweatRateLph, 0.8) * 1000
+  // Drinking more than is sweated out is the bigger danger, most of all for light and slow athletes.
+  const isAtRisk = seconds > 4 * HOUR || (weightKg !== null && weightKg < 60)
+  const high = Math.min(options.sweatRateLph, isAtRisk ? 0.6 : 0.8) * 1000
   const fluid = { low: roundTo(high / 2, 50), high: roundTo(high, 50) }
   const sodium = (options.sodiumMgPerLiter * (fluid.low + fluid.high)) / 2 / 1000
 
+  // Nobody needs more than about 800 g a day, however heavy they are.
+  const eatingWeight = Math.min(weightKg ?? 0, 80)
   const perKg = (low: number, up: number) =>
-    weightKg ? { low: roundTo(low * weightKg, 10), high: roundTo(up * weightKg, 10) } : null
+    eatingWeight > 0
+      ? { low: roundTo(low * eatingWeight, 10), high: roundTo(up * eatingWeight, 10) }
+      : null
   const hasCarbLoading = seconds >= CARB_LOADING_FROM_SEC
 
   return {
+    isShort: seconds < 0.75 * HOUR,
     carbsPerHour: carbs,
     carbsTotal: roundTo((carbs * seconds) / HOUR, 5),
     fluidPerHourMl: seconds >= 0.75 * HOUR ? fluid : null,
@@ -274,14 +328,25 @@ export function raceFueling(options: {
   }
 }
 
-export function raceWeek(options: { hasCarbLoading: boolean; hasNutrition: boolean }) {
-  const steps: RacePlan['week'] = [
-    { step: 'taper', daysBefore: 7 },
-    { step: 'gear', daysBefore: 3 }
-  ]
-  if (options.hasNutrition && options.hasCarbLoading) steps.push({ step: 'carbs', daysBefore: 2 })
+/** Races that are decided at the front from the first minute. */
+const FAST_START = /criterium|cyclocross|road race|xc/i
+
+export function raceWeek(options: {
+  hasCarbLoading: boolean
+  hasNutrition: boolean
+  subType?: string | null
+  priority?: string | null
+}) {
+  const { hasNutrition } = options
+  const steps: RacePlan['week'] = []
+  // A C race is part of the training.
+  if (options.priority !== 'C') steps.push({ step: 'taper', daysBefore: 7 })
+  steps.push({ step: 'gear', daysBefore: 3 })
+  if (hasNutrition && options.hasCarbLoading) steps.push({ step: 'carbs', daysBefore: 2 })
   steps.push({ step: 'logistics', daysBefore: 1 })
-  if (options.hasNutrition) steps.push({ step: 'breakfast', daysBefore: 0 })
-  steps.push({ step: 'start', daysBefore: 0 })
+  if (hasNutrition) steps.push({ step: 'breakfast', daysBefore: 0 })
+  if (!FAST_START.test((options.subType ?? '').replaceAll('_', ' '))) {
+    steps.push({ step: 'start', daysBefore: 0 })
+  }
   return steps
 }

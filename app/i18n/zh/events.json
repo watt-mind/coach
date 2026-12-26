@@ -144,15 +144,15 @@
   "race_plan_confidence_low": "非常粗略的估计",
   "race_plan_basis_run": "依据 {date} 的 {distance}，用时 {time}：",
   "race_plan_basis_threshold": "依据你的阈值配速，因为过去 12 周没有 5 公里以上的跑步。",
-  "race_plan_today": "这是按你目前状态得出的时间。如果最近的跑步都没有接近全力，你可能会更快。",
+  "race_plan_today": "这是按你目前状态得出的时间。",
   "race_plan_long_run": "你最近最长的一次跑步是 {distance}。对这个距离来说偏短，因此更可能接近较慢的时间。",
   "race_plan_none_distance_missing": "添加比赛距离即可查看预计完赛时间。",
   "race_plan_none_distance_range": "预计完赛时间适用于 5 公里至马拉松的公路跑。",
   "race_plan_none_course": "这类赛道的用时取决于地形，因此这里不显示完赛时间。",
   "race_plan_none_no_runs": "预计完赛时间需要过去 12 周内至少一次 5 公里以上的跑步。",
   "race_plan_pacing": "{time} 的配速安排",
-  "race_plan_goal_fast": "赛事的预计时长 {time} 比你的跑步数据显示的更快，因此配速按范围中间值计算。",
-  "race_plan_goal_slow": "赛事的预计时长 {time} 比你的跑步数据显示的更慢，因此配速按范围中间值计算。",
+  "race_plan_goal_fast": "赛事的预计时长 {time} 比你的跑步数据显示的更快，因此配速按更可能的时间计算。",
+  "race_plan_goal_slow": "赛事的预计时长 {time} 比你的跑步数据显示的更慢。配速按该时长计算。",
   "race_plan_section": "路段",
   "race_plan_pace": "配速",
   "race_plan_clock": "比赛用时",
@@ -177,5 +177,8 @@
   "race_plan_step_logistics": "领取号码布，了解赛道，准备好物品。早点睡觉。",
   "race_plan_step_breakfast": "起跑前约 3 小时吃一顿熟悉的、富含碳水化合物的早餐。",
   "race_plan_step_breakfast_grams": "起跑前 3 小时吃一顿熟悉的早餐，约含 {grams} 克碳水化合物。",
-  "race_plan_step_start": "起步要比你觉得合适的速度更慢。最初几分钟总是感觉轻松。"
+  "race_plan_step_start": "起步要比你觉得合适的速度更慢。最初几分钟总是感觉轻松。",
+  "race_plan_today_easy": "这是按你目前状态得出的时间。如果最近的跑步都没有接近全力，你可能会更快。",
+  "race_plan_goal_brave": "赛事的预计时长 {time} 比你的跑步数据显示的更快。配速按该时长计算，请留意身体感受。",
+  "race_plan_thirst": "口渴时再喝，不要勉强。喝水过多同样危险。"
 }

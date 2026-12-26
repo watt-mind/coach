@@ -4,6 +4,7 @@ import { buildRacePlan } from '../../server/utils/race-plan'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 
 const userId = 'race-plan-user'
+const otherId = 'race-plan-other-user'
 const user = { id: userId, timezone: 'UTC', distanceUnits: 'Kilometers' }
 const now = new Date('2026-12-20T12:00:00Z')
 
@@ -43,10 +44,10 @@ const addEvent = (more = {}) =>
   })
 
 beforeEach(async () => {
-  await prisma.user.deleteMany({ where: { id: userId } })
+  await prisma.user.deleteMany({ where: { id: { in: [userId, otherId] } } })
   await prisma.user.create({ data: { id: userId, email: 'race-plan@example.test', weight: 70 } })
 })
-afterAll(() => prisma.user.deleteMany({ where: { id: userId } }))
+afterAll(() => prisma.user.deleteMany({ where: { id: { in: [userId, otherId] } } }))
 
 describe('buildRacePlan', () => {
   it('finds the fast stretch inside of an easy run', async () => {
@@ -70,7 +71,28 @@ describe('buildRacePlan', () => {
     expect(plan!.sections.at(-1)!.endSec).toBe(plan!.target!.seconds)
   })
 
+  it('counts the rests between intervals, which the stored duration leaves out', async () => {
+    // 10 x 1 km in 3:45 with 2 minutes of standing in between
+    await addRun('intervals', 5, 10000, 2250)
+    const time: number[] = []
+    const distance: number[] = []
+    for (let second = 0; second < 10 * 345; second += 1) {
+      const isRunning = second % 345 < 225
+      time.push(second)
+      distance.push(
+        Math.floor(second / 345) * 1000 + (isRunning ? ((second % 345) * 1000) / 225 : 1000)
+      )
+    }
+    await workoutStreamRepository.upsert('intervals', { time, distance } as any)
+    await addRun('without-streams', 6, 10000, 2250, { elapsedTimeSec: 3450 })
+
+    const plan = await buildRacePlan(user, await addEvent(), now)
+    expect(plan!.prediction!.middleSec).toBeGreaterThan(3000)
+  })
+
   it('leaves out rides, duplicates, old runs and runs of others', async () => {
+    await prisma.user.create({ data: { id: otherId, email: 'race-plan-other@example.test' } })
+    await addRun('foreign', 5, 10000, 2400, { userId: otherId })
     await addRun('ride', 5, 20000, 2400, { type: 'Ride' })
     await addRun('copy', 5, 10000, 2400, { isDuplicate: true })
     await addRun('old', 120, 10000, 2400)
@@ -80,7 +102,7 @@ describe('buildRacePlan', () => {
     expect(plan!.fueling).toBeNull()
   })
 
-  it('paces for the expected duration only when the runs support it', async () => {
+  it('paces for the expected duration unless it is far too fast', async () => {
     await addRun('race', 5, 10000, 3000)
 
     const likely = await buildRacePlan(user, await addEvent({ expectedDuration: 0.82 }), now)
@@ -89,10 +111,16 @@ describe('buildRacePlan', () => {
       unlikelyDuration: null
     })
 
-    const tooFast = await buildRacePlan(user, await addEvent({ expectedDuration: 0.6 }), now)
+    const careful = await buildRacePlan(user, await addEvent({ expectedDuration: 1.5 }), now)
+    expect(careful).toMatchObject({
+      target: { seconds: 5400, source: 'event' },
+      unlikelyDuration: { seconds: 5400, isFaster: false }
+    })
+
+    const tooFast = await buildRacePlan(user, await addEvent({ expectedDuration: 0.5 }), now)
     expect(tooFast).toMatchObject({
       target: { seconds: 3000, source: 'prediction' },
-      unlikelyDuration: { seconds: 2160, isFaster: true }
+      unlikelyDuration: { seconds: 1800, isFaster: true }
     })
   })
 

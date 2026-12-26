@@ -144,15 +144,15 @@
   "race_plan_confidence_low": "かなり大まかな目安",
   "race_plan_basis_run": "{date}の{distance}（{time}）に基づく予想です:",
   "race_plan_basis_threshold": "直近12週間に5 km以上のランがないため、閾値ペースから計算しています。",
-  "race_plan_today": "現在のコンディションでのタイムです。最近のランに全力に近いものがなければ、もっと速く走れる可能性があります。",
+  "race_plan_today": "現在のコンディションでのタイムです。",
   "race_plan_long_run": "最近の最長ランは{distance}でした。この距離には短めなので、遅い側のタイムになる可能性が高いです。",
   "race_plan_none_distance_missing": "予想フィニッシュタイムを表示するには、レースの距離を追加してください。",
   "race_plan_none_distance_range": "予想フィニッシュタイムは、5 kmからマラソンまでのロードレースで表示されます。",
   "race_plan_none_course": "このようなコースでは地形がタイムを左右するため、フィニッシュタイムは表示しません。",
   "race_plan_none_no_runs": "予想フィニッシュタイムには、直近12週間に5 km以上のランが必要です。",
   "race_plan_pacing": "{time}のペース配分",
-  "race_plan_goal_fast": "イベントの予想時間{time}は最近のランから見て速すぎるため、範囲の中央でペースを計算しています。",
-  "race_plan_goal_slow": "イベントの予想時間{time}は最近のランから見て遅すぎるため、範囲の中央でペースを計算しています。",
+  "race_plan_goal_fast": "イベントの予想時間{time}は最近のランから見て速すぎるため、より現実的なタイムでペースを計算しています。",
+  "race_plan_goal_slow": "イベントの予想時間{time}は最近のランから見て遅めです。ペースはこの時間に合わせています。",
   "race_plan_section": "区間",
   "race_plan_pace": "ペース",
   "race_plan_clock": "経過時間",
@@ -177,5 +177,8 @@
   "race_plan_step_logistics": "ゼッケンを受け取り、コースを確認し、持ち物を準備します。早めに寝ましょう。",
   "race_plan_step_breakfast": "スタートの約3時間前に、食べ慣れた炭水化物中心の朝食をとります。",
   "race_plan_step_breakfast_grams": "スタートの3時間前に、炭水化物約{grams} gの食べ慣れた朝食をとります。",
-  "race_plan_step_start": "ちょうどよいと感じるより遅めに入ります。最初の数分はいつも楽に感じます。"
+  "race_plan_step_start": "ちょうどよいと感じるより遅めに入ります。最初の数分はいつも楽に感じます。",
+  "race_plan_today_easy": "現在のコンディションでのタイムです。最近のランに全力に近いものがなければ、もっと速く走れる可能性があります。",
+  "race_plan_goal_brave": "イベントの予想時間{time}は最近のランから見て速めです。ペースはこの時間に合わせているので、体の声を聞きながら走りましょう。",
+  "race_plan_thirst": "喉が渇いたら飲み、無理に飲まないでください。水の飲みすぎも危険です。"
 }

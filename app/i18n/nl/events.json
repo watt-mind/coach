@@ -144,15 +144,15 @@
   "race_plan_confidence_low": "Zeer ruwe schatting",
   "race_plan_basis_run": "Gebaseerd op {distance} in {time} op {date}:",
   "race_plan_basis_threshold": "Gebaseerd op je drempeltempo, omdat er in de laatste 12 weken geen loop van 5 km of meer is.",
-  "race_plan_today": "Dit is de tijd voor je vorm van vandaag. Als geen van je recente lopen bijna voluit was, ben je misschien sneller.",
+  "race_plan_today": "Dit is de tijd voor je vorm van vandaag.",
   "race_plan_long_run": "Je langste recente loop was {distance}. Dat is kort voor deze afstand, dus de langzamere kant is waarschijnlijker.",
   "race_plan_none_distance_missing": "Voeg de afstand van de wedstrijd toe om een verwachte eindtijd te zien.",
   "race_plan_none_distance_range": "Een verwachte eindtijd is er voor wegwedstrijden van 5 km tot de marathon.",
   "race_plan_none_course": "Op zo'n parcours bepaalt het terrein de tijd, daarom staat hier geen eindtijd.",
   "race_plan_none_no_runs": "Voor een verwachte eindtijd is een loop van minstens 5 km uit de laatste 12 weken nodig.",
   "race_plan_pacing": "Tempo voor {time}",
-  "race_plan_goal_fast": "De verwachte duur van het evenement, {time}, is sneller dan je lopen laten zien. Het tempo gaat daarom uit van het midden van het bereik.",
-  "race_plan_goal_slow": "De verwachte duur van het evenement, {time}, is langzamer dan je lopen laten zien. Het tempo gaat daarom uit van het midden van het bereik.",
+  "race_plan_goal_fast": "De verwachte duur van het evenement, {time}, is sneller dan je lopen laten zien. Het tempo gaat daarom uit van een waarschijnlijkere tijd.",
+  "race_plan_goal_slow": "De verwachte duur van het evenement, {time}, is langzamer dan je lopen laten zien. Het tempo gaat hiervan uit.",
   "race_plan_section": "Deel",
   "race_plan_pace": "Tempo",
   "race_plan_clock": "Wedstrijdtijd",
@@ -177,5 +177,8 @@
   "race_plan_step_logistics": "Haal je startnummer op, bekijk het parcours en leg je spullen klaar. Ga vroeg naar bed.",
   "race_plan_step_breakfast": "Eet ongeveer 3 uur voor de start een vertrouwd ontbijt met veel koolhydraten.",
   "race_plan_step_breakfast_grams": "Eet 3 uur voor de start een vertrouwd ontbijt met ongeveer {grams} g koolhydraten.",
-  "race_plan_step_start": "Start langzamer dan goed voelt. De eerste minuten voelen altijd makkelijk."
+  "race_plan_step_start": "Start langzamer dan goed voelt. De eerste minuten voelen altijd makkelijk.",
+  "race_plan_today_easy": "Dit is de tijd voor je vorm van vandaag. Als geen van je recente lopen bijna voluit was, ben je misschien sneller.",
+  "race_plan_goal_brave": "De verwachte duur van het evenement, {time}, is sneller dan je lopen laten zien. Het tempo gaat hiervan uit, dus luister naar je lichaam.",
+  "race_plan_thirst": "Drink als je dorst hebt en dwing jezelf niet. Te veel water is ook gevaarlijk."
 }
