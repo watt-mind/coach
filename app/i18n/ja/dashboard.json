@@ -907,7 +907,7 @@
   "proposal_reason_low_week": "この1週間の練習は予定を大きく下回りました。セッションを短くして、次の7日間の急な負荷増を防ぎます。",
   "proposal_change_move": "{from} → {to}",
   "proposal_change_skip": "{date}：スキップ",
-  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_change_shorten": "{date}：{from} → {to}",
   "proposal_accept": "プランを変更",
   "proposal_dismiss": "このままにする",
   "proposal_accepted_title": "プランを変更しました",
