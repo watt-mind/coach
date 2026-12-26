@@ -3,6 +3,10 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { assertNotFutureRecoveryEvent } from '../../../utils/recovery-event-day'
 import {
+  JOURNEY_EVENT_EDIT_ATTEMPTS,
+  updateJourneyEventAsRead
+} from '../../../utils/services/journey-event-edit'
+import {
   reexplainedFields,
   refreshFuelingAfterSymptom
 } from '../../../utils/services/journeyService'
@@ -33,39 +37,45 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Missing journey event id' })
   }
 
-  const existing = await prisma.athleteJourneyEvent.findUnique({
-    where: { id }
-  })
-
-  if (!existing) {
-    throw createError({ statusCode: 404, message: 'Journey event not found' })
-  }
-
-  if (existing.userId !== user.id) {
-    throw createError({ statusCode: 403, message: 'Forbidden' })
-  }
-
   const timestamp = new Date(body.timestamp)
-  await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
 
-  const explained = await reexplainedFields(user.id, existing, {
-    timestamp,
-    category: body.category,
-    eventType: body.eventType
-  })
+  for (let attempt = 0; attempt < JOURNEY_EVENT_EDIT_ATTEMPTS; attempt += 1) {
+    const existing = await prisma.athleteJourneyEvent.findUnique({
+      where: { id }
+    })
 
-  const updated = await prisma.athleteJourneyEvent.update({
-    where: { id },
-    data: {
+    if (!existing) {
+      throw createError({ statusCode: 404, message: 'Journey event not found' })
+    }
+
+    if (existing.userId !== user.id) {
+      throw createError({ statusCode: 403, message: 'Forbidden' })
+    }
+
+    await assertNotFutureRecoveryEvent(user.id, timestamp, existing.timestamp)
+
+    const explained = await reexplainedFields(user.id, existing, {
+      timestamp,
+      category: body.category,
+      eventType: body.eventType
+    })
+
+    const updated = await updateJourneyEventAsRead(existing, {
       timestamp,
       eventType: body.eventType,
       category: body.category,
       severity: body.severity,
       description: body.description || null,
       ...explained?.data
-    }
-  })
-  await refreshFuelingAfterSymptom(user.id, [existing, updated])
+    })
+    if (!updated) continue
+    await refreshFuelingAfterSymptom(user.id, [existing, updated])
 
-  return updated
+    return updated
+  }
+
+  throw createError({
+    statusCode: 409,
+    message: 'This event was changed in the meantime. Reload the page and make your change again.'
+  })
 })

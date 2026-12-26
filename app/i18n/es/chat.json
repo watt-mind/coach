@@ -8,6 +8,7 @@
   "approval_failed": "No ha funcionado: {reason}",
   "approval_question": "La IA quiere ejecutar {tool}. ¿Quieres continuar?",
   "approval_reason_placeholder": "Motivo opcional para cancelar esta acción...",
+  "approval_replaced": "Sustituida por una solicitud más reciente.",
   "approval_ticket_placeholder": "Indica a la IA qué cambiar en este borrador de ticket...",
   "approval_title": "Solicitud de permiso",
   "input_error_too_many_files": "Demasiados archivos",

@@ -8,6 +8,7 @@
   "approval_failed": "Ez nem sikerült: {reason}",
   "approval_question": "Az AI futtatni szeretné: {tool}. Folytatod?",
   "approval_reason_placeholder": "A művelet megszakításának oka (nem kötelező)...",
+  "approval_replaced": "Egy újabb kérés váltotta fel.",
   "approval_ticket_placeholder": "Írd le az AI-nak, mit változtasson ezen a hibajegy-vázlaton...",
   "approval_title": "Engedélykérés",
   "input_error_too_many_files": "Túl sok fájl",

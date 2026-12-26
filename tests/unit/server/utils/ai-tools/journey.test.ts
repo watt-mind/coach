@@ -217,7 +217,7 @@ describe('journeyTools', () => {
       // 2026-07-15T06:30 local (PDT, UTC-7) => 2026-07-15T13:30:00Z
       expect(prisma.athleteJourneyEvent.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'evt-1' },
+          where: expect.objectContaining({ id: 'evt-1' }),
           data: expect.objectContaining({
             timestamp: new Date('2026-07-15T13:30:00.000Z')
           })
@@ -379,6 +379,41 @@ describe('journeyTools', () => {
           suspectedTriggerId: null
         })
       })
+    )
+  })
+
+  it('keeps a time that was corrected while a severity edit was running', async () => {
+    const read = {
+      id: 'e1',
+      timestamp: new Date('2026-07-15T08:00:00Z'),
+      category: 'DIZZINESS',
+      eventType: 'SYMPTOM',
+      severity: 3
+    }
+    const stored = { ...read, timestamp: new Date('2026-07-15T14:00:00Z') }
+    vi.mocked(reexplainedFields).mockResolvedValue(null)
+    vi.mocked(prisma.athleteJourneyEvent.findUnique)
+      .mockResolvedValueOnce(read as any)
+      .mockResolvedValue({ ...stored } as any)
+    vi.mocked(prisma.athleteJourneyEvent.update).mockImplementation((async ({
+      where,
+      data
+    }: any) => {
+      if (where.timestamp && where.timestamp.getTime() !== stored.timestamp.getTime()) {
+        throw Object.assign(new Error('No record'), { code: 'P2025' })
+      }
+      return Object.assign(stored, data)
+    }) as any)
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+
+    const result = await (tools.update_wellness_event.execute as any)({ id: 'e1', severity: 8 })
+
+    expect(result.event).toMatchObject({
+      severity: 8,
+      timestamp: new Date('2026-07-15T14:00:00Z')
+    })
+    expect(vi.mocked(prisma.athleteJourneyEvent.update).mock.lastCall![0].data).not.toHaveProperty(
+      'timestamp'
     )
   })
 })

@@ -271,8 +271,10 @@ export default defineEventHandler(async (event) => {
       userMessageId: triggerMessageId,
       ...(approvalIdForContinuation ? { approvalId: approvalIdForContinuation } : {}),
       ...(approvalLineageId ? { lineageId: approvalLineageId } : {}),
+      ...(persistedMessage
+        ? { messageMetadata: (persistedMessage.metadata as Record<string, any> | null) || {} }
+        : {}),
       request: {
-        messages: await chatTurnService.buildStableRequestMessages(roomId, triggerMessageId, 25),
         files: attachedFiles,
         replyMessage,
         lastMessageId: triggerMessageId,
@@ -287,22 +289,6 @@ export default defineEventHandler(async (event) => {
     turn = messageTurn
 
     if (created) {
-      await prisma.chatMessage
-        .updateMany({
-          where: {
-            id: triggerMessageId
-          },
-          data: {
-            turnId: turn.id,
-            metadata: {
-              ...(((persistedMessage?.metadata as any) || {}) ?? {}),
-              turnId: turn.id,
-              turnStatus: turn.status
-            } as any
-          }
-        })
-        .catch(() => null)
-
       await chatTurnService.enqueueTurn(turn.id, userId)
     } else if (approvalIdForContinuation && turn.userMessageId !== triggerMessageId) {
       // The same approval was sent twice at once. Only the message that started the turn counts.

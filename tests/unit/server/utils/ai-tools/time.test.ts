@@ -56,6 +56,22 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
     expect(result.active_workout).toBeNull()
   })
 
+  it.each([
+    ['a rest day', { type: 'Rest', durationSec: null }],
+    ['an entry of no length', { type: 'Ride', durationSec: 0 }]
+  ])('does not count %s as running', async (_name, fields) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'pw-1', title: 'Rest', date: new Date('2026-02-11'), startTime: '09:00', ...fields }
+    ] as any)
+
+    const result: any = await timeTools(userId, 'America/New_York').get_current_time.execute({}, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+
+    expect(result.active_workout).toBeNull()
+  })
+
   it('still counts a session that began before local midnight', async () => {
     // 00:15 on Feb 12 in New York
     vi.setSystemTime(new Date('2026-02-12T05:15:00Z'))

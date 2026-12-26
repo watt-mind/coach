@@ -21,6 +21,8 @@
   import {
     areMessageListsEquivalent,
     buildSystemNotice,
+    findApprovalAnswer,
+    findUnprocessedAnswerId,
     getApprovalFailure
   } from '~/utils/chat-message-state'
   import {
@@ -867,13 +869,18 @@
     result?: string
   }) => {
     const approvalRoomId = currentRoomId.value
-    const wasRefused = getApprovalFailure(chat.messages as any[], approval.approvalId) !== null
+    const shownMessages = chat.messages as any[]
+    const canAnswerAgain =
+      getApprovalFailure(shownMessages, approval.approvalId) !== null ||
+      !findApprovalAnswer(shownMessages, approval.approvalId)
+    // The server continues with the saved message of an answer that it never carried out.
+    const unprocessedId = findUnprocessedAnswerId(shownMessages, approval.approvalId)
     if (!approvalRoomId) return
-    if (pendingApprovalSubmissions.has(approval.approvalId) && !wasRefused) return
+    if (pendingApprovalSubmissions.has(approval.approvalId) && !canAnswerAgain) return
     pendingApprovalSubmissions.add(approval.approvalId)
 
     const approvalToolMsg = {
-      id: crypto.randomUUID(),
+      id: unprocessedId || crypto.randomUUID(),
       role: 'tool',
       content: '',
       parts: [
@@ -892,7 +899,10 @@
     try {
       unsavedMessageRooms.set(approvalToolMsg.id, approvalRoomId)
       await outgoingSendAttempts.send(approvalRoomId, () => {
-        chat.messages = [...(chat.messages as any[]), approvalToolMsg] as any
+        chat.messages = [
+          ...(chat.messages as any[]).filter((message) => message.id !== approvalToolMsg.id),
+          approvalToolMsg
+        ] as any
         return (chat as any).sendMessage(undefined, { body: { roomId: approvalRoomId } })
       })
       if (approvalRoomId !== currentRoomId.value) return

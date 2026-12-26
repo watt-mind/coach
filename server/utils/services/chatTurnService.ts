@@ -9,6 +9,7 @@ import {
 } from '../chat/message-state'
 import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { getToolResultError } from '../chat/tool-execution'
+import { answerText, getChatAnswerLocale } from '../chat/answer-texts'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
@@ -60,6 +61,9 @@ function getDeploymentIdentity() {
   )
 }
 
+/** Reading the history of a long chat can take longer than the default of five seconds. */
+const CREATE_TURN_TRANSACTION = { maxWait: 10_000, timeout: 20_000 }
+
 class ChatTurnService {
   private readonly maxRecoveryAttempts = Math.max(
     0,
@@ -105,10 +109,17 @@ class ChatTurnService {
 
   /**
    * Creates the turn of an incoming message, or returns the one that a parallel request already
-   * created for the same message or the same approval.
+   * created for the same message or the same approval. The message is saved with `messageMetadata`
+   * under the same lock, so the turn carries out the very answer that stays stored with it.
    */
-  async createTurnOnce(params: NewTurn) {
-    const { roomId, userMessageId, approvalId } = params
+  async createTurnOnce(
+    params: Omit<NewTurn, 'request'> & {
+      request: Omit<PersistedRequestSnapshot, 'messages'>
+      messageMetadata?: Record<string, any>
+    }
+  ) {
+    const { messageMetadata, request, ...newTurn } = params
+    const { roomId, userMessageId, approvalId } = newTurn
     const lockKey = `chat-turn:${roomId}:${approvalId || userMessageId}`
 
     return await prisma.$transaction(async (tx) => {
@@ -138,8 +149,22 @@ class ChatTurnService {
         return { turn: existing, created: false }
       }
 
-      return { turn: await this.insertTurn(tx, params), created: true }
-    })
+      const where = { id: userMessageId, roomId }
+      if (messageMetadata) {
+        await tx.chatMessage.updateMany({ where, data: { metadata: messageMetadata } })
+      }
+      const messages = await this.buildStableRequestMessages(roomId, userMessageId, 25, tx)
+      const turn = await this.insertTurn(tx, { ...newTurn, request: { ...request, messages } })
+      const saved = await tx.chatMessage.findFirst({ where, select: { metadata: true } })
+      await tx.chatMessage.updateMany({
+        where,
+        data: {
+          turnId: turn.id,
+          metadata: { ...getJsonObject(saved?.metadata), turnId: turn.id, turnStatus: turn.status }
+        }
+      })
+      return { turn, created: true }
+    }, CREATE_TURN_TRANSACTION)
   }
 
   /** The result of the action replaces the approval. After a refusal it can be approved again. */
@@ -783,13 +808,14 @@ class ChatTurnService {
   ) {
     if (!turn) return 'skipped' as const
 
+    const locale = await getChatAnswerLocale(turn.userId)
     const metadata = this.getTurnMetadata(turn)
     const recoveryAttempts = Number(metadata.recoveryAttempts || 0)
     const {
       confirmation: savedChangeConfirmation,
       hasUncertainMutation,
       hasSavedChange
-    } = resolveSavedChange(turn.toolExecutions || [])
+    } = resolveSavedChange(turn.toolExecutions || [], locale)
     const shouldCompleteFromMutation = savedChangeConfirmation !== null
     const shouldRequeue =
       !shouldCompleteFromMutation &&
@@ -877,7 +903,7 @@ class ChatTurnService {
             ? savedChangeConfirmation
             : typeof draft.content === 'string' && draft.content.trim()
               ? draft.content
-              : "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again."
+              : answerText(locale, 'chat_not_finished')
         await tx.chatMessage.update({
           where: { id: draft.id },
           data: {

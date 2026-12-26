@@ -8,6 +8,7 @@
   "approval_failed": "Non ha funzionato: {reason}",
   "approval_question": "L'IA vuole eseguire {tool}. Vuoi procedere?",
   "approval_reason_placeholder": "Motivo facoltativo dell'annullamento...",
+  "approval_replaced": "Sostituita da una richiesta più recente.",
   "approval_ticket_placeholder": "Indica all'IA cosa modificare in questa bozza di ticket...",
   "approval_title": "Richiesta di autorizzazione",
   "input_error_too_many_files": "Troppi file",
