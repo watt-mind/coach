@@ -1749,12 +1749,13 @@
   })
 
   // The FTP that the form starts with is the one for cycling, which fits no other sport
+  const isOtherSport = (types: string[]) =>
+    types.length > 0 && types.every((type) => !['ride', null].includes(namedWorkoutSport(type)))
   watch(
     () => addForm.value.types,
     (types: string[]) => {
-      const isOtherSport =
-        types.length > 0 && types.every((type) => !['ride', null].includes(namedWorkoutSport(type)))
-      if (!isOtherSport || addForm.value.ftp !== props.profile?.ftp) return
+      const { ftp } = addForm.value
+      if (!ftp || ftp !== props.profile?.ftp || !isOtherSport(types)) return
       addForm.value.ftp = null
       addForm.value.powerZones = []
     }
@@ -1892,7 +1893,9 @@
 
     // Pre-fill with user profile defaults if available
     if (props.profile) {
-      if (props.profile.ftp) addForm.value.ftp = props.profile.ftp
+      if (props.profile.ftp && !isOtherSport(addForm.value.types)) {
+        addForm.value.ftp = props.profile.ftp
+      }
       if (props.profile.lthr) addForm.value.lthr = props.profile.lthr
       if (props.profile.maxHr) addForm.value.maxHr = props.profile.maxHr
       if (props.profile.restingHr) addForm.value.restingHr = props.profile.restingHr

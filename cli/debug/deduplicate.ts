@@ -6,7 +6,10 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import { groupByRecording } from '../../server/utils/repeated-uploads'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
-import { loadWorkoutsToDeduplicate } from '../../server/utils/workouts-to-deduplicate'
+import {
+  compareAgainSince,
+  loadWorkoutsToDeduplicate
+} from '../../server/utils/workouts-to-deduplicate'
 
 const deduplicateCommand = new Command('deduplicate')
 
@@ -14,6 +17,7 @@ deduplicateCommand
   .description('Run workout deduplication logic for a user')
   .requiredOption('-u, --user <email_or_id>', 'User Email or ID')
   .option('--dry-run', 'Run in dry-run mode (no changes)', false)
+  .option('--all-history', 'With --dry-run: also what only a repair would merge', false)
   .option('--prod', 'Use production database')
   .action(async (options) => {
     const { user: userIdInput, dryRun, prod: isProd } = options
@@ -55,8 +59,9 @@ deduplicateCommand
 
       console.log(`Loaded ${workouts.length} workouts`)
 
+      const since = options.allHistory && dryRun ? undefined : compareAgainSince()
       const groups = await groupByRecording(prisma, workouts, (all) =>
-        deduplicationService.findDuplicateGroups(all)
+        deduplicationService.findDuplicateGroups(all, { compareAgainSince: since })
       )
       console.log(`Found ${groups.length} duplicate groups`)
 
