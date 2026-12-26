@@ -50,6 +50,7 @@
   "calendar_toast_copy_failed_desc": "No se pudo copiar el entrenamiento a este atleta.",
   "calendar_toast_missing_details": "A este elemento le faltan datos obligatorios del entrenamiento.",
   "calendar_toast_moved": "Entrenamiento movido",
+  "calendar_toast_note_moved": "Nota movida",
   "calendar_toast_move_failed": "Error al mover",
   "calendar_toast_move_failed_desc": "No se pudo mover el entrenamiento.",
   "calendar_toast_schedule_failed": "No se pudo programar",

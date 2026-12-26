@@ -57,7 +57,7 @@
           >
         </div>
       </div>
-      <div v-else-if="displayStreamData && displayStreamData.length > 0">
+      <div v-else-if="statValues.length > 0">
         <BaseStreamChart
           :label="title"
           :data-points="displayStreamData"
@@ -111,6 +111,7 @@
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+  import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
 
@@ -148,25 +149,28 @@
     () => props.streamKey === 'velocity' && isRideWorkoutType(props.activityType)
   )
   const isDistanceStream = computed(() => props.streamKey === 'distance')
-  const numericStreamData = computed(() =>
-    streamData.value.filter(
-      (value): value is number => typeof value === 'number' && Number.isFinite(value)
-    )
-  )
   function convertDistance(value: number) {
     return usesImperialDistance(distanceUnits.value) ? value / 1609.344 : value / 1000
   }
 
+  function toDisplayUnit(value: number) {
+    if (showVelocityAsSpeed.value) return convertVelocity(value, distanceUnits.value)
+    if (isDistanceStream.value) return convertDistance(value)
+    if (props.streamKey === 'altitude') return convertElevation(value, distanceUnits.value)
+    if (props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit') {
+      return (value * 9) / 5 + 32
+    }
+    return value
+  }
+
+  // Keeps a place for every sample, so that a gap does not move the line against its times
   const displayStreamData = computed(() =>
-    showVelocityAsSpeed.value
-      ? numericStreamData.value.map((value) => convertVelocity(value, distanceUnits.value))
-      : isDistanceStream.value
-        ? numericStreamData.value.map((value) => convertDistance(value))
-        : props.streamKey === 'altitude'
-          ? numericStreamData.value.map((value) => convertElevation(value, distanceUnits.value))
-          : props.streamKey === 'temp' && userStore.profile?.temperatureUnits === 'Fahrenheit'
-            ? numericStreamData.value.map((value) => (value * 9) / 5 + 32)
-            : numericStreamData.value
+    toStreamReadings(streamData.value, props.streamKey ?? '').map((value) =>
+      value === null ? null : toDisplayUnit(value)
+    )
+  )
+  const statValues = computed(() =>
+    displayStreamData.value.filter((value): value is number => value !== null)
   )
   const gpsCoordinates = computed<[number, number][]>(() =>
     streamData.value.flatMap((point) => {
@@ -215,19 +219,19 @@
   }
 
   const average = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    const sum = displayStreamData.value.reduce((a, b) => a + b, 0)
-    return formatStat(sum / displayStreamData.value.length)
+    if (!statValues.value.length) return '-'
+    const sum = statValues.value.reduce((a, b) => a + b, 0)
+    return formatStat(sum / statValues.value.length)
   })
 
   const max = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    return formatStat(Math.max(...displayStreamData.value))
+    if (!statValues.value.length) return '-'
+    return formatStat(Math.max(...statValues.value))
   })
 
   const min = computed(() => {
-    if (!displayStreamData.value.length) return '-'
-    return formatStat(Math.min(...displayStreamData.value))
+    if (!statValues.value.length) return '-'
+    return formatStat(Math.min(...statValues.value))
   })
 
   // Fetch stream data when modal opens

@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "复制失败",
   "calendar_toast_copy_failed_desc": "无法将训练复制给该运动员。",
   "calendar_toast_moved": "训练已移动",
+  "calendar_toast_note_moved": "备注已移动",
   "calendar_toast_move_failed": "移动失败",
   "calendar_toast_move_failed_desc": "无法移动训练。",
   "calendar_day_compare": "加入对比",

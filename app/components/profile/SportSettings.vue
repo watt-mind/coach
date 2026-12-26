@@ -1719,7 +1719,13 @@
     maxThresholdPaceMps,
     MIN_THRESHOLD_PACE_MPS
   } from '#shared/threshold-pace-plausibility'
-  import { parsePaceText, paceUnitDistanceMeters, type PaceDisplayUnit } from '~/utils/pace-input'
+  import {
+    openPaceZoneEnd,
+    paceRangeText,
+    parsePaceText,
+    paceUnitDistanceMeters,
+    type PaceDisplayUnit
+  } from '~/utils/pace-input'
   import {
     buildHrZonesFromThreshold,
     buildPaceZonesFromThreshold,
@@ -2241,6 +2247,13 @@
     if (speed === null) return t.value('sports_pace_error_format')
     const max = maxThresholdPaceMps(form)
     if (speed < MIN_THRESHOLD_PACE_MPS || speed > max) {
+      if (value.includes(':')) {
+        const unit = getPaceUnitForForm(form)
+        return t.value('sports_pace_error_range_pace', {
+          ...paceRangeText(MIN_THRESHOLD_PACE_MPS, max, unit),
+          unit: formatPaceUnitSuffix(unit)
+        })
+      }
       return t.value('sports_pace_error_range', {
         min: formatNumber(MIN_THRESHOLD_PACE_MPS, 2, { trimZeros: true }),
         max: formatNumber(max, 2, { trimZeros: true })
@@ -2332,11 +2345,17 @@
   }
 
   function formatPaceZoneRangeDisplay(sport: any, zone: any) {
+    const unit = getPaceUnitForForm(sport)
+    const open = openPaceZoneEnd(zone)
+    if (open) {
+      const pace = `${formatThresholdPaceForInput(open.mps, unit)}${formatPaceUnitSuffix(unit)}`
+      return t.value(`sports_pace_zone_${open.side}`, { pace })
+    }
+
     const minMps = Number(zone?.min || 0)
     const maxMps = Number(zone?.max || 0)
     if (!minMps || !maxMps) return '-'
 
-    const unit = getPaceUnitForForm(sport)
     const start = formatThresholdPaceForInput(minMps, unit)
     const end = formatThresholdPaceForInput(maxMps, unit)
     return `${start}-${end}${formatPaceUnitSuffix(unit)}`

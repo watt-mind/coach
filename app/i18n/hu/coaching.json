@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "A másolás sikertelen",
   "calendar_toast_copy_failed_desc": "Nem sikerült átmásolni az edzést ehhez a sportolóhoz.",
   "calendar_toast_moved": "Edzés áthelyezve",
+  "calendar_toast_note_moved": "Jegyzet áthelyezve",
   "calendar_toast_move_failed": "Az áthelyezés sikertelen",
   "calendar_toast_move_failed_desc": "Nem sikerült áthelyezni az edzést.",
   "calendar_day_compare": "Hozzáadás az összehasonlításhoz",

@@ -112,6 +112,8 @@
   "page_toast_merge_failed_description": "Impossible de fusionner les séances.",
   "page_toast_rescheduled_title": "Séance reprogrammée",
   "page_toast_rescheduled_description": "Séance déplacée au {date}.",
+  "page_toast_note_rescheduled_title": "Note reprogrammée",
+  "page_toast_note_rescheduled_description": "Note déplacée au {date}.",
   "page_toast_reschedule_failed_title": "Échec de la reprogrammation",
   "page_toast_reschedule_failed_description": "Impossible de déplacer la séance.",
   "page_toast_saved_title": "Enregistré dans la bibliothèque",

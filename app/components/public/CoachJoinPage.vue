@@ -136,8 +136,7 @@
 <script setup lang="ts">
   import { computed } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { coachDefaultText } from '~/utils/coachDefaultText'
-  import { buildDefaultCoachPublicProfile } from '~~/shared/public-presence'
+  import { coachDefaultText, isDefaultAccountStep } from '~/utils/coachDefaultText'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicCoachProof from './PublicCoachProof.vue'
   import PublicFaqList from './PublicFaqList.vue'
@@ -222,17 +221,10 @@
   const canJoinNow = computed(() => Boolean(props.activeInviteAvailable))
   const fallbackJoinUrl = computed(() => props.signupUrl)
 
-  // A signed-in visitor has an account already. Only the untouched default step is
-  // left out: a step the coach rewrote is their own copy.
-  const defaultAccountStep = buildDefaultCoachPublicProfile().joinPage.steps[0]!
+  // A signed-in visitor has an account already
   const visibleSteps = computed(() =>
     (props.session
-      ? props.joinPage.steps.filter(
-          (step) =>
-            step.id !== defaultAccountStep.id ||
-            step.title !== defaultAccountStep.title ||
-            step.description !== defaultAccountStep.description
-        )
+      ? props.joinPage.steps.filter((step) => !isDefaultAccountStep(step))
       : props.joinPage.steps
     ).map((step) => ({
       id: step.id,

@@ -15,7 +15,7 @@ import { lapSplitsForAthlete } from '../../../utils/pacing'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
-import { hasReading, toStreamReadings } from '../../../utils/analytics/stream-readings'
+import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { findShownFtp } from '../../../utils/workout-ftp'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 

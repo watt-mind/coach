@@ -11,7 +11,7 @@ import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
-import { hasReading, toStreamReadings } from '../../../utils/analytics/stream-readings'
+import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 // The page adds compared workouts one at a time, from a list of 80.

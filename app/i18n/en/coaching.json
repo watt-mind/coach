@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Copy failed",
   "calendar_toast_copy_failed_desc": "Could not copy workout to this athlete.",
   "calendar_toast_moved": "Workout moved",
+  "calendar_toast_note_moved": "Note moved",
   "calendar_toast_move_failed": "Move failed",
   "calendar_toast_move_failed_desc": "Could not move workout.",
   "calendar_day_compare": "Add to comparison",

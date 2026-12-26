@@ -237,14 +237,17 @@
     values.map((value) => ({ label: label(group, value), value }))
 
   const visibilityOptions = computed(() => toOptions('option', PLAN_VISIBILITY_OPTIONS))
-  const accessStateOptions = computed(() =>
-    toOptions(
+  // A public plan cannot be given private access. One that still has it keeps the option, so that
+  // the field shows its name and not the stored value.
+  const accessStateOptions = computed(() => {
+    const isBarred = (value: string) => plan.value.visibility === 'PUBLIC' && value === 'PRIVATE'
+    return toOptions(
       'option',
       PLAN_ACCESS_STATE_OPTIONS.filter(
-        (option) => plan.value.visibility !== 'PUBLIC' || option !== 'PRIVATE'
+        (option) => !isBarred(option) || plan.value.accessState === option
       )
-    )
-  )
+    ).map((option) => ({ ...option, disabled: isBarred(option.value) }))
+  })
   const languageOptions = computed(() => toOptions('language', PLAN_LANGUAGE_OPTIONS))
   const skillLevelOptions = computed(() => toOptions('option', PLAN_SKILL_LEVEL_OPTIONS))
   const volumeBandOptions = computed(() => toOptions('option', PLAN_VOLUME_BAND_OPTIONS))
