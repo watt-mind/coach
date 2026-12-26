@@ -37,6 +37,7 @@ import {
 } from '../server/utils/services/report-analysis-schema'
 import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -437,6 +438,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           entityId: reportId
         }
       )
+      assertReportHasContent(analysisJson, weeklyReportAnalysisSchema)
 
       logger.log('Structured report generated successfully')
       if (!hasPlan && analysisJson.scores) {

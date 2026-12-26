@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { activityRecommendationRepository } from '../../utils/repositories/activityRecommendationRepository'
-import { cancelTaskRun, getTaskRun } from '../../utils/task-dispatcher'
+import { cancelTaskRun, getTaskRun, listActiveTaskRuns } from '../../utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../utils/task-run-events'
 import { prisma } from '../../utils/db'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
@@ -8,11 +8,32 @@ import { nutritionRepository } from '../../utils/repositories/nutritionRepositor
 import { failCanceledStructureGenerationRun } from '../../utils/structure-generation-run'
 
 const UNFINISHED_ANALYSIS = ['PENDING', 'PROCESSING']
+/** Tasks that keep their status on the analyzed record, with the tag that names the record. */
+const ANALYSIS_RECORDS: Record<string, string> = {
+  'analyze-workout': 'workout',
+  'analyze-plan-adherence': 'workout',
+  'analyze-wellness': 'wellness',
+  'analyze-nutrition': 'nutrition'
+}
 const STRUCTURE_TASKS = ['generate-structured-workout', 'adjust-structured-workout']
 
 function taggedId(tags: string[], kind: string) {
   const prefix = `${kind}:`
   return tags.find((tag) => tag.startsWith(prefix))?.slice(prefix.length)
+}
+
+/**
+ * Whether another run of the same task still works on the same record. The status on the record is
+ * then about that run. Without an answer it counts as one: a status that nobody ends expires.
+ */
+async function isTakenOver(taskIdentifier: string, userId: string, runId: string, tag: string) {
+  try {
+    const active = await listActiveTaskRuns(taskIdentifier, userId)
+    return active.some((run) => run.id !== runId && run.tags.includes(tag))
+  } catch (error) {
+    console.warn(`Failed to look for other runs beside ${runId}:`, error)
+    return true
+  }
 }
 
 export default defineEventHandler(async (event) => {
@@ -68,6 +89,15 @@ export default defineEventHandler(async (event) => {
     const recommendationId = taggedId(run.tags, 'recommendation')
     if (recommendationId) {
       await activityRecommendationRepository.failUnfinished(recommendationId, user.id)
+    }
+
+    const analyzed = ANALYSIS_RECORDS[run.taskIdentifier]
+    const recordId = analyzed && taggedId(run.tags, analyzed)
+    if (
+      recordId &&
+      (await isTakenOver(run.taskIdentifier, user.id, run.id, `${analyzed}:${recordId}`))
+    ) {
+      return { success: true }
     }
 
     const workoutId = taggedId(run.tags, 'workout')

@@ -21,6 +21,7 @@ import {
 import { buildReportAnalysisSchema } from '../server/utils/services/report-analysis-schema'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -257,6 +258,7 @@ export const analyzeLast3WorkoutsTask = task({
         entityType: 'Report',
         entityId: reportId
       })
+      assertReportHasContent(structuredAnalysis, lastThreeWorkoutsAnalysisSchema)
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis, user?.distanceUnits)

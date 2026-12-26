@@ -64,7 +64,11 @@ describe('custom report', () => {
     mocks.wellness.mockResolvedValue([])
     mocks.nutrition.mockResolvedValue([])
     mocks.workouts.mockResolvedValue([])
-    mocks.generate.mockResolvedValue({ scores: {} })
+    mocks.generate.mockResolvedValue({
+      scores: {},
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
   })
 
   it('reports the real macros for the chosen calendar days', async () => {

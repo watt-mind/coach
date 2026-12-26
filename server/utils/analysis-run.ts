@@ -77,6 +77,25 @@ export async function startReportAttempt(
   }
 }
 
+const hasText = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+
+/**
+ * An answer can fit the schema and still say nothing. Thrown in an attempt, so that another one
+ * follows and the report takes nothing from the allowance. Only checks what the schema asks for.
+ */
+export function assertReportHasContent(analysis: any, schema: any) {
+  const asked = schema?.properties ?? {}
+  const hasSummary = !asked.executive_summary || hasText(analysis?.executive_summary)
+  const hasSection =
+    !asked.sections ||
+    (Array.isArray(analysis?.sections) &&
+      analysis.sections.some(
+        (section: any) =>
+          Array.isArray(section?.analysis_points) && section.analysis_points.some(hasText)
+      ))
+  if (!hasSummary || !hasSection) throw new Error('The report came back without an analysis')
+}
+
 /** Gives back the allowance, and marks a report as FAILED unless another attempt will follow. */
 export async function failReportAttempt(
   reportId: string,

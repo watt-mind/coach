@@ -32,6 +32,7 @@ import {
 } from '../server/utils/services/report-analysis-schema'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -358,6 +359,7 @@ export const generateCustomReportTask = task({
           entityId: reportId
         }
       )
+      assertReportHasContent(analysisJson, customReportAnalysisSchema)
 
       logger.log('Structured report generated successfully')
 

@@ -17,7 +17,7 @@ import {
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
-import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import {
   buildWorkoutAnalysisFactsV2,
   formatActualIntervalsForPrompt,
@@ -134,6 +134,9 @@ export const adherenceSchema = {
   },
   required: ['overallScore', 'summary', 'deviations']
 }
+
+/** Has an allowance of its own, so that it neither uses up nor waits for the workout analyses. */
+const OPERATION = 'analyze_plan_adherence'
 
 // One budget for all in-process attempts of the call, inside the task's 300s limit (CW-613).
 const PLAN_ADHERENCE_AI_TIMEOUT_MS = 180_000
@@ -435,6 +438,13 @@ export const analyzePlanAdherenceTask = task({
     // only writes to its own, so it cannot bring back a result for the old values.
     const recordId = record.id
 
+    // An attempt that ends without a saved comparison takes nothing from the allowance.
+    let usage: { userId: string; usageId: string } | undefined
+    const releaseUsage = async () => {
+      if (usage) await releaseRunUsage({ ...usage, operation: OPERATION })
+      usage = undefined
+    }
+
     try {
       // Read after the record exists, so that a correction is either read here or deletes the record.
       const [workoutRecord, plan] = await Promise.all([
@@ -485,12 +495,12 @@ export const analyzePlanAdherenceTask = task({
       const isQuotaCounted = await hasRetriedRunUsage({
         userId: workout.userId,
         entityId: workoutId,
-        operation: 'analyze_plan_adherence',
+        operation: OPERATION,
         requestedAt: payload.requestedAt,
         attemptNumber: context?.ctx?.attempt?.number
       })
       try {
-        if (!isQuotaCounted) await checkQuota(workout.userId, 'workout_analysis')
+        if (!isQuotaCounted) await checkQuota(workout.userId, OPERATION)
       } catch (quotaError: any) {
         if (quotaError.statusCode === 429) {
           logger.warn('Plan adherence analysis quota exceeded', {
@@ -518,8 +528,11 @@ export const analyzePlanAdherenceTask = task({
         'flash',
         {
           userId: workout.userId,
-          operation: 'analyze_plan_adherence',
+          operation: OPERATION,
           counted: !isQuotaCounted,
+          onUsageLogged: (usageId) => {
+            if (!isQuotaCounted) usage = { userId: workout.userId, usageId }
+          },
           entityType: 'PlanAdherence',
           entityId: workoutId,
           timeoutMs: PLAN_ADHERENCE_AI_TIMEOUT_MS
@@ -583,8 +596,10 @@ export const analyzePlanAdherenceTask = task({
           )
         }
         logger.log('Plan adherence analysis was taken over by a newer run', { workoutId })
+        await releaseUsage()
         return SUPERSEDED_RUN_RESULT
       }
+      usage = undefined
 
       try {
         const emailResult = await queueWorkoutInsightEmail({
@@ -604,6 +619,7 @@ export const analyzePlanAdherenceTask = task({
       return { success: true, workoutId }
     } catch (error: any) {
       logger.error('Plan adherence analysis failed', { error })
+      await releaseUsage()
 
       const analysisStatus = getFailedAttemptStatus(error, context)
       await prisma.planAdherence.updateMany({

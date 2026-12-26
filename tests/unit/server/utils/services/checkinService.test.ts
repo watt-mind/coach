@@ -9,6 +9,9 @@ import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task
 import { prisma } from '../../../../../server/utils/db'
 import * as dispatcher from '../../../../../server/utils/task-dispatcher'
 
+const releaseUsage = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../server/utils/quotas/run-usage', () => ({ releaseRunUsage: releaseUsage }))
+vi.mock('../../../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../../../server/utils/repositories/dailyCheckinRepository', () => ({
   dailyCheckinRepository: {
     getByDate: vi.fn(),
@@ -402,4 +405,57 @@ it('fails a check-in that came back without questions, so that it can be asked f
   expect(vi.mocked(dailyCheckinRepository.updateIfStatus).mock.calls.map((c) => c[2])).toEqual([
     { status: 'FAILED' }
   ])
+})
+
+describe('the allowance of a requested check-in', () => {
+  const run = async (questions: unknown[], source: 'user' | 'auto' = 'user', saved = true) => {
+    const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
+    releaseUsage.mockClear()
+    vi.mocked(dailyCheckinRepository.update).mockResolvedValue({ questions: [] } as any)
+    vi.mocked(dailyCheckinRepository.updateIfStatus).mockResolvedValue(saved)
+    vi.mocked(generateStructuredAnalysis).mockImplementationOnce((async (
+      _prompt: string,
+      _schema: unknown,
+      _model: string,
+      tracking: any
+    ) => {
+      tracking.onUsageLogged('usage-1')
+      return { openingRemark: 'Hi', questions }
+    }) as any)
+    return runGenerateDailyCheckin({
+      userId: 'user',
+      checkinId: 'checkin',
+      source,
+      date: new Date('2026-03-15')
+    })
+  }
+  const released = { userId: 'user', operation: 'daily_checkin', usageId: 'usage-1' }
+
+  it.each([[[]], [[{ id: 'q1', text: ' ', reasoning: '' }]]])(
+    'is given back when the answer has no usable question: %j',
+    async (questions) => {
+      await expect(run(questions)).rejects.toThrow('without questions')
+      expect(releaseUsage).toHaveBeenCalledExactlyOnceWith(released)
+    }
+  )
+
+  it('is given back when the result is dropped', async () => {
+    await expect(run([{ id: 'q1', text: 'Rested?' }], 'user', false)).resolves.toMatchObject({
+      skipped: true
+    })
+    expect(releaseUsage).toHaveBeenCalledExactlyOnceWith(released)
+  })
+
+  it('is kept by a saved check-in, which leaves out blank questions', async () => {
+    const usable = { id: 'q1', text: 'Rested?' }
+    await expect(run([usable, { id: 'q2', text: '' }])).resolves.toMatchObject({
+      questions: [usable]
+    })
+    expect(releaseUsage).not.toHaveBeenCalled()
+  })
+
+  it('is not touched by an automatic one', async () => {
+    await expect(run([], 'auto')).rejects.toThrow('without questions')
+    expect(releaseUsage).not.toHaveBeenCalled()
+  })
 })

@@ -24,6 +24,7 @@ import { addOpenLoad, calculateProjectedPMC, getCurrentFitnessSummary } from '..
 import { plannedTss } from '../planned-tss'
 import { getUserAiSettings } from '../ai-user-settings'
 import { checkQuota } from '../quotas/engine'
+import { releaseRunUsage } from '../quotas/run-usage'
 import { filterGoalsForContext } from '../goal-context'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import {
@@ -60,6 +61,9 @@ const checkinSchema = {
     openingRemark: { type: 'string' },
     questions: {
       type: 'array',
+      description: '3 to 5 questions, never empty',
+      minItems: 3,
+      maxItems: 5,
       items: {
         type: 'object',
         properties: {
@@ -204,6 +208,13 @@ export async function runGenerateDailyCheckin(
   const source: DailyCheckinSource = payload.source ?? 'user'
 
   let previousQuestions: Prisma.JsonValue = []
+
+  // An attempt that ends without a saved check-in takes nothing from the allowance.
+  let usageId: string | undefined
+  const releaseUsage = async () => {
+    if (usageId) await releaseRunUsage({ userId, operation: 'daily_checkin', usageId })
+    usageId = undefined
+  }
 
   try {
     // Redis/BullMQ JSON payloads revive Dates as ISO strings.
@@ -609,18 +620,22 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
         operation: 'daily_checkin',
         entityType: 'DailyCheckin',
         entityId: checkinId,
-        counted: source !== 'auto'
+        counted: source !== 'auto',
+        onUsageLogged: (id) => {
+          if (source !== 'auto') usageId = id
+        }
       }
     )
 
     // A check-in without questions can't be answered. Failed, it can be asked for again.
-    if (!analysis.questions?.length) throw new Error('The check-in came back without questions')
+    const questions = analysis.questions?.filter((question) => question?.text?.trim()) ?? []
+    if (!questions.length) throw new Error('The check-in came back without questions')
 
     const saved = await dailyCheckinRepository.updateIfStatus(
       checkinId,
       ANALYSIS_RESULT_STATUSES,
       {
-        questions: analysis.questions,
+        questions,
         openingRemark: analysis.openingRemark,
         status: 'COMPLETED',
         modelVersion: aiSettings.aiModelPreference
@@ -630,14 +645,17 @@ Generate 3 to 5 YES/NO questions to assess athlete readiness.`
 
     // Deleted, or completed and possibly answered since this run started.
     if (!saved) {
+      await releaseUsage()
       return { success: true, skipped: true }
     }
+    usageId = undefined
 
     return {
       success: true,
-      questions: analysis.questions
+      questions
     }
   } catch (error: any) {
+    await releaseUsage()
     if (checkinId) {
       // Reading today's check-in can meanwhile have marked this run as failed, or shown the
       // previous questions again.
