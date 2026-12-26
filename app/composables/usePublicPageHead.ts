@@ -44,9 +44,18 @@ export function usePublicPageHead() {
   })
 
   watch(
-    () => page.value.locale,
-    (locale) => {
-      if (locale && locale !== tolgee.value.getLanguage()) void tolgee.value.changeLanguage(locale)
+    () => page.value,
+    (next, prev) => {
+      if (next.locale && next.locale !== tolgee.value.getLanguage()) {
+        void tolgee.value.changeLanguage(next.locale)
+      } else if (
+        !next.locale &&
+        prev?.locale &&
+        isLocalizedPublicPath(next.path) &&
+        tolgee.value.getLanguage() !== 'en'
+      ) {
+        void tolgee.value.changeLanguage('en')
+      }
     }
   )
 }
