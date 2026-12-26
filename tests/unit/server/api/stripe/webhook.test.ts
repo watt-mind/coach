@@ -447,13 +447,8 @@ describe('POST /api/stripe/webhook customer ownership', () => {
 
         expect(db.users[0]).toMatchObject({ ...storeEntitlement, stripeSubscriptionId: null })
         expect(db.rows[1]).toMatchObject({ status: 'EXPIRED', tier: 'SUPPORTER' })
-        expect(dispatchTask).toHaveBeenCalledWith(
-          'send-email',
-          expect.objectContaining({
-            templateKey: 'SubscriptionCanceled',
-            props: expect.objectContaining({ tier: 'SUPPORTER' })
-          })
-        )
+        // The email says that the account is on the free plan now.
+        expect(dispatchTask).not.toHaveBeenCalledWith('send-email', expect.anything())
       }
     )
 
@@ -509,6 +504,27 @@ describe('POST /api/stripe/webhook customer ownership', () => {
       await deliver('customer.subscription.deleted', subscription)
 
       expect(db.users[0]).toMatchObject({ ...none, stripeSubscriptionId: null })
+      expect(dispatchTask).toHaveBeenCalledWith(
+        'send-email',
+        expect.objectContaining({
+          templateKey: 'SubscriptionCanceled',
+          props: expect.objectContaining({ tier: 'PRO' })
+        })
+      )
+    })
+
+    it('sends no email about the free plan while a promotional grant gives access', async () => {
+      db.seed({ ...user, stripeSubscriptionId: 'sub_coach' }, [stripeRow({ tier: 'PRO' })])
+      vi.mocked(prisma.partnerCampaignRedemption.findFirst).mockResolvedValueOnce({
+        grantedTier: 'PRO',
+        endsAt: at(now + 30 * DAY),
+        campaign: {}
+      } as any)
+
+      await deliver('customer.subscription.deleted', subscription)
+
+      expect(db.users[0]).toMatchObject(none)
+      expect(dispatchTask).not.toHaveBeenCalledWith('send-email', expect.anything())
     })
 
     it.each([

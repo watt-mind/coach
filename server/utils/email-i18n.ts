@@ -1,3 +1,4 @@
+import { translatedHeading } from './email-body-i18n'
 import de from '../../app/i18n/de/email-subjects.json' with { type: 'json' }
 import en from '../../app/i18n/en/email-subjects.json' with { type: 'json' }
 import es from '../../app/i18n/es/email-subjects.json' with { type: 'json' }
@@ -190,6 +191,9 @@ export function resolveEmailSubject(
   if (templateSubjects && templateSubjects[normLang]) {
     return templateSubjects[normLang]
   }
+
+  const heading = translatedHeading(templateKey, normLang)
+  if (heading) return heading
 
   if (templateSubjects && templateSubjects.en) {
     return templateSubjects.en

@@ -3,6 +3,7 @@ import { sendEmail } from '../../server/utils/email'
 import chalk from 'chalk'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { prisma } from '../../server/utils/db'
+import { formatDateUTC, getUserLocalDate } from '../../server/utils/date'
 import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
@@ -654,6 +655,7 @@ emailCommand
 
     console.log(`Queueing Daily Recommendation email for ${user.email}...`)
 
+    const today = getUserLocalDate(user.timezone || 'UTC')
     await queueEmailTask({
       userId: user.id,
       templateKey: 'DailyRecommendation',
@@ -662,7 +664,8 @@ emailCommand
       subject: "Today's Training: PROCEED",
       props: {
         name: user.name || 'Athlete',
-        date: 'Saturday, Feb 21',
+        localDay: formatDateUTC(today),
+        date: formatDateUTC(today, 'EEEE, MMM d'),
         recommendation: 'PROCEED',
         reasoning:
           'Your TSB is in the building zone (-15) and your recovery score is excellent (88%). It is a great day for your planned interval session.',

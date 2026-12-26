@@ -82,7 +82,11 @@ dataCommand
         : path.join(outputDir, filename)
 
       // Handle binary data (FitFiles) serialization
-      const content = JSON.stringify(bundle, null, 2)
+      const content = JSON.stringify(
+        bundle,
+        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
+        2
+      )
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
         const compressed = zlib.gzipSync(content)
@@ -157,7 +161,11 @@ dataCommand
         ? path.resolve(options.output)
         : path.join(outputDir, filename)
 
-      const content = JSON.stringify(bundle, null, 2)
+      const content = JSON.stringify(
+        bundle,
+        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
+        2
+      )
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
         const compressed = zlib.gzipSync(content)
@@ -204,15 +212,6 @@ dataCommand
       }
 
       const bundle = JSON.parse(content)
-
-      // Revive Buffers in FitFiles
-      if (bundle.activities?.fitFiles) {
-        bundle.activities.fitFiles.forEach((f: any) => {
-          if (f.fileData && f.fileData.type === 'Buffer') {
-            f.fileData = Buffer.from(f.fileData.data)
-          }
-        })
-      }
 
       console.log(chalk.cyan(`Found data for: ${bundle.profile.email}`))
       console.log(chalk.yellow(`Injecting data universe into local database...`))

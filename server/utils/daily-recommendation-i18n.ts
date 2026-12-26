@@ -265,6 +265,7 @@ export function dailyEmailProps(language: string, props: Record<string, unknown>
     lang: copy.lang,
     date,
     recommendation: copy.label,
+    showShortWorkout: props.recommendation === 'PROCEED',
     copy: {
       ...copy,
       greeting: copy.greeting.replace('{name}', () => String(props.name || copy.athlete)),

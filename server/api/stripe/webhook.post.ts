@@ -12,6 +12,7 @@ import {
   STRIPE_REFUNDED_STATUS,
   upsertProviderSubscription
 } from '../../utils/provider-subscriptions'
+import { resolveEffectiveTierForUser } from '../../utils/quotas/engine'
 import { isUnknownToStripe, keepOldStripePlan } from '../../utils/old-stripe-plan'
 import { trackStripeInRevenueCat } from '../../utils/revenuecat'
 import { getSubscriptionEntitlementEnd } from '../../utils/stripe-subscription-period'
@@ -228,6 +229,11 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription, even
     }
 
     try {
+      // A plan from an app store or a promotional grant can still give access, and the email says
+      // that the account is on the free plan now.
+      const tierAfter = await resolveEffectiveTierForUser(user.id)
+      if (tierAfter !== 'FREE') continue
+
       await dispatchTask('send-email', {
         userId: user.id,
         templateKey: 'SubscriptionCanceled',
