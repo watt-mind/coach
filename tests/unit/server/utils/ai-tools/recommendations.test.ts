@@ -12,7 +12,8 @@ vi.mock('../../../../../server/utils/repositories/recommendationRepository', () 
 
 vi.mock('../../../../../server/utils/repositories/activityRecommendationRepository', () => ({
   activityRecommendationRepository: {
-    findToday: vi.fn()
+    findToday: vi.fn(),
+    findById: vi.fn()
   }
 }))
 
@@ -284,6 +285,33 @@ describe('recommendationTools', () => {
 
       expect(recommendationRepository.findById).toHaveBeenCalledWith('rec1', userId)
       expect(result).toEqual(mockRec)
+    })
+
+    it('finds the daily recommendation that recommend_workout returned (CW-1411)', async () => {
+      vi.mocked(recommendationRepository.findById).mockResolvedValue(null)
+      vi.mocked(activityRecommendationRepository.findById).mockResolvedValueOnce({
+        id: 'act-1',
+        date: new Date('2026-03-10T00:00:00Z'),
+        status: 'COMPLETED',
+        recommendation: 'modify',
+        confidence: 0.8,
+        reasoning: 'Tired',
+        analysisJson: { suggested_modifications: { new_title: 'Easy spin' } },
+        plannedWorkout: null
+      } as any)
+
+      const result = await tools.get_recommendation_details.execute(
+        { recommendation_id: 'act-1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(activityRecommendationRepository.findById).toHaveBeenCalledWith('act-1', userId)
+      expect(result).toMatchObject({
+        recommendation_id: 'act-1',
+        title: 'Easy spin',
+        date: '2026-03-10',
+        accepted: false
+      })
     })
 
     it('should return error when not found', async () => {

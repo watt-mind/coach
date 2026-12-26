@@ -3,13 +3,16 @@ import {
   classifyChatSkills,
   composeSkillInstructions,
   expandSkillSelectionForRequest,
+  getChatSkillManifests,
   getContinuationSkillSelection,
   getFalseMissingReplySkillSelection,
   getPendingApprovalSkillSelection,
   getRetryContinuationSkillSelection,
+  getSkillIdsForToolNames,
   resolveApprovalToolNamesForSelection,
   selectToolsForSkills
 } from './skills'
+import { isMutatingChatTool } from './turns'
 
 const generateObjectMock = vi.fn()
 const llmUsageCreateMock = vi.fn().mockResolvedValue(null)
@@ -681,5 +684,21 @@ describe('composeSkillInstructions', () => {
       'If the user changes the portion size, scale the retrieved calories and macros proportionally'
     )
     expect(nutritionInstructions).toContain('rather than falling back to a generic estimate')
+  })
+})
+
+describe('tools the instructions name (CW-1411)', () => {
+  const manifests = getChatSkillManifests()
+
+  it('offers accept_recommendation, also to run it once it is approved', () => {
+    expect(manifests.recommendations.toolNames).toContain('accept_recommendation')
+    expect(getSkillIdsForToolNames(['accept_recommendation'])).toEqual(['recommendations'])
+    expect(isMutatingChatTool('accept_recommendation')).toBe(true)
+  })
+
+  it('creates a workout with named steps in one call', () => {
+    expect(manifests.planning_write.instructionFragment).toContain(
+      'call create_planned_workout once, with exactly those steps in structured_workout'
+    )
   })
 })

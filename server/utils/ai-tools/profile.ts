@@ -17,7 +17,7 @@ function unmovedZonesNote(before: any, after: any) {
   if (zones.length === 0) return {}
   return {
     zones_not_moved: zones,
-    warning: `The ${zones.join(' and ')} zones did NOT follow the new threshold: they are custom, so they still have their old bounds. Tell the athlete, and that they can recalculate them in Settings under Sports.`
+    warning: `The ${zones.join(' and ')} zones did NOT follow the new threshold: they are custom, so they still have their old bounds. They can be recalculated in Settings under Sports.`
   }
 }
 
@@ -80,7 +80,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   generate_athlete_profile: tool({
     description:
-      'Recalculate your athlete profile, FTP, and heart rate zones based on your most recent training data. Use this when the user says their fitness has changed or they want to update their zones.',
+      'Start a new athlete profile report: a written assessment and scores (fitness, recovery, consistency) from the training data of the last 30 days. It does not change the FTP, thresholds or zones; use update_user_profile or update_sport_settings for those.',
     inputSchema: z.object({}),
     needsApproval: false,
     execute: async () => {
@@ -110,7 +110,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         return {
           success: true,
           message:
-            'Athlete profile update has been started. Your zones and fitness metrics will be updated shortly.',
+            'A new athlete profile report has been started. It updates the written assessment and the scores, not the FTP or the zones.',
           job_type: 'report',
           job_id: report.id,
           report_id: report.id
@@ -125,7 +125,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_user_profile: tool({
     description:
-      'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP".',
+      'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP". Pass a `warning` in the result on to the athlete.',
     inputSchema: z.object({
       weight: z
         .number()
@@ -238,7 +238,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_sport_settings: tool({
     description:
-      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds; `zones_not_moved` in the result names the zones that did not.',
+      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds; `zones_not_moved` in the result names the zones that did not: tell the athlete about them.',
     inputSchema: z.object({
       id: z.string().optional().describe('Profile ID if updating existing, omit for new'),
       name: z.string().optional().describe('Name of the profile (e.g. Cycling, Running)'),

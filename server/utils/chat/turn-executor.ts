@@ -397,10 +397,12 @@ export function buildApprovedContinuationConfirmation(toolName: string, result: 
     return `I couldn't complete ${toolName.replaceAll('_', ' ')}: ${error}`
   }
 
-  const baseMessage =
+  const message =
     typeof result?.message === 'string' && result.message.trim().length > 0
       ? result.message.trim()
       : `Completed ${toolName.replaceAll('_', ' ')}.`
+  const warning = typeof result?.warning === 'string' ? result.warning.trim() : ''
+  const baseMessage = warning ? `${message}\n\n${warning}` : message
 
   const totals = result?.totals
   if (!totals || typeof totals !== 'object') {
