@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "De AI genereert inzichten voor alle meetwaarden. Dit kan enkele minuten duren.",
   "toast_generation_started_title": "Inzichten genereren gestart",
   "toast_generation_failed_title": "Genereren mislukt",
+  "toast_insights_partial": "Een deel van de inzichten is klaar. De overige inzichten konden niet worden gegenereerd.",
   "toast_insights_ready_desc": "Prestatie-inzichten zijn gegenereerd.",
   "toast_insights_ready_title": "Inzichten klaar",
   "trajectory_nutrition_title": "Voedingstrend",

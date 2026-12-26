@@ -104,12 +104,13 @@ JSON object matching the structure.`
     })
 
     // 4. Update Recommendation
-    await recommendationRepository.update(recommendationId, userId, {
-      implementationGuide: {
-        ...guide,
-        llmUsageId: usageId
-      } as any
-    })
+    const saved = await recommendationRepository.saveGuide(
+      recommendationId,
+      userId,
+      recommendation.generatedAt,
+      { ...guide, ...(usageId ? { llmUsageId: usageId } : {}) }
+    )
+    if (!saved) return { success: false, reason: 'RECOMMENDATION_CHANGED' }
 
     return {
       success: true,

@@ -17,6 +17,7 @@ defineRouteMeta({
       { name: 'metric', in: 'query', schema: { type: 'string' } },
       { name: 'category', in: 'query', schema: { type: 'string' } },
       { name: 'sourceType', in: 'query', schema: { type: 'string' } },
+      { name: 'view', in: 'query', schema: { type: 'string', enum: ['summary'] } },
       { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }
     ]
   }
@@ -33,14 +34,33 @@ export default defineEventHandler(async (event) => {
   const sourceType = query.sourceType as string | undefined
   const limit = parseInt(query.limit as string) || 50
 
+  const summary = query.view === 'summary'
   const recommendations = await recommendationRepository.list(user.id, {
     status,
     isPinned: query.isPinned !== undefined ? isPinned : undefined,
     metric,
     category,
     sourceType,
-    limit
+    limit,
+    ...(summary
+      ? {
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            priority: true,
+            status: true,
+            generatedAt: true,
+            isPinned: true,
+            llmUsageId: true,
+            sourceType: true,
+            metric: true,
+            category: true
+          }
+        }
+      : {})
   })
 
+  if (summary) return recommendations
   return recommendations.map(toRecommendationResponse)
 })

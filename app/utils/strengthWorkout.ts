@@ -684,3 +684,25 @@ export function summarizeStrengthBlocks(
     durationSec
   }
 }
+
+export function changeStrengthLoad(
+  target: { loadMode: StrengthLoadMode; setRows: StrengthSetRow[] },
+  mode: StrengthLoadMode
+) {
+  const from = target.loadMode
+  if (from === mode) return
+  target.loadMode = mode
+  target.setRows = normalizeStrengthSetRows(
+    target.setRows.map((row) => ({
+      ...row,
+      loadValue: convertStrengthLoad(row.loadValue || '', from, mode)
+    })),
+    target.setRows.length
+  )
+}
+
+export function canOfferStrengthParameter(selected: string[], value: string) {
+  return value.startsWith('load:')
+    ? !selected.some((token) => token.startsWith('load:'))
+    : !selected.includes(value)
+}

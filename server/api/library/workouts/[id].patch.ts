@@ -22,6 +22,7 @@ import { adaptStructuredWorkout } from '../../../../shared/structured-workout-co
 
 // The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
+  expectedUpdatedAt: z.string().datetime().optional(),
   title: z.string().min(1).optional(),
   description: z.string().nullish(),
   type: z.string().optional(),
@@ -153,49 +154,67 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (data.structuredWorkout) {
+  const changesType = data.type !== undefined && data.type !== existing.type
+  const loadStructure =
+    changesType && data.structuredWorkout === undefined
+      ? existing.structuredWorkout
+      : data.structuredWorkout
+  if (loadStructure) {
     const { isHandSet, load } = await recalculateTemplateLoad(
       existing,
-      { type: data.type ?? existing.type, structuredWorkout: data.structuredWorkout },
+      { type: data.type ?? existing.type, structuredWorkout: loadStructure },
       [ownerUserId, context.effectiveUserId]
     )
     if (load) {
       if (!setsLoad) data.tss = load.tss
       if (!setsIntensity) data.workIntensity = load.workIntensity
     }
-    data.structuredWorkout = markHandSetLoad(
-      data.structuredWorkout,
-      setsLoad ? isSentLoadHandSet : isHandSet
-    )
+    if (data.structuredWorkout || setsLoad)
+      data.structuredWorkout = markHandSetLoad(
+        loadStructure,
+        setsLoad ? isSentLoadHandSet : isHandSet
+      )
   } else if (setsLoad && data.structuredWorkout === undefined && existing.structuredWorkout) {
     data.structuredWorkout = markHandSetLoad(existing.structuredWorkout, isSentLoadHandSet)
   }
 
-  const template = await (prisma as any).workoutTemplate.update({
-    where: { id: existing.id },
-    data: {
-      title: data.title,
-      description: data.description,
-      type: data.type,
-      sport: data.sport,
-      folderId: data.folderId,
-      category: data.category,
-      structuredWorkout: data.structuredWorkout,
-      tags: data.tags,
-      durationSec: data.durationSec,
-      tss: data.tss,
-      workIntensity: data.workIntensity
-    },
-    include: {
-      folder: {
-        select: {
-          id: true,
-          name: true,
-          parentId: true
+  const template = await (prisma as any).workoutTemplate
+    .update({
+      where: {
+        id: existing.id,
+        ...(data.expectedUpdatedAt ? { updatedAt: new Date(data.expectedUpdatedAt) } : {})
+      },
+      data: {
+        title: data.title,
+        description: data.description,
+        type: data.type,
+        sport: data.sport,
+        folderId: data.folderId,
+        category: data.category,
+        structuredWorkout: data.structuredWorkout,
+        tags: data.tags,
+        durationSec: data.durationSec,
+        tss: data.tss,
+        workIntensity: data.workIntensity
+      },
+      include: {
+        folder: {
+          select: {
+            id: true,
+            name: true,
+            parentId: true
+          }
         }
       }
-    }
-  })
+    })
+    .catch((error: unknown) => {
+      if (data.expectedUpdatedAt && (error as { code?: string })?.code === 'P2025')
+        throw createError({
+          statusCode: 409,
+          message: 'This workout was changed after you opened it. Reload it before you save.'
+        })
+      throw error
+    })
 
   return annotateLibraryOwner(context, template)
 })

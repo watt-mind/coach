@@ -151,3 +151,25 @@ describe('completing the displayed version (CW-1338)', () => {
     expect(applyThreshold).toHaveBeenCalledTimes(1)
   })
 })
+
+it('keeps large guide and history fields out of card requests', async () => {
+  vi.stubGlobal('getQuery', () => ({ view: 'summary' }))
+  try {
+    const row = {
+      ...stored([{ title: 'old' }]),
+      implementationGuide: { key_actions: ['long'] },
+      title: 'Advice'
+    }
+    repository.list.mockImplementationOnce(async (_user, filters) => [
+      Object.fromEntries(
+        Object.entries(row).filter(([key]) => !filters.select || filters.select[key])
+      )
+    ])
+    const card = await load.list()
+    expect(card.title).toBe('Advice')
+    expect(card).not.toHaveProperty('history')
+    expect(card).not.toHaveProperty('implementationGuide')
+  } finally {
+    vi.stubGlobal('getQuery', () => ({}))
+  }
+})

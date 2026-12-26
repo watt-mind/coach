@@ -71,6 +71,28 @@ describe('useUserRuns socket ownership', () => {
     api = load()
     scope = vue.effectScope()
   })
+  it('routes unsuccessful output to the page failure handler', async () => {
+    const completed = vi.fn(),
+      failed = vi.fn()
+    const state = scope.run(() => (api as any).useUserRunsState({ checkOutput: true }))
+    scope.run(() => {
+      state.onTaskCompleted('generate-recommendations', completed)
+      state.onTaskFailed('generate-recommendations', failed)
+    })
+    await flush()
+    state.runs.value = [
+      {
+        id: 'one',
+        taskIdentifier: 'generate-recommendations',
+        status: 'COMPLETED',
+        finishedAt: new Date().toISOString(),
+        output: { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+    ]
+    await flush()
+    expect(completed).not.toHaveBeenCalled()
+    expect(failed).toHaveBeenCalledOnce()
+  })
   afterEach(() => {
     scope?.stop()
     vi.useRealTimers()

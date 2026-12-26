@@ -91,6 +91,7 @@
   "toast_generation_started_desc": "AIがすべての指標に関するインサイトを生成しています。これには数分かかる場合があります。",
   "toast_generation_started_title": "インサイトの生成を開始しました",
   "toast_generation_failed_title": "生成に失敗しました",
+  "toast_insights_partial": "一部の分析が完了しました。残りは生成できませんでした。",
   "toast_insights_ready_desc": "パフォーマンスのインサイトを生成しました。",
   "toast_insights_ready_title": "インサイトの準備ができました",
   "trajectory_nutrition_title": "補給の推移",
