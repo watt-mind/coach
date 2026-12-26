@@ -1,3 +1,4 @@
+import type { Workout } from '@prisma/client'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
@@ -145,15 +146,6 @@ export default defineEventHandler(async (event) => {
   )
   if (valueError) throw createError({ statusCode: 400, message: valueError })
 
-  const extra: Record<string, any> = {}
-  if (customMetrics !== undefined) {
-    // Each editor knows only its own fields, and a page can be older than the last change.
-    extra.customMetrics = toPrismaInputJsonValue({
-      ...(workout.customMetrics as Record<string, unknown> | null),
-      ...customMetrics
-    })
-  }
-
   if (hasProtectedIntervalsTags(addTags) || hasProtectedIntervalsTags(removeTags)) {
     throw createError({
       statusCode: 400,
@@ -171,13 +163,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (addTags !== undefined || removeTags !== undefined || setLocalTags !== undefined) {
-    extra.tags = mergeWorkoutTags((workout.tags as string[]) || [], {
-      addLocalTags: addTags,
-      removeTags,
-      setLocalTags
+  const hasTags = [addTags, removeTags, setLocalTags].some((tags) => tags !== undefined)
+  // Each editor knows only its own values, and another one can have saved since the page was read.
+  const merge = (stored: Workout) => ({
+    ...(customMetrics !== undefined && {
+      customMetrics: toPrismaInputJsonValue({
+        ...(stored.customMetrics as Record<string, unknown> | null),
+        ...customMetrics
+      })
+    }),
+    ...(hasTags && {
+      tags: mergeWorkoutTags((stored.tags as string[]) || [], {
+        addLocalTags: addTags,
+        removeTags,
+        setLocalTags
+      })
     })
-  }
+  })
 
   if (Object.values(body).every((value) => value === undefined)) {
     return { success: true, workout }
@@ -199,7 +201,8 @@ export default defineEventHandler(async (event) => {
         calories,
         elevationGain
       },
-      extra
+      {},
+      customMetrics !== undefined || hasTags ? merge : undefined
     )
 
     return {

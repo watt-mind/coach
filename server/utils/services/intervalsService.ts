@@ -43,7 +43,8 @@ import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-
 import {
   calculateWorkoutStress,
   recalculateStressAfterDate,
-  recalculateStressAfterMove
+  recalculateStressAfterMove,
+  scheduleStressRecalculation
 } from '../calculate-workout-stress'
 import { publishActivityEvent } from '../activity-realtime'
 import { getUserTimezone, getEndOfDayUTC, getUserLocalDate, toStoredDay } from '../date'
@@ -1460,7 +1461,7 @@ export const IntervalsService = {
     const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
     await yieldTaskHeartbeat()
 
-    let measured: { before: MeasuredWorkout; after: Workout } | null = null
+    let measured: Workout | null = null
     let isLoadOutdated = false
     // Saved before the streams: storing those checks the elevation gain for a record.
     if (streamPowerSummary || streamElevationGain !== null) {
@@ -1513,18 +1514,31 @@ export const IntervalsService = {
         if (isPowerReplaced) {
           const record = await prisma.workout.findUnique({ where: { id: workoutId } })
           isLoadOutdated = record !== null && (await isDerivedTSS(record))
-          if (isLoadOutdated) updateData.intensity = null
+          if (isLoadOutdated) {
+            updateData.intensity = null
+            // Marked as an estimate until it is worked out again, so that a sync that is repeated
+            // after the new streams were stored still replaces it.
+            updateData.tssEstimate = record!.tss
+          }
         }
 
         if (isPowerReplaced || Object.keys(updateData).length > 0) {
-          measured = {
-            // A sync can empty the summary each time, so the stored stream tells what is news.
-            before: {
-              ...workout,
-              averageWatts: powerBefore('averageWatts'),
-              normalizedPower: powerBefore('normalizedPower')
-            },
-            after: await prisma.workout.update({ where: { id: workoutId }, data: updateData })
+          // A sync can empty the summary each time, so the stored stream tells what is news.
+          const before: MeasuredWorkout = {
+            ...workout,
+            averageWatts: powerBefore('averageWatts'),
+            normalizedPower: powerBefore('normalizedPower')
+          }
+          // What no longer fits goes before the streams are stored: a repeated sync finds those
+          // unchanged.
+          const updated = await prisma.$transaction(async (tx) => {
+            const saved = await tx.workout.update({ where: { id: workoutId }, data: updateData })
+            await discardAdherenceIfRemeasured(before, saved, tx)
+            return saved
+          })
+          measured = updated
+          if (storedPowerSummary && isMeasuredDifferently(before, updated)) {
+            await workoutRepository.markAnalysisOutdated(workoutId)
           }
           await yieldTaskHeartbeat()
         }
@@ -1562,16 +1576,12 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
-    if (measured) {
-      await discardAdherenceIfRemeasured(measured.before, measured.after)
-      if (storedPowerSummary && isMeasuredDifferently(measured.before, measured.after)) {
-        await workoutRepository.markAnalysisOutdated(workoutId)
-      }
-    }
     if (measured && isLoadOutdated) {
       try {
+        // Requested first, so that fitness follows the new load also after an interruption
+        await scheduleStressRecalculation(userId, measured.date)
         await recalculateDerivedTSS(workoutId, userId)
-        await recalculateStressAfterDate(userId, measured.after.date)
+        await recalculateStressAfterDate(userId, measured.date)
       } catch (error) {
         console.error(`[IntervalsService] Failed to update the load of workout ${workoutId}`, error)
       }

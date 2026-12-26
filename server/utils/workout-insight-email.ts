@@ -873,7 +873,9 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       : undefined
 
   const sportCategory = inferSportCategory(workout.type)
-  const ftp = (await findShownFtp(workout.userId, workout, sportSettings?.ftp)) || undefined
+  // A ride goes by the FTP it was recorded with, as in its interval analysis
+  const generalFtp = workout.ftp || sportSettings?.ftp
+  const ftp = (await findShownFtp(workout.userId, workout, generalFtp)) || undefined
   // The emails label this value TSS, so a TRIMP-only load is left out.
   const emailTss =
     getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined

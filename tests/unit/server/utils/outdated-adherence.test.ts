@@ -8,7 +8,9 @@ import { editWorkout } from '../../../../server/utils/services/workoutEditServic
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     workout: {
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),

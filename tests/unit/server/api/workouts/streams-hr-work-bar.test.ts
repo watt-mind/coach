@@ -15,6 +15,7 @@ vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context?.para
 
 const mocks = vi.hoisted(() => ({
   workoutFindFirst: vi.fn(),
+  findRecordings: vi.fn(),
   findByWorkoutId: vi.fn(),
   updateMetadata: vi.fn(async () => ({})),
   getForActivityType: vi.fn(),
@@ -27,8 +28,12 @@ const mocks = vi.hoisted(() => ({
 const { workoutFindFirst, findByWorkoutId, getForActivityType, detectIntervals } = mocks
 
 vi.stubGlobal('prisma', {
-  workout: { findFirst: mocks.workoutFindFirst }
+  workout: { findFirst: mocks.workoutFindFirst, findMany: mocks.findRecordings }
 })
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { workout: { findMany: mocks.findRecordings } }
+}))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
@@ -295,4 +300,33 @@ it('returns the recorded laps when the provider sent them', async () => {
   ])
   // Without a plan there is nothing to compare the laps with
   expect(detectIntervals).not.toHaveBeenCalled()
+})
+
+it('looks for the steps of its own leg in the recording of a triathlon', async () => {
+  const step = (name: string, sport: string) => ({
+    name,
+    sport,
+    durationSeconds: 30,
+    type: 'Active'
+  })
+  detectIntervals.mockReset().mockReturnValue([])
+  getForActivityType.mockResolvedValue(null)
+  mocks.findRecordings.mockResolvedValue([{ id: 'workout-1', type: 'Run', date: new Date() }])
+  workoutFindFirst.mockResolvedValue({
+    ...makeWorkout({ lthr: 165 }),
+    plannedWorkoutId: 'brick',
+    plannedWorkout: {
+      id: 'brick',
+      type: 'Brick',
+      title: 'Bike and run',
+      structuredWorkout: { steps: [step('Bike', 'Ride'), step('Run work', 'Run')] }
+    }
+  })
+  findByWorkoutId.mockResolvedValue({ time: TIME, heartrate: HEARTRATE })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  const used = JSON.stringify(detectIntervals.mock.calls)
+  expect(used).toContain('Run work')
+  expect(used).not.toContain('Bike')
 })
