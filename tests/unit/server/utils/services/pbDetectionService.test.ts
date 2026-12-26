@@ -12,7 +12,7 @@ const db = vi.hoisted(() => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    workout: { findUnique: vi.fn(async () => db.workout) },
+    workout: { findMany: vi.fn(), findUnique: vi.fn(async () => db.workout) },
     user: { findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: db.backfilledAt })) },
     workoutStreamV2: {
       upsert: vi.fn(async ({ create }: any) => ({ ...create, workoutId: 'w1' }))
@@ -22,7 +22,9 @@ vi.mock('../../../../../server/utils/db', () => ({
         db.records.filter((r) => !where.workoutId || r.workoutId === where.workoutId)
       ),
       deleteMany: vi.fn(async ({ where }: any) => {
-        db.records = db.records.filter((r) => !where.type.in.includes(r.type))
+        db.records = db.records.filter((r) =>
+          where.type ? !where.type.in.includes(r.type) : r.workoutId !== where.workoutId
+        )
       }),
       findUnique: vi.fn(async ({ where }: any) =>
         db.records.find((r) => r.type === where.userId_type.type)
@@ -53,6 +55,29 @@ describe('personal bests on ingestion', () => {
     db.workout = { userId: 'user-1', type: 'Ride', date: new Date(Date.now() - 86_400_000) }
   })
 
+  it('rebuilds only matching sports and series after a sport correction', async () => {
+    db.records = [{ type: 'POWER_5S', category: 'CYCLE', workoutId: 'edited' }]
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'edited', type: 'TrailRun' },
+      { id: 'ride', type: 'VirtualRide' },
+      { id: 'other', type: 'Swim' }
+    ] as any)
+    const read = vi
+      .spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds')
+      .mockResolvedValue(new Map())
+    const detect = vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    try {
+      await pbDetectionService.reconcileWorkout('user-1', 'edited')
+      expect(db.records).toEqual([])
+      expect(read).toHaveBeenCalledWith(['ride'], ['time', 'watts'], { numericJson: true })
+      expect(detect).toHaveBeenCalledWith('edited')
+      await pbDetectionService.rebuildPBs('user-1', ['RUN_5K'])
+      expect(read).toHaveBeenLastCalledWith(['edited'], ['time', 'distance'], { numericJson: true })
+    } finally {
+      read.mockRestore()
+      detect.mockRestore()
+    }
+  })
   it('records the efforts when the streams are saved, once', async () => {
     await save()
     await save()
@@ -192,6 +217,23 @@ describe('efforts that replaced streams no longer cover', () => {
     rebuild.mockRestore()
   })
 
+  it('drops a former running record after a change to cycling even without distance', async () => {
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
+    try {
+      await pbDetectionService.rebuildOutdated(
+        'user-1',
+        'w1',
+        [],
+        undefined,
+        { time: [0, 1] },
+        'VirtualRide'
+      )
+      expect(db.records).toEqual([])
+      expect(rebuild).toHaveBeenCalledWith('user-1', ['RUN_5K'])
+    } finally {
+      rebuild.mockRestore()
+    }
+  })
   it('keeps a record when the streams carry no distance at all', async () => {
     await pbDetectionService.rebuildOutdated('user-1', 'w1', [], undefined, {
       time: [0, 1200],
