@@ -54,6 +54,21 @@ describe('GET /api/activity/recent', () => {
     vi.mocked(wellnessRepositoryMock.getForUser).mockResolvedValue([] as any)
   })
 
+  it('includes a noon entry before noon and ends the workout query at local midnight', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-12T02:00:00Z'), toFake: ['Date'] })
+    try {
+      vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', timezone: 'Asia/Kathmandu' } as any)
+      await (
+        await getHandler()
+      )({} as any)
+      expect(workoutRepositoryMock.getForUser).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ endDate: new Date('2026-03-12T18:14:59.999Z') })
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it("ends the date-only queries on the athlete's local today", async () => {
     vi.mocked(prismaMock.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as any)
 
