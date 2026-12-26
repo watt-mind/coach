@@ -10,6 +10,14 @@ const { findUnique, updateMetrics, recordProfileMetrics, readBodyMock } = vi.hoi
 vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { update: vi.fn() }
 }))
+vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: {
+    resolveEffectiveWeight: vi.fn(async (_id, { weight }) => ({
+      value: weight,
+      source: { type: 'profile' }
+    }))
+  }
+}))
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('readBody', readBodyMock)
@@ -53,6 +61,15 @@ describe('PATCH /api/profile weight', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+  it('returns the newly resolved effective weight after a save', async () => {
+    readBodyMock.mockResolvedValue({ weight: 160, weightUnits: 'Pounds' })
+    findUnique.mockResolvedValueOnce({ weight: 70 }).mockResolvedValueOnce({ weight: 72.57 })
+    const handler = (await import('../../../../../server/api/profile/index.patch')).default
+    expect((await handler({} as any)).profile).toMatchObject({
+      effectiveWeight: 72.57,
+      effectiveWeightSource: { type: 'profile' }
+    })
   })
   it('reads a weight without a unit as kilograms, whatever the display preference', async () => {
     expect(await patch({ weight: 71 })).toBe(71)
