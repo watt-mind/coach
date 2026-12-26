@@ -41,12 +41,23 @@ export default defineEventHandler(async (event) => {
     if (initial) {
       const before = new Map(initial.map((q) => [q.id, q]))
       const edits = new Map(body.questions.map((q) => [q.id, q]))
+      const changed = (edit: Question, original: Question) =>
+        (edit.answer ?? null) !== (original.answer ?? null)
+      // A deletion only shortens the original list. Regeneration can reuse ids.
+      if (current.some((q) => before.get(q.id)?.text !== q.text)) {
+        const texts = new Map(current.map((q) => [q.id, q.text]))
+        for (const edit of body.questions) {
+          const original = before.get(edit.id)
+          if (original && changed(edit, original) && texts.get(edit.id) !== original.text)
+            throw conflict()
+        }
+      }
       questions = current.flatMap((q) => {
         const original = before.get(q.id)
         if (!original || original.text !== q.text) return [q]
         const edit = edits.get(q.id)
         if (!edit) return []
-        return [edit.answer === original.answer ? q : edit]
+        return [changed(edit, original) ? edit : q]
       })
     }
     initial ??= current
