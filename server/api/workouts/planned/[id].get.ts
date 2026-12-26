@@ -47,6 +47,8 @@ export default defineEventHandler(async (event) => {
             startDate: true,
             endDate: true,
             focus: true,
+            focusKey: true,
+            focusLabel: true,
             block: {
               select: {
                 id: true,

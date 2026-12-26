@@ -67,8 +67,8 @@
               </div>
 
               <div class="p-4 flex-1 divide-y divide-default">
-                <div v-if="week.focus" class="text-sm text-toned mb-2">
-                  {{ t('wizard_block_focus', { focus: formatFocus(week.focus) }) }}
+                <div v-if="shownFocus(week)" class="text-sm text-toned mb-2">
+                  {{ t('wizard_block_focus', { focus: formatFocus(shownFocus(week)!) }) }}
                 </div>
 
                 <div v-if="week.workouts?.length === 0" class="text-sm text-muted text-center py-4">
@@ -170,13 +170,14 @@
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
+  import { weekFocus } from '~/utils/week-focus'
 
   const { t } = useTranslate('plans')
 
-  const { formatDuration, timezone } = useFormat()
+  const { formatDuration } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
 
-  defineProps<{
+  const props = defineProps<{
     plan: any
     loading?: boolean
   }>()
@@ -189,7 +190,7 @@
       month: 'short',
       day: 'numeric',
       year: 'numeric',
-      timeZone: timezone.value
+      timeZone: 'UTC'
     })
   }
 
@@ -203,6 +204,10 @@
     const options = { month: 'short', day: 'numeric', timeZone: 'UTC' } as const
     return `${formatLocalizedDate(start, options)} – ${formatLocalizedDate(end, options)}`
   }
+
+  // Library templates are edited through `focus`.
+  const shownFocus = (week: any): string | null =>
+    props.plan?.isTemplate ? week.focus : weekFocus(week)
 
   function formatFocus(focus: string) {
     return TRAINING_BLOCK_FOCUSES.some((option) => option.value === focus)

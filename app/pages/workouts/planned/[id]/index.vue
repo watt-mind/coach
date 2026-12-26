@@ -398,7 +398,7 @@
               <div>
                 <dt class="text-sm text-muted">{{ t('detail_focus') }}</dt>
                 <dd class="font-medium">
-                  {{ workout.trainingWeek.focus || workout.trainingWeek.block.primaryFocus }}
+                  {{ weekFocus(workout.trainingWeek) || workout.trainingWeek.block.primaryFocus }}
                 </dd>
               </div>
             </dl>
@@ -1248,6 +1248,7 @@
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { weekFocus } from '~/utils/week-focus'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
@@ -1952,7 +1953,7 @@
     const weekLabel = week.weekNumber
       ? t.value('detail_week_number', { week: week.weekNumber })
       : null
-    const focusLabel = week.focus || week.block?.primaryFocus || t.value('detail_no_focus')
+    const focusLabel = weekFocus(week) || week.block?.primaryFocus || t.value('detail_no_focus')
 
     return [planLabel, blockLabel, weekLabel, focusLabel].filter(Boolean).join(' • ')
   })

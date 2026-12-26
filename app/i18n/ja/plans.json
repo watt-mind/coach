@@ -681,6 +681,7 @@
   "dashboard_today_week": "今日：{total}週中{week}週目",
   "dashboard_countdown": "{name} · {days, plural, =0 {今日} other {あと#日}}",
   "dashboard_goal_date": "目標日",
+  "dashboard_ends_before_goal": "プランは目標日より前に終了します。",
   "architect_default_workout": "新しいワークアウト",
   "architect_default_note": "新しいメモ",
   "architect_default_block": "新しいブロック{number}",

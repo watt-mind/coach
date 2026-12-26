@@ -53,7 +53,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     syncQueue: { findMany: vi.fn(async () => []) },
     workoutStream: { upsert: vi.fn() },
     event: { deleteMany: vi.fn(), findFirst: vi.fn() },
-    goal: { findMany: vi.fn(async () => []), update: vi.fn() }
+    goal: { findMany: vi.fn(async () => []), update: vi.fn() },
+    trainingPlan: { findMany: vi.fn(async () => []) }
   }
 }))
 

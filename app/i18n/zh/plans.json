@@ -681,6 +681,7 @@
   "dashboard_today_week": "今天：第 {week} 周（共 {total} 周）",
   "dashboard_countdown": "{name} · {days, plural, =0 {就是今天} other {还有 # 天}}",
   "dashboard_goal_date": "目标日期",
+  "dashboard_ends_before_goal": "该计划在目标日期之前结束。",
   "architect_default_workout": "新训练",
   "architect_default_note": "新备注",
   "architect_default_block": "新训练块 {number}",

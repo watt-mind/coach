@@ -445,6 +445,73 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
   })
 
+  const createdWorkouts = () =>
+    mocks.tx.plannedWorkout.createMany.mock.calls.flatMap(([{ data }]) => data)
+
+  it('generates a block of a plan without a goal from the plan itself (CW-1381)', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.plan.goal = null
+    block.plan.name = 'Sweet Spot Builder'
+    block.plan.description = 'Raise threshold power'
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const prompt = mocks.generate.mock.calls[0]![0]
+    expect(prompt).toContain('Plan Name: Sweet Spot Builder')
+    expect(prompt).toContain('Plan Description: Raise threshold power')
+    expect(prompt).not.toContain('Primary Event Date')
+    expect(createdWorkouts()).toHaveLength(4)
+  })
+
+  it('creates no session in a week set to 0 hours, also after the answer (CW-1381)', async () => {
+    mocks.tx.trainingWeek.findMany.mockResolvedValue([
+      { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 300, tssTarget: 200 },
+      // Set to 0 while the model was answering
+      { id: 'old-week-2', weekNumber: 2, volumeTargetMinutes: 0, tssTarget: 0 }
+    ])
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(createdWorkouts().map((w) => w.title)).toEqual(['Monday', 'Tuesday'])
+  })
+
+  it('tells the model about a week off and does not require an answer for it (CW-1381)', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    Object.assign(block.weeks[1], { volumeTargetMinutes: 0, tssTarget: 0 })
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    mocks.generate.mockResolvedValue({
+      weeks: [{ weekNumber: 1, workouts: [workout(1, 'Monday')] }]
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(mocks.generate).toHaveBeenCalledOnce()
+    expect(mocks.generate.mock.calls[0]![0]).toContain('the athlete takes this week off')
+  })
+
+  it('starts a session in the slot when the default time is outside it (CW-1381)', async () => {
+    const { availabilityRepository } =
+      await import('../../../server/utils/repositories/availabilityRepository')
+    vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValueOnce([
+      { dayOfWeek: 2, slots: [{ startTime: '18:00', duration: 60 }] }
+    ] as any)
+    mocks.prisma.user.findUnique.mockResolvedValue({ defaultWorkoutStartTime: '07:00' })
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.userId && query.where.date ? [] : read(query)
+    )
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    expect(createdWorkouts().map((w) => [w.title, w.startTime])).toEqual([
+      ['Monday', '07:00'],
+      ['Tuesday', '18:00'],
+      ['Next Monday', '07:00'],
+      ['Next Wednesday', '07:00']
+    ])
+  })
+
   it('asks again when a week exceeds its TSS target', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].tssTarget = 40
@@ -629,6 +696,49 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       plannedWorkoutId: pending.find((row) => row.title === 'Ride')?.id,
       source: 'block'
     })
+  })
+
+  it('requests the structure of the first week with days left in a plan started in the past', async () => {
+    // Week 1 of the block is over on this day, week 2 is not.
+    vi.setSystemTime(new Date('2026-10-20T08:00:00Z'))
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        { weekNumber: 1, workouts: [] },
+        { weekNumber: 2, workouts: [workout(4, 'Thursday')] }
+      ]
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      triggerStructureForWeekNumber: 1
+    })
+
+    expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ plannedWorkoutId: pending[0]?.id })
+    )
+  })
+
+  it('requests the structure of the next week when the first one is off (CW-1381)', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    Object.assign(block.weeks[0], { volumeTargetMinutes: 0, tssTarget: 0 })
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    mocks.tx.trainingWeek.findMany.mockResolvedValue(
+      block.weeks.map((week: any) => ({ id: `old-week-${week.weekNumber}`, ...week }))
+    )
+    mocks.generate.mockResolvedValue({
+      weeks: [{ weekNumber: 2, workouts: [workout(4, 'Thursday')] }]
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      triggerStructureForWeekNumber: 1
+    })
+
+    expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ plannedWorkoutId: pending[0]?.id })
+    )
   })
 
   it('never contacts the provider or queues structure when the transaction rolls back', async () => {
