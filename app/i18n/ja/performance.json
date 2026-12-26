@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "説明を読み込めませんでした。もう一度お試しください。",
   "ftp_evolution_title": "FTPの推移",
   "ftp_no_data": "推移データがありません",
+  "ftp_not_set": "FTPが未設定です。グラフにはライドからの推定値を表示しています。",
   "ftp_current": "現在",
   "ftp_dataset_configured": "設定FTP (W)",
   "ftp_dataset_estimated": "推定FTP (W)",

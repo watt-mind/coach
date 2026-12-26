@@ -359,12 +359,14 @@
     if (selectedFiles.value.length === 0) return
 
     uploading.value = true
+    // Files can be added while these are on their way
+    const sent = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
     // A file seen before whose import never finished counts as a duplicate, but is processed again.
     let queued = false
 
     try {
-      for (const batch of uploadBatches(selectedFiles.value)) {
+      for (const batch of uploadBatches(sent)) {
         const formData = new FormData()
         batch.forEach((file) => formData.append('file', file))
         try {
@@ -404,8 +406,12 @@
       }
       refreshRuns()
 
-      // The result stays until new files are picked; files that failed stay in the list.
-      if (success && results.failed === 0) clearQueue()
+      // The result stays until new files are picked; files that failed or came meanwhile stay in the list.
+      if (success && results.failed === 0) {
+        const added = selectedFiles.value.filter((file) => !sent.includes(file))
+        clearQueue()
+        selectedFiles.value = added
+      }
     } finally {
       uploading.value = false
     }

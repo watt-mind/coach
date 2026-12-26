@@ -602,4 +602,15 @@ describe('training load of the current day', () => {
 
     expect((await getCurrentFitnessSummary('user-1')).atl).toBeCloseTo(60, 6)
   })
+
+  it('leaves out wellness filled in ahead of today', async () => {
+    db.timezone = 'America/Los_Angeles'
+    wellness('2026-12-24', 50, 45)
+    wellness('2026-12-29', 60, 80)
+    workout('2026-12-28T18:00:00.000Z', 100, { ctl: 70, atl: 90 })
+
+    const summary = await getCurrentFitnessSummary('user-1')
+
+    expect(summary).toMatchObject({ ctl: 50, atl: 45, day: new Date('2026-12-24') })
+  })
 })

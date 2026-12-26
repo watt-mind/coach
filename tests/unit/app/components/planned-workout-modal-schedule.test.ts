@@ -1,0 +1,98 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
+import { computed } from 'vue'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import PlannedWorkoutModal from '../../../../app/components/PlannedWorkoutModal.vue'
+
+const { addToast } = vi.hoisted(() => ({ addToast: vi.fn() }))
+mockNuxtImport('useToast', () => () => ({ add: addToast }))
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: computed(() => (key: string) => key) }),
+  useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
+}))
+
+const planned = (id: string, date: string) => ({
+  id,
+  title: 'Run',
+  type: 'Run',
+  date: `${date}T00:00:00.000Z`,
+  startTime: '07:00'
+})
+const mountModal = () =>
+  mountSuspended(PlannedWorkoutModal, {
+    shallow: true,
+    props: { modelValue: true, plannedWorkout: planned('w1', '2026-12-28') }
+  })
+
+describe('planned workout modal (CW-1410)', () => {
+  beforeEach(() => addToast.mockClear())
+  afterEach(() => vi.unstubAllGlobals())
+
+  const saveTime = async (fetch: any) => {
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    vm.openTimeModal()
+    vm.timeForm.startTime = '09:00'
+    await vm.submitTime()
+    return wrapper
+  }
+
+  it('sends the schedule it was opened with', async () => {
+    const fetch = vi.fn().mockResolvedValue({ syncStatus: 'synced' })
+    await saveTime(fetch)
+    const patch = fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')
+    expect(patch![1].body).toEqual({
+      date: '2026-12-28',
+      startTime: '09:00',
+      sourceDate: '2026-12-28',
+      sourceStartTime: '07:00'
+    })
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
+  })
+
+  it.each([
+    [false, 'toast_schedule_pending_desc'],
+    [true, 'toast_schedule_conflict_desc']
+  ])('warns when Intervals.icu does not have it yet (conflict: %s)', async (syncConflict, text) => {
+    await saveTime(vi.fn().mockResolvedValue({ syncStatus: 'pending', workout: { syncConflict } }))
+    expect(addToast).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ color: 'warning', description: text })
+    )
+  })
+
+  it('refreshes and closes an outdated view', async () => {
+    const outdated = Object.assign(new Error('409'), { statusCode: 409 })
+    const wrapper = await saveTime(
+      vi.fn(async (_url: string, options?: any) => {
+        if (options?.method === 'PATCH') throw outdated
+        return {}
+      })
+    )
+    expect(wrapper.emitted('completed')).toEqual([['w1']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('keeps the activities of the shown day when those of another arrive late', async () => {
+    const answers: Record<string, (value: unknown) => void> = {}
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) => new Promise((resolve) => (answers[url.split('date=')[1]!] = resolve)))
+    )
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    void vm.fetchAvailableWorkouts()
+    await wrapper.setProps({ plannedWorkout: planned('w2', '2026-12-29') })
+    void vm.fetchAvailableWorkouts()
+
+    answers['2026-12-28']!([{ id: 'other day' }])
+    await flushPromises()
+    expect(vm.availableWorkouts).toEqual([])
+    expect(vm.loadingWorkouts).toBe(true)
+
+    answers['2026-12-29']!([{ id: 'ride' }])
+    await flushPromises()
+    expect(vm.availableWorkouts).toEqual([{ id: 'ride' }])
+  })
+})

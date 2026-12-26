@@ -38,12 +38,17 @@ import {
   carryForwardGlycogen,
   hasLoggedNutritionData,
   estimateDailyCarbTargetGrams,
-  selectRelevantWorkouts,
   ABSORPTION_PROFILES,
   getAbsorbedInInterval,
   getProfileForItem,
-  getDateKey
+  getDateKey,
+  selectRelevantWorkouts
 } from '../nutrition-domain'
+import {
+  isMarkedDone,
+  selectClosedDayWorkouts,
+  unrecordedSessions
+} from '../nutrition-domain/workout-selection'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { CARB_LOADING_DAYS, carbsToLoadAhead, loadCarbs } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
@@ -168,7 +173,8 @@ const METABOLIC_PLANNED_SELECT = {
   startTime: true,
   fuelingStrategy: true,
   structuredWorkout: true,
-  trainingWeekId: true
+  trainingWeekId: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true } }
 } as const
 
 /** Lean nutrition select for metabolic simulation and fueling plan generation (excludes rawJson, aiAnalysis, aiAnalysisJson, explanations). */
@@ -269,8 +275,20 @@ function withoutMissedSessions(
 ) {
   const todayKey = formatDateUTC(today)
   return new Map(
-    [...plannedByDate].filter(([key]) => key >= todayKey || !completedByDate.get(key)?.length)
+    [...plannedByDate].map(([key, planned]) => [
+      key,
+      key >= todayKey || !completedByDate.get(key)?.length ? planned : planned.filter(isMarkedDone)
+    ])
   )
+}
+
+/**
+ * Preloaded sessions come without their activities. One that was done on another day has its
+ * activity there, which the comparison within a day does not see.
+ */
+function withoutLinkedSessions(planned: any[], workouts: any[]) {
+  const linkedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
+  return planned.filter((p) => !linkedIds.has(p.id))
 }
 
 export interface PreloadedMetabolicRangeData {
@@ -438,20 +456,29 @@ export const metabolicService = {
   },
 
   /**
-   * Internal helper to get only completed (real, logged) workouts for a date - no planned/ghost
-   * sessions. Used for days being treated as final, where a workout that was planned but never
+   * Internal helper to get only what happened on a date: logged workouts and sessions marked done -
+   * no planned/ghost sessions. Used for days being treated as final, where a workout that was planned but never
    * actually completed must not be simulated as though it happened.
    */
   async getCompletedWorkoutsOnly(userId: string, date: Date, timezone: string) {
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
-    return workoutRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
-      includeDuplicates: false,
-      select: METABOLIC_COMPLETED_WORKOUT_SELECT
-    })
+    const [completed, planned] = await Promise.all([
+      workoutRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: rangeEnd,
+        includeDuplicates: false,
+        select: METABOLIC_COMPLETED_WORKOUT_SELECT
+      }),
+      plannedWorkoutRepository.list(userId, {
+        startDate: date,
+        endDate: date,
+        select: METABOLIC_PLANNED_SELECT
+      })
+    ])
+
+    return selectClosedDayWorkouts(completed, planned ?? [])
   },
 
   /**
@@ -704,9 +731,7 @@ export const metabolicService = {
         const key = formatDateUTC(day)
         const contexts = this.resolveDayWorkoutContexts(
           completedByDate.get(key) || [],
-          (plannedByDate.get(key) || []).filter(
-            (w) => !w.completed && w.completionStatus !== 'SKIPPED'
-          ),
+          plannedByDate.get(key) || [],
           timezone
         )
         return { day, key, contexts }
@@ -779,7 +804,10 @@ export const metabolicService = {
         const dateKey = formatDateUTC(dayDate)
         const completed = completedByDate.get(dateKey) || []
         const planned = plannedByDate.get(dateKey) || []
-        const workouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+        const workouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+          completed,
+          planned
+        )
         const nutrition = nutritionByDate.get(dateKey) ?? null
         const simRecord = await this.buildSimulationRecord(
           userId,
@@ -1308,7 +1336,10 @@ export const metabolicService = {
       const dateKey = formatDateUTC(dayDate)
       const completed = completedByDate.get(dateKey) || []
       const planned = plannedByDate.get(dateKey) || []
-      const dayWorkouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+      const dayWorkouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+        completed,
+        planned
+      )
       const dayNutrition = nutritionByDate.get(dateKey) ?? null
       const record = await this.buildSimulationRecord(
         userId,
@@ -1856,9 +1887,6 @@ export const metabolicService = {
     allNutrition.forEach((n) => nutritionMap.set(n.date.toISOString().split('T')[0] as string, n))
 
     const workoutsByDate = new Map<string, any[]>()
-    const completedPlannedIds = new Set(
-      allWorkouts.map((w: any) => w.plannedWorkoutId).filter(Boolean)
-    )
 
     const addWorkout = (w: any, key: string) => {
       if (!workoutsByDate.has(key)) workoutsByDate.set(key, [])
@@ -1876,15 +1904,12 @@ export const metabolicService = {
     // happened yet.
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
-    allPlanned
-      .filter(
-        (p: any) =>
-          !p.completed &&
-          p.completionStatus !== 'SKIPPED' &&
-          !completedPlannedIds.has(p.id) &&
-          formatDateUTC(p.date) >= todayKey
-      )
-      .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
+    for (const [key, planned] of groupByKey(allPlanned as any[], (p) => formatDateUTC(p.date))) {
+      const recorded = workoutsByDate.get(key) || []
+      unrecordedSessions(recorded, planned)
+        .filter((p) => key >= todayKey || isMarkedDone(p))
+        .forEach((p) => addWorkout(p, key))
+    }
 
     const daysDiff = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
     for (let i = 0; i <= daysDiff; i++) {
@@ -2001,7 +2026,10 @@ export const metabolicService = {
       const dateKey = formatDateUTC(dayBefore)
       const completed = preloadedWindow.completedByDate.get(dateKey) || []
       const planned = preloadedWindow.plannedByDate.get(dateKey) || []
-      dayWorkouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+      dayWorkouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+        completed,
+        planned
+      )
       const dayNutrition = preloadedWindow.nutritionByDate.get(dateKey) ?? null
       record = await this.buildSimulationRecord(
         userId,
@@ -2085,10 +2113,7 @@ export const metabolicService = {
     timezone: string
   ): any[] {
     const contexts: any[] = []
-    const completedPlannedIds = new Set(
-      completedWorkouts.map((w) => w.plannedWorkoutId).filter(Boolean)
-    )
-    const remainingPlanned = plannedWorkouts.filter((w) => !completedPlannedIds.has(w.id))
+    const remainingPlanned = unrecordedSessions(completedWorkouts, plannedWorkouts)
 
     for (const completed of completedWorkouts) {
       contexts.push({
@@ -2309,11 +2334,9 @@ export const metabolicService = {
             gte: targetDateStart,
             lte: lastDateEnd
           },
-          completed: {
-            not: true
-          },
           // Never null: the column defaults to PENDING
           completionStatus: { not: 'SKIPPED' },
+          // A session marked done without an activity still needs its fuel
           completedWorkouts: {
             none: { isDuplicate: false }
           }
@@ -2491,7 +2514,6 @@ export const metabolicService = {
               where: {
                 userId,
                 date: { gte: rangeStart, lte: addDays(rangeEnd, CARB_LOADING_DAYS) },
-                completed: { not: true },
                 completionStatus: { not: 'SKIPPED' },
                 completedWorkouts: { none: { isDuplicate: false } }
               },
@@ -2532,26 +2554,14 @@ export const metabolicService = {
         this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, lastDate, timezone)
       ])
 
-    const completedPlannedIds =
-      preloaded?.plannedWorkouts !== undefined
-        ? new Set(
-            (preloaded.workouts ?? completedWorkouts)
-              .map((w: any) => w.plannedWorkoutId)
-              .filter(Boolean)
-          )
-        : null
     const plannedWorkouts =
       preloaded?.plannedWorkouts !== undefined
-        ? rawPlannedWorkouts.filter((w: any) => {
-            const d = new Date(w.date)
-            return (
-              d >= rangeStart &&
-              d <= rangeEnd &&
-              w.completed !== true &&
-              w.completionStatus !== 'SKIPPED' &&
-              !completedPlannedIds?.has(w.id)
-            )
-          })
+        ? withoutLinkedSessions(rawPlannedWorkouts, preloaded.workouts ?? completedWorkouts).filter(
+            (w: any) => {
+              const d = new Date(w.date)
+              return d >= rangeStart && d <= rangeEnd && w.completionStatus !== 'SKIPPED'
+            }
+          )
         : rawPlannedWorkouts
 
     const completedByDate = groupByKey(completedWorkouts as any[], (w) =>
@@ -2880,7 +2890,9 @@ export const metabolicService = {
               select: METABOLIC_WORKOUT_SELECT
             }),
         preloaded?.plannedWorkouts !== undefined
-          ? Promise.resolve(preloaded.plannedWorkouts)
+          ? Promise.resolve(
+              withoutLinkedSessions(preloaded.plannedWorkouts, preloaded.workouts ?? [])
+            )
           : plannedWorkoutRepository.list(userId, {
               startDate,
               endDate,
@@ -2894,9 +2906,6 @@ export const metabolicService = {
     allNutrition.forEach((n) => nutritionMap.set(n.date.toISOString().split('T')[0] as string, n))
 
     const workoutsByDate = new Map<string, any[]>()
-    const completedPlannedIds = new Set(
-      allWorkouts.map((w: any) => w.plannedWorkoutId).filter(Boolean)
-    )
 
     // Helper to group by local date
     const addWorkout = (w: any, key: string) => {
@@ -2908,15 +2917,12 @@ export const metabolicService = {
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
     allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
-    allPlanned
-      .filter(
-        (p: any) =>
-          !p.completed &&
-          p.completionStatus !== 'SKIPPED' &&
-          !completedPlannedIds.has(p.id) &&
-          formatDateUTC(p.date) >= todayKey
-      )
-      .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
+    for (const [key, planned] of groupByKey(allPlanned as any[], (p) => formatDateUTC(p.date))) {
+      const recorded = workoutsByDate.get(key) || []
+      unrecordedSessions(recorded, planned)
+        .filter((p) => key >= todayKey || isMarkedDone(p))
+        .forEach((p) => addWorkout(p, key))
+    }
 
     // 3. Single-pass simulation through the range
     const statesByDate = new Map<string, { startingGlycogen: number; startingFluid: number }>()

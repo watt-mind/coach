@@ -238,6 +238,14 @@
     return normalized
   }
 
+  // A tab left open past midnight still holds the date of the day before
+  const { currentDay } = useLocalDay()
+  let dayOfDate = currentDay()
+  watch(
+    () => props.date,
+    () => (dayOfDate = currentDay())
+  )
+
   const effectiveSettings = computed(() => props.settings ?? fetchedSettings.value)
   const quickAddOptions = computed(() =>
     normalizeQuickAddVolumes(effectiveSettings.value?.quickAddVolumes)
@@ -312,7 +320,7 @@
       const response = await ($fetch as any)('/api/nutrition/hydration-quick-add', {
         method: 'POST',
         body: {
-          date: props.date,
+          date: currentDay() === dayOfDate ? props.date : currentDay(),
           volumeMl
         }
       })

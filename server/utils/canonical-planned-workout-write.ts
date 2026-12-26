@@ -18,6 +18,7 @@ import {
 } from './structured-workout-persistence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
+import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
@@ -271,7 +272,7 @@ function unpublishedColumns(existing: any) {
   const isEdited = {
     title: existing.title && comparable(existing.title) !== comparable(previous.name),
     date: day && existing.date && existing.date.toISOString().slice(0, 10) !== day,
-    startTime: time && existing.startTime && existing.startTime !== time.slice(0, 5)
+    startTime: time && (existing.startTime || DEFAULT_WORKOUT_START_TIME) !== time.slice(0, 5)
   }
   return Object.entries(isEdited).flatMap(([column, edited]) => (edited ? [column] : []))
 }
@@ -411,6 +412,21 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
     }
   })
   return isImported
+}
+
+const eventTime = (event: RemoteEvent) =>
+  String(event?.start_date_local ?? '')
+    .split('T')[1]
+    ?.slice(0, 5)
+
+/**
+ * Whether the time of an event is only the one sent for a workout that has none here: an event
+ * always has a time, so it must not come back as one that the athlete chose.
+ */
+function isPlaceholderTime(existing: any, event: RemoteEvent) {
+  if (existing.startTime) return false
+  const time = eventTime(event)
+  return time === DEFAULT_WORKOUT_START_TIME || time === eventTime(existing.rawJson)
 }
 
 /** Whether an event is as the last import saw it. Its steps follow from its description. */
@@ -735,6 +751,7 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   const imported: Record<string, any> =
     restDay ?? withoutKnownValues(existing, normalized, isRestReplaced)
   const { completed: _completed, structuredWorkout: _structuredWorkout, ...updateData } = imported
+  if (isPlaceholderTime(existing, rawJson)) Reflect.deleteProperty(updateData, 'startTime')
   if (restDay) return updateData
   if (isRestReplaced) {
     updateData.modifiedLocally = false

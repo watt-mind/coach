@@ -1262,6 +1262,7 @@
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
   import { isRideOnlyExportType } from '#shared/workout-support-matrix'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -1315,6 +1316,8 @@
     date: '',
     startTime: ''
   })
+  /** The schedule that the form was opened with. */
+  const seenSchedule = { date: '', startTime: '' }
   const tssForm = reactive({
     tss: 0
   })
@@ -2587,6 +2590,7 @@
   })
 
   let latestWorkoutRequest = 0
+  let latestNutritionRequest = 0
 
   /** Nutrition for the workout date. */
   async function fetchWorkoutNutrition(
@@ -2597,6 +2601,7 @@
     }
   ) {
     if (!nutritionEnabled.value || !workout.value?.date) return
+    const nutritionRequest = ++latestNutritionRequest
     try {
       const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
       const [nData, sData, wFueling] = (await Promise.all([
@@ -2606,7 +2611,7 @@
           ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`).catch(() => null)
       ])) as [any, any, any]
 
-      if (requestId !== latestWorkoutRequest) return
+      if (requestId !== latestWorkoutRequest || nutritionRequest !== latestNutritionRequest) return
 
       if (nData) {
         dayNutrition.value = nData
@@ -2618,6 +2623,13 @@
     } catch (e) {
       console.error('Failed to fetch nutrition or settings for workout date', e)
     }
+  }
+
+  /** After a change of the schedule, what is shown belongs to the old time. */
+  function reloadWorkoutNutrition() {
+    workoutFuelingPlan.value = null
+    dayNutrition.value = null
+    void fetchWorkoutNutrition()
   }
 
   async function fetchWorkout(options: { silent?: boolean } = {}) {
@@ -2793,6 +2805,7 @@
   function openTimeModal() {
     timeForm.date = workout.value?.date ? formatDateUTC(workout.value.date, 'yyyy-MM-dd') : ''
     timeForm.startTime = workout.value?.startTime || ''
+    Object.assign(seenSchedule, timeForm)
     showTimeModal.value = true
   }
 
@@ -2807,14 +2820,21 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
-        body: { date: timeForm.date, startTime: timeForm.startTime }
-      })) as { workout?: any }
+        body: {
+          date: timeForm.date,
+          startTime: timeForm.startTime,
+          sourceDate: seenSchedule.date || undefined,
+          sourceStartTime: seenSchedule.startTime
+        }
+      })) as { workout?: any; syncStatus?: string }
       workout.value.date = response?.workout?.date || workout.value.date
       workout.value.startTime = response?.workout?.startTime || timeForm.startTime
+      reloadWorkoutNutrition()
+      const pendingKey = pendingSyncTextKey(response)
       toast.add({
         title: t.value('detail_toast_schedule_updated'),
-        description: t.value('detail_toast_schedule_updated_desc'),
-        color: 'success'
+        description: t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
+        color: pendingKey ? 'warning' : 'success'
       })
       showTimeModal.value = false
     } catch (error: any) {
@@ -2823,6 +2843,12 @@
         description: serverError(error) || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
+      // The page is out of date, so another try from it would fail as well.
+      if (error?.statusCode === 409) {
+        showTimeModal.value = false
+        await fetchWorkout({ silent: true })
+        reloadWorkoutNutrition()
+      }
     } finally {
       updatingTime.value = false
     }

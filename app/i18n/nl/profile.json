@@ -446,6 +446,7 @@
   "nutrition_toast_bmr_calc_title": "BMR berekend",
   "nutrition_toast_missing_data_desc": "Zorg ervoor dat gewicht, lengte, geboortedatum en geslacht zijn ingesteld in de Basisinstellingen.",
   "nutrition_toast_missing_data_title": "Ontbrekende profielgegevens",
+  "nutrition_toast_quick_add_range": "Elk flesformaat moet tussen 50 en 2000 ml liggen.",
   "nutrition_toast_save_failed_title": "Voedingsinstellingen opslaan mislukt",
   "nutrition_toast_saved_desc": "Je voedingsinstellingen zijn bijgewerkt.",
   "nutrition_toast_saved_title": "Voedingsinstellingen opgeslagen",

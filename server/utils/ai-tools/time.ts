@@ -26,7 +26,8 @@ export const timeTools = (userId: string, timezone: string) => ({
         where: {
           userId,
           date: todayDate,
-          completed: false
+          completed: false,
+          completionStatus: { not: 'SKIPPED' }
         },
         select: {
           id: true,

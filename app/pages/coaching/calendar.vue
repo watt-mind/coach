@@ -1230,18 +1230,23 @@
   async function onMovePlannedWorkout({
     athleteId,
     workoutId,
-    date
+    date,
+    sourceDate
   }: {
     athleteId: string
     workoutId: string
     date: Date
+    sourceDate?: string
   }) {
     try {
       await $fetch<any, string & {}>(
         `/api/coaching/athletes/${athleteId}/planned-workouts/${workoutId}/move`,
         {
           method: 'POST',
-          body: { targetDate: date.toISOString() }
+          body: {
+            targetDate: date.toISOString(),
+            sourceDate: sourceDate && new Date(sourceDate).toISOString()
+          }
         }
       )
       await refreshAffectedPanel(athleteId)
@@ -1252,6 +1257,8 @@
         description: serverError(error) || t.value('calendar_toast_move_failed_desc'),
         color: 'error'
       })
+      // It is on another day by now
+      if (error?.statusCode === 409) await refreshAffectedPanel(athleteId)
     }
   }
 

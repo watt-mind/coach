@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "Laden der Erklärung fehlgeschlagen. Bitte versuche es erneut.",
   "ftp_evolution_title": "FTP-Entwicklung",
   "ftp_no_data": "Keine Verlaufsdaten verfügbar",
+  "ftp_not_set": "Keine FTP festgelegt. Das Diagramm zeigt Schätzungen aus deinen Fahrten.",
   "ftp_current": "Aktuell",
   "ftp_dataset_configured": "Eingestellte FTP (W)",
   "ftp_dataset_estimated": "Geschätzte FTP (W)",

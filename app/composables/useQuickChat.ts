@@ -1,4 +1,4 @@
-import { shouldHideAssistantBubble } from '~/utils/chat-message-state'
+import { isApprovalRequestPart, shouldHideAssistantBubble } from '~/utils/chat-message-state'
 import { hasActiveChatTurn, isTerminalTurnStatus } from '~/utils/chat-realtime-merge'
 
 const POLL_INTERVAL_MS = 1500
@@ -13,6 +13,13 @@ export function useQuickChat() {
   const roomId = ref('')
   const messages = ref<any[]>([])
   const isAnswering = ref(false)
+  /** The answer waits for an approval, which only the full chat can give. */
+  const needsApproval = computed(() => {
+    const last = messages.value.at(-1)
+    return (
+      !isAnswering.value && last?.role === 'assistant' && !!last.parts?.some(isApprovalRequestPart)
+    )
+  })
   let session = 0
 
   const reset = () => {
@@ -88,5 +95,5 @@ export function useQuickChat() {
     session++
   })
 
-  return { roomId, messages, isAnswering, send, reset }
+  return { roomId, messages, isAnswering, needsApproval, send, reset }
 }

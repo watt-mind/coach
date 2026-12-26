@@ -70,7 +70,7 @@
   const rooms = ref<any[]>([])
   const loadingRooms = ref(true)
   const chatSidebarRef = ref<{ open: () => void; close: () => void } | null>(null)
-  const input = ref('')
+  const { text: input, append: appendToDraft, clear: clearDrafts } = useChatDrafts(currentRoomId)
   const quotaSystemNotices = ref<any[]>([])
   const chatInputRef = ref<any>(null)
   const toast = useToast()
@@ -2188,6 +2188,8 @@
         prevActingAsUserId !== nextActingAsUserId
       ) {
         clearOutgoingQueueState()
+        clearDrafts()
+        chatInputRef.value?.clearAttachments()
       }
     }
   )
@@ -2416,11 +2418,13 @@
           <ChatInput
             ref="chatInputRef"
             v-model="input"
+            :room-id="currentRoomId"
             :error="chat.error"
             :disabled="isCurrentRoomReadOnly"
             :queued-count="queuedMessageCount"
             :has-active-turn="uiChatStatus === 'streaming'"
             mobile-enter-behavior="newline"
+            @dictated="appendToDraft"
             @submit="onSubmit"
           />
         </div>

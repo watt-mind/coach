@@ -167,6 +167,10 @@ describe('summarize-chat incremental summary', () => {
     await expect(run(false)).rejects.toThrow('save failed')
 
     expect(savedInTransaction).toBe(true)
+    // Memories of other rooms stay out of this one.
+    expect(userMemoryService.listMemories).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'user', visibleInRoom: expect.any(String) })
+    )
     expect(userMemoryService.saveMemoryCandidates).toHaveBeenCalledWith({
       userId: 'user',
       candidates,

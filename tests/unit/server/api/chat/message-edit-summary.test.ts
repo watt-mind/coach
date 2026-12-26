@@ -8,6 +8,7 @@ const { db, tx, checkQuota } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
     chatTurn: { findFirst: vi.fn(), deleteMany: vi.fn() },
+    chatTurnToolExecution: { findMany: vi.fn(async (): Promise<any[]> => []) },
     chatMessage: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -208,5 +209,58 @@ describe('PATCH /api/chat/messages/:id attached files', () => {
     await expect(edit()).resolves.toMatchObject({ success: true, turnId: 'turn-2' })
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()
+  })
+})
+
+describe('PATCH /api/chat/messages/:id changes that are already saved (CW-1411)', () => {
+  const execution = (toolName: string, extra: any = {}) => ({
+    toolName,
+    status: 'COMPLETED',
+    result: { id: `${toolName}-1` },
+    metadata: { args: { volume_ml: 500 } },
+    ...extra
+  })
+
+  it('keeps them with the message before their record is deleted', async () => {
+    vi.clearAllMocks()
+    const earlier = { toolName: 'log_nutrition_meal', args: {}, result: {} }
+    db.chatMessage.findUnique.mockResolvedValue({
+      id: 'msg-2',
+      roomId: 'room-1',
+      senderId: 'user-1',
+      content: 'Log 500 ml',
+      metadata: { keptChanges: [earlier] },
+      createdAt: createdAt['msg-2']
+    })
+    db.chatParticipant.findUnique.mockResolvedValue({
+      room: { id: 'room-1', deletedAt: null, createdAt: new Date('2026-05-01T00:00:00Z') }
+    })
+    tx.chatRoom.findUnique.mockResolvedValue({ metadata: {} })
+    tx.chatTurnToolExecution.findMany.mockResolvedValueOnce([
+      execution('get_nutrition_log'),
+      execution('log_hydration_intake'),
+      execution('log_hydration_intake', { metadata: { cachedResult: true } }),
+      execution('create_chart'),
+      execution('update_workout', { result: { success: false } }),
+      execution('create_planned_workout', { status: 'STARTED', result: null })
+    ])
+
+    await handler({
+      context: { params: { id: 'msg-2' } },
+      body: { content: 'Log 750 ml', roomId: 'room-1', regenerateFromEdit: true }
+    })
+
+    const args = { volume_ml: 500 }
+    const keptChanges = [
+      earlier,
+      { toolName: 'log_hydration_intake', args, result: { id: 'log_hydration_intake-1' } },
+      { toolName: 'create_planned_workout', args, uncertain: true }
+    ]
+    expect(tx.chatMessage.update.mock.calls[0]![0].data.metadata).toMatchObject({ keptChanges })
+    // The turn is added to the metadata afterwards.
+    expect(db.chatMessage.update.mock.calls[0]![0].data.metadata).toMatchObject({ keptChanges })
+    expect(tx.chatTurnToolExecution.findMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.chatTurn.deleteMany.mock.invocationCallOrder[0]!
+    )
   })
 })

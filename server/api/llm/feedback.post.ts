@@ -73,9 +73,14 @@ export default defineEventHandler(async (event) => {
   if (llmUsage.entityType && llmUsage.entityId) {
     try {
       if (llmUsage.entityType === 'DailyCheckin') {
+        // A rating is no change of the answers, and `updatedAt` tells whether advice is older
+        const { updatedAt } = await prisma.dailyCheckin.findUniqueOrThrow({
+          where: { id: llmUsage.entityId },
+          select: { updatedAt: true }
+        })
         await prisma.dailyCheckin.update({
           where: { id: llmUsage.entityId },
-          data: { feedback, feedbackText }
+          data: { feedback, feedbackText, updatedAt }
         })
       } else if (llmUsage.entityType === 'Wellness') {
         await prisma.wellness.update({

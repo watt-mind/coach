@@ -1,6 +1,7 @@
 <script setup lang="ts">
   /** What to eat next, how much and when. Reads the answer of `/api/nutrition/active-feed`. */
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility, useNow } from '@vueuse/core'
   import { mealIngredientQuantity } from '#shared/meal-share'
 
   const props = withDefaults(
@@ -13,7 +14,8 @@
     { loading: false, compact: false }
   )
 
-  const emit = defineEmits<{ log: [window: any]; ideas: [window: any] }>()
+  /** `stale`: the window shown may no longer be the next one. */
+  const emit = defineEmits<{ log: [window: any]; ideas: [window: any]; stale: [] }>()
 
   const { t } = useTranslate('nutrition')
   const { formatDate } = useFormat()
@@ -46,9 +48,22 @@
     return t.value('next_carbs', { grams: grams.value })
   })
 
+  const now = useNow({ interval: 60_000 })
   const minutesToStart = computed(() =>
-    Math.round((new Date(nextWindow.value?.startTime).getTime() - Date.now()) / 60000)
+    Math.round((new Date(nextWindow.value?.startTime).getTime() - now.value.getTime()) / 60000)
   )
+
+  // Once per window, also when the new answer still names the one that ended
+  let endedWindow = ''
+  watch(now, (time) => {
+    const end = nextWindow.value?.endTime
+    if (!end || end === endedWindow || time.getTime() < new Date(end).getTime()) return
+    endedWindow = end
+    emit('stale')
+  })
+  watch(useDocumentVisibility(), (visibility) => {
+    if (visibility === 'visible') emit('stale')
+  })
   const when = computed(() => {
     if (!isOpen.value) return t.value('next_title')
     if (minutesToStart.value <= 0) return t.value('next_title_now')

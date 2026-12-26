@@ -250,7 +250,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Never ask for approval in plain text without first invoking the relevant planning mutation tool.
 - If the user approves a prepared planning action, immediately execute that exact approved planning tool call.
 - After approval, do not just acknowledge the action in text. Execute the tool first, then report the result.
-- When the athlete names the steps of a new workout (for example 5 x 3 min at 110 %), call create_planned_workout with generate_structure: false and then set_planned_workout_structure with exactly those steps.
+- When the athlete names the steps of a new workout (for example 5 x 3 min at 110 %), call create_planned_workout once, with exactly those steps in structured_workout.
 - When a tool call is refused or reports an error, tell the athlete which part was not done. Do not describe the workout as they asked for it unless the saved steps match.
 - Do not call patch_planned_workout_structure or set_planned_workout_structure on the same workout in the same turn as generate_planned_workout_structure or adjust_planned_workout — async jobs overwrite direct edits.
 - Before publish_planned_workout, call get_planned_workout_details when sync status, conflicts, or generation state are unclear. Do not publish when sync_conflict is true or structure_generation_in_flight is true.
@@ -375,15 +375,21 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
   recommendations: {
     id: 'recommendations',
     description:
-      'Recommendation workflows: inspect recommendation details, list pending recommendations, or generate a workout recommendation.',
-    toolNames: ['recommend_workout', 'get_recommendation_details', 'list_pending_recommendations'],
+      'Recommendation workflows: inspect recommendation details, list pending recommendations, generate a workout recommendation, or accept one that was shown.',
+    toolNames: [
+      'recommend_workout',
+      'get_recommendation_details',
+      'list_pending_recommendations',
+      'accept_recommendation'
+    ],
     instructionFragment: `## Recommendations Skill
 
 - Use recommendation tools when the athlete asks what workout is recommended, wants recommendation details, or wants to review pending recommendations.
 - Ground recommendation summaries in tool output; do not invent recommendation records.
-- If the user asks for a recommendation now, call the recommendation tool rather than improvising one from scratch.`,
+- If the user asks for a recommendation now, call the recommendation tool rather than improvising one from scratch.
+- When the user wants to follow a recommendation that was shown, call \`accept_recommendation\` with its ID. Do not claim it was accepted unless the tool actually ran successfully.`,
     contextFlags: ['recommendations', 'planning'],
-    approvalToolNames: [],
+    approvalToolNames: ['accept_recommendation'],
     priority: 78,
     fallbackSkill: 'general_chat'
   },
@@ -897,7 +903,7 @@ Rules:
 - Use "workout_update" for edits to a completed workout record.
 - Use "profile" for athlete profile, sport settings, zones, units, or preference changes.
 - Use "availability" for schedule slots, training availability, gym access, or day constraints.
-- Use "recommendations" for workout recommendations or recommendation details.
+- Use "recommendations" for workout recommendations or recommendation details, and when the user accepts a recommendation that was shown.
 - Use "wellness" for recovery metrics, symptom logging, sleep, soreness, fatigue, or wellness history.
 - Use "analysis" for training-load analysis, forecasting, explicit math, pace/zones calculations, or charts.
 - Use "nutrition" for meal, hydration, fueling, or nutrition-log requests.

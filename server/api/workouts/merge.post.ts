@@ -3,6 +3,8 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
+import { queueUnsupportedRecords } from '../../utils/merged-records'
+import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 
 defineRouteMeta({
@@ -93,7 +95,7 @@ export default defineEventHandler(async (event) => {
   // 3. Ensure primary is not marked as duplicate
 
   try {
-    await prisma.$transaction(async (tx) => {
+    const mergedDates = await prisma.$transaction(async (tx) => {
       // Read before the links change below, so that no side of an earlier merge is lost
       const copies = await findDuplicateGroup(tx, primaryWorkout.userId, [
         primaryWorkoutId,
@@ -153,11 +155,15 @@ export default defineEventHandler(async (event) => {
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
       // is now hidden.
       await hideBehind(tx, primaryWorkout.userId, primaryWorkoutId, [...copyIds])
+      return copies.map((w) => w.date)
     })
+
+    await refreshCompletedDays(primaryWorkout.userId, mergedDates, 'WorkoutMerge')
 
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
+    await queueUnsupportedRecords(primaryWorkout.userId, primaryWorkoutId)
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =

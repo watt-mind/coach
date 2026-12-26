@@ -1123,6 +1123,50 @@ describe('nutrition chat tool writes (CW-1130)', () => {
     expect(row.snacks[0].logged_at).toBe(expected)
   })
 
+  it('asks which of several items with the same name to delete (CW-1411)', async () => {
+    const { id: _id, ...withoutId } = toast
+    row.snacks = [toast, water, { ...withoutId, calories: 200 }]
+
+    const result: any = await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'snacks',
+      item_name: 'toast'
+    })
+
+    expect(result.success).toBe(false)
+    expect(row.snacks).toHaveLength(3)
+    expect(row.snacks[2].id).toEqual(expect.any(String))
+    expect(result.message).toContain(`(${row.snacks[0].id})`)
+    expect(result.message).toContain(`200 kcal (${row.snacks[2].id})`)
+
+    await run(tools().delete_nutrition_item, {
+      date,
+      meal_type: 'snacks',
+      item_id: row.snacks[2].id
+    })
+    expect(row.snacks).toEqual([toast, water])
+  })
+
+  it('updates nothing when one of the items does not exist (CW-1411)', async () => {
+    const result: any = await run(tools().patch_nutrition_items, {
+      date,
+      meal_type: 'snacks',
+      updates: [
+        { item_id: 'water', calories: 5 },
+        { item_id: 'gone', calories: 5 }
+      ]
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.message).toContain('"gone"')
+    expect(row.snacks).toEqual([water])
+  })
+
+  it('keeps a corrected time on the day of the log (CW-1411)', async () => {
+    await patch({ logged_at: '2026-03-30T08:00:00+02:00' })
+    expect(row.snacks[0].logged_at).toBe('2026-03-29T06:00:00.000Z')
+  })
+
   it('deletes items by name without crashing when Yazio product_name entries are present', async () => {
     const yazioEggs = { id: 'y1', product_name: 'Roerei', calories: 220, protein: 16 }
     row = {

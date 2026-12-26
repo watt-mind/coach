@@ -1024,7 +1024,8 @@
         </UButton>
         <UButton
           color="primary"
-          :disabled="!calendarPickerTemplate || !calendarPickerDate"
+          :loading="isAddingFromPicker"
+          :disabled="!calendarPickerTemplate || !calendarPickerDate || isAddingFromPicker"
           @click="
             () => {
               void confirmTemplateCalendarPicker()
@@ -1043,6 +1044,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { markRaw, nextTick } from 'vue'
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
@@ -1083,6 +1085,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { t: tPlanned } = useTranslate('planned-workout')
   const { milestoneTitle } = useMilestoneText()
   const { distanceUnit } = useDistanceUnits()
   const { formatLocalizedDate } = useLocalizedDate()
@@ -1347,17 +1350,32 @@
 
   const activities = computed(() => {
     if (!calendarResponse.value) return []
-    const { activities: rawActivities, nutritionByDate, wellnessByDate } = calendarResponse.value
+    const { activities: rawActivities } = calendarResponse.value
 
     return (Array.isArray(rawActivities) ? rawActivities : []).map((a: any) => {
       const dateKey = getCalendarActivityDateKey(a, timezone.value)
       return {
         ...a,
-        nutrition: nutritionByDate?.[dateKey] || null,
-        wellness: wellnessByDate?.[dateKey] || null
+        ...dayValues(dateKey)
       }
     })
   })
+
+  function dayValues(dateKey: string) {
+    const { nutritionByDate, wellnessByDate } = calendarResponse.value || {}
+    return {
+      nutrition: nutritionByDate?.[dateKey] || null,
+      wellness: wellnessByDate?.[dateKey] || null
+    }
+  }
+
+  /** Whether an entry falls on one of the days, given as yyyy-MM-dd. A note can last several. */
+  function isWithinDays(activity: CalendarActivity, first: string, last: string) {
+    const start = getCalendarActivityDateKey(activity, timezone.value)
+    const noteEnd = activity.source === 'note' && (activity.displayEndDate || activity.endDate)
+    const end = noteEnd ? formatDateUTC(noteEnd, 'yyyy-MM-dd') : start
+    return start <= last && end >= first
+  }
 
   async function safeRefresh() {
     try {
@@ -1593,22 +1611,10 @@
 
       const dayStr = formatDateUTC(day, 'yyyy-MM-dd')
       const currentActivities = Array.isArray(activities.value) ? activities.value : []
-      const dayActivities = currentActivities.filter((a) => {
-        if (a.source === 'note') {
-          const noteStart = formatDateUTC(a.date, 'yyyy-MM-dd')
-          const noteEnd = a.displayEndDate
-            ? formatDateUTC(a.displayEndDate, 'yyyy-MM-dd')
-            : a.endDate
-              ? formatDateUTC(a.endDate, 'yyyy-MM-dd')
-              : null
-
-          if (!noteEnd) return noteStart === dayStr
-          return dayStr >= noteStart && dayStr <= noteEnd
-        }
-
-        const dateStr = getCalendarActivityDateKey(a, timezone.value)
-        return dateStr === dayStr
-      })
+      const dayActivities = currentActivities
+        .filter((a) => isWithinDays(a, dayStr, dayStr))
+        // A note over several days shows each day's own values
+        .map((a) => (a.source === 'note' ? { ...a, ...dayValues(dayStr) } : a))
 
       // Sort activities by time within the day, newest first.
       dayActivities.sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
@@ -1868,7 +1874,7 @@
     if (!targetDate) return
 
     await onRescheduleActivity({
-      activity: { id: drag.id, source: drag.source },
+      activity: drag,
       date: targetDate
     })
   }
@@ -2133,26 +2139,30 @@
     activity,
     date
   }: {
-    activity: { id: string; source: string }
+    activity: { id: string; source: string; date?: string | Date }
     date: Date
   }) {
     const toast = useToast()
 
     try {
-      await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
+      const response = await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
         method: 'PATCH',
         body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd')
+          date: formatDateUTC(date, 'yyyy-MM-dd'),
+          sourceDate: activity.date ? formatDateUTC(activity.date, 'yyyy-MM-dd') : undefined
         }
       })
+      const pendingKey = pendingSyncTextKey(response)
 
       // Refresh data
       await refresh()
 
       toast.add({
         title: t.value('page_toast_rescheduled_title'),
-        description: t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
-        color: 'success'
+        description: pendingKey
+          ? tPlanned.value(pendingKey)
+          : t.value('page_toast_rescheduled_description', { date: formatDayMonth(date) }),
+        color: pendingKey ? 'warning' : 'success'
       })
     } catch (error: any) {
       console.error('Reschedule failed:', error)
@@ -2161,6 +2171,8 @@
         description: serverError(error) || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
+      // It is on another day by now
+      if (error?.statusCode === 409) await safeRefresh()
     }
   }
 
@@ -2232,8 +2244,14 @@
     } as CalendarActivity)
   }
 
+  // A double click must not add the workout twice
+  const schedulingTemplates = new Set<string>()
+
   async function onScheduleTemplate({ template, date }: { template: any; date: Date }) {
     const toast = useToast()
+    const key = `${template.id} ${formatDateUTC(date, 'yyyy-MM-dd')}`
+    if (schedulingTemplates.has(key)) return
+    schedulingTemplates.add(key)
 
     try {
       await $fetch<any, string & {}>('/api/planned-workouts', {
@@ -2281,6 +2299,8 @@
         description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
+    } finally {
+      schedulingTemplates.delete(key)
     }
   }
 
@@ -2310,20 +2330,30 @@
     showTemplateCalendarPicker.value = true
   }
 
+  const isAddingFromPicker = ref(false)
+
   async function confirmTemplateCalendarPicker() {
-    if (!calendarPickerTemplate.value || !calendarPickerDate.value) {
+    if (!calendarPickerTemplate.value || !calendarPickerDate.value || isAddingFromPicker.value) {
       return
     }
 
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
 
-    await onScheduleTemplate({
-      template: calendarPickerTemplate.value,
-      date: new Date(
-        Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
-      )
-    })
+    const template = calendarPickerTemplate.value
+    isAddingFromPicker.value = true
+    try {
+      await onScheduleTemplate({
+        template,
+        date: new Date(
+          Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+        )
+      })
+    } finally {
+      isAddingFromPicker.value = false
+    }
 
+    // The picker may have been opened for another workout meanwhile
+    if (calendarPickerTemplate.value !== template) return
     showTemplateCalendarPicker.value = false
     calendarPickerTemplate.value = null
   }
@@ -2586,8 +2616,12 @@
     const list = Array.isArray(activities.value) ? activities.value : []
     if (list.length === 0) return []
 
+    // The response covers whole weeks, the list only the chosen month
+    const month = formatDateUTC(currentDate.value, 'yyyy-MM')
     // Filter out wellness dummy entries from the list view
-    let result = list.filter((a) => a.type !== 'wellness')
+    let result = list.filter(
+      (a) => a.type !== 'wellness' && isWithinDays(a, `${month}-01`, `${month}-31`)
+    )
 
     result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
