@@ -1,3 +1,4 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -11,21 +12,7 @@ cleanOrphanedFitCommand
   .action(async (options) => {
     const isProd = options.prod
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (isProd) {
-      if (!connectionString) {
-        console.error(chalk.red('DATABASE_URL_PROD is not defined.'))
-        process.exit(1)
-      }
-      process.env.DATABASE_URL = connectionString
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
-    // Import prisma AFTER setting environment variable
-    const { prisma } = await import('../../server/utils/db')
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       console.log(chalk.gray('Searching for orphaned FitFiles...'))
@@ -73,7 +60,7 @@ cleanOrphanedFitCommand
     } catch (err: any) {
       console.error(chalk.red('Error:'), err.message)
     } finally {
-      await prisma.$disconnect()
+      await close()
     }
   })
 

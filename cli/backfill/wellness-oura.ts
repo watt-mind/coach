@@ -1,8 +1,7 @@
+import { Prisma } from '@prisma/client'
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { Prisma, PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 import { subDays } from 'date-fns'
 import { normalizeOuraWellness } from '../../server/utils/oura'
 
@@ -19,33 +18,12 @@ backfillOuraCommand
   .option('--user <email>', 'Backfill for a specific user')
   .action(async (options) => {
     const isProd = options.prod
-    const isDryRun = options.dryRun
     const isHard = options.hard
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-
-    if (!connectionString) {
-      console.error(
-        chalk.red(
-          `Database connection string not found for ${isProd ? 'production' : 'development'}.`
-        )
-      )
-      process.exit(1)
-    }
-
-    if (isProd) {
-      console.log(chalk.yellow('⚠️  Using PRODUCTION database.'))
-    } else {
-      console.log(chalk.blue('Using DEVELOPMENT database.'))
-    }
-
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       if (isHard) {
-        process.env.DATABASE_URL = connectionString
         await handleHardBackfill(prisma, options)
       } else {
         await handleSoftBackfill(prisma, options)
@@ -53,8 +31,7 @@ backfillOuraCommand
     } catch (e: any) {
       console.error(chalk.red('Error:'), e.message || e)
     } finally {
-      await prisma.$disconnect()
-      await pool.end()
+      await close()
     }
   })
 

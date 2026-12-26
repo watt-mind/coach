@@ -1,8 +1,6 @@
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
-import { Prisma, PrismaClient } from '@prisma/client'
-import { PrismaPg } from '@prisma/adapter-pg'
-import pg from 'pg'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 
 const backfillThresholdsCommand = new Command('thresholds')
@@ -27,20 +25,8 @@ backfillThresholdsCommand
     const userEmail = options.user ? String(options.user).trim().toLowerCase() : null
     const userId = options.userId ? String(options.userId).trim() : null
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-    if (!connectionString) {
-      console.error(chalk.red('Database connection string not found.'))
-      process.exit(1)
-    }
-
-    console.log(
-      chalk.yellow(isProd ? '⚠️  Using PRODUCTION database.' : 'Using DEVELOPMENT database.')
-    )
-    if (dryRun) console.log(chalk.cyan('🔍 DRY RUN mode enabled. No changes will be saved.'))
-
-    const pool = new pg.Pool({ connectionString })
-    const adapter = new PrismaPg(pool)
-    const prisma = new PrismaClient({ adapter })
+    if (dryRun) console.log(chalk.cyan('DRY RUN mode enabled. No changes will be saved.'))
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
@@ -149,8 +135,7 @@ backfillThresholdsCommand
     } catch (error: any) {
       console.error(chalk.red('\nFatal Error:'), error)
     } finally {
-      await prisma.$disconnect()
-      await pool.end()
+      await close()
     }
   })
 
