@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { serializeCanonicalForIntervals } from '../../../../server/utils/canonical-workout-serializer'
+import {
+  serializeCanonicalDownload,
+  serializeCanonicalForGarmin,
+  serializeCanonicalForIntervals
+} from '../../../../server/utils/canonical-workout-serializer'
+import { compileWorkoutPlanDraftToStructure } from '../../../../server/utils/structured-workout-draft'
+import { normalizeIntervalsPlannedWorkout } from '../../../../server/utils/intervals'
 import {
   computeStructuredWorkoutMetrics,
   normalizeStructuredWorkoutForPersistence
@@ -11,6 +17,20 @@ import {
   createZoneProfileSnapshot
 } from '../../../../shared/structured-workout-contract'
 import { resolveWorkoutTargeting } from '../../../../trigger/utils/workout-targeting'
+
+const { fitMessages } = vi.hoisted(() => ({
+  fitMessages: [] as Array<{ name: string; data: any }>
+}))
+vi.mock('@markw65/fit-file-writer', () => ({
+  FitWriter: class {
+    writeMessage(name: string, data: any) {
+      fitMessages.push({ name, data })
+    }
+    finish() {
+      return new DataView(new ArrayBuffer(0))
+    }
+  }
+}))
 
 const settings = {
   ftp: 250,
@@ -66,14 +86,15 @@ function save(type: string, text: string, sport: any, previous: unknown = null) 
   return { structure, metrics }
 }
 
-const editorText = (type: string, structure: unknown, sport: any) =>
+const editorText = (type: string, structure: unknown, sport: any, exactTargets = false) =>
   serializeCanonicalForIntervals({
     title: 'Edited',
     description: '',
     type,
     structure,
     workout: { type } as any,
-    liveSportSettings: sport
+    liveSportSettings: sport,
+    exactTargets
   })
 
 const leaves = (steps: any[]): any[] =>
@@ -287,4 +308,263 @@ it.each([
   const [step] = WorkoutParser.parseIntervalsICU(written, { workoutType: 'Ride' })
   expect(step).toMatchObject(length)
   expect('distance' in step! && 'durationSeconds' in step!).toBe(false)
+})
+
+/** What generation saves for the draft of the model. */
+function generate(type: string, steps: any[], sport: any) {
+  const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sport, null, type)
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0, ...sport }
+  const structure = adaptStructuredWorkout(
+    normalizeStructuredWorkoutForPersistence(
+      compileWorkoutPlanDraftToStructure({ coachInstructions: '', steps }),
+      { refs, workoutType: type, targetPolicy, targetFormatPolicy }
+    ),
+    { source: 'AI_GENERATION', zoneProfileSnapshot: createZoneProfileSnapshot(sport) }
+  )!
+  return { structure, metrics: metricsOf(type, structure, sport) }
+}
+
+const metricsOf = (type: string, structure: unknown, sport: any) =>
+  computeStructuredWorkoutMetrics(structure, {
+    refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0, ...sport },
+    workoutType: type,
+    fallbackOrder: resolveWorkoutTargeting(sport, null, type).targetPolicy.fallbackOrder as any
+  })
+
+function importWorkout(type: string, steps: any[]) {
+  const event = { id: 1, start_date_local: '2026-12-26T00:00:00', name: 'x', type }
+  return normalizeIntervalsPlannedWorkout({ ...event, workout_doc: { steps } } as any, 'user')
+    .structuredWorkout!
+}
+
+function garminSteps(type: string, structure: unknown, sport: any): any[] {
+  const payload: any = serializeCanonicalForGarmin({
+    title: 'x',
+    description: '',
+    type,
+    structure,
+    workout: { type } as any,
+    liveSportSettings: sport
+  })
+  const flatten = (steps: any[]): any[] =>
+    steps.flatMap((step) => (step.steps ? flatten(step.steps) : [step]))
+  return flatten(payload.segments[0].steps)
+}
+
+function fitSteps(type: string, structure: unknown, sport: any): any[] {
+  fitMessages.length = 0
+  serializeCanonicalDownload({
+    title: 'x',
+    description: '',
+    format: 'fit',
+    structure,
+    workout: { type } as any,
+    liveSportSettings: sport
+  })
+  return fitMessages.filter(({ name }) => name === 'workout_step').map(({ data }) => data)
+}
+
+const noThresholds = { hrZones: settings.hrZones }
+const swimSet = { type: 'Active', name: 'Set', distanceMeters: 100, reps: 10 }
+const target = (metric: string, value: number, units?: string) => ({ metric, value, units })
+const GENERATED: Array<[string, string, any[], any?]> = [
+  ['Swim', 'split and rest', [{ ...swimSet, targetSplit: '1:40/100m', restSeconds: 20 }]],
+  ['Swim', 'split and send-off', [{ ...swimSet, targetSplit: '1:40/100m', sendoffSeconds: 120 }]],
+  ['Swim', 'send-off alone', [{ ...swimSet, sendoffSeconds: 120 }]],
+  ['Swim', 'send-off, no thresholds', [{ ...swimSet, sendoffSeconds: 120 }], noThresholds],
+  ['Swim', 'split range', [{ ...swimSet, targetSplit: '1:35-1:40/100m', restSeconds: 15 }]],
+  ['Swim', 'split, no thresholds', [{ ...swimSet, targetSplit: '1:40/100m' }], noThresholds],
+  [
+    'Swim',
+    'split and heart rate',
+    [{ ...swimSet, targetSplit: '1:30/100yd', target: target('heartRate', 0.8, 'LTHR') }]
+  ],
+  [
+    'Swim',
+    'split and effort',
+    [{ ...swimSet, targetSplit: '1:40/100m', target: target('rpe', 6) }]
+  ],
+  [
+    'Swim',
+    'long timed swim',
+    [{ type: 'Active', name: 'Steady', durationSeconds: 1800, targetSplit: '1:40/100m' }]
+  ],
+  [
+    'Walk',
+    'distance',
+    [{ type: 'Active', distanceMeters: 3000, target: target('pace', 10, '/km') }]
+  ],
+  ['Walk', 'time', [{ type: 'Active', durationSeconds: 1800, target: target('pace', 10, '/km') }]],
+  ['Hike', 'time', [{ type: 'Active', durationSeconds: 7200, target: target('pace', 15, '/km') }]],
+  [
+    'Ride',
+    'bpm',
+    [{ type: 'Active', durationSeconds: 1200, target: target('heartRate', 145, 'bpm') }]
+  ],
+  [
+    'Ride',
+    'bpm, no thresholds',
+    [{ type: 'Active', durationSeconds: 1200, target: target('heartRate', 145, 'bpm') }],
+    noThresholds
+  ],
+  ['Ride', 'watts', [{ type: 'Active', durationSeconds: 1200, target: target('power', 155, 'w') }]]
+]
+
+describe.each(Object.entries(FORMATS))('text of a generated workout, %s format', (name, format) => {
+  it.each(GENERATED)('%s: %s', (type, _title, draft, profile) => {
+    const sport = {
+      ...(profile || (type === 'Swim' ? swimSettings : settings)),
+      targetFormatPolicy: format
+    }
+    const first = generate(type, draft, sport)
+    const written = editorText(type, first.structure, sport, true)
+    const second = save(type, written, sport, first.structure)
+
+    expect(editorText(type, second.structure, sport, true)).toBe(written)
+    const { metrics } = second
+    // A percentage is written without decimals, which moves a slow pace by up to one percent.
+    const close = (key: 'durationSec' | 'distanceMeters' | 'tss') =>
+      expect(Math.abs(metrics[key] - first.metrics[key]), `${key}: ${written}`).toBeLessThanOrEqual(
+        Math.max(1, first.metrics[key] * 0.015)
+      )
+    close('durationSec')
+    close('distanceMeters')
+    // Without a threshold the load is a guess, and another one for a zone than for a heart rate.
+    if (!(profile && name === 'zones')) close('tss')
+
+    const garmin = [first, second].map(({ structure }) => garminSteps(type, structure, sport))
+    const fit = [first, second].map(({ structure }) => fitSteps(type, structure, sport))
+    expect(garmin[1]!.map((step) => [step.durationType, step.durationValue])).toEqual(
+      garmin[0]!.map((step) => [step.durationType, step.durationValue])
+    )
+    expect(garmin[1]!.map((step) => step.targetType)).toEqual(
+      garmin[0]!.map((step) => step.targetType)
+    )
+    expect(fit[1]!.map((step) => [step.duration_type, step.duration_value])).toEqual(
+      fit[0]!.map((step) => [step.duration_type, step.duration_value])
+    )
+    expect(fit[1]!.map((step) => step.target_type)).toEqual(fit[0]!.map((step) => step.target_type))
+    if (name === 'absolute') expect(garmin[1]![0].description).toBe(garmin[0]![0].description)
+  })
+})
+
+describe('a generated swim', () => {
+  it('has its split as pace in the text, on Garmin and in FIT', () => {
+    const steps = [{ ...swimSet, targetSplit: '1:40/100m', sendoffSeconds: 120 }]
+    // Also as it was saved before the split became a pace.
+    const old = compileWorkoutPlanDraftToStructure({ coachInstructions: '', steps } as any)
+    for (const structure of [generate('Swim', steps, noThresholds).structure, old]) {
+      expect(editorText('Swim', structure, noThresholds)).toBe(
+        '10x\n  - 100mtr Set 1:40/100m Pace\n  - Rest 20s'
+      )
+      expect(garminSteps('Swim', structure, noThresholds)[0].description).toBe('Set - 1:40/100m')
+      expect(fitSteps('Swim', structure, noThresholds)[0].target_type).toBe('speed')
+      expect(metricsOf('Swim', structure, noThresholds).durationSec).toBe(1200)
+    }
+  })
+
+  it('is written with a time that cannot be read as metres', () => {
+    const text = (durationSeconds: number) =>
+      editorText('Swim', { steps: [{ type: 'Active', durationSeconds }] }, swimSettings)
+    expect([600, 1500, 1800, 3600, 5400].map(text)).toEqual([
+      '- 10m',
+      '- 1500s',
+      '- 1800s',
+      '- 1h',
+      '- 1h30m'
+    ])
+  })
+
+  it('drops a written split when the athlete changes the pace', () => {
+    const { structure } = generate('Swim', [{ ...swimSet, targetSplit: '1:40/100m' }], swimSettings)
+    const pace = { value: 0.8, units: 'm/s' }
+    const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(swimSettings)
+    const edited = (step: any) =>
+      normalizeStructuredWorkoutForPersistence(
+        { steps: [step] },
+        {
+          refs: swimSettings,
+          workoutType: 'Swim',
+          targetPolicy,
+          targetFormatPolicy,
+          manualEdit: { previous: structure }
+        }
+      ).steps[0]
+    expect(edited({ ...structure.steps[0], pace })).not.toHaveProperty('targetSplit')
+    expect(edited(structure.steps[0])).toHaveProperty('targetSplit')
+  })
+})
+
+describe('an import from before prescribedBy', () => {
+  const steps = () => [
+    { distance: 2000, duration: 600, hr: { value: 145, units: 'bpm' } },
+    { duration: 600, hr: { value: 120, units: 'bpm' } }
+  ]
+  const withoutField = (structure: any) => ({
+    ...structure,
+    steps: structure.steps.map(({ prescribedBy: _prescribedBy, ...step }: any) => step)
+  })
+
+  it('stays planned by distance everywhere', () => {
+    const old = withoutField(importWorkout('Run', steps()))
+    const stored = JSON.stringify(old)
+    expect(garminSteps('Run', old, settings)[0]).toMatchObject({
+      durationType: 'DISTANCE',
+      durationValue: 2000
+    })
+    expect(fitSteps('Run', old, settings)[0].duration_type).toBe('distance')
+    expect(editorText('Run', old, settings)).toContain('2km')
+    expect(JSON.stringify(old)).toBe(stored)
+
+    const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(settings)
+    const edited = normalizeStructuredWorkoutForPersistence(old, {
+      refs: settings,
+      workoutType: 'Run',
+      targetPolicy,
+      targetFormatPolicy,
+      manualEdit: { previous: old }
+    })
+    expect(edited.steps[0]).toMatchObject({ prescribedBy: 'distance', distance: 2000 })
+  })
+
+  it('says nothing about steps that were made here', () => {
+    const structure = { ...withoutField(importWorkout('Run', steps())), source: 'AI_GENERATION' }
+    expect(garminSteps('Run', structure, settings)[0].durationType).toBe('TIME')
+  })
+})
+
+describe('an open step typed on a run', () => {
+  it.each(['- Rest 2m', '- Easy 10m', '- 5km', '4x\n  - 3m 4:10/km Pace\n  - Rest 2m'])(
+    '%j gets no target',
+    (text) => {
+      const { structure } = save('Run', text, settings)
+      expect(editorText('Run', structure, settings)).toBe(text)
+      const template = { ...structure, source: 'TEMPLATE' }
+      expect(editorText('Run', template, settings)).toBe(text)
+      expect(garminSteps('Run', structure, settings).at(-1).targetType).toBe('OPEN')
+      expect(fitSteps('Run', structure, settings).at(-1).target_type).toBe('open')
+    }
+  )
+
+  it('is filled in for a generated run', () => {
+    const steps = [{ type: 'Rest', durationSeconds: 120 }]
+    expect(generate('Run', steps, settings).structure.steps[0].heartRate).toBeTruthy()
+  })
+})
+
+describe('an exact heart rate', () => {
+  const sport = { ...noThresholds, targetFormatPolicy: FORMATS.absolute }
+  const text = (typed: string, profile: any, exact = false) =>
+    editorText('Ride', save('Ride', typed, profile).structure, profile, exact)
+
+  it('comes back in the editor as it was typed', () => {
+    expect(text('- 20m 145bpm', sport, true)).toBe('- 20m 145bpm')
+    expect(text('- 20m 140-148bpm', { ...settings, ...sport }, true)).toBe('- 20m 140-148bpm')
+    expect(text('- 20m Z2 HR', sport, true)).toBe('- 20m Z2 HR')
+  })
+
+  it('goes to Intervals.icu in a form that it reads', () => {
+    expect(text('- 20m 145bpm', { ...settings, ...sport })).toBe('- 20m 85% LTHR')
+    expect(text('- 20m 145bpm', sport)).toBe('- 20m Z2 HR')
+  })
 })

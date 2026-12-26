@@ -20,6 +20,7 @@ import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-
 import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
+  computeStructuredWorkoutMetrics,
   estimateStepDistanceMeters,
   estimateStepDurationSeconds,
   normalizeStructuredWorkoutForPersistence,
@@ -662,11 +663,13 @@ function validateStructuredCoverage(params: {
   actualDurationSec: number
   steps: any[]
   workout: any
+  thresholdPace?: number
   preserveStructure?: boolean
 }) {
   const { plannedDurationSec, actualDurationSec, steps, workout, preserveStructure } = params
+  const { thresholdPace } = params
 
-  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps)
+  const repeatRecoveryCheck = hasValidRepeatBlockRecovery(steps, { thresholdPace })
   if (!repeatRecoveryCheck.valid) {
     return repeatRecoveryCheck
   }
@@ -1294,7 +1297,7 @@ OUTPUT JSON matching the schema.`
         workoutType: workout.type || ''
       })
 
-      totals = normalizeAndCalculate(structure.steps || [])
+      totals = calculateTotals(structure.steps || [])
       const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
         ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
         : structure.exercises
@@ -1307,6 +1310,7 @@ OUTPUT JSON matching the schema.`
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
         steps: structure.steps || [],
+        thresholdPace,
         workout,
         preserveStructure: preserveExistingStructure
       })
@@ -1342,6 +1346,31 @@ OUTPUT JSON matching the schema.`
         attempt,
         reason: coverageValidation.reason
       })
+    }
+
+    /** Normalizes the steps, then counts them as saving does, with rests at the wall. */
+    function calculateTotals(steps: any[]) {
+      const { distance, tss } = normalizeAndCalculate(steps)
+      const refs = {
+        ftp,
+        lthr,
+        maxHr,
+        thresholdPace,
+        hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
+        powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
+        paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
+      }
+      const metrics = computeStructuredWorkoutMetrics(
+        { steps },
+        {
+          refs,
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout!.type || ''
+        }
+      )
+      return { distance, duration: metrics.durationSec, tss: metrics.tss || tss }
     }
 
     function normalizeAndCalculate(steps: any[], depth = 0, parentStep: any = null) {
@@ -1548,7 +1577,7 @@ OUTPUT JSON matching the schema.`
       return { distance, duration, tss }
     }
 
-    const computedTotals = totals || normalizeAndCalculate(structure.steps || [])
+    const computedTotals = totals || calculateTotals(structure.steps || [])
     if (workout.type === 'Ride' || workout.type === 'VirtualRide') {
       enforceCyclingCadenceVariation(structure)
     }

@@ -6,10 +6,12 @@ import {
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
 import {
+  normalizeWorkoutSport,
   validateCanonicalForDestination,
   type DestinationValidationIssue,
   type WorkoutDestination
 } from '../../shared/workout-support-matrix'
+import { splitPaceTarget } from '../../shared/planned-step-distance'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 import { WorkoutConverter } from './workout-converter'
@@ -34,10 +36,10 @@ function mapExportDestination(destination: WorkoutExportDestination): WorkoutDes
   return 'intervals'
 }
 
-function converterStep(step: any): any {
+function converterStep(step: any, isSwim: boolean): any {
   if (!step || typeof step !== 'object') return step
   const result: any = { ...step }
-  const pace = result.pace
+  const pace = (isSwim && splitPaceTarget(step)) || result.pace
   if (pace?.metric === 'pace' && pace?.rangeMps) {
     result.pace = {
       range: { start: pace.rangeMps.min, end: pace.rangeMps.max },
@@ -46,7 +48,9 @@ function converterStep(step: any): any {
       ramp: pace.ramp === true
     }
   }
-  if (Array.isArray(result.steps)) result.steps = result.steps.map(converterStep)
+  if (Array.isArray(result.steps)) {
+    result.steps = result.steps.map((child: any) => converterStep(child, isSwim))
+  }
   return result
 }
 
@@ -54,7 +58,11 @@ function hasUnresolvedTargetOnly(steps: any[] | undefined): boolean {
   return (steps || []).some((step) =>
     step?.steps?.length
       ? hasUnresolvedTargetOnly(step.steps)
-      : Boolean(step?.pace?.unresolved) && !step.power && !step.heartRate && !step.rpe
+      : Boolean(step?.pace?.unresolved) &&
+        !splitPaceTarget(step) &&
+        !step.power &&
+        !step.heartRate &&
+        !step.rpe
   )
 }
 
@@ -111,6 +119,8 @@ export type CanonicalExportOptions = {
   workout?: PlannedWorkoutExportSource | null
   liveSportSettings?: any | null
   liveUserFtp?: number | null
+  /** The text is for our own editor, not for Intervals.icu. */
+  exactTargets?: boolean
 }
 
 function buildConverterWorkout(
@@ -118,10 +128,12 @@ function buildConverterWorkout(
   options: CanonicalExportOptions,
   exportContext: ReturnType<typeof resolveWorkoutExportContext>
 ): ConverterWorkout {
+  const type = options.type || options.workout?.type || undefined
+  const isSwim = normalizeWorkoutSport(type) === 'swim'
   return {
     title: options.title,
     description: options.description,
-    type: options.type || options.workout?.type || undefined,
+    type,
     ftp: exportContext.ftp ?? undefined,
     thresholdPace:
       Number(
@@ -129,7 +141,7 @@ function buildConverterWorkout(
           options.liveSportSettings?.thresholdPace ||
           canonical.zoneProfileSnapshot.pace?.thresholdMps
       ) || undefined,
-    steps: canonical.steps.map(converterStep),
+    steps: canonical.steps.map((step) => converterStep(step, isSwim)),
     exercises: canonical.exercises,
     messages: canonical.messages,
     sportSettings: exportContext.sportSettings as ConverterWorkout['sportSettings'],
@@ -219,7 +231,11 @@ export function serializeCanonicalForProvider(
       return WorkoutConverter.toIntervalsICU({
         ...workout,
         type: options.type || undefined,
-        keepPrimaryTarget: canonical.source === 'MANUAL_EDIT'
+        keepPrimaryTarget: canonical.source === 'MANUAL_EDIT' || options.exactTargets,
+        keepOpenSteps:
+          options.exactTargets ||
+          ['MANUAL_EDIT', 'TEMPLATE', 'INTERVALS_IMPORT'].includes(canonical.source),
+        exactTargets: options.exactTargets
       })
     case 'garmin':
       return buildGarminTrainingPayload(
@@ -275,6 +291,7 @@ export function serializeCanonicalForIntervals(options: {
   workout?: PlannedWorkoutExportSource | null
   liveSportSettings?: any | null
   liveUserFtp?: number | null
+  exactTargets?: boolean
 }) {
   return serializeCanonicalForProvider({
     destination: 'intervals',

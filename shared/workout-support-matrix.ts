@@ -232,7 +232,7 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
-  if (/run|walk|\bjog|treadmill/.test(normalized)) return 'run'
+  if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
   if (/gym|weight|strength|resistance/.test(normalized)) return 'strength'
   return 'other'
@@ -240,7 +240,7 @@ export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
 
 /** Sports without a place of their own in the matrix, by the words that name them. */
 const OTHER_SPORTS =
-  /hik|row|snowboard|ski(?!ll)|skat|kayak|canoe|paddl|surf|sail|yoga|pilates|elliptical|stair|climb|boulder|crossfit|hyrox|hiit|box|martial|golf|tennis|squash|badminton|soccer|football|basketball|baseball|volleyball/
+  /row|snowboard|ski(?!ll)|skat|kayak|canoe|paddl|surf|sail|yoga|pilates|elliptical|stair|climb|boulder|crossfit|hyrox|hiit|box|martial|golf|tennis|squash|badminton|soccer|football|basketball|baseball|volleyball/
 
 /**
  * The sport that a type names in free text, or null when it names none, as "Active Recovery" or
@@ -401,7 +401,8 @@ export function validateCanonicalForDestination(
         const level = getSupportLevel(sport, target, destination)
         if (hasSupportedTarget && SECONDARY_CUES.has(target)) continue
         if (
-          target === 'cadence' &&
+          // The effort of a swim is read from its name and text, on a watch too.
+          (target === 'cadence' || (target === 'rpe' && sport === 'swim')) &&
           targets.length === 1 &&
           level === 'display_only' &&
           OPEN_STEP_DESTINATIONS.has(destination)

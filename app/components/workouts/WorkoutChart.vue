@@ -283,6 +283,7 @@
             :sport-settings="sportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
+            :structure-source="getStructuredWorkoutPayload(workout)?.source"
             :saving="saving"
             @update:steps="handleStepsUpdate"
             @save="$emit('save', $event)"

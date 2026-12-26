@@ -3,6 +3,7 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
+import { paceToMps } from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
@@ -59,6 +60,10 @@ interface WorkoutData {
   ftp?: number // Optional, for calculating absolute watts if needed
   /** Steps were edited by hand: the target each one names goes before the profile policy. */
   keepPrimaryTarget?: boolean
+  /** A step without a target is meant to be open, so it gets no default one. */
+  keepOpenSteps?: boolean
+  /** For our own editor, which also reads a heart rate in bpm. Intervals.icu does not. */
+  exactTargets?: boolean
   thresholdPace?: number // m/s, for estimating how long a distance step takes
   sportSettings?: {
     loadPreference?: string | null
@@ -731,6 +736,8 @@ export const WorkoutConverter = {
 
   toIntervalsICU(workout: WorkoutData): string {
     const lines: string[] = []
+    const sportType = workout.type?.toLowerCase() || ''
+    const isSwim = sportType.includes('swim')
     const hrZonesRaw =
       workout.generationSettingsSnapshot?.zones?.heartRate || workout.sportSettings?.hrZones || []
     const hrZones = (Array.isArray(hrZonesRaw) ? hrZonesRaw : [])
@@ -766,17 +773,18 @@ export const WorkoutConverter = {
       return closest?.index || null
     }
     const formatHrZoneFromBpm = (start: number, end?: number) => {
-      // A typed heart rate would otherwise come back as the whole zone it lies in.
-      if (workout.keepPrimaryTarget) {
-        const low = Math.min(start, end ?? start)
-        const high = Math.max(start, end ?? start)
-        const exact = hrZones.find((zone) => zone.min === low && zone.max === high)
-        const [startPct, endPct] = [bpmToLthrPct(start), bpmToLthrPct(end ?? start)]
-        if (exact) return `Z${exact.index} HR`
-        if (startPct && endPct) {
-          return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
-        }
+      // Any other heart rate would come back as the whole zone it lies in.
+      const low = Math.min(start, end ?? start)
+      const high = Math.max(start, end ?? start)
+      const exact = hrZones.find((zone) => zone.min === low && zone.max === high)
+      if (exact) return `Z${exact.index} HR`
+      if (workout.exactTargets) return low === high ? `${low}bpm` : `${low}-${high}bpm`
+      const startPct = bpmToLthrPct(start)
+      const endPct = bpmToLthrPct(end ?? start)
+      if (startPct && endPct) {
+        return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
       }
+      // Without a threshold, a zone is all that Intervals.icu can read.
       if (end !== undefined) {
         // Keep export consistent with the UI "Zone" column: classify by midpoint.
         const midpointZone = zoneForBpm((start + end) / 2)
@@ -784,13 +792,6 @@ export const WorkoutConverter = {
       } else {
         const singleZone = zoneForBpm(start)
         if (singleZone) return `Z${singleZone} HR`
-      }
-
-      // No zones available: fallback to %LTHR instead of BPM for Intervals text.
-      const startPct = bpmToLthrPct(start)
-      const endPct = end !== undefined ? bpmToLthrPct(end) : startPct
-      if (startPct && endPct) {
-        return startPct === endPct ? `${startPct}% LTHR` : `${startPct}-${endPct}% LTHR`
       }
       return end === undefined || end === start ? `${start}bpm` : `${start}-${end}bpm`
     }
@@ -865,7 +866,8 @@ export const WorkoutConverter = {
         const minutes = (seconds % 3600) / 60
         return minutes > 0 ? `${hours}h${minutes}m` : `${hours}h`
       }
-      if (seconds % 60 === 0) return `${seconds / 60}m`
+      // On a swim an "m" from 25 up is read as metres, see swim-structure.ts.
+      if (seconds % 60 === 0 && !(isSwim && seconds >= 25 * 60)) return `${seconds / 60}m`
       return `${seconds}s`
     }
     const toDistanceToken = (meters?: number) => {
@@ -902,28 +904,11 @@ export const WorkoutConverter = {
       const normalizedUnits = String(units || '')
         .trim()
         .toLowerCase()
-      const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
-      if (normalizedUnits.includes('/100m')) {
-        const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
-        return secondsPer100m > 0 ? 100 / secondsPer100m : null
-      }
-      if (normalizedUnits.includes('/500m')) {
-        const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
-        return secondsPer500m > 0 ? 500 / secondsPer500m : null
-      }
-      if (normalizedUnits.includes('/mi')) {
-        const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
-        return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
-      }
-      if (normalizedUnits.includes('/km') || normalizedUnits.includes('/')) {
-        const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
-        return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-      }
+      if (normalizedUnits.includes('/')) return paceToMps(value, normalizedUnits)
       if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
         if (thresholdPace > 0) return (value > 3 ? value / 100 : value) * thresholdPace
         return null
       }
-      if (normalizedUnits === 'm/s') return value
       if (value > 1.5 && value < 8) return value
       if (thresholdPace > 0) {
         if (value > 3) return (value / 100) * thresholdPace
@@ -1111,8 +1096,6 @@ export const WorkoutConverter = {
       return lines.join('\n').trim()
     }
 
-    const sportType = workout.type?.toLowerCase() || ''
-    const isSwim = sportType.includes('swim')
     const isRun = !isSwim && sportType.includes('run')
     // HR-first matches the system Default profile for athletes without power meters.
     const fallbackLoadPreference = 'HR_PACE_POWER'
@@ -1142,7 +1125,7 @@ export const WorkoutConverter = {
       if (!target) return null
       if (target.range) return target
       if (typeof target.value !== 'number') return target
-      if (hrTolerancePct <= 0) return target
+      if (hrTolerancePct <= 0 || workout.exactTargets) return target
 
       const start = Math.max(0, target.value - hrTolerancePct)
       const end = target.value + hrTolerancePct
@@ -1307,6 +1290,7 @@ export const WorkoutConverter = {
             range?: { start: number; end: number }
             ramp?: boolean
             units?: string
+            kind?: string
           } | null,
           stepType: WorkoutStep['type']
         ) => {
@@ -1404,7 +1388,8 @@ export const WorkoutConverter = {
           hasExplicitTargetPolicy &&
           normalizedPolicy.strictPrimary &&
           missingPrimaryTarget &&
-          !workout.keepPrimaryTarget
+          !workout.keepPrimaryTarget &&
+          !(workout.keepOpenSteps && !Object.values(chosenTargets).some(Boolean))
         ) {
           const value = defaultTargetValue(step.type, primaryExportMetric)
           if (primaryExportMetric === 'power') power = { value, units: '%' }
@@ -1471,10 +1456,14 @@ export const WorkoutConverter = {
           const fallback = getHrStr() || getPowerStr() || getPaceStr() || getRpeStr()
           if (fallback) {
             intensities.push(fallback)
-          } else if (isRun && step.type !== 'Rest') {
+          } else if (isRun && step.type !== 'Rest' && !workout.keepOpenSteps) {
             intensities.push('60% LTHR')
           }
         }
+
+        // A pace per 100 m tells a swimmer how fast to go, whichever metric comes first.
+        const poolPace = isSwim && rawPace?.kind === 'absolute' ? getPaceStr() : ''
+        if (poolPace && !intensities.includes(poolPace)) intensities.push(poolPace)
 
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`

@@ -2456,7 +2456,8 @@
     showStructureModal.value = true
     try {
       const response = (await ($fetch as any)(
-        `/api/workouts/planned/${workout.value.id}/intervals-preview`
+        `/api/workouts/planned/${workout.value.id}/intervals-preview`,
+        { query: { for: 'editor' } }
       )) as { intervalsDescription: string; structureRevision?: number }
       if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''

@@ -4,7 +4,14 @@ import type { StepMetric } from '~/utils/step-target-units'
 
 type Step = Record<string, any>
 
-const SCALED_FIELDS = ['durationSeconds', 'duration', 'distance'] as const
+/** The same amounts as the server scales, see STEP_LENGTHS. */
+const SCALED_FIELDS = [
+  'durationSeconds',
+  'duration',
+  'distance',
+  'restSeconds',
+  'sendoffSeconds'
+] as const
 
 /** Minutes shown in the duration input; fractions keep short intervals visible. */
 export function toDurationMin(seconds: number) {
@@ -12,7 +19,9 @@ export function toDurationMin(seconds: number) {
 }
 
 function scaleField(field: (typeof SCALED_FIELDS)[number], value: number, factor: number) {
-  return field === 'distance' && factor === 1 ? value : Math.round(value * factor)
+  if (field === 'distance' && factor === 1) return value
+  const scaled = Math.round(value * factor)
+  return value > 0 ? Math.max(1, scaled) : scaled
 }
 
 /**

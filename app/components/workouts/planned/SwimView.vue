@@ -58,6 +58,7 @@
           :user-ftp="userFtp"
           :sport-settings="sportSettings"
           :workout-type="workout.type"
+          :structure-source="workout.structuredWorkout?.source"
           :saving="saving"
           @save="$emit('save', $event)"
           @cancel="activeTab = 'view'"

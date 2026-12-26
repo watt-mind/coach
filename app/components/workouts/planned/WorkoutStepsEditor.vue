@@ -182,7 +182,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
-  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { estimateDistanceStepSeconds, markImportedLengths } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
   import { expandWallRests } from '#shared/planned-wall-rests'
 
@@ -209,6 +209,8 @@
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
     workoutType?: string | null
+    /** Where the stored steps come from, which tells how old imports are planned. */
+    structureSource?: string | null
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
@@ -458,7 +460,12 @@
       workoutType: props.workoutType
     })
 
-  editedSteps.value = settleLengths(initializeSteps(props.steps))
+  const initialSteps = (steps: any[]) =>
+    settleLengths(
+      initializeSteps(markImportedLengths({ source: props.structureSource, steps }).steps)
+    )
+
+  editedSteps.value = initialSteps(props.steps)
 
   const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
   const initialDraft = draftText()
@@ -478,7 +485,7 @@
         durationFactor.value = 1
         appliedFactor = 1
       }
-      editedSteps.value = settleLengths(initializeSteps(newSteps))
+      editedSteps.value = initialSteps(newSteps)
     }
   )
 

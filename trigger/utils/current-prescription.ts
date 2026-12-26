@@ -1,5 +1,5 @@
 import { plannedStepReps } from '../../shared/planned-step-traversal'
-import { prescribedStepLength } from '../../shared/planned-step-distance'
+import { markImportedLengths, prescribedStepLength } from '../../shared/planned-step-distance'
 import { paceToMps } from '../../shared/structured-workout-contract'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { formatStrengthWorkoutText } from '../../server/utils/strength-exercise-library'
@@ -228,8 +228,9 @@ function capLines(lines: string[], maxChars: number) {
 }
 
 /** Everything a stored workout prescribes, compact enough to be part of a prompt. */
-export function formatCurrentPrescription(structure: any, workoutType?: string | null): string {
-  if (!structure || typeof structure !== 'object') return 'None.'
+export function formatCurrentPrescription(stored: any, workoutType?: string | null): string {
+  if (!stored || typeof stored !== 'object') return 'None.'
+  const structure = markImportedLengths(stored)
 
   const build = (withNames: boolean) => {
     const hasExercises = structure.blocks?.length || structure.exercises?.length

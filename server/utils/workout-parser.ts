@@ -25,6 +25,9 @@ export interface ParsedWorkoutStep {
     units?: string
   }
   cadence?: number
+  rpe?: number
+  /** Only where the text tells which of two targets goes first. */
+  primaryTarget?: 'rpe'
   reps?: number
   steps?: ParsedWorkoutStep[]
 }
@@ -141,6 +144,13 @@ export const WorkoutParser = {
     if (rpmMatch) {
       step.cadence = parseInt(rpmMatch[1] || '0', 10)
       text = text.replace(rpmMatch[0], '').trim()
+    }
+
+    const rpeMatch = isSwim ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.-])/i) : null
+    if (rpeMatch) {
+      step.rpe = Number(rpeMatch[1])
+      step.primaryTarget = 'rpe'
+      text = text.replace(rpeMatch[0], '').trim()
     }
 
     // Zone targets and m/s paces are read first: "4.20 m/s" is not a distance, and the
@@ -344,6 +354,8 @@ export const WorkoutParser = {
       .replace(/\s{2,}/g, ' ')
       .trim()
 
+    if (step.heartRate) delete step.primaryTarget
+
     // 6. Cleanup Name
     // Remove redundant type names
     if (text.toLowerCase().startsWith('rest')) {
@@ -362,6 +374,8 @@ export const WorkoutParser = {
     if (step.type === defaultType && defaultType === 'Active') {
       const normalizedOriginal = originalText.trim().toLowerCase()
       const normalizedName = text.toLowerCase()
+      // A speed is no share of the threshold, so it does not tell an easy step.
+      const pace = step.pace?.units === 'm/s' ? undefined : step.pace
       const targetValue =
         step.power?.value ??
         (step.power?.range
@@ -369,8 +383,7 @@ export const WorkoutParser = {
           : (step.heartRate?.value ??
             (step.heartRate?.range
               ? (step.heartRate.range.start + step.heartRate.range.end) / 2
-              : (step.pace?.value ??
-                (step.pace?.range ? (step.pace.range.start + step.pace.range.end) / 2 : null)))))
+              : (pace?.value ?? (pace?.range ? (pace.range.start + pace.range.end) / 2 : null)))))
       const recoveryLabels = ['off', 'recover', 'recovery', 'easy', 'jog', 'float', 'rest']
       const hasRecoveryLabel = recoveryLabels.some(
         (label) =>
