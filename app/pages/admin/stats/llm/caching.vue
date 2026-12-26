@@ -80,7 +80,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: models.map((model) => {
         return {
@@ -103,7 +107,11 @@
 
     return {
       labels: dates.map((d) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: [
         {

@@ -70,7 +70,11 @@
 
     return {
       labels: dates.map((d: any) =>
-        new Date(d!).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+        new Date(d!).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC'
+        })
       ),
       datasets: apps.map((appId: any) => {
         const appName = data.find((d: any) => d.appId === appId)?.appName || appId
