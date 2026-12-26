@@ -8,6 +8,7 @@
   "workout_not_found": "Az edzés nem található.",
   "planned_workout_not_found": "A tervezett edzés nem található.",
   "plan_not_found": "A terv nem található.",
+  "plan_proposal_stale": "A terved időközben megváltozott, ezért ez a javaslat már nem megfelelő.",
   "folder_not_found": "A mappa nem található.",
   "template_not_found": "Az edzéssablon nem található.",
   "chat_room_not_found": "Ez a csevegés nem található, vagy nincs hozzáférésed.",
@@ -180,6 +181,5 @@
   "share_link_unknown": "A megosztó link nem található.",
   "share_workout_invalid": "Az edzés nem található, vagy a link érvénytelen.",
   "share_chat_invalid": "A csevegés nem található, vagy a link érvénytelen.",
-  "share_resource_gone": "A megosztott tartalom már nem létezik.",
-  "plan_proposal_stale": "A terved időközben megváltozott, ezért ez a javaslat már nem megfelelő."
+  "share_resource_gone": "A megosztott tartalom már nem létezik."
 }

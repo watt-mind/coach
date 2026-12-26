@@ -8,6 +8,7 @@
   "workout_not_found": "ワークアウトが見つかりません。",
   "planned_workout_not_found": "予定ワークアウトが見つかりません。",
   "plan_not_found": "プランが見つかりません。",
+  "plan_proposal_stale": "その間にプランが変わったため、この提案は合わなくなりました。",
   "folder_not_found": "フォルダーが見つかりません。",
   "template_not_found": "ワークアウトテンプレートが見つかりません。",
   "chat_room_not_found": "このチャットは存在しないか、アクセス権がありません。",
@@ -180,6 +181,5 @@
   "share_link_unknown": "共有リンクが見つかりません。",
   "share_workout_invalid": "ワークアウトが見つからないか、リンクが無効です。",
   "share_chat_invalid": "チャットが見つからないか、リンクが無効です。",
-  "share_resource_gone": "共有されたコンテンツはもう存在しません。",
-  "plan_proposal_stale": "その間にプランが変わったため、この提案は合わなくなりました。"
+  "share_resource_gone": "共有されたコンテンツはもう存在しません。"
 }
