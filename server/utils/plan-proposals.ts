@@ -1,7 +1,13 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
-import { formatDateUTC, getStartOfDaysAgoUTC, getTimestampDateKey, getUserLocalDate } from './date'
+import {
+  formatUserTime,
+  formatDateUTC,
+  getStartOfDaysAgoUTC,
+  getTimestampDateKey,
+  getUserLocalDate
+} from './date'
 import { prisma } from './db'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import {
@@ -48,6 +54,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       select: {
         id: true,
         date: true,
+        startTime: true,
         title: true,
         type: true,
         category: true,
@@ -150,10 +157,18 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         daysBetween(date, endDate && endDate > date ? endDate : date)
       )
     ),
+    localTime: formatUserTime(now, timezone),
+    availability,
     availableWeekdays: availability.length
       ? new Set(
           availability
-            .filter((day) => day.morning || day.afternoon || day.evening)
+            .filter(
+              (day) =>
+                day.morning ||
+                day.afternoon ||
+                day.evening ||
+                (Array.isArray(day.slots) && day.slots.length)
+            )
             .map(({ dayOfWeek }) => dayOfWeek)
         )
       : null,

@@ -167,3 +167,20 @@ describe('a week far below the plan', () => {
     expect(propose([...missed, ...next], { weekTss: 0, monthTss: 0 })).toBeNull()
   })
 })
+
+it('keeps moved sessions within remaining compatible availability', () => {
+  const ride = hard(-1, { startTime: '06:00' })
+  const slot = { startTime: '06:00', duration: 90, activityTypes: ['Ride'] }
+  const inputs = {
+    localTime: '09:15',
+    availability: [
+      { dayOfWeek: 3, slots: [slot] },
+      { dayOfWeek: 4, slots: [{ ...slot, duration: 30 }] },
+      { dayOfWeek: 5, slots: [{ ...slot, activityTypes: ['Run'] }] },
+      { dayOfWeek: 6, slots: [slot] }
+    ],
+    availableWeekdays: new Set([3, 4, 5, 6])
+  }
+  expect(propose([ride], inputs)?.changes[0]).toMatchObject({ to: key(3) })
+  expect(propose([ride], { localTime: '09:15' })?.changes[0]).toMatchObject({ to: key(1) })
+})

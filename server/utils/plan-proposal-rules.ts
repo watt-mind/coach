@@ -1,3 +1,4 @@
+import { sportFamily } from '../../shared/sport-family'
 import { formatDateUTC } from './date'
 import { isKeySession } from './proactive-alerts'
 
@@ -29,6 +30,7 @@ export interface PlanSession {
   date: Date
   title: string
   type: string | null
+  startTime?: string | null
   category: string | null
   durationSec: number | null
   tss: number | null
@@ -58,6 +60,14 @@ export interface ProposalInputs {
   eventDays: Set<string>
   /** Days of the week (0 = Sunday) the athlete can train; null when they never said. */
   availableWeekdays: Set<number> | null
+  localTime?: string
+  availability?: {
+    dayOfWeek: number
+    morning?: boolean
+    afternoon?: boolean
+    evening?: boolean
+    slots?: unknown
+  }[]
   /** TSS of the visible workouts of the last 7 and the last 28 days. */
   weekTss: number
   monthTss: number
@@ -155,6 +165,47 @@ function afterLowWeek(inputs: ProposalInputs): PlanChange[] {
   return next.map((session) => shorten(session, factor)).filter((change) => change !== null)
 }
 
+function minutes(time: string) {
+  const [hour, minute] = time.split(':').map(Number)
+  return hour! * 60 + minute!
+}
+
+/** Moving a session keeps its original local start time. */
+function fitsAvailability(inputs: ProposalInputs, target: Date, session: PlanSession) {
+  const earliest =
+    day(target) === day(inputs.today) && inputs.localTime ? minutes(inputs.localTime) : 0
+  const start = session.startTime ? minutes(session.startTime) : null
+  const length = (session.durationSec ?? 0) / 60
+  if (start !== null && start < earliest) return false
+  if ((start ?? earliest) + length > 1440) return false
+  const schedule = inputs.availability?.find((d) => d.dayOfWeek === target.getUTCDay())
+  if (!schedule) return true
+  if (!Array.isArray(schedule.slots) || !schedule.slots.length) {
+    return (
+      (schedule.morning && (start ?? earliest) < 720) ||
+      (schedule.afternoon && (start === null || start >= 720) && (start ?? earliest) < 1020) ||
+      (schedule.evening && (start === null || start >= 1020))
+    )
+  }
+  return schedule.slots.some((slot) => {
+    if (typeof slot?.startTime !== 'string') return false
+    const from = minutes(slot.startTime)
+    const at = start ?? Math.max(earliest, from)
+    if (!(at >= from && at + length <= from + Number(slot.duration))) return false
+    const types = slot.activityTypes
+    const family = sportFamily(session.type)
+    return (
+      !Array.isArray(types) ||
+      !types.length ||
+      types.some(
+        (type: string) =>
+          type === session.type ||
+          (family && typeof type === 'string' && sportFamily(type) === family)
+      )
+    )
+  })
+}
+
 function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
   const { today, planSessions, plannedDays, trainedDays, hardDays, eventDays, availableWeekdays } =
     inputs
@@ -178,7 +229,7 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
     const target = plus(today, offset)
     // In its own week, so that the week gets no harder than planned
     if (target > missed.weekEnd) break
-    if (isTaken(target)) continue
+    if (isTaken(target) || !fitsAvailability(inputs, target, missed)) continue
     if (availableWeekdays && !availableWeekdays.has(target.getUTCDay())) continue
     if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
     if ([-2, -1, 0, 1, 2].some((days) => eventDays.has(day(plus(target, days))))) continue
