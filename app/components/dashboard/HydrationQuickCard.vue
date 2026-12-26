@@ -335,8 +335,7 @@
       })
       emit('refresh')
     } catch (error: any) {
-      if (request !== submission) return
-      optimisticWaterMl.value = previousWaterMl
+      if (request === submission) optimisticWaterMl.value = previousWaterMl
       toast?.add({
         title: t.value('hydration_card_failed'),
         description: errorText(error) || t.value('recovery_context_try_again'),
