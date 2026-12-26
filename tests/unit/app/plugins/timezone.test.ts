@@ -6,6 +6,12 @@ const { fetchProfile, getSession } = vi.hoisted(() => ({
   fetchProfile: vi.fn(),
   getSession: vi.fn()
 }))
+const { coaching, impersonation } = vi.hoisted(() => ({
+  coaching: { isCoachingMode: false },
+  impersonation: { value: null as { impersonatedUserId: string } | null }
+}))
+mockNuxtImport('useCoachingStore', () => () => coaching)
+mockNuxtImport('useCookie', () => () => impersonation)
 mockNuxtImport('useUserStore', () => () => ({ fetchProfile }))
 mockNuxtImport('useAuth', () => () => ({ data: { value: { user: {} } }, getSession }))
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
@@ -34,3 +40,31 @@ it('refreshes the cached profile after saving the detected timezone', async () =
     vi.unstubAllGlobals()
   }
 })
+
+it.each(['coach', 'admin'])(
+  'skips browser timezone detection when acting as an athlete (%s)',
+  async (mode) => {
+    const { default: plugin } = await import('../../../../app/plugins/timezone.client')
+    vi.clearAllMocks()
+    coaching.isCoachingMode = mode === 'coach'
+    impersonation.value = mode === 'admin' ? { impersonatedUserId: 'athlete' } : null
+    const save = vi.fn()
+    vi.stubGlobal('$fetch', save)
+    const hooks: Record<string, () => Promise<void>> = {}
+    try {
+      await (plugin as any)({
+        hook: (key: string, callback: () => Promise<void>) => {
+          hooks[key] = callback
+        }
+      })
+      await hooks['app:mounted']?.()
+      expect(save).not.toHaveBeenCalled()
+      expect(getSession).not.toHaveBeenCalled()
+      expect(fetchProfile).not.toHaveBeenCalled()
+    } finally {
+      coaching.isCoachingMode = false
+      impersonation.value = null
+      vi.unstubAllGlobals()
+    }
+  }
+)
