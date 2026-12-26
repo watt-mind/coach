@@ -200,5 +200,10 @@
   "body_fat_out_of_range": "La masse grasse doit être comprise entre 0 et 80 %.",
   "wellness_values_impossible": "Certaines valeurs ne peuvent pas être correctes. Vérifiez le poids, le sommeil, la fréquence cardiaque et la tension artérielle.",
   "report_no_data": "Il n’y a rien à analyser sur cette période. Choisissez une période plus longue ou d’autres données.",
-  "support_rate_limited": "Trop de messages d’assistance envoyés récemment. Réessayez plus tard."
+  "support_rate_limited": "Trop de messages d’assistance envoyés récemment. Réessayez plus tard.",
+  "event_start_time_invalid": "Saisissez l’heure de départ au format HH:MM, par exemple 07:30.",
+  "food_kcal_limit": "Un aliment ne peut pas dépasser 20 000 kcal.",
+  "food_grams_limit": "Un aliment ne peut pas contenir plus de 5 000 g de protéines, glucides, lipides, fibres ou sucres.",
+  "day_kcal_limit": "Une journée ne peut pas dépasser 50 000 kcal.",
+  "day_grams_limit": "Une journée ne peut pas contenir plus de 10 000 g de protéines, glucides ou lipides."
 }

@@ -200,5 +200,10 @@
   "body_fat_out_of_range": "Het vetpercentage moet tussen 0 en 80% liggen.",
   "wellness_values_impossible": "Sommige waarden kunnen niet kloppen. Controleer gewicht, slaap, hartslag en bloeddruk.",
   "report_no_data": "Er valt in deze periode niets te analyseren. Kies een langere periode of andere gegevens.",
-  "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw."
+  "support_rate_limited": "Er zijn kortgeleden te veel supportberichten verzonden. Probeer het later opnieuw.",
+  "event_start_time_invalid": "Voer de starttijd in als UU:MM, bijvoorbeeld 07:30.",
+  "food_kcal_limit": "Eén voedingsmiddel kan niet meer dan 20.000 kcal bevatten.",
+  "food_grams_limit": "Eén voedingsmiddel kan niet meer dan 5.000 g eiwit, koolhydraten, vet, vezels of suiker bevatten.",
+  "day_kcal_limit": "Eén dag kan niet meer dan 50.000 kcal bevatten.",
+  "day_grams_limit": "Eén dag kan niet meer dan 10.000 g eiwit, koolhydraten of vet bevatten."
 }

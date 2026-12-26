@@ -708,5 +708,14 @@
   "prep_protein": "{grams} g de proteínas",
   "explanation_period_unavailable": "Los análisis detallados de IA están disponibles para los últimos 7, 14, 30 o 90 días.",
   "rule_volume": "{hours} h de entrenamiento de resistencia\n→ Estado energético {state}",
-  "selected_rule_volume_desc": "Un día largo necesita más carbohidratos, aunque no sea intenso."
+  "selected_rule_volume_desc": "Un día largo necesita más carbohidratos, aunque no sea intenso.",
+  "strategy_fueled_days": "Días con aporte de energía reforzado la próxima semana: {count}.",
+  "strategy_performance": "Sesiones de alto rendimiento que requieren una carga fuerte de carbohidratos: {count}.",
+  "strategy_steady": "Céntrate en la eficiencia metabólica y la resistencia constante.",
+  "strategy_gi_distress": "ATENCIÓN: Has registrado hace poco molestias digestivas fuertes. Hemos activado un protocolo de rescate (bajo en fibra/líquido) para tu próxima sesión.",
+  "strategy_recovery": "AVISO DE RECUPERACIÓN: Has registrado mucha fatiga o dolor muscular. Hemos aumentado tus objetivos de carbohidratos para las próximas 24 horas.",
+  "strategy_hydration_severe": "AVISO: Acumulas un déficit de líquidos importante de {amount} ml. Prioriza rehidratarte hoy.",
+  "strategy_hydration_high": "Déficit de líquidos alto. Añade 500 ml de agua a tus dos próximas comidas.",
+  "strategy_hydration_moderate": "Déficit de líquidos moderado de {amount} ml. Bebe más hoy.",
+  "strategy_hydration_flush": "Tu déficit de hidratación es alto. ¿Has bebido agua sin registrarla? Toca para ponerlo a cero."
 }

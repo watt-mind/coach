@@ -200,5 +200,10 @@
   "body_fat_out_of_range": "La grasa corporal debe estar entre 0 y 80 %.",
   "wellness_values_impossible": "Algunos valores no pueden ser correctos. Revisa el peso, el sueño, la frecuencia cardíaca y la presión arterial.",
   "report_no_data": "No hay nada que analizar en este periodo. Elige un periodo más largo u otros datos.",
-  "support_rate_limited": "Se han enviado demasiados mensajes de soporte recientemente. Inténtalo más tarde."
+  "support_rate_limited": "Se han enviado demasiados mensajes de soporte recientemente. Inténtalo más tarde.",
+  "event_start_time_invalid": "Introduce la hora de inicio como HH:MM, por ejemplo 07:30.",
+  "food_kcal_limit": "Un alimento no puede tener más de 20.000 kcal.",
+  "food_grams_limit": "Un alimento no puede tener más de 5.000 g de proteína, carbohidratos, grasa, fibra o azúcar.",
+  "day_kcal_limit": "Un día no puede tener más de 50.000 kcal.",
+  "day_grams_limit": "Un día no puede tener más de 10.000 g de proteína, carbohidratos o grasa."
 }

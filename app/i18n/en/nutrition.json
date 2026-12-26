@@ -708,5 +708,14 @@
   "prep_protein": "{grams} g protein",
   "explanation_period_unavailable": "Detailed AI insights are available for the last 7, 14, 30 or 90 days.",
   "rule_volume": "{hours} h of endurance training\n→ fuel state {state}",
-  "selected_rule_volume_desc": "A long day needs more carbohydrate, also when it is not intense."
+  "selected_rule_volume_desc": "A long day needs more carbohydrate, also when it is not intense.",
+  "strategy_fueled_days": "Your upcoming week features {count} fueled days.",
+  "strategy_performance": "You have {count} high-performance session(s) requiring aggressive carb loading.",
+  "strategy_steady": "Focus on metabolic efficiency and steady endurance.",
+  "strategy_gi_distress": "HEADS UP: You recently logged severe GI distress. We've activated a rescue fueling protocol (low-fiber/liquid) for your next session.",
+  "strategy_recovery": "RECOVERY ALERT: High fatigue/muscle pain logged. We've increased your carbohydrate targets for the next 24 hours to support replenishment.",
+  "strategy_hydration_severe": "WARNING: You are carrying a significant fluid debt of {amount}ml. Prioritize rehydration today.",
+  "strategy_hydration_high": "High fluid debt detected. Add 500ml of water to your next two meals to normalize.",
+  "strategy_hydration_moderate": "Moderate fluid debt of {amount}ml. Increase intake today.",
+  "strategy_hydration_flush": "Your hydration debt is high. Have you been drinking water without logging? Tap to reset to zero."
 }

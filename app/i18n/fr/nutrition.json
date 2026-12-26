@@ -708,5 +708,14 @@
   "prep_protein": "{grams} g de protéines",
   "explanation_period_unavailable": "Les analyses IA détaillées sont disponibles pour les 7, 14, 30 ou 90 derniers jours.",
   "rule_volume": "{hours} h d’entraînement d’endurance\n→ État énergétique {state}",
-  "selected_rule_volume_desc": "Une longue journée demande plus de glucides, même si elle n’est pas intense."
+  "selected_rule_volume_desc": "Une longue journée demande plus de glucides, même si elle n’est pas intense.",
+  "strategy_fueled_days": "Jours avec un apport énergétique renforcé la semaine à venir : {count}.",
+  "strategy_performance": "Séances intenses nécessitant une forte charge en glucides : {count}.",
+  "strategy_steady": "Misez sur l’efficacité métabolique et une endurance régulière.",
+  "strategy_gi_distress": "ATTENTION : vous avez récemment signalé de forts troubles digestifs. Un protocole de secours (pauvre en fibres/liquide) est activé pour votre prochaine séance.",
+  "strategy_recovery": "ALERTE RÉCUPÉRATION : forte fatigue ou douleurs musculaires signalées. Vos objectifs de glucides sont augmentés pour les prochaines 24 heures.",
+  "strategy_hydration_severe": "AVERTISSEMENT : vous avez un déficit hydrique important de {amount} ml. Réhydratez-vous en priorité aujourd’hui.",
+  "strategy_hydration_high": "Déficit hydrique élevé. Ajoutez 500 ml d’eau à vos deux prochains repas.",
+  "strategy_hydration_moderate": "Déficit hydrique modéré de {amount} ml. Buvez davantage aujourd’hui.",
+  "strategy_hydration_flush": "Votre déficit hydrique est élevé. Avez-vous bu sans le noter ? Touchez pour le remettre à zéro."
 }

@@ -15,6 +15,30 @@ function isRacing(event: RankedEvent): boolean {
   return Boolean(event.priority) || eventDayCount(event) <= MAX_UNRANKED_RACE_DAYS
 }
 
+/** A typed start time as HH:MM, from "7:30" or "7:30 PM" too. Null when it is no time of day. */
+export function parseEventStartTime(value: string): string | null {
+  const text = value.trim()
+  if (!text) return ''
+
+  const match = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?(?:\s*([ap])\.?m\.?)?$/i.exec(text)
+  if (!match) return null
+
+  const [, hourText, minutes, half] = match
+  let hour = Number(hourText)
+  if (half) {
+    if (hour < 1 || hour > 12) return null
+    hour = (hour % 12) + (half.toLowerCase() === 'p' ? 12 : 0)
+  }
+  return hour > 23 ? null : `${String(hour).padStart(2, '0')}:${minutes}`
+}
+
+export function invalidStartTime() {
+  return createError({
+    statusCode: 400,
+    message: 'Enter the start time as HH:MM, for example 07:30.'
+  })
+}
+
 /** The last day to store. Null for an event on one day, undefined when none was sent. */
 export function parseEventEndDate(
   date: Date,
