@@ -610,6 +610,24 @@ describe('dates and generated weeks of a plan (CW-1450)', () => {
     expect(await dates(id)).toEqual(before)
   })
 
+  it('clears an ended plan but keeps its races, without the plan', async () => {
+    const plan = await createPlan('ACTIVE')
+    const trainingWeekId = plan.blocks[0]!.weeks[0]!.id
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('ride', 1, { trainingWeekId, managedBy: 'COACH_WATTS' }),
+        planned('race', 2, { trainingWeekId, managedBy: 'COACH_WATTS', category: 'RACE_A' })
+      ]
+    })
+
+    await expect(
+      prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
+    ).resolves.toMatchObject({ deletedWorkouts: 1 })
+
+    const left = await prisma.plannedWorkout.findMany({ where: { userId } })
+    expect(left.map((w) => [w.category, w.trainingWeekId])).toEqual([['RACE_A', null]])
+  })
+
   it('ends the generated weeks of the plan that do not name it, and no others', async () => {
     const plan = await createPlan('ACTIVE')
     const [firstWeek, secondWeek] = plan.blocks.map((block) => block.weeks[0]!)

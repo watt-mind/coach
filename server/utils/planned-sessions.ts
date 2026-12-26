@@ -30,7 +30,7 @@ export async function loadRaceFilters(client: Prisma.TransactionClient, userId: 
     },
     isNoRace: {
       externalId: { notIn: externalIds },
-      OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }]
+      AND: [{ OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }]
     }
   } satisfies Record<string, Prisma.PlannedWorkoutWhereInput>
 }

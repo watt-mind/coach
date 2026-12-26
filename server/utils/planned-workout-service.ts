@@ -306,7 +306,8 @@ export async function schedulePreparedPlannedWorkouts(
         const replaced = {
           userId,
           date: { gte: replaceFrom },
-          AND: [NOT_COMPLETED, isNoRace]
+          ...NOT_COMPLETED,
+          ...isNoRace
         } satisfies Prisma.PlannedWorkoutWhereInput
         const { importPlannedWorkouts } = await getPlannedWorkoutSyncSettings(userId, tx)
         const found = await tx.plannedWorkout.findMany({
@@ -630,7 +631,8 @@ export async function removeGeneratedPlannedWorkouts(
     trainingWeekId: { in: weekIds },
     managedBy: { not: 'USER' },
     ...(from ? { date: { gte: from } } : {}),
-    AND: [NOT_COMPLETED, isNoRace]
+    ...NOT_COMPLETED,
+    ...isNoRace
   } satisfies Prisma.PlannedWorkoutWhereInput
   return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
@@ -705,10 +707,14 @@ export async function clearFuturePlanWorkouts(
   })
   const weekIds = weeks.map((week) => week.id)
   const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
-  const { isRace } = await loadRaceFilters(tx, userId)
+  const { isRace, isNoRace } = await loadRaceFilters(tx, userId)
 
   await tx.plannedWorkout.updateMany({
-    where: { ...future, completed: false, OR: [{ managedBy: 'USER' }, isRace] },
+    where: { ...future, completed: false, managedBy: 'USER' },
+    data: { trainingWeekId: null }
+  })
+  await tx.plannedWorkout.updateMany({
+    where: { ...future, ...NOT_COMPLETED, AND: [isRace] },
     data: { trainingWeekId: null }
   })
   await tx.weeklyTrainingPlan.updateMany({
@@ -722,7 +728,7 @@ export async function clearFuturePlanWorkouts(
   })
   await endLegacyWeeks(tx, userId, planId, from)
   const deletedWorkouts = await tx.plannedWorkout.count({
-    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED }
+    where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED, ...isNoRace }
   })
   const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, from)
   return { deletedWorkouts, queuedRemovals }
