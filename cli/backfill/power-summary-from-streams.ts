@@ -127,7 +127,9 @@ backfillPowerSummaryFromStreamsCommand
       const points = `CASE WHEN cardinality(ws2.watts) > 0 THEN cardinality(ws2.watts)
                       WHEN jsonb_typeof(ws.watts) = 'array' THEN jsonb_array_length(ws.watts) ELSE 0 END`
       const conditions: string[] = [
-        `(w."averageWatts" IS NULL OR w."averageWatts" = 0 OR w."maxWatts" IS NULL OR w."maxWatts" = 0 OR w."normalizedPower" IS NULL OR w."normalizedPower" = 0)`,
+        `((COALESCE(w."averageWatts",0) = 0 AND ('averageWatts' = ANY(w."manuallyEditedFields")) IS NOT TRUE)
+          OR (COALESCE(w."maxWatts",0) = 0 AND ('maxWatts' = ANY(w."manuallyEditedFields")) IS NOT TRUE)
+          OR (COALESCE(w."normalizedPower",0) = 0 AND ('normalizedPower' = ANY(w."manuallyEditedFields")) IS NOT TRUE))`,
         `${points} > 0`
       ]
 
@@ -186,7 +188,7 @@ backfillPowerSummaryFromStreamsCommand
          FROM "Workout" w
          ${joins}
          WHERE ${whereClause}
-         ORDER BY w.date DESC
+         ORDER BY w.date DESC, w.id
          LIMIT 5`,
         ...params
       )
@@ -233,7 +235,7 @@ backfillPowerSummaryFromStreamsCommand
          FROM "Workout" w
          ${joins}
          WHERE ${whereClause}
-         ORDER BY w.date DESC
+         ORDER BY w.date DESC, w.id
          LIMIT ${limitPlaceholder}`,
         ...idParams
       )
