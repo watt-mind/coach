@@ -512,13 +512,12 @@ export async function getCalendarDataForUser(
   }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
-    if (!goalDate) continue
-    const goalDay = formatStoredDay(goalDate, timezone)
+    const goalDay = goalDate ? formatStoredDay(goalDate, timezone) : null
     // A goal stands on each day of its events; other events than the main one have their own title
-    const titles = new Map([[goalDay, g.title]])
+    const titles = new Map<string, string>(goalDay ? [[goalDay, g.title]] : [])
     for (const event of g.events ?? []) {
       const days = eventDays(event)
-      const title = days.includes(goalDay) ? g.title : event.title
+      const title = goalDay && days.includes(goalDay) ? g.title : event.title
       for (const day of days) if (!titles.has(day)) titles.set(day, title)
     }
     for (const [dateKey, title] of titles) {

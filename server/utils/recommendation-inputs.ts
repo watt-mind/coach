@@ -3,6 +3,7 @@ import type { PlannedWorkout, Prisma } from '@prisma/client'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getTimestampDateKey } from './date'
 import { prisma } from './db'
+import { notEndedEventWhere } from './event-schedule'
 import { normalizeIntervalsSportType } from './intervals'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { auditLogRepository } from './repositories/auditLogRepository'
@@ -126,8 +127,13 @@ type PlanInputs = {
   carbs: number | null
 }
 
-/** What a recommendation is made from. `inputs` is a hash of all but the plan. */
-export type RecommendationInputs = { inputs: string; plan: PlanInputs }
+/** What a recommendation is made from. `inputs` is a hash of all but the plan and the races. */
+export type RecommendationInputs = {
+  inputs: string
+  plan: PlanInputs
+  /** Hash of each race of the next two weeks by ID */
+  races: Record<string, string>
+}
 
 /**
  * Tells whether new data arrived since a recommendation was started. A sync writes the same rows
@@ -136,7 +142,7 @@ export type RecommendationInputs = { inputs: string; plan: PlanInputs }
  */
 async function readInputs(userId: string, today: Date) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
-  const [wellness, workouts, planned, notes, checkins, user, nutrition] = await Promise.all([
+  const [wellness, workouts, planned, races, notes, checkins, user, nutrition] = await Promise.all([
     prisma.wellness.findMany({
       where: { userId, date },
       orderBy: { date: 'asc' },
@@ -173,6 +179,23 @@ async function readInputs(userId: string, today: Date) {
         durationSec: true,
         tss: true,
         workIntensity: true
+      }
+    }),
+    // The same ones as in the recommendation
+    prisma.event.findMany({
+      where: {
+        userId,
+        ...notEndedEventWhere(today),
+        date: { lte: new Date(today.getTime() + 14 * DAY_MS) }
+      },
+      select: {
+        id: true,
+        title: true,
+        date: true,
+        endDate: true,
+        type: true,
+        subType: true,
+        priority: true
       }
     }),
     // Illness, injury and holidays
@@ -248,7 +271,8 @@ async function readInputs(userId: string, today: Date) {
       ),
       later: hash(planned.filter((workout) => !isToday(workout))),
       carbs
-    }
+    },
+    races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)]))
   }
   // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
   const legacy = {
@@ -305,11 +329,18 @@ export async function logManualRecommendation(userId: string, today: Date) {
   }
 }
 
-type RunMetadata = { source?: string; job?: string; inputs?: string; plan?: PlanInputs }
+type RunMetadata = {
+  source?: string
+  job?: string
+  inputs?: string
+  plan?: PlanInputs
+  /** Missing in runs from before CW-1451 */
+  races?: Record<string, string>
+}
 
 /**
  * The last recommendation that was started today, whether it was made from the data that is still the
- * latest, and how often a sync renewed the first one.
+ * latest, whether a race it was made for is gone or changed, and how often a sync renewed the first one.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const { current, legacy } = await readInputs(userId, today)
@@ -332,7 +363,13 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
     return [run]
   })
   const run = runs.at(-1)
-  if (!run) return { current, lastRunId: null, isCurrent: false, syncRenewals: 0 }
+  if (!run) {
+    return { current, lastRunId: null, isCurrent: false, hasOldRace: false, syncRenewals: 0 }
+  }
+
+  const races = run.races ?? current.races
+  const hasOldRace = Object.entries(races).some(([id, race]) => current.races[id] !== race)
+  const hasNewRace = Object.keys(current.races).some((id) => !(id in races))
 
   const syncRenewals = runs.slice(1).filter(({ source }) => source === SYNC_SOURCE).length
   const recommendations = await prisma.activityRecommendation.findMany({
@@ -356,8 +393,10 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   // Without a result the run failed or was lost, so a sync makes up for it.
   const isCurrent =
     hasSameData &&
+    !hasOldRace &&
+    !hasNewRace &&
     recommendations.some(
       ({ status, createdAt }) => status === 'COMPLETED' && createdAt >= run.createdAt
     )
-  return { current, lastRunId: run.id, isCurrent, syncRenewals }
+  return { current, lastRunId: run.id, isCurrent, hasOldRace, syncRenewals }
 }

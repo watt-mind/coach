@@ -89,6 +89,23 @@ describe('personal bests and thresholds in the calendar', () => {
     await prisma.workout.deleteMany({ where: { userId, externalId: { startsWith: 'part-' } } })
   })
 
+  it('shows each day of a race whose goal has no deadline (CW-1451)', async () => {
+    const [start, end] = [new Date('2026-12-31'), new Date('2027-01-02')]
+    const events = { create: { userId, title: 'Stage race', date: start, endDate: end } }
+    await prisma.goal.create({ data: { userId, type: 'PERFORMANCE', title: 'FTP', events } })
+    const result = (await getCalendarDataForUser(userId, start, end)) as any
+    const list: any[] = Array.isArray(result) ? result : result.activities
+    expect(
+      list
+        .filter(({ source }) => source === 'goal')
+        .map(({ title, date }) => [title, date.slice(0, 10)])
+    ).toEqual([
+      ['Stage race', '2026-12-31'],
+      ['Stage race', '2027-01-01'],
+      ['Stage race', '2027-01-02']
+    ])
+  })
+
   it('are on the day of the workout they come from', async () => {
     const activities = (await getCalendarDataForUser(
       userId,

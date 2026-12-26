@@ -161,6 +161,10 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
       }
     ],
     [
+      'a new race',
+      () => prisma.event.create({ data: { userId, title: 'Race', date: new Date('2026-11-15') } })
+    ],
+    [
       'a meal before the workout',
       () => prisma.nutrition.create({ data: { userId, date: today, carbs: 90 } })
     ]
@@ -168,6 +172,28 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     await sync()
     await change()
     expect(await sync()).toBe('started')
+  })
+
+  it('renews it when a race of the next two weeks is moved or deleted (CW-1451)', async () => {
+    const race = { userId, title: 'Race', date: new Date('2026-11-15'), priority: 'A' }
+    const { id } = await prisma.event.create({ data: race })
+    await prisma.event.create({ data: { ...race, date: new Date('2026-12-20') } })
+    await sync()
+    expect(await sync()).toBe('current')
+    await prisma.event.update({ where: { id }, data: { date: new Date('2026-11-20') } })
+    expect(await sync(false)).toBe('started')
+    await prisma.event.deleteMany({ where: { userId } })
+    expect(await sync(false)).toBe('started')
+    expect(await sync()).toBe('current')
+  })
+
+  it('does not renew the runs that did not note their races yet (CW-1451)', async () => {
+    await sync()
+    const { id, metadata } = await prisma.auditLog.findFirstOrThrow({ where: { userId } })
+    const { races: _races, ...older } = metadata as any
+    await prisma.auditLog.update({ where: { id }, data: { metadata: older } })
+    await prisma.event.create({ data: { userId, title: 'Race', date: new Date('2026-11-15') } })
+    expect(await sync()).toBe('current')
   })
 
   it('does not pay for what does not change the advice', async () => {

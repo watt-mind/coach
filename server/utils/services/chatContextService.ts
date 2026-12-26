@@ -26,6 +26,7 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { raceTypesOfGoal } from '../../../shared/race-types'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getLastBegunDay } from '../planned-workout-completion'
@@ -502,7 +503,7 @@ export async function buildAthleteContext(
       }
 
       if (goal.eventDate) {
-        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
+        athleteContext += `- **Event**: ${raceTypesOfGoal(goal).join(', ') || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
       const races = describeGoalRaces(goal, '\n- ', userTimezone).trim()

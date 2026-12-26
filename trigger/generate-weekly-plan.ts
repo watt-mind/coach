@@ -50,6 +50,7 @@ import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { buildWorkoutCleanupQuery } from '../server/utils/plans/cleanup'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
+import { raceTypesOfGoal } from '../shared/race-types'
 import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   removeReplacedPlannedWorkoutsFromIntervals
@@ -556,6 +557,7 @@ export async function runGenerateWeeklyPlan(payload: {
     timezone,
     calendarStart
   )
+  const goalRaceTypes = activeGoals.flatMap(raceTypesOfGoal)
 
   // Calculate Age
   const userAge = calculateAge(user?.dob)
@@ -848,7 +850,7 @@ ${activeGoals
     if (goalTarget) goalInfo += `\n  ${goalTarget}`
     if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
     if (daysToEvent !== null)
-      goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
+      goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days)`
     goalInfo += describeGoalRaces(g, '\n  ', timezone)
     const goalContext = goalContextText(g).replace(/ ?Phase Preference: BASE\./, '')
     if (goalContext) goalInfo += `\n  Context: ${goalContext}`
@@ -965,12 +967,12 @@ INSTRUCTIONS:
    - Avoid generic filler workouts with no clear purpose.
 9. **CONTEXT**: Consider the "Current Planned Workouts" to understand what the user is replacing or modifying.
 10. **MULTI-SPORT THRESHOLDS**: When planning a specific sport (e.g. Run), refer to the sport-specific FTP/LTHR if provided in the context.${
-    activeGoals.some((g) => g.eventType === 'Social Ride') ||
+    goalRaceTypes.includes('Social Ride') ||
     existingPlannedWorkouts.some((w) => w.title?.toLowerCase().includes('social ride'))
       ? '\n11. **Social Ride**: Prioritize "Mental Freshness" and "Aerobic Base" over "Intensity". These should be low-intensity, community-focused rides.'
       : ''
   }${
-    activeGoals.some((g) => g.eventType === 'Cyclotour') ||
+    goalRaceTypes.includes('Cyclotour') ||
     existingPlannedWorkouts.some(
       (w) =>
         w.title?.toLowerCase().includes('cyclotour') || w.title?.toLowerCase().includes('toertocht')
@@ -978,22 +980,22 @@ INSTRUCTIONS:
       ? '\n12. **Cyclotour (Toertocht)**: Treat these as "Priority B or C" events. They require a mini-taper (2-3 days of reduced volume/intensity leading up to the event) and a focused fueling plan due to their long duration, even if they aren\'t competitive races.'
       : ''
   }${
-    activeGoals.some((g) => g.eventType === 'Criterium') ||
+    goalRaceTypes.includes('Criterium') ||
     existingPlannedWorkouts.some((w) => w.title?.toLowerCase().includes('criterium'))
       ? '\n13. **Criterium**: Prioritize anaerobic capacity, high-intensity intervals (VO2 Max), and repeated sprint efforts. Focus on repeatability.'
       : ''
   }${
-    activeGoals.some((g) => g.eventType === 'Time Trial') ||
+    goalRaceTypes.includes('Time Trial') ||
     existingPlannedWorkouts.some((w) => w.title?.toLowerCase().includes('time trial'))
       ? '\n14. **Time Trial**: Focus on sustained threshold power (FTP), steady-state intervals, and pacing discipline.'
       : ''
   }${
-    activeGoals.some((g) => g.eventType === 'Road Race') ||
+    goalRaceTypes.includes('Road Race') ||
     existingPlannedWorkouts.some((w) => w.title?.toLowerCase().includes('road race'))
       ? '\n15. **Road Race**: Emphasize aerobic volume, sweet spot endurance, and the ability to handle repeatable surges.'
       : ''
   }${
-    activeGoals.some((g) => g.eventType === 'Gran Fondo') ||
+    goalRaceTypes.includes('Gran Fondo') ||
     existingPlannedWorkouts.some((w) => w.title?.toLowerCase().includes('gran fondo'))
       ? '\n16. **Gran Fondo**: Prioritize muscular endurance (low cadence work), long climbs, and overall aerobic durability.'
       : ''
