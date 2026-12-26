@@ -55,7 +55,11 @@ export async function finishFitFileReplacement(
 ): Promise<void> {
   // Sent again meanwhile, the replaced file came as a new one. So nothing waits for this one.
   if (replacedId) await prisma.fitFile.deleteMany({ where: { id: replacedId, workoutId } })
-  await prisma.fitFile.update({ where: { id: fitFileId }, data: { workoutId } })
+  await prisma.fitFile.update({
+    where: { id: fitFileId },
+    data: { workoutId },
+    select: { id: true }
+  })
 }
 
 /** Removes a file that came too late, unless it was accepted again since `acceptedUntil`. */

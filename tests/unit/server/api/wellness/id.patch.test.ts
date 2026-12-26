@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
+import { formatReadiness } from '../../../../../shared/readiness'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -54,6 +55,36 @@ describe('PATCH /api/wellness/:id', () => {
       userId: 'user-1'
     } as any)
   })
+
+  it.each([
+    ['session', 1],
+    ['oauth', 0]
+  ])(
+    'takes the unchanged number of a device score as a percentage only from our form (%s)',
+    async (authType, updates) => {
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+        id: '11111111-1111-4111-8111-111111111111',
+        date: new Date('2026-03-04T00:00:00Z'),
+        userId: 'user-1',
+        readiness: 7,
+        lastSource: 'garmin',
+        history: [{ source: 'garmin', changes: 'created' }]
+      } as any)
+      const handler = await getHandler()
+
+      await handler({
+        context: { authType },
+        params: { id: '11111111-1111-4111-8111-111111111111' },
+        body: { readiness: 7 }
+      } as any)
+
+      expect(prisma.wellness.update).toHaveBeenCalledTimes(updates)
+      if (updates) {
+        const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0] as any
+        expect(formatReadiness(7, data)).toBe('7%')
+      }
+    }
+  )
 
   it('accepts manual SpO2 updates without rejecting the request', async () => {
     const handler = await getHandler()

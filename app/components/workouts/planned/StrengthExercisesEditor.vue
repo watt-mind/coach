@@ -323,7 +323,7 @@
         variant="outline"
         @click="
           () => {
-            void $emit('cancel')
+            void cancelEditing()
           }
         "
         >{{ t('detail_cancel') }}</UButton
@@ -873,6 +873,7 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
   import { useTranslate } from '@tolgee/vue'
 
   import draggable from 'vuedraggable'
@@ -918,6 +919,10 @@
   }>()
 
   const emit = defineEmits(['save', 'cancel'])
+
+  async function cancelEditing() {
+    if (await confirmStructureDiscard()) emit('cancel')
+  }
   const toast = useToast()
 
   const EMPTY_SELECT_VALUE = '__none__'
@@ -1040,6 +1045,10 @@
   const manualDurationMinutes = ref<number>(0)
   const manualTssInput = ref<string>('')
 
+  const draftText = () =>
+    JSON.stringify([localBlocks.value, manualDurationMinutes.value, manualTssInput.value])
+  let initialDraft = ''
+
   function resetFromProps() {
     localBlocks.value = normalizeStrengthBlocks({
       ...(props.structuredWorkout || {}),
@@ -1062,11 +1071,23 @@
       props.initialTss != null && Number.isFinite(Number(props.initialTss))
         ? String(Math.round(Number(props.initialTss)))
         : ''
+    initialDraft = draftText()
   }
 
   watch(() => [props.structuredWorkout, props.exercises], resetFromProps, {
     immediate: true,
     deep: true
+  })
+
+  watch(
+    [localBlocks, manualDurationMinutes, manualTssInput],
+    () => {
+      hasStructureDraft.value = draftText() !== initialDraft
+    },
+    { deep: true }
+  )
+  onBeforeUnmount(() => {
+    hasStructureDraft.value = false
   })
 
   watch(

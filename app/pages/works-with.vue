@@ -30,7 +30,7 @@
       connections: [
         {
           name: 'Garmin Connect',
-          logo: '/images/logos/Garmin_Connect_app_1024x1024.png',
+          logo: '/images/logos/garmin_connect_128.png',
           descKey: 'garmin_desc'
         },
         { name: 'Strava', logo: '/images/logos/strava.svg', descKey: 'strava_desc' },
@@ -135,7 +135,16 @@
                 class="flex size-14 shrink-0 items-center justify-center rounded-lg bg-white p-1.5 text-black ring ring-default"
               >
                 <UIcon v-if="connection.icon" :name="connection.icon" class="size-8" />
-                <img v-else :src="connection.logo" alt="" class="size-full object-contain" />
+                <img
+                  v-else
+                  :src="connection.logo"
+                  alt=""
+                  width="44"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                  class="size-full object-contain"
+                />
               </span>
               <div class="min-w-0 break-words hyphens-auto">
                 <h3 class="text-lg font-semibold text-highlighted">{{ connection.name }}</h3>

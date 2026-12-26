@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 /** Default lookback when startDate/endDate are omitted (preserves prior API behavior). */
@@ -162,11 +163,14 @@ export default defineEventHandler(async (event) => {
     // Create a map for faster lookup
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
+    const readinessScale = await getReadinessScale(userId)
+
     // Attach usage data to wellness records
     return wellness.map((w) => {
       const usage = usageMap.get(w.id)
       return {
         ...w,
+        readinessScale,
         llmUsageId: usage?.id,
         feedback: usage?.feedback,
         feedbackText: usage?.feedbackText

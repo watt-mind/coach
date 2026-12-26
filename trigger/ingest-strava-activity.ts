@@ -5,6 +5,7 @@ import { fetchStravaActivityDetails, normalizeStravaActivity } from '../server/u
 import { prisma } from '../server/utils/db'
 import { integrationDisconnectedResult } from '../server/utils/integration-sync-status'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
+import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
@@ -72,7 +73,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
     const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
     const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
 
-    const existingFromIntervals = await prisma.workout.findFirst({
+    const similarFromIntervals = await prisma.workout.findMany({
       where: {
         userId,
         source: 'intervals',
@@ -86,6 +87,14 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         }
       }
     })
+    const existingFromIntervals = similarFromIntervals.find(
+      (workout) =>
+        !areConsecutiveSports(workout, {
+          date: detailedActivity.start_date,
+          durationSec: detailedActivity.moving_time,
+          type: detailedActivity.sport_type || detailedActivity.type
+        })
+    )
 
     if (existingFromIntervals) {
       logger.log(

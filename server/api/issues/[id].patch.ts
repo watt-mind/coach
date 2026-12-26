@@ -30,10 +30,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  try {
-    const report = await issuesRepository.update(id, result.data, userId)
-    return report
-  } catch (error) {
+  const report = await issuesRepository.update(id, result.data, userId)
+  if (!report) {
     throw createError({ statusCode: 404, statusMessage: 'Issue not found' })
   }
+  return report
 })

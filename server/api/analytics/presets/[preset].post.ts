@@ -1,3 +1,5 @@
+import { readinessPercent } from '../../../../shared/readiness'
+import { getReadinessHistories, getReadinessScale } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
@@ -877,9 +879,11 @@ async function buildCorrelationChart(
     prisma.wellness.findMany({
       where: dayRangeWhere(zones, startDate, endDate),
       select: {
+        id: true,
         userId: true,
         date: true,
         readiness: true,
+        lastSource: true,
         recoveryScore: true
       }
     }),
@@ -898,13 +902,29 @@ async function buildCorrelationChart(
   ])
   const workouts = toLocalDays(records, zones)
 
+  const readinessScales = new Map(
+    await Promise.all(
+      [...new Set(wellness.map((item) => item.userId))].map(
+        async (id) => [id, await getReadinessScale(id)] as const
+      )
+    )
+  )
+  const readinessHistories = await getReadinessHistories(wellness)
   const wellnessByDay = new Map<
     string,
     { readiness: number | null; recoveryScore: number | null }
   >()
   for (const item of wellness) {
     wellnessByDay.set(`${item.userId}::${toDayKey(item.date)}`, {
-      readiness: item.readiness,
+      // On the scale of the recovery score, which stands in for a missing readiness.
+      readiness:
+        item.readiness == null
+          ? null
+          : readinessPercent(item.readiness, {
+              lastSource: item.lastSource,
+              history: readinessHistories.get(item.id),
+              readinessScale: readinessScales.get(item.userId)
+            }),
       recoveryScore: item.recoveryScore
     })
   }

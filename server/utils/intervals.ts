@@ -5,6 +5,7 @@ import { mergeWorkoutTags } from './workout-tags'
 
 import { WorkoutConverter } from './workout-converter'
 import { WorkoutParser } from './workout-parser'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -18,6 +19,7 @@ import {
 } from './swim-structure'
 import { IntegrationAuthError } from './integration-errors'
 import { excerptUpstreamBody } from './upstream-error'
+import { readIntervalsFitness, readIntervalsLoad } from './intervals-loads'
 
 function getIntervalsHeaders(integration: Integration): Record<string, string> {
   // If we have a scope or refresh token, it's an OAuth integration
@@ -449,7 +451,20 @@ export async function upsertIntervalsEvent(
     throw new Error(`Intervals API error: ${response.status} ${response.statusText}`)
   }
 
-  return await response.json()
+  const event = await response.json()
+  if (operation === 'POST' && !event?.id) return event
+  // Callers compare later answers with this one, so it also has what the answer leaves out.
+  const { duration: _duration, tss: _tss, distance: _distance, ...sent } = eventData
+  const answered = Object.entries(event ?? {}).filter(([, value]) => value != null)
+  return {
+    ...event,
+    ...sent,
+    ...(event?.duration == null && event?.moving_time == null && eventData.duration
+      ? { moving_time: eventData.duration }
+      : {}),
+    ...(operation === 'PUT' && { id: eventId }),
+    ...Object.fromEntries(answered)
+  }
 }
 
 export async function deleteIntervalsEvent(
@@ -1127,9 +1142,9 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     averageSpeed: activity.average_speed || null,
 
     // Training load
-    tss: activity.tss || null,
-    trainingLoad: activity.icu_training_load || null,
-    hrLoad: activity.icu_hrss || null,
+    tss: readIntervalsLoad(activity, 'tss') || null,
+    trainingLoad: readIntervalsLoad(activity, 'icu_training_load') || null,
+    hrLoad: readIntervalsLoad(activity, 'icu_hrss') || null,
 
     // FIX: Normalize intensity to 0-1 scale
     intensity: (() => {
@@ -1141,7 +1156,7 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     })(),
 
     kilojoules: activity.icu_joules ? Math.round(activity.icu_joules / 1000) : null,
-    trimp: activity.trimp || null,
+    trimp: readIntervalsLoad(activity, 'trimp') || null,
 
     // Performance metrics
     ftp: activity.icu_ftp || null,
@@ -1152,8 +1167,8 @@ export function normalizeIntervalsWorkout(activity: IntervalsActivity, userId: s
     polarizationIndex: activity.polarization_index || null,
 
     // Training status
-    ctl: activity.icu_ctl || null,
-    atl: activity.icu_atl || null,
+    ctl: readIntervalsFitness(activity.icu_ctl) || null,
+    atl: readIntervalsFitness(activity.icu_atl) || null,
 
     // Subjective metrics
     rpe: activity.perceived_exertion || activity.icu_rpe || null,
@@ -1449,10 +1464,15 @@ function normalizeWorkoutSteps(steps: any[]): any[] {
         delete step.heartRate.end
       }
 
+      step.heartRate = withPlausibleHeartRateUnit(step.heartRate, step.type)
+
       // Scale: % -> Ratio
-      const units = step.heartRate.units || ''
+      const units = String(step.heartRate.units || '').trim()
+      const normalizedUnits = units.toLowerCase()
       const isPercent =
         units.includes('%') ||
+        normalizedUnits === 'lthr' ||
+        isMaxHeartRateUnit(units) ||
         (!units && (step.heartRate.value > 5 || step.heartRate.range?.start > 5))
 
       if (isPercent) {
@@ -1722,17 +1742,33 @@ function mapIntervalsMotivation(val: number | undefined | null): number | null {
   return map[val] || null
 }
 
+/**
+ * Whether a readiness is a percentage. Sources out of 10, such as HRV4Training with 7.6, arrive the
+ * same way, also next to a source of percentages. So a small value is only one if it is whole and
+ * most others are percentages. Choosing percentages doesn't change that: athletes who did may still
+ * have a source out of 10.
+ */
+function isPercentReadiness(value: number, history: number[]) {
+  if (value > 10) return true
+  const small = history.filter((other) => other > 0 && other <= 10)
+  if ([value, ...small].some((other) => !Number.isInteger(other))) return false
+  return history.filter((other) => other > 10).length > small.length
+}
+
 export function normalizeIntervalsWellness(
   wellness: IntervalsWellness,
   userId: string,
   date: Date,
-  readinessScale: string = 'STANDARD',
+  /** The athlete's choice; undefined when they never made one */
+  readinessScale?: string,
   sleepScoreScale: string = 'STANDARD',
   options?: {
     historicalRawReadiness?: number[]
   }
 ) {
   let readiness = wellness.readiness || null
+  const isPercentScale = !readinessScale || readinessScale === 'STANDARD'
+  if (isPercentScale && wellness.readiness === 0) readiness = 0
 
   // Normalize Readiness based on user preference
   if (readiness !== null) {
@@ -1763,22 +1799,17 @@ export function normalizeIntervalsWellness(
           readiness = 50
         }
       } else {
-        // Not enough data, can't normalize properly, but let's not treat it as 1-10
-        // Maybe just keep it as is? Or default to 50?
-        // User said it floats in narrow band. Without history we can't do much.
-        // Let's at least ensure it's > 10 so UI treats it as % if possible,
-        // but raw values like 7.6 are < 10.
-        // If we don't have history, maybe we can't support HRV4Training properly yet.
-        // For now, let's keep it raw if no history, but clamp it to 1-100 for DB safety if it was somehow larger.
+        // A raw value such as 7.6 is neither out of 10 nor a percentage, so without a range to
+        // compare it with the readiness is unknown. The raw data keeps it for the range.
+        readiness = readiness > 10 ? Math.round(readiness) : null
       }
       // Clamping for HRV4Training is 1-100
-      readiness = Math.max(1, Math.min(100, readiness))
+      if (readiness !== null) readiness = Math.max(1, Math.min(100, readiness))
     } else {
-      // STANDARD (0-100) or Default
-      if (readiness > 10) {
-        readiness = Math.round(readiness / 10)
-      }
-      readiness = Math.max(1, Math.min(10, readiness))
+      // STANDARD (0-100)
+      const isPercent = isPercentReadiness(readiness, options?.historicalRawReadiness || [])
+      if (isPercent) readiness = Math.round(readiness / 10)
+      readiness = Math.max(0, Math.min(10, readiness))
     }
   }
 
@@ -1828,7 +1859,8 @@ export function normalizeIntervalsWellness(
 
     // Recovery
     readiness: readiness,
-    recoveryScore: readiness && readiness > 10 ? readiness : readiness ? readiness * 10 : null, // Map 1-10 to 10-100 if needed, or use direct % if > 10
+    // HRV4Training readiness is a percentage by now, the others are out of 10.
+    recoveryScore: readiness && (readinessScale === 'HRV4TRAINING' ? readiness : readiness * 10),
 
     // Subjective
     soreness: mapIntervalsSoreness(wellness.soreness),
@@ -1860,8 +1892,8 @@ export function normalizeIntervalsWellness(
     menstrualPhase: wellness.menstrualPhase ? String(wellness.menstrualPhase) : null,
 
     // Training load
-    ctl: wellness.ctl || null,
-    atl: wellness.atl || null,
+    ctl: readIntervalsFitness(wellness.ctl) || null,
+    atl: readIntervalsFitness(wellness.atl) || null,
 
     // Notes
     comments: wellness.comments || null,

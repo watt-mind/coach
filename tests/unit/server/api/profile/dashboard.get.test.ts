@@ -20,7 +20,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     wellness: { findFirst: vi.fn() },
     dailyMetric: { findFirst: vi.fn() },
     report: { count: vi.fn() },
-    integration: { findMany: vi.fn() },
+    integration: { findMany: vi.fn(), findUnique: vi.fn() },
     oAuthConsent: { findMany: vi.fn() },
     workout: { findFirst: vi.fn() }
   }
@@ -118,6 +118,8 @@ describe('GET /api/profile/dashboard', () => {
       distanceUnits: 'Miles',
       temperatureUnits: 'Fahrenheit'
     })
+    // A workout recorded by two apps counts once.
+    expect(vi.mocked(workoutRepository.count).mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
   })
 
   it('keeps the newest readiness while falling back to the latest sleep-bearing record', async () => {
@@ -179,6 +181,20 @@ describe('GET /api/profile/dashboard', () => {
         recentSleepAwake: 750
       })
     )
+  })
+
+  it('names the scale of a readiness that was entered as a percentage', async () => {
+    const date = new Date('2026-07-21T00:00:00.000Z')
+    const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    vi.mocked(prisma.wellness.findFirst).mockResolvedValue({ date, readiness: 8, history } as any)
+    vi.mocked(prisma.dailyMetric.findFirst).mockResolvedValue(null)
+
+    const handler = await getHandler()
+    const result: any = await handler({} as any)
+
+    expect(result.profile).toMatchObject({ recentReadiness: 8, recentReadinessOutOf: 100 })
+    const query = vi.mocked(prisma.wellness.findFirst).mock.calls[0]![0] as any
+    expect(query.select.history).toBe(true)
   })
 
   it("reads no wellness after the athlete's today (CW-1247)", async () => {

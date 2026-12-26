@@ -29,6 +29,10 @@
                 v-else
                 :src="`/images/logos/${service.logo}`"
                 :alt="t('apps_logo_alt', { provider: service.name })"
+                width="48"
+                height="48"
+                loading="lazy"
+                decoding="async"
                 :class="service.contain ? 'w-8 h-8 object-contain' : 'w-full h-full object-cover'"
               />
             </div>
@@ -1231,7 +1235,7 @@
       {
         id: 'garmin',
         name: 'Garmin',
-        logo: 'Garmin_Connect_app_1024x1024.png',
+        logo: 'garmin_connect_128.png',
         actions: garminActions
       },
       { id: 'wahoo', name: 'Wahoo', logo: 'wahoo_logo_square.jpeg', actions: wahooActions },

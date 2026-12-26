@@ -29,24 +29,45 @@ function normalizeAbsorptionType(value: unknown) {
   return LEGACY_ABSORPTION_TYPE_MAP[normalized] || normalized
 }
 
-function coerceNumberOrZero(value: unknown) {
-  if (value == null || value === '') return 0
-  return value
+// A field that is left out stays left out: in an update it keeps its stored value
+function emptyAsZero(value: unknown) {
+  return value === null || value === '' ? 0 : value
+}
+
+const OptionalNumber = z.preprocess(emptyAsZero, z.coerce.number().optional())
+
+const OptionalText = z.preprocess((value) => value ?? undefined, z.string().optional())
+
+function foodValues(item: Record<string, any>) {
+  const fields = [
+    'calories',
+    'protein',
+    'carbs',
+    'fat',
+    'fiber',
+    'sugar',
+    'amount',
+    'unit',
+    'absorptionType'
+  ]
+  return Object.fromEntries(
+    fields.filter((field) => item[field] !== undefined).map((field) => [field, item[field]])
+  )
 }
 
 const ItemSchema = z.object({
-  id: z.preprocess((value) => (value === null ? undefined : value), z.string().optional()),
+  id: OptionalText,
   name: z.string(),
-  calories: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  protein: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  carbs: z.preprocess(coerceNumberOrZero, z.coerce.number()),
-  fat: z.preprocess(coerceNumberOrZero, z.coerce.number()),
+  calories: OptionalNumber,
+  protein: OptionalNumber,
+  carbs: OptionalNumber,
+  fat: OptionalNumber,
   fiber: z.coerce.number().optional(),
   sugar: z.coerce.number().optional(),
   water_ml: z.coerce.number().optional(),
   amount: z.coerce.number().optional(),
-  unit: z.string().optional(),
-  logged_at: z.string().optional(),
+  unit: OptionalText,
+  logged_at: OptionalText,
   absorptionType: z.preprocess(normalizeAbsorptionType, z.enum(ABSORPTION_TYPES).optional())
 })
 
@@ -57,6 +78,10 @@ const PatchSchema = z.object({
   // The item and its meal as the editor opened them. Older clients do not send these.
   original: z.record(z.any()).nullish(),
   originalMealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).nullish().catch(null),
+  // The editor put another food from the database in this item's place
+  replaced: z.boolean().optional(),
+  // The editor showed the energy and macros for the amount it sends
+  nutrientsMatchAmount: z.boolean().optional(),
   itemId: z.preprocess((value) => (value === null ? undefined : value), z.string().optional())
 })
 
@@ -75,7 +100,8 @@ export default defineEventHandler(async (event) => {
       message: `Invalid request body: ${err.message}`
     })
   }
-  const { action, item, itemId, original, originalMealType } = parsed
+  const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
+    parsed
   let mealType = parsed.mealType
 
   let nutrition: any
@@ -167,6 +193,10 @@ export default defineEventHandler(async (event) => {
     }
     updatedItems.push(
       normalizeFluidFields({
+        calories: 0,
+        protein: 0,
+        carbs: 0,
+        fat: 0,
         ...item,
         id: item.id || crypto.randomUUID(),
         source: 'manual'
@@ -215,7 +245,9 @@ export default defineEventHandler(async (event) => {
 
     if (index === -1) throw createError({ statusCode: 404, message: 'Item not found in any meal' })
 
-    const edit = original ? pickChangedFields(updatedItems[index], original, item) : item
+    const edit = original
+      ? pickChangedFields(updatedItems[index], original, item, { nutrientsMatchAmount })
+      : item
     if (!edit) return rejectStaleEditor()
 
     const isFitbitItem = (updatedItems[index] as any)?.source === 'fitbit'
@@ -231,7 +263,10 @@ export default defineEventHandler(async (event) => {
 
     // Update the item and ensure it has an ID now
     updatedItems[index] = {
-      ...applyItemEdit(updatedItems[index], edit),
+      // A replacement is stored whole, also where its values equal those of the old food
+      ...applyItemEdit(updatedItems[index], replaced ? { ...edit, ...foodValues(item) } : edit, {
+        replaced
+      }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(isFitbitItem && manuallyOverrodeTime ? { fitbitTimeDerived: false } : {}),
       ...(preserveManualMealOverride ? { fitbitMealDerived: false } : {}),

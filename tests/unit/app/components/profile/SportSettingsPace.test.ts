@@ -48,6 +48,14 @@ describe('threshold pace input', () => {
     expect(saved(wrapper)[0].thresholdPace).toBeNull()
   })
 
+  it('keeps what changed elsewhere while the form was open (CW-1346)', async () => {
+    const { wrapper, vm } = await edit([{ ...run, ftp: 250 }, trail])
+    vm.editForm.name = 'Road'
+    await wrapper.setProps({ settings: [{ ...run, ftp: 280 }, trail] })
+    vm.saveEdit(0)
+    expect(saved(wrapper)).toEqual([{ ...run, ftp: 280, name: 'Road' }, trail])
+  })
+
   it('shows the copied threshold', async () => {
     const { vm } = await edit()
     vm.cancelEdit()

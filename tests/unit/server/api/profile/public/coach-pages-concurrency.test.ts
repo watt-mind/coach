@@ -76,6 +76,14 @@ describe('saving the coach start and join pages at the same time', () => {
     expect(saved.joinPage!.enabled).toBe(true)
   })
 
+  it.each([
+    ['start', start],
+    ['join', join]
+  ])('saves the %s page next to an older link that is no longer accepted', async (_, save) => {
+    db.state.user.coachPublicPage.settings.websiteUrl = 'ftp://coach.example'
+    await expect(save({ body: { enabled: true } })).resolves.toMatchObject({ success: true })
+  })
+
   it('answers 404 for a missing user', async () => {
     db.state.user = null as any
     await expect(start({ body: {} })).rejects.toMatchObject({ statusCode: 404 })

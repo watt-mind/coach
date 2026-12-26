@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getById, shareTokenFindUnique, shareTokenFindMany, planFindUnique } = vi.hoisted(() => ({
-  getById: vi.fn(),
-  shareTokenFindUnique: vi.fn(),
-  shareTokenFindMany: vi.fn(),
-  planFindUnique: vi.fn()
-}))
+const { getById, shareTokenFindUnique, shareTokenFindMany, planFindUnique, wellnessFindUnique } =
+  vi.hoisted(() => ({
+    wellnessFindUnique: vi.fn(),
+    getById: vi.fn(),
+    shareTokenFindUnique: vi.fn(),
+    shareTokenFindMany: vi.fn(),
+    planFindUnique: vi.fn()
+  }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getById }
@@ -16,13 +18,17 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: async (workout: any) => ({ ...workout, streams: { watts: [100] } })
 }))
+vi.mock('../../../../../server/utils/readiness-scale', () => ({
+  getReadinessScale: async () => null
+}))
 vi.stubGlobal('defineRouteMeta', vi.fn())
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('getRouterParam', () => 'token')
 vi.stubGlobal('createError', (error: object) => Object.assign(new Error(), error))
 vi.stubGlobal('prisma', {
   shareToken: { findUnique: shareTokenFindUnique, findMany: shareTokenFindMany },
-  trainingPlan: { findUnique: planFindUnique }
+  trainingPlan: { findUnique: planFindUnique },
+  wellness: { findUnique: wellnessFindUnique }
 })
 
 const call = async () =>
@@ -40,6 +46,19 @@ const share = (resourceType: string, accessMode: string | null = 'FULL') => ({
 beforeEach(() => vi.clearAllMocks())
 
 describe('GET /api/share/:token', () => {
+  it('names the scale of a readiness without its history', async () => {
+    shareTokenFindUnique.mockResolvedValue(share('WELLNESS'))
+    wellnessFindUnique.mockResolvedValue({
+      userId: 'owner',
+      readiness: 8,
+      history: [{ source: 'manual', changes: 'created' }]
+    })
+
+    const { data } = await call()
+
+    expect(data).toEqual({ readiness: 8, readinessOutOf: 100 })
+  })
+
   it('returns only the public fields of a workout', async () => {
     shareTokenFindUnique.mockResolvedValue(share('WORKOUT', 'PREVIEW'))
     getById.mockResolvedValue({

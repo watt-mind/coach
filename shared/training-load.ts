@@ -32,7 +32,7 @@ export function getStressScoreUnit(workout: WorkoutLoad): 'TSS' | 'TRIMP' {
 /** The load with its unit, such as `85 TSS`, or null when there is none. */
 export function formatStressScore(workout: WorkoutLoad): string | null {
   const load = getStressScore(workout)
-  return load > 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
+  return load > 0 || workout.tss === 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
 }
 
 /** The load under the key that names its unit, for data handed to the AI. */
@@ -41,4 +41,9 @@ export function getStressScoreFields(workout: WorkoutLoad) {
   return getStressScoreUnit(workout) === 'TRIMP'
     ? { tss: null, trimp: load }
     : { tss: load > 0 ? load : (workout.tss ?? null) }
+}
+
+/** Session-RPE load: effort times minutes. Null without both. */
+export function getSessionRpe(rpe: number | null | undefined, durationSec: number): number | null {
+  return rpe && durationSec > 0 ? Math.round(rpe * (durationSec / 60)) : null
 }

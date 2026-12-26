@@ -49,6 +49,9 @@
           v-if="provider === 'intervals'"
           src="/images/logos/intervals.png"
           alt=""
+          width="20"
+          height="20"
+          decoding="async"
           class="size-5"
         />
         <UIcon

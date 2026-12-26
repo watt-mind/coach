@@ -1,3 +1,5 @@
+import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -50,7 +52,11 @@ import {
   buildPlannedWorkoutSettingsSnapshot,
   buildPlannedWorkoutGenerationContext
 } from './utils/workout-targeting'
-import { buildStructurePublishFields } from '../server/utils/planned-workout-structure-sync'
+import {
+  buildStructurePublishFields,
+  computeStructuredWorkoutHash,
+  CONFLICT_CLOSED
+} from '../server/utils/planned-workout-structure-sync'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -716,7 +722,7 @@ function summarizeStructuredWorkoutForPrompt(structuredWorkout: any): string {
 
     const indent = '  '.repeat(depth)
     const bits: string[] = []
-    const reps = Number(step.reps) || 0
+    const reps = plannedStepReps(step)
     const type = step.type || 'Step'
     const name = step.name ? ` - ${step.name}` : ''
     bits.push(`${indent}- ${type}${name}`)
@@ -759,6 +765,7 @@ type GenerateStructuredWorkoutPayload = {
   workoutTemplateId?: string
   generationRevision?: number
   generationRunId?: string
+  resolvedConflictHash?: string
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
   quotaCheckedAtEnqueue?: boolean
@@ -1487,6 +1494,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
           if (step.distance) step.distance = Number(step.distance)
@@ -1515,6 +1523,7 @@ OUTPUT JSON matching the schema.`
           applyStepIntentGuard(step, {
             ftp,
             lthr,
+            maxHr,
             thresholdPace: Number(sportSettings?.thresholdPace || 0)
           })
         }
@@ -1587,7 +1596,7 @@ OUTPUT JSON matching the schema.`
         }
 
         if (stepDuration > 0 || stepDistance > 0 || (step.steps && step.steps.length > 0)) {
-          const reps = Number(step.reps) || 1
+          const reps = plannedStepReps(step)
           distance += stepDistance * reps
           duration += stepDuration * reps
           tss += stepTSS * reps
@@ -1722,6 +1731,10 @@ OUTPUT JSON matching the schema.`
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
         preservePlannedDuration: workout.durationSec,
         extra: {
+          ...(payload.resolvedConflictHash &&
+            payload.resolvedConflictHash ===
+              computeStructuredWorkoutHash((workout as any).pendingRemoteStructuredWorkout) &&
+            CONFLICT_CLOSED),
           lastGenerationSettingsSnapshot: settingsSnapshot,
           lastGenerationContext: generationContext,
           ...(!(workout as any).createdFromSettingsSnapshot
@@ -1808,12 +1821,16 @@ OUTPUT JSON matching the schema.`
 
           if (syncResult.synced) {
             const syncedWrite = await (prisma as any).plannedWorkout.updateMany({
-              where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
+              where: {
+                id: entityId,
+                structureRevision: updatedWorkout.structureRevision,
+                syncConflict: false
+              },
               data: {
                 ...(syncResult.result?.id && { externalId: String(syncResult.result.id) }),
-                ...buildStructurePublishFields(canonicalStructure),
+                ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
                 syncStatus: 'SYNCED',
-                lastSyncedAt: new Date(),
+                lastSyncedAt: syncResult.publishedAt ?? new Date(),
                 syncError: null
               }
             })
@@ -1857,7 +1874,8 @@ OUTPUT JSON matching the schema.`
               where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
               data: {
                 syncStatus: 'PENDING',
-                syncError: syncResult.error || 'Failed to publish structured workout'
+                syncError:
+                  syncResult.error || syncResult.message || 'Failed to publish structured workout'
               }
             })
             if (failedWrite.count > 0) {
@@ -1910,11 +1928,15 @@ OUTPUT JSON matching the schema.`
 
         if (syncResult.synced) {
           const syncedWrite = await (prisma as any).plannedWorkout.updateMany({
-            where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
+            where: {
+              id: entityId,
+              structureRevision: updatedWorkout.structureRevision,
+              syncConflict: false
+            },
             data: {
-              ...buildStructurePublishFields(canonicalStructure),
+              ...buildStructurePublishFields(canonicalStructure, syncResult.publishedAt),
               syncStatus: 'SYNCED',
-              lastSyncedAt: new Date(),
+              lastSyncedAt: syncResult.publishedAt ?? new Date(),
               syncError: null
             }
           })
@@ -1934,7 +1956,10 @@ OUTPUT JSON matching the schema.`
         } else {
           const failedWrite = await (prisma as any).plannedWorkout.updateMany({
             where: { id: entityId, structureRevision: updatedWorkout.structureRevision },
-            data: { syncError: syncResult.error || 'Failed to sync structured intervals' }
+            data: {
+              syncError:
+                syncResult.error || syncResult.message || 'Failed to sync structured intervals'
+            }
           })
           if (failedWrite.count > 0) {
             const failedWorkout = await (prisma as any).plannedWorkout.findUnique({
@@ -1952,11 +1977,17 @@ OUTPUT JSON matching the schema.`
         }
       }
     } else {
+      // Read again: the load may have been set while the model was working
+      const current = await (prisma as any).workoutTemplate.findUnique({
+        where: { id: entityId }
+      })
+      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+
       // WorkoutTemplate - Strictly filter fields
       const templateData = {
-        structuredWorkout: canonicalStructure as any,
+        structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
         durationSec: totalDuration > 0 ? totalDuration : null,
-        tss: totalTSS > 0 ? Math.round(totalTSS) : null,
+        tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
         workIntensity:
           totalTSS > 0 && totalDuration > 0
             ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))

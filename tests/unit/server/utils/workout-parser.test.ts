@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyTargetFormatPolicyToStep } from '../../../../trigger/utils/workout-targeting'
 import { WorkoutConverter } from '../../../../server/utils/workout-converter'
+import { computeStructuredWorkoutMetrics } from '../../../../server/utils/structured-workout-persistence'
 import { WorkoutParser } from '../../../../server/utils/workout-parser'
 
 describe('WorkoutParser', () => {
@@ -52,6 +53,34 @@ describe('WorkoutParser', () => {
     // "Z1 Pace" is a zone target and no longer part of the name
     expect(steps[0]?.name).toBe('Easy')
     expect(steps[0]?.pace).toEqual({ value: 1, units: 'pace_zone' })
+  })
+
+  it.each([
+    ['200m at 1:40/100m', 200, { value: 1, units: 'm/s' }, undefined],
+    ['Pull 400m 2:00 /100m', 400, { value: 0.8333, units: 'm/s' }, 'Pull'],
+    ['100m @ 1:40-2:05/100m', 100, { range: { start: 0.8, end: 1 }, units: 'm/s' }, undefined],
+    ['200yd at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
+    ['100 yards at 1:40/100yd', 91, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200y at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200m 1:40 per 100yd', 200, { value: 0.9144, units: 'm/s' }, undefined]
+  ])('reads the split of the swim step %s', (text, distance, pace, name) => {
+    const [step] = WorkoutParser.parseIntervalsICU(`- ${text}`, { workoutType: 'Swim' })
+    expect(step).toMatchObject({ distance, pace })
+    expect(step!.durationSeconds).toBeUndefined()
+    expect(step!.name).toBe(name)
+  })
+
+  it('gives a swim with a split the time that follows from it', () => {
+    const steps = WorkoutParser.parseIntervalsICU('- 200m at 1:40/100m', { workoutType: 'Swim' })
+    const { durationSec } = computeStructuredWorkoutMetrics(
+      { steps },
+      {
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+        fallbackOrder: ['pace'],
+        workoutType: 'Swim'
+      }
+    )
+    expect(durationSec).toBe(200)
   })
 
   it.each([

@@ -43,6 +43,7 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { isHandSetLoad } from './template-load'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -87,8 +88,12 @@ async function saveIntervalsSyncResult(
   return await plannedWorkoutRepository
     .update(workoutId, userId, {
       ...data,
-      syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-      lastSyncedAt: syncResult.synced ? new Date() : undefined,
+      ...(!syncResult.isOutdated && {
+        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+        lastSyncedAt: syncResult.synced ? (syncResult.publishedAt ?? new Date()) : undefined
+      }),
+      // An earlier publication may have marked the workout as clean after this edit was saved.
+      ...(!syncResult.synced && { modifiedLocally: true }),
       syncError: syncResult.error || null,
       ...(syncResult.synced &&
         syncResult.result?.id && {
@@ -158,6 +163,19 @@ async function buildNewStructureWrite(userId: string, body: any) {
   return structureWrite
 }
 
+/** Whether a session scheduled from the library brings a load somebody chose. */
+async function isHandSetLibraryLoad(userId: string, body: any) {
+  if (typeof body.libraryTemplateId !== 'string' || !body.libraryTemplateId) return false
+  const template = await prisma.workoutTemplate.findUnique({
+    where: { id: body.libraryTemplateId },
+    select: { userId: true }
+  })
+  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
+    userId,
+    ...(template ? [template.userId] : [])
+  ])
+}
+
 /**
  * Throws what `createPlannedWorkoutForUser` would refuse in a new workout, without writing anything.
  * For callers that delete or replace something first.
@@ -198,8 +216,15 @@ export async function createPlannedWorkoutForUser(
     body.startTime ? null : await getDefaultWorkoutStartTime(userId)
   )
   const structureWrite = await buildNewStructureWrite(userId, body)
-  // A TSS the coach entered in a template stands over the structure's estimate.
-  if (options.keepTss && structureWrite && body.tss > 0) structureWrite.data.tss = body.tss
+  // A TSS the coach entered in a template stands over the structure's estimate. A calculated one
+  // of a library session is calculated again with the athlete's thresholds.
+  if (
+    structureWrite &&
+    body.tss > 0 &&
+    (options.keepTss || (await isHandSetLibraryLoad(userId, body)))
+  ) {
+    structureWrite.data.tss = body.tss
+  }
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})
@@ -318,15 +343,13 @@ export async function markMovedPlannedWorkouts(
     select: { id: true, externalId: true }
   })
   const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
-  if (publishedIds.length === 0 || !(await isPlannedWorkoutSyncEnabled(userId, tx))) {
-    return []
-  }
+  if (publishedIds.length === 0) return []
 
   await tx.plannedWorkout.updateMany({
     where: { id: { in: publishedIds } },
     data: { syncStatus: 'PENDING', modifiedLocally: true }
   })
-  return publishedIds
+  return (await isPlannedWorkoutSyncEnabled(userId, tx)) ? publishedIds : []
 }
 
 /**
@@ -530,7 +553,9 @@ export async function updatePlannedWorkoutForUser(
   const syncSettings = await getPlannedWorkoutSyncSettings(userId)
   const importPlannedWorkouts =
     syncSettings.importPlannedWorkouts &&
-    (options.publishLocal !== false || (!isLocal && Boolean(syncSettings.integration)))
+    (isLocal
+      ? options.publishLocal !== false && Boolean(syncSettings.integration)
+      : options.publishLocal !== false || Boolean(syncSettings.integration))
   const structureSettings =
     body.structuredWorkout !== undefined
       ? await sportSettingsRepository.getForActivityType(
@@ -611,7 +636,8 @@ export async function updatePlannedWorkoutForUser(
     ...(body.fuelingStrategy !== undefined && { fuelingStrategy: body.fuelingStrategy }),
     modifiedLocally: true,
     ...(isContentEdit ? athleteTakeoverFields({ ...existing, id: workoutId }) : {}),
-    ...(importPlannedWorkouts && !body.structuredWorkout && { syncStatus: 'PENDING' })
+    // Also without synchronization: Intervals.icu does not have this version of its event.
+    ...((importPlannedWorkouts || !isLocal) && !body.structuredWorkout && { syncStatus: 'PENDING' })
   })) as any
 
   try {

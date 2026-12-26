@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
-import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
+import {
+  DEDUPLICATE_WORKOUT_SELECT,
+  deduplicationService,
+  MERGED_VALUE_FIELDS
+} from '../../../../../server/utils/services/deduplicationService'
 import { prisma } from '../../../../../server/utils/db'
 import { getUserTimezone } from '../../../../../server/utils/date'
 
@@ -44,6 +48,28 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 
 describe('deduplicationService.areDuplicates', () => {
+  it.each([
+    ['a run after a walk', 'Run', '08:04:00', false],
+    ['the same activity with another sport', 'Run', '08:01:00', true],
+    ['the same sport', 'Hike', '08:04:00', true]
+  ])('compares a walk with %s of another source', (_name, type, time, expected) => {
+    const workout = (source: string, type: string, time: string) => ({
+      id: source,
+      source,
+      externalId: source,
+      title: `${type} title`,
+      type,
+      durationSec: 240,
+      date: new Date(`2026-05-03T${time}Z`)
+    })
+    expect(
+      deduplicationService.areDuplicates(
+        workout('intervals', 'Walk', '08:00:00'),
+        workout('strava', type, time)
+      )
+    ).toBe(expected)
+  })
+
   describe('sessions of one FIT file', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
     const session = (n: number, type: string, minute: number, minutes: number) => ({
@@ -954,7 +980,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     await deduplicationService.mergeDuplicateGroup(buildGroup('best-1', 'duplicate-1'))
     expect(tx.workoutStream.update).toHaveBeenCalledWith({
       where: { workoutId: 'duplicate-1' },
-      data: { workoutId: 'best-1' }
+      data: { workoutId: 'best-1' },
+      select: { id: true }
     })
     expect(tx.workoutStreamV2.update).not.toHaveBeenCalled()
   })
@@ -979,7 +1006,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     })
     expect(tx.workoutStreamV2.update).toHaveBeenCalledWith({
       where: { id: 'v2' },
-      data: { workoutId: 'best-1' }
+      data: { workoutId: 'best-1' },
+      select: { id: true }
     })
     expect(tx.workoutStream.update).not.toHaveBeenCalled()
   })
@@ -2098,5 +2126,184 @@ describe('deduplicationService.hasUnlinkedCopy', () => {
 
     expect(check(copy('strava', run), runLeg, { ...bikeLeg, ...unlinked })).toBe(false)
     expect(check(copy('strava', run), { ...runLeg, ...unlinked }, bikeLeg)).toBe(true)
+  })
+})
+
+describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
+  const project = (row: Record<string, any>) => {
+    const out: Record<string, any> = {}
+    for (const key of Object.keys(DEDUPLICATE_WORKOUT_SELECT)) {
+      if (key in row) out[key] = row[key]
+    }
+    if ('streams' in row) out.streams = row.streams
+    if (row.source === 'garmin' && row.rawJson?.parentSummaryId) {
+      out.rawJson = { parentSummaryId: row.rawJson.parentSummaryId }
+    }
+    return out
+  }
+
+  const runMerge = async (rows: Record<string, any>[]) => {
+    const workoutUpdates: Array<{ where: any; data: any }> = []
+    vi.mocked(prisma.workout.findMany)
+      .mockResolvedValueOnce([{ id: 'dup-1', plannedWorkoutId: 'plan-1', streams: null }] as any)
+      .mockResolvedValueOnce([] as any)
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
+      fn({
+        workout: {
+          update: vi.fn(async (args: any) => {
+            workoutUpdates.push(args)
+          }),
+          updateMany: vi.fn(async () => ({ count: 0 })),
+          findMany: vi.fn(async () => [])
+        },
+        plannedWorkout: { update: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
+        workoutStream: { findUnique: vi.fn(async () => null), update: vi.fn() },
+        workoutStreamV2: {
+          findUnique: vi.fn(async () => null),
+          findFirst: vi.fn(async () => null),
+          update: vi.fn()
+        },
+        workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
+        personalBest: { updateMany: vi.fn() }
+      })
+    )
+    vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)
+
+    const groups = deduplicationService.findDuplicateGroups(rows)
+    expect(groups).toHaveLength(1)
+    await deduplicationService.mergeDuplicateGroup(groups[0]!)
+    return { groups, workoutUpdates }
+  }
+
+  it('includes every MERGED_VALUE_FIELDS key and produces identical merge updates to full rows', async () => {
+    for (const field of MERGED_VALUE_FIELDS) {
+      expect(DEDUPLICATE_WORKOUT_SELECT).toHaveProperty(field, true)
+    }
+
+    const baseDate = new Date('2026-04-01T08:00:00Z')
+    const makeFullPair = () => [
+      {
+        id: 'best-1',
+        userId: 'user-1',
+        source: 'intervals',
+        externalId: 'int-1',
+        date: baseDate,
+        title: 'Morning Ride',
+        type: 'Ride',
+        durationSec: 3600,
+        isDuplicate: false,
+        duplicateOf: null,
+        separatedFromIds: [],
+        plannedWorkoutId: null,
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: ['description'],
+        completenessScore: 0,
+        tss: 60,
+        tssEstimate: 60,
+        trainingLoad: null,
+        intensity: null,
+        kilojoules: null,
+        trimp: null,
+        averageWatts: 220,
+        maxWatts: null,
+        normalizedPower: 235,
+        weightedAvgWatts: null,
+        averageHr: 145,
+        maxHr: null,
+        averageCadence: null,
+        maxCadence: null,
+        averageSpeed: null,
+        distanceMeters: 32000,
+        elevationGain: null,
+        calories: null,
+        rpe: null,
+        feel: null,
+        description: '',
+        notes: 'Felt strong on climbs',
+        deviceName: null,
+        exercises: [],
+        oauthApp: null,
+        streams: { id: 'stream-1', workoutId: 'best-1' },
+        // Large blobs excluded from DEDUPLICATE_WORKOUT_SELECT:
+        rawJson: { huge: 'x'.repeat(1000) },
+        aiAnalysis: 'Long markdown analysis...',
+        aiAnalysisJson: { summary: 'Long JSON' }
+      },
+      {
+        id: 'dup-1',
+        userId: 'user-1',
+        source: 'strava',
+        externalId: 'strava-1',
+        date: baseDate,
+        title: 'Morning Ride',
+        type: 'Ride',
+        durationSec: 3605,
+        isDuplicate: false,
+        duplicateOf: null,
+        separatedFromIds: [],
+        plannedWorkoutId: 'plan-1',
+        autoLinkDisabledAt: null,
+        manuallyEditedFields: [],
+        completenessScore: 0,
+        tss: 72,
+        tssEstimate: null,
+        trainingLoad: 74,
+        intensity: 0.85,
+        kilojoules: 790,
+        trimp: 110,
+        averageWatts: 218,
+        maxWatts: 620,
+        normalizedPower: 232,
+        weightedAvgWatts: 230,
+        averageHr: 146,
+        maxHr: 178,
+        averageCadence: 88,
+        maxCadence: 112,
+        averageSpeed: 8.9,
+        distanceMeters: 32100,
+        elevationGain: 450,
+        calories: 840,
+        rpe: 7,
+        feel: 4,
+        description: 'Should not overwrite manually edited description',
+        notes: null,
+        deviceName: 'Edge 1040',
+        exercises: [],
+        oauthApp: null,
+        streams: null,
+        rawJson: { huge: 'y'.repeat(1000) },
+        aiAnalysis: 'Duplicate analysis...',
+        aiAnalysisJson: { summary: 'Duplicate JSON' }
+      }
+    ]
+
+    const fullResult = await runMerge(makeFullPair())
+    const projectedResult = await runMerge(makeFullPair().map(project))
+
+    expect(projectedResult.groups[0]!.bestWorkoutId).toBe(fullResult.groups[0]!.bestWorkoutId)
+    expect(projectedResult.groups[0]!.toDelete).toEqual(fullResult.groups[0]!.toDelete)
+    expect(projectedResult.workoutUpdates).toEqual(fullResult.workoutUpdates)
+    // Verify specific merged values (including calculated TSS replacing estimated TSS, and
+    // manuallyEditedFields protecting description).
+    expect(projectedResult.workoutUpdates[0]!.data).toMatchObject({
+      tss: 72,
+      trainingLoad: 74,
+      intensity: 0.85,
+      kilojoules: 790,
+      trimp: 110,
+      maxWatts: 620,
+      weightedAvgWatts: 230,
+      maxHr: 178,
+      averageCadence: 88,
+      maxCadence: 112,
+      averageSpeed: 8.9,
+      elevationGain: 450,
+      calories: 840,
+      rpe: 7,
+      feel: 4,
+      deviceName: 'Edge 1040',
+      plannedWorkoutId: 'plan-1'
+    })
+    expect(projectedResult.workoutUpdates[0]!.data.description).toBeUndefined()
   })
 })

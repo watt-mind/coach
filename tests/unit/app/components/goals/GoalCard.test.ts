@@ -25,6 +25,16 @@ it.each([
   ['weight', { metric: 'weight_kg', startValue: 75, currentValue: 72, targetValue: 70 }],
   ['FTP', { metric: 'FTP (Watts)', startValue: 250, currentValue: 262, targetValue: 280 }],
   [
+    'FTP without the word in its title',
+    {
+      title: 'Get stronger',
+      metric: 'ftp_watts',
+      startValue: 250,
+      currentValue: 262,
+      targetValue: 280
+    }
+  ],
+  [
     'suggested FTP',
     {
       title: 'Raise FTP',

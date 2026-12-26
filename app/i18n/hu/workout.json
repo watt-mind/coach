@@ -157,7 +157,7 @@
   "charts_scores_30d": "Edzéspontszámok (30 nap)",
   "charts_volume_8w": "Heti volumen (8 hét)",
   "chart_strength_block": "Erősítő blokk",
-  "chart_step_inferred": "{step} @ {cadence} rpm (becsült)",
+  "chart_step_inferred": "{step} @ {cadence} (becsült)",
   "chart_steps_title": "Edzés lépései",
   "chart_settings_title": "{title} – beállítások",
   "chart_settings_type": "Grafikontípus",

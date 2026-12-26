@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   user: vi.fn(),
   timezone: vi.fn(),
   workouts: vi.fn(),
-  attach: vi.fn(),
+  findSeries: vi.fn(),
   settings: vi.fn(),
   defaults: vi.fn()
 }))
@@ -26,7 +26,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: mocks.workouts }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamsToWorkouts: mocks.attach
+  workoutStreamRepository: { findSeriesByWorkoutIds: mocks.findSeries }
 }))
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: { getByUserId: mocks.settings, getDefault: mocks.defaults }
@@ -48,15 +48,19 @@ beforeEach(async () => {
   mocks.settings.mockResolvedValue([])
   mocks.defaults.mockResolvedValue({ powerZones: zones, hrZones: zones })
   mocks.workouts.mockResolvedValue([])
-  mocks.attach.mockImplementation(async (records) =>
-    records.map((record: { id: string }) => ({
-      ...record,
-      streams: {
-        time: Array.from({ length: 361 }, (_, i) => i),
-        watts: Array(361).fill(100),
-        heartrate: Array(361).fill(120)
-      }
-    }))
+  mocks.findSeries.mockImplementation(
+    async (ids: string[]) =>
+      new Map(
+        ids.map((id) => [
+          id,
+          {
+            workoutId: id,
+            time: Array.from({ length: 361 }, (_, i) => i),
+            watts: Array(361).fill(100),
+            heartrate: Array(361).fill(120)
+          }
+        ])
+      )
   )
   handler = (await import('../../../../../server/api/analytics/weekly-zones.get')).default
 })
@@ -107,18 +111,38 @@ describe('weekly zones local-day upper bound', () => {
             select: { id: true, date: true, ftp: true, type: true }
           })
         )
-        expect(mocks.attach).toHaveBeenCalledWith(records.slice(0, 2), { baselineOnly: true })
+        expect(mocks.findSeries).toHaveBeenCalledWith(
+          records.slice(0, 2).map((r) => r.id),
+          ['time', 'watts', 'heartrate']
+        )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
         expect(response.weeks.reduce((sum, w) => sum + w.totalDuration, 0)).toBe(0.2)
-        expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
-        expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.2)
+        expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
+        expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.2, 1)
       }
     )
   }
+  it('keeps zone times too short to show as a tenth of an hour', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['short', { time: [...Array(121).keys()], heartrate: Array(121).fill(120) }]])
+    )
+
+    const response = await handler(event)
+
+    const total = response.weeks.reduce((sum: number, w: any) => sum + w.hrZones[0], 0)
+    expect(total).toBeGreaterThan(0)
+    expect(total).toBeLessThan(0.05)
+  })
   it('rejects unauthenticated requests before reading workouts', async () => {
     mocks.session.mockResolvedValue(null)
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 401 })
     expect(mocks.workouts).not.toHaveBeenCalled()
+  })
+  it('reuses default profile from getByUserId without calling getDefault again', async () => {
+    mocks.settings.mockResolvedValue([{ isDefault: true, powerZones: zones, hrZones: zones }])
+    await handler(event)
+    expect(mocks.defaults).not.toHaveBeenCalled()
   })
   it('preserves all-sport queries and missing-user errors', async () => {
     mocks.query = { sport: 'all' }
@@ -202,38 +226,46 @@ describe('weekly zones athlete-local buckets (CW-914)', () => {
 describe('weekly zones heart rate gaps (CW-1129)', () => {
   it('leaves 0 bpm samples out of heart rate zones but keeps 0 W', async () => {
     mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
-    mocks.attach.mockImplementation(async (records) =>
-      records.map((record: { id: string }) => ({
-        ...record,
-        streams: {
-          time: Array.from({ length: 721 }, (_, i) => i),
-          watts: Array(721).fill(0),
-          heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
-        }
-      }))
+    mocks.findSeries.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            {
+              workoutId: id,
+              time: Array.from({ length: 721 }, (_, i) => i),
+              watts: Array(721).fill(0),
+              heartrate: Array.from({ length: 721 }, (_, i) => (i <= 360 ? 120 : 0))
+            }
+          ])
+        )
     )
     const response = await handler(event)
-    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
-    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.2)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.2, 1)
   })
 })
 
 describe('weekly zones above the top zone (CW-1122)', () => {
   it('counts samples above the top bound in the top zone', async () => {
     mocks.workouts.mockResolvedValue([{ id: '1', date: new Date('2026-11-10T09:00:00Z') }])
-    mocks.attach.mockImplementation(async (records) =>
-      records.map((record: { id: string }) => ({
-        ...record,
-        streams: {
-          time: Array.from({ length: 361 }, (_, i) => i),
-          watts: Array(361).fill(900),
-          heartrate: Array(361).fill(400)
-        }
-      }))
+    mocks.findSeries.mockImplementation(
+      async (ids: string[]) =>
+        new Map(
+          ids.map((id) => [
+            id,
+            {
+              workoutId: id,
+              time: Array.from({ length: 361 }, (_, i) => i),
+              watts: Array(361).fill(900),
+              heartrate: Array(361).fill(400)
+            }
+          ])
+        )
     )
     const response = await handler(event)
-    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBe(0.1)
-    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBe(0.1)
+    expect(response.weeks.reduce((sum, w) => sum + w.powerZones[0]!, 0)).toBeCloseTo(0.1, 2)
+    expect(response.weeks.reduce((sum, w) => sum + w.hrZones[0]!, 0)).toBeCloseTo(0.1, 2)
   })
 })
 
@@ -272,16 +304,19 @@ describe('weekly zones without every threshold', () => {
 
   it('counts elapsed time of a stream sampled every 15 s', async () => {
     mocks.workouts.mockResolvedValue([{ id: 'w', date: new Date('2026-11-11T09:00:00Z') }])
-    mocks.attach.mockImplementation(async () => [
-      {
-        date: new Date('2026-11-11T09:00:00Z'),
-        streams: {
-          time: Array.from({ length: 240 }, (_, i) => i * 15),
-          watts: Array(240).fill(100),
-          heartrate: []
-        }
-      }
-    ])
+    mocks.findSeries.mockResolvedValue(
+      new Map([
+        [
+          'w',
+          {
+            workoutId: 'w',
+            time: Array.from({ length: 240 }, (_, i) => i * 15),
+            watts: Array(240).fill(100),
+            heartrate: []
+          }
+        ]
+      ])
+    )
 
     const response = await handler(event)
 

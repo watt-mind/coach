@@ -8,7 +8,8 @@ import {
 import { isIntervalsEventId } from './intervals'
 import {
   buildStructureClearFields,
-  buildStructurePublishFields
+  buildStructurePublishFields,
+  publishedVersionWhere
 } from './planned-workout-structure-sync'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import {
@@ -17,6 +18,7 @@ import {
   TARGET_WORKOUT_CHANGED_MESSAGE,
   validateRecommendationAcceptanceTarget
 } from './recommendation-guardrails'
+import { plannedSession, type RecommendationAcceptance } from './recommendation-inputs'
 import { enqueuePlannedWorkoutStructureGeneration } from './planned-workout-structure-trigger'
 import { recommendationRepository } from './repositories/recommendationRepository'
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
@@ -29,29 +31,16 @@ class RecommendationChangedError extends Error {}
 /** Saves how publishing an accepted workout went, unless the workout was edited meanwhile. */
 async function savePublication(
   workout: PlannedWorkout,
-  result: { synced: boolean; error?: string }
+  result: { synced: boolean; error?: string; publishedAt?: Date }
 ) {
   if (!result.synced && !result.error) return
   await prisma.plannedWorkout.updateMany({
-    where: {
-      id: workout.id,
-      userId: workout.userId,
-      structureRevision: workout.structureRevision,
-      // Edits of these fields do not raise the revision. `updatedAt` also changes when the
-      // publication itself saves a new event id.
-      date: workout.date,
-      startTime: workout.startTime,
-      title: workout.title,
-      description: workout.description,
-      type: workout.type,
-      durationSec: workout.durationSec,
-      tss: workout.tss
-    },
+    where: publishedVersionWhere(workout),
     data: result.synced
       ? {
-          ...buildStructurePublishFields(workout.structuredWorkout),
+          ...buildStructurePublishFields(workout.structuredWorkout, result.publishedAt),
           syncStatus: 'SYNCED',
-          lastSyncedAt: new Date(),
+          lastSyncedAt: result.publishedAt ?? new Date(),
           syncError: null
         }
       : { syncError: result.error }
@@ -185,9 +174,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         })
       }
 
+      const acceptance: RecommendationAcceptance = {
+        plannedWorkoutId: workout.id,
+        before: targetWorkout && plannedSession(targetWorkout),
+        after: plannedSession(workout)
+      }
       await tx.activityRecommendation.update({
         where: { id: recommendationId },
-        data: { plannedWorkoutId: workout.id }
+        data: { plannedWorkoutId: workout.id, analysisJson: { ...analysis, acceptance } }
       })
       return workout
     })
@@ -203,7 +197,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const isLocal =
     updatedWorkout.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(updatedWorkout.externalId)
 
-  let publication: { synced: boolean; error?: string } | undefined
+  let publication: Parameters<typeof savePublication>[1] | undefined
   if (requiresStructure && isLocal) {
     publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
       id: updatedWorkout.id,
@@ -334,6 +328,7 @@ export async function completeProfileRecommendation(
   recommendationId: string,
   displayedGeneratedAt?: string
 ) {
+  let ftpApplied = false
   try {
     const found = await prisma.$transaction(async (tx) => {
       // The locks keep a detection or a change by the athlete from coming between check and write.
@@ -351,7 +346,8 @@ export async function completeProfileRecommendation(
 
       await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
-      await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
+      ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
 
       if (rec.status !== 'COMPLETED') {
         await tx.recommendation.update({
@@ -371,6 +367,9 @@ export async function completeProfileRecommendation(
     }
     return { error: error.message, code: 'conflict' }
   }
+
+  // After the commit, because the plans are calculated from the stored FTP.
+  if (ftpApplied) await athleteMetricsService.updateFuelingPlans(userId, true)
 
   return {
     success: true,

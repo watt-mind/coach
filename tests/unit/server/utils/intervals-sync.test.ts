@@ -73,6 +73,7 @@ describe('intervals-sync helpers', () => {
       provider: 'intervals'
     } as any)
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(storedWorkout())
+    vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 1 })
   })
 
   it('retries with the workout as it is now (CW-1222)', async () => {

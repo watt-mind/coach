@@ -1,3 +1,5 @@
+import { readClaimFlag, writeClaimFlag } from '~/utils/claim-storage'
+
 export default defineNuxtPlugin(() => {
   if (import.meta.server) return
 
@@ -11,7 +13,7 @@ export default defineNuxtPlugin(() => {
       if (!userId) return
 
       const storageKey = `cw_account_created_claimed_${userId}`
-      if (sessionStorage.getItem(storageKey)) return
+      if (readClaimFlag(storageKey)) return
 
       try {
         const result = (await ($fetch as any)('/api/user/analytics/account-created-claim', {
@@ -22,13 +24,16 @@ export default defineNuxtPlugin(() => {
           entry_point?: string
         }
 
+        // Persist the checked flag regardless of whether a new-account claim was present so
+        // existing users do not re-POST on every new tab or session.
+        writeClaimFlag(storageKey)
+
         if (!result.claim || !result.method) return
 
         trackAccountCreated(result.method, {
           entry_point: result.entry_point ?? 'oauth',
           source: 'client_claim'
         })
-        sessionStorage.setItem(storageKey, '1')
       } catch {
         // Non-blocking analytics fallback
       }

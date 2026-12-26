@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
+import { getPendingSyncStatus } from '../structured-workout-persistence'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
@@ -21,6 +23,7 @@ import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
+  getSessionRpe,
   getStressScore,
   getStressScoreFields,
   WORKOUT_LOAD_SELECT
@@ -229,7 +232,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
         .string()
         .optional()
         .describe('Filter by sport type (Ride, Run, Swim, WeightTraining, etc)'),
-      days: z.number().optional().describe('Number of days to look back')
+      days: z.number().optional().describe('Number of calendar days to cover, today included')
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
       const limit = requestedLimit ?? (days ? 50 : 5)
@@ -240,7 +243,8 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       if (days) {
-        where.date = { gte: getStartOfDaysAgoUTC(timezone, days) }
+        // Today is one of the days.
+        where.date = { gte: getStartOfDaysAgoUTC(timezone, Math.max(days - 1, 0)) }
       }
 
       const [workouts, total] = await Promise.all([
@@ -615,7 +619,9 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
                 : incomingNotes
 
           await plannedWorkoutRepository.update(workout_id, userId, {
-            description: nextNotes
+            description: nextNotes,
+            modifiedLocally: true,
+            syncStatus: getPendingSyncStatus(plannedWorkout.syncStatus)
           })
           return {
             success: true,
@@ -678,16 +684,6 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       try {
         const extra: Record<string, any> = {}
         if (rpe !== undefined) extra.rpe = rpe
-        // Session-RPE load is derived from both values, so either edit recomputes it
-        if (rpe !== undefined || duration_seconds !== undefined) {
-          const effort = rpe ?? workout.rpe
-          const durationSec = duration_seconds ?? workout.durationSec
-          if (!(Number(durationSec) > 0)) {
-            extra.sessionRpe = null
-          } else if (effort) {
-            extra.sessionRpe = Math.round(effort * (durationSec / 60))
-          }
-        }
         if (feel !== undefined) extra.feel = feel
 
         const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
@@ -826,9 +822,19 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
       }
 
       try {
+        if (planned_workout_id) {
+          const planned = await prisma.plannedWorkout.findFirst({
+            where: { id: planned_workout_id, userId },
+            select: { id: true }
+          })
+          if (!planned) {
+            return { error: 'Planned workout not found.' }
+          }
+        }
+
         const workout = await workoutRepository.create({
           userId,
-          externalId: `manual-${Date.now()}`,
+          externalId: `manual-${randomUUID()}`,
           source: 'manual',
           title,
           description: description || null,
@@ -838,7 +844,7 @@ export const workoutTools = (userId: string, timezone: string, aiSettings: AiSet
           distanceMeters: distance_meters ?? null,
           tss: tss ?? null,
           rpe: rpe ?? null,
-          sessionRpe: rpe ? Math.round(rpe * (duration_seconds / 60)) : null,
+          sessionRpe: getSessionRpe(rpe, duration_seconds),
           plannedWorkoutId: planned_workout_id || null
         })
 

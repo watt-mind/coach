@@ -6,7 +6,6 @@ import { sportSettingsRepository } from '../../../../utils/repositories/sportSet
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
 import {
   computeStructuredWorkoutMetrics,
-  hasKnownStepDurations,
   hasRenderableStructure,
   normalizeStructuredWorkoutForPersistence
 } from '../../../../utils/structured-workout-persistence'
@@ -20,7 +19,10 @@ import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonic
 import { hasActiveStructureGenerationRun } from '../../../../utils/structure-generation-run'
 import { athleteTakeoverFields } from '../../../../utils/planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../../../../utils/published-event'
-import { syncManualPlannedWorkoutStructureToIntervalsIfSynced } from '../../../../utils/planned-workout-manual-structure-edit'
+import {
+  resolvePreservedPlannedDurationSec,
+  syncManualPlannedWorkoutStructureToIntervalsIfSynced
+} from '../../../../utils/planned-workout-manual-structure-edit'
 
 function structureChangedError() {
   return createError({
@@ -207,9 +209,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const fallbackOrder = targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
-  const calculatesDuration =
-    !rawStrengthStructure &&
-    hasKnownStepDurations(canonical, { refs, fallbackOrder, workoutType: workout.type })
+  const preservePlannedDuration = resolvePreservedPlannedDurationSec({
+    canonical,
+    existingDurationSec: workout.durationSec,
+    providedDurationSec,
+    isStrengthStructure: Boolean(rawStrengthStructure),
+    refs,
+    fallbackOrder,
+    workoutType: workout.type
+  })
 
   // The editor always sends the load it shows. One that was calculated from the old exercises is
   // calculated again; any other is the athlete's own.
@@ -235,12 +243,7 @@ export default defineEventHandler(async (event) => {
     refs,
     fallbackOrder,
     workoutType: workout.type,
-    preservePlannedDuration:
-      Number.isFinite(Number(providedDurationSec)) && Number(providedDurationSec) > 0
-        ? Math.round(Number(providedDurationSec))
-        : calculatesDuration
-          ? null
-          : workout.durationSec,
+    preservePlannedDuration,
     extra: { ...athleteTakeoverFields(workout), modifiedLocally: true, ...tssOverride }
   })
   if (persisted.stale) throw structureChangedError()

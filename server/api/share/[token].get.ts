@@ -1,3 +1,5 @@
+import { readinessOutOf } from '../../../shared/readiness'
+import { getReadinessScale } from '../../utils/readiness-scale'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { attachStreamToWorkout } from '../../utils/repositories/workoutStreamRepository'
@@ -199,6 +201,10 @@ export default defineEventHandler(async (event) => {
       where: { id: shareToken.resourceId }
     })
     data = wellness ? sanitizeSharedWellness(wellness) : null
+    if (data && wellness?.readiness != null) {
+      const readinessScale = await getReadinessScale(wellness.userId)
+      data.readinessOutOf = readinessOutOf(wellness.readiness, { ...wellness, readinessScale })
+    }
   }
 
   if (!data) {

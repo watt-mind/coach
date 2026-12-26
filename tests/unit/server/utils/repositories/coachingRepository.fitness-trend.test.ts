@@ -11,6 +11,7 @@ const corrected = [
 const shown = [corrected[0], { date: new Date('2026-12-24'), ctl: 49, atl: 34 }]
 
 vi.mock('../../../../../server/utils/db', () => {
+  const edited = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
   const athlete = { id: 'athlete-1', wellness: [{ date: new Date('2026-12-23'), ctl: 5, atl: 4 }] }
   return {
     prisma: {
@@ -23,8 +24,13 @@ vi.mock('../../../../../server/utils/db', () => {
       activityRecommendation: { findMany: async () => [] },
       workout: { findMany: async () => [] },
       wellness: {
-        groupBy: async () => [],
-        findMany: async () => athlete.wellness.map((day) => ({ userId: 'athlete-1', ...day }))
+        groupBy: async () => [{ userId: 'athlete-1', _max: { date: new Date('2026-12-23') } }],
+        findMany: async ({ select }: any) =>
+          athlete.wellness.map((day) => ({
+            userId: 'athlete-1',
+            ...day,
+            ...(select?.readiness ? { readiness: 8, history: edited } : {})
+          }))
       }
     }
   }
@@ -62,4 +68,7 @@ it("gives coaches the athlete's corrected fitness trend", async () => {
   expect(correctWellnessLoads).toHaveBeenNthCalledWith(2, 'athlete-1', raw)
   expect(listed!.athlete.stats.wellnessHistory).toEqual(shown)
   expect(detail!.wellness).toEqual(shown)
+  // Entered as 8%, not 8 out of 10
+  expect(listed!.athlete.readinessSummary).toMatchObject({ score: 8, status: 'Low' })
+  expect(detail!.readinessSummary).toMatchObject({ score: 8, status: 'Low' })
 })

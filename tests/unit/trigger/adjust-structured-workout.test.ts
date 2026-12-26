@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../server/utils/db'
 import { runAdjustStructuredWorkout } from '../../../trigger/adjust-structured-workout'
 
 const mocks = vi.hoisted(() => ({
@@ -152,6 +153,29 @@ describe('adjust structured workout FTP handling', () => {
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
 
+  it('keeps a load that was set by hand on a library template', async () => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Ride',
+      title: 'Endurance ride',
+      durationSec: 1800,
+      tss: 80,
+      structuredWorkout: { steps: [], isLoadHandSet: true },
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce(template as any)
+    returns(ride(active({ power: { value: 0.7, units: '%' } })))
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(saved().tss).toBe(80)
+    expect(saved().structuredWorkout.isLoadHandSet).toBe(true)
+    expect(saved().workIntensity).toBeCloseTo(0.6, 1)
+  })
+
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))
 
@@ -259,7 +283,11 @@ describe('adjusting a published planned workout (CW-1272)', () => {
       })
 
       expect(mocks.updatePlanned).toHaveBeenCalledWith({
-        where: { id: 'planned-1', structureRevision: 1 },
+        where: {
+          id: 'planned-1',
+          structureRevision: 1,
+          ...(syncResult.synced && { syncConflict: false })
+        },
         data: expect.objectContaining(data)
       })
     }

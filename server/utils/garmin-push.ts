@@ -1,10 +1,12 @@
 import type { Integration } from '@prisma/client'
+import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import { ensureValidGarminToken } from './garmin'
 
 export type GarminTargetThresholds = {
   ftp?: number
   lthr?: number
   maxHr?: number
+  hrZones?: Array<{ name?: string; min?: number; max?: number }> | null
 }
 
 type GarminTargetFields = {
@@ -95,12 +97,10 @@ function isRelativeHeartRateUnits(units: unknown): boolean {
     .trim()
     .toLowerCase()
   return (
+    isMaxHeartRateUnit(units) ||
     normalized.includes('%') ||
     normalized === '' ||
-    normalized === 'lthr' ||
-    normalized === '%lthr' ||
-    normalized === 'max_hr' ||
-    normalized === 'maxhr'
+    normalized === 'lthr'
   )
 }
 
@@ -110,7 +110,12 @@ function toAbsolutePower(
   thresholds: GarminTargetThresholds
 ): number | null {
   // A zone number is not a wattage
-  if (String(units || '').includes('zone')) return null
+  if (
+    String(units || '')
+      .toLowerCase()
+      .includes('zone')
+  )
+    return null
   if (!isRelativePowerUnits(units)) return Math.round(value)
   const ftp = Number(thresholds.ftp)
   if (!ftp) return null
@@ -122,13 +127,32 @@ function toAbsoluteHeartRate(
   units: unknown,
   thresholds: GarminTargetThresholds
 ): number | null {
-  if (!isRelativeHeartRateUnits(units)) return Math.round(value)
   const normalized = String(units || '')
     .trim()
     .toLowerCase()
-  const basis = Number(normalized.includes('max') ? thresholds.maxHr : thresholds.lthr)
+  // A zone number is not a BPM value
+  if (normalized.includes('zone')) return null
+  if (!isRelativeHeartRateUnits(units)) return Math.round(value)
+  const usesMaxHr = isMaxHeartRateUnit(units)
+  const basis = Number(usesMaxHr ? thresholds.maxHr : thresholds.lthr)
   if (!basis) return null
   return Math.round(normalizeRelativeFraction(value) * basis)
+}
+
+function resolveHeartRateZoneBounds(
+  target: any,
+  hrZones: GarminTargetThresholds['hrZones']
+): { low: number; high: number } | null {
+  if (!Array.isArray(hrZones) || hrZones.length === 0) return null
+  const from = Number(target?.range ? target.range.start : target?.value)
+  const to = Number(target?.range ? target.range.end : target?.value)
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null
+  const lowZone = hrZones[Math.round(Math.min(from, to)) - 1]
+  const highZone = hrZones[Math.round(Math.max(from, to)) - 1]
+  const low = Number(lowZone?.min)
+  const high = Number(highZone?.max)
+  if (!lowZone || !highZone || !Number.isFinite(low) || !(high > 0)) return null
+  return { low: Math.round(low), high: Math.round(high) }
 }
 
 function extractCadenceValue(cadence: unknown): number | null {
@@ -146,7 +170,7 @@ function collectMetricCandidates(
 ): GarminMetricCandidate[] {
   const candidates: GarminMetricCandidate[] = []
   const power = step?.power
-  const hr = step?.heartRate || step?.hr
+  const hr = withPlausibleHeartRateUnit(step?.heartRate || step?.hr, step?.type)
   const pace = step?.pace
   const cadence = extractCadenceValue(step?.cadence)
 
@@ -164,7 +188,24 @@ function collectMetricCandidates(
     }
   }
   push('POWER', power, toAbsolutePower)
-  push('HEART_RATE', hr, toAbsoluteHeartRate)
+  if (
+    hr &&
+    String(hr.units || '')
+      .trim()
+      .toLowerCase()
+      .includes('zone')
+  ) {
+    const zoneBounds = resolveHeartRateZoneBounds(hr, thresholds.hrZones)
+    if (zoneBounds) {
+      candidates.push({
+        kind: 'HEART_RATE',
+        targetValueLow: zoneBounds.low,
+        targetValueHigh: zoneBounds.high
+      })
+    }
+  } else {
+    push('HEART_RATE', hr, toAbsoluteHeartRate)
+  }
 
   if (pace?.range) {
     candidates.push({

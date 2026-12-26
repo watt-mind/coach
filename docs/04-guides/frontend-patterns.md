@@ -8,14 +8,14 @@ Every page behind the sign-in uses this one set. `tests/unit/app/member-area-sty
 
 ### Where the values live
 
-| What                                                       | File                                                                                |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Every colour, for light and dark mode and the green menu   | `shared/colors/tokens.json`, then `pnpm colors`                                     |
-| Font, corners, shadows                                     | `app/assets/css/main.css`                                                           |
-| Look of cards, buttons, badges, notices, page padding      | `app/app.config.ts`                                                                 |
-| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`, which reads the tokens                                 |
-| Grid, axis and tooltip colours of charts                   | `useTheme().colors`; `app/plugins/chartjs.client.ts` sets them as Chart.js defaults |
-| Menu entries                                               | `app/utils/app-navigation.ts`                                                       |
+| What                                                       | File                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Every colour, for light and dark mode and the green menu   | `shared/colors/tokens.json`, then `pnpm colors`                                      |
+| Font, corners, shadows                                     | `app/assets/css/main.css`                                                            |
+| Look of cards, buttons, badges, notices, page padding      | `app/app.config.ts`                                                                  |
+| Colours of data in scripts (`chartColors`, `chartAlpha()`) | `app/utils/chart-colors.ts`, which reads the tokens                                  |
+| Grid, axis and tooltip colours of charts                   | `useTheme().colors`; `app/utils/vue-chartjs-entry.ts` sets them as Chart.js defaults |
+| Menu entries                                               | `app/utils/app-navigation.ts`                                                        |
 
 Change a value there, not in a page.
 
@@ -138,7 +138,7 @@ The goal is WCAG 2.2 AA. `tests/unit/app/accessibility.test.ts` checks the templ
 - **A row or card that holds other buttons** must not be a button itself. Put a `NuxtLink` or `<button>` with the same target on its title. The click on the whole box may stay as a shortcut for the mouse; mark the box with `data-mouse-shortcut`, and stop the click of the inner link (`@click.stop`) when both would act.
 - **Names.** Icon-only buttons, and fields without a visible `<label>` or `UFormField` label, get an `aria-label`. A placeholder is not a label. Use the text that is already next to the field when there is one, or a text of the `a11y` namespace.
 - **Dialogs** (`UModal`, `USlideover`, `UDrawer`) always have a `title`.
-- **Charts** describe themselves: `app/plugins/chartjs.client.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
+- **Charts** describe themselves: `app/utils/vue-chartjs-entry.ts` writes type, range, latest, lowest and highest value of each line into the canvas' `aria-label`. Give the chart component an `aria-label` only to say more. A drawing made of divs gets `role="img"` and an `aria-label`.
 - **Colour** never carries a meaning alone: add a word, a sign or an icon with a name.
 - **Contrast.** Text needs 4.5:1. Use the text colours of the theme as they are, never `opacity-*` or `text-*/70` on text.
 - **Hints.** What a `UTooltip` says must be reachable without a mouse: wrap a button or link, or give the wrapped element `tabindex="0"`. In a dense list, say it in an `sr-only` text instead.
@@ -214,6 +214,7 @@ Every dialog has the same frame, drawn by Nuxt UI. `tests/unit/app/member-area-s
 - A logo stands on white with a `ring-1 ring-default`, beside the name. It is never faded or recoloured.
 - A service that takes no new connections is left out of lists to choose from.
 - Pages with Garmin data credit the device: `UiDataAttribution` or `UiGarminCredit`.
+- Today credits Garmin and Strava on the right of the title, from `useDataCredits()`. Strava's "Powered by" logo is black on light and white on dark, never larger than our own logo, and kept apart from it.
 
 ## Drawings
 

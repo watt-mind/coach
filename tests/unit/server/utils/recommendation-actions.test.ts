@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
-import { acceptActivityRecommendation } from '../../../../server/utils/recommendation-actions'
+import {
+  acceptActivityRecommendation,
+  completeProfileRecommendation
+} from '../../../../server/utils/recommendation-actions'
+import { athleteMetricsService } from '../../../../server/utils/athleteMetricsService'
 import { prisma } from '../../../../server/utils/db'
 import { refreshStoredFuelingPlans } from '../../../../server/utils/nutrition/refresh-stored-fueling'
 import { enqueuePlannedWorkoutStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
@@ -286,5 +290,30 @@ describe('acceptActivityRecommendation on an empty day', () => {
       expect.arrayContaining([new Date('2026-03-12T00:00:00Z')]),
       expect.any(String)
     )
+  })
+})
+
+describe('completeProfileRecommendation fueling (CW-1337)', () => {
+  it.each([
+    ['FTP', 'ACTIVE', 1],
+    ['FTP', 'COMPLETED', 0],
+    ['LTHR', 'ACTIVE', 0]
+  ])('refreshes the stored plans for %s, %s: %i', async (metric, status, times) => {
+    const db = prisma as any
+    db.$queryRaw = vi.fn()
+    db.recommendation = {
+      findUnique: vi.fn(async () => ({ id: 'rec', metric, status })),
+      update: vi.fn()
+    }
+    vi.spyOn(athleteMetricsService, 'applyThresholdRecommendation').mockResolvedValue(true)
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    refresh.mockClear()
+
+    await expect(completeProfileRecommendation('user-1', 'rec')).resolves.toMatchObject({
+      success: true
+    })
+
+    expect(refresh).toHaveBeenCalledTimes(times)
+    if (times) expect(refresh).toHaveBeenCalledWith('user-1', true)
   })
 })

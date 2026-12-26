@@ -92,6 +92,16 @@ async function reserveIdempotencyKey(params: {
     if (!existing) {
       throw new McpClientError('Idempotency conflict', 'idempotency_conflict')
     }
+    const now = new Date()
+    if (existing.expiresAt <= now) {
+      // One statement, so that only one of several simultaneous requests takes the key over.
+      const takenOver = await prisma.mcpIdempotencyKey.updateMany({
+        where: { id: existing.id, expiresAt: { lte: now } },
+        data: { status: 'in_progress', responseHash: null, expiresAt }
+      })
+      if (takenOver.count > 0) return null
+      throw new McpClientError('Duplicate request in progress', 'idempotency_in_progress')
+    }
     if (existing.status === 'completed' && existing.responseHash) {
       try {
         return JSON.parse(existing.responseHash)

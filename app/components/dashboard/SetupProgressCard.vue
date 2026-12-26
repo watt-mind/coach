@@ -1,15 +1,19 @@
 <template>
-  <div v-if="status" class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5">
+  <div
+    v-if="status"
+    aria-live="polite"
+    class="border border-default bg-default px-4 py-3 rounded-xl sm:pl-5"
+  >
     <div class="flex flex-col gap-3 sm:gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0 flex-1 space-y-0.5">
         <div class="flex items-start gap-2">
           <UIcon
-            v-if="status.importState === 'importing'"
+            v-if="step === 'importing' || step === 'running'"
             name="i-ph-circle-notch-bold"
             class="size-5 text-primary animate-spin shrink-0"
           />
           <UIcon
-            v-else-if="status.importState === 'failed'"
+            v-else-if="step === 'import_failed' || step === 'failed'"
             name="i-ph-warning-bold"
             class="w-5 h-5 text-error shrink-0 mt-0.5"
           />
@@ -44,38 +48,27 @@
 
       <div class="flex w-full sm:w-auto flex-col sm:flex-row gap-2 shrink-0 sm:justify-end">
         <UButton
-          v-if="status.importState === 'failed'"
+          v-if="action"
           color="primary"
-          variant="solid"
           size="sm"
           block
-          icon="i-ph-arrows-clockwise-bold"
+          :icon="action.icon"
+          :loading="isStarting"
           class="sm:w-auto"
-          @click="emit('sync')"
+          @click="action.run"
         >
-          {{ t('setup_progress_retry_sync') }}
+          {{ t(action.label) }}
         </UButton>
         <UButton
-          v-if="status.hasFirstInsight && !status.activationComplete"
-          color="primary"
-          variant="solid"
-          size="sm"
-          block
-          class="sm:w-auto"
-          @click="emit('complete')"
-        >
-          {{ t('setup_progress_view_insight') }}
-        </UButton>
-        <UButton
-          v-if="!status.hasIntegration"
+          v-if="link"
           color="neutral"
           variant="outline"
           size="sm"
           block
           class="sm:w-auto"
-          to="/settings/apps"
+          :to="link.to"
         >
-          {{ t('setup_progress_connect_apps') }}
+          {{ t(link.label) }}
         </UButton>
         <UButton
           v-if="!status.activationComplete"
@@ -98,45 +91,92 @@
 
   const props = defineProps<{
     status: OnboardingStatus | null
+    /** The first insight was asked for and the answer is not there yet. */
+    isStarting?: boolean
   }>()
 
   const emit = defineEmits<{
     sync: []
+    'start-insight': [retry: boolean]
     complete: []
     dismiss: []
   }>()
 
   const { t } = useTranslate('onboarding')
 
-  const headline = computed(() => {
-    if (!props.status) return ''
-    if (props.status.importState === 'importing') return t.value('setup_progress_importing_title')
-    if (props.status.importState === 'failed') return t.value('setup_progress_failed_title')
-    if (props.status.importState === 'empty') return t.value('setup_progress_empty_title')
-    if (props.status.hasFirstInsight) return t.value('setup_progress_insight_ready_title')
-    if (props.status.hasUsableData) return t.value('setup_progress_analysis_title')
-    if (props.status.hasIntegration) return t.value('setup_progress_connected_title')
-    return t.value('setup_progress_connect_title')
+  type SetupStep =
+    | 'connect'
+    | 'importing'
+    | 'import_failed'
+    | 'empty'
+    | Exclude<OnboardingStatus['insightState'], 'waiting'>
+
+  const step = computed<SetupStep>(() => {
+    const status = props.status
+    if (!status) return 'connect'
+    if (status.insightState !== 'waiting') return status.insightState
+    if (status.isImporting) return 'importing'
+    if (status.importState === 'failed') return 'import_failed'
+    return status.hasIntegration ? 'empty' : 'connect'
   })
 
-  const description = computed(() => {
-    if (!props.status) return ''
-    if (props.status.importErrorMessage) return props.status.importErrorMessage
-    if (props.status.importState === 'importing') {
-      return t.value('setup_progress_importing_desc')
+  const TEXT_KEYS: Record<SetupStep, string> = {
+    connect: 'setup_progress_connect',
+    importing: 'setup_progress_importing',
+    import_failed: 'setup_progress_failed',
+    empty: 'setup_progress_empty',
+    needs_workouts: 'setup_insight_needs_workouts',
+    available: 'setup_insight_available',
+    running: 'setup_progress_analysis',
+    failed: 'setup_insight_failed',
+    off: 'setup_insight_off',
+    ready: 'setup_progress_insight_ready'
+  }
+
+  const headline = computed(() => t.value(`${TEXT_KEYS[step.value]}_title`))
+  const description = computed(() => t.value(`${TEXT_KEYS[step.value]}_desc`))
+
+  const coachingStore = useCoachingStore()
+
+  const action = computed(() => {
+    // Only the athlete can start it, because it uses their quota.
+    const isInsightStart = step.value === 'available' || step.value === 'failed'
+    if (isInsightStart && coachingStore.isCoachingMode) return null
+    switch (step.value) {
+      case 'import_failed':
+        return {
+          label: 'setup_progress_retry_sync',
+          icon: 'i-ph-arrows-clockwise-bold',
+          run: () => emit('sync')
+        }
+      case 'available':
+        return {
+          label: 'setup_insight_start',
+          icon: undefined,
+          run: () => emit('start-insight', false)
+        }
+      case 'failed':
+        return {
+          label: 'setup_insight_retry',
+          icon: 'i-ph-arrows-clockwise-bold',
+          run: () => emit('start-insight', true)
+        }
+      case 'ready':
+        return {
+          label: 'setup_progress_view_insight',
+          icon: undefined,
+          run: () => emit('complete')
+        }
+      default:
+        return null
     }
-    if (props.status.importState === 'empty') {
-      return t.value('setup_progress_empty_desc')
+  })
+
+  const link = computed(() => {
+    if (step.value === 'off') return { label: 'setup_insight_open_ai_settings', to: '/settings/ai' }
+    if (step.value === 'connect' || step.value === 'empty' || step.value === 'needs_workouts') {
+      return { label: 'setup_progress_connect_apps', to: '/settings/apps' }
     }
-    if (props.status.hasFirstInsight) {
-      return t.value('setup_progress_insight_ready_desc')
-    }
-    if (props.status.hasUsableData) {
-      return t.value('setup_progress_analysis_desc')
-    }
-    if (props.status.hasIntegration) {
-      return t.value('setup_progress_connected_desc')
-    }
-    return t.value('setup_progress_connect_desc')
+    return null
   })
 </script>

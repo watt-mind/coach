@@ -225,10 +225,30 @@ async function cancelStripeSubscriptions(
     }
   }
 
+  const markCustomerDeleted = async () => {
+    if (!user.stripeCustomerId) return
+    try {
+      await stripe.customers.update(user.stripeCustomerId, {
+        metadata: { coachWattsDeletedUserId: user.id }
+      })
+    } catch (error) {
+      if (!isMissingInStripe(error)) {
+        console.warn('Failed to mark Stripe customer for deleted account', {
+          userId: user.id,
+          customerId: user.stripeCustomerId,
+          error
+        })
+      }
+    }
+  }
+
   const live = [...subscriptions.values()].filter(
     (item) => !['canceled', 'incomplete_expired'].includes(item.status)
   )
-  if (live.length === 0) return
+  if (live.length === 0) {
+    await markCustomerDeleted()
+    return
+  }
 
   const planIds = new Set(STRIPE_PLAN_ENV.map(stripeEnv).filter(Boolean))
   if (planIds.size === 0) throw new Error('No Stripe product or price ids are configured')
@@ -265,6 +285,8 @@ async function cancelStripeSubscriptions(
       subscriptionId: subscription.id
     })
   }
+
+  await markCustomerDeleted()
 }
 
 export async function runDeleteUserAccount(payload: {

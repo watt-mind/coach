@@ -11,7 +11,8 @@ export default defineEventHandler(async (event) => {
     where: {
       slug,
       visibility: 'PUBLIC',
-      OR: [{ accessState: 'FREE' }, { accessState: 'RESTRICTED' }]
+      OR: [{ accessState: 'FREE' }, { accessState: 'RESTRICTED' }],
+      user: { deactivatedAt: null }
     },
     include: {
       goal: {

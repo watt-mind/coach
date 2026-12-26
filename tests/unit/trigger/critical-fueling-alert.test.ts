@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { criticalFuelingAlertCron } from '../../../trigger/critical-fueling-alert'
 
-const h = vi.hoisted(() => ({ candidates: vi.fn(), state: vi.fn(), check: vi.fn() }))
+const h = vi.hoisted(() => ({
+  candidates: vi.fn(),
+  state: vi.fn(),
+  check: vi.fn(),
+  getUserTimezone: vi.fn(async (userId: string) => userId)
+}))
 
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -13,7 +18,7 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 vi.mock('../../../server/utils/date', async (original) => ({
   ...(await original<object>()),
-  getUserTimezone: async (userId: string) => userId
+  getUserTimezone: h.getUserTimezone
 }))
 vi.mock('../../../server/utils/services/metabolicService', () => ({
   metabolicService: { getExpectedStartingGlycogen: h.state, checkCriticalAlerts: h.check }
@@ -37,6 +42,24 @@ describe('critical-fueling-alert-cron (CW-1134)', () => {
     const tomorrow = new Date('2026-07-15T00:00:00Z')
     expect(h.state).toHaveBeenCalledWith('America/New_York', tomorrow, new Date())
     expect(h.check).toHaveBeenCalledExactlyOnceWith('America/New_York', 12, tomorrow)
+  })
+
+  it('uses the joined user timezone without calling getUserTimezone', async () => {
+    h.candidates.mockResolvedValueOnce([
+      { userId: 'user-ny', user: { timezone: 'America/New_York' } },
+      { userId: 'user-bud', user: { timezone: 'Europe/Budapest' } }
+    ])
+
+    await expect(run()).resolves.toEqual({ success: true, checked: 1, failed: 0 })
+
+    const tomorrow = new Date('2026-07-15T00:00:00Z')
+    expect(h.candidates.mock.calls[0]![0].select).toEqual({
+      userId: true,
+      user: { select: { timezone: true } }
+    })
+    expect(h.getUserTimezone).not.toHaveBeenCalled()
+    expect(h.state).toHaveBeenCalledWith('user-ny', tomorrow, new Date())
+    expect(h.check).toHaveBeenCalledExactlyOnceWith('user-ny', 12, tomorrow)
   })
 
   it('also considers sessions without a start time', async () => {

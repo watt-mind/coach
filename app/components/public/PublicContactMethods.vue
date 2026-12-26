@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { toSafeLinkUrl } from '../../../shared/safe-url'
 
   defineProps<{ methods: any[] }>()
 
@@ -17,10 +18,16 @@
     return 'i-ph-link-bold'
   }
 
-  function resolveMethodHref(method: any) {
-    if (method.type === 'phone') return `tel:${method.value}`
-    if (method.type === 'email') return `mailto:${method.value}`
-    return method.value
+  function resolveMethodHref(method: any): string | null {
+    const value = typeof method?.value === 'string' ? method.value.trim() : ''
+    if (!value) return null
+    if (method.type === 'phone') {
+      return /^[+\d()[\]\-.\s]{6,}$/.test(value) ? `tel:${value}` : null
+    }
+    if (method.type === 'email') {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? `mailto:${value}` : null
+    }
+    return toSafeLinkUrl(value)
   }
 </script>
 
@@ -28,7 +35,8 @@
   <ul v-if="methods.length">
     <li v-for="method in methods" :key="method.id" class="border-t border-default last:border-b">
       <a
-        :href="resolveMethodHref(method)"
+        v-if="resolveMethodHref(method)"
+        :href="resolveMethodHref(method)!"
         :target="method.type === 'link' ? '_blank' : undefined"
         :rel="method.type === 'link' ? 'noopener noreferrer' : undefined"
         class="group flex items-center gap-4 py-4"
@@ -42,6 +50,15 @@
           <span class="block truncate text-muted">{{ method.value }}</span>
         </span>
       </a>
+      <div v-else class="flex items-center gap-4 py-4">
+        <UIcon :name="iconForMethod(method.type)" class="size-5 shrink-0 text-primary" />
+        <span class="min-w-0">
+          <span class="block font-semibold break-words text-highlighted">{{
+            method.label || defaultMethodLabel(method.type)
+          }}</span>
+          <span class="block truncate text-muted">{{ method.value }}</span>
+        </span>
+      </div>
     </li>
   </ul>
 </template>

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { add, findFirst, updateWebhookStatus } = vi.hoisted(() => ({
+const { add, findFirst, logWebhookRequest, updateWebhookStatus } = vi.hoisted(() => ({
   add: vi.fn(),
   findFirst: vi.fn(),
+  logWebhookRequest: vi.fn(async () => ({ id: 'log-1' })),
   updateWebhookStatus: vi.fn()
 }))
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -13,7 +14,7 @@ vi.stubGlobal('getRequestHeaders', () => ({}))
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('prisma', { integration: { findFirst } })
 vi.mock('../../../../../server/utils/webhook-logger', () => ({
-  logWebhookRequest: vi.fn(async () => ({ id: 'log-1' })),
+  logWebhookRequest,
   updateWebhookStatus
 }))
 // The real dispatcher runs, so these tests see the options the queue gets.
@@ -39,6 +40,7 @@ describe('POST /api/integrations/withings/webhook', () => {
       vi.spyOn(console, level).mockImplementation(() => {})
     }
     add.mockReset().mockResolvedValue({ id: 'job-1' })
+    logWebhookRequest.mockClear()
     updateWebhookStatus.mockReset()
     findFirst
       .mockReset()
@@ -97,6 +99,17 @@ describe('POST /api/integrations/withings/webhook', () => {
       'log-1',
       'FAILED',
       'Invalid date range'
+    )
+  })
+
+  it('logs incoming notifications as PROCESSING so the worker SQL poller does not claim them', async () => {
+    await expect(notify()).resolves.toBe('OK')
+    expect(logWebhookRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'withings',
+        eventType: 'NOTIFICATION',
+        status: 'PROCESSING'
+      })
     )
   })
 })

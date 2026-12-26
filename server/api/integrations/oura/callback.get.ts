@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { fetchOuraPersonalInfo } from '../../../utils/oura'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -161,6 +162,8 @@ export default defineEventHandler(async (event) => {
         }
       })
     }
+
+    await startImportAfterConnect(user.id, 'oura')
 
     // Redirect back to settings with success message
     return sendRedirect(event, '/settings?oura_success=true')

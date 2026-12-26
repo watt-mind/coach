@@ -125,6 +125,26 @@ describe('normalizeTSS power load', () => {
     expect((await normalizeTSS('w-1', 'user-1', true)).source).toBe('estimated')
   })
 
+  it('goes on to heart rate when the FTP gives a load that nobody can reach', async () => {
+    Object.assign(state, { datedFtp: 50, heartrate: Array(3600).fill(150) })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ maxHr: 200, restingHr: 50 } as any)
+
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ source: 'calculated_hr', tss: 56 })
+    // One that is only out of date still counts, and so does an all-out short workout
+    state.datedFtp = 130
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({
+      source: 'calculated_power',
+      tss: 237
+    })
+    Object.assign(state, { datedFtp: 100, loads: { durationSec: 600 } })
+    state.watts = Array(600).fill(200)
+    expect((await normalizeTSS('w-1', 'user-1')).source).toBe('calculated_power')
+    // But not a short one with that FTP
+    Object.assign(state, { datedFtp: 50, loads: { durationSec: 1140 } })
+    state.watts = Array(1140).fill(250)
+    expect((await normalizeTSS('w-1', 'user-1')).source).toBe('calculated_hr')
+  })
+
   it('goes on to heart rate when the power meter was off for most of the workout', async () => {
     const watts = Array(3600).fill(0)
     watts.fill(280, 0, 600)

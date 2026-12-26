@@ -1,4 +1,4 @@
-import type { Integration, PlannedWorkout } from '@prisma/client'
+import type { Integration, PlannedWorkout, Prisma } from '@prisma/client'
 import { prisma } from './db'
 import {
   updateIntervalsPlannedWorkout,
@@ -9,7 +9,12 @@ import {
   deleteIntervalsEvent,
   isIntervalsEventId
 } from './intervals'
-import { buildStructurePublishFields } from './planned-workout-structure-sync'
+import {
+  buildPublishedEventFields,
+  buildStructurePublishFields,
+  publishedVersionWhere
+} from './planned-workout-structure-sync'
+import { savePublishedEvent } from './canonical-planned-workout-write'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
@@ -44,11 +49,57 @@ async function recordUpdatedWorkout(workoutId: string, externalId: string) {
   return (await prisma.plannedWorkout.count({ where: { id: workoutId } })) > 0
 }
 
-/** What to send for a workout as it is saved now. null when it was deleted. */
-async function buildLatestSyncPayload(userId: string, workoutData: any) {
-  const current = await prisma.plannedWorkout.findUnique({ where: { id: workoutData.id } })
-  if (!current) return null
+/**
+ * Marks a workout as published, unless it was edited meanwhile: then the newer edit still has to be
+ * published. Returns whether it was marked.
+ */
+async function markPublished(sent: PlannedWorkout, event: any, publishedAt: Date) {
+  const mark = async (where: Prisma.PlannedWorkoutWhereInput) => {
+    const { count } = await prisma.plannedWorkout.updateMany({
+      where,
+      data: {
+        ...buildStructurePublishFields(sent.structuredWorkout, publishedAt),
+        ...buildPublishedEventFields(event, publishedAt),
+        syncStatus: 'SYNCED',
+        lastSyncedAt: publishedAt,
+        syncError: null
+      }
+    })
+    return count > 0
+  }
+  const version = publishedVersionWhere(sent)
+  if (await mark(version)) return true
+  if (!(await savePublishedEvent(sent.id, event, publishedAt))) return false
+  // The import wrote these the way Intervals.icu has them.
+  const { startTime: _startTime, description: _description, type: _type, ...rest } = version
+  return await mark(rest)
+}
 
+/** Leaves one publication of a workout in the queue, until its conflict is resolved. */
+async function queueBehindConflict(userId: string, workout: PlannedWorkout, operation: string) {
+  const { count } = await prisma.syncQueue.updateMany({
+    where: {
+      userId,
+      entityType: 'planned_workout',
+      entityId: workout.id,
+      operation: { in: ['CREATE', 'UPDATE'] },
+      status: 'PENDING'
+    },
+    data: { structureRevision: workout.structureRevision, attempts: 0 }
+  })
+  if (count > 0) return
+  await queueSyncOperation({
+    userId,
+    entityType: 'planned_workout',
+    entityId: workout.id,
+    operation,
+    structureRevision: workout.structureRevision,
+    payload: { id: workout.id, externalId: workout.externalId }
+  })
+}
+
+/** What to send for a workout as it is saved now. */
+async function buildLatestSyncPayload(userId: string, workoutData: any, current: PlannedWorkout) {
   const payload = await buildIntervalsSyncPayload(userId, current).catch((error) => {
     // A caller that sends no structure must not fail because of a stored one.
     if (workoutData.workout_doc) throw error
@@ -69,6 +120,10 @@ type IntervalsSyncResult = {
   message?: string
   error?: string
   result?: any
+  /** When the published version was marked as such. */
+  publishedAt?: Date
+  /** The workout was edited while it was being published, so it still waits for publication. */
+  isOutdated?: boolean
 }
 
 /**
@@ -102,12 +157,25 @@ export async function syncPlannedWorkoutToIntervals(
       return await publishWorkoutChange(integration, operation, workoutData, userId)
     }
     return await withPlannedWorkoutPublishLock(workoutData.id, async () => {
-      const latest = await buildLatestSyncPayload(userId, workoutData)
-      if (!latest) {
+      const current = await prisma.plannedWorkout.findUnique({ where: { id: workoutData.id } })
+      if (!current) {
         return { success: true, synced: false, message: 'The workout was deleted.' }
       }
-      workoutData = latest
-      return await publishWorkoutChange(integration, operation, latest, userId)
+      if (current.syncConflict) {
+        await queueBehindConflict(userId, current, operation)
+        return {
+          success: true,
+          synced: false,
+          message: 'Saved locally. Resolve the sync conflict to publish it to Intervals.icu.'
+        }
+      }
+      workoutData = await buildLatestSyncPayload(userId, workoutData, current)
+      const published = await publishWorkoutChange(integration, operation, workoutData, userId)
+      if (!published.synced) return published
+
+      const publishedAt = new Date()
+      const isMarked = await markPublished(current, published.result, publishedAt)
+      return { ...published, publishedAt, isOutdated: !isMarked }
     })
   } catch (error: any) {
     console.error(`Failed to sync workout ${operation} to Intervals.icu:`, error.message)
@@ -148,18 +216,13 @@ async function publishWorkoutChange(
   let result: any
   let created = false
 
+  // A workout that has an event already is updated, also when that event is gone by now.
+  if (operation === 'CREATE' && isIntervalsEventId(workoutData.externalId)) operation = 'UPDATE'
+
   switch (operation) {
     case 'CREATE':
-      if (isIntervalsEventId(workoutData.externalId)) {
-        result = await updateIntervalsPlannedWorkout(
-          integration,
-          workoutData.externalId,
-          workoutData
-        )
-      } else {
-        result = await createIntervalsPlannedWorkout(integration, workoutData)
-        created = true
-      }
+      result = await createIntervalsPlannedWorkout(integration, workoutData)
+      created = true
       break
     case 'UPDATE':
       // If externalId is local (non-numeric), we can't update it on Intervals.
@@ -245,7 +308,7 @@ type PlannedWorkoutForAutoUpload = {
 
 export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
   workout: PlannedWorkoutForAutoUpload
-): Promise<{ attempted: boolean; synced: boolean; error?: string }> {
+): Promise<{ attempted: boolean; synced: boolean; error?: string; publishedAt?: Date }> {
   // A rest day has nothing to publish
   if (workout.type === 'Rest') {
     return { attempted: false, synced: false }
@@ -295,8 +358,10 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
     await prisma.plannedWorkout.update({
       where: { id: workout.id },
       data: {
-        syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
-        lastSyncedAt: syncResult.synced ? new Date() : undefined,
+        ...(!syncResult.isOutdated && {
+          syncStatus: syncResult.synced ? 'SYNCED' : 'PENDING',
+          lastSyncedAt: syncResult.synced ? (syncResult.publishedAt ?? new Date()) : undefined
+        }),
         syncError: syncResult.error || null,
         ...(syncResult.synced &&
           syncResult.result?.id && {
@@ -317,7 +382,8 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
   return {
     attempted: true,
     synced: syncResult.synced,
-    error: syncResult.error
+    error: syncResult.error,
+    publishedAt: syncResult.publishedAt
   }
 }
 
@@ -576,6 +642,11 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
         })
         return superseded.count > 0
       }
+      if (current.syncConflict) {
+        // Nothing was tried, so the item waits with its attempts until the athlete has decided.
+        await prisma.syncQueue.updateMany({ where: claimWhere, data: { status: 'PENDING' } })
+        return false
+      }
     }
     // Get integration
     const integration = await prisma.integration.findFirst({
@@ -601,6 +672,7 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
 
     // Attempt sync
     let payload = queueItem.payload
+    let publishedEvent: any
 
     if (queueItem.entityType === 'planned_workout') {
       if (currentWorkout) {
@@ -618,6 +690,7 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
       switch (operation) {
         case 'CREATE': {
           const created = await createIntervalsPlannedWorkout(integration, payload)
+          publishedEvent = created
           if (created?.id) {
             payload.externalId = String(created.id)
             await saveCreatedWorkoutEventId(integration, queueItem.entityId, payload.externalId)
@@ -627,13 +700,18 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
         case 'UPDATE':
           if (isIntervalsEventId(payload.externalId)) {
             try {
-              await updateIntervalsPlannedWorkout(integration, payload.externalId, payload)
+              publishedEvent = await updateIntervalsPlannedWorkout(
+                integration,
+                payload.externalId,
+                payload
+              )
             } catch (error) {
               if (!isIntervalsMissingEventError(error)) {
                 throw error
               }
 
               const recreated = await createIntervalsPlannedWorkout(integration, payload)
+              publishedEvent = recreated
               if (recreated?.id) {
                 payload.externalId = String(recreated.id)
                 await saveCreatedWorkoutEventId(integration, queueItem.entityId, payload.externalId)
@@ -714,31 +792,8 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
     if (completed.count === 0) return false
 
     // Update entity sync status
-    if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
-      const publishStructure =
-        payload?.structuredWorkout ||
-        (
-          await prisma.plannedWorkout.findUnique({
-            where: { id: queueItem.entityId },
-            select: { structuredWorkout: true }
-          })
-        )?.structuredWorkout
-
-      await prisma.plannedWorkout.updateMany({
-        where:
-          queuedStructureRevision === null
-            ? { id: queueItem.entityId }
-            : { id: queueItem.entityId, structureRevision: queuedStructureRevision },
-        data: {
-          syncStatus: 'SYNCED',
-          lastSyncedAt: new Date(),
-          syncError: null,
-          // A workout without steps, such as a rest day, was sent completely.
-          ...(!publishStructure || payload?.structuredWorkout || payload?.workout_doc
-            ? buildStructurePublishFields(publishStructure)
-            : {})
-        }
-      })
+    if (currentWorkout) {
+      await markPublished(currentWorkout, publishedEvent, new Date())
     } else if (queueItem.entityType === 'racing_event' && queueItem.operation !== 'DELETE') {
       await prisma.event.updateMany({
         where: { id: queueItem.entityId },

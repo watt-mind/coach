@@ -86,7 +86,6 @@
           >
             <DashboardOnboardingView
               :status="onboardingStatus"
-              @sync="handleSync"
               @connect-later="handleConnectLater"
             />
           </div>
@@ -94,12 +93,19 @@
           <!-- Dashboard Grid -->
           <template v-else>
             <div class="mx-auto max-w-7xl space-y-3 sm:space-y-5">
-              <header>
-                <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
-                  {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
-                </h1>
-                <p class="text-sm text-muted">{{ todayLabel }}</p>
-                <UiGarminCredit />
+              <header class="sm:flex sm:items-end sm:justify-between sm:gap-6">
+                <div>
+                  <h1 class="text-2xl font-semibold tracking-tight text-highlighted">
+                    {{ $t({ key: 'navigation_section_today', ns: 'common' }) }}
+                  </h1>
+                  <p class="text-sm text-muted">{{ todayLabel }}</p>
+                </div>
+                <div class="sm:flex sm:items-center sm:gap-4">
+                  <UiGarminCredit class="sm:mt-0" />
+                  <div v-if="dataCredits?.strava" class="hidden sm:block">
+                    <UiDataAttribution provider="strava" />
+                  </div>
+                </div>
               </header>
 
               <DashboardSystemMessageCard />
@@ -108,8 +114,10 @@
               <DashboardSetupProgressCard
                 v-if="showCompactSetupCard && onboardingStatus"
                 :status="onboardingStatus"
+                :is-starting="isStartingInsight"
                 @sync="handleSync"
-                @complete="handleCompleteSetup"
+                @start-insight="handleStartInsight"
+                @complete="handleViewInsight"
                 @dismiss="handleCompleteSetup"
               />
 
@@ -213,6 +221,7 @@
 
               <!-- The background to today's answer: on phones only on request. -->
               <div
+                v-if="showSecondaryCards"
                 class="grid grid-cols-1 gap-3 sm:gap-5 lg:grid-cols-3"
                 :class="{ 'max-md:hidden': !showMore }"
               >
@@ -256,16 +265,21 @@
   </UDashboardPanel>
 
   <!-- Wellness Modal -->
-  <WellnessModal v-model:open="showWellnessModal" :date="wellnessModalDate" />
+  <LazyWellnessModal
+    v-if="hasWellnessModalOpened"
+    v-model:open="showWellnessModal"
+    :date="wellnessModalDate"
+  />
 
   <!-- Recommendation Modal -->
-  <DashboardRecommendationDetailModal
+  <LazyDashboardRecommendationDetailModal
+    v-if="hasRecommendationModalOpened"
     v-model:open="showRecommendationModal"
     :recommendation="recommendationStore.todayRecommendation"
   />
 
   <!-- Score Detail Modal -->
-  <ScoreDetailModal
+  <LazyScoreDetailModal
     v-if="showScoreModal"
     v-model="showScoreModal"
     :title="scoreModalData.title"
@@ -276,24 +290,30 @@
   />
 
   <!-- Training Load Modal -->
-  <TrainingLoadModal v-model:open="showTrainingLoadModal" />
+  <LazyTrainingLoadModal v-if="hasTrainingLoadModalOpened" v-model:open="showTrainingLoadModal" />
 
   <!-- Daily Check-in Modal -->
-  <DashboardDailyCheckinModal v-model:open="showCheckinModal" />
+  <LazyDashboardDailyCheckinModal v-if="hasCheckinModalOpened" v-model:open="showCheckinModal" />
 
   <!-- Share Coach Watts Modal -->
-  <DashboardShareCoachWattsModal v-model:open="showShareCoachWattsModal" />
+  <LazyDashboardShareCoachWattsModal
+    v-if="hasShareCoachWattsModalOpened"
+    v-model:open="showShareCoachWattsModal"
+  />
 
   <DashboardTrialEndedModal />
 </template>
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { useLocalStorage } from '@vueuse/core'
+  import { useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
 
   const { t } = useTranslate('dashboard')
+  const { data: dataCredits } = useDataCredits()
+  const { t: setupText } = useTranslate('onboarding')
+  const { serverError } = useServerMessage()
   const { trackWidgetClick } = useAnalytics()
 
   const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
@@ -329,7 +349,8 @@
     showCompactSetupCard,
     refresh: refreshOnboardingStatus,
     deferConnection,
-    completeActivation
+    completeActivation,
+    startFirstInsight
   } = useOnboardingStatus()
   const userStore = useUserStore()
   const { missingFields } = storeToRefs(userStore)
@@ -441,6 +462,7 @@
   }
   onTaskCompleted('generate-athlete-profile', refreshSetupProgress)
   onTaskCompleted('recommend-today-activity', refreshSetupProgress)
+  onTaskFailed('generate-athlete-profile', refreshSetupProgress)
 
   const showWelcome = useLocalStorage('dashboard-welcome-banner', true)
 
@@ -448,6 +470,8 @@
   const upcomingWorkoutsError = ref<string | null>(null)
   const loadingUpcoming = ref(false)
   const showMore = ref(false)
+  const isDesktopMd = useMediaQuery('(min-width: 768px)')
+  const showSecondaryCards = computed(() => isDesktopMd.value || showMore.value)
   const isLoading = ref(true)
   const canUseDashboardActions = computed(
     () =>
@@ -456,21 +480,22 @@
       onboardingStatus.value?.hasUsableData ||
       false
   )
+  // Also without an app, because a plan made by hand belongs on Today too.
+  const showsToday = computed(() => Boolean(onboardingStatus.value) && !showFullSetupHub.value)
   const todayNutrition = ref<any>(null)
   const nutritionSettings = ref<any>(null)
   const loadingNutrition = ref(false)
   const hasLoadedDashboardWidgets = ref(false)
 
   async function loadDashboardWidgets() {
-    if (!canUseDashboardActions.value || hasLoadedDashboardWidgets.value) {
+    if (!showsToday.value || hasLoadedDashboardWidgets.value) {
       return
     }
 
     hasLoadedDashboardWidgets.value = true
     await Promise.all([
-      userStore.fetchProfile(),
-      refreshOnboardingStatus(),
       recommendationStore.fetchTodayRecommendation(),
+      recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
       checkinStore.fetchToday(),
@@ -543,21 +568,47 @@
     ])
   }
 
+  async function handleViewInsight() {
+    const hasAthleteProfile = onboardingStatus.value?.hasAthleteProfile
+    await handleCompleteSetup()
+    if (hasAthleteProfile) await navigateTo('/profile/athlete')
+  }
+
+  const isStartingInsight = ref(false)
+
+  async function handleStartInsight(retry: boolean) {
+    isStartingInsight.value = true
+    try {
+      await startFirstInsight(retry)
+    } catch (error) {
+      toast.add({
+        title: setupText.value('setup_insight_failed_title'),
+        description: serverError(error),
+        color: 'error'
+      })
+    } finally {
+      isStartingInsight.value = false
+    }
+  }
+
+  useSetupProgress({ onImported: handleIngestTaskComplete })
+
   // Initial data fetch
   onMounted(async () => {
     try {
       await Promise.all([
         integrationStore.fetchStatus(),
-        userStore.fetchProfile(),
+        // A profile cached before this visit misses what was added or deleted since.
+        userStore.fetchProfile(Boolean(userStore.profile)),
         refreshOnboardingStatus()
       ])
-      await loadDashboardWidgets()
+      void loadDashboardWidgets()
     } finally {
       isLoading.value = false
     }
   })
 
-  watch(canUseDashboardActions, async (enabled) => {
+  watch(showsToday, async (enabled) => {
     if (enabled) {
       await loadDashboardWidgets()
     }
@@ -574,9 +625,11 @@
 
   // Recommendation state
   const showRecommendationModal = ref(false)
+  const hasRecommendationModalOpened = useOpenedOnce(showRecommendationModal)
 
   // Wellness modal state
   const showWellnessModal = ref(false)
+  const hasWellnessModalOpened = useOpenedOnce(showWellnessModal)
   const wellnessModalDate = ref<Date | null>(null)
 
   // Score detail modal state
@@ -622,6 +675,7 @@
 
   // Training Load modal
   const showTrainingLoadModal = ref(false)
+  const hasTrainingLoadModalOpened = useOpenedOnce(showTrainingLoadModal)
 
   function openTrainingLoadModal() {
     trackWidgetClick('performance_scores', 'open_training_load')
@@ -630,6 +684,7 @@
 
   // Daily Check-in Modal
   const showCheckinModal = ref(false)
+  const hasCheckinModalOpened = useOpenedOnce(showCheckinModal)
   function openCheckinModal() {
     trackWidgetClick('training_recommendation', 'open_checkin')
     showCheckinModal.value = true
@@ -655,6 +710,7 @@
 
   // Share Coach Watts modal
   const showShareCoachWattsModal = ref(false)
+  const hasShareCoachWattsModalOpened = useOpenedOnce(showShareCoachWattsModal)
   const { openReleaseModal } = useReleaseNotes()
   const { toggle: toggleTriggerMonitor } = useTriggerMonitor()
 

@@ -1,6 +1,7 @@
+import { readinessOutOf } from '../../../shared/readiness'
 import { prisma } from '../db'
 import { Prisma, type Wellness } from '@prisma/client'
-import { getWellnessAnalysisInputs } from '../wellness'
+import { getWellnessAnalysisInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from '../wellness'
 import { normalizeWellnessFields } from '../wellnessNormalization'
 import {
   PROVIDER_RAW_KEYS,
@@ -78,6 +79,12 @@ function mergeWellness(
     finalUpdateData = {}
     const clearFields = new Set(options.clearFields || [])
     const replaceRawJson = options.replaceRawJson === true
+    // The athlete enters a percentage, so the same number as a device's score out of 10 is new.
+    const isRescaled = (key: string, value: unknown) =>
+      isAthlete &&
+      key === 'readiness' &&
+      existing.readiness === value &&
+      readinessOutOf(existing.readiness!, existing) === 10
     for (const [key, value] of Object.entries(sanitizedUpdateData)) {
       // A value the provider never had was entered in Coach Watts and stays.
       const shouldClearField =
@@ -102,7 +109,7 @@ function mergeWellness(
         // Track changes (skip rawJson, updatedAt, history, createdAt)
         if (
           !['rawJson', 'updatedAt', 'createdAt', 'history'].includes(key) &&
-          !areEquivalentValues((existing as any)[key], value)
+          (!areEquivalentValues((existing as any)[key], value) || isRescaled(key, value))
         ) {
           changes[key] = {
             old: (existing as any)[key],
@@ -123,19 +130,6 @@ function mergeWellness(
         }
       }
     }
-  }
-
-  // Stored advice no longer describes the record once one of its inputs changes.
-  if (
-    existing &&
-    getWellnessAnalysisInputs(existing) !==
-      getWellnessAnalysisInputs({ ...existing, ...finalUpdateData })
-  ) {
-    Object.assign(finalUpdateData, {
-      aiAnalysisJson: Prisma.DbNull,
-      aiAnalysisStatus: 'NOT_STARTED',
-      aiAnalyzedAt: null
-    })
   }
 
   // Prepare History Entry
@@ -169,9 +163,29 @@ function mergeWellness(
     ;(finalUpdateData as any).lastSource = source
   }
 
+  // Stored advice no longer describes the record once one of its inputs changes. Another writer
+  // alone is no change: with two providers, the last source alternates at every sync.
+  if (
+    existing &&
+    getWellnessAnalysisInputs(existing) !==
+      getWellnessAnalysisInputs({
+        ...existing,
+        ...finalUpdateData,
+        lastSource: existing.lastSource
+      })
+  ) {
+    Object.assign(finalUpdateData, {
+      aiAnalysisJson: Prisma.DbNull,
+      aiAnalysisStatus: 'NOT_STARTED',
+      aiAnalyzedAt: null
+    })
+  }
+
   return {
     create: sanitizedCreateData as Prisma.WellnessUncheckedCreateInput,
-    update: finalUpdateData
+    update: finalUpdateData,
+    isChanged:
+      !existing || Object.keys(changes).some((key) => WELLNESS_ANALYSIS_INPUT_FIELDS.includes(key))
   }
 }
 
@@ -295,7 +309,7 @@ export const wellnessRepository = {
    * Upsert a wellness entry with smart merging
    * Only updates fields that are non-null in the updateData to prevent overwriting existing data with nulls
    * Tracks history of changes. When another write gets in between, the merge starts again from
-   * the row that write left behind.
+   * the row that write left behind. `isChanged` tells that a value the coach reads is new or other.
    */
   async upsert(
     userId: string,
@@ -309,7 +323,13 @@ export const wellnessRepository = {
       const existing = await prisma.wellness.findUnique({
         where: { userId_date: { userId, date } }
       })
-      const { create, update } = mergeWellness(existing, createData, updateData, source, options)
+      const { create, update, isChanged } = mergeWellness(
+        existing,
+        createData,
+        updateData,
+        source,
+        options
+      )
       try {
         const record = existing
           ? await prisma.wellness.update({
@@ -321,7 +341,7 @@ export const wellnessRepository = {
               }
             })
           : await prisma.wellness.create({ data: create })
-        return { record, isNew: !existing }
+        return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
       }

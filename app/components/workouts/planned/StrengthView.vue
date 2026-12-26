@@ -318,6 +318,7 @@
 
   import StrengthExercisesEditor from './StrengthExercisesEditor.vue'
   import {
+    formatStrengthSetValue,
     normalizeStrengthBlocks,
     summarizeStrengthBlocks,
     type StrengthBlock,
@@ -400,25 +401,7 @@
 
   function formatSetValue(step: StrengthBlockStep, row: StrengthSetRow) {
     const value = String(row.value || '').trim()
-    if (!value) return '–'
-    switch (step.prescriptionMode) {
-      case 'reps_per_side':
-        return t.value('strength_value_side', { value })
-      case 'duration':
-        return `${value}s`
-      case 'distance_meters':
-        return `${value} m`
-      case 'distance_km':
-        return `${value} km`
-      case 'distance_ft':
-        return `${value} ft`
-      case 'distance_yd':
-        return `${value} yd`
-      case 'distance_miles':
-        return t.value('strength_value_miles', { value })
-      default:
-        return value
-    }
+    return value ? formatStrengthSetValue(step.prescriptionMode, value, t.value) : '–'
   }
 
   function alphabet(index: number) {

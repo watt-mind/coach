@@ -88,7 +88,7 @@ export const issuesRepository = {
   /**
    * List issues with filtering and pagination.
    */
-  async list(filters: ListIssuesFilters = {}, page = 1, limit = 10) {
+  async list(filters: ListIssuesFilters = {}, page = 1, limit = 10, isAdmin = false) {
     const skip = (page - 1) * limit
     const where: any = {}
 
@@ -123,6 +123,7 @@ export const issuesRepository = {
             }
           },
           comments: {
+            where: isAdmin ? undefined : { type: 'MESSAGE' },
             orderBy: { createdAt: 'desc' },
             take: 1,
             select: {

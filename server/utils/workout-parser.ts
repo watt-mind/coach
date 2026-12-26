@@ -131,9 +131,35 @@ export const WorkoutParser = {
       text = text.replace(speedMatch[0], '').trim()
     }
 
+    // A swim split, "1:40/100m" or "1:40-1:50 /100yd", before its "100m" reads as an amount
+    const splitMatch = isSwim
+      ? text.match(
+          /(?:(?:\bat|@)\s*)?\b(\d{1,2}):(\d{2})(?:\s*-\s*(\d{1,2}):(\d{2}))?\s*(?:min\s*)?(?:\/|\bper\b)\s*100\s*(m(?:trs?)?|y(?:ds?)?)\b/i
+        )
+      : null
+    if (splitMatch) {
+      const meters = splitMatch[5]!.toLowerCase().startsWith('y') ? 91.44 : 100
+      const speed = (minutes: string, seconds: string) =>
+        Number((meters / (Number(minutes) * 60 + Number(seconds))).toFixed(4))
+      const speeds = [speed(splitMatch[1]!, splitMatch[2]!)]
+      if (splitMatch[3]) speeds.push(speed(splitMatch[3], splitMatch[4]!))
+      if (speeds.every((value) => Number.isFinite(value))) {
+        step.pace =
+          speeds.length > 1
+            ? { range: { start: Math.min(...speeds), end: Math.max(...speeds) }, units: 'm/s' }
+            : { value: speeds[0], units: 'm/s' }
+      }
+      text = text
+        .replace(splitMatch[0], ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim()
+    }
+
     // Zones are targets where the serializer writes targets: behind the duration or
     // distance, or else at the end of the line. Anywhere else they are part of the name.
-    const amount = text.match(/\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mtrs?))\b/i)
+    const amount = text.match(
+      /\b\d+(?:\.\d+)?(?:(?:h|m|s)(?:\d+[ms])*|\s*(?:km|mtrs?|yr?ds?|yards?))\b/i
+    )
     const split = amount
       ? amount.index! + amount[0].length
       : text.search(/(?:(?<![\w-])Z[1-9](?:-Z?[1-9])?(?:\s+(?:HR|Pace))?\s*)+$/i)

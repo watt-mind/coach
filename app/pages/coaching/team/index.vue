@@ -548,6 +548,8 @@
         method: 'DELETE'
       })
       toast.add({ title: t.value('team_toast_coach_removed'), color: 'success' })
+      // Coaching pages in the menu depend on it
+      void useUserStore().fetchUser(true)
       await fetchData()
       isRemoveModalOpen.value = false
     } catch (e) {

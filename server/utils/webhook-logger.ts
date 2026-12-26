@@ -1,4 +1,7 @@
 import { prisma } from './db'
+import { publishRealtimeSignal } from './realtime-bus'
+
+export const WEBHOOK_PENDING_SIGNAL = 'webhook_pending'
 
 /** What the event type of an app's webhook log rows ends with. App names are not unique. */
 export const oauthWebhookAppSuffix = (appId: string) => `:${appId}`
@@ -52,18 +55,24 @@ export async function logWebhookRequest(data: {
   secretStatus?: string
 }) {
   try {
-    return await prisma.webhookLog.create({
+    const status = data.status || 'PENDING'
+    const created = await prisma.webhookLog.create({
       data: {
         provider: data.provider,
         eventType: data.eventType,
         payload: data.payload,
         headers: data.headers,
         query: data.query,
-        status: data.status || 'PENDING',
+        status,
         error: data.error,
         secretStatus: data.secretStatus
-      }
+      },
+      select: { id: true }
     })
+    if (status === 'PENDING' && data.provider !== 'resend') {
+      void publishRealtimeSignal(WEBHOOK_PENDING_SIGNAL)
+    }
+    return created
   } catch (err) {
     // Fail silently so we don't break the webhook response if logging fails
     console.error('Failed to log webhook:', err)
@@ -89,7 +98,8 @@ export async function updateWebhookStatus(id: string, status: string, detail?: s
   try {
     await prisma.webhookLog.update({
       where: { id },
-      data: finishedFields(status, detail)
+      data: finishedFields(status, detail),
+      select: { id: true }
     })
   } catch (err) {
     console.error('Failed to update webhook log:', err)

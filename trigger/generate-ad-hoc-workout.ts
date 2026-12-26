@@ -177,7 +177,7 @@ export async function runGenerateAdHocWorkout(
   if (todayMetric) {
     context += `\nRecovery: ${todayMetric.recoveryScore || 'Unknown'}%. Sleep: ${todayMetric.sleepHours || 0}h.`
   }
-  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), undefined, user?.distanceUnits) : 'None'}.`
+  context += `\nRecent Workouts: ${recentWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits) : 'None'}.`
 
   if (sportSettings) {
     context += `\n\nDEFINED ZONES (Use these for intensity):`

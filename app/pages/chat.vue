@@ -84,6 +84,7 @@
   let turnPollingTimer: ReturnType<typeof setInterval> | null = null
   let turnPollingGraceUntil = 0
   let chatWs: WebSocket | null = null
+  let hasConnectedChatWsOnce = false
   let chatWsReconnectTimer: ReturnType<typeof setTimeout> | null = null
   let chatWsPingTimer: ReturnType<typeof setInterval> | null = null
   const slowTurnNoticeIds = new Set<string>()
@@ -172,8 +173,8 @@
   const queueDispatchInFlightByRoom = ref<Record<string, boolean>>({})
   const roomStateSignaturesByRoom = ref<Record<string, string>>({})
 
-  // Fetch session
-  const { data: session } = await useFetch('/api/auth/session')
+  // Reuse auth state instead of firing a redundant /api/auth/session request
+  const { data: session } = useAuth()
 
   const { refresh: refreshRuns } = useUserRuns()
   const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
@@ -1112,11 +1113,16 @@
         const data = JSON.parse(event.data)
         if (data.type === 'authenticated') {
           isRealtimeConnected.value = true
-          // Don't stop polling here — loadMessages will call restartTurnPolling()
-          // which correctly decides based on actual state after the fetch.
-          // Stopping eagerly risks missing a turn that completed during the gap.
+          const isReconnect = hasConnectedChatWsOnce
+          hasConnectedChatWsOnce = true
+          const needsResync =
+            isReconnect || awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])
+          // Skip the redundant message reload right after initial mount (loadChat() just ran),
+          // while always resyncing after a reconnect or if a turn is already active.
           if (currentRoomId.value) {
-            void loadMessages(currentRoomId.value, { silent: true })
+            if (needsResync) {
+              void loadMessages(currentRoomId.value, { silent: true })
+            }
             void processQueuedMessagesForRoom(currentRoomId.value, { retryFailed: true })
           }
           return
@@ -1481,7 +1487,7 @@
     }
   }
 
-  async function selectRoom(roomId: string) {
+  async function selectRoom(roomId: string, options?: { skipLoad?: boolean }) {
     if (currentRoomId.value && currentRoomId.value !== roomId) {
       clearApprovalSyncTimer(currentRoomId.value)
     }
@@ -1492,7 +1498,14 @@
     }
     currentRoomId.value = roomId
     awaitingTurnStart.value = false
-    await loadMessages(roomId)
+    if (options?.skipLoad) {
+      loadingMessages.value = false
+      messagesLoadError.value = null
+      setRoomStateSignature(roomId, serializeRoomState(buildRoomStateFromMessages([])))
+      stopTurnPolling()
+    } else {
+      await loadMessages(roomId)
+    }
     void processQueuedMessagesForRoom(roomId, { retryFailed: true })
     chatSidebarRef.value?.close()
     // Focus input after room selection
@@ -1524,8 +1537,8 @@
       // Track session start
       trackChatSessionStart(newRoom.roomId)
 
-      // Switch to new room
-      await selectRoom(newRoom.roomId)
+      // Switch to new room without fetching messages (a freshly created room is empty)
+      await selectRoom(newRoom.roomId, { skipLoad: true })
     } catch (err: any) {
       console.error('Failed to create new chat:', err)
       useToast().add({

@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { encryptCredential } from '../../../utils/credential-encryption'
 import { getUserTimezone, formatUserDate } from '../../../utils/date'
+import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
 
 defineRouteMeta({
   openAPI: {
@@ -101,6 +102,8 @@ export default defineEventHandler(async (event) => {
         syncStatus: 'SUCCESS'
       }
     })
+
+    await startImportAfterConnect((session.user as any).id, 'yazio')
 
     return {
       success: true,
