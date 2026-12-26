@@ -778,12 +778,19 @@ describe('a FIT file with gaps in what it states', () => {
 
   it('leaves the values of the Wahoo summary that only we worked out', async () => {
     db.workouts = [
-      { id: 'summary', source: 'wahoo', externalId: '123', averageHr: 131, averageCadence: null }
+      {
+        id: 'summary',
+        source: 'wahoo',
+        externalId: '123',
+        averageHr: 131,
+        averageCadence: null,
+        durationSec: 0
+      }
     ]
     const sample = { heart_rate: 140, cadence: 90 }
     vi.mocked(parseFitFile).mockResolvedValue(
       fit(
-        [{ start_time: at(0), sport: 'cycling', total_timer_time: 60, max_heart_rate: 150 }],
+        [{ start_time: at(0), sport: 'cycling', max_heart_rate: 150 }],
         [
           { timestamp: at(0), ...sample },
           { timestamp: at(60), ...sample }
@@ -791,6 +798,11 @@ describe('a FIT file with gaps in what it states', () => {
       )
     )
     await run({ source: 'wahoo', externalId: '123' })
-    expect(db.workouts[0]).toMatchObject({ averageHr: 131, maxHr: 150, averageCadence: 90 })
+    expect(db.workouts[0]).toMatchObject({
+      averageHr: 131,
+      maxHr: 150,
+      averageCadence: 90,
+      durationSec: 60
+    })
   })
 })

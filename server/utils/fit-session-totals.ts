@@ -1,6 +1,7 @@
 /**
  * For an update of a stored workout: without the values that we only worked out from the records
- * where the workout has one already, such as from the summary of the provider.
+ * where the workout has one already, such as from the summary of the provider. There a zero means that
+ * nothing was measured.
  */
 export function keepStatedValues<T extends object>(
   update: T,
@@ -11,7 +12,7 @@ export function keepStatedValues<T extends object>(
   const storedValues = stored as Record<string, unknown> | null
   return Object.fromEntries(
     Object.entries(update).filter(
-      ([field, value]) => !value || Boolean(statedValues[field]) || storedValues?.[field] == null
+      ([field, value]) => !value || Boolean(statedValues[field]) || !storedValues?.[field]
     )
   ) as T
 }

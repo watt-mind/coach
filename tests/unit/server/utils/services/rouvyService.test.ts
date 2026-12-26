@@ -235,6 +235,22 @@ describe('rouvyService', () => {
     )
   })
 
+  it('keeps the date and duration of the workout when the file states none', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue(mockIntegration)
+    rouvyMock.fetchRouvyActivityFitFile.mockResolvedValue(mockFitBuffer)
+    fitMock.parseFitFile.mockResolvedValue({ sessions: [{ sport: 'cycling' }], records: [] })
+    fitMock.normalizeFitSession.mockReturnValue({
+      date: new Date(),
+      durationSec: 0,
+      averageWatts: 200
+    })
+    fitMock.extractFitStreams.mockReturnValue({})
+
+    await ingestRouvyFitFile(payload)
+
+    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', { averageWatts: 200 })
+  })
+
   it('throws an error if ROUVY integration is not found', async () => {
     prismaMock.integration.findUnique.mockResolvedValue(null)
 

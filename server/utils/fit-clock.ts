@@ -122,12 +122,17 @@ export function findPauses(
 /** Stream times with the pauses left out. */
 export function toActiveTimes(times: number[], pauses: Pause[]): number[] {
   if (pauses.length === 0) return times
-  return times.map(
-    (time) =>
-      time -
-      pauses.reduce(
-        (sum, { from, to }) => sum + Math.max(0, Math.min(time, to) - Math.max(0, from)),
-        0
-      )
-  )
+  let next = 0
+  let pausedSec = 0
+  let previous = -Infinity
+  return times.map((time) => {
+    // The clock of a device can be set back
+    if (time < previous) next = pausedSec = 0
+    previous = time
+    for (; next < pauses.length && pauses[next]!.to <= time; next++) {
+      pausedSec += Math.max(0, pauses[next]!.to - Math.max(0, pauses[next]!.from))
+    }
+    const current = pauses[next]
+    return time - pausedSec - (current ? Math.max(0, time - Math.max(0, current.from)) : 0)
+  })
 }
