@@ -560,7 +560,13 @@
     let nextDate = new Date()
 
     if (presetId === 'earlier-today') {
-      nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '08:00')
+      const today = formatDateUTC(day, 'yyyy-MM-dd')
+      const morning = getUserDateFromLocal(today, '08:00')
+      // Before 8 o'clock it is halfway between midnight and now
+      nextDate =
+        morning < nextDate
+          ? morning
+          : new Date((getUserDateFromLocal(today, '00:00').getTime() + nextDate.getTime()) / 2)
     } else if (presetId === 'yesterday') {
       day.setUTCDate(day.getUTCDate() - 1)
       nextDate = getUserDateFromLocal(formatDateUTC(day, 'yyyy-MM-dd'), '09:00')

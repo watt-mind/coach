@@ -50,6 +50,15 @@ describe('the time of a recovery event', () => {
     expect(await save()).toBe(instant)
   })
 
+  it('takes a time before now for earlier today, early in the morning', async () => {
+    athlete.timezone = 'America/Los_Angeles'
+    // 06:00 in Los Angeles
+    vi.setSystemTime(new Date('2026-05-10T13:00:00Z'))
+    const { vm, save } = await open({ open: false, createMode: true })
+    vm.applyTimePreset('earlier-today')
+    expect(await save()).toBe('2026-05-10T10:00:00.000Z')
+  })
+
   it('is the current moment for now, also when the clock shows it a second time', async () => {
     athlete.timezone = 'Europe/Berlin'
     const { vm, save } = await open({ open: false, createMode: true })
