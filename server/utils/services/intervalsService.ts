@@ -460,7 +460,8 @@ async function upsertIntervalsWellnessSnapshot(
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  } & RefusedDays
+  } & RefusedDays,
+  intervalsWebhook = false
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -483,7 +484,7 @@ async function upsertIntervalsWellnessSnapshot(
 
   context.readinessHistory?.set(wellnessDate.getTime(), wellness.readiness)
 
-  const { record, isChanged } = await wellnessRepository.upsert(
+  const { record, isChanged, stale } = await wellnessRepository.upsert(
     userId,
     wellnessDate,
     normalizedWellness,
@@ -491,10 +492,12 @@ async function upsertIntervalsWellnessSnapshot(
     'intervals',
     {
       readinessScale: context.readinessScale,
+      intervalsWebhook,
       clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation'],
       replaceRawJson: true
     }
   )
+  if (stale) return false
 
   await bodyMeasurementService.recordWellnessMetrics(
     userId,
@@ -1453,7 +1456,7 @@ export const IntervalsService = {
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)
-          : await upsertIntervalsWellnessSnapshot(userId, record, context)
+          : await upsertIntervalsWellnessSnapshot(userId, record, context, true)
 
       if (isNew) upsertedCount++
     }

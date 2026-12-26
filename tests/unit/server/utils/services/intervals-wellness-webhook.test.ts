@@ -95,3 +95,13 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
     expect(wellnessRepository.upsert).toHaveBeenCalledTimes(1)
   })
 })
+
+it('does not reapply a rejected weight revision to the profile', async () => {
+  vi.clearAllMocks()
+  vi.mocked(wellnessRepository.upsert).mockResolvedValueOnce({
+    record: { id: 'w' },
+    stale: true
+  } as any)
+  await ingest({ ...imported, weight: 70 })
+  expect(bodyMeasurementService.recordWellnessMetrics).not.toHaveBeenCalled()
+})

@@ -44,6 +44,7 @@ interface WellnessUpsertOptions {
   /** Set to null when the provider's last record had a value and this one has none. */
   clearFields?: string[]
   readinessScale?: string
+  intervalsWebhook?: boolean
   replaceRawJson?: boolean
   /** The athlete entered these values through a client that writes under another source. */
   athleteEntry?: boolean
@@ -344,6 +345,13 @@ export const wellnessRepository = {
       const existing = await prisma.wellness.findUnique({
         where: { userId_date: { userId, date } }
       })
+      if (existing && options.intervalsWebhook) {
+        const revision = (raw: unknown) =>
+          Date.parse((raw as { updated?: string } | null)?.updated ?? '')
+        if (revision(existing.rawJson) > revision(updateData.rawJson)) {
+          return { record: existing, isChanged: false, isNew: false, stale: true }
+        }
+      }
       const { create, update, isChanged } = mergeWellness(
         existing,
         createData,

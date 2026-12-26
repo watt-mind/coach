@@ -485,6 +485,20 @@ describe('wellnessRepository', () => {
       expect(formatReadiness(row.readiness, row)).toBe('7/10')
     })
 
+    it('ignores a stale Intervals revision only on webhook delivery', async () => {
+      const snapshot = (hrv: number, hour: string) => ({
+        hrv,
+        rawJson: { updated: '2026-03-29T' + hour + ':00:00Z' }
+      })
+      await save('intervals', snapshot(65, '12'))
+      const late = await save('intervals', snapshot(48, '07'), { intervalsWebhook: true })
+      expect(late.record.hrv).toBe(65)
+      await save('intervals', snapshot(48, '07'))
+      expect(row.hrv).toBe(48)
+      await save('intervals', { hrv: 55 }, { intervalsWebhook: true })
+      expect(row.hrv).toBe(55)
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })
