@@ -222,6 +222,29 @@ describe('nutrition chat tools', () => {
     expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
   })
 
+  it('changes a planned meal only while it is the one that was read', async () => {
+    const update = vi.fn(async () => ({}))
+    ;(nutritionPlanService as any).updatePlanMealStatus = update
+    const tools = nutritionTools('user-123', 'UTC', {} as any) as any
+    const seen = { meal_id: 'meal-1', current_title: 'Oats' }
+
+    await tools.swap_planned_meal.execute(
+      { ...seen, current_status: 'PLANNED', meal: { title: 'Eggs' } },
+      {}
+    )
+    await tools.complete_planned_meal.execute({ ...seen, action: 'complete' }, {})
+
+    expect(update.mock.calls).toEqual([
+      [
+        'user-123',
+        'meal-1',
+        'replace',
+        { meal: { title: 'Eggs' }, mealTitle: 'Oats', mealStatus: 'PLANNED' }
+      ],
+      ['user-123', 'meal-1', 'complete', { mealTitle: 'Oats' }]
+    ])
+  })
+
   it('asks for the exact meal window when one is named', async () => {
     const tools = nutritionTools(userId, 'UTC', aiSettings)
     vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({} as any)

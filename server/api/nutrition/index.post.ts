@@ -225,7 +225,6 @@ export default defineEventHandler(async (event) => {
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
-    assertPlausibleDay(totals, existing)
 
     // OAuth / companion clients often POST one item at a time. Append for oauth so
     // incremental quick-logs do not wipe prior same-source items. Session/API-key
@@ -274,6 +273,7 @@ export default defineEventHandler(async (event) => {
     }
     finalData.fiber = baseTotals.fiber
     finalData.sugar = baseTotals.sugar
+    assertPlausibleDay(finalData, existing)
 
     const saved = await nutritionRepository.saveWithVersionCheck(
       userId,

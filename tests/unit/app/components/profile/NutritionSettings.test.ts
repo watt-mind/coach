@@ -142,14 +142,13 @@ describe('NutritionSettings save', () => {
 
     expect(toast.mock.calls.at(-1)![0].color).toBe('warning')
 
-    fetchMock.mockResolvedValueOnce({})
+    // Another tab saved newer settings in the meantime
+    fetchMock.mockResolvedValueOnce({ settings: { currentCarbMax: 80, ultimateCarbGoal: 100 } })
     await vm.retryRecalculation()
 
-    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({
-      currentCarbMax: 60,
-      ultimateCarbGoal: 90
-    })
-    expect(vm.retryPayload).toBeNull()
+    expect(fetchMock.mock.calls.at(-1)![1].body).toEqual({ recalculateOnly: true })
+    expect(vm.localSettings.currentCarbMax).toBe(80)
+    expect(vm.recalculationFailed).toBe(false)
   })
 
   it('names the setting the server refused', async () => {
