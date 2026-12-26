@@ -161,10 +161,10 @@
   function daysUntil(dateString: string) {
     if (!dateString) return 0
     const today = getUserLocalDate()
-    const target = new Date(dateString)
-    // Both are UTC midnight or relative.
+    const target = new Date(dateString.slice(0, 10))
+    // Public events may be stored at noon UTC.
     const diffTime = target.getTime() - today.getTime()
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    return diffTime / 86_400_000
   }
 
   function isRunning(event: any) {
