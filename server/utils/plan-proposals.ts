@@ -92,7 +92,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       where: {
         userId,
         category: { in: ['SICK', 'INJURED', 'HOLIDAY'] },
-        startDate: { lte: plusDays(today, 1) },
+        startDate: { lte: until },
         OR: [{ startDate: { gte: from } }, { endDate: { gte: from } }]
       },
       select: { category: true, startDate: true, endDate: true, source: true, rawJson: true }
@@ -123,6 +123,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         return daysBetween(first < from ? from : first, last > until ? until : last)
       })
 
+  const holidays = noteDays(false)
   return {
     today,
     planSessions: planned.flatMap(({ trainingWeek, ...session }) => {
@@ -151,7 +152,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       ...wellness.filter(isUnwellDay).map(({ date }) => formatDateUTC(date)),
       ...noteDays(true)
     ]),
-    isAway: noteDays(false).length > 0,
+    isAway: holidays.some((date) => date <= formatDateUTC(today)),
+    holidays: new Set(holidays),
     eventDays: new Set(
       events.flatMap(({ date, endDate }) =>
         daysBetween(date, endDate && endDate > date ? endDate : date)

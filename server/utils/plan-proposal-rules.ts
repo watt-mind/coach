@@ -56,6 +56,7 @@ export interface ProposalInputs {
   unwellDays: Set<string>
   /** On holiday at some point in the last week. */
   isAway: boolean
+  holidays?: Set<string>
   /** Days of races and other events. */
   eventDays: Set<string>
   /** Days of the week (0 = Sunday) the athlete can train; null when they never said. */
@@ -222,13 +223,15 @@ function afterMissedSession(inputs: ProposalInputs): PlanChange[] {
     )
     .sort((a, b) => (b.tss ?? 0) - (a.tss ?? 0))
   // Nobody who was ill or away is asked to catch up.
-  if (!missed || inputs.unwellDays.size > 0 || inputs.isAway) return []
+  if (!missed || [...inputs.unwellDays].some((date) => date <= day(today)) || inputs.isAway)
+    return []
 
   const isTaken = (date: Date) => plannedDays.has(day(date)) || trainedDays.has(day(date))
   for (let offset = 0; offset <= MOVE_WITHIN_DAYS; offset++) {
     const target = plus(today, offset)
     // In its own week, so that the week gets no harder than planned
     if (target > missed.weekEnd) break
+    if (inputs.holidays?.has(day(target)) || inputs.unwellDays.has(day(target))) continue
     if (isTaken(target) || !fitsAvailability(inputs, target, missed)) continue
     if (availableWeekdays && !availableWeekdays.has(target.getUTCDay())) continue
     if ([-1, 1].some((days) => hardDays.has(day(plus(target, days))))) continue
