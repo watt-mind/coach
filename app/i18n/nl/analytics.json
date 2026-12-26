@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Vermogen/hartslag",
   "series_sleep_duration": "Slaapduur",
   "series_sleep_score": "Slaapscore",
+  "series_readiness": "Paraatheid",
   "series_recovery_score": "Herstelscore",
   "series_weight": "Gewicht",
   "series_fitness_ctl": "Fitheid (CTL)",

@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Teljesítmény/pulzus",
   "series_sleep_duration": "Alvásidő",
   "series_sleep_score": "Alváspontszám",
+  "series_readiness": "Készenlét",
   "series_recovery_score": "Regenerációs pontszám",
   "series_weight": "Testsúly",
   "series_fitness_ctl": "Fittség (CTL)",

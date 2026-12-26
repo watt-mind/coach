@@ -8,6 +8,7 @@ import { discardPlanAdherence } from '../outdated-adherence'
 import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
 import { changedWorkoutFields } from '../workout-edits'
 import { getWorkoutFamily } from '../../../shared/cadence'
+import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
 import { pbDetectionService, sportCategory } from './pbDetectionService'
@@ -116,18 +117,31 @@ export async function editWorkout(
     )
   ]
 
+  const hasProviderFtp = Boolean((workout.rawJson as Record<string, unknown> | null)?.icu_ftp)
+  // An FTP that our calculation took from the history belongs to the date of the workout.
+  const isFtpDated =
+    editedFields.includes('date') &&
+    Boolean(workout.ftp) &&
+    !hasProviderFtp &&
+    usesGeneralFtp(updateData.type ?? workout.type)
+
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
   const isLoadOutdated =
     !isLoadCleared &&
     !editedFields.includes('tss') &&
-    (editedFields.includes('durationSec') || editedFields.includes('type')) &&
+    (editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
     (await isDerivedTSS(workout).catch((err) => {
       console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
       return false
     }))
+  if (isFtpDated && isLoadOutdated) {
+    // Cleared before the load is worked out again, so that it is looked up for the new date.
+    updateData.ftp = null
+    updateData.intensity = null
+  }
   if (
     workout.ftp &&
-    !(workout.rawJson as Record<string, unknown> | null)?.icu_ftp &&
+    !hasProviderFtp &&
     getWorkoutFamily(updateData.type ?? workout.type) !== getWorkoutFamily(workout.type)
   ) {
     // The FTP of another sport, stored by the last calculation. It must not reach other workouts

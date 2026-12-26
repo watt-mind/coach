@@ -19,6 +19,26 @@ interface LoadMetric {
   aggregation: 'sum' | 'avg' | 'max' | 'min' | 'count'
 }
 
+/** The calendar day of the athlete's first workout or stored fitness. */
+export async function findFirstLoadDay(userId: string, timezone: string) {
+  const [workout, wellness] = await Promise.all([
+    prisma.workout.findFirst({
+      where: { userId, isDuplicate: false },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    }),
+    prisma.wellness.findFirst({
+      where: { userId, ctl: { not: null } },
+      orderBy: { date: 'asc' },
+      select: { date: true }
+    })
+  ])
+  const days = [workout && getUserLocalDate(timezone, workout.date), wellness?.date]
+    .filter((day) => day != null)
+    .map((day) => day.getTime())
+  return days.length > 0 ? new Date(Math.min(...days)) : null
+}
+
 /**
  * An athlete's fitness, fatigue and form as the Performance chart shows them, in the row shape of
  * the aggregated analytics query. Stored wellness loads alone miss days and provider corrections.
@@ -42,7 +62,14 @@ export async function queryLoadSeries(
   const range = rangeDays(options.timeRange.startDate, options.timeRange.endDate, timezone)
   const today = getUserLocalDate(timezone)
   const last = range.last < today ? range.last : today
-  const first = new Date(Math.max(range.first.getTime(), addDays(last, -MAX_DAYS).getTime()))
+  let first = range.first
+  const horizon = addDays(last, -MAX_DAYS)
+  if (first < horizon) {
+    // A range can start long before the athlete did, but no record of theirs is left out.
+    const recorded = await findFirstLoadDay(userId, timezone)
+    const earliest = recorded && recorded < horizon ? bucketOf(recorded, options.grouping) : horizon
+    if (first < earliest) first = earliest
+  }
   if (first > last) return []
 
   const initial = await getInitialPMCValues(userId, first, undefined, { exactProviderLoads })

@@ -21,7 +21,7 @@ import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
-import { findShownFtp } from '../../../utils/workout-ftp'
+import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const schema = z.object({
@@ -257,9 +257,8 @@ export default defineEventHandler(async (event) => {
     grade: toNumberArray(workout.streams.grade)
   }
 
-  const ftp = sportSettings
-    ? await findShownFtp(workoutRecord.userId, workoutRecord, sportSettings.ftp)
-    : null
+  // The one of the workout's day, not today's
+  const ftp = sportSettings ? await findWorkoutFtp(workoutRecord.userId, workoutRecord) : null
   const lthr = sportSettings?.lthr || null
   const wPrime = workoutRecord.wPrime || sportSettings?.wPrime || DEFAULT_W_PRIME
 

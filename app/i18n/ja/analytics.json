@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "パワー/心拍",
   "series_sleep_duration": "睡眠時間",
   "series_sleep_score": "睡眠スコア",
+  "series_readiness": "レディネス",
   "series_recovery_score": "回復スコア",
   "series_weight": "体重",
   "series_fitness_ctl": "フィットネス (CTL)",
