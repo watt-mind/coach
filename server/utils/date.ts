@@ -1,6 +1,7 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
 import { prisma } from './db'
+import { startOfWeekUtc } from '../../shared/calendar-week'
 import { calendarDaysBetween } from '../../shared/event-dates'
 
 export const DEFAULT_TIMEZONE = 'UTC'
@@ -495,4 +496,10 @@ export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
 export function getEntryTimeOnDay(day: Date, timezone: string, now: Date = new Date()): Date {
   if (getTimestampDateKey(now, timezone) === formatDateUTC(day)) return now
   return buildZonedDateTimeFromUtcDate(day, formatUserTime(now, timezone), timezone)
+}
+
+export function adminWeekStarts(today: Date) {
+  const thisWeekStart = startOfWeekUtc(today)
+  const lastWeekStart = getStartOfDaysAgoUTC('UTC', 7, thisWeekStart)
+  return { thisWeekStart, lastWeekStart }
 }
