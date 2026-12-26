@@ -114,9 +114,9 @@ describe('analytics presets data', () => {
   it('builds weekly pace zones from runs and the running threshold', async () => {
     await run('power-duration', { mode: 'weekly-pace-zones' })
 
-    expect(mocks.workouts.mock.calls[0]![0].where.type).toEqual({
-      in: ['Run', 'VirtualRun', 'TrailRun']
-    })
+    expect(mocks.workouts.mock.calls[0]![0].where.type.in).toEqual(
+      expect.arrayContaining(['Run', 'Running', 'VirtualRun', 'TrailRun', 'Trailrunning'])
+    )
     expect(mocks.runSettings).toHaveBeenCalledWith('a', 'Run')
   })
 

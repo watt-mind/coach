@@ -30,7 +30,9 @@ beforeAll(() => {
 describe('activity lookups of a skiing type (CW-1189)', () => {
   it.each([
     ['NordicSki', ['NordicSki', 'Ski']],
-    ['Ride', ['Ride']]
+    // FIT files name the same sport `Cycling` or `Running`
+    ['Ride', ['Ride', 'Cycling', 'Biking', 'Roadbiking', 'Roadcycling', 'Bike']],
+    ['Running', ['Running', 'Run', 'Treadmillrunning']]
   ])('reads the metric history of %s', async (type, types) => {
     mocks.workout.mockResolvedValue({ id: 'id-1', userId: 'athlete', type, date: new Date() })
     const { default: handler } =
@@ -51,6 +53,20 @@ describe('activity lookups of a skiing type (CW-1189)', () => {
     expect(mocks.workouts.mock.lastCall![0].where.type).toEqual({
       in: ['NordicSki', 'Ski', 'RollerSki']
     })
+  })
+})
+
+describe('activities under the name of their file (CW-1435)', () => {
+  it('looks for the runs and swims of a profile under every stored name', async () => {
+    mocks.profile.mockResolvedValue({ id: 'id-1', types: ['Run', 'Swim'] })
+    const { default: handler } =
+      await import('../../../../../server/api/profile/sport-settings/[id]/detect-from-workouts.post')
+
+    await handler(event)
+
+    const types = mocks.workouts.mock.lastCall![0].where.type.in
+    expect(types).toEqual(expect.arrayContaining(['Run', 'Running', 'Swim', 'Swimming']))
+    expect(types).not.toContain('TrailRun')
   })
 })
 

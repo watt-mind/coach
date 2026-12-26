@@ -3,7 +3,7 @@ import { getStressScore } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { recordedActivityTypes } from '../../../../shared/ski-types'
+import { getCanonicalActivityType, storedActivityTypes } from '../../../../app/utils/activity-types'
 
 const SESSION_SUMMARY_METRIC_KEYS = new Set([
   'elapsed time',
@@ -218,7 +218,12 @@ export default defineEventHandler(async (event) => {
   const where = {
     userId: workout.userId,
     isDuplicate: false,
-    type: { in: recordedActivityTypes(workout.type) },
+    // Its own spelling too, in case the lists of the sport do not hold it
+    type: {
+      in: [
+        ...new Set([workout.type, ...storedActivityTypes(getCanonicalActivityType(workout.type))])
+      ]
+    },
     id: { not: workout.id }
   }
   // The list shows a few activities, the averages need all of the period
