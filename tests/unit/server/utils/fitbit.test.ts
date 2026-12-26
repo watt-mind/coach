@@ -354,6 +354,38 @@ describe('fitbit wellness normalization', () => {
     expect(normalized?.source).toBe('fitbit')
   })
 
+  it('does not use a later evening or a fallback outside a known sleep window', () => {
+    const night = normalizeFitbitWellness(
+      {
+        sleep: [
+          {
+            isMainSleep: true,
+            minutesAsleep: 300,
+            startTime: '2026-02-28T23:00:00',
+            endTime: '2026-03-01T04:00:00'
+          }
+        ]
+      },
+      null,
+      null,
+      {
+        'activities-heart-intraday': {
+          dataset: [
+            { time: '05:30:00', value: 100 },
+            { time: '23:30:00', value: 120 }
+          ]
+        }
+      },
+      null,
+      null,
+      null,
+      null,
+      'u',
+      '2026-03-01'
+    )
+    expect(night?.avgSleepingHr).toBeNull()
+  })
+
   it('maps sleep score when Fitbit payload includes it', () => {
     const normalized = normalizeFitbitWellness(
       {

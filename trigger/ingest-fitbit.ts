@@ -27,6 +27,7 @@ import {
   fetchFitbitWeightLog,
   hasStoredFitbitData,
   isFitbitPermissionError,
+  mainFitbitSleep,
   mergeFitbitNutritionWithExisting,
   normalizeFitbitNutrition,
   normalizeFitbitWellness
@@ -201,6 +202,15 @@ export const ingestFitbitTask = task({
         process.env.FITBIT_ENABLE_INTRADAY_HEART_RATE === 'true' &&
         `${integration.scope || ''}`.toLowerCase().includes('heartrate')
       const wellnessCallDelayMs = 200
+      type Intraday = Awaited<ReturnType<typeof fetchFitbitHeartRateIntraday>>
+      // Days run newest first. Yesterday's evening is part of the next day's full response.
+      let cachedDay: { date: string; data: Intraday } | undefined
+      const intraday = async (day: string) => {
+        if (cachedDay?.date === day) return cachedDay.data
+        const data = await fetchFitbitHeartRateIntraday(integration, day)
+        cachedDay = { date: day, data }
+        return data
+      }
 
       for (const date of dates) {
         try {
@@ -292,8 +302,8 @@ export const ingestFitbitTask = task({
           let hrvSummary: Awaited<ReturnType<typeof fetchFitbitHrvSummary>> | null = null
           let heartRateSummary: Awaited<ReturnType<typeof fetchFitbitHeartRateSummary>> | null =
             null
-          let heartRateIntraday: Awaited<ReturnType<typeof fetchFitbitHeartRateIntraday>> | null =
-            null
+          let heartRateIntraday: Intraday = null
+          let previousHeartRate: Intraday = null
           let weightLog: Awaited<ReturnType<typeof fetchFitbitWeightLog>> | null = null
           let bodyFatLog: Awaited<ReturnType<typeof fetchFitbitBodyFatLog>> | null = null
           let spO2Summary: Awaited<ReturnType<typeof fetchFitbitSpO2Summary>> | null = null
@@ -338,7 +348,12 @@ export const ingestFitbitTask = task({
 
             if (intradayHeartRateEnabled) {
               try {
-                heartRateIntraday = await fetchFitbitHeartRateIntraday(integration, date)
+                heartRateIntraday = await intraday(date)
+                const evening = mainFitbitSleep(sleepLog)?.startTime?.slice(0, 10)
+                if (evening && evening < date) {
+                  await pauseBetweenWellnessCalls()
+                  previousHeartRate = await intraday(evening)
+                }
               } catch (error) {
                 recordWellnessError('intraday heart-rate', error)
               }
@@ -396,7 +411,8 @@ export const ingestFitbitTask = task({
             spO2Summary,
             breathingRateSummary,
             userId,
-            date
+            date,
+            previousHeartRate
           )
 
           const hasWellnessData = !!wellness

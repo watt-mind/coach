@@ -76,6 +76,7 @@ vi.mock('../../../server/utils/fitbit', async (importOriginal) => {
     fetchFitbitBodyFatLog: vi.fn(),
     fetchFitbitSpO2Summary: vi.fn(),
     fetchFitbitBreathingRateSummary: vi.fn(),
+    mainFitbitSleep: actual.mainFitbitSleep,
     normalizeFitbitWellness: actual.normalizeFitbitWellness,
     normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
     mergeFitbitNutritionWithExisting: vi.fn(),
@@ -152,6 +153,52 @@ describe('Fitbit days to sync', () => {
     hasStoredFitbitData.mockReturnValue(true)
     await run()
     expect(saveDay).toHaveBeenCalledWith('u1', new Date('2026-07-21T00:00:00Z'), expect.anything())
+  })
+
+  it('uses the previous evening and wake morning for overnight heart rate', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    const { prisma } = await import('../../../server/utils/db')
+    const { wellnessRepository } =
+      await import('../../../server/utils/repositories/wellnessRepository')
+    const { fetchFitbitHeartRateIntraday } = await import('../../../server/utils/fitbit')
+    shouldIngestNutrition.mockReturnValue(false)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+      id: 'i1',
+      scope: 'heartrate'
+    } as any)
+    fetchFitbitSleepLog.mockResolvedValueOnce({
+      sleep: [
+        {
+          isMainSleep: true,
+          minutesAsleep: 420,
+          startTime: '2026-07-20T23:00:00.000',
+          endTime: '2026-07-21T06:00:00.000'
+        }
+      ]
+    } as any)
+    vi.mocked(fetchFitbitHeartRateIntraday).mockImplementation(async (_, date) => ({
+      'activities-heart-intraday': {
+        dataset:
+          date === '2026-07-20'
+            ? [{ time: '23:30:00', value: 40 }]
+            : [
+                { time: '01:00:00', value: 60 },
+                { time: '23:30:00', value: 130 }
+              ]
+      }
+    }))
+    vi.stubEnv('FITBIT_ENABLE_INTRADAY_HEART_RATE', 'true')
+    try {
+      await (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+      expect(vi.mocked(wellnessRepository.upsert).mock.calls[0]?.[2].avgSleepingHr).toBe(50)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.mocked(fetchFitbitHeartRateIntraday).mockReset()
+    }
   })
 
   it('records Fitbit body metrics against the saved wellness day', async () => {

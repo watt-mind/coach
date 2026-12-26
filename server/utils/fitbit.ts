@@ -632,6 +632,10 @@ export async function fetchFitbitBreathingRateSummary(
   )
 }
 
+export function mainFitbitSleep(log: FitbitSleepLogResponse | null) {
+  return log?.sleep?.find((entry) => entry.isMainSleep) ?? log?.sleep?.[0]
+}
+
 export function normalizeFitbitWellness(
   sleepLog: FitbitSleepLogResponse | null,
   hrvSummary: FitbitHrvSummaryResponse | null,
@@ -642,7 +646,8 @@ export function normalizeFitbitWellness(
   spO2Summary: FitbitSpO2SummaryResponse | null,
   breathingRateSummary: FitbitBreathingRateSummaryResponse | null,
   userId: string,
-  date: string
+  date: string,
+  previousHeartRate: FitbitHeartRateIntradayResponse | null = null
 ) {
   const [yearStr, monthStr, dayStr] = date.split('-')
   const year = Number(yearStr)
@@ -664,9 +669,7 @@ export function normalizeFitbitWellness(
     return null
   }
 
-  const mainSleep =
-    sleepLog?.sleep?.find((entry) => entry?.isMainSleep) ||
-    (Array.isArray(sleepLog?.sleep) ? sleepLog?.sleep[0] : null)
+  const mainSleep = mainFitbitSleep(sleepLog)
   const sleepSummary = (mainSleep && sleepLog?.summary) || {}
 
   const summaryStageMinutes = sleepSummary.stages || {}
@@ -753,62 +756,23 @@ export function normalizeFitbitWellness(
   const restingHeartRate =
     heartRateSummary?.['activities-heart']?.[0]?.value?.restingHeartRate ?? null
 
-  const toMinutesOfDay = (timeValue?: string): number | null => {
-    if (!timeValue || typeof timeValue !== 'string') {
-      return null
+  // Both Fitbit streams use local wall time. Compare them on the same calendar,
+  // independent of the worker's timezone.
+  const start = mainSleep?.startTime?.slice(0, 19) ?? ''
+  const end = mainSleep?.endTime?.slice(0, 19) ?? ''
+  const hasWindow = start && end && start < end
+  const likelySleepingRates: number[] = []
+  function collectRates(day: string, response: FitbitHeartRateIntradayResponse | null) {
+    for (const point of response?.['activities-heart-intraday']?.dataset ?? []) {
+      if (!point.time || typeof point.value !== 'number' || !Number.isFinite(point.value)) continue
+      const time = point.time.includes('T') ? point.time : `${day}T${point.time}`
+      if (hasWindow ? time >= start && time < end : day === date && time < `${date}T06:00:00`) {
+        likelySleepingRates.push(point.value)
+      }
     }
-
-    const isoMatch = timeValue.match(/T(\d{2}):(\d{2})/)
-    if (isoMatch?.[1] && isoMatch?.[2]) {
-      return Number(isoMatch[1]) * 60 + Number(isoMatch[2])
-    }
-
-    const plainMatch = timeValue.match(/^(\d{2}):(\d{2})/)
-    if (plainMatch?.[1] && plainMatch?.[2]) {
-      return Number(plainMatch[1]) * 60 + Number(plainMatch[2])
-    }
-
-    return null
   }
-
-  const sleepWindowStartMinutes = toMinutesOfDay(mainSleep?.startTime)
-  const sleepWindowEndMinutes = toMinutesOfDay(mainSleep?.endTime)
-
-  const intradayHeartRates = (heartRateIntraday?.['activities-heart-intraday']?.dataset || [])
-    .map((point) => {
-      const hr =
-        typeof point.value === 'number' && Number.isFinite(point.value) ? point.value : null
-      const minutes = toMinutesOfDay(point.time)
-      return { hr, minutes }
-    })
-    .filter(
-      (point) =>
-        point.hr !== null && point.minutes !== null && point.minutes >= 0 && point.minutes < 1440
-    )
-
-  let likelySleepingRates: number[] = []
-  if (sleepWindowStartMinutes !== null && sleepWindowEndMinutes !== null) {
-    const bufferMinutes = 30
-    const windowStart = (sleepWindowStartMinutes - bufferMinutes + 1440) % 1440
-    const windowEnd = (sleepWindowEndMinutes + bufferMinutes) % 1440
-    const wrapsMidnight = windowStart > windowEnd
-
-    likelySleepingRates = intradayHeartRates
-      .filter((point) => {
-        const minute = point.minutes as number
-        if (wrapsMidnight) {
-          return minute >= windowStart || minute <= windowEnd
-        }
-        return minute >= windowStart && minute <= windowEnd
-      })
-      .map((point) => point.hr as number)
-  }
-
-  if (likelySleepingRates.length === 0) {
-    likelySleepingRates = intradayHeartRates
-      .filter((point) => (point.minutes as number) <= 5 * 60 + 59)
-      .map((point) => point.hr as number)
-  }
+  if (hasWindow && start.slice(0, 10) < date) collectRates(start.slice(0, 10), previousHeartRate)
+  collectRates(date, heartRateIntraday)
 
   const avgSleepingHr =
     likelySleepingRates.length > 0
