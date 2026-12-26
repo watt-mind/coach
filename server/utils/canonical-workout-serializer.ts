@@ -10,7 +10,7 @@ import {
   type WorkoutDestination
 } from '../../shared/workout-support-matrix'
 import { WorkoutConverter } from './workout-converter'
-import { buildGarminTrainingPayload } from './garmin-push'
+import { buildGarminTrainingPayload, type GarminTargetThresholds } from './garmin-push'
 import { formatStrengthWorkoutText } from './strength-exercise-library'
 import {
   resolveWorkoutExportContext,
@@ -82,7 +82,7 @@ export type CanonicalExportOptions = {
 
 function buildConverterWorkout(
   canonical: CanonicalStructuredWorkout,
-  options: CanonicalExportOptions,
+  options: Omit<CanonicalExportOptions, 'destination'>,
   exportContext: ReturnType<typeof resolveWorkoutExportContext>
 ): ConverterWorkout {
   return {
@@ -105,27 +105,11 @@ function buildConverterWorkout(
   }
 }
 
-/** Single export adapter for Intervals, Garmin, Rouvy, and device download formats. */
-export function serializeCanonicalForProvider(
-  options: CanonicalExportOptions
-): string | Uint8Array | Record<string, unknown> {
-  const canonical = canonicalizeForProvider(options.structure, {
-    zoneProfileSnapshot: options.zoneProfileSnapshot
-  })
-
-  const destinationIssues = validateCanonicalForDestination(
-    canonical,
-    options.type,
-    mapExportDestination(options.destination)
-  )
-  if (destinationIssues.length > 0) {
-    throw createError({
-      statusCode: 422,
-      message: destinationIssues[0]!.message,
-      data: { issues: destinationIssues }
-    })
-  }
-
+/** The settings an export works with, and the workout's steps in canonical units. */
+function prepareExport(
+  canonical: CanonicalStructuredWorkout,
+  options: Omit<CanonicalExportOptions, 'destination'>
+) {
   const exportContext = resolveWorkoutExportContext({
     workout: options.workout,
     liveSportSettings: options.liveSportSettings,
@@ -155,6 +139,58 @@ export function serializeCanonicalForProvider(
     ...exportContext,
     generationSettingsSnapshot
   })
+  const thresholds: GarminTargetThresholds = {
+    ftp: exportContext.ftp ?? undefined,
+    lthr: Number(exportContext.sportSettings?.lthr) || undefined,
+    maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
+    hrZones:
+      (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
+        ? (generationSettingsSnapshot as any).zones.heartRate
+        : exportContext.sportSettings?.hrZones || undefined,
+    powerZones:
+      (generationSettingsSnapshot as any)?.zones?.power?.length > 0
+        ? (generationSettingsSnapshot as any).zones.power
+        : exportContext.sportSettings?.powerZones || undefined,
+    paceZones:
+      (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
+        ? (generationSettingsSnapshot as any).zones.pace
+        : exportContext.sportSettings?.paceZones || undefined
+  }
+
+  return { exportContext, workout, thresholds }
+}
+
+/** Steps with the thresholds and zones that turn their targets into watts, bpm and m/s. */
+export function resolveStepsForDevice(options: Omit<CanonicalExportOptions, 'destination'>) {
+  const canonical = canonicalizeForProvider(options.structure, {
+    zoneProfileSnapshot: options.zoneProfileSnapshot
+  })
+  const { workout, thresholds } = prepareExport(canonical, options)
+  return { steps: (workout.steps || []) as any[], thresholds }
+}
+
+/** Single export adapter for Intervals, Garmin, Rouvy, and device download formats. */
+export function serializeCanonicalForProvider(
+  options: CanonicalExportOptions
+): string | Uint8Array | Record<string, unknown> {
+  const canonical = canonicalizeForProvider(options.structure, {
+    zoneProfileSnapshot: options.zoneProfileSnapshot
+  })
+
+  const destinationIssues = validateCanonicalForDestination(
+    canonical,
+    options.type,
+    mapExportDestination(options.destination)
+  )
+  if (destinationIssues.length > 0) {
+    throw createError({
+      statusCode: 422,
+      message: destinationIssues[0]!.message,
+      data: { issues: destinationIssues }
+    })
+  }
+
+  const { exportContext, workout, thresholds } = prepareExport(canonical, options)
 
   switch (options.destination) {
     case 'intervals':
@@ -179,23 +215,7 @@ export function serializeCanonicalForProvider(
           distanceMeters: options.distanceMeters,
           steps: workout.steps
         },
-        {
-          ftp: exportContext.ftp ?? undefined,
-          lthr: Number(exportContext.sportSettings?.lthr) || undefined,
-          maxHr: Number(exportContext.sportSettings?.maxHr) || undefined,
-          hrZones:
-            (generationSettingsSnapshot as any)?.zones?.heartRate?.length > 0
-              ? (generationSettingsSnapshot as any).zones.heartRate
-              : exportContext.sportSettings?.hrZones || undefined,
-          powerZones:
-            (generationSettingsSnapshot as any)?.zones?.power?.length > 0
-              ? (generationSettingsSnapshot as any).zones.power
-              : exportContext.sportSettings?.powerZones || undefined,
-          paceZones:
-            (generationSettingsSnapshot as any)?.zones?.pace?.length > 0
-              ? (generationSettingsSnapshot as any).zones.pace
-              : exportContext.sportSettings?.paceZones || undefined
-        },
+        thresholds,
         { sourceId: options.sourceId }
       )
     case 'rouvy':
