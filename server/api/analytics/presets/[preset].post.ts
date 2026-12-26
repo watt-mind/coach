@@ -15,12 +15,7 @@ import {
   type AnalyticsScopeInput
 } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import {
-  calculateHrZones,
-  calculatePaceZones,
-  calculatePowerZones,
-  identifyZone
-} from '../../../utils/zones'
+import { resolveDisplayZones, sampleZoneIndex } from '../../../utils/analytics/display-zones'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import {
   attachStreamsToWorkouts,
@@ -439,16 +434,20 @@ async function buildComplianceChart(
         isDuplicate: false,
         durationSec: { gte: 1800 } // At least 30 min for meaningful decoupling
       },
-      select: { userId: true, date: true, decoupling: true },
+      select: { userId: true, date: true, durationSec: true, decoupling: true },
       orderBy: { date: 'asc' }
     })
     const workouts = toLocalDays(records, zones)
 
-    const byDay = new Map<string, number | null>()
+    // The chart has one point for each day; longer sessions count for more in it.
+    const weighted = new Map<string, number>()
+    const seconds = new Map<string, number>()
     for (const item of workouts) {
-      if (item.decoupling !== null) {
-        byDay.set(toDayKey(item.date), Number(item.decoupling))
-      }
+      if (item.decoupling === null) continue
+      const key = toDayKey(item.date)
+      const duration = Number(item.durationSec)
+      addToBucket(weighted, key, Number(item.decoupling) * duration)
+      addToBucket(seconds, key, duration)
     }
 
     return {
@@ -456,7 +455,9 @@ async function buildComplianceChart(
       datasets: [
         {
           label: 'Aerobic Decoupling',
-          data: buckets.map((key) => byDay.get(key) ?? null),
+          data: buckets.map((key) =>
+            seconds.has(key) ? weighted.get(key)! / seconds.get(key)! : null
+          ),
           color: CHART_COLORS[1],
           type: 'line' as const,
           spanGaps: true
@@ -990,7 +991,9 @@ async function buildPowerDurationChart(
       {
         ftp: defaultSettings.get(user.id)?.ftp || user.ftp || null,
         lthr: defaultSettings.get(user.id)?.lthr || user.lthr || null,
-        maxHr: defaultSettings.get(user.id)?.maxHr || user.maxHr || null
+        maxHr: defaultSettings.get(user.id)?.maxHr || user.maxHr || null,
+        powerZones: defaultSettings.get(user.id)?.powerZones,
+        hrZones: defaultSettings.get(user.id)?.hrZones
       }
     ])
   )
@@ -1010,8 +1013,7 @@ async function buildPowerDurationChart(
       ftp: true,
       averageWatts: true,
       averageHr: true,
-      intensity: true,
-      workAboveFtp: true
+      intensity: true
     },
     orderBy: { date: 'asc' }
   })
@@ -1039,14 +1041,7 @@ async function buildPowerDurationChart(
       type === 'pace'
         ? await sportSettingsRepository.getForActivityType(userIds[0] || '', 'Run')
         : null
-    const zoneTemplate =
-      type === 'power'
-        ? referenceProfile?.ftp
-          ? calculatePowerZones(referenceProfile.ftp)
-          : []
-        : type === 'hr'
-          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || null)
-          : calculatePaceZones(runSettings?.thresholdPace || 4.5)
+    const zoneTemplate = resolveDisplayZones(type === 'pace' ? runSettings : referenceProfile)[type]
     if (type === 'hr' && zoneTemplate.length === 0) {
       return {
         labels: [],
@@ -1056,6 +1051,13 @@ async function buildPowerDurationChart(
     }
     if (type === 'power' && zoneTemplate.length === 0) {
       return { labels: [], datasets: [], unsupportedReason: 'Set an FTP to see power zones.' }
+    }
+    if (type === 'pace' && zoneTemplate.length === 0) {
+      return {
+        labels: [],
+        datasets: [],
+        unsupportedReason: 'Set a threshold pace to see pace zones.'
+      }
     }
     const templateLabels = zoneTemplate.map((zone) => zone.name)
 
@@ -1080,13 +1082,9 @@ async function buildPowerDurationChart(
         const covered = sampleCoverageSeconds(time)
         for (let index = 0; index < time.length; index++) {
           const delta = covered[index]!
-          const value = Number(values[index] || 0)
-          if (delta <= 0 || value <= 0) continue
-          const zone = identifyZone(value, zoneTemplate)
-          const zoneIndex = zoneTemplate.findIndex((entry) => entry.name === zone?.name)
-          if (zoneIndex >= 0 && bucket[zoneIndex] !== undefined) {
-            bucket[zoneIndex] += delta
-          }
+          if (delta <= 0) continue
+          const zoneIndex = sampleZoneIndex(values[index], zoneTemplate, type)
+          if (zoneIndex !== -1) bucket[zoneIndex]! += delta
         }
       } else {
         const fallbackValue =
@@ -1096,11 +1094,8 @@ async function buildPowerDurationChart(
               ? Number(workout.averageHr || 0)
               : 0
         if (!fallbackValue || !workout.durationSec) continue
-        const zone = identifyZone(fallbackValue, zoneTemplate)
-        const zoneIndex = zoneTemplate.findIndex((entry) => entry.name === zone?.name)
-        if (zoneIndex >= 0 && bucket[zoneIndex] !== undefined) {
-          bucket[zoneIndex] += workout.durationSec
-        }
+        const zoneIndex = sampleZoneIndex(fallbackValue, zoneTemplate, type)
+        if (zoneIndex !== -1) bucket[zoneIndex]! += workout.durationSec
       }
     }
 
@@ -1127,23 +1122,20 @@ async function buildPowerDurationChart(
     const totals = new Map<string, number>()
 
     for (const workout of workouts) {
-      let seconds = Number(workout.workAboveFtp || 0)
+      let seconds = 0
+      const ftp = Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
+      const watts = (workout.streams?.watts as number[] | undefined) || []
+      const time = (workout.streams?.time as number[] | undefined) || []
 
-      if (!seconds) {
-        const ftp = Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
-        const watts = (workout.streams?.watts as number[] | undefined) || []
-        const time = (workout.streams?.time as number[] | undefined) || []
-
-        if (ftp > 0 && time.length > 1 && watts.length > 1) {
-          const covered = sampleCoverageSeconds(time)
-          for (let index = 0; index < time.length; index++) {
-            const delta = covered[index]!
-            if (delta <= 0) continue
-            if (Number(watts[index] || 0) >= ftp) seconds += delta
-          }
-        } else if (Number(workout.intensity || 0) >= 1) {
-          seconds += Number(workout.durationSec || 0)
+      if (ftp > 0 && time.length > 1 && watts.length > 1) {
+        const covered = sampleCoverageSeconds(time)
+        for (let index = 0; index < time.length; index++) {
+          const delta = covered[index]!
+          if (delta <= 0) continue
+          if (Number(watts[index] || 0) >= ftp) seconds += delta
         }
+      } else if (Number(workout.intensity || 0) >= 1) {
+        seconds += Number(workout.durationSec || 0)
       }
 
       addToBucket(totals, toWeekKey(workout.date), seconds / 3600)
@@ -1162,8 +1154,6 @@ async function buildPowerDurationChart(
   if (mode === 'power-duration-curve') {
     const durations = [5, 30, 60, 300, 1200]
     const bestByDuration = new Map<number, number>()
-
-    for (const duration of durations) bestByDuration.set(duration, 0)
 
     // Only a power stream proves a best effort; a workout's average does not.
     for (const workout of workouts) {
@@ -1185,10 +1175,9 @@ async function buildPowerDurationChart(
       datasets: [
         {
           label: 'Best Power',
-          data: durations.map((duration) => ({
-            x: duration,
-            y: bestByDuration.get(duration) || 0
-          })),
+          data: durations
+            .filter((duration) => bestByDuration.has(duration))
+            .map((duration) => ({ x: duration, y: bestByDuration.get(duration)! })),
           color: CHART_COLORS[0],
           type: 'line' as const,
           showLine: true
@@ -1207,6 +1196,8 @@ async function buildPowerDurationChart(
       [targetDuration]
     )
 
+    // 0 means that no effort of this length was recorded
+    if (best <= 0) continue
     const key = toWeekKey(workout.date)
     bestPerWeek.set(key, Math.max(bestPerWeek.get(key) || 0, best))
   }
@@ -1216,7 +1207,7 @@ async function buildPowerDurationChart(
     datasets: [
       {
         label: `Best ${Math.round(targetDuration / 60)} min Power`,
-        data: buckets.map((bucket) => round(bestPerWeek.get(bucket) || 0)),
+        data: buckets.map((bucket) => bestPerWeek.get(bucket) ?? null),
         color: CHART_COLORS[0],
         type: 'line' as const
       }
@@ -1493,7 +1484,16 @@ async function buildTeamComparisonChart(
 
 async function loadDefaultSportSettings(userIds: string[]) {
   if (userIds.length === 0) {
-    return new Map<string, { ftp?: number | null; lthr?: number | null; maxHr?: number | null }>()
+    return new Map<
+      string,
+      {
+        ftp?: number | null
+        lthr?: number | null
+        maxHr?: number | null
+        powerZones?: unknown
+        hrZones?: unknown
+      }
+    >()
   }
   if (userIds.length === 1) {
     const userId = userIds[0]!
@@ -1503,7 +1503,14 @@ async function loadDefaultSportSettings(userIds: string[]) {
 
   const rows = await prisma.sportSettings.findMany({
     where: { userId: { in: userIds }, isDefault: true },
-    select: { userId: true, ftp: true, lthr: true, maxHr: true }
+    select: {
+      userId: true,
+      ftp: true,
+      lthr: true,
+      maxHr: true,
+      powerZones: true,
+      hrZones: true
+    }
   })
   return new Map(rows.map((row) => [row.userId, row]))
 }

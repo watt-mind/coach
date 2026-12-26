@@ -178,6 +178,38 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(summary.datasets[0].data).toEqual([spm])
   })
 
+  it('splits an unevenly sampled ride at half of its time', async () => {
+    const time = [
+      ...Array.from({ length: 1201 }, (_, i) => i),
+      ...Array.from({ length: 120 }, (_, i) => 1210 + i * 10)
+    ]
+    state.streams = {
+      time,
+      watts: time.map((second) => (second <= 1200 ? 200 : 180)),
+      heartrate: time.map(() => 140)
+    }
+
+    const split = await run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'half_split_power_hr'
+    })
+
+    expect(split.datasets[0].data[0]).toBeCloseTo(200)
+    expect(split.datasets[0].data[1]).toBeCloseTo(180, 0)
+    expect(split.annotations[0].label).toBe('Decoupling 10.0%')
+  })
+
+  it('gives the average speed of a selected segment', async () => {
+    state.streams = { time: [0, 10, 20, 30], distance: [0, 100, 150, 200] }
+
+    const summary = await run('athlete', {
+      metrics: [{ field: 'averageSpeed' }],
+      range: { start: 10, end: 30 }
+    })
+
+    expect(summary.datasets[0].data).toEqual([18])
+  })
+
   it('denies an unrelated viewer before reading any settings', async () => {
     state.settings = { athlete: settings(220, 150) }
 

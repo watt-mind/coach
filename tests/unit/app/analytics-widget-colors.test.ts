@@ -12,6 +12,9 @@ vi.mock('@tolgee/vue', async () => {
 vi.mock('~/composables/useTheme', () => ({
   useTheme: () => ({ isDark: { value: false }, colors: { value: { chartTooltip: {} } } })
 }))
+vi.mock('~/composables/useFormat', () => ({
+  useFormat: () => ({ getUserLocalDate: () => new Date('2026-06-15T00:00:00.000Z') })
+}))
 
 afterEach(() => setDarkChartColors(false))
 
@@ -78,5 +81,43 @@ describe('custom chart', () => {
       expect(old.borderColor).toBe('#123456')
       expect(chart().annotations['response-0'].borderColor).toBe(line.amber)
     }
+  })
+
+  it('puts the weeks of the previous period under the same weeks of this one', async () => {
+    const answer = (labels: string[], data: number[]) => ({
+      labels,
+      datasets: [{ label: 'TSS', data }]
+    })
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(answer(['2026-06-01', '2026-06-08', '2026-06-15'], [1, 2, 3]))
+      .mockResolvedValueOnce(answer(['2026-05-11', '2026-05-25'], [10, 30]))
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          type: 'bar',
+          grouping: 'weekly',
+          timeRange: {
+            type: 'fixed',
+            startDate: '2026-06-01T00:00:00.000Z',
+            endDate: '2026-06-21T23:59:59.999Z'
+          },
+          availableOverlays: [
+            { id: 'previous-period', label: 'Prior period', type: 'previousPeriod' }
+          ],
+          defaultOverlays: ['previous-period']
+        }
+      }
+    })
+    await flushPromises()
+
+    expect(fetch.mock.calls[1]![1].body.timeRange).toEqual({
+      startDate: '2026-05-11T00:00:00.000Z',
+      endDate: '2026-05-31T23:59:59.999Z'
+    })
+    const { datasets } = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+    expect(datasets[1].data).toEqual([10, null, 30])
   })
 })

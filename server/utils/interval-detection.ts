@@ -2497,6 +2497,30 @@ export function sampleCoverageSeconds(times: number[]): number[] {
   })
 }
 
+/** The index at which the second half of the recorded time starts. */
+export function halfTimeIndex(seconds: number[]): number {
+  const half = seconds.reduce((sum, value) => sum + value, 0) / 2
+  let elapsed = 0
+  for (let i = 0; i < seconds.length; i++) {
+    if (elapsed + seconds[i]! / 2 >= half) return i
+    elapsed += seconds[i]!
+  }
+  return seconds.length
+}
+
+/** The average of samples that each stand for a number of seconds, or null without any. */
+export function averageByTime(values: number[], seconds: number[]): number | null {
+  let sum = 0
+  let total = 0
+  for (let i = 0; i < values.length; i++) {
+    const weight = seconds[i] ?? 0
+    if (!Number.isFinite(values[i]) || weight <= 0) continue
+    sum += values[i]! * weight
+    total += weight
+  }
+  return total > 0 ? sum / total : null
+}
+
 export interface BestWindow {
   average: number
   startTime: number
@@ -3108,43 +3132,42 @@ export function calculateAerobicDecoupling(
   powerValues: number[],
   hrValues: number[]
 ): number | null {
-  if (
-    !powerValues ||
-    !hrValues ||
-    powerValues.length !== hrValues.length ||
-    powerValues.length < 600
-  ) {
-    // Need at least 10 minutes of data
-    return null
-  }
+  if (!powerValues || !hrValues || powerValues.length !== hrValues.length) return null
+
+  const covered =
+    times?.length === powerValues.length ? sampleCoverageSeconds(times) : powerValues.map(() => 1)
+  const total = (seconds: number[]) => seconds.reduce((sum, value) => sum + value, 0)
+  // Need at least 10 minutes of data
+  if (total(covered) < 600) return null
 
   // Filter out zeros and non-moving time (simplification: just zeros in power/hr)
-  const validData: { p: number; h: number }[] = []
+  const power: number[] = []
+  const hr: number[] = []
+  const seconds: number[] = []
   for (let i = 0; i < powerValues.length; i++) {
     const p = powerValues[i]
     const h = hrValues[i]
     if (p !== undefined && h !== undefined && p > 10 && h > 40) {
-      validData.push({ p, h })
+      power.push(p)
+      hr.push(h)
+      seconds.push(covered[i]!)
     }
   }
 
-  if (validData.length < 300) return null
+  if (total(seconds) < 300) return null
 
-  // Split into two halves
-  const midPoint = Math.floor(validData.length / 2)
-  const firstHalf = validData.slice(0, midPoint)
-  const secondHalf = validData.slice(midPoint)
+  const half = halfTimeIndex(seconds)
 
   // Calculate Efficiency Factor (EF) = AvgPower / AvgHR
-  const getEF = (data: { p: number; h: number }[]) => {
-    if (data.length === 0) return 0
-    const avgP = data.reduce((sum, d) => sum + d.p, 0) / data.length
-    const avgH = data.reduce((sum, d) => sum + d.h, 0) / data.length
-    return avgH > 0 ? avgP / avgH : 0
+  const getEF = (from: number, to?: number) => {
+    const weights = seconds.slice(from, to)
+    const avgP = averageByTime(power.slice(from, to), weights)
+    const avgH = averageByTime(hr.slice(from, to), weights)
+    return avgP && avgH ? avgP / avgH : 0
   }
 
-  const ef1 = getEF(firstHalf)
-  const ef2 = getEF(secondHalf)
+  const ef1 = getEF(0, half)
+  const ef2 = getEF(half)
 
   if (ef1 === 0) return null
 

@@ -4,8 +4,7 @@ import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
-import { getZoneIndex } from '../../utils/training-metrics'
+import { resolveDisplayZones, sampleZoneIndex } from '../../utils/analytics/display-zones'
 import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
 import {
@@ -102,19 +101,7 @@ export default defineEventHandler(async (event) => {
           !setting.isDefault && setting.types?.some((type: string) => matchingTypes.includes(type))
       ) || defaultSettings
     : defaultSettings
-  const displayFtp = displaySettings?.ftp || user.ftp || null
-  const displayLthr = displaySettings?.lthr || user.lthr || null
-  const displayMaxHr = displaySettings?.maxHr || user.maxHr || null
-  const powerZones =
-    (displaySettings?.powerZones as any[])?.length > 0
-      ? (displaySettings.powerZones as any[])
-      : displayFtp
-        ? calculatePowerZones(displayFtp)
-        : []
-  const hrZones =
-    (displaySettings?.hrZones as any[])?.length > 0
-      ? (displaySettings.hrZones as any[])
-      : calculateHrZones(displayLthr, displayMaxHr)
+  const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
   // 2. Fetch only the three series actually aggregated below (time/watts/heartrate),
   // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
@@ -177,22 +164,11 @@ export default defineEventHandler(async (event) => {
 
       bucket.totalDuration += delta
 
-      const w = watts[i]
-      if (w !== undefined && w !== null) {
-        const zIndex = getZoneIndex(w, powerZones)
-        if (zIndex !== -1 && bucket.powerZones[zIndex] !== undefined) {
-          bucket.powerZones[zIndex] += delta
-        }
-      }
+      const powerIndex = sampleZoneIndex(watts[i], powerZones, 'power')
+      if (powerIndex !== -1) bucket.powerZones[powerIndex]! += delta
 
-      const h = hr[i]
-      // 0 bpm is a sensor gap
-      if (h !== undefined && h !== null && h > 0) {
-        const zIndex = getZoneIndex(h, hrZones)
-        if (zIndex !== -1 && bucket.hrZones[zIndex] !== undefined) {
-          bucket.hrZones[zIndex] += delta
-        }
-      }
+      const hrIndex = sampleZoneIndex(hr[i], hrZones, 'hr')
+      if (hrIndex !== -1) bucket.hrZones[hrIndex]! += delta
     }
   }
 
