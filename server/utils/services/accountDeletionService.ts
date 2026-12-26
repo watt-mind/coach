@@ -26,6 +26,12 @@ const REDACTED_CHAT_MESSAGE = {
   seen: Prisma.DbNull
 } satisfies Prisma.ChatMessageUncheckedUpdateManyInput
 
+const REDACTED_AUDIT_LOG = {
+  ipAddress: null,
+  userAgent: null,
+  metadata: Prisma.DbNull
+} satisfies Prisma.AuditLogUncheckedUpdateManyInput
+
 const REDACTED_SUPPORT_MESSAGE = {
   userId: null,
   email: null,
@@ -111,7 +117,7 @@ export async function scheduleAccountDeletion(options: ScheduleAccountDeletionOp
       jobId: handle.id,
       initiatedBy: actor.type,
       actorUserId: actor.id,
-      actorEmail: actor.email || null
+      ...(actor.type === 'admin' ? { actorEmail: actor.email || null } : {})
     },
     event
   })
@@ -411,6 +417,11 @@ export async function runDeleteUserAccount(payload: {
       prisma.supportMessage.updateMany({
         where: supportMessages,
         data: REDACTED_SUPPORT_MESSAGE
+      }),
+      // What admins did to the account stays, with the details of the admin.
+      prisma.auditLog.updateMany({
+        where: { userId, NOT: { action: { startsWith: 'admin', mode: 'insensitive' } } },
+        data: REDACTED_AUDIT_LOG
       }),
       // Again for a room that was opened meanwhile.
       prisma.chatRoom.deleteMany({ where: soloRooms }),

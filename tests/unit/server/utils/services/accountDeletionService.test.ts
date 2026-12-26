@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   redactChatMessages: vi.fn(),
   redactSupportMessages: vi.fn(),
   redactUsage: vi.fn(),
+  redactAuditLogs: vi.fn(),
   updateDeliveries: vi.fn(),
   transaction: vi.fn(),
   revoke: vi.fn(),
@@ -55,6 +57,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     apiKey: { deleteMany: (query: unknown) => mocks.revoke('apiKey', query) },
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
+    auditLog: { updateMany: mocks.redactAuditLogs },
     emailDelivery: { updateMany: mocks.updateDeliveries },
     supportMessage: { updateMany: mocks.redactSupportMessages },
     chatRoom: { deleteMany: mocks.deleteChatRooms },
@@ -372,18 +375,20 @@ describe('runDeleteUserAccount and AI usage', () => {
       'clear keys',
       'redact emails',
       'redact support messages',
+      'redact audit logs',
       'delete chat rooms',
       'lock teams',
       'delete groups',
       'delete'
     ]
-    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[6])
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[7])
     mocks.redactUsage.mockReturnValue(steps[1])
     mocks.updateDeliveries.mockReturnValueOnce(steps[2]).mockReturnValueOnce(steps[3])
     mocks.redactSupportMessages.mockReturnValue(steps[4])
-    mocks.deleteChatRooms.mockReturnValue(steps[5])
-    mocks.deleteGroups.mockReturnValue(steps[7])
-    mocks.deleteUser.mockReturnValue(steps[8])
+    mocks.redactAuditLogs.mockReturnValue(steps[5])
+    mocks.deleteChatRooms.mockReturnValue(steps[6])
+    mocks.deleteGroups.mockReturnValue(steps[8])
+    mocks.deleteUser.mockReturnValue(steps[9])
 
     await run()
 
@@ -400,6 +405,18 @@ describe('runDeleteUserAccount and AI usage', () => {
         entityId: null,
         turnId: null
       }
+    })
+  })
+
+  it('clears the details of the activity log, except what admins did', async () => {
+    await run()
+
+    expect(mocks.redactAuditLogs).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        userId: 'user-1',
+        NOT: { action: { startsWith: 'admin', mode: 'insensitive' } }
+      },
+      data: { ipAddress: null, userAgent: null, metadata: Prisma.DbNull }
     })
   })
 
