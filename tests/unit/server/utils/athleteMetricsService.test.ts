@@ -23,7 +23,8 @@ const {
   updateGoalMock,
   findManyRecommendationMock,
   upsertWellnessMock,
-  updateManyMock
+  updateManyMock,
+  createHistoryMock
 } = vi.hoisted(() => ({
   findUniqueUserMock: vi.fn(),
   updateUserMock: vi.fn(),
@@ -34,7 +35,8 @@ const {
   updateGoalMock: vi.fn(),
   findManyRecommendationMock: vi.fn(),
   upsertWellnessMock: vi.fn(),
-  updateManyMock: vi.fn()
+  updateManyMock: vi.fn(),
+  createHistoryMock: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -58,6 +60,7 @@ vi.mock('../../../../server/utils/db', () => ({
       upsert: upsertWellnessMock
     },
     metricHistory: {
+      create: createHistoryMock,
       createMany: vi.fn()
     },
     recommendation: {
@@ -349,14 +352,53 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
   it.each([
     ['its profile id', { sportProfileId: 'run', sportName: 'Renamed' }],
     ['only its profile name', { sportName: 'Run' }]
-  ])('keeps to the run profile by %s when the workout is deleted', async (_case, target) => {
-    await apply('LTHR', { oldValue: 170, newValue: 178, workoutId: 'deleted', ...target })
+  ])('keeps to the run profile by %s, whatever the workout is now', async (_case, target) => {
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'Ride' })
+    await apply('LTHR', { oldValue: 170, newValue: 178, workoutId: 'edited', ...target })
 
     expect(updateUserMock).not.toHaveBeenCalled()
     expect(updatedProfiles()).toEqual(['run'])
   })
 
-  it('still sets the general values for a ride whose workout is deleted', async () => {
+  it.each(['FTP', 'LTHR', 'MAX_HR', 'THRESHOLD_PACE'])(
+    'refuses a %s whose workout was deleted',
+    async (metric) => {
+      const history = { newValue: metric === 'THRESHOLD_PACE' ? 250 : 260, workoutId: 'deleted' }
+      await expectRefused(apply(metric, { ...history, sportProfileId: 'run' }))
+      expect(createHistoryMock).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['FTP', 200, 250],
+    ['LTHR', 160, 165],
+    ['MAX_HR', 185, 190]
+  ])(
+    'logs an accepted general %s with the value from before',
+    async (metric, oldValue, newValue) => {
+      await apply(metric, { oldValue, newValue, sportProfileId: 'ride' })
+
+      // `findFtpForDate` reads the changes that are logged as MANUAL.
+      expect(createHistoryMock).toHaveBeenCalledExactlyOnceWith({
+        data: {
+          userId: 'user-1',
+          type: metric,
+          value: newValue,
+          oldValue,
+          source: 'MANUAL',
+          date: expect.any(Date)
+        }
+      })
+    }
+  )
+
+  it('logs no change of the general values for a value of one sport', async () => {
+    await apply('LTHR', { oldValue: 170, newValue: 178, sportProfileId: 'run' })
+
+    expect(createHistoryMock).not.toHaveBeenCalled()
+  })
+
+  it('still sets the general values for a ride whose workout is not recorded', async () => {
     await apply('LTHR', { oldValue: 160, newValue: 165, sportProfileId: 'ride' })
 
     expect(updateUserMock).toHaveBeenCalledTimes(1)

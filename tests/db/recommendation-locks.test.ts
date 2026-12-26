@@ -10,6 +10,7 @@ import {
   createIntervalsPlannedWorkout,
   updateIntervalsPlannedWorkout
 } from '../../server/utils/intervals'
+import { userRepository } from '../../server/utils/repositories/userRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import { processSyncQueueItem } from '../../server/utils/intervals-sync'
 import { beginStructureGenerationRun } from '../../server/utils/structure-generation-run'
@@ -369,6 +370,18 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     expect(results).toMatchObject([{ success: true }, { success: true }])
     expect(await stored('ftp')).toEqual({ user: 262, default: 262, ride: 262, run: 250 })
     expect(await cards()).toMatchObject([{ status: 'COMPLETED' }])
+  })
+
+  it('measures a ride from before the acceptance against the FTP of its day (CW-1431)', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000)
+    await detect('FTP', 'ride', 250, 262)
+    const [card] = await cards()
+    await completeProfileRecommendation(userId, card!.id)
+
+    expect(await userRepository.findFtpForDate(userId, yesterday, 'Ride')).toBe(250)
+    expect(await userRepository.findFtpForDate(userId, new Date(Date.now() + 1000), 'Ride')).toBe(
+      262
+    )
   })
 
   it('keeps the power of a run out of the cycling FTP (CW-1406)', async () => {

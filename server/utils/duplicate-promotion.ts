@@ -8,7 +8,8 @@ import { deduplicationService, findStoredPrimary } from './services/deduplicatio
  * the other copies to that one. A hidden workout can have copies of its own (CW-1397): these stay
  * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
  * the best of them becomes visible. Returns the earliest date whose training load changes, or null
- * when it stays the same.
+ * when it stays the same. `onPromoted` gets the copy that became visible: it can hold records that
+ * the deleted workout did not, so the caller checks it for personal bests after the commit.
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
@@ -18,7 +19,8 @@ export async function promoteBestDuplicate(
     date: Date
     isDuplicate: boolean
     plannedWorkoutId: string | null
-  }
+  },
+  onPromoted?: (workoutId: string) => void
 ): Promise<Date | null> {
   const { userId } = workout
   if (workout.isDuplicate) {
@@ -58,5 +60,6 @@ export async function promoteBestDuplicate(
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
   })
+  onPromoted?.(survivor.id)
   return survivor.date < workout.date ? survivor.date : workout.date
 }

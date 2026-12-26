@@ -13,6 +13,7 @@ import {
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
   detectIntervals,
@@ -3831,8 +3832,10 @@ function deriveDurabilitySignals(params: {
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && family === 'run' && speed.length >= 120) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && power.length >= 120 && hr.length >= 120) {
     const fatigue = calculateFatigueSensitivity(
@@ -4017,8 +4020,10 @@ function deriveSportSpecificSignals(params: {
 
   if (speed.length >= 120 && paceDriftApplicable) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) pacingDriftPct = round(((first - last) / first) * 100, 1)
   }
 

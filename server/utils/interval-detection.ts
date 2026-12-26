@@ -6,7 +6,11 @@ import {
   sampleCadenceSeconds
 } from '../../shared/sample-clock'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
-import { replaceImplausibleHeartRate, replaceImplausiblePower } from './stream-plausibility'
+import {
+  powerForBestEfforts,
+  replaceImplausibleHeartRate,
+  WHOLE_NUMBER_OFFSET
+} from './stream-plausibility'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -259,7 +263,7 @@ export interface HrZoneRefs {
 
 /** False for a stream of zeros, which a sensor that is not connected can leave behind. */
 export function hasReadings(values: number[] | null | undefined): boolean {
-  return Boolean(values?.some((value) => value > 0))
+  return Boolean(values?.some((value) => value > WHOLE_NUMBER_OFFSET))
 }
 
 /**
@@ -2928,7 +2932,7 @@ export function findPeakEfforts(
   const windows = findBestWindows(
     times,
     metric === 'power'
-      ? replaceImplausiblePower(values)
+      ? powerForBestEfforts(values)
       : metric === 'heartrate'
         ? replaceImplausibleHeartRate(values)
         : values,

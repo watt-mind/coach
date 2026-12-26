@@ -36,6 +36,7 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
+  attachStreamsToWorkouts: vi.fn(async (records: any[]) => records),
   workoutStreamRepository: {
     findSeriesByWorkoutIds: vi.fn(
       async (ids: string[]) =>
@@ -64,6 +65,13 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: {
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
+      update: vi.fn(async ({ where, data }) =>
+        Object.assign(
+          db.workouts.find((w) => matches(w, where)),
+          data
+        )
+      ),
+      updateMany: vi.fn(),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
       delete: vi.fn(async ({ where }) => {
         const row = db.workouts.find((w) => matches(w, where))
@@ -206,6 +214,25 @@ describe('DELETE /api/workouts/:id', () => {
 
       expect(power()).toBeUndefined()
       expect(db.bests).toHaveLength(3)
+    })
+
+    it('has the copy that takes its place checked for records of its own', async () => {
+      Object.assign(
+        db.workouts.find((w) => w.id === 'copy')!,
+        {
+          duplicateOf: 'easy',
+          exercises: []
+        }
+      )
+
+      await remove('easy')
+
+      expect(db.workouts.find((w) => w.id === 'copy')).toMatchObject({ isDuplicate: false })
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+        'rebuild-personal-bests',
+        { userId: 'user-1', mode: 'rebuild', types: [], detectWorkoutId: 'copy' },
+        { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+      )
     })
 
     it('leaves records alone and skips the job when the deleted workout set none', async () => {

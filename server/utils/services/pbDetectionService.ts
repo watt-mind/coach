@@ -249,7 +249,8 @@ export const pbDetectionService = {
     }
 
     const userId = workout.userId || workout.user?.id
-    if (!userId) return null
+    // The visible copy counts, whoever asked for the check.
+    if (!userId || workout.isDuplicate) return null
 
     const candidates = this.collectCandidates(workout)
     await this.separateSports(userId, candidates, prisma)
@@ -303,6 +304,12 @@ export const pbDetectionService = {
         }
       })
       if (!workout || workout.isDuplicate) return
+
+      // A corrected recording can come without the series that a record was measured on. The stored
+      // streams decide, because a partial update leaves out series that stay.
+      if (streams?.time?.length && !(streams.watts?.length && streams.distance?.length)) {
+        await this.rebuildUnsupported(workout.userId, workoutId)
+      }
 
       const candidates = this.collectCandidates({ ...workout, streams })
       if (candidates.length === 0) {

@@ -125,3 +125,12 @@ describe('computePowerCurveWindows', () => {
     expect(performance.now() - started).toBeLessThan(1000)
   })
 })
+
+it('counts negative power as 0 in every best effort', () => {
+  const watts = [200, 200, -100, 200, 200]
+  const time = [0, 1, 2, 3, 4]
+
+  expect(computePowerCurveWindows(watts, time, [5])[0]!.power).toBe(160)
+  expect(calculateBestPowers(watts, time, [5])).toEqual([160])
+  expect(findPeakEfforts(time, watts, 'power', [{ sec: 5, label: '5s' }])[0]!.value).toBe(160)
+})
