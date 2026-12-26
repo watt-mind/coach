@@ -37,13 +37,9 @@ export async function clearStaleSyncStatus(integrationId: string, provider: stri
   console.warn(`[Sync] Cleared stale SYNCING status for ${provider} (integration ${integrationId})`)
 }
 
-function isQueuedOrExecuting({ status }: { status: string }) {
-  return status === 'QUEUED' || status === 'EXECUTING'
-}
-
 async function blocksSync(taskId: string, userId: string, syncing: boolean) {
   const runs = await listActiveTaskRuns(taskId, userId)
-  return runs.some((run) => isQueuedOrExecuting(run) || (syncing && run.status === 'DELAYED'))
+  return runs.some((run) => syncing || run.status !== 'DELAYED')
 }
 
 export async function isProviderActivelySyncing(
@@ -103,7 +99,7 @@ export async function resolveSyncAllBlock(userId: string): Promise<SyncBlockResu
   let batchDelayed = false
   try {
     const runs = await listActiveTaskRuns('ingest-all', userId)
-    batchRunning = runs.some(isQueuedOrExecuting)
+    batchRunning = runs.some((run) => run.status !== 'DELAYED')
     batchDelayed = runs.some((run) => run.status === 'DELAYED')
   } catch (error) {
     // Same fail-closed reasoning as isProviderActivelySyncing above: an

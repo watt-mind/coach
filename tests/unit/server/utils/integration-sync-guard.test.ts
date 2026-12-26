@@ -189,3 +189,22 @@ it('lets manual and batch sync proceed past delayed work unless the provider is 
   expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
   expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
 })
+
+it.each(['WAITING', 'DEQUEUED', 'REATTEMPTING', 'FROZEN'])(
+  'blocks manual and batch sync while a job is %s',
+  async (status) => {
+    const { resolveProviderSyncBlock, resolveSyncAllBlock } =
+      await import('../../../../server/utils/integration-sync-guard')
+    prismaMock.integration.updateMany.mockClear()
+    const provider = { id: 'w', provider: 'withings', syncStatus: 'SYNCING' }
+    prismaMock.integration.findMany.mockResolvedValue([provider])
+    isTaskRunningMock.mockImplementation(async (task) =>
+      task === 'ingest-withings' ? status : false
+    )
+    expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
+    expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
+    isTaskRunningMock.mockImplementation(async (task) => (task === 'ingest-all' ? status : false))
+    expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
+  }
+)
