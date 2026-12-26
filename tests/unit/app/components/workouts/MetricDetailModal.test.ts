@@ -21,7 +21,8 @@ const historyOf = (...values: number[]) => ({
     date: '2026-03-08T00:00:00Z',
     title: 'Before',
     value
-  }))
+  })),
+  periodPoints: values.map((value) => ({ date: '2026-03-08T00:00:00Z', value }))
 })
 
 const mount = async (props: Record<string, unknown>) => {
@@ -96,6 +97,17 @@ describe('MetricDetailModal (CW-1344)', () => {
     expect((await mount({ metricKey, numericValue: value })).text()).toContain(km)
     Object.assign(profile, { distanceUnits: 'Miles', temperatureUnits: 'Fahrenheit' })
     expect((await mount({ metricKey, numericValue: value })).text()).toContain(mi)
+  })
+
+  it('averages the whole period, not only the listed activities', async () => {
+    vi.stubGlobal('$fetch', async () => ({
+      ...historyOf(100, 100),
+      periodPoints: historyOf(100, 100, 100, 230).periodPoints
+    }))
+    const wrapper = await mount({ metricKey: 'Avg Power', value: '100 W' })
+    expect((wrapper.vm as any).avg45d).toBeCloseTo(132.5)
+    expect((wrapper.vm as any).max45d).toBe(230)
+    expect((wrapper.vm as any).history.points).toHaveLength(2)
   })
 
   it('gives no percentage for a temperature', async () => {

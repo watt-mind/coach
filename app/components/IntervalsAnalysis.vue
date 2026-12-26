@@ -178,7 +178,7 @@
                 <td
                   class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
                 >
-                  {{ formatDuration(interval.duration) }}
+                  {{ formatDuration(movingSeconds(interval)) }}
                 </td>
                 <td
                   class="px-3 py-3 sm:px-6 whitespace-nowrap text-sm font-semibold text-highlighted tabular-nums"
@@ -443,7 +443,7 @@
                       interval.type === 'STEADY'
                         ? 'intervals_card_tip_steady'
                         : 'intervals_card_tip_interval',
-                      { duration: formatDuration(interval.duration) }
+                      { duration: formatDuration(movingSeconds(interval)) }
                     )
                   ]
                   if (interval.avg_power)
@@ -483,13 +483,18 @@
     }
   })
 
+  /** Without the pauses, as the interval table and the analysis count it. */
+  function movingSeconds(interval: { duration: number; moving_duration?: number }) {
+    return interval.moving_duration ?? interval.duration
+  }
+
   // Computed properties for display logic
   const workIntervals = computed(() => {
     return data.value?.intervals.filter((i: any) => i.type === 'WORK') || []
   })
 
   const totalWorkDuration = computed(() => {
-    return workIntervals.value.reduce((sum: number, i: any) => sum + i.duration, 0)
+    return workIntervals.value.reduce((sum: number, i: any) => sum + movingSeconds(i), 0)
   })
 
   // STEADY is the single whole-session block the engine emits for a continuous
@@ -500,7 +505,7 @@
   })
 
   const totalSteadyDuration = computed(() => {
-    return steadyIntervals.value.reduce((sum: number, i: any) => sum + i.duration, 0)
+    return steadyIntervals.value.reduce((sum: number, i: any) => sum + movingSeconds(i), 0)
   })
 
   const isSteadySession = computed(

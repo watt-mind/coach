@@ -57,6 +57,9 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   kilojoules: true
 } as const
 
+/** The longest period that the modal compares with. A day more, as it counts in the local time zone. */
+const PERIOD_MS = 46 * 24 * 60 * 60 * 1000
+
 function normalizeMetricKey(metricKey: string) {
   return metricKey.trim().toLowerCase()
 }
@@ -204,18 +207,32 @@ export default defineEventHandler(async (event) => {
     return { metricKey, activityType: null, points: [] }
   }
 
-  const candidateRecords = await prisma.workout.findMany({
-    where: {
-      userId: workout.userId,
-      isDuplicate: false,
-      type: { in: recordedActivityTypes(workout.type) },
-      id: { not: workout.id },
-      date: { lt: workout.date }
-    },
-    orderBy: { date: 'desc' },
-    take: limit * 3,
-    select: METRIC_HISTORY_WORKOUT_SELECT
-  })
+  const where = {
+    userId: workout.userId,
+    isDuplicate: false,
+    type: { in: recordedActivityTypes(workout.type) },
+    id: { not: workout.id }
+  }
+  // The list shows a few activities, the averages need all of the period
+  const [latestRecords, periodRecords] = await Promise.all([
+    prisma.workout.findMany({
+      where: { ...where, date: { lt: workout.date } },
+      orderBy: { date: 'desc' },
+      take: limit * 3,
+      select: METRIC_HISTORY_WORKOUT_SELECT
+    }),
+    prisma.workout.findMany({
+      where: {
+        ...where,
+        date: { gte: new Date(workout.date.getTime() - PERIOD_MS), lt: workout.date }
+      },
+      orderBy: { date: 'desc' },
+      select: METRIC_HISTORY_WORKOUT_SELECT
+    })
+  ])
+  const candidateRecords = [
+    ...new Map([...latestRecords, ...periodRecords].map((record) => [record.id, record])).values()
+  ]
 
   const needsSessionSummary = SESSION_SUMMARY_METRIC_KEYS.has(normalizeMetricKey(metricKey))
   const extrasMetaByWorkoutId =
@@ -225,32 +242,25 @@ export default defineEventHandler(async (event) => {
         )
       : new Map()
 
-  const candidates = candidateRecords.map((candidate) => {
-    const extrasMeta = extrasMetaByWorkoutId.get(candidate.id)
-    return { ...candidate, streams: extrasMeta == null ? null : { extrasMeta } }
-  })
-
-  const points = candidates
-    .map((item) => {
-      const value = extractMetricValue(item, metricKey)
-      if (value === null || value === undefined || !Number.isFinite(Number(value))) return null
-
-      return {
-        workoutId: item.id,
-        date: item.date,
-        title: item.title,
-        value: Number(value)
-      }
+  const toPoints = (records: typeof candidateRecords) =>
+    records.flatMap((record) => {
+      const extrasMeta = extrasMetaByWorkoutId.get(record.id)
+      const value = extractMetricValue(
+        { ...record, streams: extrasMeta == null ? null : { extrasMeta } },
+        metricKey
+      )
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
+      return { workoutId: record.id, date: record.date, title: record.title, value: Number(value) }
     })
-    .filter((item): item is { workoutId: string; date: Date; title: string; value: number } =>
-      Boolean(item)
-    )
-    .slice(0, limit)
+
+  const points = toPoints(latestRecords).slice(0, limit)
+  const periodPoints = toPoints(periodRecords).map(({ date, value }) => ({ date, value }))
 
   return {
     metricKey,
     activityType: workout.type,
     currentDate: workout.date,
-    points
+    points,
+    periodPoints
   }
 })

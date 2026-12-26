@@ -549,3 +549,97 @@ describe('GET /api/workouts/[id]/intervals shared detection candidate (CW-434)',
     expect(result.intervals[2].type).toBe('WORK')
   })
 })
+
+describe('GET /api/workouts/[id]/intervals measurements', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { email: 'a@b.c' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'user-1', ftp: FTP } as any)
+  })
+  const load = async (query = {}) => (await (await getHandler())(event(query) as any)) as any
+
+  it('shows how long a lap took without its pauses, as the analysis counts it', async () => {
+    const time = Array.from({ length: 721 }, (_, i) => i)
+    const lap = { type: 'WORK', average_speed: 3 }
+    const workout = mountWorkout({
+      type: 'TrailRun',
+      streams: { time, velocity: time.map(() => 3) },
+      laps: [
+        { ...lap, start_index: 0, end_index: 361, start_time: 0, end_time: 360, moving_time: 300 },
+        { ...lap, start_index: 361, end_index: 721, start_time: 361, end_time: 720 }
+      ]
+    })
+
+    const { intervals, detectionMetric } = await load()
+
+    expect(detectionMetric).toBe('intervals.icu')
+    expect(intervals[0]).toMatchObject({ duration: 360, moving_duration: 300 })
+    expect(intervals[1]).not.toHaveProperty('moving_duration')
+    expect(getActualIntervalsForAnalysis(workout, null, analysisRefs())[0]!.durationSeconds).toBe(
+      300
+    )
+  })
+
+  it('lists the planned steps in watts and at the samples that recorded them', async () => {
+    const time = Array.from({ length: 121 }, (_, i) => i * 5)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map(() => 200) },
+      structuredWorkout: {
+        steps: [
+          { type: 'Warmup', durationSeconds: 60 },
+          {
+            reps: 2,
+            steps: [
+              { type: 'Active', durationSeconds: 60, power: { value: 200, units: 'watts' } },
+              { type: 'Rest', durationSeconds: 60, power: { range: { start: 0.4, end: 0.6 } } }
+            ]
+          },
+          { type: 'Active', durationSeconds: 60, power: { value: 90, units: '%' } },
+          { type: 'Cooldown', durationSeconds: 3600, power: { value: 0.5 } },
+          { type: 'Rest', durationSeconds: 60 }
+        ]
+      }
+    })
+
+    const { audit, chartData } = await load({ debug: 'true' })
+
+    expect(audit.planned.map((step: any) => step.avg_power)).toEqual([
+      undefined,
+      200,
+      125,
+      200,
+      125,
+      225,
+      125,
+      undefined
+    ])
+    expect(audit.planned[1]).toMatchObject({
+      start_time: 60,
+      end_time: 120,
+      start_index: 12,
+      end_index: 23
+    })
+    expect(audit.planned.at(-1)).toMatchObject({ start_index: null, end_index: null })
+    expect(chartData.plannedPower.slice(10, 14)).toEqual([null, null, 200, 200])
+  })
+
+  it('counts the depletion from the reserve of the workout', async () => {
+    const time = Array.from({ length: 600 }, (_, i) => i)
+    const streams = { time, watts: time.map(() => 150) }
+    const workout = mountWorkout({ type: 'Ride', streams })
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({ ...workout, wPrime: 15000 } as any)
+
+    expect((await load()).advanced.wPrime).toMatchObject({ capacity: 15000, maxDepletion: 0 })
+  })
+
+  it('draws the average of the samples between two points', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map((t) => (t % 2 ? 300 : 100)) }
+    })
+
+    expect(new Set((await load()).chartData.power)).toEqual(new Set([200]))
+  })
+})

@@ -1620,7 +1620,7 @@ function inferPaceConfidence(
   return 'low'
 }
 
-function getStructuredSteps(structuredWorkout: any): any[] {
+export function getStructuredSteps(structuredWorkout: any): any[] {
   if (Array.isArray(structuredWorkout)) return structuredWorkout
   if (
     structuredWorkout &&
@@ -1788,7 +1788,7 @@ function flattenPlannedSteps(
   return flattened
 }
 
-function getRawIntervals(workout: any): any[] {
+export function getRawIntervals(workout: any): any[] {
   const raw = workout?.rawJson as any
   if (Array.isArray(raw?.icu_intervals)) {
     return raw.icu_intervals.map((interval: any) => ({
@@ -1875,6 +1875,18 @@ function toSampleIndex(value: unknown): number | null {
   return Math.floor(numeric)
 }
 
+/** How long a lap or a detected interval took without its pauses, 0 when it does not say. */
+export function intervalMovingSeconds(interval: any): number {
+  const known = [
+    interval?.moving_time,
+    interval?.moving_duration,
+    interval?.elapsed_time,
+    interval?.duration,
+    interval?.durationSeconds
+  ]
+  return Number(known.find((seconds) => seconds != null)) || 0
+}
+
 function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
   const hasPower = intervals.some((i) => (i?.average_watts ?? i?.avg_power) > 0)
   return intervals
@@ -1894,14 +1906,7 @@ function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
-        durationSeconds:
-          Number(
-            interval?.moving_time ??
-              interval?.elapsed_time ??
-              interval?.duration ??
-              interval?.durationSeconds ??
-              0
-          ) || 0,
+        durationSeconds: intervalMovingSeconds(interval),
         avgPower: hasPower && watts === 0 ? 0 : positiveOrNull(Number(watts)),
         avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
         avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
@@ -2057,6 +2062,41 @@ function resolveComparableTargetValue(
     return refs.thresholdPace > 0 ? share * refs.thresholdPace : null
   }
   return null
+}
+
+/**
+ * The steps of a plan one after the other, repeats written out, with the middle of the power target
+ * in watts. Null for a step without a power target.
+ */
+export function getPlannedPowerSteps(plannedWorkout: any, refs: AnalysisRefs) {
+  const steps = listExecutablePlannedSteps(
+    getStructuredSteps(plannedWorkout?.structuredWorkout)
+  ).map(({ step }) => step)
+  const types = classifyPlannedSteps(steps, refs)
+
+  return steps.flatMap((step, index) => {
+    const durationSeconds = plannedStepDurationSeconds(step)
+    if (durationSeconds <= 0) return []
+    const target = {
+      metric: 'power',
+      targetValue: getTargetValue(step.power),
+      targetRange: step.power?.range,
+      targetUnits:
+        String(step.power?.units || '')
+          .trim()
+          .toLowerCase() || null
+    } as FlattenedPlannedStep
+    const bounds = resolveComparableTargetBounds(target, refs)
+    const watts = bounds
+      ? (bounds.start + bounds.end) / 2
+      : resolveComparableTargetValue(target, refs)
+    return {
+      type: types[index] ?? 'WORK',
+      label: step.name as string | undefined,
+      durationSeconds,
+      watts: watts === null ? null : Math.round(watts)
+    }
+  })
 }
 
 /**
@@ -2663,12 +2703,16 @@ export function getActualIntervalsForAnalysis(
 export function getActualIntervalsSourceForAnalysis(
   workout: any,
   plannedWorkout?: any,
-  refsInput?: AnalysisRefs
+  refsInput?: AnalysisRefs,
+  /** What `buildDetectedIntervalCandidate` found, when the caller already has it. */
+  detected?: Interval[]
 ): 'raw' | 'detected' | 'none' {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
   const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
-  const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
+  const detectedActual = detected
+    ? mapIntervalsToActual(detected)
+    : buildDetectedIntervals(workout, plannedWorkout, refs)
 
   if (rawActual.length === 0) return detectedActual.length > 0 ? 'detected' : 'none'
   if (detectedActual.length === 0) return 'raw'

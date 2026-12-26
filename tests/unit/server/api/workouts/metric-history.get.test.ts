@@ -8,6 +8,7 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
 }))
 
 let metricKey: string
+const findMany = vi.fn()
 const workout = {
   id: 'w-1',
   userId: 'athlete',
@@ -35,7 +36,7 @@ beforeAll(() => {
   vi.stubGlobal('getQuery', () => ({ metricKey }))
   vi.stubGlobal('getRouterParam', () => 'w-1')
   vi.stubGlobal('prisma', {
-    workout: { findFirst: async () => workout, findMany: async () => [{ ...workout, id: 'w-0' }] }
+    workout: { findFirst: async () => workout, findMany }
   })
 })
 
@@ -58,8 +59,28 @@ it.each([
   ['Work (kJ)', 650]
 ])('reads the history of %s, as the workout page names it', async (key, value) => {
   metricKey = key
+  findMany.mockResolvedValue([{ ...workout, id: 'w-0' }])
   const { default: handler } =
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points } = await (handler as any)({})
   expect(points).toMatchObject([{ workoutId: 'w-0', value }])
+})
+
+it('returns every activity of the period for the averages, also those that are not listed', async () => {
+  metricKey = 'Avg Cadence'
+  const rides = Array.from({ length: 60 }, (_, i) => ({
+    ...workout,
+    id: `w-${i}`,
+    date: new Date(workout.date.getTime() - (i + 1) * 12 * 3_600_000)
+  }))
+  findMany.mockImplementation(async ({ where, take }: any) =>
+    rides.filter(({ date }) => date < where.date.lt && !(date < where.date.gte)).slice(0, take)
+  )
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+
+  expect(points).toHaveLength(12)
+  expect(periodPoints).toHaveLength(60)
+  expect(periodPoints[0]).toEqual({ date: rides[0]!.date, value: 83 })
 })
