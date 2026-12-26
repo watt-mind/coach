@@ -57,6 +57,36 @@ it('counts sampled coverage over five minutes for power and heart rate', async (
   expect(modal.text()).toContain('20m')
 })
 
+it('shows a sport with other zones in the zones of the rows', async () => {
+  const modal = await openWeek()
+  const userZones = {
+    powerZones: [],
+    hrZones: [
+      { name: 'Easy', min: 0, max: 150 },
+      { name: 'Hard', min: 151, max: 200 }
+    ]
+  }
+  const run = { workoutId: 'a', hrZoneTimes: [0, 0, 1200], powerZoneTimes: null }
+  const bar = (name: string) =>
+    modal.find(`[aria-label^="${name}:"]`).element.previousElementSibling
+
+  await modal.setProps({
+    streamsLoading: false,
+    userZones,
+    streams: [{ ...run, displayHrZoneTimes: [1200, 0] }]
+  })
+  expect(bar('Easy')?.textContent).toContain('20m')
+
+  // Without exact times it goes by the samples
+  const samples = { time: [0, 600], sampleSeconds: [600, 600], heartrate: [140, 140] }
+  await modal.setProps({ streams: [{ ...run, ...samples }] })
+  expect(bar('Easy')?.textContent).toContain('20m')
+
+  // and without those a zone above the rows stays in the last one
+  await modal.setProps({ streams: [run] })
+  expect(bar('Hard')?.textContent).toContain('20m')
+})
+
 it('offers a retry instead of empty zone bars after a failed request', async () => {
   const modal = await openWeek()
   await modal.setProps({ streamsLoading: false, streamsError: true })

@@ -867,7 +867,6 @@
     v-model="showWeekZoneModal"
     :week-data="selectedWeekData"
     :user-zones="userZones"
-    :all-sport-settings="allSportSettings"
     :streams-error="streamsError"
     :streams="selectedWeekStreams"
     :streams-loading="streamsLoading"
