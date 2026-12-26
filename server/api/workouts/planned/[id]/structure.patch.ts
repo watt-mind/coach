@@ -160,14 +160,16 @@ export default defineEventHandler(async (event) => {
     if (edit === 'changed') throw structureChangedError()
     descriptionEdit = edit
   }
-  const rawStrengthStructure =
-    Array.isArray(providedExercises) || Array.isArray(providedBlocks)
-      ? {
-          ...((workout.structuredWorkout as any) || {}),
-          ...(Array.isArray(providedBlocks) ? { blocks: providedBlocks } : {}),
-          ...(Array.isArray(providedExercises) ? { exercises: providedExercises } : {})
-        }
-      : null
+  const isStrengthEdit = Array.isArray(providedExercises) || Array.isArray(providedBlocks)
+  // Exercises replace the steps of an older structure, which would otherwise count a second time.
+  const { steps: replacedSteps, ...storedStructure } = (workout.structuredWorkout || {}) as any
+  const rawStrengthStructure = isStrengthEdit
+    ? {
+        ...storedStructure,
+        ...(Array.isArray(providedBlocks) ? { blocks: providedBlocks } : {}),
+        ...(Array.isArray(providedExercises) ? { exercises: providedExercises } : {})
+      }
+    : null
 
   const incomingStructure = rawStrengthStructure || { steps }
   const incomingLimitIssues = validateStructuredWorkoutLimits(incomingStructure)
@@ -192,7 +194,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const structuredWorkout = {
-    ...((workout.structuredWorkout as any) || {}),
+    ...storedStructure,
+    ...(!isStrengthEdit && replacedSteps !== undefined ? { steps: replacedSteps } : {}),
     ...(Array.isArray(providedSteps) || typeof text === 'string' ? { steps } : {}),
     // What the athlete typed says itself how long a step is, also in a workout that was imported.
     ...(Array.isArray(providedSteps) || typeof text !== 'string' ? {} : { source: 'MANUAL_EDIT' }),

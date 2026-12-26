@@ -275,15 +275,17 @@ export async function recalculateTemplateLoad(
       sessionDurationSec: next.durationSec
     })
   const metrics = rateNext(after[0]!)
-  const isHandSet =
-    Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before, durationSec)
+  // A zero is only somebody's choice when it is marked as one; else it stands for no load.
+  const isHandSet = tss
+    ? !isCalculated(tss, workIntensity, structuredWorkout, before, durationSec)
+    : tss === 0 && Boolean((structuredWorkout as any)?.isLoadHandSet)
   const unchanged = before.every((targeting, index) => {
     const old = ratePrevious(targeting)
     const now = rateNext(after[index]!)
     return old.tss === now.tss && old.workIntensity === now.workIntensity
   })
   // A template can be without a load that its steps come to.
-  if (unchanged && (tss || !metrics.tss)) return { isHandSet, load: null }
+  if (unchanged && (tss || isHandSet || !metrics.tss)) return { isHandSet, load: null }
   // The intensity follows the steps, also next to a load entered by hand.
   const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
   return { isHandSet, load }

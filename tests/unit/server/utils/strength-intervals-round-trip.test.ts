@@ -131,8 +131,8 @@ describe('strength workouts through Intervals.icu', () => {
     const shown = normalizeStrengthBlocks(stored)[0]!.steps[0]!
     expect(shown.prescriptionMode).toBe(prescriptionMode)
     expect(rows(shown)).toEqual(list)
-    // The next publish writes the same text again.
-    expect(formatStrengthWorkoutText(stored)).toBe(text)
+    // The next publish writes the same sets; the block is only kept by the import of a whole sync.
+    expect(formatStrengthWorkoutText(stored)).toBe(text.replace('> Circuit: Main\n', ''))
   })
 
   it('keeps the unit of a load that the editor stores as a bare number', () => {

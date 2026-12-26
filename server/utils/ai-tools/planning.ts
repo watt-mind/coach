@@ -1,3 +1,7 @@
+import {
+  applyStrengthSummaryPatch,
+  flattenStrengthBlocksToExercises
+} from '../strength-exercise-library'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
@@ -670,7 +674,7 @@ const patchOperationSchema = z.object({
   path: z
     .string()
     .describe(
-      'Dot path inside structured workout (e.g. "steps.0.name", "messages.1", "coachInstructions")'
+      'Dot path inside structured workout (e.g. "steps.0.name", "messages.1", "coachInstructions"). In strength workouts with blocks, change single sets at "blocks.0.steps.0.setRows.1.loadValue"; "exercises.0.weight" (also reps, duration, sets, rest) changes all sets of that exercise.'
     ),
   value: z.unknown().optional()
 })
@@ -734,6 +738,7 @@ const resolvePatchParent = (root: any, pathSegments: string[]) => {
 
 const applyStructurePatchOperation = (structuredWorkout: any, operation: any) => {
   const pathSegments = parsePatchPath(operation.path)
+  if (applyStrengthSummaryPatch(structuredWorkout, pathSegments, operation)) return
   const { parent, key } = resolvePatchParent(structuredWorkout, pathSegments)
 
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
@@ -1493,6 +1498,12 @@ export const planningTools = (
         const patched = JSON.parse(JSON.stringify(existing.structuredWorkout))
         for (const operation of operations) {
           applyStructurePatchOperation(patched, operation)
+        }
+        const editsStrength = operations.some((operation) =>
+          ['blocks', 'exercises'].includes(parsePatchPath(operation.path)[0]!)
+        )
+        if (editsStrength && patched.blocks?.length) {
+          patched.exercises = flattenStrengthBlocksToExercises(patched.blocks)
         }
         const limitError = getStructuredWorkoutLimitError(patched)
         if (limitError) return refuseWrite({ success: false, error: limitError })

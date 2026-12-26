@@ -239,7 +239,9 @@ function formatStrengthPlan(structuredWorkout: any): string {
         block.type === 'warmup' && 'warm-up',
         block.durationSec > 0 && formatDuration(block.durationSec)
       ].filter(Boolean)
-      return `${title.join(' | ')}\n${withKilograms(formatStrengthWorkoutText({ blocks: [block] }))}`
+      const exercises = formatStrengthWorkoutText({ exercises: block.steps })
+      const note = block.notes ? `Note: ${block.notes}\n` : ''
+      return `${title.join(' | ')}\n${note}${withKilograms(exercises)}`
     })
     .join('\n\n')
 }
