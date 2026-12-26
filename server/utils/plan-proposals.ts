@@ -199,7 +199,14 @@ function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: str
     if (!workout || workout.completed || workout.completedWorkouts.length > 0) return false
     if (workout.completionStatus === 'SKIPPED') return false
     if (formatDateUTC(workout.date) !== change.date) return false
-    if (!matchesLoad(change, workout)) return false
+    // A session to shorten gets its suggestion from the load it has now.
+    if (
+      !matchesLoad(
+        change,
+        change.action === 'SHORTEN' ? { ...workout, tss: change.fromTss } : workout
+      )
+    )
+      return false
     return (change.action === 'MOVE' ? change.to : change.date) >= today
   })
 }

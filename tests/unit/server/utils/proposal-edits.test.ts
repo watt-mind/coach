@@ -48,7 +48,8 @@ beforeEach(() => {
   db.$transaction.mockImplementation((fn) => fn(db))
 })
 it.each(['before', 'during'])('keeps an edit %s proposal acceptance', async (when) => {
-  const changed = { ...original, tss: 90 }
+  // Another load before that only gives new numbers, another duration ends the suggestion.
+  const changed = when === 'before' ? { ...original, durationSec: 4200 } : { ...original, tss: 90 }
   if (when === 'before') db.plannedWorkout.findMany.mockResolvedValue([changed])
   else db.plannedWorkout.findFirst.mockResolvedValueOnce(original).mockResolvedValue(changed)
   const attempt = answerPlanProposal('u', 'UTC', 'proposal', 'accept')
