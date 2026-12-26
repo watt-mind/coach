@@ -612,21 +612,23 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     // Strava splits (lap pacing data)
     const splits = raw.splits_metric || raw.splits_standard
     if (splits && Array.isArray(splits) && splits.length > 0) {
-      data.lap_splits = splits.map((split: any, index: number) => {
-        const time = split.moving_time || split.elapsed_time
-        const paceMinPerKm = split.distance > 0 ? time / 60 / (split.distance / 1000) : 0
-        const paceMin = Math.floor(paceMinPerKm)
-        const paceSec = Math.round((paceMinPerKm - paceMin) * 60)
+      data.lap_splits = splits
+        .filter((s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0)
+        .map((split: any, index: number) => {
+          const time = split.moving_time || split.elapsed_time
+          const paceSeconds = Math.round(time / (split.distance / 1000))
+          const paceMin = Math.floor(paceSeconds / 60)
+          const paceSec = paceSeconds % 60
 
-        return {
-          lap: index + 1,
-          distance_m: split.distance,
-          time_s: time,
-          pace_min_per_km: `${paceMin}:${paceSec.toString().padStart(2, '0')}`,
-          avg_speed_ms: split.average_speed,
-          avg_hr: split.average_heartrate
-        }
-      })
+          return {
+            lap: index + 1,
+            distance_m: split.distance,
+            time_s: time,
+            pace_min_per_km: `${paceMin}:${paceSec.toString().padStart(2, '0')}`,
+            avg_speed_ms: split.average_speed,
+            avg_hr: split.average_heartrate
+          }
+        })
 
       // Calculate pacing consistency
       const paces = data.lap_splits.map((s: any) => s.time_s / (s.distance_m / 1000))

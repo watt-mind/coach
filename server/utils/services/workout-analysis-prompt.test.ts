@@ -2077,3 +2077,18 @@ it.each([40, 70])('respects e-bike balance semantics at %i percent', (lrBalance)
   expect(prompt).not.toContain('L/R Balance (Left%/Right%)')
   if (lrBalance === 70) expect(prompt).toContain('Human/Motor Balance (Corrected): 70.0/30.0')
 })
+
+it('ignores zero-distance splits and rounds seconds before formatting pace', () => {
+  const data = buildWorkoutAnalysisData({
+    ...RIDE_WORKOUT,
+    rawJson: {
+      splits_metric: [
+        { distance: 0, moving_time: 30 },
+        { distance: 1001, moving_time: 300 }
+      ]
+    }
+  })
+  expect.soft(data.lap_splits.at(-1).pace_min_per_km).toBe('5:00')
+  expect(data.lap_splits).toHaveLength(1)
+  expect(data.pace_variability_seconds).toBeUndefined()
+})

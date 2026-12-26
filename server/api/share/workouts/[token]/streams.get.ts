@@ -171,7 +171,10 @@ export default defineEventHandler(async (event) => {
 
     if (splits && Array.isArray(splits) && splits.length > 0) {
       // Transform Strava splits into component-expected format
-      const lapSplits = splits.map((split: any, index: number) => {
+      const measured = splits.filter(
+        (s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0
+      )
+      const lapSplits = measured.map((split: any, index: number) => {
         const time = split.moving_time || split.elapsed_time
         const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
 
@@ -190,16 +193,17 @@ export default defineEventHandler(async (event) => {
       })
 
       // Calculate basic metrics from splits
-      const totalDistance = splits.reduce((sum: number, s: any) => sum + s.distance, 0)
-      const totalTime = splits.reduce(
+      const totalDistance = measured.reduce((sum: number, s: any) => sum + s.distance, 0)
+      const totalTime = measured.reduce(
         (sum: number, s: any) => sum + (s.moving_time || s.elapsed_time),
         0
       )
-      const avgPaceMinPerKm = totalTime / 60 / (totalDistance / 1000)
+      const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
       const paceSeconds = lapSplits.map((s: any) => s.paceSeconds).filter((p: number) => p > 0)
-      const avgPaceSecondsValue =
-        paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
+      const avgPaceSecondsValue = paceSeconds.length
+        ? paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
+        : 0
       const paceVariability =
         paceSeconds.length > 1
           ? Math.sqrt(
