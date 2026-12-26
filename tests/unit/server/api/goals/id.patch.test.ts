@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -394,6 +394,7 @@ describe('PATCH /api/goals/:id with other races', () => {
   const stored = { id: 'goal-1', targetDate: day('2026-10-10'), eventDate: null }
 
   beforeEach(() => {
+    vi.useFakeTimers({ now: day('2026-09-01'), toFake: ['Date'] })
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...ownedGoal, events: [race] } as any)
@@ -404,6 +405,10 @@ describe('PATCH /api/goals/:id with other races', () => {
     vi.mocked(prisma.trainingPlan.findMany).mockResolvedValueOnce([
       { id: 'plan', targetDate: day('2026-10-10') }
     ] as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   const patch = async (body: any) =>
