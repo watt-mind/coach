@@ -220,9 +220,12 @@
   import RecoveryContextTimeline from '~/components/recovery/RecoveryContextTimeline.vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
+  import { trailingDayWindows } from '~/utils/wellness'
+  import { calendarDaysBetween } from '#shared/event-dates'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
+    withEventDays,
     type WellnessOverlayEvent
   } from '~/utils/wellness-events'
   import type { RecoveryContextItem } from '~/types/recovery-context'
@@ -456,14 +459,14 @@
   })
 
   const hrvTrend = computed(() => {
-    const recent = periodWellness.value.filter((w) => w.hrv)
+    const recent = periodWellness.value
+      .filter((w) => w.hrv)
+      .toSorted((a, b) => +new Date(a.date) - +new Date(b.date))
     if (recent.length < 2) return 0
 
     const avgRecent = recent.reduce((sum, w) => sum + w.hrv, 0) / recent.length
-    // Use first 7 days as baseline if available, else first point
-    const baselineDays = recent
-      .toSorted((a, b) => +new Date(a.date) - +new Date(b.date))
-      .slice(0, 7)
+    // The readings of the first 7 days are the baseline
+    const baselineDays = recent.filter((w) => calendarDaysBetween(recent[0].date, w.date) < 7)
     const avgBaseline = baselineDays.reduce((sum, w) => sum + w.hrv, 0) / baselineDays.length
 
     if (avgBaseline === 0) return 0
@@ -491,7 +494,7 @@
     { label: t.value('overview_poor_sleep'), value: 'poor' }
   ])
 
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
 
   function getSelectedPeriodRange() {
     const endDate = getUserLocalDate()
@@ -522,7 +525,7 @@
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range needs its whole window, also when a shorter period is shown.
       const baselineStart = new Date(startDate)
-      baselineStart.setUTCDate(startDate.getUTCDate() - (hrvSettings.value.baselineDays || 30) + 1)
+      baselineStart.setUTCDate(startDate.getUTCDate() - (hrvSettings.value.baselineDays || 30))
       const earliest = new Date(endDate)
       earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
@@ -561,7 +564,7 @@
 
     if (filterRecovery.value) {
       wellness = wellness.filter((w) => {
-        if (!w.recoveryScore) return false
+        if (w.recoveryScore == null) return false
         const score = w.recoveryScore
         if (filterRecovery.value === 'excellent') return score > 80
         if (filterRecovery.value === 'good') return score >= 60 && score <= 80
@@ -613,7 +616,9 @@
     return tableWellness.value.slice(start, end)
   })
 
-  const wellnessEvents = computed<WellnessOverlayEvent[]>(() => recoveryContextItems.value || [])
+  const wellnessEvents = computed<WellnessOverlayEvent[]>(() =>
+    withEventDays(recoveryContextItems.value || [], (item) => recoveryItemDay(item, timezone.value))
+  )
   const selectedRecoveryItem = ref<RecoveryContextItem | null>(null)
   const isRecoveryContextOpen = ref(false)
   const isRecoveryCreateMode = ref(false)
@@ -640,7 +645,7 @@
   // Chart data computations
   const recoveryTrendData = computed(() => {
     const recentWellness = [...periodWellness.value]
-      .filter((w) => w.recoveryScore)
+      .filter((w) => w.recoveryScore != null)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
     const labels = recentWellness.map((w) =>
@@ -670,11 +675,11 @@
       }
     ]
 
+    const dates = recentWellness.map((w) => w.date)
+
     // 7d Rolling Average
     if (settings.show7dAvg) {
-      const avgData = recentWellness.map((_, index) => {
-        const start = Math.max(0, index - 6)
-        const window = recentWellness.slice(start, index + 1)
+      const avgData = trailingDayWindows(recentWellness, dates, 7).map((window) => {
         const sum = window.reduce((acc, curr) => acc + curr.recoveryScore, 0)
         return sum / window.length
       })
@@ -696,9 +701,8 @@
 
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
-      const avgData = recentWellness.map((_, index) => {
-        const start = Math.max(0, index - 29)
-        const window = recentWellness.slice(start, index + 1)
+      const windows = trailingDayWindows(recentWellness, dates, 30)
+      const avgData = windows.map((window) => {
         const sum = window.reduce((acc, curr) => acc + curr.recoveryScore, 0)
         return sum / window.length
       })
@@ -721,9 +725,7 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = recentWellness.map((_, index) => {
-          const start = Math.max(0, index - 29)
-          const window = recentWellness.slice(start, index + 1)
+        const stdDevData = windows.map((window) => {
           const mean = window.reduce((a, b) => a + b.recoveryScore, 0) / window.length
           const variance =
             window.reduce((a, b) => a + Math.pow(b.recoveryScore - mean, 2), 0) / window.length
@@ -790,9 +792,10 @@
       formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     )
 
+    const dates = recentWellness.map((w) => w.date)
+    const windows = trailingDayWindows(recentWellness, dates, 30)
     const estimates = recentWellness.map((entry, index) => {
-      const start = Math.max(0, index - 29)
-      const window = recentWellness.slice(start, index + 1)
+      const window = windows[index]!
       const hrvWindow = window.map((w) => w.hrv).filter((v) => typeof v === 'number' && v > 0)
       const rhrWindow = window.map((w) => w.restingHr).filter((v) => typeof v === 'number' && v > 0)
 
@@ -815,6 +818,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'readinessEstimate',
+        dates,
         estimates,
         'green',
         t.value('chart_label_readiness')
@@ -823,7 +827,13 @@
   })
 
   // Helper to build datasets based on per-chart settings
-  function getChartDataset(key: string, data: any[], tone: ChartColor, label: string) {
+  function getChartDataset(
+    key: string,
+    dates: string[],
+    data: any[],
+    tone: ChartColor,
+    label: string
+  ) {
     const settings = chartSettings.value[key] || defaultChartSettings[key] || {}
     const color = chartColors[tone]
     const isBar = settings.type === 'bar'
@@ -847,9 +857,7 @@
 
     // 7d Rolling Average
     if (settings.show7dAvg) {
-      const avgData = data.map((_, index) => {
-        const start = Math.max(0, index - 6)
-        const window = data.slice(start, index + 1)
+      const avgData = trailingDayWindows(data, dates, 7).map((window) => {
         const sum = window.reduce((acc, curr) => acc + curr, 0)
         return sum / window.length
       })
@@ -871,9 +879,8 @@
 
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
-      const avgData = data.map((_, index) => {
-        const start = Math.max(0, index - 29)
-        const window = data.slice(start, index + 1)
+      const windows = trailingDayWindows(data, dates, 30)
+      const avgData = windows.map((window) => {
         const sum = window.reduce((acc, curr) => acc + curr, 0)
         return sum / window.length
       })
@@ -896,9 +903,7 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = data.map((_, index) => {
-          const start = Math.max(0, index - 29)
-          const window = data.slice(start, index + 1)
+        const stdDevData = windows.map((window) => {
           const mean = window.reduce((a, b) => a + b, 0) / window.length
           const variance = window.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / window.length
           return Math.sqrt(variance)
@@ -974,6 +979,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'sleep',
+        recentWellness.map((w) => w.date),
         recentWellness.map((w) => w.sleepHours),
         'blue',
         t.value('overview_hours')
@@ -995,6 +1001,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'hrv',
+        recentWellness.map((w) => w.date),
         recentWellness.map((w) => w.hrv),
         'purple',
         'HRV (rMSSD)'
@@ -1016,6 +1023,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'restingHr',
+        recentWellness.map((w) => w.date),
         recentWellness.map((w) => w.restingHr),
         'red',
         t.value('overview_rhr_bpm')
@@ -1044,6 +1052,7 @@
       dates: recentWellness.map((w) => w.date),
       datasets: getChartDataset(
         'weight',
+        recentWellness.map((w) => w.date),
         weights,
         'orange',
         t.value('weight_trend_label', { unit: userStore.weightUnitLabel })

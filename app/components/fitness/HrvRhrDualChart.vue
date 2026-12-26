@@ -49,6 +49,7 @@
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { endLabelsPlugin } from '~/utils/chart-end-labels'
   import {
+    baselineStart,
     MIN_BASELINE_READINGS,
     recoveryStatus,
     usualRange,
@@ -128,11 +129,14 @@
     const history = [...(props.history ?? props.wellnessData)]
       .filter((w) => w[key])
       .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    let start = 0
     let end = 0
     return chartWellnessData.value.map((w) => {
       const day = +new Date(w.date)
       while (end < history.length && +new Date(history[end].date) <= day) end++
-      const readings = history.slice(Math.max(0, end - size), end).map((record) => record[key])
+      const from = baselineStart(day, size)
+      while (start < end && +new Date(history[start].date) < from) start++
+      const readings = history.slice(start, end).map((record) => record[key])
       return readings.length >= MIN_BASELINE_READINGS
         ? usualRange(readings, settings.value.stdDevMultiplier || 1)
         : null
@@ -344,8 +348,9 @@
           const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))
           if (!hrvItem) return ''
 
-          const hrv = hrvItem.parsed.y
           const dataIndex = hrvItem.dataIndex
+          // The stored reading, not the rounded point, as the tile classifies it
+          const hrv = chartWellnessData.value[dataIndex]!.hrv
           const range = hrvRanges.value[dataIndex]
 
           const lines = []

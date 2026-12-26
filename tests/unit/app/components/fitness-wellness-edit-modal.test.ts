@@ -77,6 +77,16 @@ describe('FitnessWellnessEditModal', () => {
     expect(await save()).toEqual({ comments: 'Felt fine' })
   })
 
+  it('keeps unsaved edits when the same record is loaded again', async () => {
+    const { wrapper, save } = await open()
+    await wrapper.find('textarea').setValue('Felt fine')
+
+    await wrapper.setProps({ wellness: { ...stored, hrv: 52 } })
+
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('Felt fine')
+    expect(await save()).toEqual({ comments: 'Felt fine' })
+  })
+
   it('shows readiness as a percentage and sends a cleared field', async () => {
     const { wrapper, save } = await open()
     const inputs = wrapper.findAll('input').map((i) => i.element as HTMLInputElement)

@@ -69,7 +69,7 @@
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm">
               <span
-                v-if="item.recoveryScore"
+                v-if="item.recoveryScore != null"
                 :class="getRecoveryBadgeClass(item.recoveryScore)"
                 class="px-2 py-0.5 rounded font-semibold text-xs"
               >

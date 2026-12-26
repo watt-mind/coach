@@ -36,7 +36,8 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
 
   function lastReadings(key: 'hrv' | 'restingHr'): number[] {
     if (!latest.value) return []
-    return inBaselineWindow(records.value, getUserLocalDate(), options().baselineDays)
+    // The window ends on the day of the reading, as in the chart
+    return inBaselineWindow(records.value, new Date(latest.value.date), options().baselineDays)
       .filter((w) => w[key] && w.date <= latest.value.date)
       .map((w) => w[key])
   }

@@ -111,12 +111,20 @@ export const useNotificationStore = defineStore('notifications', () => {
     else invalidate()
     const existingIndex = notifications.value.findIndex((item) => item.id === notification.id)
 
+    // A new one moves every later page along, and only the server knows whether an answer
+    // already counted it
+    if (currentPage > 1) {
+      void fetchNotifications(currentPage, currentLimit)
+      return existingIndex === -1
+    }
+
     if (existingIndex !== -1) {
       notifications.value[existingIndex] = notification
       return false
     }
 
     notifications.value.unshift(notification)
+    if (notifications.value.length > currentLimit) notifications.value.length = currentLimit
     unreadCount.value++
     total.value++
     return true
