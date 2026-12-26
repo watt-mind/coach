@@ -50,6 +50,7 @@ import { userReportsQueue } from './queues'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
+import { PLAN_SPORTS } from '../shared/plan-sports'
 import { raceTypesOfGoal } from '../shared/race-types'
 import {
   formatPromptWeight,
@@ -160,7 +161,12 @@ const recommendationSchema = {
       properties: {
         action: { type: 'string' },
         new_title: { type: 'string' },
-        new_type: { type: 'string', enum: ['Ride', 'Run', 'Gym', 'Swim', 'Rest'] },
+        new_type: {
+          type: 'string',
+          description:
+            'The sport of the session. Keep that of the planned workout unless the change is about it.',
+          enum: [...PLAN_SPORTS, 'Rest']
+        },
         new_tss: { type: 'number' },
         new_duration_min: { type: 'number' },
         zone_adjustments: { type: 'string' },

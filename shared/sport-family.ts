@@ -79,10 +79,27 @@ export function findSportProfile<
   )
 }
 
+/** Strava's rowing used to be stored as `Row`. */
+const FORMER_TYPES: Record<string, string> = { Row: 'Rowing' }
+
+/** Recorded types for the sport selector, with former names under the present one. */
+export function selectableSports(types: string[]): string[] {
+  return [...new Set(types.map((type) => FORMER_TYPES[type] ?? type))]
+}
+
+/** The stored types that a choice of the sport selector stands for. */
+export function selectedSportTypes(sport: string): string[] {
+  return [sport, ...Object.keys(FORMER_TYPES).filter((type) => FORMER_TYPES[type] === sport)]
+}
+
 /**
  * The sport filter of the Performance page: the recorded type itself, as the sport selector lists
  * them, so that one choice means the same in every chart.
  */
-export function sportTypeFilter(sport?: string | null): { type: string } | undefined {
-  return sport && sport !== 'all' ? { type: sport } : undefined
+export function sportTypeFilter(
+  sport?: string | null
+): { type: string | { in: string[] } } | undefined {
+  if (!sport || sport === 'all') return undefined
+  const types = selectedSportTypes(sport)
+  return { type: types.length > 1 ? { in: types } : sport }
 }

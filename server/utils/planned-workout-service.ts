@@ -241,8 +241,7 @@ export async function preparePlannedWorkoutForUser(
   // of a library session is calculated again with the athlete's thresholds.
   if (
     structureWrite &&
-    body.tss > 0 &&
-    (options.keepTss || (await isHandSetLibraryLoad(userId, body)))
+    ((options.keepTss && body.tss > 0) || (await isHandSetLibraryLoad(userId, body)))
   ) {
     structureWrite.data.tss = body.tss
   }

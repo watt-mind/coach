@@ -698,6 +698,13 @@ const EXERCISE_TEXT_FIELDS = new Set([
   'loadMode'
 ])
 
+/** Set rows hold bare seconds; other text, such as a range, stays as written. */
+function inSeconds(duration: string) {
+  const [, amount, unit] = /^(\d+)\s*(s|secs?|seconds?|mins?|minutes?)$/i.exec(duration) ?? []
+  if (!amount) return duration
+  return String(Number(amount) * (/^m/i.test(unit!) ? 60 : 1))
+}
+
 /** Sets one summary field on the set rows of an exercise, which everything else is read from. */
 function patchSetRows(step: any, field: string, value: string | undefined, path: string) {
   const current = normalizeStep(step, 0, 0)
@@ -721,7 +728,13 @@ function patchSetRows(step: any, field: string, value: string | undefined, path:
     step.defaultRest = value || ''
     step.setRows = rows.map((row) => ({ ...row, restOverride: '' }))
   } else if (field === 'weight') {
-    if (value && current.loadMode === 'none') step.loadMode = inferLoadMode(value)
+    const named = inferLoadMode(value)
+    const unit = named.slice(-2)
+    const isOtherUnit =
+      ['kg', 'lb'].includes(unit) &&
+      current.loadMode.startsWith('weight_') &&
+      !current.loadMode.endsWith(unit)
+    if (value && (current.loadMode === 'none' || isOtherUnit)) step.loadMode = named
     step.setRows = rows.map((row) => ({ ...row, loadValue: value || '' }))
   } else {
     const isFitting =
@@ -735,7 +748,8 @@ function patchSetRows(step: any, field: string, value: string | undefined, path:
     if (isPerSide) step.prescriptionMode = 'reps_per_side'
     step.setRows = rows.map((row) => ({
       ...row,
-      value: (value || '').replace(/\/side/i, '').trim()
+      value:
+        field === 'duration' ? inSeconds(value || '') : (value || '').replace(/\/side/i, '').trim()
     }))
   }
   Reflect.deleteProperty(step, field)

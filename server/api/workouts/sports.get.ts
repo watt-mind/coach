@@ -1,3 +1,4 @@
+import { selectableSports } from '../../../shared/sport-family'
 import { defineEventHandler, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getEffectiveUserId } from '../../utils/coaching'
@@ -26,5 +27,5 @@ export default defineEventHandler(async (event) => {
     orderBy: { _max: { date: 'desc' } }
   })
 
-  return sports.map((s) => s.type)
+  return selectableSports(sports.map((s) => s.type!))
 })

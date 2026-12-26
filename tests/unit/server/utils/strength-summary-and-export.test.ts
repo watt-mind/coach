@@ -182,3 +182,42 @@ describe('rowing is not a loaded lift', () => {
     expect(validate('Dumbbell Rows')).toBe(false)
   })
 })
+
+describe('quotes in a description', () => {
+  const steps = '- **Squat**\n  - 3 sets x 5 reps'
+
+  it("keeps the athlete's own quote and cuts only the heading of a block", () => {
+    const own = '> Block: week 3 of 4\nKeep it easy'
+    expect(cleanIntervalsDescription(own)).toBe(own)
+    expect(cleanIntervalsDescription(`${own}\n\n> Superset: A\n> No rest\n${steps}`)).toBe(own)
+  })
+})
+
+it('takes the unit of a patched load', () => {
+  const weigh = (loadMode: string, value: string) => {
+    const structure: any = {
+      blocks: [{ steps: [{ name: 'Squat', loadMode, setRows: [{ value: '5', loadValue: '60' }] }] }]
+    }
+    applyStrengthSummaryPatch(structure, ['blocks', '0', 'steps', '0', 'weight'], {
+      op: 'replace',
+      value
+    })
+    return structure.blocks[0].steps[0].loadMode
+  }
+  expect(weigh('weight_kg', '135 lb')).toBe('weight_lb')
+  expect(weigh('weight_kg', '70')).toBe('weight_kg')
+  expect(weigh('weight_per_side_kg', '20 kg')).toBe('weight_per_side_kg')
+})
+
+it.each([
+  ['45s', 45],
+  ['2 min', 120],
+  [60, 60]
+])('saves a patched duration of %s in seconds', (value, duration) => {
+  const structure: any = {
+    blocks: [{ steps: [{ name: 'Plank', prescriptionMode: 'duration', setRows: sets('30') }] }]
+  }
+  const path = ['blocks', '0', 'steps', '0', 'duration']
+  applyStrengthSummaryPatch(structure, path, { op: 'replace', value })
+  expect(flattenStrengthBlocksToExercises(structure.blocks)[0]!.duration).toBe(duration)
+})
