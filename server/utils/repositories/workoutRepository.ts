@@ -278,9 +278,9 @@ export const workoutRepository = {
   /**
    * Update a workout by ID
    */
-  async update(id: string, data: Prisma.WorkoutUpdateInput) {
+  async update(id: string, data: Prisma.WorkoutUpdateInput, expected?: { notes: string | null }) {
     const updated = await prisma.workout.update({
-      where: { id },
+      where: { id, ...expected },
       data
     })
 

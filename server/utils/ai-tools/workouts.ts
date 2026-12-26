@@ -684,62 +684,43 @@ export const workoutTools = (
     }),
     needsApproval: async () => true,
     execute: async ({ workout_id, notes, mode = 'APPEND' }) => {
-      try {
-        const incomingNotes = notes.trim()
-        const workout = await workoutRepository.getById(workout_id, userId)
-
-        if (workout) {
-          const existingNotes = (workout.notes || '').trim()
-          const nextNotes =
-            mode === 'REPLACE'
-              ? incomingNotes
-              : existingNotes
-                ? `${existingNotes}\n\n${incomingNotes}`
-                : incomingNotes
-
-          await workoutRepository.update(workout_id, {
-            notes: nextNotes,
-            notesUpdatedAt: new Date()
-          })
-          return {
-            success: true,
-            message:
-              mode === 'REPLACE'
-                ? 'Workout notes update prepared (REPLACE).'
-                : 'Workout notes update prepared (APPEND).'
+      const merge = (previous?: string | null) =>
+        mode === 'APPEND' && previous?.trim()
+          ? `${previous.trim()}\n\n${notes.trim()}`
+          : notes.trim()
+      // Compare the exact text we read. A concurrent edit makes Prisma reject the update.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const workout = await workoutRepository.getById(workout_id, userId)
+          if (workout) {
+            await workoutRepository.update(
+              workout_id,
+              { notes: merge(workout.notes), notesUpdatedAt: new Date() },
+              { notes: workout.notes }
+            )
+          } else {
+            const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
+            const plan = canWritePlanned
+              ? await plannedWorkoutRepository.getById(workout_id, userId)
+              : null
+            if (!plan) return { error: 'Workout not found' }
+            await plannedWorkoutRepository.update(
+              workout_id,
+              userId,
+              {
+                description: merge(plan.description),
+                modifiedLocally: true,
+                syncStatus: getPendingSyncStatus(plan.syncStatus)
+              },
+              undefined,
+              { description: plan.description, syncStatus: plan.syncStatus }
+            )
           }
+          return { success: true, message: `Workout notes update prepared (${mode}).` }
+        } catch (e: any) {
+          if (e.code === 'P2025' && attempt < 2) continue
+          return { error: `Failed to update notes: ${e.message}` }
         }
-
-        const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
-        const plannedWorkout = canWritePlanned
-          ? await plannedWorkoutRepository.getById(workout_id, userId)
-          : null
-        if (plannedWorkout) {
-          const existingNotes = (plannedWorkout.description || '').trim()
-          const nextNotes =
-            mode === 'REPLACE'
-              ? incomingNotes
-              : existingNotes
-                ? `${existingNotes}\n\n${incomingNotes}`
-                : incomingNotes
-
-          await plannedWorkoutRepository.update(workout_id, userId, {
-            description: nextNotes,
-            modifiedLocally: true,
-            syncStatus: getPendingSyncStatus(plannedWorkout.syncStatus)
-          })
-          return {
-            success: true,
-            message:
-              mode === 'REPLACE'
-                ? 'Workout notes update prepared (REPLACE).'
-                : 'Workout notes update prepared (APPEND).'
-          }
-        }
-
-        return { error: 'Workout not found' }
-      } catch (e: any) {
-        return { error: `Failed to update notes: ${e.message}` }
       }
     }
   }),

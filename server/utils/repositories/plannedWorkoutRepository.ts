@@ -87,9 +87,10 @@ export const plannedWorkoutRepository = {
     id: string,
     userId: string,
     data: Prisma.PlannedWorkoutUpdateInput,
-    assertCurrent?: (current: { date: Date; startTime: string | null }) => void
+    assertCurrent?: (current: { date: Date; startTime: string | null }) => void,
+    expected?: { description: string | null; syncStatus?: string | null }
   ) {
-    const args = { where: { id, userId }, data }
+    const args = { where: { id, userId, ...expected }, data }
     const updated = assertCurrent
       ? await prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
