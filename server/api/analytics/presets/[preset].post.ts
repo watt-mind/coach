@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
@@ -1024,6 +1025,7 @@ async function buildPowerDurationChart(
       : mode === 'weekly-pace-zones'
         ? ['time', 'velocity']
         : ['time', 'watts']
+  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta')
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
@@ -1073,7 +1075,7 @@ async function buildPowerDurationChart(
       const time = (workout.streams?.time as number[] | undefined) || []
       const values =
         type === 'power'
-          ? (workout.streams?.watts as number[] | undefined) || []
+          ? measuredPower(workout.streams ?? {})
           : type === 'hr'
             ? (workout.streams?.heartrate as number[] | undefined) || []
             : (workout.streams?.velocity as number[] | undefined) || []

@@ -303,6 +303,16 @@ describe('analytics presets data', () => {
     }
   )
 
+  it('excludes a recorded meter outage from weekly coasting', async () => {
+    mocks.workouts.mockResolvedValue([workout('ride')])
+    mocks.streams.set('ride', {
+      time: seconds,
+      watts: seconds.map((i) => (i < 1800 ? 200 : 0)),
+      extrasMeta: { powerReadings: { gaps: [[1800, 3599]] } }
+    } as any)
+    const chart = await run('power-duration', { mode: 'weekly-power-zones' })
+    expect(chart.datasets.reduce((sum: number, set: any) => sum + set.data[0], 0)).toBe(0.5)
+  })
   it('does not count a missing power sample as coasting', async () => {
     mocks.workouts.mockResolvedValue([workout('ride')])
     mocks.streams.set('ride', { time: seconds, watts: seconds.map(() => null) as any })
