@@ -76,7 +76,14 @@
   },
   {
     "id": "recalculate-training-load",
-    "maxDuration": 300
+    "maxDuration": 300,
+    "retry": {
+      "maxAttempts": 4,
+      "factor": 5,
+      "minTimeoutInMs": 60000,
+      "maxTimeoutInMs": 1800000,
+      "randomize": true
+    }
   },
   {
     "id": "recommend-nutrition-meal",

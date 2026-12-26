@@ -752,6 +752,12 @@ export async function backfillPMCMetrics(userId: string): Promise<number> {
 }
 
 /**
+ * ATL over CTL on the first day of training: 6 by our formula, 5.7 by the one of Intervals.icu. One
+ * day later it is 5.3 at most, so this much means that there was no load before the day.
+ */
+const FIRST_DAY_LOAD_RATIO = 5.5
+
+/**
  * Get the fitness summary of the athlete's current day: the last stored loads, advanced to today
  * in the same way as the chart.
  */
@@ -799,6 +805,15 @@ export async function getCurrentFitnessSummary(
     })
     if (previous) {
       source = previous
+      recalculateDay = today
+    } else if (source.loads.atl >= FIRST_DAY_LOAD_RATIO * source.loads.ctl) {
+      // Everything in the stored loads comes from today, so the days before count as zero.
+      const start = await findTrainingStart(userId, prisma, timezone, today)
+      source = {
+        loads: { ctl: 0, atl: 0 },
+        day: start?.day ?? addDays(today, -1),
+        recordedAt: source.recordedAt
+      }
       recalculateDay = today
     }
   }

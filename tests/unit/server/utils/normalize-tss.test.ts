@@ -229,7 +229,7 @@ describe('normalizeTSS power load', () => {
     state.datedFtp = 130
     expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({
       source: 'calculated_power',
-      tss: 237
+      tss: 236.7
     })
     Object.assign(state, { datedFtp: 100, loads: { durationSec: 600 } })
     state.watts = Array(600).fill(200)
@@ -328,6 +328,15 @@ describe('normalizeTSS power load', () => {
     vi.mocked(prisma.workout.update).mockClear()
     await normalizeTSS('w-1', 'user-1')
     expect(saved()).not.toHaveProperty('normalizedPower')
+  })
+
+  it('uses the normalized power of the device, and still knows its earlier results', async () => {
+    Object.assign(state, { datedFtp: 200, loads: { normalizedPower: 220 } })
+    // (220 / 200)^2 = 1.21
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(121)
+
+    state.loads = { normalizedPower: 220, tss: 100, ftp: 200 } as any
+    expect(await isDerivedTSS(await stored())).toBe(true)
   })
 
   it('is not moved by one impossible sample', async () => {
