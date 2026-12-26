@@ -172,6 +172,10 @@ The worker CLI manages the background process that listens to incoming webhooks 
 - `status`: Displays the current state of the processing queues (pending, active, completed jobs).
 - `ping [--count <n>] [--concurrency <c>]`: Adds test jobs to the queue to verify the worker is active.
 
+### Turning off a scheduled job
+
+Add `CW_DISABLED_SCHEDULES` to the environment of the **worker** service in the stack file and deploy. It takes a comma-separated list of ids from `server/utils/task-manifest.json`. The worker then logs `Schedule <id> is off`. A run that is already queued, and work it has already started, still finishes.
+
 ### Local development
 
 Use `pnpm dev:worker` rather than `pnpm cw:worker start` while developing — it is the same

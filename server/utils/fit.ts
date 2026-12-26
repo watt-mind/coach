@@ -535,7 +535,8 @@ export function normalizeFitSession(
     // Advanced
     normalizedPower: Math.round(session.normalized_power || 0) || undefined,
     // 0 without power data
-    tss: session.training_stress_score || undefined,
+    // Some devices write a negative one
+    tss: session.training_stress_score > 0 ? session.training_stress_score : undefined,
 
     // Raw data
     rawJson: session

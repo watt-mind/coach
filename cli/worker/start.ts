@@ -57,6 +57,22 @@ import { SENTRY_DATA_COLLECTION } from '../../shared/sentry-data-collection'
 
 const verboseWorkerLogs = process.env.CW_VERBOSE_WORKER_LOGS === '1'
 
+/** The task ids in `CW_DISABLED_SCHEDULES`, a comma-separated list. */
+function getDisabledSchedules(scheduledTasks: LoadedTaskDefinition[]) {
+  const ids = (process.env.CW_DISABLED_SCHEDULES || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  for (const id of ids) {
+    if (scheduledTasks.some((task) => task.id === id)) {
+      console.warn(chalk.yellow(`Schedule ${id} is off (CW_DISABLED_SCHEDULES)`))
+    } else {
+      console.warn(chalk.yellow(`CW_DISABLED_SCHEDULES names an unknown schedule: ${id}`))
+    }
+  }
+  return new Set(ids)
+}
+
 export async function registerScheduledTasks(
   queue: {
     getJobSchedulers: (
@@ -77,7 +93,9 @@ export async function registerScheduledTasks(
   },
   taskDefinitions: LoadedTaskDefinition[]
 ): Promise<number> {
-  const scheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const allScheduledTasks = taskDefinitions.filter((task) => task.schedule?.cron)
+  const disabled = getDisabledSchedules(allScheduledTasks)
+  const scheduledTasks = allScheduledTasks.filter((task) => !disabled.has(task.id))
   const desiredSchedulerIds = new Set(
     scheduledTasks.map((definition) => `task-schedule:${definition.id}`)
   )
