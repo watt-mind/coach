@@ -168,3 +168,16 @@ describe('a week in the calendar', () => {
     expect(text).not.toContain('status_planned 0')
   })
 })
+
+it('shows a standalone event as a race on both the day and its panel', async () => {
+  const event = workout('race', {
+    source: 'event',
+    type: 'Event',
+    title: 'Spring Tour',
+    status: 'active'
+  })
+  for (const view of [await mountCell([event]), await mountPanel([event])]) {
+    expect(view.text()).toContain('Spring Tour')
+    expect(view.text()).not.toContain('1h')
+  }
+})

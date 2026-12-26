@@ -81,6 +81,7 @@ export async function getCalendarDataForUser(
     plannedWorkouts,
     calendarNotes,
     goals,
+    standaloneEvents,
     metricHistory,
     personalBests,
     nutritionSettings,
@@ -263,6 +264,24 @@ export async function getCalendarDataForUser(
           orderBy: { targetDate: 'asc' }
         })
       : Promise.resolve([]),
+    includeGoals
+      ? prisma.event.findMany({
+          where: {
+            userId,
+            goals: { none: {} },
+            date: { lte: goalWindow.lte },
+            OR: [{ date: { gte: calendarStart } }, { endDate: { gte: calendarStart } }]
+          },
+          select: {
+            id: true,
+            title: true,
+            date: true,
+            endDate: true,
+            description: true,
+            priority: true
+          }
+        })
+      : Promise.resolve([]),
     includeThresholds
       ? prisma.metricHistory.findMany({
           where: {
@@ -430,6 +449,22 @@ export async function getCalendarDataForUser(
   const completedPlannedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
   const activitiesByDate = new Map<string, any[]>()
 
+  for (const event of standaloneEvents) {
+    for (const dateKey of eventDays(event)) {
+      if (dateKey < firstDay || dateKey > lastDay) continue
+      if (!activitiesByDate.has(dateKey)) activitiesByDate.set(dateKey, [])
+      activitiesByDate.get(dateKey)!.push({
+        id: event.id,
+        type: 'Event',
+        source: 'event',
+        title: event.title,
+        description: event.description,
+        priority: event.priority,
+        date: `${dateKey}T00:00:00.000Z`,
+        status: 'active'
+      })
+    }
+  }
   for (const g of goals) {
     const goalDate = g.eventDate || g.targetDate
     if (!goalDate) continue

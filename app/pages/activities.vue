@@ -1854,6 +1854,9 @@
     } else if (activity.source === 'planned') {
       // Open planned workout modal
       await openPlannedWorkoutModal(activity.id)
+    } else if (activity.source === 'event') {
+      latestQuickView++
+      await navigateTo('/events/' + activity.id)
     } else if (activity.source === 'note') {
       // Open note modal
       await openCalendarNoteModal(activity.id)
@@ -2556,7 +2559,7 @@
    * moment; a planned workout keeps its local time apart from it.
    */
   function getActivityTimestamp(activity: CalendarActivity) {
-    if (['planned', 'goal', 'note'].includes(activity.source)) {
+    if (['planned', 'goal', 'event', 'note'].includes(activity.source)) {
       const day = getCalendarActivityDateKey(activity, timezone.value)
       const time = (activity.source === 'planned' && activity.startTime) || '00:00'
       const local = getUserDateFromLocal(day, time)
@@ -2614,7 +2617,7 @@
   }
 
   function formatActivityDateForList(activity: CalendarActivity) {
-    if (['goal', 'note'].includes(activity.source)) return formatListDay(activity.date)
+    if (['goal', 'event', 'note'].includes(activity.source)) return formatListDay(activity.date)
     if (activity.source === 'planned') {
       const dateLabel = formatListDay(activity.date)
       const timeLabel = activity.startTime ? formatTime(activity.startTime) : ''
@@ -2652,7 +2655,7 @@
   }
 
   function markerIcon(activity: { source?: string; type?: string | null }) {
-    if (activity.source === 'goal') return 'i-ph-flag-bold'
+    if (activity.source === 'goal' || activity.source === 'event') return 'i-ph-flag-bold'
     if (activity.source === 'threshold') return 'i-ph-trend-up-bold'
     if (activity.source === 'pb') return 'i-ph-trophy-bold'
     if (activity.source === 'note') return 'i-ph-file-text-bold'

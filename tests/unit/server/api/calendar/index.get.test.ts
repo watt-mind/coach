@@ -40,6 +40,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     plannedWorkout: {
       findMany: vi.fn()
     },
+    event: { findMany: vi.fn(async () => []) },
     goal: {
       findMany: vi.fn()
     },
@@ -189,6 +190,25 @@ describe('GET /api/calendar threshold milestones', () => {
     )
     expect(result.activities[0].displayEndDate).toBe('2026-01-02T00:00:00.000Z')
     expect(result.activities[0]).not.toHaveProperty('rawJson')
+  })
+  it('includes overlapping standalone events on each visible date without duplicating goals', async () => {
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValueOnce([
+      { id: 'race', title: 'Tour', date: new Date('2025-12-31'), endDate: new Date('2026-01-02') }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-01-01', endDate: '2026-01-03' } } as any)
+    expect(prisma.event.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'user-1', goals: { none: {} } })
+      })
+    )
+    expect(result.activities[0]).toMatchObject({ source: 'event', id: 'race' })
+    expect(result.activities.map((a: any) => [a.type, a.date])).toEqual([
+      ['Event', '2026-01-01T00:00:00.000Z'],
+      ['Event', '2026-01-02T00:00:00.000Z']
+    ])
   })
   it.each([
     ['POWER_20M', 'CYCLE', 'POWER_20M', '20M Power (250W)'],

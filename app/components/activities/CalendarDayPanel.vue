@@ -238,6 +238,7 @@
 
   const REMARK_ICONS: Record<string, string> = {
     goal: 'i-ph-flag-bold',
+    event: 'i-ph-flag-bold',
     note: 'i-ph-file-text-bold',
     threshold: 'i-ph-trend-up-bold',
     pb: 'i-ph-trophy-bold'

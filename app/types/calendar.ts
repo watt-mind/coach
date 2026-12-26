@@ -5,7 +5,16 @@ export interface CalendarActivity {
   dateKey?: string // Athlete-timezone YYYY-MM-DD key matching daySummaries
   startTime?: string | null
   type?: string
-  source: 'completed' | 'planned' | 'note' | 'wellness' | 'nutrition' | 'goal' | 'threshold' | 'pb'
+  source:
+    | 'completed'
+    | 'planned'
+    | 'note'
+    | 'wellness'
+    | 'nutrition'
+    | 'event'
+    | 'goal'
+    | 'threshold'
+    | 'pb'
   status: 'completed' | 'planned' | 'skipped' | 'missed' | 'completed_plan' | 'note' | 'active'
 
   // Metric-specific

@@ -247,7 +247,7 @@
 
   const goals = computed(() =>
     props.activities
-      .filter((a) => a.source === 'goal')
+      .filter((a) => a.source === 'goal' || a.source === 'event')
       .sort((a, b) => Number(b.priority === 'HIGH') - Number(a.priority === 'HIGH'))
   )
   const thresholds = computed(() => props.activities.filter((a) => a.source === 'threshold'))

@@ -2,7 +2,7 @@ import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 import { formatDistance } from '~/utils/metrics'
 
-const MILESTONES = ['goal', 'threshold', 'pb']
+const MILESTONES = ['event', 'goal', 'threshold', 'pb']
 
 const FUEL_STATE_KEYS: Record<number, string> = {
   1: 'page_fuel_state_eco',
