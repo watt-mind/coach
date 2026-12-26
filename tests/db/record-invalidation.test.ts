@@ -3,12 +3,25 @@ import { prisma } from '../../server/utils/db'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { queueUnsupportedRecords } from '../../server/utils/merged-records'
+import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
+import { processStravaWebhookEvent } from '../../server/utils/services/stravaService'
+import { WhoopService } from '../../server/utils/services/whoopService'
 import { editWorkout } from '../../server/utils/services/workoutEditService'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
+import { rebuildPersonalBestsTask } from '../../trigger/rebuild-personal-bests'
 
 vi.mock('../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => ({})) }))
+vi.mock('../../server/utils/strava', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../server/utils/strava')>()),
+  checkStravaActivity: vi.fn(async () => 'missing')
+}))
+vi.mock('../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@trigger.dev/sdk/v3')>()),
+  task: (config: unknown) => config
+}))
 
 const userId = 'record-invalidation-user'
 const backfilledAt = new Date('2026-01-01T00:00:00Z')
@@ -108,6 +121,76 @@ describe('records of workouts that change (CW-1465)', () => {
     await pbDetectionService.backfillUserPBs(userId)
     expect(await record()).toMatchObject({ workoutId: 'second' })
     expect(await marker()).not.toBeNull()
+  })
+
+  it.each([
+    ['intervals', () => IntervalsService.deleteActivity(userId, '123')],
+    ['whoop', () => WhoopService.deleteWorkout(userId, '123')],
+    [
+      'strava',
+      () =>
+        processStravaWebhookEvent(userId, 'activity', {
+          object_type: 'activity',
+          aspect_type: 'delete',
+          object_id: 123
+        })
+    ]
+  ] as const)('a deletion by %s that stops half way keeps the rebuild due', async (source, run) => {
+    await prisma.integration.create({
+      data: { userId, provider: 'strava', accessToken: 'token' }
+    })
+    const store = () =>
+      prisma.workout.update({ where: { id: 'best' }, data: { source, externalId: '123' } })
+    await store()
+    const rebuild = vi
+      .spyOn(pbDetectionService, 'rebuildPBs')
+      .mockRejectedValueOnce(new Error('stop'))
+    await expect(run()).rejects.toThrow('stop')
+    rebuild.mockRestore()
+    expect(await record()).toBeNull()
+    expect(await marker()).toBeNull()
+
+    await setMarker(backfilledAt)
+    await addRide('best', 300, day(10))
+    await store()
+    await run()
+    expect(await record()).toMatchObject({ workoutId: 'second', value: 220 })
+    expect(await marker()).toEqual(backfilledAt)
+  })
+
+  it('a job that runs again after it stopped does not hide the rebuild', async () => {
+    const separate = async () => {
+      await setMarker(backfilledAt)
+      const clearedMarker = await prisma.$transaction((tx) =>
+        pbDetectionService.clearBackfillMarker(userId, tx)
+      )
+      const job = { userId, mode: 'reconcile', reconcileWorkoutId: 'best', clearedMarker }
+      const payload = JSON.parse(JSON.stringify(job))
+      return () => (rebuildPersonalBestsTask as any).run(payload)
+    }
+    const run = await separate()
+    // The process stops: nothing after the removal happens, not even the handling of errors.
+    let removed = () => {}
+    const isRemoved = new Promise<void>((resolve) => (removed = resolve))
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockImplementationOnce(() => {
+      removed()
+      return new Promise(() => {})
+    })
+    const detect = vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
+    void run()
+    await isRemoved
+    await run()
+    rebuild.mockRestore()
+    detect.mockRestore()
+    expect(await record()).toBeNull()
+    expect(await marker()).toBeNull()
+
+    await pbDetectionService.backfillUserPBs(userId)
+    await (
+      await separate()
+    )()
+    expect(await record()).toMatchObject({ workoutId: 'best', value: 300 })
+    expect(await marker()).toEqual(backfilledAt)
   })
 
   it('a change of the sport removes the record at once and keeps the rebuild due', async () => {

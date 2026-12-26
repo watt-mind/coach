@@ -2,7 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
-import { lockUser } from '../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../../utils/task-dispatcher'
@@ -107,7 +107,7 @@ export default defineEventHandler(async (event) => {
         workout,
         clearedMarker: await pbDetectionService.clearBackfillMarker(userId, tx)
       }
-    })
+    }, USER_LOCK_TRANSACTION)
     if (!unlinked) return { success: true }
     const { workout, clearedMarker } = unlinked
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { prisma } from '../../server/utils/db'
 import { promoteBestDuplicate } from '../../server/utils/duplicate-promotion'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
+import { deduplicationService } from '../../server/utils/services/deduplicationService'
 import { lockUser } from '../../server/utils/user-lock'
 
 const userId = 'merge-locks-user'
@@ -85,6 +86,21 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     await deletion
 
     expect((await visible()).sort()).toEqual([b, c])
+  })
+
+  it('does not hide a copy that the athlete separated while the merge waited', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    const group = { bestWorkoutId: a, toDelete: [b], workouts } as any
+    let merging: ReturnType<typeof deduplicationService.mergeDuplicateGroup> | undefined
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      merging = deduplicationService.mergeDuplicateGroup(group)
+      await untilBlocked()
+      await tx.workout.update({ where: { id: b }, data: { separatedFromIds: [a] } })
+    })
+
+    expect(await merging).toMatchObject({ skipped: true })
+    expect((await visible()).sort()).toEqual([a, b, c])
   })
 
   it.each([

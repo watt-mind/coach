@@ -3,7 +3,7 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
-import { lockUser } from '../../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
@@ -129,7 +129,7 @@ export default defineEventHandler(async (event) => {
         oldPrimaryWorkout,
         groupDates: group.map((workout) => workout.date)
       }
-    })
+    }, USER_LOCK_TRANSACTION)
     const { workoutToPromote, oldPrimaryWorkout, groupDates } = promoted
 
     await refreshCompletedDays(userId, groupDates, 'WorkoutPromote')

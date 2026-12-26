@@ -11,6 +11,7 @@ import {
   type ClearedBackfillMarker
 } from '../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -101,7 +102,7 @@ export default defineEventHandler(async (event) => {
       if (pbTypes.length > 0 || promotedId) {
         clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
       }
-    })
+    }, USER_LOCK_TRANSACTION)
 
     if (pbTypes.length > 0 || promotedId) {
       await dispatchTask(

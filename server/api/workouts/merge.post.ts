@@ -3,7 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { publishActivityEvent } from '../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../utils/duplicate-group'
-import { lockUser } from '../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { transferredPlanEdits } from '../../utils/workout-edits'
 import { discardResultsOfOldLoad } from '../../utils/workout-analysis-result'
 import { completeLinkedPlan } from '../../utils/planned-workout-linking'
@@ -168,7 +168,7 @@ export default defineEventHandler(async (event) => {
         mergedDates: copies.map((w) => w.date),
         correctedLoad
       }
-    })
+    }, USER_LOCK_TRANSACTION)
     const { primaryWorkout, secondaryWorkout, mergedDates, correctedLoad } = merged
 
     await discardResultsOfOldLoad(primaryWorkout, correctedLoad)

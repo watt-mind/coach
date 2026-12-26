@@ -3,7 +3,7 @@ import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 import { prisma } from '../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
-import { lockUser } from '../../utils/user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { pbDetectionService } from '../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../utils/calculate-workout-stress'
 import { Prisma } from '@prisma/client'
@@ -80,60 +80,65 @@ export default defineEventHandler(async (event) => {
 
   const changedDates = await findChangedDays(userId)
 
-  // 1. Delete Personal Bests
-  const removedBests: Prisma.PersonalBestWhereInput = {
-    userId,
-    OR: [{ workoutId: null }, { workout: IMPORTED }]
-  }
-  const removedTypes = await prisma.personalBest.findMany({
-    where: removedBests,
-    select: { type: true }
-  })
-  const personalBestsDelete = await prisma.personalBest.deleteMany({ where: removedBests })
-
-  // 2. Delete Fit Files
+  // 1. Delete Fit Files
   const fitFilesDelete = await prisma.fitFile.deleteMany({
     where: { userId, OR: [{ workoutId: null }, { workout: IMPORTED }] }
   })
 
-  // 3. Delete Workouts
+  // 2. Delete Workouts and Personal Bests
   // This will cascade delete: exercises, sets, streams, report-workout links, plan-adherence, etc.
-  const { workoutsDelete, firstDate } = await prisma.$transaction(
-    async (tx) => {
-      await lockUser(tx, userId)
-      const imported = { userId, ...IMPORTED }
-      const linked = await tx.workout.findMany({
-        where: { ...imported, plannedWorkoutId: { not: null } },
-        select: { plannedWorkoutId: true },
-        distinct: ['plannedWorkoutId']
-      })
-      const first = await tx.workout.findFirst({
-        where: imported,
-        orderBy: { date: 'asc' },
-        select: { date: true }
-      })
-      const deleted = await tx.workout.deleteMany({ where: imported })
-      // An entered workout that was hidden as the copy of an import is the only one left.
-      await tx.workout.updateMany({
-        where: { userId, isDuplicate: true, duplicateOf: null },
-        data: { isDuplicate: false }
-      })
-      await tx.plannedWorkout.updateMany({
-        where: {
-          userId,
-          id: { in: linked.map((workout) => workout.plannedWorkoutId!) },
-          OR: [{ completedManually: null }, { completedManually: false }],
-          completedWorkouts: { none: { isDuplicate: false } }
-        },
-        data: { completed: false, completionStatus: 'PENDING' }
-      })
-      return { workoutsDelete: deleted, firstDate: first?.date }
-    },
-    // An athlete can have years of activities.
-    { timeout: 60_000 }
-  )
+  const { workoutsDelete, personalBestsDelete, removedTypes, firstDate } =
+    await prisma.$transaction(
+      async (tx) => {
+        await lockUser(tx, userId)
+        const imported = { userId, ...IMPORTED }
+        const linked = await tx.workout.findMany({
+          where: { ...imported, plannedWorkoutId: { not: null } },
+          select: { plannedWorkoutId: true },
+          distinct: ['plannedWorkoutId']
+        })
+        const first = await tx.workout.findFirst({
+          where: imported,
+          orderBy: { date: 'asc' },
+          select: { date: true }
+        })
+        const deleted = await tx.workout.deleteMany({ where: imported })
+        // Their records have no workout any more. Only now: a running detection can store one until
+        // its workout is gone.
+        const removedBests = { userId, workoutId: null }
+        const removedTypes = await tx.personalBest.findMany({
+          where: removedBests,
+          select: { type: true }
+        })
+        const personalBestsDelete = await tx.personalBest.deleteMany({ where: removedBests })
+        // An entered workout that was hidden as the copy of an import is the only one left.
+        await tx.workout.updateMany({
+          where: { userId, isDuplicate: true, duplicateOf: null },
+          data: { isDuplicate: false }
+        })
+        await tx.plannedWorkout.updateMany({
+          where: {
+            userId,
+            id: { in: linked.map((workout) => workout.plannedWorkoutId!) },
+            OR: [{ completedManually: null }, { completedManually: false }],
+            completedWorkouts: { none: { isDuplicate: false } }
+          },
+          data: { completed: false, completionStatus: 'PENDING' }
+        })
+        // The next visit of the records also checks the entered workouts that became visible.
+        await pbDetectionService.clearBackfillMarker(userId, tx)
+        return {
+          workoutsDelete: deleted,
+          personalBestsDelete,
+          removedTypes,
+          firstDate: first?.date
+        }
+      },
+      // An athlete can have years of activities.
+      { ...USER_LOCK_TRANSACTION, timeout: 60_000 }
+    )
 
-  // 4. Update User Profile Scores (Reset)
+  // 3. Update User Profile Scores (Reset)
   await prisma.user.update({
     where: { id: userId },
     data: {

@@ -8,7 +8,7 @@ import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
-import { lockUser } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -301,7 +301,7 @@ export const workoutRepository = {
           const saved = await tx.workout.update(args)
           await afterUpdate(saved, tx)
           return saved
-        })
+        }, USER_LOCK_TRANSACTION)
       : await prisma.workout.update(args)
 
     await publishActivityEvent(updated.userId, {
@@ -482,17 +482,10 @@ export const workoutRepository = {
             ? await pbDetectionService.clearBackfillMarker(userId, tx)
             : undefined
         return { deleted, pbTypes, recalculateFrom, clearedMarker }
-      }
+      },
+      USER_LOCK_TRANSACTION
     )
-    const isRebuilt = await pbDetectionService.rebuildPBs(userId, pbTypes)
-    try {
-      if (promotedId) await pbDetectionService.detectPBs(promotedId)
-      if (isRebuilt && clearedMarker) {
-        await pbDetectionService.restoreBackfillMarker(userId, clearedMarker)
-      }
-    } catch (error) {
-      console.error('[WorkoutDelete] Failed to check personal bests:', error)
-    }
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',
