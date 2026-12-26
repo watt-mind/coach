@@ -1,6 +1,9 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { pbDetectionService } from '../server/utils/services/pbDetectionService'
+import {
+  pbDetectionService,
+  type ClearedBackfillMarker
+} from '../server/utils/services/pbDetectionService'
 import { userPersonalBestsQueue } from './queues'
 
 export interface RebuildPersonalBestsPayload {
@@ -9,6 +12,8 @@ export interface RebuildPersonalBestsPayload {
   types?: string[]
   reconcileWorkoutId?: string
   detectWorkoutId?: string
+  /** From the transaction that removed the records: put back once they are worked out again. */
+  clearedMarker?: ClearedBackfillMarker
 }
 
 export const rebuildPersonalBestsTask = task({
@@ -39,6 +44,9 @@ export const rebuildPersonalBestsTask = task({
 
     const rebuilt = await pbDetectionService.rebuildPBs(payload.userId, payload.types || [])
     if (payload.detectWorkoutId) await pbDetectionService.detectPBs(payload.detectWorkoutId)
+    if (rebuilt && payload.clearedMarker) {
+      await pbDetectionService.restoreBackfillMarker(payload.userId, payload.clearedMarker)
+    }
     logger.log('Rebuilt personal bests', {
       userId: payload.userId,
       types: payload.types?.length || 0,

@@ -22,6 +22,10 @@ vi.mock('../../../../server/utils/db', () => {
   }
   const client: any = {
     $queryRaw: vi.fn(),
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     integration: { findFirst: vi.fn(async () => ({ id: 'integration' })) },
     personalBest: { findMany: vi.fn(async () => []) },
     workout: {
