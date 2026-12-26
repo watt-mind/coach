@@ -207,6 +207,24 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     expect(await sync()).toBe('current')
   })
 
+  it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
+    await sync()
+    await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })
+    expect(await sync()).toBe('started')
+    expect(await sync()).toBe('current')
+
+    // 2026-11-09 is a Monday
+    const availability = () =>
+      prisma.trainingAvailability.create({ data: { userId, dayOfWeek: 1, evening: true } })
+    await availability()
+    expect(await sync()).toBe('started')
+
+    // Saving the same schedule again writes a new row
+    await prisma.trainingAvailability.deleteMany({ where: { userId } })
+    await availability()
+    expect(await sync()).toBe('current')
+  })
+
   it('ignores food when no workout is left today', async () => {
     await prisma.plannedWorkout.deleteMany({ where: { userId } })
     await sync()

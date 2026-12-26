@@ -1381,6 +1381,7 @@
   "result_longer": "Hosszabb a tervezettnél",
   "result_easier": "Könnyebb a tervezettnél",
   "result_harder": "Keményebb a tervezettnél",
+  "result_other_sport": "A tervezettől eltérő sportág",
   "result_planned": "tervezett: {value}",
   "result_target": "cél: {value}",
   "result_intervals": "{count, plural, other {# intervallum}}",

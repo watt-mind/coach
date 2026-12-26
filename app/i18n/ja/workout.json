@@ -1381,6 +1381,7 @@
   "result_longer": "予定より長め",
   "result_easier": "予定より楽め",
   "result_harder": "予定よりきつめ",
+  "result_other_sport": "予定とは別の競技",
   "result_planned": "予定 {value}",
   "result_target": "目標 {value}",
   "result_intervals": "{count, plural, other {インターバル#本}}",

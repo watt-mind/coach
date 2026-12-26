@@ -325,7 +325,7 @@ FITBIT RECOVERY ALERT CHECK:
 DECISION LOGIC:
 Use Training Stress Balance (TSB/Form) as primary indicator:
 - TSB > 25: Detraining risk - need more training stimulus
-- TSB 5 to 25: Peak form - good for race/event day
+- TSB 5 to 25: Peak form - good for race/event day (after weeks without training it is detraining)
 - TSB -10 to 5: Maintenance - steady training
 - TSB -25 to -10: Building fitness - optimal training zone
 - TSB -40 to -25: High fatigue - reduce intensity

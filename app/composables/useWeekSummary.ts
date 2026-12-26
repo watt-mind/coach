@@ -95,3 +95,8 @@ export function getWeekSummary(
   }
   return summary
 }
+
+/** Nothing done in a week that is not over: its plan is what there is to show, not a zero. */
+export function isWeekAhead(summary: ReturnType<typeof getWeekSummary>, isPast: boolean) {
+  return !isPast && !summary.hasCompleted && (summary.targetDuration > 0 || summary.targetTss > 0)
+}

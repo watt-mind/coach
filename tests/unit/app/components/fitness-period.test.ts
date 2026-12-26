@@ -100,3 +100,23 @@ it('reads the days before the period for averages and readiness', async () => {
   expect(hrv.datasets[0].data).toEqual([30])
   expect(hrv.datasets[1].data).toEqual([(6 * 60 + 30) / 7])
 })
+
+it('gives no readiness estimate against fewer than seven readings (CW-1455)', async () => {
+  const { vm } = await page()
+  vm.selectedPeriod = 30
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(+endDate - (6 - i) * 86400000).toISOString(),
+    hrv: 60,
+    restingHr: 50
+  }))
+  expect(vm.chartDataByKey.readinessEstimate.datasets[0].data).toEqual([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    50
+  ])
+})

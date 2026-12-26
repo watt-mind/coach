@@ -7,7 +7,7 @@
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
 import type { Prisma } from '@prisma/client'
-import { getStressScore } from '../../shared/training-load'
+import { getStressScore, isOutOfTraining } from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -57,10 +57,10 @@ export function calculateTSB(ctl: number | null, atl: number | null): number | n
 }
 
 /**
- * Get form status based on TSB value
+ * Get form status based on TSB value, and on the loads behind it where they are known
  */
-export function getFormStatus(tsb: number): FormStatus {
-  if (tsb > 25) {
+export function getFormStatus(tsb: number, loads?: { ctl: number; atl: number }): FormStatus {
+  if (tsb > 25 || (loads && isOutOfTraining(loads.ctl, loads.atl))) {
     return {
       status: 'No Fitness',
       color: 'gray',
@@ -834,7 +834,7 @@ export async function getCurrentFitnessSummary(
     ctl,
     atl,
     tsb,
-    formStatus: getFormStatus(tsb),
+    formStatus: getFormStatus(tsb, { ctl, atl }),
     /** When the stored loads that the values start from were recorded. */
     lastUpdated: source.recordedAt,
     /** The calendar day of the values, as its UTC midnight. */

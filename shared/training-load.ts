@@ -53,3 +53,12 @@ export function getStressScoreFields(workout: WorkoutLoad) {
 export function getSessionRpe(rpe: number | null | undefined, durationSec: number): number | null {
   return rpe && durationSec > 0 ? Math.round(rpe * (durationSec / 60)) : null
 }
+
+/**
+ * Whether there was next to no training for weeks: without load, the short average (ATL) falls to a
+ * tenth of the long one (CTL) only after about two and a half weeks. Form is positive then because
+ * fitness is being lost, not because the athlete is ready to race.
+ */
+export function isOutOfTraining(ctl: number, atl: number): boolean {
+  return ctl > 0 && atl < ctl * 0.1
+}

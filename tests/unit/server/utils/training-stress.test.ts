@@ -437,3 +437,16 @@ describe('Training Stress Utils', () => {
     })
   })
 })
+
+describe('getFormStatus after weeks without training (CW-1455)', () => {
+  it('reads positive form from lost fitness as no fitness, not as race form', () => {
+    // CTL 60 and ATL 60, then 90 days without any load
+    const loads = { ctl: 6.859, atl: 0.000057 }
+    expect(getFormStatus(loads.ctl - loads.atl, loads).status).toBe('No Fitness')
+  })
+
+  it('keeps race form after a taper, and a neutral form without any history', () => {
+    expect(getFormStatus(15, { ctl: 60, atl: 45 }).status).toBe('Performance')
+    expect(getFormStatus(0, { ctl: 0, atl: 0 }).status).toBe('Maintenance')
+  })
+})

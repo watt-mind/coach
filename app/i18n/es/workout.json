@@ -1381,6 +1381,7 @@
   "result_longer": "Más largo de lo planificado",
   "result_easier": "Más suave de lo planificado",
   "result_harder": "Más duro de lo planificado",
+  "result_other_sport": "Deporte distinto al planificado",
   "result_planned": "planificado: {value}",
   "result_target": "objetivo: {value}",
   "result_intervals": "{count, plural, one {# intervalo} other {# intervalos}}",
