@@ -210,16 +210,18 @@ export default defineEventHandler(async (event) => {
 
     const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
 
-    const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
-      async (tx) => {
+    const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces, eventDates] =
+      await prisma.$transaction(async (tx) => {
         const workouts = await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere)
-        // As when a race is deleted on its own, or the next import would bring it back.
-        const importedRaces = await tx.event.findMany({
-          where: { AND: [eventWhere, { source: 'intervals' }] },
-          select: { id: true, externalId: true }
+        const removedEvents = await tx.event.findMany({
+          where: eventWhere,
+          select: { id: true, externalId: true, source: true, date: true }
         })
-        const raceRemovals = importedRaces
-          .filter(({ externalId }) => isIntervalsEventId(externalId))
+        // As when a race is deleted on its own, or the next import would bring it back.
+        const raceRemovals = removedEvents
+          .filter(
+            ({ source, externalId }) => source === 'intervals' && isIntervalsEventId(externalId)
+          )
           .map(({ id, externalId }) => ({
             userId,
             entityType: 'racing_event',
@@ -238,12 +240,13 @@ export default defineEventHandler(async (event) => {
         )
         await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
-        return [workouts, events, notes, raceRemovals.length] as const
-      }
-    )
+        const dates = removedEvents.map(({ date }) => date)
+        return [workouts, events, notes, raceRemovals.length, dates] as const
+      })
     await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 
-    await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
+    // A race is fueled also without a workout
+    await refreshStoredFuelingPlans(userId, [...removedDates, ...eventDates], 'PlannedBulkDelete')
 
     return {
       success: true,
