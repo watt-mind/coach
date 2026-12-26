@@ -90,9 +90,11 @@ export const plannedWorkoutRepository = {
     beforeUpdate?: (
       current: { date: Date; startTime: string | null },
       tx: Prisma.TransactionClient
-    ) => void | Promise<void>
+    ) => void | Promise<void>,
+    /** Throws P2025, without saving anything, when the workout does not match it. */
+    expected?: { description: string | null; syncStatus?: string | null }
   ) {
-    const args = { where: { id, userId }, data }
+    const args = { where: { id, userId, ...expected }, data }
     const updated = beforeUpdate
       ? await prisma.$transaction(async (tx) => {
           // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
@@ -147,6 +149,7 @@ export const plannedWorkoutRepository = {
       startDate?: Date
       endDate?: Date
       limit?: number
+      offset?: number
       independentOnly?: boolean
       orderBy?:
         | Prisma.PlannedWorkoutOrderByWithRelationInput
@@ -178,7 +181,12 @@ export const plannedWorkoutRepository = {
 
     return prisma.plannedWorkout.findMany({
       where,
-      orderBy: options.orderBy || [{ date: 'asc' }, { startTime: 'asc' }],
+      orderBy:
+        options.orderBy ||
+        (options.offset === undefined
+          ? [{ date: 'asc' }, { startTime: 'asc' }]
+          : [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }]),
+      ...(options.offset !== undefined ? { skip: options.offset } : {}),
       take: options.limit,
       // Prisma takes one of the two
       ...((options.select ? { select: options.select } : { include: options.include }) as {

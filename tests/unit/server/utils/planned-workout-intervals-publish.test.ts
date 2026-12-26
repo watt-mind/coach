@@ -1,3 +1,4 @@
+import { isWriteRefusal } from '../../../../server/utils/ai-tools/write-refusal'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { publishPlannedWorkoutToIntervals } from '../../../../server/utils/planned-workout-intervals-publish'
 import { formatSettingsStalenessPublishWarning } from '../../../../server/utils/planned-workout-publish-guards'
@@ -137,6 +138,7 @@ describe('planned-workout-intervals-publish', () => {
         code: 'sync_conflict'
       })
     )
+    expect(isWriteRefusal(result)).toBe(true)
     expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
   })
 
@@ -303,6 +305,7 @@ describe('planned-workout-intervals-publish', () => {
 
       const result = await publishPlannedWorkoutToIntervals(userId, workoutId)
 
+      expect(isWriteRefusal(result)).toBe(false)
       expect(result).toMatchObject({ success: false, code: 'publish_failed' })
       expect(saved).toMatchObject({ externalId: '12345', syncStatus: 'PENDING' })
       expect(requeuePendingPublication).toHaveBeenCalledWith(

@@ -447,6 +447,7 @@ export async function getCalendarDataForUser(
       if (!estimate) continue
 
       nutritionByDate.set(dateKey, {
+        ...existing,
         calories: existing?.calories ?? 0,
         protein: existing?.protein ?? 0,
         carbs: existing?.carbs ?? 0,

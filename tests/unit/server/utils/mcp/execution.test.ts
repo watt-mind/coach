@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { refuseWrite } from '../../../../../server/utils/ai-tools/write-refusal'
 import { executeMcpTool } from '../../../../../server/utils/mcp/execution'
 
 const { keys, db } = vi.hoisted(() => {
@@ -20,7 +21,9 @@ const { keys, db } = vi.hoisted(() => {
       update: vi.fn(async ({ where, data }: any) => Object.assign(find(where), data)),
       updateMany: vi.fn(async ({ where, data }: any) => {
         const rows = keys.filter(
-          (row) => row.id === where.id && row.expiresAt <= where.expiresAt.lte
+          (row) =>
+            row.id === where.id &&
+            (where.status ? row.status === where.status : row.expiresAt <= where.expiresAt.lte)
         )
         rows.forEach((row) => Object.assign(row, data))
         return { count: rows.length }
@@ -68,6 +71,42 @@ describe('MCP retries with an idempotency key', () => {
     keys.length = 0
   })
 
+  it.each([{ error: 'invalid day' }, { success: false, message: 'invalid day' }])(
+    'allows a single retry after an explicit pre-write refusal %j',
+    async (failure) => {
+      execute.mockResolvedValueOnce(refuseWrite(failure)).mockResolvedValue({ success: true })
+      expect(await call()).toMatchObject({ isError: true })
+      expect(db.mcpToolExecution.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'failed' }) })
+      )
+      const retries = await Promise.allSettled([call(), call()])
+      expect(retries.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+      expect((await call()).structuredContent).toEqual({ success: true })
+      expect(execute).toHaveBeenCalledTimes(2)
+    }
+  )
+  it('never retries a failure of unknown write state', async () => {
+    execute
+      .mockResolvedValueOnce({ success: false, error: 'sync failed' })
+      .mockResolvedValue({ success: true })
+    expect((await call()).isError).toBe(true)
+    await expect(call()).rejects.toMatchObject({ code: 'idempotency_failed' })
+    expect(execute).toHaveBeenCalledOnce()
+  })
+  it('keeps recovery data in both representations of a tool error', async () => {
+    const failure = {
+      success: false,
+      error: 'changed',
+      structure_revision: 3,
+      matches: [{ id: 'plan' }],
+      job: { id: 'job' }
+    }
+    execute.mockResolvedValueOnce(failure)
+    const result = await call()
+    expect(result.isError).toBe(true)
+    expect(result.structuredContent).toEqual(failure)
+    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(failure) }])
+  })
   it('returns the original result without running the tool again', async () => {
     const result = { success: true, workout_id: 'workout-1', run_id: 'run-1' }
     execute.mockResolvedValue(result)

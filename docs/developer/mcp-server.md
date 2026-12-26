@@ -45,7 +45,7 @@ MCP clients must request authorization with:
 | `NUXT_MCP_CLIENT_ALLOWLIST`  | empty   | Comma-separated OAuth client IDs                                            |
 | `NUXT_MCP_DCR_ENABLED`       | `true`  | Allow MCP clients to register via OAuth DCR                                 |
 
-Write and async mutating tools support idempotency via the `Mcp-Idempotency-Key` request header.
+Write and async mutating tools support idempotency via the `Mcp-Idempotency-Key` request header. Reuse the key for the same operation within 24 hours. A completed write returns its original result, including any pending sync. The server allows another attempt only when the tool explicitly refused before writing. If you receive `idempotency_failed`, check the current state before starting another operation.
 
 ## Async jobs
 

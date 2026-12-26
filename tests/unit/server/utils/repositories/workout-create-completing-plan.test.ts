@@ -21,7 +21,7 @@ vi.mock('../../../../../server/utils/db', () => ({
           update: async ({ where }: any) => {
             if (db.isPlanFailing) throw new Error('plan update failed')
             pending.push(`completed ${where.id} of ${where.userId}`)
-            return { date: new Date('2026-07-28') }
+            return { date: new Date('2026-03-12'), user: { timezone: 'America/New_York' } }
           }
         }
       })
@@ -36,7 +36,11 @@ vi.mock('../../../../../server/utils/workout-insight-email', () => ({
 }))
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
-const data = { userId: 'user-1', plannedWorkoutId: 'p1' } as any
+const data = {
+  userId: 'user-1',
+  plannedWorkoutId: 'p1',
+  date: new Date('2026-03-12T12:00Z')
+} as any
 
 describe('creating a workout that completes its plan', () => {
   beforeEach(() => {
@@ -45,6 +49,19 @@ describe('creating a workout that completes its plan', () => {
     db.isPlanFailing = false
   })
 
+  it('rolls back both writes on a different local day even if UTC dates match', async () => {
+    await expect(
+      workoutRepository.create(
+        { ...data, date: new Date('2026-03-12T01:00Z') },
+        { completePlanned: true }
+      )
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Workout and planned workout must be on the same day to link.'
+    })
+    expect(db.saved).toEqual([])
+    expect(queueWorkoutInsightEmail).not.toHaveBeenCalled()
+  })
   it('saves both together and starts the jobs afterwards', async () => {
     await workoutRepository.create(data, { completePlanned: true })
 
@@ -69,7 +86,9 @@ describe('creating a workout that completes its plan', () => {
       workoutRepository.create(data, { completePlanned: true, checkPlan })
     ).rejects.toThrow('another day')
 
-    expect(checkPlan).toHaveBeenCalledWith({ date: new Date('2026-07-28') })
+    expect(checkPlan).toHaveBeenCalledWith(
+      expect.objectContaining({ date: new Date('2026-03-12') })
+    )
     expect(db.saved).toEqual([])
   })
 })

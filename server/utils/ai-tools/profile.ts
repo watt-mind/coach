@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { userRepository } from '../repositories/userRepository'
@@ -242,12 +243,16 @@ export const profileTools = (
         const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
         const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
         await profileUpdateService.updateProfile(userId, payload)
-        const after = before ? await sportSettingsRepository.getDefault(userId) : null
+        const after = before
+          ? await sportSettingsRepository.getDefault(userId).catch(() => null)
+          : null
         return {
           success: true,
           message: 'Profile updated successfully.',
           updated_fields: Object.keys(payload),
-          ...unmovedZonesNote(before, after)
+          ...(before && !after
+            ? { warning: 'Profile saved. The updated training zones could not be verified.' }
+            : unmovedZonesNote(before, after))
         }
       } catch (e: any) {
         return { error: `Failed to update profile: ${e.message}` }
@@ -298,7 +303,9 @@ export const profileTools = (
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)
           : undefined
         if (data.id && !existing) {
-          return { error: 'No sport profile has this ID. Get the IDs with get_sport_settings.' }
+          return refuseWrite({
+            error: 'No sport profile has this ID. Get the IDs with get_sport_settings.'
+          })
         }
 
         const newPace =

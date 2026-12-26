@@ -81,7 +81,7 @@ export async function loadRaceSessions(
       }
     })
     const races = events.flatMap((event) => {
-      const kind = raceSport(event)
+      const kind: RaceKind | null = raceSport(event)
       if (!kind || !event.expectedDuration || eventDayCount(event) > 1) return []
       const dateKey = formatDateUTC(event.date)
       const session = {

@@ -14,9 +14,6 @@ const command = new Command('kilojoules')
     const { prisma, close } = openCliDatabase(options.prod)
 
     try {
-      // Threshold: 20,000. 20,000 kJ is insane (typical TDF stage is ~4000-5000kJ).
-      // 20,000 J is 20 kJ (tiny).
-      // So if value is > 20,000, it's definitely Joules.
       const threshold = 20000
 
       const workouts = await prisma.workout.findMany({
@@ -27,9 +24,9 @@ const command = new Command('kilojoules')
         },
         select: {
           id: true,
-          title: true,
+          averageWatts: true,
           kilojoules: true,
-          date: true
+          durationSec: true
         }
       })
 
@@ -40,21 +37,23 @@ const command = new Command('kilojoules')
         return
       }
 
-      if (options.dryRun) {
-        console.log(chalk.blue('Dry run enabled. No changes will be made.'))
-        workouts.slice(0, 5).forEach((w) => {
-          console.log(
-            `[Dry Run] Would update ${w.title} (${w.date.toISOString().split('T')[0]}): ${w.kilojoules} -> ${Math.round(w.kilojoules! / 1000)}`
-          )
-        })
-        return
-      }
-
       let updatedCount = 0
       for (const w of workouts) {
-        const newKj = Math.round(w.kilojoules! / 1000)
+        const joules = (w.averageWatts ?? 0) * w.durationSec
+        // Allow for rounding and small differences between moving and recorded time.
+        if (!w.kilojoules || joules <= 0 || Math.abs(w.kilojoules - joules) > joules * 0.1) {
+          console.log(
+            `Skipped ${w.id}: ${w.kilojoules} not confirmed as joules (expected ${joules || 'unknown'})`
+          )
+          continue
+        }
+        const newKj = Math.round(w.kilojoules / 1000)
+        if (options.dryRun) {
+          console.log(`[Dry Run] Would update ${w.id}: ${w.kilojoules} -> ${newKj}`)
+          continue
+        }
         await prisma.workout.update({
-          where: { id: w.id },
+          where: { id: w.id, kilojoules: w.kilojoules },
           data: { kilojoules: newKj }
         })
         updatedCount++

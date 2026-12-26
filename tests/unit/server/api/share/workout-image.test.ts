@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { attachStreamToWorkout } from '../../../../../server/utils/repositories/workoutStreamRepository'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { imageGenerator } from '../../../../../server/utils/sharing/image-generator'
 import {
@@ -28,7 +29,11 @@ vi.stubGlobal('createError', (err: any) => {
 })
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  attachStreamToWorkout: vi.fn(async (workout) => ({ ...workout, streams: null }))
+  attachStreamToWorkout: vi.fn(async (workout, options) =>
+    options.fields && workout.streams
+      ? { ...workout, streams: { id: 's', updatedAt: new Date() } }
+      : workout
+  )
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -68,6 +73,57 @@ describe('GET /api/share/workouts/[token]/image', () => {
     vi.clearAllMocks()
   })
 
+  it.each([null, { latlng: null, heartrate: [] }])(
+    'does not cache a missing series read %j',
+    async (streams) => {
+      const handler = await getHandler()
+      prismaMock.shareToken.findUnique.mockResolvedValue({
+        resourceType: 'WORKOUT',
+        user: {},
+        resourceId: 'w',
+        userId: 'owner'
+      })
+      vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'w' } as any)
+      vi.mocked(getCachedWorkoutImage).mockResolvedValue(null)
+      vi.mocked(attachStreamToWorkout)
+        .mockResolvedValueOnce({ id: 'w', streams: { id: 's', hasMapOrHeartRate: true } } as any)
+        .mockResolvedValueOnce({ id: 'w', streams } as any)
+      vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(Buffer.from('fallback'))
+      await handler({ params: { token: 'link' } } as any)
+      expect(imageGenerator.generateWorkoutImage).toHaveBeenCalledOnce()
+      expect(setCachedWorkoutImage).not.toHaveBeenCalled()
+      expect(setResponseHeaderMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'Cache-Control',
+        'no-store'
+      )
+    }
+  )
+  it('caches a power-only recording without trying to load unavailable samples', async () => {
+    const handler = await getHandler()
+    prismaMock.shareToken.findUnique.mockResolvedValue({
+      resourceType: 'WORKOUT',
+      user: {},
+      resourceId: 'indoor',
+      userId: 'owner'
+    })
+    vi.mocked(workoutRepository.getById).mockResolvedValue({ id: 'indoor' } as any)
+    vi.mocked(getCachedWorkoutImage).mockResolvedValue(null)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+      id: 'indoor',
+      streams: { id: 's', hasMapOrHeartRate: false }
+    } as any)
+    const png = Buffer.from('power')
+    vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(png)
+    await handler({ params: { token: 'link' } } as any)
+    expect(setCachedWorkoutImage).toHaveBeenCalledWith(expect.any(String), png)
+    expect(attachStreamToWorkout).toHaveBeenCalledOnce()
+    expect(setResponseHeaderMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'Cache-Control',
+      'public, max-age=86400'
+    )
+  })
   it('returns a png buffer and sets headers for workouts with gps data', async () => {
     const handler = await getHandler()
     const pngBuffer = Buffer.from('png-binary')
@@ -91,6 +147,22 @@ describe('GET /api/share/workouts/[token]/image', () => {
         ]
       }
     } as any)
+    vi.mocked(attachStreamToWorkout)
+      .mockImplementationOnce(
+        async (workout) => ({ ...workout, streams: { id: 's', hasMapOrHeartRate: true } }) as any
+      )
+      .mockImplementationOnce(
+        async (workout) =>
+          ({
+            ...workout,
+            streams: {
+              latlng: [
+                [47.5, 19.04],
+                [47.5005, 19.041]
+              ]
+            }
+          }) as any
+      )
     vi.mocked(imageGenerator.generateWorkoutImage).mockResolvedValue(pngBuffer)
 
     const result = await handler({ params: { token: 'share-123' } } as any)
@@ -101,6 +173,10 @@ describe('GET /api/share/workouts/[token]/image', () => {
       style: 'map',
       ratio: 'story'
     })
+    expect(attachStreamToWorkout).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'workout-1' }),
+      { series: ['latlng', 'heartrate'] }
+    )
     expect(buildWorkoutImageCacheKey).toHaveBeenCalled()
     expect(vi.mocked(imageGenerator.generateWorkoutImage).mock.calls[0]?.[0]).toMatchObject({
       distanceUnits: 'Miles'
@@ -182,6 +258,10 @@ describe('GET /api/share/workouts/[token]/image', () => {
 
     const result = await handler({ params: { token: 'share-123' } } as any)
 
+    expect(attachStreamToWorkout).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'workout-1' }),
+      { fields: [] }
+    )
     expect(result).toBe(cachedPng)
     expect(imageGenerator.generateWorkoutImage).not.toHaveBeenCalled()
     expect(setCachedWorkoutImage).not.toHaveBeenCalled()

@@ -7,7 +7,7 @@ import { sportSettingsRepository } from '../../utils/repositories/sportSettingsR
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
+import { calculateAge, formatDateUTC, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { normalizeStressScore } from '../../utils/wellness'

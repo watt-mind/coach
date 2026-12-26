@@ -132,3 +132,15 @@ describe('ChatDomainToolCard', () => {
     expect(text).toMatch(/Wednesday ?2026-01-14 ?1 workout ?TSS 40 ?Easy run/)
   })
 })
+
+it.each(['search_workouts', 'search_planned_workouts'])(
+  'renders stored and paginated %s cards',
+  async (tool) => {
+    const rows = [{ id: 'one', title: 'Interval day' }]
+    for (const response of [rows, { workouts: rows, total: 1, has_more: false }]) {
+      const text = await expandedText(tool, response)
+      expect(text).toContain('Interval day')
+      expect(text).not.toContain('Found 0 results')
+    }
+  }
+)

@@ -97,8 +97,10 @@ vi.mock('../../../../../server/utils/nutrition/settings', () => ({
 
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
-    getMetabolicStatesForRange: vi.fn(async () => new Map()),
-    calculateFuelingPlansForRange: vi.fn()
+    calculateFuelingPlansForRange: vi.fn(
+      async () => new Map([['2026-03-12', { plan: { dailyTotals: { calories: 2300 } } }]])
+    ),
+    getMetabolicStatesForRange: vi.fn(async () => new Map())
   }
 }))
 
@@ -169,6 +171,27 @@ describe('GET /api/calendar threshold milestones', () => {
     }
   )
 
+  it('retains the food record and hydration when estimating a missing target', async () => {
+    const date = new Date('2026-03-12')
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      timezone: 'UTC',
+      nutritionTrackingEnabled: true
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([{ id: 'plan', date }] as any)
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      { date, id: 'food', waterMl: 750 }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: '2026-03-12', endDate: '2026-03-12' } } as any)
+    expect(result.nutritionByDate['2026-03-12']).toMatchObject({
+      id: 'food',
+      waterMl: 750,
+      caloriesGoal: 2300,
+      startingGlycogen: 85
+    })
+  })
   it.each([{}, { includeNutrition: 'true' }])(
     'returns nutrition for the default and enabled query %j',
     async (query) => {
