@@ -49,34 +49,39 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    // Check if goal belongs to user
-    const goal = await prisma.goal.findUnique({
-      where: { id },
-      include: { trainingPlans: { select: { status: true, isTemplate: true } } }
-    })
+    return await prisma.$transaction(
+      async (tx) => {
+        const goal = await tx.goal.findUnique({
+          where: { id },
+          include: { trainingPlans: { select: { status: true, isTemplate: true } } }
+        })
 
-    if (!goal || goal.userId !== user.id) {
-      throw createError({
-        statusCode: 404,
-        statusMessage: 'Goal not found'
-      })
-    }
+        if (!goal || goal.userId !== user.id) {
+          throw createError({
+            statusCode: 404,
+            statusMessage: 'Goal not found'
+          })
+        }
 
-    if (goal.trainingPlans.some((plan) => plan.status !== 'DRAFT' && !plan.isTemplate)) {
-      throw createError({
-        statusCode: 400,
-        statusMessage:
-          'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
-      })
-    }
+        if (goal.trainingPlans.some((plan) => plan.status === 'ACTIVE' && !plan.isTemplate)) {
+          throw createError({
+            statusCode: 400,
+            statusMessage:
+              'Only drafts or templates can be permanently deleted. Linked plans must be abandoned or archived before deleting this goal.'
+          })
+        }
 
-    await prisma.goal.delete({
-      where: { id }
-    })
+        await tx.trainingPlan.updateMany({ where: { goalId: id }, data: { goalId: null } })
+        await tx.goal.delete({
+          where: { id }
+        })
 
-    return {
-      success: true
-    }
+        return {
+          success: true
+        }
+      },
+      { isolationLevel: 'Serializable' }
+    )
   } catch (error: any) {
     if (error?.statusCode) throw error
     console.error('Error deleting goal:', error)

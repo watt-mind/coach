@@ -37,12 +37,25 @@ describe("goal reads include only the goal owner's events", () => {
     repo.getById.mockResolvedValue({ id: 'plan-1', blocks: [] })
   })
 
+  it('keeps a missing profile a 404', async () => {
+    prisma.user.findUnique.mockResolvedValue(null)
+    await expect(
+      ((await import(`${api}/goals/index.get`)) as any).default({})
+    ).rejects.toMatchObject({ statusCode: 404 })
+  })
+
   it('GET /api/goals', async () => {
-    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', goals: [] })
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', goals: [], dashboardSettings: null })
 
     await ((await import(`${api}/goals/index.get`)) as any).default({})
 
-    expect(prisma.user.findUnique.mock.calls[0]![0].include.goals.include.events).toEqual(ownEvents)
+    const { bodyMetricResolver } =
+      await import('../../../../../server/utils/services/bodyMetricResolver')
+    expect(bodyMetricResolver.resolveEffectiveWeight).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ dashboardSettings: null })
+    )
+    expect(prisma.user.findUnique.mock.calls[0]![0].select.goals.include.events).toEqual(ownEvents)
   })
 
   it('PATCH /api/goals/:id reads and edits own events only', async () => {
