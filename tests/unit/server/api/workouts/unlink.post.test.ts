@@ -30,6 +30,9 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
     Object.entries(where).every(([key, value]: [string, any]) => {
+      if (key === 'NOT') return !matches(row, value)
+      if (value?.has) return row[key]?.includes(value.has) ?? false
+      if (value?.equals) return JSON.stringify(row[key]) === JSON.stringify(value.equals)
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.gte) return row[key] >= value.gte && row[key] <= value.lte
       if (value?.in) return value.in.includes(row[key])
@@ -131,6 +134,23 @@ describe('POST /api/workouts/[id]/unlink', () => {
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
     db.planned = { id: 'plan-1', completed: true, completionStatus: 'COMPLETED' }
+  })
+
+  it('protects a manual pairing until its plan is deleted and allows subsequent provider changes', async () => {
+    db.workouts = [
+      { ...workout('a', 'chosen'), manuallyEditedFields: ['title', 'plannedWorkoutId'] }
+    ]
+    const pair = (id: string) => linkWorkoutToPairedPlannedWorkout('user-1', 'a', id)
+    await pair('plan-1')
+    expect(db.workouts[0].plannedWorkoutId).toBe('chosen')
+    db.workouts[0].plannedWorkoutId = null
+    await pair('plan-1')
+    expect(db.workouts[0]).toMatchObject({
+      plannedWorkoutId: 'plan-1',
+      manuallyEditedFields: ['title']
+    })
+    await pair('plan-2')
+    expect(db.workouts[0].plannedWorkoutId).toBe('plan-2')
   })
 
   it('reopens the plan after merging a linked duplicate and unlinking the primary', async () => {

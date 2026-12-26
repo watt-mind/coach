@@ -36,6 +36,19 @@ const NOT_SKIPPED = {
   completionStatus: { not: 'SKIPPED' }
 } satisfies Prisma.PlannedWorkoutWhereInput
 
+// Deleting a plan clears the foreign key but leaves the edit list intact. Remove only
+// the obsolete marker, and only if neither the link nor the other edits changed.
+function clearOrphanedLinkEdit(
+  workout?: Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> | null
+) {
+  const fields = workout?.manuallyEditedFields
+  if (workout?.plannedWorkoutId || !fields?.includes('plannedWorkoutId')) return null
+  return {
+    where: { plannedWorkoutId: null, manuallyEditedFields: { equals: fields } },
+    data: { manuallyEditedFields: fields.filter((field) => field !== 'plannedWorkoutId') }
+  }
+}
+
 const COPY_SEARCH_WINDOW_MS = 24 * 60 * 60 * 1000
 
 /** The merged copies of an activity, seen from any one of them. */
@@ -243,6 +256,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       },
       select: {
         plannedWorkoutId: true,
+        manuallyEditedFields: true,
         autoLinkDisabledAt: true,
         isDuplicate: true
       }
@@ -275,8 +289,10 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
       return false
     }
 
+    const cleanup = clearOrphanedLinkEdit(currentWorkout)
     const workoutUpdate = await tx.workout.updateMany({
       where: {
+        ...cleanup?.where,
         id: workout.id,
         userId: workout.userId,
         plannedWorkoutId: null,
@@ -284,6 +300,7 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
         isDuplicate: false
       },
       data: {
+        ...cleanup?.data,
         plannedWorkoutId: plannedWorkout.id
       }
     })
@@ -329,10 +346,17 @@ export async function linkWorkoutToPairedPlannedWorkout(
 
     const current = await tx.workout.findFirst({
       where: { id: workoutId, userId },
-      select: { plannedWorkoutId: true, isDuplicate: true }
+      select: { plannedWorkoutId: true, isDuplicate: true, manuallyEditedFields: true }
     })
     const targetId = current?.isDuplicate ? await findStoredPrimary(tx, workoutId) : workoutId
     if (!targetId) return null
+    const target = current?.isDuplicate
+      ? await tx.workout.findFirst({
+          where: { id: targetId, userId },
+          select: { plannedWorkoutId: true, manuallyEditedFields: true }
+        })
+      : current
+    const cleanup = clearOrphanedLinkEdit(target)
 
     const workoutUpdate = await tx.workout.updateMany({
       where: {
@@ -340,10 +364,10 @@ export async function linkWorkoutToPairedPlannedWorkout(
         userId,
         autoLinkDisabledAt: null,
         isDuplicate: false,
-        NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } },
+        ...(cleanup?.where ?? { NOT: { manuallyEditedFields: { has: 'plannedWorkoutId' } } }),
         ...(current?.isDuplicate ? { plannedWorkoutId: null } : {})
       },
-      data: { plannedWorkoutId }
+      data: { plannedWorkoutId, ...cleanup?.data }
     })
     if (workoutUpdate.count !== 1) return null
     await discardOtherAdherence(tx, targetId, plannedWorkoutId)
