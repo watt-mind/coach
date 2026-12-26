@@ -97,12 +97,13 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(result.datasets[0].data.map((point: any) => point.x)).toEqual([100, 200])
   })
 
-  async function chartOf(streams: object, analysis: object = {}) {
+  async function chartOf(streams: object, analysis: object = {}, type = 'Run') {
     vi.mocked(getAccessibleWorkout).mockResolvedValue({
       id: 'w-1',
       userId: 'athlete',
       title: 'Run',
-      type: 'Run',
+      type,
+      wPrime: 15000,
       date: new Date('2026-12-25T04:00:00Z'),
       user: { name: 'Athlete', timezone: 'America/Los_Angeles' }
     } as any)
@@ -137,6 +138,24 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
       expect(result.unsupportedReason).toContain('was available')
     }
   )
+
+  it.each([
+    ['Ride', [31.8, 31.8]],
+    ['Run', undefined],
+    ['Rowing', undefined]
+  ])('charts the torque of a %s only when it was made at a crank', async (type, expected) => {
+    const streams = { time: [0, 1], watts: [300, 300], cadence: [90, 90] }
+    const result = await chartOf(streams, { field: 'torque' }, type)
+
+    expect(result.datasets[0] && ys(result.datasets[0])).toEqual(expected)
+  })
+
+  it("starts the W' balance from the capacity of the workout, like the activity page", async () => {
+    const streams = { time: [0, 1], watts: [350, 350] }
+    const result = await chartOf(streams, { field: 'w_balance' }, 'Ride')
+
+    expect(ys(result.datasets[0])).toEqual([14900, 14800])
+  })
 
   it('cuts a percent range by elapsed time', async () => {
     const result = await chartOf(
