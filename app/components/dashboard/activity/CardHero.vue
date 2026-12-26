@@ -46,7 +46,9 @@
             metricLabel(metric.label)
           }}</span>
         </div>
-        <span class="text-xs font-medium text-highlighted">{{ metric.value }}</span>
+        <span class="text-xs font-medium text-highlighted">{{
+          activityDetailValue(metric.label, String(metric.value))
+        }}</span>
       </div>
     </div>
   </div>
@@ -55,6 +57,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { computed } from 'vue'
+  import { activityDetailValue } from '~/utils/activity-detail'
 
   const props = defineProps<{
     item: any

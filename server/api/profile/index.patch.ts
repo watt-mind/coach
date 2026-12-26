@@ -3,7 +3,11 @@ import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
 import { LBS_TO_KG } from '../../utils/number'
-import { ProfileInputError, profileUpdateService } from '../../utils/services/profileUpdateService'
+import {
+  assertPossibleSportSettings,
+  ProfileInputError,
+  profileUpdateService
+} from '../../utils/services/profileUpdateService'
 
 defineRouteMeta({
   openAPI: {
@@ -71,14 +75,15 @@ export default defineEventHandler(async (event) => {
 
   // Checked before anything is saved: a profile that was deleted can't be created again from an edit.
   const editedIds = (data.sportSettings ?? []).flatMap(({ id }) => id ?? [])
+  const stored = data.sportSettings?.length ? await sportSettingsRepository.getByUserId(userId) : []
   if (editedIds.length > 0) {
-    const stored = await sportSettingsRepository.getByUserId(userId)
     if (!editedIds.every((id) => stored.some((setting: any) => setting.id === id))) {
       throw createError({ statusCode: 404, message: 'Sport settings not found' })
     }
   }
 
   try {
+    assertPossibleSportSettings(data.sportSettings ?? [], stored)
     const { sportSettings, deletedSportSettingIds, hrZones, powerZones, ...profile } = data
 
     // Database is standardized to Kilograms, and so is a weight sent without a unit

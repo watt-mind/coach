@@ -78,6 +78,9 @@ describe('PATCH /api/profile checks what was entered', () => {
     [{ height: -180 }, 'Height'],
     [{ dob: '2999-01-01' }, 'date of birth'],
     [{ dob: 'soon' }, 'date of birth'],
+    [{ ftp: -200 }, 'FTP'],
+    [{ restingHr: 5 }, 'Resting heart rate'],
+    [{ weight: 71, sportSettings: [{ types: ['Ride'], maxHr: 999 }] }, 'Maximum heart rate'],
     [{ name: '' }, 'name'],
     [{ name: '   ' }, 'name'],
     [{ name: null }, 'name']

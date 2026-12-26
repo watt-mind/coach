@@ -234,36 +234,8 @@
         >
           <USelectMenu
             v-model="localProfile.language"
-            :items="[
-              'Bulgarian',
-              'Chinese',
-              'Croatian',
-              'Czech',
-              'Danish',
-              'Dutch',
-              'English',
-              'Estonian',
-              'Finnish',
-              'French',
-              'German',
-              'Greek',
-              'Hungarian',
-              'Italian',
-              'Japanese',
-              'Korean',
-              'Latvian',
-              'Lithuanian',
-              'Norwegian',
-              'Polish',
-              'Portuguese',
-              'Romanian',
-              'Russian',
-              'Slovak',
-              'Slovenian',
-              'Spanish',
-              'Swedish',
-              'Turkish'
-            ]"
+            :items="aiLanguages"
+            value-key="value"
             class="w-full"
             :ui="{ content: 'w-full min-w-[var(--reka-popper-anchor-width)]' }"
           />
@@ -906,6 +878,11 @@
       .sort((a, b) => a.name.localeCompare(b.name, language))
   })
 
+  const aiLanguages = computed(() => {
+    void t.value
+    return aiLanguageItems(currentDateLocale().code, localProfile.value.language)
+  })
+
   const showConfirmModal = ref(false)
   const pendingDiffs = ref<any>({})
   const pendingDetectedProfile = ref<any>({})
@@ -1075,7 +1052,7 @@
     if ('name' in changes && !changes.name) found.name = tr('basic_error_name', 'Enter your name.')
     const today = new Date().toISOString().slice(0, 10)
     if (typeof changes.dob === 'string' && !isPossibleBirthDate(changes.dob.slice(0, 10), today)) {
-      found.dob = tr('basic_error_dob', 'Enter a date of birth in the past.')
+      found.dob = tr('basic_error_dob', 'This date of birth cannot be right. Check the year.')
     }
 
     const { weight, height } = BODY_RANGES

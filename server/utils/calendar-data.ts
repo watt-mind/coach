@@ -24,6 +24,28 @@ import { eventDays } from '../../shared/event-dates'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import { getJsonObject } from './prisma-json'
 
+/**
+ * How many of the day's planned sessions are done. A session with a linked activity is in the list
+ * only as that activity. Activities without a plan don't count, and neither do notes, rest days
+ * and skipped sessions: they are nothing to complete.
+ */
+export function countPlannedSessions(dayActivities: any[]) {
+  const linked = new Map<string, any>()
+  for (const { source, linkedPlannedWorkout: plan } of dayActivities) {
+    if (source === 'completed' && plan && plan.type !== 'Rest') linked.set(plan.id, plan)
+  }
+  const unlinked = dayActivities.filter(
+    (a) =>
+      a.source === 'planned' && a.status !== 'skipped' && a.status !== 'note' && a.type !== 'Rest'
+  )
+  const sessions = [...linked.values(), ...unlinked]
+  return {
+    plannedCount: sessions.length,
+    completedCount: linked.size + unlinked.filter((a) => a.status === 'completed_plan').length,
+    plannedTss: sessions.reduce((sum, { tss }) => sum + Number(tss || 0), 0)
+  }
+}
+
 export async function getCalendarDataForUser(
   userId: string,
   startDate: Date,
@@ -704,11 +726,7 @@ export async function getCalendarDataForUser(
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
     activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
-    // Sessions only: notes and rest days are nothing to complete.
-    const planned = dateActivities.filter(
-      (a) =>
-        a.source === 'planned' && a.status !== 'skipped' && a.status !== 'note' && a.type !== 'Rest'
-    )
+    const sessions = countPlannedSessions(dateActivities)
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,
@@ -720,9 +738,7 @@ export async function getCalendarDataForUser(
             : wellnessByDate.get(dateKey)?.recoveryScore != null
               ? 'low'
               : 'unknown',
-      plannedCount: planned.length,
-      completedCount: completed.length,
-      plannedTss: planned.reduce((sum, item) => sum + Number(item.tss || item.plannedTss || 0), 0),
+      ...sessions,
       completedTss: completed.reduce((sum, item) => sum + getStressScore(item), 0)
     }
   }

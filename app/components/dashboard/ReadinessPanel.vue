@@ -43,12 +43,14 @@
       <div v-if="numbers.length">
         <p v-if="!isFromToday" class="mb-1 text-sm text-muted">{{ latestLabel }}</p>
         <NuxtLink to="/fitness" class="group -mx-2 block rounded-lg px-2 py-1 hover:bg-muted">
-          <dl class="grid grid-cols-3 gap-3">
+          <dl class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.5rem),1fr))] gap-3">
             <div v-for="number in numbers" :key="number.label" class="min-w-0">
-              <dt class="truncate text-sm text-muted">{{ number.label }}</dt>
-              <dd class="whitespace-nowrap text-xl font-semibold tabular-nums text-highlighted">
-                {{ number.value }}
-                <span class="text-sm font-normal text-muted">{{ number.unit }}</span>
+              <dt class="break-words text-sm text-muted">{{ number.label }}</dt>
+              <dd class="text-xl font-semibold tabular-nums text-highlighted">
+                <span class="whitespace-nowrap">
+                  {{ number.value }}
+                  <span class="text-sm font-normal text-muted">{{ number.unit }}</span>
+                </span>
                 <span v-if="number.usual" class="block text-sm font-normal text-muted">
                   {{ tFitness('today_usual', { value: number.usual }) }}
                 </span>

@@ -2681,7 +2681,7 @@
   function formatListDay(date: string | Date) {
     return formatLocalizedDate(date, {
       month: 'short',
-      day: '2-digit',
+      day: 'numeric',
       year: 'numeric',
       timeZone: 'UTC'
     })
@@ -2690,7 +2690,7 @@
   function formatDateForList(dateStr: string) {
     return formatLocalizedDate(dateStr, {
       month: 'short',
-      day: '2-digit',
+      day: 'numeric',
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',

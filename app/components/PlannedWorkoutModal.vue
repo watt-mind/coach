@@ -616,6 +616,9 @@
           >
             {{ t('detail_close') }}
           </UButton>
+          <UButton v-if="isNote" color="primary" :disabled="loading" @click="openNoteModal">
+            {{ t('modal_note_edit') }}
+          </UButton>
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
             color="neutral"
@@ -682,8 +685,8 @@
   <!-- Delete Confirmation Modal -->
   <UModal
     v-model:open="showDeleteConfirm"
-    :title="t('detail_delete_title')"
-    :description="t('modal_delete_desc')"
+    :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
+    :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -717,8 +720,8 @@
   <UModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
-    :title="t('detail_set_schedule')"
-    :description="t('modal_schedule_desc')"
+    :title="isNote ? t('modal_note_move') : t('detail_set_schedule')"
+    :description="isNote ? t('modal_note_move_desc') : t('modal_schedule_desc')"
   >
     <template #body>
       <div class="flex flex-col gap-5">
@@ -734,7 +737,7 @@
           />
         </div>
 
-        <div class="w-full">
+        <div v-if="!isNote" class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
@@ -765,9 +768,42 @@
                 void submitTime()
               }
             "
-            >{{ t('detail_update_schedule') }}</UButton
+            >{{ isNote ? t('modal_note_move') : t('detail_update_schedule') }}</UButton
           >
         </div>
+      </div>
+    </template>
+  </UModal>
+
+  <!-- Edit Note Modal -->
+  <UModal
+    v-model:open="showNoteModal"
+    :title="t('modal_note_edit')"
+    :description="t('modal_note_edit_desc')"
+  >
+    <template #body>
+      <div class="flex flex-col gap-5">
+        <UFormField :label="t('modal_field_title')" required>
+          <UInput v-model="noteForm.title" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('modal_note_text')">
+          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+        </UFormField>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="savingNote"
+          @click="showNoteModal = false"
+        >
+          {{ t('detail_cancel') }}
+        </UButton>
+        <UButton :disabled="!noteForm.title.trim()" :loading="savingNote" @click="saveNote">
+          {{ t('modal_note_save') }}
+        </UButton>
       </div>
     </template>
   </UModal>
@@ -871,6 +907,9 @@
     date: '',
     startTime: ''
   })
+  const showNoteModal = ref(false)
+  const savingNote = ref(false)
+  const noteForm = reactive({ title: '', description: '' })
   /** The schedule that the form was opened with. */
   const seenSchedule = { date: '', startTime: '' }
 
@@ -1028,6 +1067,7 @@
     showDeleteConfirm.value = false
     showMarkCompleteConfirm.value = false
     showTimeModal.value = false
+    showNoteModal.value = false
     resetManualWorkout()
   }
 
@@ -1185,7 +1225,7 @@
 
       if (response?.syncStatus === 'pending') {
         toast.add({
-          title: t.value('detail_toast_deleted'),
+          title: t.value(isNote.value ? 'modal_note_deleted' : 'detail_toast_deleted'),
           description: t.value('toast_removal_pending_desc'),
           color: 'warning'
         })
@@ -1196,7 +1236,9 @@
       console.error('Error deleting planned workout:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: serverError(error) || t.value('modal_delete_failed'),
+        description:
+          serverError(error) ||
+          t.value(isNote.value ? 'modal_note_delete_failed' : 'modal_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -1207,6 +1249,41 @@
 
   function closeModal() {
     isOpen.value = false
+  }
+
+  function openNoteModal() {
+    noteForm.title = props.plannedWorkout?.title || ''
+    noteForm.description = props.plannedWorkout?.description || ''
+    showNoteModal.value = true
+  }
+
+  async function saveNote() {
+    const title = noteForm.title.trim()
+    if (!props.plannedWorkout?.id || !title) return
+    savingNote.value = true
+    const id = props.plannedWorkout.id
+    try {
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+        method: 'PATCH',
+        body: { title, description: noteForm.description.trim() }
+      })
+      const pendingKey = pendingSyncTextKey(response)
+      toast.add({
+        title: t.value('modal_note_saved'),
+        description: pendingKey ? t.value(pendingKey) : undefined,
+        color: pendingKey ? 'warning' : 'success'
+      })
+      if (props.plannedWorkout?.id === id) showNoteModal.value = false
+      emit('completed', id) // Refresh parent data
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_note_save_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
+    } finally {
+      savingNote.value = false
+    }
   }
 
   function openTimeModal() {
@@ -1222,6 +1299,7 @@
     if (!props.plannedWorkout?.id) return
     updatingTime.value = true
     const id = props.plannedWorkout.id
+    const note = isNote.value
     try {
       const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
@@ -1239,8 +1317,11 @@
       // However, PlannedWorkoutModal uses the prop directly.
       // Many other actions here call emit('completed', id) to trigger a parent refresh.
       toast.add({
-        title: t.value('detail_toast_schedule_updated'),
-        description: t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
+        title: t.value(note ? 'modal_note_moved' : 'detail_toast_schedule_updated'),
+        description:
+          note && !pendingKey
+            ? undefined
+            : t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
         color: pendingKey ? 'warning' : 'success'
       })
       if (props.plannedWorkout?.id === id) showTimeModal.value = false
@@ -1248,7 +1329,9 @@
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: serverError(error) || t.value('detail_toast_schedule_failed'),
+        description:
+          serverError(error) ||
+          t.value(note ? 'modal_note_move_failed' : 'detail_toast_schedule_failed'),
         color: 'error'
       })
       // The view is out of date, so another try from it would fail as well.

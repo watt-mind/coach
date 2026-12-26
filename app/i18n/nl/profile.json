@@ -843,5 +843,6 @@
   "trophy_marathon": "Marathon",
   "basic_error_range": "Vul een waarde tussen {min} en {max} in.",
   "basic_error_name": "Vul je naam in.",
-  "basic_error_dob": "Vul een geboortedatum in het verleden in."
+  "basic_error_dob": "Deze geboortedatum kan niet kloppen. Controleer het jaar.",
+  "sports_error_values": "Sommige waarden kunnen niet kloppen. Corrigeer de gemarkeerde velden."
 }

@@ -16,9 +16,10 @@ vi.mock('@tolgee/vue', async (importOriginal) => ({
   })
 }))
 
-const { toastAdd, startPage } = vi.hoisted(() => ({
+const { toastAdd, startPage, viewer } = vi.hoisted(() => ({
   toastAdd: vi.fn(),
-  startPage: { value: null as any }
+  startPage: { value: null as any },
+  viewer: { value: {} as any }
 }))
 
 mockNuxtImport('useRoute', () => () => ({
@@ -31,7 +32,7 @@ mockNuxtImport('useAuth', () => () => ({ data: ref({ user: {} }) }))
 mockNuxtImport('useFetch', () => async () => ({
   data: shallowRef({
     start: { coach: { name: 'Coach' }, startPage: startPage.value },
-    viewer: {}
+    viewer: viewer.value
   }),
   pending: ref(false),
   refresh: vi.fn()
@@ -83,9 +84,47 @@ describe('CoachStartPage default texts (CW-1170)', () => {
       '/api/public/coaches/someone/start/request',
       expect.objectContaining({
         body: {
-          answers: page.form.fields.map((field) => expect.objectContaining({ label: field.label }))
+          answers: page.form.fields.map((field) => expect.objectContaining({ label: field.label })),
+          replacePending: false
         }
       })
     )
+  })
+
+  it('shows a waiting request and replaces it only on purpose', async () => {
+    const page = buildDefaultCoachPublicProfile().startPage
+    startPage.value = page
+    viewer.value = {
+      pendingRequest: {
+        sentAt: '2026-12-20T10:00:00.000Z',
+        answers: page.form.fields.map((field) => ({
+          fieldId: field.id,
+          answer: field.type === 'longText' ? 'A marathon' : 'yes'
+        }))
+      }
+    }
+    const fetch = vi.fn(async () => ({}))
+    vi.stubGlobal('$fetch', Object.assign(fetch, { raw: vi.fn(async () => ({ _data: {} })) }))
+    const wrapper = await mountSuspended(CoachStartPage)
+    const form = () => wrapper.find('#coach-start-form')
+    const button = (text: string) =>
+      form()
+        .findAll('button')
+        .find((b) => b.text() === text)!
+
+    expect(form().text()).toContain('[start_pending_desc]')
+    expect(form().find('textarea').exists()).toBe(false)
+
+    await button('[start_pending_change]').trigger('click')
+    expect(form().text()).toContain('[start_pending_replace]')
+    expect((form().find('textarea').element as HTMLTextAreaElement).value).toBe('A marathon')
+
+    await button('[start_pending_replace_action]').trigger('click')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/public/coaches/someone/start/request',
+      expect.objectContaining({ body: expect.objectContaining({ replacePending: true }) })
+    )
+    viewer.value = {}
   })
 })

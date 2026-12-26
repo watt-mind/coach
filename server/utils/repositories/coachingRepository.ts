@@ -450,7 +450,12 @@ export const coachingRepository = {
       openTodayCount
     ] = await Promise.all([
       prisma.plannedWorkout.findMany({
-        where: { userId: athleteIdStr, date: { gte: today }, ...PLANNED_SESSION_WHERE },
+        where: {
+          userId: athleteIdStr,
+          date: { gte: today },
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' }
+        },
         orderBy: { date: 'asc' },
         take: 5
       }),
@@ -794,9 +799,11 @@ export const coachingRepository = {
     coachId: string
     athleteId: string
     answers: any[]
+    /** Without it a request that is still waiting is kept, and this one is refused. */
+    replacePending?: boolean
     athleteSnapshot?: Record<string, any> | null
   }) {
-    const { coachId, athleteId, answers, athleteSnapshot } = input
+    const { coachId, athleteId, answers, replacePending, athleteSnapshot } = input
 
     if (coachId === athleteId) {
       throw new Error('You cannot request coaching from yourself')
@@ -846,6 +853,9 @@ export const coachingRepository = {
         status: 'PENDING'
       }
     })
+    if (existingPending && !replacePending) {
+      throw new Error('You already have a pending request with this coach')
+    }
 
     const activeCoaches = athlete.coaches.map((rel: any) => ({
       id: rel.coach.id,

@@ -538,5 +538,19 @@
   "steps_default_new": "Nuovo passo",
   "steps_default_interval": "Intervallo",
   "modal_note_title": "Nota",
-  "modal_note_subtitle": "Una nota nel calendario di allenamento"
+  "modal_note_subtitle": "Una nota nel calendario di allenamento",
+  "modal_note_edit": "Modifica nota",
+  "modal_note_edit_desc": "Modifica il titolo e il testo di questa nota.",
+  "modal_note_text": "Testo",
+  "modal_note_save": "Salva nota",
+  "modal_note_saved": "Nota salvata",
+  "modal_note_save_failed": "Impossibile salvare la nota",
+  "modal_note_move": "Sposta nota",
+  "modal_note_move_desc": "Scegli un altro giorno per questa nota.",
+  "modal_note_moved": "Nota spostata",
+  "modal_note_move_failed": "Impossibile spostare la nota",
+  "modal_note_delete": "Elimina nota",
+  "modal_note_delete_desc": "La nota viene rimossa definitivamente dal calendario.",
+  "modal_note_deleted": "Nota eliminata",
+  "modal_note_delete_failed": "Impossibile eliminare la nota"
 }

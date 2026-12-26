@@ -245,6 +245,7 @@
                       <UFormField
                         :label="t('sports_form_warmup')"
                         :help="t('sports_form_warmup_help')"
+                        :error="editErrors.warmupTime"
                       >
                         <UInput
                           v-model.number="editForm.warmupTime"
@@ -274,6 +275,7 @@
                       <UFormField
                         :label="t('sports_form_cooldown')"
                         :help="t('sports_form_cooldown_help')"
+                        :error="editErrors.cooldownTime"
                       >
                         <UInput
                           v-model.number="editForm.cooldownTime"
@@ -532,7 +534,11 @@
                   <!-- FTP -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_ftp')" :help="t('sports_form_ftp_help')">
+                      <UFormField
+                        :label="t('sports_form_ftp')"
+                        :help="t('sports_form_ftp_help')"
+                        :error="editErrors.ftp"
+                      >
                         <UInput
                           v-model.number="editForm.ftp"
                           type="number"
@@ -559,7 +565,11 @@
                   <!-- eFTP -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_eftp')" :help="t('sports_form_eftp_help')">
+                      <UFormField
+                        :label="t('sports_form_eftp')"
+                        :help="t('sports_form_eftp_help')"
+                        :error="editErrors.eFtp"
+                      >
                         <UInput
                           v-model.number="editForm.eFtp"
                           type="number"
@@ -588,6 +598,7 @@
                       <UFormField
                         :label="t('sports_form_indoor_ftp')"
                         :help="t('sports_form_indoor_ftp_help')"
+                        :error="editErrors.indoorFtp"
                       >
                         <UInput
                           v-model.number="editForm.indoorFtp"
@@ -617,6 +628,7 @@
                       <UFormField
                         :label="t('sports_form_wprime')"
                         :help="t('sports_form_wprime_help')"
+                        :error="editErrors.wPrime"
                       >
                         <UInput
                           v-model.number="editForm.wPrime"
@@ -643,7 +655,11 @@
                   <!-- Pmax -->
                   <div v-if="editingIndex === index || item.content.pMax">
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_pmax')" :help="t('sports_form_pmax_help')">
+                      <UFormField
+                        :label="t('sports_form_pmax')"
+                        :help="t('sports_form_pmax_help')"
+                        :error="editErrors.pMax"
+                      >
                         <UInput
                           v-model.number="editForm.pMax"
                           type="number"
@@ -672,6 +688,7 @@
                       <UFormField
                         :label="t('sports_form_spikes')"
                         :help="t('sports_form_spikes_help')"
+                        :error="editErrors.powerSpikeThreshold"
                       >
                         <UInput
                           v-model.number="editForm.powerSpikeThreshold"
@@ -758,7 +775,11 @@
                   <!-- LTHR -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_lthr')" :help="t('sports_form_lthr_help')">
+                      <UFormField
+                        :label="t('sports_form_lthr')"
+                        :help="t('sports_form_lthr_help')"
+                        :error="editErrors.lthr"
+                      >
                         <UInput
                           v-model.number="editForm.lthr"
                           type="number"
@@ -788,6 +809,7 @@
                       <UFormField
                         :label="t('sports_form_max_hr')"
                         :help="t('sports_form_max_hr_help')"
+                        :error="editErrors.maxHr"
                       >
                         <UInput
                           v-model.number="editForm.maxHr"
@@ -818,6 +840,7 @@
                       <UFormField
                         :label="t('sports_form_resting_hr')"
                         :help="t('sports_form_resting_hr_help')"
+                        :error="editErrors.restingHr"
                       >
                         <UInput
                           v-model.number="editForm.restingHr"
@@ -1296,6 +1319,7 @@
                 :label="t('sports_form_ftp')"
                 name="ftp"
                 :help="t('sports_form_ftp_help')"
+                :error="addErrors.ftp"
               >
                 <UInput
                   v-model.number="addForm.ftp"
@@ -1308,6 +1332,7 @@
                 :label="t('sports_form_indoor_ftp')"
                 name="indoorFtp"
                 :help="t('sports_form_indoor_ftp_help')"
+                :error="addErrors.indoorFtp"
               >
                 <UInput v-model.number="addForm.indoorFtp" type="number" />
               </UFormField>
@@ -1352,6 +1377,7 @@
                 :label="t('sports_form_lthr')"
                 name="lthr"
                 :help="t('sports_form_lthr_help')"
+                :error="addErrors.lthr"
               >
                 <UInput
                   v-model.number="addForm.lthr"
@@ -1364,6 +1390,7 @@
                 :label="t('sports_form_max_hr')"
                 name="maxHr"
                 :help="t('sports_form_max_hr_help')"
+                :error="addErrors.maxHr"
               >
                 <UInput
                   v-model.number="addForm.maxHr"
@@ -1417,6 +1444,7 @@
                   :label="t('sports_form_eftp')"
                   name="eFtp"
                   :help="t('sports_form_eftp_help')"
+                  :error="addErrors.eFtp"
                 >
                   <UInput v-model.number="addForm.eFtp" type="number" />
                 </UFormField>
@@ -1424,6 +1452,7 @@
                   :label="t('sports_form_pmax')"
                   name="pMax"
                   :help="t('sports_form_pmax_help')"
+                  :error="addErrors.pMax"
                 >
                   <UInput v-model.number="addForm.pMax" type="number" />
                 </UFormField>
@@ -1431,6 +1460,7 @@
                   :label="t('sports_form_wprime')"
                   name="wPrime"
                   :help="t('sports_form_wprime_help')"
+                  :error="addErrors.wPrime"
                 >
                   <UInput v-model.number="addForm.wPrime" type="number" />
                 </UFormField>
@@ -1438,6 +1468,7 @@
                   :label="t('sports_form_spikes')"
                   name="powerSpikeThreshold"
                   :help="t('sports_form_spikes_help')"
+                  :error="addErrors.powerSpikeThreshold"
                 >
                   <UInput
                     v-model.number="addForm.powerSpikeThreshold"
@@ -1449,6 +1480,7 @@
                   :label="t('sports_form_resting_hr')"
                   name="restingHr"
                   :help="t('sports_form_resting_hr_help')"
+                  :error="addErrors.restingHr"
                 >
                   <UInput v-model.number="addForm.restingHr" type="number" />
                 </UFormField>
@@ -1604,6 +1636,7 @@
                   :label="t('sports_form_warmup')"
                   name="warmupTime"
                   :help="t('sports_form_warmup_help')"
+                  :error="addErrors.warmupTime"
                 >
                   <UInput v-model.number="addForm.warmupTime" type="number" />
                 </UFormField>
@@ -1611,6 +1644,7 @@
                   :label="t('sports_form_cooldown')"
                   name="cooldownTime"
                   :help="t('sports_form_cooldown_help')"
+                  :error="addErrors.cooldownTime"
                 >
                   <UInput v-model.number="addForm.cooldownTime" type="number" />
                 </UFormField>
@@ -1692,6 +1726,11 @@
     buildPowerZonesFromFtp
   } from '#shared/sport-zones'
   import { namedWorkoutSport } from '#shared/workout-support-matrix'
+  import {
+    impossibleSportSettings,
+    SPORT_SETTING_RANGES,
+    type SportSettingField
+  } from '#shared/sport-setting-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { changedFields } from '~/utils/sportSettings'
@@ -2015,6 +2054,7 @@
       getPaceUnitForForm(editForm.value)
     )
     openedForm = JSON.parse(JSON.stringify(editForm.value))
+    showEditErrors.value = false
   }
 
   function cancelEdit() {
@@ -2030,6 +2070,9 @@
       toast.add({ title: editThresholdPaceError.value, color: 'error' })
       return
     }
+
+    showEditErrors.value = true
+    if (announceErrors(editErrors.value)) return
 
     // Find the original item in props.settings to update
     const modifiedItem = item.content
@@ -2214,6 +2257,32 @@
     thresholdPaceError(addThresholdPaceInput.value, addForm.value)
   )
 
+  // Shown from the first attempt to save. A stored value that was not touched never stops the rest.
+  const showEditErrors = ref(false)
+  const showAddErrors = ref(false)
+  type FieldErrors = Partial<Record<SportSettingField, string>>
+
+  function rangeErrors(form: any, stored?: any): FieldErrors {
+    return Object.fromEntries(
+      impossibleSportSettings(form, stored).map((field) => {
+        const { min, max, unit } = SPORT_SETTING_RANGES[field]
+        const limits = { min: `${formatNumber(min)} ${unit}`, max: `${formatNumber(max)} ${unit}` }
+        return [field, t.value('basic_error_range', limits)]
+      })
+    )
+  }
+
+  const editErrors = computed(() =>
+    showEditErrors.value ? rangeErrors(editForm.value, openedForm) : {}
+  )
+  const addErrors = computed(() => (showAddErrors.value ? rangeErrors(addForm.value) : {}))
+
+  function announceErrors(errors: FieldErrors) {
+    const count = Object.keys(errors).length
+    if (count > 0) toast.add({ title: t.value('sports_error_values'), color: 'error' })
+    return count > 0
+  }
+
   function formatSecondsAsPace(totalSeconds: number) {
     if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '-'
     const mins = Math.floor(totalSeconds / 60)
@@ -2309,6 +2378,10 @@
       toast.add({ title: addThresholdPaceError.value, color: 'error' })
       return
     }
+
+    showAddErrors.value = true
+    if (announceErrors(addErrors.value)) return
+    showAddErrors.value = false
 
     const newSport = {
       ...addForm.value,

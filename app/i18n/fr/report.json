@@ -77,6 +77,7 @@
   "type_race_prep": "Rapport de préparation à la course",
   "type_daily_suggestion": "Brief coaching du jour",
   "type_custom": "Rapport personnalisé",
+  "type_athlete_profile": "Profil de l'athlète",
   "action_proceed": "✅ Poursuivre comme prévu",
   "action_modify": "🔄 Modifier la séance",
   "action_reduce_intensity": "📉 Réduire l'intensité",

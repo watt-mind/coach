@@ -474,7 +474,12 @@
       ? t.value('name_too_short')
       : undefined
   )
-  watch(isCreateTeamModalOpen, () => (triedToCreateTeam.value = false))
+  // What was typed before Cancel does not come back.
+  watch(isCreateTeamModalOpen, () => {
+    triedToCreateTeam.value = false
+    newTeam.value = { name: '', description: '' }
+  })
+  watch(isJoinTeamModalOpen, () => (joinCode.value = ''))
 
   const toast = useToast()
   const router = useRouter()

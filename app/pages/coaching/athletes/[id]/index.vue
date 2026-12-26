@@ -1109,8 +1109,11 @@
     }
   }
 
-  function openPlannedWorkout(_workout: { id: string }) {
-    void router.push(`/coaching/calendar?athlete=${athleteId.value}`)
+  function openPlannedWorkout(workout: { id: string; date: string }) {
+    void router.push({
+      path: '/coaching/calendar',
+      query: { athlete: athleteId.value, date: workout.date.slice(0, 10), workout: workout.id }
+    })
   }
 
   async function openCompletedWorkout(workout: { id: string }) {

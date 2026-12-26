@@ -156,7 +156,7 @@
                 />
               </template>
               <template v-else-if="metric.key === 'age'">
-                {{ userStore.profile.age || 'N/A' }}
+                {{ userStore.profile.age || '–' }}
                 <span class="text-xs font-normal text-muted">{{
                   t('athlete_profile_years_short')
                 }}</span>
@@ -298,28 +298,28 @@
                     >{{ userStore.rideFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'runFtp'">
                   <template v-if="userStore.runFtp"
                     >{{ userStore.runFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'swimFtp'">
                   <template v-if="userStore.swimFtp"
                     >{{ userStore.swimFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'skiFtp'">
                   <template v-if="userStore.skiFtp"
                     >{{ userStore.skiFtp
                     }}<span class="text-xs font-normal text-muted">W</span></template
                   >
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'weight'">
                   <template v-if="userStore.displayWeight">
@@ -360,11 +360,11 @@
                   {{
                     userStore.currentWPrime
                       ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ'
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'thresholdPace'">
-                  {{ userStore.currentThresholdPace || 'N/A' }}
+                  {{ userStore.currentThresholdPace || '–' }}
                 </template>
               </div>
               <TrendIndicator
@@ -465,64 +465,64 @@
                       · {{ formatWellnessDate(userStore.profile.recentSleepDate) }}
                     </span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'hrv'">
                   <template v-if="userStore.profile.recentHRV">
                     {{ Math.round(userStore.profile.recentHRV) }}
                     <span class="text-xs font-normal text-muted">ms</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'rhr'">
                   <template v-if="userStore.profile.restingHr">
                     {{ userStore.profile.restingHr }}
                     <span class="text-xs font-normal text-muted">bpm</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'bodyFat'">
                   <template v-if="userStore.profile.recentBodyFat != null">
                     {{ formatNumber(userStore.profile.recentBodyFat, 1) }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'recovery'">
                   <template v-if="userStore.profile.recentRecoveryScore">
                     {{ userStore.profile.recentRecoveryScore }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'readiness'">
                   {{
                     userStore.profile.recentReadiness != null
                       ? formatReadiness(userStore.profile.recentReadiness, readinessOrigin)
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'fatigue'">
-                  {{ userStore.profile.recentFatigue || 'N/A' }}
+                  {{ userStore.profile.recentFatigue || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'stress'">
-                  {{ normalizeStressScore(userStore.profile.recentStress) || 'N/A' }}
+                  {{ normalizeStressScore(userStore.profile.recentStress) || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'mood'">
-                  {{ userStore.profile.recentMood || 'N/A' }}
+                  {{ userStore.profile.recentMood || '–' }}
                 </template>
                 <template v-else-if="metric.key === 'spO2'">
                   <template v-if="userStore.profile.recentSpO2">
                     {{ userStore.profile.recentSpO2 }}
                     <span class="text-xs font-normal text-muted">%</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'bloodPressure'">
                   {{
                     userStore.profile.recentSystolic
                       ? userStore.profile.recentSystolic + '/' + userStore.profile.recentDiastolic
-                      : 'N/A'
+                      : '–'
                   }}
                 </template>
                 <template v-else-if="metric.key === 'respiration'">
@@ -530,17 +530,17 @@
                     {{ userStore.profile.recentRespiration }}
                     <span class="text-xs font-normal text-muted">brpm</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
                     {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
                     <span class="text-xs font-normal text-muted">°C</span>
                   </template>
-                  <template v-else>N/A</template>
+                  <template v-else>–</template>
                 </template>
                 <template v-else-if="metric.key === 'vo2max'">
-                  {{ userStore.profile.recentVo2max || 'N/A' }}
+                  {{ userStore.profile.recentVo2max || '–' }}
                 </template>
               </div>
               <TrendIndicator

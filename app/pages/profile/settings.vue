@@ -626,7 +626,7 @@
       })
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
-        description: t.value('settings_page_toast_sync_failed'),
+        description: serverError(error) || t.value('settings_page_toast_sync_failed'),
         color: 'error'
       })
     }
@@ -908,7 +908,7 @@
       })
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
-        description: t.value('settings_page_toast_sports_failed'),
+        description: serverError(error) || t.value('settings_page_toast_sports_failed'),
         color: 'error'
       })
     } finally {

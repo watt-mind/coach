@@ -424,7 +424,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : 'N/A' }}
+                      {{ day.hrv ? formatNumber(day.hrv) + ' ms' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -468,7 +468,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : 'N/A' }}
+                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -512,7 +512,7 @@
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.restingHr ? day.restingHr + ' bpm' : 'N/A' }}
+                      {{ day.restingHr ? day.restingHr + ' bpm' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -548,7 +548,7 @@
                     class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                   >
                     {{ formatShortDate(day.date) }}:
-                    {{ day.recoveryScore ? day.recoveryScore + '%' : 'N/A' }}
+                    {{ day.recoveryScore ? day.recoveryScore + '%' : '–' }}
                   </div>
                 </div>
               </div>

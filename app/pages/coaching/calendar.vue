@@ -777,6 +777,7 @@
     setSecondaryAthlete,
     toggleSplitView,
     swapAthletes,
+    setPanelDate,
     movePanel,
     goToToday
   } = useCoachCalendar()
@@ -1003,6 +1004,11 @@
         athletes.value.some((rel) => rel.athleteId === requestedAthleteId)
       ) {
         setPrimaryAthlete(requestedAthleteId)
+        // From the athlete's page, which lists the next sessions
+        const { workout } = route.query
+        if (typeof workout === 'string') {
+          void onActivityClick(requestedAthleteId, { source: 'planned', id: workout })
+        }
       }
       if (!primaryAthleteId.value && athletes.value[0]?.athleteId) {
         setPrimaryAthlete(athletes.value[0].athleteId)
@@ -1480,7 +1486,9 @@
   })
 
   onMounted(() => {
-    goToToday()
+    const requestedDate = new Date(`${route.query.date}T00:00:00Z`)
+    if (Number.isNaN(requestedDate.getTime())) goToToday()
+    else setPanelDate('primary', requestedDate)
     void fetchAthletes()
     if (!isDesktopCalendar.value) {
       railCollapsed.value = true
