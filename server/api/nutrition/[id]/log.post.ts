@@ -52,8 +52,18 @@ const LogSchema = z.object({
   query: z.string(),
   mealType: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional(),
   /** The athlete picked `mealType`. Without this it is only the default for a meal not recognized. */
-  mealChosen: z.boolean().optional()
+  mealChosen: z.boolean().optional(),
+  /** Chosen by the client for this entry. The same id sent again adds nothing. */
+  entryId: z.string().uuid().optional()
 })
+
+/** The items of a day that an entry with this id has already added. */
+function itemsOfEntry(nutrition: any, entryId?: string): any[] {
+  if (!nutrition || !entryId) return []
+  return ['breakfast', 'lunch', 'dinner', 'snacks']
+    .flatMap((meal) => (Array.isArray(nutrition[meal]) ? nutrition[meal] : []))
+    .filter((item) => typeof item?.id === 'string' && item.id.startsWith(`${entryId}-`))
+}
 
 const FoodItemSchema = z.object({
   items: z.array(
@@ -116,7 +126,7 @@ export default defineEventHandler(async (event) => {
       message: `Food entry is too long. Please keep it under ${MAX_QUERY_LENGTH} characters.`
     })
   }
-  const { query, mealType, mealChosen } = LogSchema.parse(body)
+  const { query, mealType, mealChosen, entryId } = LogSchema.parse(body)
 
   let nutrition: any
   let dateStr: string | undefined = /^\d{4}-\d{2}-\d{2}$/.test(id!) ? id! : undefined
@@ -137,6 +147,12 @@ export default defineEventHandler(async (event) => {
   if (!dateStr) {
     throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
   }
+
+  const savedItems = itemsOfEntry(nutrition, entryId)
+  if (savedItems.length > 0) return { success: true, itemsAdded: savedItems, hydration: [] }
+
+  let itemNumber = 0
+  const newItemId = () => (entryId ? `${entryId}-${++itemNumber}` : crypto.randomUUID())
 
   await assertQuotaAllowed(
     userId,
@@ -333,13 +349,19 @@ export default defineEventHandler(async (event) => {
     // Get or create record for this date
     let targetNutrition = await nutritionRepository.getByDate(userId, targetDate)
 
+    // The same entry, sent twice, was saved while this one was being read
+    if (itemsOfEntry(targetNutrition, entryId).length > 0) {
+      addedItems.push(...items)
+      continue
+    }
+
     if (!targetNutrition) {
       const meals: any = { breakfast: [], lunch: [], dinner: [], snacks: [] }
       items.forEach((item: any) => {
         const targetMeal = item.mealType || mealType || 'snacks'
         meals[targetMeal].push({
           ...item,
-          id: crypto.randomUUID(),
+          id: newItemId(),
           source: 'ai'
         })
       })
@@ -389,7 +411,7 @@ export default defineEventHandler(async (event) => {
         }
         updates[targetMeal].push({
           ...item,
-          id: crypto.randomUUID(),
+          id: newItemId(),
           source: 'ai'
         })
       })

@@ -779,4 +779,26 @@ describe('POST /api/nutrition/:id/log', () => {
     expect(data[meal]).toHaveLength(1)
     expect(data[meal][0]).not.toHaveProperty('mealStated')
   })
+
+  it('reads and saves an entry that is sent again only once (CW-1428)', async () => {
+    const entryId = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    const handler = await getHandler()
+    const send = () =>
+      handler({ params: { id: '2026-07-21' }, body: { query: 'banana', entryId } } as any)
+    await send()
+    const day = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
+
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(day)
+    await expect(send()).resolves.toMatchObject({ success: true, itemsAdded: day.lunch })
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    expect(assertQuotaAllowed).toHaveBeenCalledTimes(1)
+
+    // The first request was still being read when the second one came in
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce(null)
+    await expect(send()).resolves.toMatchObject({ success: true })
+    expect(nutritionRepository.create).toHaveBeenCalledTimes(1)
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
 })

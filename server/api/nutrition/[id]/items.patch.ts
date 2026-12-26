@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { requireAuth } from '../../../utils/auth-guard'
 import {
   CONCURRENT_UPDATE_CONFLICT,
@@ -197,12 +198,6 @@ export default defineEventHandler(async (event) => {
   if (action === 'add') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for add' })
     if (item.amount !== undefined && !(item.amount > 0)) rejectAmount()
-    if (item.id && countInDay(item.id) > 0) {
-      throw createError({
-        statusCode: 409,
-        message: 'A food item with this ID already exists on this day.'
-      })
-    }
     // A past day has no "now": the entry gets the time of its meal
     let loggedAt = item.logged_at
     if (!loggedAt) {
@@ -216,18 +211,29 @@ export default defineEventHandler(async (event) => {
       })
       loggedAt = buildZonedDateTimeFromUtcDate(nutrition.date, time, timezone).toISOString()
     }
-    updatedItems.push(
-      normalizeFluidFields({
-        calories: 0,
-        protein: 0,
-        carbs: 0,
-        fat: 0,
-        ...item,
-        logged_at: loggedAt,
-        id: item.id || crypto.randomUUID(),
-        source: 'manual'
+    const added = normalizeFluidFields({
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      ...item,
+      logged_at: loggedAt,
+      id: item.id || crypto.randomUUID(),
+      source: 'manual'
+    })
+    if (item.id && countInDay(item.id) > 0) {
+      // The answer to the first request was lost, so the same food is sent again
+      const asStored = JSON.parse(JSON.stringify(added))
+      if (currentItems.some((stored) => isDeepStrictEqual(stored, asStored))) {
+        return { success: true, mealType, items: currentItems }
+      }
+      throw createError({
+        statusCode: 409,
+        message: 'A food item with this ID already exists on this day.',
+        data: { exists: true }
       })
-    )
+    }
+    updatedItems.push(added)
   } else if (action === 'update') {
     if (!item) throw createError({ statusCode: 400, message: 'Item is required for update' })
     // Counted across meals: an update may also move the item, so either copy could be meant
