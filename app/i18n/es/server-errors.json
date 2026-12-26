@@ -180,6 +180,7 @@
   "recommendation_threshold_changed": "Este umbral ha cambiado desde que se creó la recomendación, así que se ha mantenido tu valor actual.",
   "recommendation_updated": "Esta recomendación se ha actualizado después de que la abrieras. Revisa la nueva versión antes de marcarla como hecha.",
   "recommendation_profile_gone": "El perfil deportivo de esta recomendación ya no existe, así que no se ha cambiado nada.",
+  "recommendation_other_sport_power": "Este valor procede de la potencia de otro deporte, que no se puede comparar con tu FTP de ciclismo, así que no se ha cambiado nada. Puedes descartar esta recomendación.",
   "recommendation_sport_missing": "Esta recomendación no indica un deporte, así que no se pudo crear el entrenamiento.",
   "metric_key_taken": "Ya existe una métrica con esta clave en este ámbito.",
   "time_range_too_long": "El intervalo de tiempo es demasiado largo.",

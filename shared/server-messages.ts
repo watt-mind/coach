@@ -220,6 +220,8 @@ export const SERVER_MESSAGES = {
     'This recommendation was updated after you opened it. Check the new version before you complete it.',
   recommendation_profile_gone:
     'The sport profile of this recommendation no longer exists, so nothing was changed.',
+  recommendation_other_sport_power:
+    "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation.",
   recommendation_sport_missing:
     'This recommendation does not name a sport, so no workout could be created.',
   metric_key_taken: 'A metric with this key already exists for this scope',

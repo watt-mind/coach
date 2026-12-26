@@ -118,6 +118,7 @@
             v-model="state.expectedDuration"
             placeholder="6.5"
             :step="0.1"
+            :step-snapping="false"
             class="w-full"
           />
         </UFormField>
