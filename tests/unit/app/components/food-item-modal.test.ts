@@ -17,7 +17,8 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }))
 mockNuxtImport('useToast', () => () => ({ add: toast }))
 mockNuxtImport('useFormat', () => () => ({
-  formatDate: () => '08:00',
+  formatDate: (_date: unknown, format: string) =>
+    format === 'yyyy-MM-dd' ? '2026-07-22' : '08:00',
   getUserLocalTime: () => '08:00',
   getUserDateFromLocal: () => new Date('2026-07-21T08:00:00Z')
 }))
@@ -75,5 +76,29 @@ describe('FoodItemModal food search', () => {
     vm.handleSelectFoodFromSearch({ name: 'Cola', amount: 100, unit: 'g', fiber: 0, sugar: 11 })
 
     expect(vm.state).toMatchObject({ fiber: 0, sugar: 11 })
+  })
+})
+
+describe('FoodItemModal new entry', () => {
+  it('leaves the time of another day to the server', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      shallow: true,
+      props: { open: false, date: '2026-07-21', mode: 'add', initialData: { mealType: 'lunch' } }
+    })
+    await wrapper.setProps({ open: true })
+
+    expect((wrapper.vm as any).state.logged_at).toBe('')
+  })
+
+  it('shows the volume of water that was stored without an amount', async () => {
+    const wrapper = await open({
+      id: 'w',
+      name: 'Water',
+      meal: 'snacks',
+      entryType: 'HYDRATION',
+      water_ml: 500
+    })
+
+    expect((wrapper.vm as any).state).toMatchObject({ amount: 500, unit: 'ml' })
   })
 })

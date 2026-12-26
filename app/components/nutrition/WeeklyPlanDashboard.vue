@@ -599,6 +599,10 @@
   const { windowName } = useFuelingWindowName()
   const toast = useToast()
   const userStore = useUserStore()
+  const integrationStore = useIntegrationStore()
+  onMounted(() => {
+    if (!integrationStore.integrationStatus) void integrationStore.fetchStatus()
+  })
 
   interface DayWorkout {
     id: string
@@ -953,12 +957,15 @@
         .map((window) => window.mealTitle)
         .slice(0, 2)
 
+      const syncLabel = (key: string) => (integrationStore.intervalsConnected ? t.value(key) : '')
       const trainingSourceLabel = workoutsFromRange.length
-        ? t.value('source_intervals')
+        ? workoutsFromRange.some((workout: any) => workout.syncStatus === 'SYNCED')
+          ? syncLabel('source_intervals')
+          : ''
         : workoutsFromSummary.length
           ? t.value('source_fallback')
           : hasWorkoutWindows
-            ? t.value('source_missing')
+            ? syncLabel('source_missing')
             : t.value('source_rest')
 
       days.push({

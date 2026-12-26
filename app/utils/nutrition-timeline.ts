@@ -1,5 +1,6 @@
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
+import { DEFAULT_MEAL_TIMES, mealTypeForSlotName, type MealType } from '../../shared/meal-slot'
 
 // A time without an offset, as Yazio sends it, is the athlete's local time
 const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
@@ -524,6 +525,15 @@ export function mapNutritionToTimeline(
         })
       }
 
+      const pattern = options.mealPattern || []
+      window = windowOfMeal(slottable, window, item, (meal) => {
+        const slot = pattern.find((p) => mealTypeForSlotName(p.name) === meal)
+        return fromZonedTime(
+          `${dateStr}T${slot?.time || DEFAULT_MEAL_TIMES[meal]}:00`,
+          options.timezone
+        )
+      })
+
       if (window) window.items.push({ ...item, _heuristic_time: itemTime.toISOString() })
     } else {
       if (item.meal === 'breakfast') {
@@ -556,13 +566,37 @@ export const loggedCarbs = (window: { items?: any[] }) => sumCarbs(loggedItems(w
 export const plannedCarbs = (window: { targetCarbs?: number; items?: any[] }) =>
   window.targetCarbs || sumCarbs((window.items || []).filter((item) => item.isSynthetic))
 
-const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snacks']
+/** Where the meal chosen for an entry belongs, when its time points somewhere else. */
+function windowOfMeal(
+  windows: FuelingTimelineWindow[],
+  timed: FuelingTimelineWindow | undefined,
+  item: any,
+  scheduledAt: (meal: MealType) => Date
+) {
+  if (item.isSynthetic || item.entryType === 'HYDRATION' || !item.meal) return timed
+  const mealsOf = (w: FuelingTimelineWindow) =>
+    [...(w.meals || []), (w as any).slotName].map(mealTypeForSlotName).filter(Boolean)
+
+  if (timed) {
+    if (mealsOf(timed).includes(item.meal)) return timed
+    // Food added around a session stays with it
+    if (timed.type !== 'DAILY_BASE' && mealsOf(timed).length === 0) return timed
+  }
+
+  const at = scheduledAt(item.meal).getTime()
+  const distance = (w: FuelingTimelineWindow) =>
+    Math.max(w.startTime.getTime() - at, at - w.endTime.getTime(), 0)
+  const named = windows.filter((w) => mealsOf(w).includes(item.meal))
+  if (named.length > 0) return named.sort((a, b) => distance(a) - distance(b))[0]
+  // A snack is eaten at any time
+  if (item.meal === 'snacks') return timed
+  return windows.find((w) => w.type === 'DAILY_BASE' && distance(w) === 0) ?? timed
+}
 
 /** The meal a new entry goes under when it is added from a fueling window. */
 export function mealTypeForWindow(window: { type?: string; meals?: string[] }) {
   if (window.meals?.length) {
-    const meal = window.meals[0]!.toLowerCase()
-    return MEAL_TYPES.includes(meal) ? meal : 'snacks'
+    return mealTypeForSlotName(window.meals[0]) ?? 'snacks'
   }
   if (window.type === 'PRE_WORKOUT') return 'breakfast'
   if (window.type === 'POST_WORKOUT') return 'lunch'

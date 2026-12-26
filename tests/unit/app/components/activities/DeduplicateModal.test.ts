@@ -18,7 +18,7 @@ vi.mock('@tolgee/vue', async () => {
 
 const mocks = vi.hoisted(() => ({ runs: null as any }))
 vi.mock('../../../../../app/composables/useFormat', () => ({
-  useFormat: () => ({ formatDateUTC: () => 'Jan 1' })
+  useFormat: () => ({ formatDateUTC: () => 'Jan 1', timezone: ref('Pacific/Auckland') })
 }))
 vi.mock('../../../../../app/composables/useUserRuns', () => ({
   useUserRuns: () => ({ runs: mocks.runs })
@@ -30,7 +30,10 @@ beforeEach(() => {
   vi.stubGlobal('ref', ref)
   vi.stubGlobal('computed', computed)
   vi.stubGlobal('watch', watch)
-  vi.stubGlobal('useFormat', () => ({ formatDateUTC: () => 'Jan 1' }))
+  vi.stubGlobal('useFormat', () => ({
+    formatDateUTC: () => 'Jan 1',
+    timezone: ref('Pacific/Auckland')
+  }))
   fetchMock = vi
     .fn()
     .mockResolvedValueOnce({ success: true, taskId: 'scan' })
@@ -109,4 +112,13 @@ it.each([
   expect(wrapper.text()).toContain('Scanning for duplicates...')
   await complete('fresh', { duplicateGroups: [group('new'), group('new2')] })
   expect(wrapper.text()).toContain('Merge 2 groups')
+})
+
+it("dates a group by the athlete's day, not the UTC one", async () => {
+  await click('Scan for duplicates')
+  const late = group('late')
+  late.workouts[0]!.date = '2026-01-01T20:00:00Z'
+  await complete('scan', { duplicateGroups: [late] })
+
+  expect(wrapper.text()).toContain('Jan 2, 2026')
 })

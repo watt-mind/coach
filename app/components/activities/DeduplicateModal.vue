@@ -73,7 +73,7 @@
                       month: 'short',
                       day: 'numeric',
                       year: 'numeric',
-                      timeZone: 'UTC'
+                      timeZone: timezone
                     })
                   }}</span>
                 </div>
@@ -396,6 +396,7 @@
 
   const { t } = useTranslate('activities')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   const isOpen = defineModel<boolean>('open')
   const emit = defineEmits(['updated'])
