@@ -15,6 +15,7 @@ import { lapSplitsForAthlete } from '../../../utils/pacing'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
+import { hasReading, toStreamReadings } from '../../../utils/analytics/stream-readings'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 const schema = z.object({
@@ -71,17 +72,25 @@ function formatFieldLabel(field: string) {
 
 /**
  * Compute a simple rolling average over a numeric array.
- * windowSec is in seconds; sampleInterval is the average time per sample.
+ * Samples without a reading don't count; a window without any has no average.
  */
-function rollingAverage(values: number[], windowSize: number): number[] {
-  const result: number[] = new Array(values.length).fill(null)
+function rollingAverage(values: (number | null)[], windowSize: number): (number | null)[] {
+  const result: (number | null)[] = new Array(values.length).fill(null)
   let sum = 0
+  let count = 0
 
   for (let i = 0; i < values.length; i++) {
-    sum += values[i] ?? 0
-    if (i >= windowSize) sum -= values[i - windowSize] ?? 0
-    const count = Math.min(i + 1, windowSize)
-    result[i] = Math.round(sum / count)
+    const added = values[i] ?? null
+    if (added !== null) {
+      sum += added
+      count++
+    }
+    const dropped = i >= windowSize ? (values[i - windowSize] ?? null) : null
+    if (dropped !== null) {
+      sum -= dropped
+      count--
+    }
+    if (count > 0) result[i] = Math.round(sum / count)
   }
 
   return result
@@ -243,12 +252,12 @@ export default defineEventHandler(async (event) => {
   const lthr = sportSettings?.lthr || null
   const wPrime = sportSettings?.wPrime || 20000
 
-  function resolveFieldValues(field: string) {
+  function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
-      let values = rawStreams[field as keyof typeof rawStreams] || []
+      let values = toStreamReadings((workout!.streams as any)[field], field)
       if (field === 'velocity') {
         // The velocity stream is persisted in m/s; the explorer charts km/h.
-        values = values.map((v) => Number(metresPerSecondToKmh(v).toFixed(1)))
+        values = values.map((v) => (v === null ? null : Number(metresPerSecondToKmh(v).toFixed(1))))
       }
       if (field === 'cadence') {
         values = toCanonicalCadenceStream(values, workout!.type)
@@ -269,7 +278,7 @@ export default defineEventHandler(async (event) => {
   const primarySeries = fieldSeries[0]
   const values = primarySeries?.values || []
 
-  if (values.length === 0) {
+  if (!hasReading(values)) {
     return {
       labels: [],
       datasets: [],
@@ -290,7 +299,8 @@ export default defineEventHandler(async (event) => {
 
   interface Point {
     x: number
-    y: number
+    /** Null where the sensor sent nothing. */
+    y: number | null
     /** Position in the raw streams; x values repeat while the athlete stands still. */
     index?: number
     lat?: number
@@ -299,7 +309,7 @@ export default defineEventHandler(async (event) => {
 
   const latlng = workout.streams.latlng as any[]
   const fullPrimaryPoints: Point[] = axis.map((x, i) => {
-    const point: Point = { x, y: values[i] || 0, index: i }
+    const point: Point = { x, y: values[i] ?? null, index: i }
     const coord = Array.isArray(latlng) ? latlng[i] : null
     if (Array.isArray(coord) && coord.length >= 2) {
       point.lat = coord[0]
@@ -313,11 +323,14 @@ export default defineEventHandler(async (event) => {
   const filteredPrimaryPoints = range
     ? fullPrimaryPoints.filter((_, i) => rangeAxis[i]! >= range.start && rangeAxis[i]! <= range.end)
     : fullPrimaryPoints
+  // A gap has no height of its own to pick samples by, so it counts at the reading before it.
+  let latestReading = values.find((value) => value !== null) ?? 0
+  const samplingHeights = values.map((value) => (latestReading = value ?? latestReading))
   const sampledPrimaryPoints = lttb(
     filteredPrimaryPoints,
     analysis.limit,
     (p) => p.x,
-    (p) => p.y
+    (p) => samplingHeights[p.index!] ?? 0
   )
 
   const athleteLabel = workout.user?.name || 'Athlete'
@@ -326,13 +339,13 @@ export default defineEventHandler(async (event) => {
 
   // 4. Build datasets
   const datasets: any[] = fieldSeries
-    .filter((series) => series.values.length > 0)
+    .filter((series) => hasReading(series.values))
     .map((series) => {
       const points = sampledPrimaryPoints.map(({ x, index }) => {
         const originalIndex = index!
         const point: Point = {
           x,
-          y: series.values[originalIndex] || 0
+          y: series.values[originalIndex] ?? null
         }
 
         const coord = Array.isArray(latlng) ? latlng[originalIndex] : null
@@ -373,7 +386,7 @@ export default defineEventHandler(async (event) => {
     // Sample the smoothed series at the same x positions
     const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({
       x,
-      y: smoothed[index!] ?? 0
+      y: smoothed[index!] ?? null
     }))
 
     const color = STREAM_FIELD_COLORS[primaryField] || 'blue'

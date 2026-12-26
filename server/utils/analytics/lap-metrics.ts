@@ -89,11 +89,11 @@ function averagePerLap(
 
     let sum = 0
     let count = 0
-    const isLastLap = lap === splits.length - 1
     for (; index < length; index++) {
       const second = toNumber(time[index])
       if (second === null) continue
-      if (second > lapEnd && !isLastLap) break
+      // Also after the last lap: what follows it is too short for a lap of its own
+      if (second > lapEnd) break
 
       const value = toNumber(series[index])
       if (value === null || (zeroIsGap && value === 0)) continue
