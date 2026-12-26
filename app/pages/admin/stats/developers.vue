@@ -220,7 +220,7 @@
                   <th class="py-3 px-4">Created</th>
                   <th class="py-3 px-4 text-center">Status</th>
                   <th class="py-3 px-4 text-right">Users</th>
-                  <th class="py-3 px-4 text-right">Active Tokens</th>
+                  <th class="py-3 px-4 text-right">Tokens</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-200 dark:divide-gray-700">

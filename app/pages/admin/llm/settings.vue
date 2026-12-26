@@ -231,6 +231,7 @@
       toast.add({ title: 'Override removed', color: 'success' })
     } catch (e) {
       console.error(e)
+      toast.add({ title: 'Error removing override', color: 'error' })
     }
   }
 
