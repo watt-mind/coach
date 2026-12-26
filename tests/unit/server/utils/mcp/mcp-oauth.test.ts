@@ -11,7 +11,10 @@ import {
 } from '../../../../../server/utils/mcp/tool-manifest'
 import { isMcpToolAvailable } from '../../../../../server/utils/mcp/tool-availability'
 import { validateMcpToolManifest } from '../../../../../server/utils/mcp/manifest-validation'
-import { buildCoachWattsOAuthMetadata } from '../../../../../server/utils/oauth/metadata'
+import {
+  buildCoachWattsOAuthMetadata,
+  buildCoachWattsProtectedResourceMetadata
+} from '../../../../../server/utils/oauth/metadata'
 
 describe('oauth/resource', () => {
   it('normalizes MCP resource URLs', () => {
@@ -51,6 +54,14 @@ describe('oauth/metadata', () => {
     expect(metadata.scopes_supported).toContain('ai:generate')
     expect(metadata.registration_endpoint).toBeUndefined()
     expect(metadata.code_challenge_methods_supported).toEqual(['S256'])
+    expect(metadata.service_documentation).toBe(
+      'https://app.coachwatts.com/documentation/developers/scopes'
+    )
+
+    const resourceMetadata = buildCoachWattsProtectedResourceMetadata('https://app.coachwatts.com')
+    expect(resourceMetadata.resource_documentation).toBe(
+      'https://app.coachwatts.com/documentation/developers/scopes'
+    )
   })
 
   it('advertises registration when DCR is enabled', () => {
