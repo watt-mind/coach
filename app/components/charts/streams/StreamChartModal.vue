@@ -112,6 +112,7 @@
     isRideWorkoutType,
     usesImperialDistance
   } from '~/utils/metrics'
+  import { toStreamReadings } from '#shared/stream-readings'
   import BaseStreamChart from './BaseStreamChart.vue'
   import UiWorkoutMap from '~/components/ui/WorkoutMap.vue'
 
@@ -153,12 +154,7 @@
   const isDistanceStream = computed(() => props.streamKey === 'distance')
   // A missing value stays in its place as a gap, because the times beside it are not filtered
   const alignedStreamData = computed(() => {
-    const values = streamData.value.map((value) => {
-      if (typeof value === 'boolean') return Number(value)
-      if (typeof value !== 'number' || !Number.isFinite(value)) return null
-      // 0 bpm is a sensor gap
-      return props.streamKey === 'heartrate' && value <= 0 ? null : value
-    })
+    const values = toStreamReadings(streamData.value, props.streamKey ?? '')
     return props.streamKey === 'cadence'
       ? toCanonicalCadenceStream(values, props.activityType)
       : values

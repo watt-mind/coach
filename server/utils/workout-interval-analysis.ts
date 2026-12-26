@@ -1,3 +1,4 @@
+import { toStreamReadings } from '../../shared/stream-readings'
 import {
   findPeakEfforts,
   calculateHeartRateRecovery,
@@ -201,7 +202,9 @@ export function analyzeWorkoutIntervals(
     power: hasWatts ? average(wattsStream!) : [],
     // The same line the interval detection works on
     smoothedPower: hasWatts ? sample(smoothData(wattsStream!, POWER_SMOOTHING_SAMPLES)) : [],
-    heartrate: hasHr ? average(hrStream!, { isReading: hasPulse }) : [],
+    heartrate: hasHr
+      ? toStreamReadings(average(hrStream!, { isReading: hasPulse }), 'heartrate')
+      : [],
     pace: velocityStream ? average(velocityStream, { decimals: 3 }) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],
     ef: efDecay ? sample(efDecay.efStream) : []

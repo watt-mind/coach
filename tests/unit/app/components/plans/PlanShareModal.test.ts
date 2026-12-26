@@ -47,10 +47,12 @@ describe('PlanShareModal team mapping', () => {
       props: { plan, weekOptions: [] },
       shallow: true
     })
-    expect((wrapper.vm as any).accessStateOptions.map((option: any) => option.value)).toEqual([
-      'RESTRICTED',
-      'FREE'
-    ])
+    const options = (wrapper.vm as any).accessStateOptions
+    expect(
+      options.filter((option: any) => !option.disabled).map((option: any) => option.value)
+    ).toEqual(['RESTRICTED', 'FREE'])
+    // Still listed, so that the field shows its label
+    expect(options[0]).toMatchObject({ value: 'PRIVATE', disabled: true })
     expect(plan.accessState).toBe('PRIVATE')
   })
   it('offers team names in the architect and stores their IDs', async () => {

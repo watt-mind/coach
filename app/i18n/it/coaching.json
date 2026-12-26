@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Copia non riuscita",
   "calendar_toast_copy_failed_desc": "Impossibile copiare l'allenamento per questo atleta.",
   "calendar_toast_moved": "Allenamento spostato",
+  "calendar_toast_note_moved": "Nota spostata",
   "calendar_toast_move_failed": "Spostamento non riuscito",
   "calendar_toast_move_failed_desc": "Impossibile spostare l'allenamento.",
   "calendar_day_compare": "Aggiungi al confronto",

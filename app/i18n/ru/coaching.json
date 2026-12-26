@@ -437,6 +437,7 @@
   "calendar_toast_copy_failed": "Не удалось скопировать",
   "calendar_toast_copy_failed_desc": "Не удалось скопировать тренировку этому спортсмену.",
   "calendar_toast_moved": "Тренировка перенесена",
+  "calendar_toast_note_moved": "Заметка перемещена",
   "calendar_toast_move_failed": "Не удалось перенести",
   "calendar_toast_move_failed_desc": "Не удалось перенести тренировку.",
   "calendar_day_compare": "Добавить к сравнению",

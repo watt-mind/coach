@@ -44,7 +44,7 @@
 
   interface ChartDataset {
     label: string
-    data: number[]
+    data: (number | null)[]
     color: string
     unit?: string
   }
