@@ -99,3 +99,22 @@ it('renders report markdown with the safe public renderer even without profile J
   expect(report.get('strong').text()).toBe('Easy')
   expect(report.find('em').exists()).toBe(false)
 })
+
+it('recognizes an athlete profile carried by a report link', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({
+      resourceType: 'REPORT',
+      data: {
+        type: 'ATHLETE_PROFILE',
+        createdAt: '2026-03-12',
+        analysisJson: { executive_summary: 'Ready' },
+        markdown: 'fallback'
+      }
+    })
+  )
+  const wrapper = await mountSuspended(Profile, { shallow: true })
+  expect(wrapper.html()).toContain('title="profile_title"')
+  expect(wrapper.html()).toContain('profile_owner')
+  expect(wrapper.text()).toContain('Ready')
+})

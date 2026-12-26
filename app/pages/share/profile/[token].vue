@@ -331,7 +331,11 @@
     { watch: [token] }
   )) as any
 
-  const isReport = computed(() => sharedData.value?.resourceType === 'REPORT')
+  const isReport = computed(
+    () =>
+      sharedData.value?.resourceType === 'REPORT' &&
+      sharedData.value.data?.type !== 'ATHLETE_PROFILE'
+  )
   const byline = computed(() => {
     const name = sharedData.value?.user?.name || t.value('common_default_user')
     return isReport.value ? name : t.value('profile_owner', { name })
