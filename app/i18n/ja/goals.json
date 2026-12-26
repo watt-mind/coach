@@ -199,6 +199,8 @@
   "wizard_error_title": "目標のタイトルを入力してください。",
   "wizard_error_deadline": "期限に過去の日付は指定できません。",
   "wizard_error_hours": "1週間は168時間です。",
+  "wizard_error_workouts": "ワークアウトは1週間に50回までです。",
+  "wizard_error_load": "週間トレーニング負荷は0～10,000の範囲で入力してください。",
   "wizard_error_range": "{min}～{max}の範囲で入力してください。",
   "wizard_error_positive": "0より大きい値を入力してください。",
   "wizard_error_negative": "0以上の値を入力してください。",

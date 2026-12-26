@@ -4,7 +4,18 @@ import { getGoalLiveMetric } from './goal-current-value'
 const VALUE_FIELDS = ['startValue', 'currentValue', 'targetValue'] as const
 
 export type CheckedGoalField = 'title' | 'targetDate' | (typeof VALUE_FIELDS)[number]
-export type GoalError = 'title' | 'deadline' | 'weight' | 'positive' | 'negative' | 'hours'
+export type GoalError =
+  'title' | 'deadline' | 'weight' | 'positive' | 'negative' | 'hours' | 'workouts' | 'load'
+
+/** What fits in a week, for consistency goals and the weeks of a plan. */
+export const MAX_WEEKLY_HOURS = 168
+export const MAX_WEEKLY_TSS = 10_000
+
+const WEEKLY_LIMITS: Record<string, { max: number; error: GoalError }> = {
+  Hours: { max: MAX_WEEKLY_HOURS, error: 'hours' },
+  Workouts: { max: 50, error: 'workouts' },
+  TSS: { max: MAX_WEEKLY_TSS, error: 'load' }
+}
 
 type CheckedGoal = {
   type?: string | null
@@ -38,6 +49,7 @@ export function findGoalErrors(
   const type = goal.type ?? stored?.type
   const metric = goal.metric ?? stored?.metric
   const isWeight = getGoalLiveMetric({ type, metric, title: goal.title }) === 'weight'
+  const weekly = type === 'CONSISTENCY' ? WEEKLY_LIMITS[metric ?? ''] : undefined
   for (const field of VALUE_FIELDS) {
     const value = goal[field]
     if (value == null || value === stored?.[field]) continue
@@ -45,8 +57,7 @@ export function findGoalErrors(
       if (isOutOfRange('weight', value)) errors[field] = 'weight'
     } else if (field === 'targetValue' && value <= 0 && type !== 'EVENT') errors[field] = 'positive'
     else if (value < 0) errors[field] = 'negative'
-    // Consistency goals are per week
-    else if (type === 'CONSISTENCY' && metric === 'Hours' && value > 168) errors[field] = 'hours'
+    else if (weekly && value > weekly.max) errors[field] = weekly.error
   }
   return errors
 }

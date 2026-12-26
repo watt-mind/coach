@@ -199,6 +199,8 @@
   "wizard_error_title": "请输入目标标题。",
   "wizard_error_deadline": "截止日期不能早于今天。",
   "wizard_error_hours": "一周只有 168 小时。",
+  "wizard_error_workouts": "一周最多 50 次训练。",
+  "wizard_error_load": "每周训练负荷必须在 0 到 10,000 之间。",
   "wizard_error_range": "请输入 {min} 到 {max} 之间的数值。",
   "wizard_error_positive": "请输入大于零的数值。",
   "wizard_error_negative": "请输入零或更大的数值。",

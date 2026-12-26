@@ -199,6 +199,8 @@
   "wizard_error_title": "Gib einen Titel für das Ziel ein.",
   "wizard_error_deadline": "Die Frist darf nicht in der Vergangenheit liegen.",
   "wizard_error_hours": "Eine Woche hat nur 168 Stunden.",
+  "wizard_error_workouts": "Eine Woche kann höchstens 50 Workouts haben.",
+  "wizard_error_load": "Die wöchentliche Trainingsbelastung muss zwischen 0 und 10.000 liegen.",
   "wizard_error_range": "Gib einen Wert zwischen {min} und {max} ein.",
   "wizard_error_positive": "Gib einen Wert über null ein.",
   "wizard_error_negative": "Gib null oder einen höheren Wert ein.",

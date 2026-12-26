@@ -1071,7 +1071,10 @@
     if (selectedType.value === 'EVENT') {
       payload.eventId = form.eventId
       payload.eventIds = form.eventIds
-      if (raceTypeChosen.value) payload.eventType = form.eventType
+      if (raceTypeChosen.value) {
+        payload.eventType = form.eventType
+        payload.raceTypeChosen = true
+      }
 
       // Only send event metadata during creation. In edit mode, a newly picked race type is the
       // only thing that also changes the linked EVENT.

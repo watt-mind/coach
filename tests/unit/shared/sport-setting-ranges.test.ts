@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   impossibleSportSettings,
+  isLthrAboveMaxHr,
   SPORT_SETTING_RANGES,
   type SportSettingField
 } from '../../../shared/sport-setting-ranges'
@@ -20,6 +21,20 @@ describe('impossibleSportSettings', () => {
   it('leaves stored values alone', () => {
     const stored = { ftp: -200, maxHr: 999 }
     expect(impossibleSportSettings({ ftp: -200, maxHr: 998 }, stored)).toEqual(['maxHr'])
+  })
+})
+
+describe('isLthrAboveMaxHr', () => {
+  it.each([
+    [{ lthr: 200, maxHr: 185 }, undefined, true],
+    [{ lthr: 185, maxHr: 185 }, undefined, false],
+    [{ lthr: 200 }, { lthr: 170, maxHr: 185 }, true],
+    [{ maxHr: 160 }, { lthr: 170, maxHr: 185 }, true],
+    [{ lthr: 200 }, { lthr: 170, maxHr: null }, false],
+    [{ lthr: 200, maxHr: null }, { lthr: 170, maxHr: 185 }, false],
+    [{ lthr: 200, maxHr: 185, ftp: 250 }, { lthr: 200, maxHr: 185, ftp: 240 }, false]
+  ])('%j on top of %j', (entry, stored, expected) => {
+    expect(isLthrAboveMaxHr(entry, stored)).toBe(expected)
   })
 })
 

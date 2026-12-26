@@ -35,3 +35,16 @@ export function impossibleSportSettings(
     return !(value >= min && value <= max)
   })
 }
+
+/** Whether an entry leaves the threshold heart rate above the maximum. Stored values may be so. */
+export function isLthrAboveMaxHr(
+  entry: Record<string, any>,
+  stored?: Record<string, any> | null
+): boolean {
+  const isChanged = (['lthr', 'maxHr'] as const).some(
+    (field) => entry[field] !== undefined && entry[field] !== stored?.[field]
+  )
+  const valueOf = (field: string) => (entry[field] === undefined ? stored?.[field] : entry[field])
+  const [lthr, maxHr] = [valueOf('lthr'), valueOf('maxHr')]
+  return isChanged && typeof lthr === 'number' && typeof maxHr === 'number' && lthr > maxHr
+}

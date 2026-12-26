@@ -199,6 +199,8 @@
   "wizard_error_title": "Vul een titel voor het doel in.",
   "wizard_error_deadline": "De deadline mag niet in het verleden liggen.",
   "wizard_error_hours": "Een week heeft maar 168 uur.",
+  "wizard_error_workouts": "Een week kan maximaal 50 trainingen hebben.",
+  "wizard_error_load": "De wekelijkse trainingsbelasting moet tussen 0 en 10.000 liggen.",
   "wizard_error_range": "Vul een waarde tussen {min} en {max} in.",
   "wizard_error_positive": "Vul een waarde boven nul in.",
   "wizard_error_negative": "Vul nul of een hogere waarde in.",

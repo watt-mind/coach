@@ -5,13 +5,15 @@ import { formatUserDate } from './date'
 
 const TOO_LOW = 'A goal needs a target above zero, and its other values must not be negative.'
 
-const MESSAGES: Record<GoalError, string> = {
+export const GOAL_MESSAGES: Record<GoalError, string> = {
   title: 'Enter a title for the goal.',
   deadline: 'The deadline must not be in the past.',
   weight: BODY_RANGE_ERRORS.weight,
   positive: TOO_LOW,
   negative: TOO_LOW,
-  hours: 'A week has only 168 hours.'
+  hours: 'A week has only 168 hours.',
+  workouts: 'A week can have at most 50 workouts.',
+  load: 'The weekly training load must be between 0 and 10,000.'
 }
 
 /** Refuses a goal with a field that cannot be right, naming the first one for the athlete. */
@@ -25,7 +27,7 @@ export function assertPossibleGoal(
   if (!first) return
   throw createError({
     statusCode: 400,
-    message: MESSAGES[first],
+    message: GOAL_MESSAGES[first],
     data: Object.keys(errors).map((field) => ({ path: [field], code: 'invalid_goal_value' }))
   })
 }

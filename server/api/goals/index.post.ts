@@ -30,6 +30,11 @@ defineRouteMeta({
               targetDate: { type: 'string', format: 'date-time' },
               eventDate: { type: 'string', format: 'date-time' },
               eventType: { type: 'string' },
+              raceTypeChosen: {
+                type: 'boolean',
+                description:
+                  'The athlete picked eventType. Without it, the linked event keeps its sport.'
+              },
               metric: { type: 'string' },
               targetValue: { type: 'number' },
               startValue: { type: 'number' },
@@ -83,6 +88,7 @@ const goalSchema = z.object({
     .optional(), // ISO string
   eventDate: z.string().optional(), // Added for other goals
   eventType: z.string().optional(), // Added for other goals
+  raceTypeChosen: z.boolean().optional(),
   metric: z.string().optional(),
   targetValue: z.number().optional(),
   startValue: z.number().optional(),
@@ -291,6 +297,7 @@ export default defineEventHandler(async (event) => {
       await applyGoalRaceType({
         userId: user.id,
         raceType: data.eventType,
+        isChosen: data.raceTypeChosen,
         linkedEventIds: [...new Set(eventsToConnect.map((e) => e.id))],
         eventId: data.eventId
       })

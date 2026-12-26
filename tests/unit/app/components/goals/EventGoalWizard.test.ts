@@ -291,7 +291,10 @@ describe('EventGoalWizard', () => {
       select.vm.$emit('update:modelValue', 'Half Marathon')
       await (wrapper.vm as any).saveGoal()
 
-      expect(sentBody('PATCH')).toMatchObject({ eventType: 'Half Marathon' })
+      expect(sentBody('PATCH')).toMatchObject({
+        eventType: 'Half Marathon',
+        raceTypeChosen: true
+      })
     })
 
     it.each([
@@ -321,6 +324,7 @@ describe('EventGoalWizard', () => {
       await vm.saveGoal()
 
       expect(sentBody('POST').eventType).toBe('Half Marathon')
+      expect(sentBody('POST').raceTypeChosen).toBe(true)
       expect(sentBody('POST').eventId).toBe('event-1')
     })
   })

@@ -50,6 +50,7 @@ import {
 } from './canonical-planned-workout-write'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import { isHandSetLoad } from './template-load'
+import { workoutValueError } from './workout-values'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -80,12 +81,8 @@ export function assertPlannedDuration(body: any) {
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
     })
   }
-  if (body?.tss != null && !(Number(body.tss) >= 0)) {
-    throw createError({
-      statusCode: 400,
-      message: 'The load of a planned workout must not be negative.'
-    })
-  }
+  const loadError = body?.tss == null ? null : workoutValueError({ tss: Number(body.tss) })
+  if (loadError) throw createError({ statusCode: 400, message: loadError })
 }
 
 type IntervalsSyncResult = Awaited<ReturnType<typeof syncPlannedWorkoutToIntervals>>

@@ -199,6 +199,8 @@
   "wizard_error_title": "Saisissez un titre pour l’objectif.",
   "wizard_error_deadline": "L’échéance ne peut pas être dans le passé.",
   "wizard_error_hours": "Une semaine ne compte que 168 heures.",
+  "wizard_error_workouts": "Une semaine peut compter au maximum 50 séances.",
+  "wizard_error_load": "La charge d'entraînement hebdomadaire doit être comprise entre 0 et 10 000.",
   "wizard_error_range": "Saisissez une valeur entre {min} et {max}.",
   "wizard_error_positive": "Saisissez une valeur supérieure à zéro.",
   "wizard_error_negative": "Saisissez zéro ou une valeur supérieure.",

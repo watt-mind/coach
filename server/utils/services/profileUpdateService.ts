@@ -6,11 +6,23 @@ import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
-import { impossibleSportSettings } from '../../../shared/sport-setting-ranges'
-import { BODY_RANGE_ERRORS, SPORT_SETTING_ERRORS } from '../body-range-errors'
+import { impossibleSportSettings, isLthrAboveMaxHr } from '../../../shared/sport-setting-ranges'
+import { isImpossibleThresholdPace } from '../../../shared/threshold-pace-plausibility'
+import {
+  BODY_RANGE_ERRORS,
+  LTHR_ABOVE_MAX_HR_ERROR,
+  SPORT_SETTING_ERRORS,
+  THRESHOLD_PACE_ERROR
+} from '../body-range-errors'
 
 /** A value that must not be saved; the message is for the athlete. */
 export class ProfileInputError extends Error {}
+
+function assertPossibleThresholds(entry: Record<string, any>, stored: any) {
+  const [field] = impossibleSportSettings(entry, stored)
+  if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+  if (isLthrAboveMaxHr(entry, stored)) throw new ProfileInputError(LTHR_ABOVE_MAX_HR_ERROR)
+}
 
 /** Refuses thresholds that cannot be right; `stored` are the athlete's sport profiles. */
 export function assertPossibleSportSettings(settings: any[], stored: any[]) {
@@ -22,8 +34,16 @@ export function assertPossibleSportSettings(settings: any[], stored: any[]) {
           other.externalId === setting.externalId &&
           other.source === setting.source
     )
-    const [field] = impossibleSportSettings(setting, before)
-    if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+    assertPossibleThresholds(setting, before)
+
+    // Forms send the stored pace back, sometimes rounded
+    const { thresholdPace } = setting
+    const isSamePace = Math.abs(thresholdPace - (before?.thresholdPace ?? 0)) < 0.001
+    const types = setting.types ?? before?.types
+    const profile = { isDefault: before?.isDefault, types, thresholdPace }
+    if (!isSamePace && isImpossibleThresholdPace(profile)) {
+      throw new ProfileInputError(THRESHOLD_PACE_ERROR)
+    }
   }
 }
 
@@ -83,8 +103,7 @@ export const profileUpdateService = {
       throw new ProfileInputError(BODY_RANGE_ERRORS.height)
     }
 
-    const [threshold] = impossibleSportSettings({ ftp, maxHr, lthr, restingHr }, currentUser)
-    if (threshold) throw new ProfileInputError(SPORT_SETTING_ERRORS[threshold])
+    assertPossibleThresholds({ ftp, maxHr, lthr, restingHr }, currentUser)
 
     if (typeof fields.dob === 'string' && fields.dob) {
       const birthDate = fields.dob.slice(0, 10)

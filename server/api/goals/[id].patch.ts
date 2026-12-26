@@ -95,6 +95,7 @@ const goalPatchSchema = z.object({
   targetDate: validDateInput.nullable().optional(),
   eventDate: validDateInput.nullable().optional(),
   eventType: z.string().nullable().optional(),
+  raceTypeChosen: z.boolean().optional(),
   status: z.string().optional(),
   priority: z.string().optional(),
   aiContext: z.string().nullable().optional(),
@@ -325,6 +326,7 @@ export default defineEventHandler(async (event) => {
       await applyGoalRaceType({
         userId,
         raceType: data.eventType,
+        isChosen: body.raceTypeChosen,
         linkedEventIds: requestedEventIds ?? existingGoal.events.map((e) => e.id),
         eventId
       })

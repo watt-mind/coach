@@ -224,5 +224,11 @@
   "goal_title_required": "目標のタイトルを入力してください。",
   "goal_deadline_past": "期限に過去の日付は指定できません。",
   "goal_value_too_low": "目標値は0より大きくし、その他の値は0以上にしてください。",
-  "goal_weekly_hours_too_high": "1週間は168時間です。"
+  "goal_weekly_hours_too_high": "1週間は168時間です。",
+  "planned_duration_range": "予定ワークアウトの時間は0～24時間の範囲で入力してください。",
+  "recovery_event_future_day": "未来の日付の回復イベントは記録できません。",
+  "lthr_above_max_hr": "閾値心拍数は最大心拍数以下にしてください。",
+  "threshold_pace_impossible": "この閾値ペースは、このスポーツではあり得ない値です。ペースと単位を確認してください。",
+  "goal_weekly_workouts_too_high": "ワークアウトは1週間に50回までです。",
+  "weekly_load_range": "週間トレーニング負荷は0～10,000の範囲で入力してください。"
 }

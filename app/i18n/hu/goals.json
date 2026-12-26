@@ -199,6 +199,8 @@
   "wizard_error_title": "Adj címet a célnak.",
   "wizard_error_deadline": "A határidő nem lehet múltbeli.",
   "wizard_error_hours": "Egy hét csak 168 órából áll.",
+  "wizard_error_workouts": "Egy hétre legfeljebb 50 edzés adható meg.",
+  "wizard_error_load": "A heti edzésterhelésnek 0 és 10 000 között kell lennie.",
   "wizard_error_range": "Adj meg egy értéket {min} és {max} között.",
   "wizard_error_positive": "Adj meg nullánál nagyobb értéket.",
   "wizard_error_negative": "Adj meg nullát vagy nagyobb értéket.",

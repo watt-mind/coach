@@ -1,6 +1,7 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
+import { assertNotFutureRecoveryEvent } from '../../../utils/recovery-event-day'
 import { refreshFuelingAfterSymptom } from '../../../utils/services/journeyService'
 
 const bodySchema = z.object({
@@ -41,10 +42,16 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: 'Forbidden' })
   }
 
+  // An event stored on a wrong day can still be corrected in its other fields
+  const timestamp = new Date(body.timestamp)
+  if (timestamp.getTime() !== existing.timestamp.getTime()) {
+    await assertNotFutureRecoveryEvent(user.id, timestamp)
+  }
+
   const updated = await prisma.athleteJourneyEvent.update({
     where: { id },
     data: {
-      timestamp: new Date(body.timestamp),
+      timestamp,
       eventType: body.eventType,
       category: body.category,
       severity: body.severity,

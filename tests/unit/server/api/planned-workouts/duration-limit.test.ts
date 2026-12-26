@@ -49,7 +49,9 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
     { durationSec: -1 },
     { durationSec: '3600' },
     { duration_minutes: 1441 },
-    { tss: -10 }
+    { tss: -10 },
+    { tss: 99999 },
+    { tss: 'much' }
   ])('refuses %o', async (body) => {
     await expect(send(body)).rejects.toMatchObject({ statusCode: 400 })
     expect(save).not.toHaveBeenCalled()
@@ -60,7 +62,8 @@ describe.each(routes)('planned workout duration on %s', (_name, load, save) => {
     { durationSec: null },
     { durationSec: 0 },
     { durationSec: 86400 },
-    { duration_minutes: 1440 }
+    { duration_minutes: 1440 },
+    { tss: 5000 }
   ])('accepts %o', async (body) => {
     await send(body)
     expect(save).toHaveBeenCalledOnce()
