@@ -357,6 +357,7 @@
             class="scroll-mt-20"
             :workout-id="workout.id"
             :activity-type="workout.type"
+            :recording="workout.streams"
             :metric="executionMetric"
             :planned-blocks="plannedBlocks"
             :intervals="intervalAnalysis?.intervals ?? []"
