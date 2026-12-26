@@ -8,7 +8,6 @@ import { getPendingSyncStatus } from '../structured-workout-persistence'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
   getStartOfDaysAgoUTC,
-  getEndOfDayUTC,
   getUserLocalDate,
   formatUserDate,
   formatDateUTC,
@@ -17,7 +16,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
-import { assertNotOnFutureDay } from '../planned-workout-completion'
+import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-completion'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
@@ -284,7 +283,8 @@ export const workoutTools = (
     }),
     execute: async ({ limit: requestedLimit, type, days }) => {
       const limit = requestedLimit ?? (days ? 50 : 5)
-      const where: any = { date: { lte: getEndOfDayUTC(timezone) } }
+      const lastDay = formatDateUTC(getLastBegunDay(timezone))
+      const where: any = { date: { lte: getEndOfLocalDateUTC(timezone, lastDay) } }
 
       if (type) {
         where.type = { contains: type, mode: 'insensitive' }

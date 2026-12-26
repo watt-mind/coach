@@ -1604,6 +1604,43 @@ describe('planningTools', () => {
       })
     })
 
+    it('does not ask for another try when the plan has ended', async () => {
+      vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
+        id: 'plan-1',
+        status: 'ABANDONED',
+        blocks: [{ id: 'a', name: 'Base', durationWeeks: 4, order: 1, updatedAt: new Date() }]
+      } as any)
+      vi.mocked(planService.replanStructure).mockRejectedValueOnce(
+        Object.assign(new Error('This plan has ended'), { statusCode: 409 })
+      )
+
+      const result = await tools.modify_training_plan_structure.execute!(
+        { plan_id: 'plan-1', operations: [{ type: 'UPDATE', block_id: 'a', name: 'New' }] },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result).toEqual({ success: false, error: 'This plan has ended' })
+    })
+
+    it.each(['UPDATE', 'DELETE'] as const)(
+      'refuses to %s a block that is no longer in the plan',
+      async (type) => {
+        vi.mocked(planService.replanStructure).mockClear()
+        vi.mocked(trainingPlanRepository.getById).mockResolvedValue({
+          id: 'plan-1',
+          blocks: [{ id: 'a', name: 'Base', durationWeeks: 4, order: 1, updatedAt: new Date() }]
+        } as any)
+
+        const result = await tools.modify_training_plan_structure.execute!(
+          { plan_id: 'plan-1', operations: [{ type, block_id: 'gone', duration_weeks: 2 }] },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+
+        expect(result).toMatchObject({ success: false, error: expect.stringContaining('gone') })
+        expect(planService.replanStructure).not.toHaveBeenCalled()
+      }
+    )
+
     it('returns an error when the plan is not found', async () => {
       vi.mocked(trainingPlanRepository.getById).mockResolvedValue(null as any)
 
