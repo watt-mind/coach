@@ -424,17 +424,25 @@ export default defineEventHandler(async (event) => {
   // 3. Activate existing DRAFT Plan
   // The jobs generate each block from its own start date, so the blocks move with the plan.
   let shiftDays = 0
-  if (!isResumed) {
+  let activatedAt: Date | null = null
+  if (isResumed) {
+    if (!(await trainingPlanRepository.resumeActivation(planId, userId))) {
+      throw createError({
+        statusCode: 409,
+        message: 'The plan has changed in the meantime. Please try again.'
+      })
+    }
+  } else {
     if (body?.startDate && storedStartDay) {
       shiftDays = Math.round((startDate.getTime() - storedStartDay.getTime()) / 86400000)
     }
-    const activated = await trainingPlanRepository.activateDraft(planId, userId, {
+    activatedAt = await trainingPlanRepository.activateDraft(planId, userId, {
       ...(body?.startDate ? { startDate } : {}),
       ...(shiftDays ? { shiftDays } : {}),
       // The generation jobs read them from the plan.
       ...(customInstructions === undefined ? {} : { customInstructions })
     })
-    if (!activated) {
+    if (!activatedAt) {
       const current = await trainingPlanRepository.getById(planId, userId)
       return answerForNonDraft(current?.status)
     }
@@ -518,9 +526,19 @@ export default defineEventHandler(async (event) => {
     if (firstIndex !== undefined) await queueBlock(firstIndex)
   } catch (error) {
     // Nothing is queued: leave the draft as it was, and the current plan in place. A resumed plan can
-    // have generated blocks, so it stays active and the request can be sent again.
-    if (!isResumed) {
-      await trainingPlanRepository.revertToDraft(planId, userId, plan.startDate, shiftDays)
+    // have generated blocks, so it stays active and the request can be sent again. The same goes for
+    // one that another request has resumed meanwhile, which then also needs the anchors unlinked.
+    if (
+      activatedAt &&
+      !(await trainingPlanRepository.revertToDraft(
+        planId,
+        userId,
+        plan.startDate,
+        shiftDays,
+        activatedAt
+      ))
+    ) {
+      throw error
     }
     for (const link of anchorLinks) {
       await prisma.plannedWorkout.updateMany({

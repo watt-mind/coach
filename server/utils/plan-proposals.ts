@@ -347,7 +347,10 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
     return current && isSameOffer(changes, current) ? current : null
   }
   // The missing workouts may have arrived since.
-  if (buildPlanProposal(inputs)?.kind !== 'LOW_WEEK') return null
+  const current = buildPlanProposal(inputs)
+  if (current?.kind !== 'LOW_WEEK') return null
+  // One of the sessions may be done by a workout that is not linked to it.
+  if (changes.some(({ workoutId }) => inputs.doneIds.has(workoutId))) return current.changes
   return withCurrentLoad(changes, workouts)
 }
 

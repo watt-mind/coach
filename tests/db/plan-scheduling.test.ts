@@ -692,15 +692,45 @@ describe('dates and generated weeks of a plan (CW-1450)', () => {
     const activate = () =>
       trainingPlanRepository.activateDraft(id, userId, { startDate: inDays(14), shiftDays: 14 })
 
-    expect(await activate()).toBe(true)
+    const activatedAt = await activate()
+    expect(activatedAt).toBeInstanceOf(Date)
     const moved = ['ACTIVE', ...[14, 14, 14, 20, 21, 21, 27].map(inDays)]
     expect(await dates(id)).toEqual(moved)
 
-    expect(await activate()).toBe(false)
+    expect(await activate()).toBeNull()
     expect(await dates(id)).toEqual(moved)
 
-    await trainingPlanRepository.revertToDraft(id, userId, today, 14)
+    const revert = (time: Date) => trainingPlanRepository.revertToDraft(id, userId, today, 14, time)
+    expect(await revert(activatedAt!)).toBe(true)
     expect(await dates(id)).toEqual(before)
+  })
+
+  it('does not revert an activation that another request has resumed (CW-1479)', async () => {
+    const { id } = await createPlan('DRAFT')
+    const activatedAt = await trainingPlanRepository.activateDraft(id, userId)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(await trainingPlanRepository.resumeActivation(id, userId)).toBe(true)
+
+    expect(await trainingPlanRepository.revertToDraft(id, userId, today, 0, activatedAt!)).toBe(
+      false
+    )
+    expect((await dates(id))[0]).toBe('ACTIVE')
+  })
+
+  it('keeps a draft that is activated while its deletion waits (CW-1479)', async () => {
+    const { id } = await createPlan('DRAFT')
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+    const { default: remove } = await import('../../server/api/plans/[id].delete')
+
+    let deletion: Promise<unknown>
+    await prisma.$transaction(async (tx) => {
+      await tx.trainingPlan.update({ where: { id }, data: { status: 'ACTIVE' } })
+      deletion = (remove as any)({ id }).catch((error: unknown) => error)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    })
+
+    expect(await deletion!).toMatchObject({ statusCode: 400 })
+    expect((await dates(id))[0]).toBe('ACTIVE')
   })
 
   it('clears an ended plan but keeps its races with an event, without the plan', async () => {
