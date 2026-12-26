@@ -146,7 +146,7 @@ export default defineEventHandler(async (event) => {
   const findCreatedGoal = async (id: string) => {
     const goal = await prisma.goal.findUnique({
       where: { id },
-      select: { userId: true, events: { where: { userId: user.id }, select: { id: true } } }
+      select: { userId: true }
     })
     if (goal && goal.userId !== user.id) {
       const message = 'Not authorized to edit this goal'
@@ -154,6 +154,11 @@ export default defineEventHandler(async (event) => {
     }
     return goal
   }
+
+  // An event created with the goal has the goal's id, so a repeated request finds this one and
+  // not a race of the athlete that is linked to the goal.
+  const findCreatedEvent = (id: string) =>
+    prisma.event.findFirst({ where: { id, userId: user.id }, select: { id: true } })
 
   try {
     const createdGoal = data.id ? await findCreatedGoal(data.id) : null
@@ -195,6 +200,7 @@ export default defineEventHandler(async (event) => {
     if (data.eventData) {
       const { externalId, source, title, date, ...details } = data.eventData
       let newEventId: string
+      const createdEvent = data.id ? await findCreatedEvent(data.id) : null
 
       if (externalId && source) {
         const where = { userId_source_externalId: { userId: user.id, source, externalId } }
@@ -208,25 +214,33 @@ export default defineEventHandler(async (event) => {
               create: { ...fields, userId: user.id, externalId, source }
             })
         newEventId = eventRecord.id
-      } else if (createdGoal?.events[0]) {
-        // The first request has created it together with the goal.
-        newEventId = createdGoal.events[0].id
+      } else if (createdEvent) {
+        newEventId = createdEvent.id
         await updateEventForUser(user.id, newEventId, { ...details, title, date: new Date(date) })
       } else {
-        const eventRecord = await prisma.event.create({
-          data: {
-            userId: user.id,
-            title,
-            date: new Date(date),
-            type: details.type,
-            subType: details.subType,
-            distance: details.distance,
-            elevation: details.elevation,
-            expectedDuration: details.expectedDuration,
-            terrain: details.terrain
-          }
-        })
-        newEventId = eventRecord.id
+        try {
+          const eventRecord = await prisma.event.create({
+            data: {
+              ...(data.id && { id: data.id }),
+              userId: user.id,
+              title,
+              date: new Date(date),
+              type: details.type,
+              subType: details.subType,
+              distance: details.distance,
+              elevation: details.elevation,
+              expectedDuration: details.expectedDuration,
+              terrain: details.terrain
+            }
+          })
+          newEventId = eventRecord.id
+        } catch (error: any) {
+          // The same request arrived twice at once.
+          if (!data.id || error?.code !== 'P2002') throw error
+          const existing = await findCreatedEvent(data.id)
+          if (!existing) throw error
+          newEventId = existing.id
+        }
       }
 
       if (!eventsToConnect.some((e) => e.id === newEventId)) {
@@ -261,7 +275,8 @@ export default defineEventHandler(async (event) => {
     const goalData = {
       type: data.type,
       title: data.title,
-      description: data.description,
+      // null, so that a repeated request clears what the athlete has taken out since
+      description: data.description ?? null,
       targetDate: finalTargetDate,
 
       // For EVENT goals, we do NOT set these redundant fields
@@ -274,13 +289,13 @@ export default defineEventHandler(async (event) => {
       duration: isEventGoal ? null : data.duration || null,
       terrain: isEventGoal ? null : data.terrain || null,
 
-      metric: data.metric,
-      targetValue: data.targetValue,
-      startValue: data.startValue,
-      currentValue: data.currentValue ?? data.startValue,
+      metric: data.metric ?? null,
+      targetValue: data.targetValue ?? null,
+      startValue: data.startValue ?? null,
+      currentValue: data.currentValue ?? data.startValue ?? null,
       priority: data.priority,
       aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
-      phase: data.phase
+      phase: data.phase ?? null
     }
     const updateCreatedGoal = (id: string) =>
       prisma.goal.update({
