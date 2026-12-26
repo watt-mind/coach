@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -20,7 +21,7 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
 }))
 vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
-  pbDetectionService: { detectPBs: vi.fn(async () => []) }
+  pbDetectionService: { detectPBs: vi.fn(async () => []), rebuildUnsupported: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
@@ -94,9 +95,11 @@ describe('manual duplicate groups', () => {
   it('moves the records to the visible workout', async () => {
     await merge('a', 'b')
     expect(db.records[0].workoutId).toBe('a')
+    expect(pbDetectionService.rebuildUnsupported).toHaveBeenLastCalledWith(expect.anything(), 'a')
 
     await promote('b')
     expect(db.records[0].workoutId).toBe('b')
+    expect(pbDetectionService.rebuildUnsupported).toHaveBeenLastCalledWith(expect.anything(), 'b')
   })
 
   const completedPlans = () => db.plans.filter((plan) => plan.completed).map(({ id }) => id)

@@ -6,6 +6,7 @@
   "failed_to_load_explanation": "Laden van uitleg mislukt. Probeer het opnieuw.",
   "ftp_evolution_title": "FTP-ontwikkeling",
   "ftp_no_data": "Geen progressiegegevens beschikbaar",
+  "ftp_not_set": "Geen FTP ingesteld. De grafiek toont schattingen uit je ritten.",
   "ftp_current": "Huidig",
   "ftp_dataset_configured": "Ingestelde FTP (W)",
   "ftp_dataset_estimated": "Geschatte FTP (W)",

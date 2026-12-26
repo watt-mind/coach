@@ -58,3 +58,11 @@ export function findSportProfile<
     null
   )
 }
+
+/**
+ * The sport filter of the Performance page: the recorded type itself, as the sport selector lists
+ * them, so that one choice means the same in every chart.
+ */
+export function sportTypeFilter(sport?: string | null): { type: string } | undefined {
+  return sport && sport !== 'all' ? { type: sport } : undefined
+}

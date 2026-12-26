@@ -158,6 +158,7 @@ export default defineEventHandler(async (event) => {
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
+    await pbDetectionService.rebuildUnsupported(primaryWorkout.userId, primaryWorkoutId)
 
     // Recalculate stress scores for the user after the earliest workout date in the merge
     const earliestDate =

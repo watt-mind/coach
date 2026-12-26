@@ -969,6 +969,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
     tx.personalBest.findMany.mockResolvedValue([{ type: 'POWER_20M', category: 'CYCLE' }])
     const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
 
+    const check = vi.spyOn(pbDetectionService, 'rebuildUnsupported').mockResolvedValue()
+
     await deduplicationService.mergeDuplicateGroup({
       ...buildGroup('best-1', 'whole-1'),
       wholeCopyIds: ['whole-1']
@@ -981,6 +983,8 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
       where: expect.objectContaining({ workoutId: 'whole-1' })
     })
     expect(rebuild.mock.calls[0]![1]).toEqual(['POWER_20M'])
+    expect(check.mock.calls[0]![1]).toBe('best-1')
+    check.mockRestore()
     rebuild.mockRestore()
   })
 

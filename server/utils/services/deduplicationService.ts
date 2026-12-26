@@ -1607,6 +1607,7 @@ export const deduplicationService = {
     // is derived in memory above, so the transaction holds its connection only for
     // queries. The block resets the only local state it changes, so starting it again is safe.
     let pbTypes: string[] = []
+    let recordHolderId = group.bestWorkoutId
     let hasNewStreams = false
     try {
       await retryTransactionStart(() =>
@@ -1693,9 +1694,10 @@ export const deduplicationService = {
           // 5. Records of the copies move to the visible workout. A whole copy also covers the
           //    other parts, so its records are worked out again after the merge.
           const visibleId = group.keepWinnerHidden && (await findStoredPrimary(tx, bestWorkout.id))
+          recordHolderId = visibleId || bestWorkout.id
           await tx.personalBest.updateMany({
             where: { workoutId: { in: group.toDelete.filter(isDonor) } },
-            data: { workoutId: visibleId || bestWorkout.id }
+            data: { workoutId: recordHolderId }
           })
           pbTypes = []
           for (const id of group.wholeCopyIds ?? []) {
@@ -1775,6 +1777,7 @@ export const deduplicationService = {
     }
 
     await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+    await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
 
     if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
     else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })

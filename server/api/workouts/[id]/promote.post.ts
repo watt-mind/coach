@@ -123,6 +123,7 @@ export default defineEventHandler(async (event) => {
     await pbDetectionService.detectPBs(id).catch((error) => {
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
+    await pbDetectionService.rebuildUnsupported(userId, id)
 
     try {
       const earliestDate =
