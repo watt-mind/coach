@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
@@ -22,6 +23,7 @@ const db = vi.hoisted(() => {
   }
 })
 
+vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
@@ -126,6 +128,11 @@ describe('DELETE /api/workouts/:id', () => {
 
     expect(db.planned).toEqual(pending)
     expect(metabolicService.refreshFuelingPlanForWorkout).toHaveBeenCalled()
+    // Other open pages reload
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      expect.objectContaining({ entityType: 'workout', entityId: 'a', reason: 'deleted' })
+    )
   })
 
   it('keeps the plan completed while another activity is linked', async () => {
@@ -144,6 +151,18 @@ describe('DELETE /api/workouts/:id', () => {
     expect(db.planned).toEqual(completed)
   })
 
+  it('does not bring back a plan of a copy after the athlete unlinked the activity', async () => {
+    db.planned = { ...pending }
+    db.workouts = [
+      workout('a', null),
+      { ...workout('copy', 'plan-1', true), duplicateOf: 'a', autoLinkDisabledAt: new Date() }
+    ]
+
+    await remove('a')
+
+    expect(db.workouts).toMatchObject([{ id: 'copy', isDuplicate: false, plannedWorkoutId: null }])
+  })
+
   it("does not delete another user's activity", async () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-2' } as any)
 
@@ -156,6 +175,7 @@ describe('DELETE /api/workouts/:id', () => {
 
     await expect(remove('a')).rejects.toMatchObject({ statusCode: 500 })
     expect(db.workouts).toHaveLength(2)
+    expect(publishActivityEvent).not.toHaveBeenCalled()
     expect(metabolicService.refreshFuelingPlanForWorkout).not.toHaveBeenCalled()
   })
 

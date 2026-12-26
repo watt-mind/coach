@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../../server/utils/db'
+import { linkWorkoutToPlannedWorkout } from '../../server/utils/planned-workout-linking'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
 
 const userId = 'plan-promotion-user'
@@ -129,5 +130,32 @@ describe('plans when a hidden copy becomes the visible one (CW-1344)', () => {
       own: 'COMPLETED',
       other: 'SKIPPED'
     })
+  })
+
+  it('gives hidden copies the plan the athlete links by hand (CW-1441)', async () => {
+    await addPlan('old', 'PENDING')
+    await addPlan('new', 'PENDING')
+    await addWorkout('visible', {})
+    await addWorkout('unrelated', { plannedWorkoutId: 'old', isDuplicate: true })
+    await addWorkout('hidden', {
+      plannedWorkoutId: 'old',
+      isDuplicate: true,
+      duplicateOf: 'visible'
+    })
+    for (const workoutId of ['hidden', 'unrelated']) {
+      await prisma.planAdherence.create({ data: { workoutId, plannedWorkoutId: 'old' } })
+    }
+
+    const workout = await prisma.workout.findUniqueOrThrow({ where: { id: 'visible' } })
+    await prisma.$transaction((tx) => linkWorkoutToPlannedWorkout(tx, workout, 'new'))
+
+    const workouts = await prisma.workout.findMany({ where: { userId }, orderBy: { id: 'asc' } })
+    expect(workouts.map((w) => [w.id, w.plannedWorkoutId])).toEqual([
+      ['hidden', 'new'],
+      ['unrelated', 'old'],
+      ['visible', 'new']
+    ])
+    const adherence = await prisma.planAdherence.findMany({ where: { workout: { userId } } })
+    expect(adherence.map((row) => row.workoutId)).toEqual(['unrelated'])
   })
 })
