@@ -201,6 +201,8 @@
   "highlights_caution": "注意",
   "bests_summary_full_case": "すべて",
   "bests_summary_running": "ランニング",
+  "bests_summary_wheelchair": "車いす",
+  "bests_summary_handcycle": "ハンドサイクル",
   "bests_summary_cycling": "サイクリング",
   "bests_summary_swimming": "水泳",
   "chart_load_failed": "パワーカーブを読み込めませんでした",

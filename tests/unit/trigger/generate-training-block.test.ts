@@ -373,6 +373,21 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       )
     )
 
+  it('asks only for the sports of the plan, such as walking', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.plan.activityTypes = ['Walk']
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const [prompt, schema] = mocks.generate.mock.calls[0]!
+    expect(prompt).toContain('map recovery sessions to a light Walk or Rest')
+    expect(schema.properties.weeks.items.properties.workouts.items.properties.type.enum).toEqual([
+      'Walk',
+      'Rest'
+    ])
+  })
+
   it('tapers for a B race that is not part of the goal of the plan (CW-1451)', async () => {
     onCalendar([{ title: 'Tune-up', priority: 'B', date: new Date('2026-10-18T00:00:00Z') }])
 

@@ -549,6 +549,8 @@
   "sport_rest": "休養",
   "sport_activerecovery": "アクティブリカバリー",
   "sport_recovery": "リカバリー",
+  "sport_wheelchair": "車いす",
+  "sport_handcycle": "ハンドサイクル",
   "sport_note": "メモ",
   "sport_other": "その他",
   "enum_note": "メモ",

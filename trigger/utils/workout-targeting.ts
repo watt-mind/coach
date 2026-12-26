@@ -968,7 +968,8 @@ function normalizePaceTarget(
     if (mode === 'zone') return
   }
   // Without a threshold pace a speed cannot be made relative, so it stays a speed
-  if (!thresholdPace && String(target.units || '').toLowerCase() === 'm/s') return
+  const units = String(target.units || '')
+  if (!thresholdPace && (units.includes('/') || isSpeedUnit(units))) return
 
   if (mode === 'absolutePace' && thresholdPace > 0) {
     const toMinPerKm = (value: number) => {

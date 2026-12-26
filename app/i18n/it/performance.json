@@ -201,6 +201,8 @@
   "highlights_caution": "Attenzione",
   "bests_summary_full_case": "Tutti",
   "bests_summary_running": "Corsa",
+  "bests_summary_wheelchair": "Carrozzina",
+  "bests_summary_handcycle": "Handbike",
   "bests_summary_cycling": "Ciclismo",
   "bests_summary_swimming": "Nuoto",
   "chart_load_failed": "Impossibile caricare la curva di potenza",

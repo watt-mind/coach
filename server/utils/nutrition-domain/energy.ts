@@ -1,3 +1,4 @@
+import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { getExerciseCalories } from '../../../shared/workout-energy'
 import type { CalorieBreakdown, FuelingProfile } from './types'
 
@@ -18,7 +19,6 @@ const CYCLING_TYPES = new Set([
   'gravelride',
   'mountainbikeride',
   'ebikeride',
-  'handcycle',
   'velomobile',
   'cycling',
   'bike'
@@ -39,7 +39,9 @@ const LOW_INTENSITY_TYPES = new Set([
   'hike',
   'active recovery',
   'stretching',
-  'mobility'
+  'mobility',
+  // Kept at the cost of the walking that providers used to report it as
+  'wheelchair'
 ])
 
 /**
@@ -56,7 +58,9 @@ const MET_MODELS: Record<Exclude<EnergyModel, 'CYCLING'>, { base: number; slope:
 }
 
 export function getEnergyModel(type?: string | null): EnergyModel {
-  const normalized = String(type || '')
+  // Providers and the manual entry spell one sport in several ways, such as `Walking` for `Walk`.
+  const canonical = getCanonicalActivityType(String(type || '').trim())
+  const normalized = canonical
     .trim()
     .toLowerCase()
     .replace(/[\s_-]/g, '')
@@ -66,9 +70,7 @@ export function getEnergyModel(type?: string | null): EnergyModel {
   if (SWIM_TYPES.has(normalized)) return 'SWIM'
 
   // The resistance/low-intensity sets carry spaces in some sources, so check both forms.
-  const spaced = String(type || '')
-    .trim()
-    .toLowerCase()
+  const spaced = canonical.toLowerCase()
   if (RESISTANCE_TYPES.has(normalized) || RESISTANCE_TYPES.has(spaced)) return 'RESISTANCE'
   if (LOW_INTENSITY_TYPES.has(normalized) || LOW_INTENSITY_TYPES.has(spaced)) {
     return 'LOW_INTENSITY'

@@ -19,7 +19,7 @@ import {
   splitPaceTarget,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
-import { paceToMps } from '../../shared/pace-units'
+import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
@@ -181,7 +181,7 @@ export function toIntensityFactorFromTarget(
   const clamp = (n: number) => Math.max(0.3, Math.min(1.8, n))
   const paceValueToMps = (paceValue: number) => {
     if (!Number.isFinite(paceValue) || paceValue <= 0) return null
-    if (units.includes('/')) return paceToMps(paceValue, units)
+    if (units.includes('/') || isSpeedUnit(units)) return paceToMps(paceValue, units)
     if (paceValue > 1.5 && paceValue < 8) return paceValue
     if (refs.thresholdPace > 0) {
       if (paceValue > 3) return paceValue / refs.thresholdPace
@@ -234,7 +234,7 @@ export function toIntensityFactorFromTarget(
   if (metersPerSecond !== null && refs.thresholdPace > 0)
     return clamp(metersPerSecond / refs.thresholdPace)
   // A speed or a time per distance says nothing about the effort without a threshold.
-  if (units.includes('/')) return null
+  if (units.includes('/') || isSpeedUnit(units)) return null
   return isRelative || value <= 2 ? clamp(value) : null
 }
 

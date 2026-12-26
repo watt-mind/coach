@@ -326,6 +326,7 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
 
 /** `Ski` alone stands for every kind of skiing in older imports, so it stays generic. */
 const OTHER_FIT_SPORTS = [
+  [/hand.?cycl/i, 'cycling'],
   [/row/i, 'rowing'],
   [/water\s?ski/i, 'water_skiing'],
   [/nordic|cross.?country|roller\s?ski|virtual\s?ski/i, 'cross_country_skiing'],
