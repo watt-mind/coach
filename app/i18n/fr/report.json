@@ -1,4 +1,9 @@
 {
+  "nutrition_averages": "Apports nutritionnels moyens par jour",
+  "nutrition_fiber": "{value} g de fibres",
+  "nutrition_calorie_goal": "{value} % de l’objectif calorique",
+  "nutrition_protein_goal": "{value} % de l’objectif en protéines",
+  "nutrition_consistency": "Score de régularité : {value}",
   "back_aria": "Retour aux rapports",
   "default_title": "Rapport",
   "meta_description": "Analyse détaillée de l'entraînement et conseils de coaching pour {title}.",

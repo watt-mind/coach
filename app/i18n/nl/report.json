@@ -1,4 +1,9 @@
 {
+  "nutrition_averages": "Gemiddelde dagelijkse voedingsinname",
+  "nutrition_fiber": "{value} g vezels",
+  "nutrition_calorie_goal": "{value}% van het caloriedoel",
+  "nutrition_protein_goal": "{value}% van het eiwitdoel",
+  "nutrition_consistency": "Regelmaatsscore: {value}",
   "back_aria": "Terug naar rapporten",
   "default_title": "Rapport",
   "meta_description": "Gedetailleerde trainingsanalyse en coachinginzichten voor {title}.",

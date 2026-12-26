@@ -1,4 +1,9 @@
 {
+  "nutrition_averages": "1日あたりの平均栄養摂取量",
+  "nutrition_fiber": "食物繊維 {value} g",
+  "nutrition_calorie_goal": "目標カロリーの{value}%",
+  "nutrition_protein_goal": "目標タンパク質量の{value}%",
+  "nutrition_consistency": "継続性スコア {value}",
   "back_aria": "レポート一覧に戻る",
   "default_title": "レポート",
   "meta_description": "{title}の詳細なトレーニング分析とコーチングインサイトです。",

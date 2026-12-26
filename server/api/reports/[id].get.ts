@@ -130,6 +130,10 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...report,
+    template:
+      report.template && report.template.userId !== user.id
+        ? { name: report.template.name }
+        : report.template,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,
     feedbackText: llmUsage?.feedbackText

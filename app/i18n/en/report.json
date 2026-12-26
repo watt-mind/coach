@@ -1,4 +1,9 @@
 {
+  "nutrition_averages": "Daily nutrition averages",
+  "nutrition_fiber": "{value} g fiber",
+  "nutrition_calorie_goal": "{value}% of calorie goal",
+  "nutrition_protein_goal": "{value}% of protein goal",
+  "nutrition_consistency": "Consistency score: {value}",
   "back_aria": "Back to reports",
   "default_title": "Report",
   "meta_description": "Detailed training analysis and coaching insights for {title}.",

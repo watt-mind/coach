@@ -1,4 +1,9 @@
 {
+  "nutrition_averages": "Valori nutrizionali medi giornalieri",
+  "nutrition_fiber": "{value} g di fibre",
+  "nutrition_calorie_goal": "{value}% dell’obiettivo calorico",
+  "nutrition_protein_goal": "{value}% dell’obiettivo proteico",
+  "nutrition_consistency": "Punteggio di costanza: {value}",
   "back_aria": "Torna ai report",
   "default_title": "Report",
   "meta_description": "Analisi dettagliata dell'allenamento e insight di coaching per {title}.",

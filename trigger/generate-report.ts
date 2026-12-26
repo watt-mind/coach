@@ -161,9 +161,17 @@ ${formatAthleteIdentity(context.user)}`
       })
 
       // Link related entities (Workouts/Nutrition) to the report
-      const workoutSources = (template.inputConfig as any).sources.filter(
-        (s: any) => s.entity === 'workout'
-      )
+      const sources = (template.inputConfig as any).sources
+      for (const source of sources.filter((s: any) => s.entity === 'nutrition')) {
+        const days = context[source.key || 'data']
+        if (Array.isArray(days) && days.length) {
+          await tx.reportNutrition.createMany({
+            data: days.map(({ id }) => ({ reportId, nutritionId: id })),
+            skipDuplicates: true
+          })
+        }
+      }
+      const workoutSources = sources.filter((s: any) => s.entity === 'workout')
       for (const source of workoutSources) {
         const workouts = context[source.key || 'workouts']
         if (workouts && Array.isArray(workouts)) {
