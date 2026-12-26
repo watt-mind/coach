@@ -31,7 +31,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn().mockResolvedValue({ id: 'user-1' })
 }))
 vi.mock('../../../../../server/utils/athleteMetricsService', () => ({
-  athleteMetricsService: { updateMetrics }
+  athleteMetricsService: { updateMetrics, updateFuelingPlans: vi.fn() }
 }))
 vi.mock('../../../../../server/utils/services/bodyMeasurementService', () => ({
   bodyMeasurementService: { recordProfileMetrics }
