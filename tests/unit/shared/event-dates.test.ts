@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { describeEventDates, multiDayEventGuidance } from '../../../server/utils/event-schedule'
+import {
+  describeEventDates,
+  describeRace,
+  goalContextText,
+  loadEventDays,
+  multiDayEventGuidance
+} from '../../../server/utils/event-schedule'
 import {
   eventDayCount,
   eventDays,
@@ -45,5 +51,58 @@ describe('event dates (CW-1219)', () => {
     expect(describeEventDates(race)).toBe('2026-05-01')
     expect(multiDayEventGuidance([race])).toBe('')
     expect(multiDayEventGuidance([race, tour])).toContain('back-to-back')
+  })
+})
+
+describe('races in AI contexts', () => {
+  it('says only what is known about a race', () => {
+    const date = '2026-05-01T00:00:00Z'
+    expect(describeRace({ title: 'Run', date, priority: null, distance: null })).toBe(
+      '[No priority] Run: 2026-05-01'
+    )
+    expect(
+      describeRace({
+        title: 'Fondo',
+        date,
+        priority: 'A',
+        type: 'Ride',
+        subType: 'Gran Fondo',
+        distance: 100,
+        elevation: 1500,
+        expectedDuration: 4,
+        terrain: 'Hilly'
+      })
+    ).toBe(
+      '[Priority A] Fondo: 2026-05-01, Ride, Gran Fondo, 100 km, 1500 m of climbing, expected time 4 h, terrain: Hilly'
+    )
+  })
+
+  it('leaves copied race facts out of the context of a goal with races', () => {
+    const aiContext =
+      'Type: EVENT. Goal: Race. Phase Preference: BUILD. Race Type: Gravel. Distance: 42.2km. Terrain: Rolling. Why not.'
+    expect(goalContextText({ aiContext, events: [{}] })).toBe(
+      'Type: EVENT. Goal: Race. Phase Preference: BUILD. Why not.'
+    )
+    expect(goalContextText({ aiContext, events: [] })).toBe(aiContext)
+    expect(goalContextText({ aiContext: 'Goal: Race. Distance: nullkm. Elevation: 5m.' })).toBe(
+      'Goal: Race. Elevation: 5m.'
+    )
+  })
+
+  it('finds the days of an event that began long before, and of one stored at noon', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([
+        { date: new Date('2026-05-01T12:00:00Z'), endDate: new Date('2026-05-03') }
+      ])
+    const from = new Date('2026-05-02')
+    const days = await loadEventDays({ event: { findMany } } as any, 'user', from, from)
+
+    expect([...days]).toEqual(['2026-05-01', '2026-05-02', '2026-05-03'])
+    expect(findMany.mock.calls[0]![0].where).toEqual({
+      userId: 'user',
+      OR: [{ date: { gte: from } }, { endDate: { gte: from } }],
+      date: { lt: new Date('2026-05-03') }
+    })
   })
 })

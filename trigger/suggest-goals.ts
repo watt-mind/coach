@@ -17,6 +17,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -291,7 +292,8 @@ export const suggestGoalsTask = task({
             currentValue: true,
             targetValue: true,
             targetDate: true,
-            priority: true
+            priority: true,
+            events: goalRaces(userId)
           }
         }),
         prisma.report.findMany({
@@ -331,7 +333,12 @@ export const suggestGoalsTask = task({
 
       const existingGoalsSummary =
         existingGoals.length > 0
-          ? existingGoals.map((g) => `${g.type}: ${g.title} (Priority: ${g.priority})`).join('\n')
+          ? existingGoals
+              .map(
+                (g) =>
+                  `${g.type}: ${g.title} (Priority: ${g.priority})${describeGoalRaces(g, ' | ', timezone)}`
+              )
+              .join('\n')
           : 'No active goals'
 
       // Extract key insights from athlete profile if available

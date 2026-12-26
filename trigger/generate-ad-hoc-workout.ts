@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { correctWorkoutLoads } from '../server/utils/training-stress'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   WORKOUT_STRUCTURE_AI_MAX_RETRIES,
   WORKOUT_STRUCTURE_AI_TIMEOUT_MS
@@ -160,7 +160,7 @@ export async function runGenerateAdHocWorkout(
           targetDate: true,
           eventDate: true,
           priority: true,
-          events: multiDayGoalEvents(userId)
+          events: goalRaces(userId)
         }
       }),
       // Fetch settings for requested type or default to Ride
@@ -208,7 +208,7 @@ export async function runGenerateAdHocWorkout(
           : null
         let goalLine = `- ${g.title}`
         if (daysToTarget !== null) goalLine += ` (${daysToTarget} days left)`
-        goalLine += describeMultiDayGoalEvents(g, ' | ')
+        goalLine += describeGoalRaces(g, ' | ', timezone)
         return goalLine
       })
       .join('\n')}`

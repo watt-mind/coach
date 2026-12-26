@@ -1,5 +1,7 @@
+import type { Prisma } from '@prisma/client'
 import { createError } from 'h3'
-import { eventDayCount, eventLastDay, type EventDates } from '../../shared/event-dates'
+import { eventDayCount, eventDays, eventLastDay, type EventDates } from '../../shared/event-dates'
+import { getTimestampDateKey } from './date'
 
 const MAX_EVENT_DAYS = 366
 
@@ -50,20 +52,102 @@ export function multiDayEventGuidance(events: EventDates[] | null | undefined): 
   return 'Events over several days: prepare for them with long sessions on back-to-back days and fueling practice in the build-up. Plan no other training on any day of the event, taper before its first day, and count the recovery from its last day.'
 }
 
+/** Every calendar day (YYYY-MM-DD) of the athlete's events between two days, both included. */
+export async function loadEventDays(
+  db: Pick<Prisma.TransactionClient, 'event'>,
+  userId: string,
+  from: Date,
+  until: Date
+): Promise<Set<string>> {
+  // Some events are stored at noon of their day.
+  const end = new Date(until.getTime() + 24 * 60 * 60 * 1000)
+  const events = await db.event.findMany({
+    where: { userId, ...notEndedEventWhere(from), date: { lt: end } },
+    select: { date: true, endDate: true }
+  })
+  return new Set(events.flatMap(eventDays))
+}
+
+/** What AI prompts say about a race. */
+export const RACE_SELECT = {
+  title: true,
+  date: true,
+  endDate: true,
+  priority: true,
+  type: true,
+  subType: true,
+  distance: true,
+  elevation: true,
+  expectedDuration: true,
+  terrain: true
+} satisfies Prisma.EventSelect
+
+export type Race = EventDates & {
+  title: string
+  priority?: string | null
+  type?: string | null
+  subType?: string | null
+  distance?: number | null
+  elevation?: number | null
+  expectedDuration?: number | null
+  terrain?: string | null
+}
+
+/** Prisma arguments for a goal's `events` relation in AI contexts. */
+export function goalRaces(userId: string) {
+  return { where: { userId }, orderBy: { date: 'asc' }, select: RACE_SELECT } as const
+}
+
+export function describeRacePriority(priority: string | null | undefined): string {
+  return priority ? `Priority ${priority}` : 'No priority'
+}
+
+/** One line about a race for AI prompts, with only what is known about it. */
+export function describeRace(race: Race): string {
+  const sport = [...new Set([race.type, race.subType])].filter(Boolean).join(', ')
+  return [
+    `[${describeRacePriority(race.priority)}] ${race.title}: ${describeEventDates(race)}`,
+    sport,
+    race.distance && `${race.distance} km`,
+    race.elevation && `${race.elevation} m of climbing`,
+    race.expectedDuration && `expected time ${race.expectedDuration} h`,
+    race.terrain && `terrain: ${race.terrain}`
+  ]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** For the goal lists in AI prompts; each race of the goal adds `separator` and its line. */
+export function describeGoalRaces(
+  goal: { events?: Race[] },
+  separator: string,
+  timezone: string
+): string {
+  const today = getTimestampDateKey(new Date(), timezone)
+  return (goal.events ?? [])
+    .map((race) => {
+      const isOver = eventLastDay(race) < today
+      return `${separator}Race: ${describeRace(race)}${isOver ? ' (already over)' : ''}`
+    })
+    .join('')
+}
+
+/**
+ * The stored AI context of a goal. The goal forms used to copy the facts of a race into it, which
+ * go stale when the race changes, so they are left out for a goal with races.
+ */
+export function goalContextText(goal: { aiContext?: string | null; events?: unknown[] }): string {
+  const text = goal.aiContext ?? ''
+  const copied = goal.events?.length
+    ? / ?\b(?:Race Type: .*?|Distance: \S+km|Elevation: \S+m|Terrain: .*?|Expected Duration: \S+h)\.(?=\s|$)/g
+    : / ?\b(?:Distance|Elevation|Terrain|Expected Duration): (?:null|undefined)(?:km|m|h)?\.(?=\s|$)/g
+  return text.replace(copied, '').trim()
+}
+
 /** Prisma arguments for a goal's `events` relation: only those over several days. */
 export function multiDayGoalEvents(userId: string) {
   return {
     where: { userId, endDate: { not: null } },
     select: { title: true, date: true, endDate: true }
   }
-}
-
-/** For the goal lists in AI prompts; each event adds `separator` and its days. */
-export function describeMultiDayGoalEvents(
-  goal: { events?: Array<EventDates & { title: string }> },
-  separator: string
-): string {
-  return (goal.events ?? [])
-    .map((e) => `${separator}Event over several days: ${e.title}, ${describeEventDates(e)}`)
-    .join('')
 }

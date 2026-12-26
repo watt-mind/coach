@@ -6,7 +6,7 @@ import { Prisma } from '@prisma/client'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { correctWorkoutLoads } from '../server/utils/training-stress'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../server/utils/event-schedule'
 import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
@@ -638,7 +638,7 @@ export async function runGenerateAthleteProfile(
           userId,
           status: 'ACTIVE'
         },
-        include: { events: multiDayGoalEvents(userId) }
+        include: { events: goalRaces(userId) }
       }),
       // Fetch current active plan
       prisma.weeklyTrainingPlan.findFirst({
@@ -795,8 +795,9 @@ Recent sleep: ${recentWellness
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
                 goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
-              goalInfo += describeMultiDayGoalEvents(g, '\n  ')
-              if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
+              goalInfo += describeGoalRaces(g, '\n  ', timezone)
+              const goalContext = goalContextText(g)
+              if (goalContext) goalInfo += `\n  Context: ${goalContext}`
 
               return goalInfo
             })
