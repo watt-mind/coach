@@ -11,7 +11,7 @@
       :cover-alt="coach.name"
     >
       <p
-        v-if="!activeInviteAvailable"
+        v-if="!activeInviteAvailable && !isConnected"
         class="mt-6 max-w-[56ch] border-l-2 border-warning pl-4 text-toned"
       >
         {{ copy.unavailableMessage }}
@@ -21,9 +21,19 @@
         {{ t('join_own_page') }}
       </p>
 
-      <div v-else class="mt-8 flex flex-wrap gap-3">
+      <p
+        v-else-if="isConnected"
+        class="mt-6 max-w-[56ch] border-l-2 border-primary pl-4 text-toned"
+      >
+        {{ t('start_connected_title') }}
+      </p>
+
+      <div v-if="!isOwnPage" class="mt-8 flex flex-wrap gap-3">
+        <UButton v-if="isConnected" to="/coaching/team" size="xl" class="public-action">
+          {{ t('start_connected_action') }}
+        </UButton>
         <UButton
-          v-if="canJoinNow"
+          v-else-if="canJoinNow"
           size="xl"
           class="public-action"
           :loading="joining"
@@ -35,7 +45,7 @@
         >
           {{ session ? copy.ctaLabel : t('join_create_to_join') }}
         </UButton>
-        <UButton v-else :to="fallbackJoinUrl" size="xl" class="public-action">
+        <UButton v-else-if="!session" :to="fallbackJoinUrl" size="xl" class="public-action">
           {{ t('join_create_account') }}
         </UButton>
         <UButton
@@ -64,7 +74,7 @@
           {{ t('view_coach_page') }}
         </UButton>
         <UButton
-          v-if="session"
+          v-if="session && !isConnected"
           to="/dashboard"
           color="neutral"
           variant="ghost"
@@ -75,7 +85,7 @@
         </UButton>
       </div>
 
-      <p v-if="inviteReservedEmail" class="mt-6 break-words text-toned">
+      <p v-if="inviteReservedEmail && !isConnected" class="mt-6 break-words text-toned">
         {{ t('join_reserved_for', { email: inviteReservedEmail }) }}
       </p>
     </PublicPageHero>
@@ -99,7 +109,7 @@
     </PublicPageSection>
 
     <PublicClosingBand
-      v-if="!isOwnPage"
+      v-if="!isOwnPage && !isConnected && (canJoinNow || !session)"
       :title="t('ready_title')"
       :intro="session ? t('ready_signed_in') : t('ready_signed_out')"
     >
@@ -170,6 +180,8 @@
     activeInviteAvailable: boolean
     /** The coach looking at their own page has nobody to join. */
     isOwnPage?: boolean
+    /** Joining again does nothing for an athlete of this coach. */
+    isConnected?: boolean
     session?: any
     joining?: boolean
     inviteReservedEmail?: string | null
@@ -192,13 +204,17 @@
       headline:
         page.headline ||
         (name ? t.value('join_default_headline', { coach: name }) : t.value('join_badge')),
-      intro: page.intro || t.value('join_default_intro'),
+      intro:
+        page.intro ||
+        t.value(props.session ? 'join_default_intro_signed_in' : 'join_default_intro'),
       ctaLabel: page.ctaLabel || t.value('join_default_cta'),
       welcomeTitle: page.welcomeTitle || t.value('join_default_welcome_title'),
       welcomeBody: page.welcomeBody || t.value('join_default_welcome_body'),
       trustTitle: page.trustTitle || t.value('join_default_trust_title'),
       trustNote: page.trustNote || t.value('join_default_trust_note'),
-      unavailableMessage: page.unavailableMessage || t.value('join_default_unavailable')
+      unavailableMessage:
+        page.unavailableMessage ||
+        t.value(props.session ? 'join_default_unavailable_signed_in' : 'join_default_unavailable')
     }
   })
 

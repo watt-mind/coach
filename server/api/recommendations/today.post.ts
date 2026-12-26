@@ -47,7 +47,8 @@ export default defineEventHandler(async (event) => {
       if (error.statusCode === 429) {
         throw createError({
           statusCode: 429,
-          message: error.message || 'Quota exceeded for activity recommendation.'
+          message: error.message || 'Quota exceeded for activity recommendation.',
+          data: error.data
         })
       }
       throw error

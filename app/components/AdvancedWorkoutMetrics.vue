@@ -84,10 +84,12 @@
 
         <!-- 2. W' Balance (Anaerobic Battery) -->
         <div
+          v-if="hasPower"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
+              if (!data.advanced.wPrime) return
               emit('open-metric', {
                 key: 'W\' Bal Depletion',
                 label: t('advanced_wprime_depletion'),
@@ -155,10 +157,12 @@
 
         <!-- 3. Quadrant Analysis (Pedaling Style) -->
         <div
+          v-if="hasPower"
           data-mouse-shortcut
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
+              if (!data.advanced.quadrants) return
               void emit('open-metric', {
                 key: 'Force / Velocity Profile',
                 label: t('advanced_quadrant_title'),
@@ -251,7 +255,7 @@
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
-            {{ t('advanced_quadrant_empty') }}
+            {{ data.advanced.ftpUsed ? t('advanced_quadrant_empty') : t('advanced_wprime_empty') }}
           </div>
         </div>
 
@@ -327,6 +331,7 @@
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
+              if (!data.advanced.ftpUsed) return
               void emit('open-metric', {
                 key: 'Sustained Surges',
                 label: t('advanced_surges_metric'),
@@ -358,7 +363,7 @@
             </div>
           </div>
 
-          <div v-if="data.advanced.surges">
+          <div v-if="data.advanced.surges && data.advanced.ftpUsed">
             <div class="flex items-baseline gap-2">
               <div class="text-2xl font-semibold text-highlighted tabular-nums tracking-tight">
                 {{ data.advanced.surges.length }}
@@ -380,7 +385,7 @@
             </div>
           </div>
           <div v-else class="text-muted text-xs font-medium py-4">
-            {{ t('advanced_surges_empty') }}
+            {{ data.advanced.ftpUsed ? t('advanced_surges_empty') : t('advanced_wprime_empty') }}
           </div>
         </div>
 
@@ -646,6 +651,7 @@
     Legend,
     Filler
   } from 'chart.js'
+  import { hasPowerStream } from '#shared/power-use'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
 
   const { t } = useTranslate('workout')
@@ -674,6 +680,7 @@
 
   const loading = ref(true)
   const data = ref<any>(null)
+  const hasPower = computed(() => hasPowerStream(data.value?.chartData?.power))
   const showMatches = ref(false)
   const isChartActive = ref(true)
   let metricsActive = true

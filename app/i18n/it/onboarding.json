@@ -54,7 +54,7 @@
   "setup_progress_retry_sync": "Riprova la sincronizzazione",
   "setup_progress_partial_failed": "L’importazione da {providers} non è riuscita. Gli altri dati sono pronti.",
   "setup_progress_connect_apps": "Collega le app",
-  "setup_progress_data_summary": "Finora sono stati trovati {workouts} allenamenti e {wellness} registrazioni sul benessere.",
+  "setup_progress_data_summary": "Trovati finora: {workouts, plural, one {# allenamento} other {# allenamenti}} e {wellness, plural, one {# registrazione sul benessere} other {# registrazioni sul benessere}}.",
   "setup_progress_dismiss": "Nascondi avanzamento configurazione",
   "restart_working": "Riavvio della configurazione iniziale…",
   "restart_retry": "Riprova",

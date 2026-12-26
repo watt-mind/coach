@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
 
+import { checkQuota } from '../../../../../server/utils/quotas/engine'
+
 const h = vi.hoisted(() => ({ calls: [] as string[], fail: vi.fn(), dispatch: vi.fn() }))
 const step =
   (name: string, result?: unknown) =>
@@ -41,6 +43,16 @@ it('logs the data of a manual request before its advice is stored (CW-1349)', as
   await expect((handler as any)({})).resolves.toMatchObject({ recommendationId: 'rec-1' })
   // A sync takes advice for the result of the logged run only when it was stored after it.
   expect(h.calls).toEqual(['log', 'store', 'start'])
+})
+
+it('passes on when the quota is free again', async () => {
+  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+  const data = { code: 'quota_exceeded', params: { hours: 3 } }
+  vi.mocked(checkQuota).mockRejectedValueOnce(
+    Object.assign(new Error('Quota exceeded'), { statusCode: 429, data })
+  )
+  const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
+  await expect((handler as any)({})).rejects.toMatchObject({ statusCode: 429, data })
 })
 
 it('fails the pending record when dispatch fails', async () => {

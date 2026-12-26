@@ -76,7 +76,7 @@ describe('calendar page (CW-1410)', () => {
     const template = { id: 't1', title: 'Tempo' }
     vm.openTemplateCalendarPicker({ template })
     const clicks = [vm.confirmTemplateCalendarPicker(), vm.confirmTemplateCalendarPicker()]
-    expect(vm.isAddingFromPicker).toBe(true)
+    expect(vm.isSchedulingTemplate).toBe(true)
     finish({})
     await Promise.all(clicks)
     expect(calls('POST')).toHaveLength(1)

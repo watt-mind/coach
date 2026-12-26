@@ -54,7 +54,7 @@
   "setup_progress_retry_sync": "Retry sync",
   "setup_progress_partial_failed": "Import from {providers} failed. Your other data is ready.",
   "setup_progress_connect_apps": "Connect apps",
-  "setup_progress_data_summary": "Found {workouts} workouts and {wellness} wellness records so far.",
+  "setup_progress_data_summary": "Found {workouts, plural, one {# workout} other {# workouts}} and {wellness, plural, one {# wellness record} other {# wellness records}} so far.",
   "setup_progress_dismiss": "Dismiss setup progress",
   "restart_working": "Restarting onboarding…",
   "restart_retry": "Try again",

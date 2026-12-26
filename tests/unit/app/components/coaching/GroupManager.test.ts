@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import GroupManager from '../../../../../app/components/coaching/GroupManager.vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -82,4 +83,16 @@ it('ignores a response after closing the dialog', async () => {
   state.isMemberModalOpen = false
   await request
   expect(state.currentMembers).toEqual([])
+})
+
+it('opens the form empty after a cancelled entry', async () => {
+  const state = await mountGroups('COACH')
+  state.isCreateModalOpen = true
+  await nextTick()
+  state.newGroup.name = 'Typed'
+  state.isCreateModalOpen = false
+  await nextTick()
+  state.isCreateModalOpen = true
+  await nextTick()
+  expect(state.newGroup).toEqual({ name: '', description: '', teamId: 'COACH' })
 })

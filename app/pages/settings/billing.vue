@@ -849,7 +849,10 @@
                     }}
                   </h2>
                   <UBadge
-                    v-if="userStore.user?.subscriptionStatus"
+                    v-if="
+                      userStore.user?.subscriptionStatus &&
+                      userStore.user.subscriptionStatus !== 'NONE'
+                    "
                     :color="getStatusColor(userStore.user?.subscriptionStatus) as any"
                     variant="subtle"
                   >

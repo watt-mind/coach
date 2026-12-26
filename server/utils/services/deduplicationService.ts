@@ -1147,8 +1147,8 @@ export const deduplicationService = {
     const isCategory = (type: string, keywords: string[]) => keywords.some((k) => type.includes(k))
 
     const cyclingKeywords = ['ride', 'bike', 'cycling', 'cycl', 'velo', 'вело']
-    const runningKeywords = ['run', 'running', 'treadmill', 'бег']
-    const walkingKeywords = ['walk', 'walking', 'hike', 'hiking', 'ходьба']
+    const runningKeywords = ['run', 'running', 'treadmill', 'wheelchair', 'бег']
+    const walkingKeywords = ['walk', 'walking', 'hike', 'hiking', 'wheelchair', 'ходьба']
     const gymKeywords = [
       'gym',
       'weight',

@@ -60,6 +60,8 @@ export const useUserStore = defineStore('user', () => {
   const profileHydratedFromSsr = ref(false)
   const dataSyncStatus = ref<any>(null)
   const missingFields = ref<string[]>([])
+  /** Power values such as FTP mean something to this athlete; see shared/power-use.ts. */
+  const usesPower = ref(true)
   const loading = ref(false)
   const generating = ref(false)
   const userLoading = ref(false)
@@ -203,6 +205,7 @@ export const useUserStore = defineStore('user', () => {
       profileHydratedFromSsr.value = Boolean(import.meta.server && profile.value)
       dataSyncStatus.value = data?.dataSyncStatus || null
       missingFields.value = data?.missingFields || []
+      usesPower.value = data?.usesPower ?? true
     } catch (error: any) {
       if (!(import.meta.server && error.statusCode === 401)) {
         console.error('Error fetching profile:', error)
@@ -212,6 +215,7 @@ export const useUserStore = defineStore('user', () => {
       profile.value = null
       dataSyncStatus.value = null
       missingFields.value = []
+      usesPower.value = true
     } finally {
       loading.value = false
     }
@@ -474,6 +478,7 @@ export const useUserStore = defineStore('user', () => {
     trialDaysRemaining,
     dataSyncStatus,
     missingFields,
+    usesPower,
     fetchUser,
     updateDashboardSettings,
     fetchProfile,

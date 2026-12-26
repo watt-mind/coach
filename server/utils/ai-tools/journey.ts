@@ -10,6 +10,7 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
+import { FUTURE_RECOVERY_EVENT_ERROR, isFutureRecoveryEvent } from '../recovery-event-day'
 import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
@@ -29,6 +30,8 @@ function parseEventTime(value: string, timezone: string, day: Date) {
 const invalidEventTime = (value: string) => ({
   error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
 })
+
+const futureEvent = { error: `${FUTURE_RECOVERY_EVENT_ERROR} Nothing was saved.` }
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
@@ -64,6 +67,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone))
         : new Date()
       if (!eventTime) return invalidEventTime(timestamp!)
+      if (isFutureRecoveryEvent(eventTime, timezone)) return futureEvent
 
       const result = await journeyService.recordEvent({
         userId,
@@ -170,6 +174,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
         : existing.timestamp
       if (!eventTime) return invalidEventTime(timestamp!)
+      if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
       const updated = await prisma.athleteJourneyEvent.update({
         where: { id },

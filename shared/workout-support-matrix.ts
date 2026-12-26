@@ -231,6 +231,8 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
+  // Motorcycling and horseback riding are no cycling.
+  if (/motor|horse/.test(normalized)) return 'other'
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
   if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
@@ -296,6 +298,15 @@ const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc
 export function isRideOnlyExportType(type?: string | null): boolean {
   const sport = namedWorkoutSport(type)
   return sport === null || sport === 'ride'
+}
+
+/**
+ * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
+ * other workouts that aren't rides it is the cycling FTP that an earlier calculation used.
+ */
+export function hasFtpOfItsSport(workout: { type?: string | null; source?: string | null }) {
+  const sport = namedWorkoutSport(workout.type)
+  return sport === null || sport === 'ride' || workout.source === 'intervals'
 }
 
 const hasStepLength = (step: any) =>
@@ -418,6 +429,7 @@ export function validateCanonicalForDestination(
             path: stepPath,
             target,
             level,
+            stepName: step.name || step.type || String(index + 1),
             message: `${target} targets are ${level} for ${sport} exports to ${destination}`
           })
         }

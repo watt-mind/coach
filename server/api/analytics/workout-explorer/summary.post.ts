@@ -28,6 +28,7 @@ import {
   workoutExplorerMetricLabels
 } from '../../../utils/workoutExplorer'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../../../utils/workout-ftp'
 
 const schema = z.object({
   analysis: z.object({
@@ -175,6 +176,9 @@ export default defineEventHandler(async (event) => {
       select: {
         id: true,
         type: true,
+        date: true,
+        source: true,
+        ftp: true,
         averageWatts: true,
         normalizedPower: true,
         averageHr: true,
@@ -242,7 +246,7 @@ export default defineEventHandler(async (event) => {
         ownerId,
         workout.type || 'Cycling'
       )
-      const ftp = sportSettings?.ftp || null
+      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
 
       const bests = calculateBestPowers(slicedWatts, slicedTime, MMP_DURATIONS)
       const mmpPoints = MMP_DURATIONS.map((x, i) => ({ x, y: bests[i]! })).filter(
@@ -344,7 +348,7 @@ export default defineEventHandler(async (event) => {
         ownerId,
         workout.type || 'Cycling'
       )
-      const ftp = sportSettings?.ftp
+      const ftp = await findShownFtp(ownerId, workout, sportSettings?.ftp)
       if (!ftp) {
         return {
           labels: [],

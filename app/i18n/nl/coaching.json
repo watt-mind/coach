@@ -522,8 +522,17 @@
   "athlete_detail_unavailable_desc": "Je bent niet met deze atleet verbonden, of de verbinding is beëindigd.",
   "athlete_detail_back_to_athletes": "Terug naar mijn atleten",
   "name_too_short": "Voer een naam van minstens 2 tekens in.",
+  "edit_name_submit": "Wijzigingen opslaan",
+  "edit_name_saved": "Wijzigingen opgeslagen",
+  "edit_name_failed": "De wijzigingen konden niet worden opgeslagen",
+  "edit_team_title": "Team bewerken",
+  "edit_team_desc": "Alle leden zien de nieuwe naam en beschrijving.",
+  "edit_group_title": "Groep bewerken",
+  "edit_group_desc": "Wijzig de naam en beschrijving. De atleten in de groep blijven dezelfde.",
   "calendar_day_note": "Notitie",
   "join_own_athlete_invite": "Dit is je eigen uitnodigingslink. Stuur hem naar de atleet die je wilt coachen.",
+  "join_connected_athlete": "Je coacht deze atleet al. Je hoeft niets te accepteren.",
+  "join_connected_coach": "Je bent al met deze coach verbonden. Je hoeft niets te accepteren.",
   "join_own_coaching_invite": "Dit is je eigen uitnodigingscode. Geef hem aan je coach.",
   "join_own_open_coaching": "Coaching openen"
 }

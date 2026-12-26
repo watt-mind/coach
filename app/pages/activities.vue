@@ -823,6 +823,7 @@
     @merge-activity="onMergeActivity"
     @save-to-library="saveActivityToLibrary"
     @open-library="openLibraryFromDay"
+    @log-activity="openLogActivity"
   />
 
   <!-- Modals -->
@@ -842,6 +843,13 @@
     :workout="selectedWorkout"
     @deleted="handleWorkoutDeleted"
     @updated="() => refresh()"
+  />
+
+  <LogActivityModal
+    v-model:open="showLogActivityModal"
+    :date="logActivityDay"
+    :default-type="latestWorkoutType(activities.filter((a) => a.source === 'completed'))"
+    @created="() => refresh()"
   />
 
   <DeduplicateModal v-model:open="showDeduplicateModal" @updated="() => refresh()" />
@@ -1030,8 +1038,8 @@
         </UButton>
         <UButton
           color="primary"
-          :loading="isAddingFromPicker"
-          :disabled="!calendarPickerTemplate || !calendarPickerDate || isAddingFromPicker"
+          :loading="isSchedulingTemplate"
+          :disabled="!calendarPickerTemplate || !calendarPickerDate"
           @click="
             () => {
               void confirmTemplateCalendarPicker()
@@ -1057,6 +1065,8 @@
   import type { CalendarActivity } from '~/types/calendar'
   import { getStressScore } from '~~/shared/training-load'
   import { getWeekSummary } from '~/composables/useWeekSummary'
+  import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
+  import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import DeduplicateModal from '~/components/activities/DeduplicateModal.vue'
@@ -1092,6 +1102,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
   const { t: tPlanned } = useTranslate('planned-workout')
   const { milestoneTitle } = useMilestoneText()
   const { distanceUnit } = useDistanceUnits()
@@ -1219,6 +1230,12 @@
   const activityMenuItems = computed(() => {
     const isTReady = typeof t.value === 'function'
     const items = []
+
+    items.push({
+      label: tWorkout.value('log_title'),
+      icon: 'i-ph-plus-bold',
+      onSelect: () => openLogActivity()
+    })
 
     items.push({
       label: isTReady ? t.value('header_menu_deduplicate') : 'Deduplicate',
@@ -1969,7 +1986,23 @@
     if (day) openedDayKey.value = getDateKey(day.date)
   }
 
+  const showLogActivityModal = ref(false)
+  const logActivityDay = ref<string | null>(null)
+
+  /** Without a day the dialog starts with today. */
+  function openLogActivity(date?: Date) {
+    logActivityDay.value = date ? getDateKey(date) : null
+    showLogActivityModal.value = true
+  }
+
+  /** The day that the library was opened from: its templates are for that day first. */
+  const libraryDay = ref<Date | null>(null)
+  watch([isWorkoutDrawerVisible, currentDate], ([visible], [_wasVisible, previousDate]) => {
+    if (!visible || currentDate.value !== previousDate) libraryDay.value = null
+  })
+
   function openLibraryFromDay() {
+    libraryDay.value = openedDay.value?.date ?? null
     showDayPanel.value = false
     isWorkoutDrawerVisible.value = true
     isWorkoutDrawerOpen.value = true
@@ -2017,7 +2050,7 @@
   }
 
   async function confirmLink() {
-    if (!linkPlanned.value || !linkCompleted.value) return
+    if (!linkPlanned.value || !linkCompleted.value || isLinking.value) return
 
     isLinking.value = true
     try {
@@ -2055,7 +2088,7 @@
   }
 
   async function confirmMerge() {
-    if (!mergeSource.value || !mergeTarget.value) return
+    if (!mergeSource.value || !mergeTarget.value || isMerging.value) return
 
     isMerging.value = true
     try {
@@ -2093,6 +2126,8 @@
     }
   }
 
+  const reschedulingIds = new Set<string>()
+
   async function onRescheduleActivity({
     activity,
     date
@@ -2101,6 +2136,8 @@
     date: Date
   }) {
     const toast = useToast()
+    if (reschedulingIds.has(activity.id)) return
+    reschedulingIds.add(activity.id)
 
     try {
       const response = await $fetch<any, string & {}>(`/api/planned-workouts/${activity.id}`, {
@@ -2131,6 +2168,8 @@
       })
       // It is on another day by now
       if (error?.statusCode === 409) await safeRefresh()
+    } finally {
+      reschedulingIds.delete(activity.id)
     }
   }
 
@@ -2202,14 +2241,16 @@
     } as CalendarActivity)
   }
 
-  // A double click must not add the workout twice
-  const schedulingTemplates = new Set<string>()
+  /** The templates being scheduled, with their days: a double click must not add one twice. */
+  const schedulingTemplates = ref(new Set<string>())
+  const isSchedulingTemplate = computed(() => schedulingTemplates.value.size > 0)
 
+  /** Tells whether the workout is on its day now. */
   async function onScheduleTemplate({ template, date }: { template: any; date: Date }) {
     const toast = useToast()
-    const key = `${template.id} ${formatDateUTC(date, 'yyyy-MM-dd')}`
-    if (schedulingTemplates.has(key)) return
-    schedulingTemplates.add(key)
+    const key = `${template.id}:${getDateKey(date)}`
+    if (schedulingTemplates.value.has(key)) return false
+    schedulingTemplates.value.add(key)
 
     try {
       await $fetch<any, string & {}>('/api/planned-workouts', {
@@ -2250,6 +2291,7 @@
         }),
         color: 'success'
       })
+      return true
     } catch (error: any) {
       console.error('Schedule template failed:', error)
       toast.add({
@@ -2257,8 +2299,9 @@
         description: serverError(error) || t.value('page_toast_schedule_failed_description'),
         color: 'error'
       })
+      return false
     } finally {
-      schedulingTemplates.delete(key)
+      schedulingTemplates.value.delete(key)
     }
   }
 
@@ -2278,6 +2321,7 @@
   }
 
   function getQuickScheduleStartDate() {
+    if (libraryDay.value) return libraryDay.value
     const today = localDay.value
     return currentDate.value > today ? currentDate.value : today
   }
@@ -2288,30 +2332,23 @@
     showTemplateCalendarPicker.value = true
   }
 
-  const isAddingFromPicker = ref(false)
-
   async function confirmTemplateCalendarPicker() {
-    if (!calendarPickerTemplate.value || !calendarPickerDate.value || isAddingFromPicker.value) {
+    if (!calendarPickerTemplate.value || !calendarPickerDate.value) {
       return
     }
 
     const selectedDate = (calendarPickerDate.value as any).toDate(getLocalTimeZone())
 
-    const template = calendarPickerTemplate.value
-    isAddingFromPicker.value = true
-    try {
-      await onScheduleTemplate({
-        template,
-        date: new Date(
-          Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
-        )
-      })
-    } finally {
-      isAddingFromPicker.value = false
-    }
-
     // The picker may have been opened for another workout meanwhile
-    if (calendarPickerTemplate.value !== template) return
+    const template = calendarPickerTemplate.value
+    const isScheduled = await onScheduleTemplate({
+      template,
+      date: new Date(
+        Date.UTC(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate())
+      )
+    })
+
+    if (!isScheduled || calendarPickerTemplate.value !== template) return
     showTemplateCalendarPicker.value = false
     calendarPickerTemplate.value = null
   }
@@ -2684,8 +2721,12 @@
 
   const unlinkedPlannedWorkouts = computed(() => {
     const list = Array.isArray(activities.value) ? activities.value : []
+    const today = getDateKey(localDay.value)
     return list.filter(
-      (a) => a.source === 'planned' && (a.status === 'missed' || a.status === 'skipped')
+      (a) =>
+        a.source === 'planned' &&
+        !['completed_plan', 'note'].includes(a.status) &&
+        getCalendarActivityDateKey(a, timezone.value) <= today
     )
   })
 </script>

@@ -32,7 +32,11 @@ import {
 } from './structure-generation-run'
 import { resolvePreservedPlannedDurationSec } from './planned-workout-manual-structure-edit'
 import { restartStructureGeneration } from './planned-workout-structure-trigger'
-import { hasRenderableStructure } from './structured-workout-persistence'
+import {
+  computeStructuredWorkoutMetrics,
+  hasRenderableStructure,
+  isStrengthRoutine
+} from './structured-workout-persistence'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { metabolicService } from './services/metabolicService'
@@ -46,6 +50,7 @@ import {
 } from './canonical-planned-workout-write'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import { isHandSetLoad } from './template-load'
+import { workoutValueError } from './workout-values'
 
 export function normalizePlannedWorkoutDate(value: string | Date) {
   if (typeof value === 'string') {
@@ -63,12 +68,18 @@ export function normalizePlannedWorkoutDate(value: string | Date) {
 /** One day, the same limit as for adjusting a workout and in the chat tools. */
 const MAX_PLANNED_DURATION_SEC = 1440 * 60
 
-/** Checks the duration, and the load, in the body of a request that creates or updates a planned workout. */
-export function assertPlannedDuration(body: any) {
+type StoredPlannedValues = { durationSec?: number | null; tss?: number | null } | null
+
+/**
+ * Checks the duration, and the load, in the body of a request that creates or updates a planned
+ * workout. Forms send every field back, so what is `stored` already passes.
+ */
+export function assertPlannedDuration(body: any, stored?: StoredPlannedValues) {
   const isValid = (value: unknown, max: number) =>
     value == null || (typeof value === 'number' && value >= 0 && value <= max)
   if (
-    !isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) ||
+    (!isValid(body?.durationSec, MAX_PLANNED_DURATION_SEC) &&
+      body.durationSec !== stored?.durationSec) ||
     !isValid(body?.duration_minutes, MAX_PLANNED_DURATION_SEC / 60)
   ) {
     throw createError({
@@ -76,12 +87,20 @@ export function assertPlannedDuration(body: any) {
       message: 'The duration of a planned workout must be between 0 and 24 hours.'
     })
   }
-  if (body?.tss != null && !(Number(body.tss) >= 0)) {
-    throw createError({
-      statusCode: 400,
-      message: 'The load of a planned workout must not be negative.'
-    })
-  }
+  const loadError =
+    body?.tss == null ? null : workoutValueError({ tss: Number(body.tss) }, { tss: stored?.tss })
+  if (loadError) throw createError({ statusCode: 400, message: loadError })
+}
+
+/** The same check for a change of a stored planned workout. */
+export async function assertPlannedChange(userId: string, workoutId: string, body: any) {
+  const hasValues = body?.durationSec != null || body?.tss != null
+  const stored = hasValues
+    ? await plannedWorkoutRepository.getById(workoutId, userId, {
+        select: { durationSec: true, tss: true }
+      })
+    : null
+  assertPlannedDuration(body, stored)
 }
 
 type IntervalsSyncResult = Awaited<ReturnType<typeof syncPlannedWorkoutToIntervals>>
@@ -178,10 +197,14 @@ async function isHandSetLibraryLoad(userId: string, body: any) {
     where: { id: body.libraryTemplateId },
     select: { userId: true }
   })
-  return isHandSetLoad(body.tss, body.workIntensity, body.structuredWorkout, body.type || 'Ride', [
-    userId,
-    ...(template ? [template.userId] : [])
-  ])
+  return isHandSetLoad(
+    body.tss,
+    body.workIntensity,
+    body.structuredWorkout,
+    body.type || 'Ride',
+    [userId, ...(template ? [template.userId] : [])],
+    body.durationSec
+  )
 }
 
 /**
@@ -486,6 +509,23 @@ function isOtherSport(from: string | null | undefined, to: string) {
   return newSport !== null && newSport !== oldSport
 }
 
+/** The load of a strength session follows its length, unless somebody chose it. */
+function strengthLoadAfterEdit(existing: any, durationSec: number) {
+  const structure = existing.structuredWorkout
+  if (!isStrengthRoutine(structure)) return {}
+  const rate = (sessionDurationSec?: number | null) =>
+    computeStructuredWorkoutMetrics(structure, {
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: [],
+      sessionDurationSec
+    })
+  // It used to be the load of the sets alone.
+  const isCalculated = [rate(existing.durationSec), rate()].some(({ tss }) => tss === existing.tss)
+  if (!isCalculated) return {}
+  const { tss, workIntensity } = rate(durationSec)
+  return { tss, workIntensity }
+}
+
 /**
  * What an edit of the sport or the duration does to the steps of a session. Steps of another sport
  * go; for another duration they are stretched. Either way a generation that still runs worked from
@@ -532,7 +572,8 @@ async function structureFieldsAfterEdit(
       ...(hasOnlySteps(existing.structuredWorkout) && {
         distanceMeters: stretch(existing.distanceMeters),
         tss: stretch(existing.tss)
-      })
+      }),
+      ...strengthLoadAfterEdit(existing, edit.durationSec!)
     },
     restart
   }

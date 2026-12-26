@@ -343,7 +343,7 @@
   import {
     convertPaceSeconds,
     convertVelocity,
-    formatPace as formatPaceShared,
+    formatActivityPace,
     getVelocityUnitLabel,
     isRideWorkoutType,
     usesImperialDistance
@@ -358,6 +358,8 @@
   const props = defineProps<{
     workoutId: string
     publicToken?: string
+    /** The unit of the workout's owner on a shared page. Otherwise the reader is the owner. */
+    ownerUnits?: string | null
     activityType?: string | null
     streamData?: any
     /** Time on the move and distance of the workout, as the overview shows them. */
@@ -431,7 +433,9 @@
 
   const showAllSurges = ref(false)
   const showSplits = ref(false)
-  const distanceUnits = computed(() => userStore.profile?.distanceUnits || 'Kilometers')
+  const distanceUnits = computed(
+    () => props.ownerUnits || userStore.profile?.distanceUnits || 'Kilometers'
+  )
   const isRideWorkout = computed(() => isRideWorkoutType(props.activityType))
   const speedUnit = computed(() => getVelocityUnitLabel(distanceUnits.value))
   const primaryMetricKey = computed(() => (isRideWorkout.value ? 'Average Speed' : 'Average Pace'))
@@ -471,12 +475,12 @@
 
   function formatPace(paceMinPerKm: number | null | undefined): string {
     if (!paceMinPerKm) return 'N/A'
-    return formatPaceShared(paceMinPerKm * 60, distanceUnits.value)
+    return formatActivityPace(paceMinPerKm * 60, distanceUnits.value, props.activityType)
   }
 
   function formatPaceSeconds(paceSeconds: number | null | undefined): string {
     if (!paceSeconds) return 'N/A'
-    return formatPaceShared(paceSeconds, distanceUnits.value)
+    return formatActivityPace(paceSeconds, distanceUnits.value, props.activityType)
   }
 
   function paceMinPerKmToMps(paceMinPerKm: number | null | undefined): number | null {
@@ -505,7 +509,7 @@
       return isRideWorkout.value ? `${formatNumber(0, 1)} ${speedUnit.value}` : '0 s'
     if (!isRideWorkout.value) {
       // Stored per km, shown beside paces in the athlete's distance unit
-      const seconds = convertPaceSeconds(paceDifference, distanceUnits.value)
+      const seconds = convertPaceSeconds(paceDifference, distanceUnits.value, props.activityType)
       return `${seconds > 0 ? '+' : ''}${formatNumber(seconds, 1, { trimZeros: true })} s`
     }
 

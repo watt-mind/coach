@@ -6,6 +6,7 @@ import ChatMessageContent from '../../../app/components/chat/ChatMessageContent.
 
 vi.mock('@tolgee/vue', () => import('../mocks/tolgee-en'))
 mockNuxtImport('useAuth', () => () => ({ data: { value: { user: {} } } }) as any)
+mockNuxtImport('useUserStore', () => () => ({ profile: null }) as any)
 
 describe('ChatMessageContent', () => {
   it('skips whitespace-only text parts instead of showing the unknown-part fallback', () => {
@@ -33,6 +34,17 @@ describe('ChatMessageContent', () => {
 
     expect(wrapper.text()).not.toContain('Unknown part type')
     expect(wrapper.find('.message-part').exists()).toBe(false)
+  })
+
+  it('shows what a person wrote as typed', () => {
+    const text = 'pace <target> was 5:00\n<b>easy</b> **run** https://example.com'
+    const wrapper = mount(ChatMessageContent, {
+      props: { message: { id: 'm', role: 'user', parts: [{ type: 'text', text }] } },
+      global: { stubs: { MDC: true } }
+    })
+    expect(wrapper.find('.whitespace-pre-wrap').element.textContent).toBe(text)
+    expect(wrapper.find('a').attributes('href')).toBe('https://example.com')
+    expect(wrapper.find('b').exists()).toBe(false)
   })
 
   it('reports the address of an image that does not load (CW-1250)', async () => {

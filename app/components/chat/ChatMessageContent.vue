@@ -8,6 +8,7 @@
   import ChatPlannedWorkoutCard from '~/components/chat/ChatPlannedWorkoutCard.vue'
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
   import { getToolPartStatus, isApprovalRequestPart } from '~/utils/chat-message-state'
+  import { splitTextLinks } from '~/utils/text-links'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const ChatChart = defineAsyncComponent(() => import('~/components/ChatChart.vue'))
@@ -253,7 +254,26 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
+        <!-- What a person wrote is shown as typed: no markdown, no HTML -->
         <div
+          v-if="isUserMessage"
+          class="whitespace-pre-wrap [overflow-wrap:anywhere] leading-7 text-pretty"
+        >
+          <template
+            v-for="(piece, pieceIndex) in splitTextLinks(part.text.trim())"
+            :key="pieceIndex"
+            ><a
+              v-if="piece.href"
+              :href="piece.href"
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              class="underline underline-offset-2"
+              >{{ piece.text }}</a
+            ><template v-else>{{ piece.text }}</template></template
+          >
+        </div>
+        <div
+          v-else
           class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty [&_strong]:font-semibold [&_strong]:text-highlighted [&_table]:bg-default [&_table]:tabular-nums [&_th]:bg-muted [&_th]:text-highlighted"
         >
           <ChatMdcContent :value="toMdcSafeText(part.text)" />

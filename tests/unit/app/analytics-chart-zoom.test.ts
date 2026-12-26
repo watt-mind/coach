@@ -88,3 +88,53 @@ it('reads the value of a horizontal bar from its length', async () => {
   expect(label({ dataset: { label: 'Hours' }, parsed: { x: 12.5, y: 0 } })).toBe('Hours: 12.5 h')
   expect(chart.options.interaction.axis).toBe('y')
 })
+
+it('gives two metrics their own named axes and shows a missing value as missing', async () => {
+  mount(ChartRenderer, {
+    props: {
+      data: {
+        labels: ['Ride', 'Run'],
+        datasets: [
+          { label: 'Normalized Power', unit: 'W', yAxisID: 'y', data: [210, null] },
+          { label: 'TSS', unit: 'tss', yAxisID: 'y1', data: [80, 40] }
+        ]
+      },
+      config: {},
+      axisUnits: { x: '', y: 'W', y1: 'tss' },
+      visualType: 'bar'
+    }
+  })
+  await flushPromises()
+
+  const { y, y1 } = chart.options.scales
+  expect(y.title.text).toBe('Normalized Power (W)')
+  expect(y1.title.text).toBe('TSS')
+  expect(y1.ticks.callback(80, 0, [])).toBe('80')
+
+  const label = chart.options.plugins.tooltip.callbacks.label
+  const dataset = { label: 'Normalized Power', unit: 'W' }
+  expect(label({ dataset, parsed: { x: 1, y: null } })).toBe('Normalized Power: —')
+  expect(label({ dataset, parsed: { x: 0, y: 210 } })).toBe('Normalized Power: 210 W')
+})
+
+it('has a second axis only for data that uses it (CW-1325)', async () => {
+  const data = (yAxisID: string) => ({
+    labels: ['Mon'],
+    datasets: [{ label: 'HRV', data: [50], yAxisID }]
+  })
+  const wrapper = mount(ChartRenderer, {
+    props: {
+      data: null,
+      config: {},
+      axisUnits: { x: '', y: 'ms', y1: 'bpm' },
+      visualType: 'combo'
+    }
+  })
+  await wrapper.setProps({ data: data('y') })
+  await flushPromises()
+  expect(chart.options.scales).not.toHaveProperty('y1')
+
+  await wrapper.setProps({ data: data('y1') })
+  await flushPromises()
+  expect(chart.options.scales).toHaveProperty('y1')
+})

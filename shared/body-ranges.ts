@@ -27,6 +27,36 @@ export const MEASUREMENT_RANGE_FIELDS: Record<string, 'weight' | 'height' | 'bod
   body_fat_pct: 'bodyFat'
 }
 
+const GIRTH = { min: 5, max: 300 }
+
+/** The other measurements with a limit, in centimetres or kilograms. */
+const MEASUREMENT_RANGES: Record<string, { min: number; max: number }> = {
+  ...Object.fromEntries(
+    ['neck', 'shoulders', 'waist', 'abdomen', 'hips', 'glutes', 'chest', 'underbust', 'inseam']
+      .concat(
+        ['arm', 'forearm', 'wrist', 'thigh', 'calf', 'ankle'].flatMap((part) => [
+          `left_${part}`,
+          `right_${part}`
+        ])
+      )
+      .map((metricKey) => [metricKey, GIRTH])
+  ),
+  muscle_mass_kg: { min: 5, max: 200 },
+  bone_mass_kg: { min: 0.5, max: 20 }
+}
+
+/** For what `MEASUREMENT_RANGE_FIELDS` does not cover. An athlete's own measurement can be anything from zero up. */
+export function isImpossibleMeasurement(metricKey: string, value: number): boolean {
+  const { min, max } = MEASUREMENT_RANGES[metricKey] ?? { min: 0, max: Infinity }
+  return !(value >= min && value <= max)
+}
+
+/** Both as YYYY-MM-DD: a day in the past, and nobody is older than 120. */
+export function isPossibleBirthDate(birthDate: string, today: string): boolean {
+  const oldest = `${Number(today.slice(0, 4)) - 120}${today.slice(4)}`
+  return /^\d{4}-\d{2}-\d{2}$/.test(birthDate) && birthDate < today && birthDate > oldest
+}
+
 export function isOutOfRange(field: RangedField, value: unknown): boolean {
   if (typeof value !== 'number') return false
   const { min, max } = BODY_RANGES[field]

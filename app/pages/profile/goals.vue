@@ -424,7 +424,7 @@
     } catch (error) {
       toast.add({
         title: t.value('page_toast_error'),
-        description: t.value('page_toast_create_failed'),
+        description: serverError(error) || t.value('page_toast_create_failed'),
         color: 'error'
       })
     } finally {

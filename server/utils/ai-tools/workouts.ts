@@ -21,6 +21,7 @@ import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
+import { isFutureWorkoutDay, workoutValueError } from '../workout-values'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
 import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
@@ -818,6 +819,9 @@ export const workoutTools = (
           return { error: 'No fields provided to update.' }
         }
 
+        const valueError = workoutValueError(edit, workout)
+        if (valueError) return { error: valueError }
+
         const updatedWorkout = await editWorkout(userId, workout, edit, extra)
 
         return {
@@ -931,6 +935,17 @@ export const workoutTools = (
       const parsedDate = parseWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return { error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' }
+      }
+
+      const valueError = workoutValueError({
+        type,
+        durationSec: duration_seconds,
+        distanceMeters: distance_meters,
+        tss
+      })
+      if (valueError) return { error: valueError }
+      if (!planned_workout_id && isFutureWorkoutDay(parsedDate, timezone)) {
+        return { error: 'A workout cannot be logged for a future day.' }
       }
 
       try {

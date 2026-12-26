@@ -484,7 +484,9 @@
         'SYMPTOM') as JourneyEventType
       journeyForm.severity = props.item.severity || 5
       journeyForm.timestamp = toLocalDateTimeValue(props.item.startAt)
-      journeyForm.description = props.item.description || ''
+      // Without a text of the athlete, some pages show the origin in its place.
+      journeyForm.description =
+        props.item.description === props.item.origin ? '' : props.item.description || ''
       selectedTimePreset.value = 'custom'
     } else if (props.item?.kind === 'daily_checkin') {
       checkinForm.questions = (props.item.rawAnswerSummary || []).map((question) => ({

@@ -75,9 +75,9 @@ describe('getWeekSummary', () => {
 
     const summary = getWeekSummary(week as any)
 
-    expect(summary.duration).toBe(10800) // 3600 + 7200
-    expect(summary.distance).toBe(30000) // 10000 + 20000
-    expect(summary.tss).toBe(150) // 50 + 100
+    expect(summary.duration).toBe(11800) // 3600 + 7200 + 1000 marked done
+    expect(summary.distance).toBe(31000) // 10000 + 20000 + 1000 marked done
+    expect(summary.tss).toBe(160) // 50 + 100 + 10 marked done
     expect(summary.plannedDuration).toBe(5400) // 1800 + 3600
     expect(summary.plannedDistance).toBe(15000) // 5000 + 10000
     expect(summary.plannedTss).toBe(75) // 25 + 50

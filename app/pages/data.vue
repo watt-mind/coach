@@ -508,7 +508,11 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
+                    {{
+                      event.elevation
+                        ? formatElevation(event.elevation, userStore.profile?.distanceUnits)
+                        : '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain ? terrainLabel(event.terrain) : '-' }}

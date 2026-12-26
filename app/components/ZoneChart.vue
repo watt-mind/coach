@@ -79,7 +79,7 @@
             />
             <div class="min-w-0">
               <div class="text-xs font-medium text-muted truncate">
-                {{ zone.name }}
+                {{ zoneLabel(zone.name) }}
               </div>
               <div class="text-2xs font-semibold text-highlighted tabular-nums">
                 {{ zone.min }}-{{ zone.max
@@ -135,7 +135,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div v-for="(zone, index) in currentZones" :key="index" class="relative">
               <div class="flex justify-between text-xs font-semibold mb-2.5">
-                <span class="text-muted">{{ zone.name }}</span>
+                <span class="text-muted">{{ zoneLabel(zone.name) }}</span>
                 <span class="text-highlighted tabular-nums">
                   {{ formatDuration(timeInZones[Number(index)] || 0) }}
                   <span class="text-muted ml-1"
@@ -187,6 +187,7 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const zoneLabel = useZoneLabel()
 
   ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
@@ -382,7 +383,7 @@
     return {
       labels: sampledTime.map((t: number) => formatTime(t)),
       datasets: currentZones.value.map((zone: any, index: number) => ({
-        label: zone.name,
+        label: zoneLabel(zone.name),
         data: zoneData[index],
         backgroundColor: getZoneColor(index),
         borderWidth: 0,

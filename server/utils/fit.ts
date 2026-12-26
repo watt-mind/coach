@@ -1,5 +1,5 @@
 import FitParser from 'fit-file-parser'
-import { normalizeSnowSport } from './activity-mapping'
+import { normalizeFitSport } from './activity-mapping'
 import { findPauses, fitTime, toActiveTimes, withSessionStarts } from './fit-clock'
 import {
   coversWorkoutWithPower,
@@ -173,6 +173,7 @@ interface FitStreams {
   moving: boolean[]
   leftRightBalance: number[]
   targetPower: number[]
+  temp: number[]
   [key: string]: any[]
 }
 
@@ -372,7 +373,8 @@ export function extractFitStreams(records: any[]) {
       grade: [],
       moving: [],
       leftRightBalance: [],
-      targetPower: []
+      targetPower: [],
+      temp: []
     }
   }
 
@@ -392,6 +394,10 @@ export function extractFitStreams(records: any[]) {
   let latlng: [number, number][] | null = null
   let lastLatLng: [number, number] | null = null
   let firstLatLngIdx = -1
+
+  let temp: number[] | null = null
+  let lastTemp = 0
+  let firstTempIdx = -1
 
   let velocity: number[] | null = null
   let heartrate: number[] | null = null
@@ -443,6 +449,15 @@ export function extractFitStreams(records: any[]) {
     } else if (altitude) {
       altitude[i] = lastAltitude
     }
+
+    if (r.temperature != null) {
+      if (!temp) {
+        temp = new Array<number>(n)
+        firstTempIdx = i
+      }
+      lastTemp = r.temperature
+    }
+    if (temp) temp[i] = lastTemp
 
     if (Number.isFinite(r.position_lat) && Number.isFinite(r.position_long)) {
       const pair: [number, number] = [r.position_lat, r.position_long]
@@ -517,6 +532,7 @@ export function extractFitStreams(records: any[]) {
     const first = latlng[firstLatLngIdx]!
     for (let i = 0; i < firstLatLngIdx; i++) latlng[i] = first
   }
+  if (temp && firstTempIdx > 0) temp.fill(temp[firstTempIdx]!, 0, firstTempIdx)
 
   const streams: FitStreams = {
     time: time ?? [],
@@ -530,7 +546,8 @@ export function extractFitStreams(records: any[]) {
     grade: grade ?? [],
     moving: [],
     leftRightBalance: leftRightBalance ?? [],
-    targetPower: targetPower ?? []
+    targetPower: targetPower ?? [],
+    temp: temp ?? []
   }
 
   // Fill in missing streams if possible
@@ -619,7 +636,9 @@ export function normalizeFitSession(
   const hasOpaqueFilename = /^[\d\s]+$/.test(filenameTitle)
   const preferredTitle =
     activityName?.trim() ||
-    (hasOpaqueFilename ? `${capitalize(session.sport) || 'Workout'} workout` : filenameTitle)
+    (hasOpaqueFilename
+      ? `${capitalize(session.sport).replaceAll('_', ' ') || 'Workout'} workout`
+      : filenameTitle)
 
   return {
     userId,
@@ -628,9 +647,7 @@ export function normalizeFitSession(
     date: session.start_time ? new Date(session.start_time) : new Date(),
     title: preferredTitle,
     description: `Imported from ${filename}`,
-    type:
-      normalizeSnowSport(`${session.sub_sport ?? session.subSport ?? ''}_${session.sport ?? ''}`) ??
-      (session.sport ? capitalize(session.sport) : 'Activity'),
+    type: normalizeFitSport(session.sport, session.sub_sport ?? session.subSport),
 
     // Core Metrics
     durationSec: Math.round(session.total_timer_time || 0),
@@ -648,6 +665,7 @@ export function normalizeFitSession(
     averageCadence: Math.round(session.avg_cadence || 0) || undefined,
     maxCadence: Math.round(session.max_cadence || 0) || undefined,
     averageSpeed: session.enhanced_avg_speed ?? session.avg_speed, // m/s
+    avgTemp: session.avg_temperature ?? undefined, // °C
 
     // Advanced
     normalizedPower: Math.round(session.normalized_power || 0) || undefined,
@@ -695,6 +713,10 @@ export function reconstructSessionFromRecords(records: any[], events: any[] = []
   const power = summarize((record) => record.power)
   const heartRate = summarize((record) => record.heart_rate, isPlausibleHeartRate)
   const cadence = summarize((record) => record.cadence)
+  const temperature = averageOverTime(
+    samples.map((record) => record.temperature ?? null),
+    times
+  )
 
   // The timer leaves out pauses
   const pauses = findPauses({ records: samples, events })
@@ -715,6 +737,7 @@ export function reconstructSessionFromRecords(records: any[], events: any[] = []
     avg_cadence: Math.round(cadence.average),
     max_cadence: cadence.max,
     avg_speed: summarize(recordSpeed).average,
+    avg_temperature: temperature === null ? undefined : Math.round(temperature),
     sport: 'Activity', // Generic default
     reconstructed: true
   }

@@ -15,6 +15,8 @@
   })
 
   const accountNotLinked = computed(() => route.query.error === 'OAuthAccountNotLinked')
+  // Set by the account settings: the page reloads, so a toast there would be lost.
+  const accountDeleted = computed(() => route.query.deleted === '1')
   const callbackUrl = (route.query.callbackUrl as string) || '/dashboard'
 
   useSeoMeta({
@@ -45,7 +47,10 @@
 </script>
 
 <template>
-  <AuthSplitPage :title="t('login.heading')" :text="t('login.form_subtitle')">
+  <AuthSplitPage
+    :title="accountDeleted ? t('login.deleted_heading') : t('login.heading')"
+    :text="accountDeleted ? t('login.deleted_text') : t('login.form_subtitle')"
+  >
     <UAlert
       v-if="accountNotLinked"
       role="alert"

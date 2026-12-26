@@ -559,6 +559,7 @@
           <UiFold
             v-if="isSectionEnabled('notes')"
             v-bind="foldProps('notes')"
+            :open="hasUnsavedNotes()"
             :summary="notesSummary"
           >
             <LazyNotesEditor
@@ -869,6 +870,7 @@
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
+  import { hasFtpOfItsSport } from '#shared/workout-support-matrix'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -881,6 +883,8 @@
   import WorkoutFueling from '~/components/workouts/detail/WorkoutFueling.vue'
   import WorkoutVerdict from '~/components/workouts/detail/WorkoutVerdict.vue'
   import WorkoutVersions from '~/components/workouts/detail/WorkoutVersions.vue'
+  import { notesFirstLine } from '~/utils/publicRichText'
+  import { unsavedNotes, unsavedNotesKey } from '~/utils/unsaved-notes'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { workoutDescriptionText } from '~/utils/stored-texts'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -895,7 +899,7 @@
     convertElevation,
     formatDistance as formatDist,
     formatElevation as formatElev,
-    formatPace,
+    formatActivityPace,
     formatTemperature,
     formatVelocity,
     getElevationUnitLabel,
@@ -1435,7 +1439,7 @@
         value: formatNumber(workout.value.atl, 1),
         numericValue: workout.value.atl
       })
-    if (workout.value.ftp)
+    if (workout.value.ftp && hasFtpOfItsSport(workout.value))
       metrics.push({
         key: 'ftp',
         label: t.value('detail_ftp_at_time'),
@@ -1842,7 +1846,7 @@
     if (metric === 'hr') return `${Math.round(value)} bpm`
     // Runs, walks and swims are read as pace, everything else as speed.
     if (!isPaceSport.value) return formatVelocity(value, units.value)
-    return value > 0 ? formatPace(1000 / value, units.value) : '–'
+    return value > 0 ? formatActivityPace(1000 / value, units.value, workout.value?.type) : '–'
   }
 
   // Shared by the execution table, the interval section and the advanced section.
@@ -2395,7 +2399,7 @@
     const { distanceMeters, durationSec } = workout.value ?? {}
     if (!distanceMeters || !durationSec) return ''
     return isPaceSport.value
-      ? formatPace((durationSec / distanceMeters) * 1000, units.value)
+      ? formatActivityPace((durationSec / distanceMeters) * 1000, units.value, workout.value?.type)
       : formatVelocity(distanceMeters / durationSec, units.value)
   })
 
@@ -2643,12 +2647,14 @@
     )
   })
 
-  const notesSummary = computed(() => {
-    const text = String(workout.value?.notes ?? '')
-      .replace(/[#*_>`]/g, '')
-      .trim()
-    return text.split('\n')[0] || t.value('notes_empty_title')
-  })
+  /** Notes that were being edited when the page reloaded its data stay in view. */
+  const hasUnsavedNotes = () =>
+    unsavedNotes.has(
+      unsavedNotesKey(userStore.user?.id, `/api/workouts/${workout.value?.id}/notes`)
+    )
+  const notesSummary = computed(
+    () => notesFirstLine(workout.value?.notes) || t.value('notes_empty_title')
+  )
 
   const versionsSummary = computed(() =>
     joinSummary(

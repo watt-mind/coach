@@ -143,7 +143,19 @@ describe('a metric chosen by hand', () => {
       power: { value: 0.7, units: '%' },
       primaryTarget: 'power'
     }
-    expect(send('intervals', 'Run', save('Run', [run], before))).toMatch(/^- \S+ 68-72%$/)
+    expect(send('intervals', 'Run', save('Run', [run], before))).toMatch(/^- \S+ 70%$/)
+  })
+
+  it('gives devices a range around a single value', () => {
+    const saved = save('Ride', WorkoutParser.parseIntervalsICU('- 10m 100%', {}))
+    expect(saved.steps[0]).toMatchObject({ power: { value: 1, units: '%' } })
+    const [garmin] = garminSteps(send('garmin', 'Ride', saved))
+    expect(garmin).toMatchObject({ targetValueLow: 240, targetValueHigh: 260 })
+    send('fit', 'Ride', saved)
+    expect(fitSteps()[0]).toMatchObject({
+      custom_target_value_low: 1240,
+      custom_target_value_high: 1260
+    })
   })
 
   it('leaves AI steps to the profile policy, and edits without a switch unchanged', () => {
@@ -168,14 +180,14 @@ describe('a metric chosen by hand', () => {
     primaryTarget: 'heartRate'
   }
 
-  // 190 bpm maximum, 160 bpm threshold, 250 W, 4 m/s; ranges are what a single value is widened to.
+  // 190 bpm maximum, 160 bpm threshold, 250 W, 4 m/s. A single value stays one.
   it.each([
     ['Run', 'power', '- 20m 75-80% HR', 'heartRate', 'LTHR', 0.8906, 0.95],
     ['Ride', 'power', '- 20m 75-80% HR', 'heartRate', 'LTHR', 0.8906, 0.95],
     ['Run', 'power', '- Warmup 10m 60-65% HR', 'heartRate', 'LTHR', 0.7125, 0.7719],
     ['Run', 'power', '- Cooldown 10m 45-50% LTHR', 'heartRate', 'LTHR', 0.45, 0.5],
-    ['Run', 'heartRate', '- 20m 200w', 'power', '%', 0.78, 0.82],
-    ['Run', 'heartRate', '- 20m 80% Pace', 'pace', 'm/s', 3.12, 3.28],
+    ['Run', 'heartRate', '- 20m 200w', 'power', '%', 0.8, 0.8],
+    ['Run', 'heartRate', '- 20m 80% Pace', 'pace', 'm/s', 3.2, 3.2],
     ['Run', 'heartRate', '- 20m 5:00-4:45/km Pace', 'pace', 'm/s', 3.3333, 3.5088]
   ])(
     'keeps what was typed for a %s with %s first: %s',
@@ -188,8 +200,9 @@ describe('a metric chosen by hand', () => {
 
       expect(saved.primaryTarget).toBe(typed)
       expect(saved[typed].units).toBe(units)
-      expect(saved[typed].range.start).toBeCloseTo(start, 2)
-      expect(saved[typed].range.end).toBeCloseTo(end, 2)
+      const { value, range = { start: value, end: value } } = saved[typed]
+      expect(range.start).toBeCloseTo(start, 2)
+      expect(range.end).toBeCloseTo(end, 2)
       for (const other of ['power', 'heartRate', 'pace'].filter((metric) => metric !== typed)) {
         expect(saved[other]).toBeUndefined()
       }

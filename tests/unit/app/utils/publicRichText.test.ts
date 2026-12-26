@@ -1,12 +1,32 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import {
+  notesFirstLine,
+  renderSafeNotes,
   renderSafeInlineMarkdown,
   renderSafeMarkdown,
   serializeJsonLd
 } from '../../../../app/utils/publicRichText'
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
+
+describe('notes', () => {
+  it('keeps the line breaks as they were typed', () => {
+    expect(parse(renderSafeNotes('one\ntwo')).querySelectorAll('br')).toHaveLength(1)
+  })
+
+  it.each([
+    ['<heavy> & slow', '<heavy> & slow'],
+    ['## Felt **good**\nmore', 'Felt good'],
+    ['> *quoted* and _this_', 'quoted and this'],
+    ['- 5 * 3 * 2 snake_case_name', '5 * 3 * 2 snake_case_name'],
+    ['see [the plan](https://example.com)', 'see the plan'],
+    ['3 \\* 5', '3 * 5'],
+    [null, '']
+  ])('reads the first line of %j as %j', (notes, line) => {
+    expect(notesFirstLine(notes)).toBe(line)
+  })
+})
 
 describe('publicRichText', () => {
   it('renders markdown images with safe attributes', () => {

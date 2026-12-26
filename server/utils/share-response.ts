@@ -1,3 +1,4 @@
+import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { resolveShareTokenAccessMode } from './public-plans'
 
 function pickFields<T extends Record<string, unknown>>(
@@ -82,7 +83,7 @@ const SHARED_WORKOUT_FIELDS = [
 ] as const
 
 const SHARED_WORKOUT_RELATION_FIELDS = {
-  user: ['name', 'image'],
+  user: ['name', 'image', 'distanceUnits', 'temperatureUnits'],
   oauthApp: ['name', 'sourceName'],
   plannedWorkout: ['id', 'title', 'type', 'durationSec'],
   planAdherence: ['overallScore', 'summary', 'deviations', 'recommendations', 'analyzedAt'],
@@ -97,6 +98,7 @@ export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
     const value = workout[relation] as Record<string, unknown> | null
     shared[relation] = value ? pickFields(value, fields) : null
   }
+  if (isAnalysisOutdated(workout)) shared.analysisOutdated = true
   return shared
 }
 

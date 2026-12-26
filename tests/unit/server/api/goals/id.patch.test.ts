@@ -42,6 +42,7 @@ const getHandler = async () => (await import('../../../../../server/api/goals/[i
 const ownedGoal = {
   id: 'goal-1',
   userId: 'attacker-1',
+  title: 'Race weight',
   events: []
 }
 
@@ -258,6 +259,32 @@ describe('PATCH /api/goals/:id editable fields', () => {
         eventDate: new Date(edits.eventDate),
         updatedAt: expect.any(Date)
       }
+    })
+  })
+
+  it('refuses a blank title and a changed deadline in the past, not old values', async () => {
+    const handler = await getHandler()
+    const old = {
+      id: 'goal-1',
+      userId: 'attacker-1',
+      type: 'BODY_COMPOSITION',
+      title: 'Lose weight',
+      metric: 'weight_kg',
+      targetDate: new Date('2019-05-01T00:00:00Z'),
+      targetValue: -5,
+      events: []
+    }
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue(old as any)
+    const patch = (body: any) => handler({ context: { params: { id: 'goal-1' } }, body } as any)
+
+    await expect(patch({ title: ' ' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(patch({ targetDate: '2019-05-02' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(patch({ targetValue: -6 })).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+
+    await patch({ title: ' Race weight ', targetDate: '2019-05-02T03:59:59Z', targetValue: -5 })
+    expect(vi.mocked(prisma.goal.update).mock.calls[0]![0].data).toMatchObject({
+      title: 'Race weight'
     })
   })
 

@@ -112,6 +112,10 @@
   "browse_toast_pin_failed": "组件固定失败",
   "toast_preset_readonly": "系统预设无法编辑",
   "browse_edit_source": "编辑来源",
+  "browse_delete": "删除图表",
+  "browse_delete_description": "“{name}”将从你的图表中删除，且无法恢复。已固定到仪表板的副本会保留。",
+  "browse_toast_deleted": "图表已删除",
+  "browse_toast_delete_failed": "无法删除图表",
   "pin_to_dashboard": "固定到仪表盘",
   "viewing": "正在查看：",
   "source": "来源：",
@@ -873,5 +877,6 @@
   "preset_source_summary": "训练概要",
   "preset_source_zones": "训练区间",
   "preset_source_intervals": "训练间歇",
-  "comparison_choose_workouts": "选择训练"
+  "comparison_choose_workouts": "选择训练",
+  "builder_toast_field_required": "请为每个指标选择一个字段。"
 }

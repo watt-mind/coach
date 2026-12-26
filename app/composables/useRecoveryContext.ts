@@ -16,6 +16,12 @@ const JOURNEY_LABEL_KEYS: Record<string, string> = {
   NOTE: 'recovery_context_option_note_title'
 }
 
+const ORIGIN_KEYS: Record<string, string> = {
+  imported_calendar: 'recovery_context_origin_calendar',
+  imported_wellness: 'recovery_context_origin_wellness',
+  manual: 'recovery_context_origin_manual'
+}
+
 /** The server names check-ins and logged events in English; athletes see their own language. */
 export function useRecoveryContextLabels() {
   const { t } = useTranslate('fitness')
@@ -27,20 +33,34 @@ export function useRecoveryContextLabels() {
     return key ? `${tEvent.value(key)} ${item.severity}/10` : item.label
   }
 
+  function originText(item: RecoveryContextItem) {
+    // The label of a check-in says it already.
+    if (item.kind === 'daily_checkin') return ''
+    const key = ORIGIN_KEYS[item.originKey ?? '']
+    return key ? tEvent.value(key) : item.origin
+  }
+
+  function descriptionText(item: RecoveryContextItem) {
+    if (item.hasDefaultDescription) return null
+    // The server puts an English word before the athlete's own note.
+    const note = item.kind === 'daily_checkin' && item.userNotes
+    return note && item.description?.endsWith(` • Notes: ${note}`)
+      ? `${item.description.slice(0, -` • Notes: ${note}`.length)} • ${note}`
+      : item.description
+  }
+
   return (items: RecoveryContextItem[]) =>
-    items.map((item) =>
-      item.kind === 'daily_checkin'
-        ? {
-            ...item,
-            label: t.value('recovery_source_daily_checkin'),
-            // Without answers or a note the description only repeats the label.
-            description: item.description === item.origin ? null : item.description,
-            origin: ''
-          }
-        : item.kind === 'journey_event'
-          ? { ...item, label: journeyLabel(item) }
-          : item
-    )
+    items.map((item) => ({
+      ...item,
+      label:
+        item.kind === 'daily_checkin'
+          ? t.value('recovery_source_daily_checkin')
+          : item.kind === 'journey_event'
+            ? journeyLabel(item)
+            : item.label,
+      description: descriptionText(item),
+      origin: originText(item)
+    }))
 }
 
 /** The day an item belongs to: events have a time, everything else is stored as a calendar day. */

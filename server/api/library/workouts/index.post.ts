@@ -3,7 +3,8 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
-  computeStrengthExerciseMetrics
+  computeStrengthExerciseMetrics,
+  isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
 import { z } from 'zod/v3'
 import {
@@ -102,7 +103,10 @@ export default defineEventHandler(async (event) => {
     data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
-    const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
+    const strengthMetrics = computeStrengthExerciseMetrics(
+      data.structuredWorkout.exercises,
+      isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
+    )
     if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
