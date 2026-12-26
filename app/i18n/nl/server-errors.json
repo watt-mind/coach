@@ -180,5 +180,8 @@
   "share_link_unknown": "De deellink is niet gevonden.",
   "share_workout_invalid": "Workout niet gevonden of link ongeldig.",
   "share_chat_invalid": "Chat niet gevonden of link ongeldig.",
-  "share_resource_gone": "De gedeelde inhoud bestaat niet meer."
+  "share_resource_gone": "De gedeelde inhoud bestaat niet meer.",
+  "chart_needs_heart_rate": "Stel een maximale hartslag of drempelhartslag in om hartslagzones te zien.",
+  "chart_needs_ftp": "Stel een FTP in om vermogenszones te zien.",
+  "chart_needs_threshold_pace": "Stel een drempeltempo in om tempozones te zien."
 }

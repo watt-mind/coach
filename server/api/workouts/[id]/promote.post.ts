@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
@@ -123,7 +124,7 @@ export default defineEventHandler(async (event) => {
     await pbDetectionService.detectPBs(id).catch((error) => {
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
-    await pbDetectionService.rebuildUnsupported(userId, id)
+    await queueUnsupportedRecords(userId, id)
 
     try {
       const earliestDate =

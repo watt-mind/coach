@@ -180,5 +180,8 @@
   "share_link_unknown": "未找到分享链接。",
   "share_workout_invalid": "未找到训练，或链接无效。",
   "share_chat_invalid": "未找到聊天，或链接无效。",
-  "share_resource_gone": "分享的内容已不存在。"
+  "share_resource_gone": "分享的内容已不存在。",
+  "chart_needs_heart_rate": "设置最大心率或阈值心率后即可查看心率区间。",
+  "chart_needs_ftp": "设置 FTP 后即可查看功率区间。",
+  "chart_needs_threshold_pace": "设置阈值配速后即可查看配速区间。"
 }

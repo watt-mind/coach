@@ -425,7 +425,8 @@ export default defineEventHandler(async (event) => {
       )
     )
     const punchScore = clampScore(
-      (workout.workAboveFtp || 0) / 20 +
+      // Stored in joules; 20 kJ, about what an athlete has above FTP, fills the score.
+      (workout.workAboveFtp || 0) / 200 +
         ((workout.normalizedPower || 0) / Math.max(1, workout.averageWatts || 1) - 1) * 120
     )
     const recoveryScore = clampScore((hrRecovery?.drops || 0) * 2.5)

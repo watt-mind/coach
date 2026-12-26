@@ -180,5 +180,8 @@
   "share_link_unknown": "No se ha encontrado el enlace para compartir.",
   "share_workout_invalid": "No se ha encontrado el entrenamiento o el enlace no es válido.",
   "share_chat_invalid": "No se ha encontrado el chat o el enlace no es válido.",
-  "share_resource_gone": "El contenido compartido ya no existe."
+  "share_resource_gone": "El contenido compartido ya no existe.",
+  "chart_needs_heart_rate": "Define una FC máxima o una FC umbral para ver las zonas de frecuencia cardíaca.",
+  "chart_needs_ftp": "Define un FTP para ver las zonas de potencia.",
+  "chart_needs_threshold_pace": "Define un ritmo umbral para ver las zonas de ritmo."
 }

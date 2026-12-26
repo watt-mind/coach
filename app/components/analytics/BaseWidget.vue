@@ -15,7 +15,7 @@
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
-  const { errorText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
   const { getUserLocalDate } = useFormat()
 
   interface WidgetDataset {
@@ -734,7 +734,7 @@
             presetId: props.config?.explorerPresetId
           })
         }
-        error.value = response.unsupportedReason
+        error.value = serverText(response.unsupportedReason)
         chartData.value = null
         lastFetchedConfig.value = currentConfigStr
         return

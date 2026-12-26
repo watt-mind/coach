@@ -13,6 +13,7 @@ const state = vi.hoisted(() => {
   return {
     viewerId: 'athlete',
     type: 'Ride',
+    workAboveFtp: null as number | null,
     settings: {} as Record<string, any>,
     streams: {} as any
   }
@@ -28,6 +29,11 @@ vi.mock('../../../../../../server/utils/db', () => {
     userId: 'athlete',
     get type() {
       return state.type
+    },
+    averageWatts: 200,
+    normalizedPower: 200,
+    get workAboveFtp() {
+      return state.workAboveFtp
     },
     isDuplicate: false
   }
@@ -197,6 +203,21 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(split.datasets[0].data[0]).toBeCloseTo(200)
     expect(split.datasets[0].data[1]).toBeCloseTo(180, 0)
     expect(split.annotations[0].label).toBe('Decoupling 10.0%')
+  })
+
+  it.each([
+    [1000, 5],
+    [10000, 50],
+    [40000, 100]
+  ])('scores %i J above FTP in proportion', async (workAboveFtp, score) => {
+    state.workAboveFtp = workAboveFtp
+
+    const radar = await run('athlete', {
+      summaryType: 'advanced',
+      advancedMode: 'session_signature_radar'
+    })
+
+    expect(radar.datasets[0].data[radar.labels.indexOf('Punch')]).toBe(score)
   })
 
   it('gives the average speed of a selected segment', async () => {

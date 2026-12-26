@@ -219,7 +219,10 @@ export const SERVER_MESSAGES = {
   share_link_unknown: 'Share link not found',
   share_workout_invalid: 'Workout not found or link is invalid',
   share_chat_invalid: 'Chat not found or link is invalid',
-  share_resource_gone: 'Shared resource no longer exists'
+  share_resource_gone: 'Shared resource no longer exists',
+  chart_needs_heart_rate: 'Set a max heart rate or threshold heart rate to see heart rate zones.',
+  chart_needs_ftp: 'Set an FTP to see power zones.',
+  chart_needs_threshold_pace: 'Set a threshold pace to see pace zones.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

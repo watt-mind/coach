@@ -180,5 +180,8 @@
   "share_link_unknown": "共有リンクが見つかりません。",
   "share_workout_invalid": "ワークアウトが見つからないか、リンクが無効です。",
   "share_chat_invalid": "チャットが見つからないか、リンクが無効です。",
-  "share_resource_gone": "共有されたコンテンツはもう存在しません。"
+  "share_resource_gone": "共有されたコンテンツはもう存在しません。",
+  "chart_needs_heart_rate": "心拍ゾーンを表示するには、最大心拍数または閾値心拍数を設定してください。",
+  "chart_needs_ftp": "パワーゾーンを表示するには、FTPを設定してください。",
+  "chart_needs_threshold_pace": "ペースゾーンを表示するには、閾値ペースを設定してください。"
 }

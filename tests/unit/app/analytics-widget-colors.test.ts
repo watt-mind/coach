@@ -83,6 +83,20 @@ describe('custom chart', () => {
     }
   })
 
+  it('translates why a chart cannot be shown', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        datasets: [],
+        unsupportedReason: 'Set a threshold pace to see pace zones.'
+      })
+    )
+    const wrapper = mount(BaseWidget, { shallow: true, props: { config: { type: 'bar' } } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('chart_needs_threshold_pace')
+  })
+
   it('puts the weeks of the previous period under the same weeks of this one', async () => {
     const answer = (labels: string[], data: number[]) => ({
       labels,

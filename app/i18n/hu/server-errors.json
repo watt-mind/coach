@@ -180,5 +180,8 @@
   "share_link_unknown": "A megosztó link nem található.",
   "share_workout_invalid": "Az edzés nem található, vagy a link érvénytelen.",
   "share_chat_invalid": "A csevegés nem található, vagy a link érvénytelen.",
-  "share_resource_gone": "A megosztott tartalom már nem létezik."
+  "share_resource_gone": "A megosztott tartalom már nem létezik.",
+  "chart_needs_heart_rate": "Adj meg maximális pulzust vagy küszöbpulzust a pulzuszónák megjelenítéséhez.",
+  "chart_needs_ftp": "Adj meg FTP-t a teljesítményzónák megjelenítéséhez.",
+  "chart_needs_threshold_pace": "Adj meg küszöbtempót a tempózónák megjelenítéséhez."
 }
