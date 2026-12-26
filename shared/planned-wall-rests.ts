@@ -11,6 +11,8 @@ type WallRestOptions = { thresholdPace?: number | null }
 const hasSteps = (step: any) => Array.isArray(step?.steps) && step.steps.length > 0
 const isRestStep = (step: any) =>
   !hasSteps(step) && String(step?.type || '').toLowerCase() === 'rest'
+/** A rest with a distance is an easy swim where send-offs count. */
+const isPause = (step: any) => isRestStep(step) && !(Number(step.distance) > 0)
 
 /** Share of the send-off taken as swimming when the time assumed for it would be longer. */
 const LONGEST_ASSUMED_SHARE = 0.85
@@ -50,7 +52,6 @@ function fillSendoff(children: any[], sendoff: number, options: WallRestOptions)
   }
   const isAssumed = (step: any) =>
     !hasSteps(step) &&
-    !isRestStep(step) &&
     Number(step.distance) > 0 &&
     plannedStepReps(step) === 1 &&
     !targetDistanceStepSeconds(step, context)
@@ -118,9 +119,10 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
       const own = isSwimSet ? [{ sendoffSeconds: step.sendoffSeconds, ...only }] : step.steps
       const children = expandWallRests(own, options)
       const rest = Math.round(Number(step.restSeconds))
-      const endsInRest = isRestStep(children[children.length - 1])
-      if (rest > 0 && !endsInRest) children.push(restStep(rest))
       const sendoff = Math.round(Number(step.sendoffSeconds))
+      const last = children[children.length - 1]
+      const endsInRest = sendoff > 0 ? isPause(last) : isRestStep(last)
+      if (rest > 0 && !endsInRest) children.push(restStep(rest))
       const isFilled = others.length > 0 && sendoff > 0 && !(rest > 0) && !endsInRest
       return [
         {
@@ -130,7 +132,8 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
       ]
     }
 
-    if (isRestStep(step)) {
+    const isSendoffSwim = Number(step.sendoffSeconds) > 0 && Number(step.distance) > 0
+    if (isRestStep(step) && !isSendoffSwim) {
       const rest = Math.round(Number(step.restSeconds))
       const needsLength = rest > 0 && !plannedStepDurationSeconds(step) && !step.distance
       return [needsLength ? { ...withoutRestFields(step), durationSeconds: rest } : step]
@@ -149,6 +152,8 @@ export function expandWallRests(steps: unknown, options: WallRestOptions = {}): 
       const { reps: _reps, repeat: _repeat, intervals: _intervals, ...once } = work
       return [{ type: step.type, name: step.name, reps, steps: [once, restStep(rest)] }]
     }
-    return isRestStep(steps[index + 1]) ? [work] : [work, restStep(rest)]
+    const next = steps[index + 1]
+    const restFollows = isSendoffSwim ? isPause(next) : isRestStep(next)
+    return restFollows ? [work] : [work, restStep(rest)]
   })
 }
