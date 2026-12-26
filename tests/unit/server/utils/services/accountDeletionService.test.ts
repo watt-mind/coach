@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   findUser: vi.fn(),
   deleteUser: vi.fn(),
   deleteGroups: vi.fn(),
+  deleteChatRooms: vi.fn(),
+  redactChatMessages: vi.fn(),
   redactUsage: vi.fn(),
   updateDeliveries: vi.fn(),
   transaction: vi.fn(),
@@ -53,6 +55,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     integration: { findFirst: vi.fn(async () => ({ id: 'garmin-1' })) },
     llmUsage: { updateMany: mocks.redactUsage },
     emailDelivery: { updateMany: mocks.updateDeliveries },
+    chatRoom: { deleteMany: mocks.deleteChatRooms },
+    chatMessage: { updateMany: mocks.redactChatMessages },
     athleteGroup: { deleteMany: mocks.deleteGroups },
     $queryRaw: mocks.lockUser,
     $transaction: mocks.transaction
@@ -365,15 +369,19 @@ describe('runDeleteUserAccount and AI usage', () => {
       'redact',
       'clear keys',
       'redact emails',
+      'delete chat rooms',
+      'redact chat messages',
       'lock teams',
       'delete groups',
       'delete'
     ]
-    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[4])
+    mocks.lockUser.mockReturnValueOnce(steps[0]).mockReturnValueOnce(steps[6])
     mocks.redactUsage.mockReturnValue(steps[1])
     mocks.updateDeliveries.mockReturnValueOnce(steps[2]).mockReturnValueOnce(steps[3])
-    mocks.deleteGroups.mockReturnValue(steps[5])
-    mocks.deleteUser.mockReturnValue(steps[6])
+    mocks.deleteChatRooms.mockReturnValue(steps[4])
+    mocks.redactChatMessages.mockReturnValue(steps[5])
+    mocks.deleteGroups.mockReturnValue(steps[7])
+    mocks.deleteUser.mockReturnValue(steps[8])
 
     await run()
 
@@ -488,6 +496,32 @@ describe('scheduleAccountDeletion and Stripe', () => {
     await runDeleteUserAccount(vi.mocked(dispatchTask).mock.calls[0]![1] as any)
 
     expect(mocks.deleteUser).toHaveBeenCalledTimes(1)
+  })
+
+  it('deletes solo chat rooms and redacts the deleted user messages in shared rooms', async () => {
+    await expect(run()).resolves.toEqual({ success: true, userId: 'user-1' })
+
+    expect(mocks.deleteChatRooms).toHaveBeenCalledWith({
+      where: {
+        users: {
+          some: { userId: 'user-1' },
+          every: { userId: 'user-1' }
+        }
+      }
+    })
+    expect(mocks.redactChatMessages).toHaveBeenCalledWith({
+      where: { senderId: 'user-1' },
+      data: expect.objectContaining({
+        content: '',
+        senderId: ''
+      })
+    })
+    expect(mocks.deleteChatRooms.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.deleteUser.mock.invocationCallOrder[0]!
+    )
+    expect(mocks.redactChatMessages.mock.invocationCallOrder[0]!).toBeLessThan(
+      mocks.deleteUser.mock.invocationCallOrder[0]!
+    )
   })
 })
 

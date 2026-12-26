@@ -1,4 +1,5 @@
 import { createError } from 'h3'
+import { Prisma } from '@prisma/client'
 import Stripe from 'stripe'
 import { prisma } from '../db'
 import { logAction } from '../audit'
@@ -16,6 +17,14 @@ import {
   PERSONAL_EMAIL_IDEMPOTENCY_KEY,
   REDACTED_EMAIL_DELIVERY
 } from '../email-delivery-redaction'
+
+const REDACTED_CHAT_MESSAGE = {
+  content: '',
+  senderId: '',
+  files: Prisma.DbNull,
+  metadata: Prisma.DbNull,
+  seen: Prisma.DbNull
+} satisfies Prisma.ChatMessageUncheckedUpdateManyInput
 
 type DeletionActorType = 'self' | 'admin'
 
@@ -380,6 +389,20 @@ export async function runDeleteUserAccount(payload: {
         data: { idempotencyKey: null }
       }),
       prisma.emailDelivery.updateMany({ where: deliveries, data: REDACTED_EMAIL_DELIVERY }),
+      // Delete solo chat rooms (cascading all messages/turns), and redact this user's messages
+      // in shared rooms so the other participant keeps their conversation history.
+      prisma.chatRoom.deleteMany({
+        where: {
+          users: {
+            some: { userId },
+            every: { userId }
+          }
+        }
+      }),
+      prisma.chatMessage.updateMany({
+        where: { senderId: userId },
+        data: REDACTED_CHAT_MESSAGE
+      }),
       // The owned teams go with the user, and their groups go too, as when a team is deleted.
       // The lock holds off groups being added to those teams meanwhile.
       prisma.$queryRaw`SELECT "id" FROM "Team" WHERE "ownerId" = ${userId} FOR UPDATE`,
