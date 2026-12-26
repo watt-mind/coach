@@ -1871,6 +1871,10 @@
     scrollToSection(sectionId, index)
   }
 
+  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
+    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
+  )
+
   watch(
     () => [props.settings?.length, props.focusSection, props.focusRequestId] as const,
     ([length, section]) => {
@@ -2167,10 +2171,6 @@
   }
 
   /** Until a unit is chosen for the sport, its paces follow the athlete's distance unit. */
-  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
-    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
-  )
-
   function getPaceUnitForForm(form: any): PaceDisplayUnit {
     return form?.zoneConfiguration?.paceDisplayUnit || defaultPaceUnit.value
   }
