@@ -1169,7 +1169,11 @@ async function buildPowerDurationChart(
           if (delta <= 0) continue
           if (Number(watts[index] || 0) >= ftp) seconds += delta
         }
-      } else if (Number(workout.intensity || 0) >= 1) {
+      } else if (
+        Number(workout.intensity || 0) >= 1 &&
+        // With an FTP beside it, that of another sport can come from the cycling FTP
+        (usesGeneralFtp(workout.type) || workout.source === 'intervals' || !workout.ftp)
+      ) {
         seconds += Number(workout.durationSec || 0)
       }
 

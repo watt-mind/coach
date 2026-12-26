@@ -95,6 +95,11 @@ export const plannedWorkoutRepository = {
     const args = { where: { id, userId }, data }
     const updated = beforeUpdate
       ? await prisma.$transaction(async (tx) => {
+          // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+          await tx.$queryRaw`
+            SELECT "id" FROM "WorkoutStructureGenerationRun"
+            WHERE "plannedWorkoutId" = ${id} AND "status" IN ('PENDING', 'RUNNING')
+            ORDER BY "id" FOR UPDATE`
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
           const current = await tx.plannedWorkout.findFirst({
             where: { id, userId },

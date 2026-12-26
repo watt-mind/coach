@@ -340,4 +340,16 @@ describe('analytics presets data', () => {
     expect(await hours({ types: ['Run'], source: 'intervals', ftp: 300 })).toBe(0)
     expect(await hours({ types: ['Run'], source: 'intervals', ftp: 255 })).toBe(1)
   })
+
+  it.each([
+    ['of an earlier calculation with the cycling FTP', { type: 'Run', ftp: 250 }, 0],
+    ['of Intervals.icu', { type: 'Run', ftp: 250, source: 'intervals' }, 1],
+    ['of a run without an FTP', { type: 'Run' }, 1],
+    ['of a ride', { type: 'Ride', ftp: 250 }, 1]
+  ])('goes by a stored intensity %s (CW-1423)', async (_name, extra, expected) => {
+    mocks.runSettings.mockResolvedValue({ isDefault: true, ftp: 250 })
+    mocks.workouts.mockResolvedValue([workout('w', { intensity: 1.1, ...extra })])
+    const chart = await run('power-duration', { mode: 'time-above-threshold' })
+    expect(chart.datasets[0].data[0]).toBe(expected)
+  })
 })

@@ -81,6 +81,10 @@ defineRouteMeta({
   }
 })
 
+const DAY_MS = 86_400_000
+/** For the whole history: a longer break between two workouts is left out of the chart. */
+const MAX_EMPTY_DAYS = 366
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -158,15 +162,23 @@ export default defineEventHandler(async (event) => {
 
   // Fill in missing days for smoother trends
   const filledWorkouts = []
-  // The athlete's calendar days, as keys
-  const allDays: string[] = []
-  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
-    allDays.push(formatDateUTC(day))
-  }
   const workoutsByDay = new Map<string, typeof workouts>()
   for (const workout of workouts) {
     const key = getTimestampDateKey(workout.date, timezone)
     workoutsByDay.set(key, [...(workoutsByDay.get(key) || []), workout])
+  }
+  // The athlete's calendar days, as keys
+  const allDays: string[] = []
+  const laterWorkoutDays = [...workoutsByDay.keys()]
+  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
+    const key = formatDateUTC(day)
+    allDays.push(key)
+    if (query.days !== 'all' || key !== laterWorkoutDays[0]) continue
+
+    // A single import with a wrong date, such as 1970, would add many thousands of empty days
+    laterWorkoutDays.shift()
+    const next = Date.parse(laterWorkoutDays[0] ?? formatDateUTC(endDate))
+    if (next - day.getTime() > MAX_EMPTY_DAYS * DAY_MS) day.setTime(next - DAY_MS)
   }
 
   const noScores = {
