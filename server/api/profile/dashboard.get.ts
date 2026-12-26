@@ -323,10 +323,19 @@ export default defineEventHandler(async (event) => {
     const recentRestingHR = wellnessData?.restingHr ?? null
     const recentHRV = wellnessData?.hrv ?? null
     const recentWeight = effectiveWeight.value
-    const [measured] = latestBodyFatWellness
-      ? await applyMeasurementCorrections(user.id, [latestBodyFatWellness])
-      : []
-    const recentBodyFat = measured?.bodyFat ?? null
+    let bodyFatDay = latestBodyFatWellness
+    let recentBodyFat: number | null = null
+    // A reading deleted in Measurements leaves its day without one: then the one before counts
+    while (bodyFatDay) {
+      const [measured] = await applyMeasurementCorrections(user.id, [bodyFatDay])
+      recentBodyFat = measured?.bodyFat ?? null
+      if (recentBodyFat !== null) break
+      bodyFatDay = await prisma.wellness.findFirst({
+        where: { userId: user.id, date: { lt: bodyFatDay.date }, bodyFat: { not: null } },
+        orderBy: { date: 'desc' },
+        select: { id: true, date: true, bodyFat: true }
+      })
+    }
 
     const dailyMetricSleepData = latestSleepDailyMetric
       ? {

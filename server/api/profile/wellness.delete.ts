@@ -59,6 +59,9 @@ export default defineEventHandler(async (event) => {
           { id: string }[]
         >`SELECT "id" FROM "Wellness" WHERE "userId" = ${userId} FOR UPDATE`
 
+        // Also their copies in Measurements: a correction of one must be read, not deleted unseen.
+        await tx.$queryRaw`SELECT "id" FROM "BodyMeasurementEntry" WHERE "userId" = ${userId} AND "sourceRefType" = 'wellness' FOR UPDATE`
+
         const correctedEntries = await tx.bodyMeasurementEntry.findMany({
           where: {
             userId,

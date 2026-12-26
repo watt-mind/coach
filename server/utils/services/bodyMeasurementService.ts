@@ -427,13 +427,24 @@ export const bodyMeasurementService = {
   ) {
     // PATCH clears retire the linked metric across its original and manual-edit sources.
     if (clearedMetricKeys.length > 0) {
+      const linked = {
+        userId,
+        sourceRefType: 'wellness',
+        metricKey: { in: clearedMetricKeys },
+        isDeleted: false
+      }
+      await client.bodyMeasurementEntry.updateMany({
+        where: { ...linked, sourceRefId: wellness.id },
+        data: { isDeleted: true }
+      })
+      // Also what was moved here in Measurements from another day, and shows on this one
+      const dayStart = new Date(wellness.date)
+      dayStart.setUTCHours(0, 0, 0, 0)
       await client.bodyMeasurementEntry.updateMany({
         where: {
-          userId,
-          sourceRefType: 'wellness',
-          sourceRefId: wellness.id,
-          metricKey: { in: clearedMetricKeys },
-          isDeleted: false
+          ...linked,
+          recordedAt: { gte: dayStart, lt: new Date(dayStart.getTime() + 86_400_000) },
+          customMetrics: { path: [USER_EDITED_KEY], equals: true }
         },
         data: { isDeleted: true }
       })
