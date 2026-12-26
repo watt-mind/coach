@@ -137,3 +137,7 @@ it('fills distance without replacing a saved structure, intensity or TSS', async
   await planned.parseAsync([], { from: 'user' })
   expect(db.update.mock.calls[0]![0].data).toStrictEqual({ distanceMeters: 5000 })
 })
+it('does not infer a maximum from average power', async () => {
+  await watts.parseAsync([], { from: 'user' })
+  expect(db.execute.mock.calls[0]![1].sql).not.toContain('averageWatts')
+})

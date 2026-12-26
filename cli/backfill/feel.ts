@@ -88,7 +88,7 @@ backfillFeelCommand
           // Check if feel changed
           // normalized.feel should be (6 - raw.feel)
           // workout.feel is the current DB value
-          if (normalized.feel !== workout.feel) {
+          if (normalized.feel != null && normalized.feel !== workout.feel) {
             if (isDryRun) {
               console.log(
                 chalk.green(
