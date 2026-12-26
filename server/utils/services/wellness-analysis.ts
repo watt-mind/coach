@@ -233,7 +233,8 @@ export async function analyzeWellness(
     // Fetch 30-day history for context
     const endDate = wellness.date
     const startDate = new Date(wellness.date)
-    startDate.setDate(startDate.getDate() - 30)
+    // The day itself is one of the 30
+    startDate.setUTCDate(startDate.getUTCDate() - 29)
 
     const eventContextStartDate = new Date(wellness.date)
     eventContextStartDate.setUTCDate(eventContextStartDate.getUTCDate() - 14)
@@ -306,8 +307,10 @@ export async function analyzeWellness(
     const readinessScale = await getReadinessScale(userId)
 
     // Format recent history (last 5 days) for trend context
+    const firstRecentDay = new Date(wellness.date)
+    firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 4)
     const recentHistory = history
-      .slice(-5)
+      .filter((h) => h.date >= firstRecentDay)
       .map((h) => {
         const date = h.date.toISOString().split('T')[0]
         const parts = [`- ${date}:`]

@@ -879,5 +879,6 @@
   "preset_source_zones": "Zonas del entrenamiento",
   "preset_source_intervals": "Intervalos del entrenamiento",
   "comparison_choose_workouts": "Elegir entrenamientos",
-  "builder_toast_field_required": "Elige un campo para cada métrica."
+  "builder_toast_field_required": "Elige un campo para cada métrica.",
+  "browser_more_workouts": "Se muestran los {shown} entrenamientos más recientes de {total}. Acota la búsqueda o los filtros para encontrar los anteriores."
 }

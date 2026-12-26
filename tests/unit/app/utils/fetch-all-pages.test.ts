@@ -13,7 +13,7 @@ describe('fetchAllPages', () => {
     expect(await fetchAllPages(fetchPage)).toEqual(all)
     expect(fetchPage.mock.calls).toEqual([
       [0, 1000],
-      [1000, 1000]
+      [999, 1000]
     ])
   })
 
@@ -31,13 +31,33 @@ describe('fetchAllPages', () => {
     expect(fetchPage).toHaveBeenCalledTimes(3)
   })
 
-  it('drops ids repeated across pages', async () => {
-    const pages = [[{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }], []]
-    const fetchPage = vi.fn(async (offset: number) => pages[offset / 2]!)
+  it('starts again when a row is deleted while the pages load', async () => {
+    let all = rows(2500)
+    const fetchPage = vi.fn(async (offset: number, limit: number) => {
+      const page = all.slice(offset, offset + limit)
+      // The newest one goes after the first page has arrived
+      if (fetchPage.mock.calls.length === 1) all = all.slice(1)
+      return page
+    })
 
-    const result = await fetchAllPages(fetchPage, 2)
+    expect(await fetchAllPages(fetchPage)).toEqual(all)
+  })
 
-    expect(result.map((w) => w.id)).toEqual(['a', 'b', 'c'])
+  it('gives up after three attempts, without repeating an id', async () => {
+    let calls = 0
+    // Every request finds one more row at the top
+    const fetchPage = vi.fn(async (offset: number, limit: number) => {
+      const added = calls++
+      return Array.from({ length: added + 5 }, (_, i) => ({ id: `w${i - added}` })).slice(
+        offset,
+        offset + limit
+      )
+    })
+
+    const result = await fetchAllPages(fetchPage, 3)
+
+    expect(new Set(result.map((w) => w.id)).size).toBe(result.length)
+    expect(fetchPage.mock.calls.filter(([offset]) => offset === 0)).toHaveLength(3)
   })
 
   it('stops if the server keeps returning the same full page', async () => {

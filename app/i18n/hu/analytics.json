@@ -879,5 +879,6 @@
   "preset_source_zones": "Edzés zónái",
   "preset_source_intervals": "Edzés intervallumai",
   "comparison_choose_workouts": "Edzések kiválasztása",
-  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz."
+  "builder_toast_field_required": "Válassz mezőt minden mutatóhoz.",
+  "browser_more_workouts": "A(z) {total} edzés közül a legújabb {shown} látható. A régebbiekhez szűkítsd a keresést vagy a szűrőket."
 }

@@ -50,3 +50,30 @@ it.each([
   const page = await mount()
   expect(page.isEmpty).toBe(empty)
 })
+
+it('loads the whole history and counts the logged days only', async () => {
+  const targets = Array.from({ length: 1000 }, (_, i) => ({
+    id: `t${i}`,
+    date: '2026-05-01',
+    calories: null,
+    caloriesGoal: 2500
+  }))
+  const oldest = { id: 'old', date: '2015-01-01', calories: 4000, overallScore: 7 }
+  const offsets: number[] = []
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string, options?: any) => {
+      if (url !== '/api/nutrition') return []
+      const { offset, limit } = options.query
+      offsets.push(offset)
+      return { nutrition: [...targets, oldest].slice(offset, offset + limit) }
+    })
+  )
+  const page = (await mountSuspended(NutritionHistoryPage, { shallow: true })).vm as any
+  await flushPromises()
+
+  expect(offsets).toEqual([0, 999])
+  expect(page.totalNutrition).toBe(1)
+  expect(page.avgCalories).toBe(4000)
+  expect(page.avgScore).toBe(7)
+})

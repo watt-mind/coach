@@ -879,5 +879,6 @@
   "preset_source_zones": "Зоны тренировки",
   "preset_source_intervals": "Интервалы тренировки",
   "comparison_choose_workouts": "Выбрать тренировки",
-  "builder_toast_field_required": "Выберите поле для каждого показателя."
+  "builder_toast_field_required": "Выберите поле для каждого показателя.",
+  "browser_more_workouts": "Показаны последние {shown} из {total} тренировок. Уточните поиск или фильтры, чтобы найти более ранние."
 }

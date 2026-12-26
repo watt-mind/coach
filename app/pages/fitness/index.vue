@@ -391,6 +391,7 @@
     activeMetricSettings.value = { key, title }
   }
 
+  const ALL_TIME = 3650
   const selectedPeriod = ref<string | number>(30)
   const periodOptions = computed(() => [
     { label: t.value('period_7_days'), value: 7 },
@@ -398,7 +399,7 @@
     { label: t.value('period_30_days'), value: 30 },
     { label: t.value('period_90_days'), value: 90 },
     { label: t.value('period_year_to_date'), value: 'YTD' },
-    { label: t.value('period_all_time'), value: 3650 }
+    { label: t.value('period_all_time'), value: ALL_TIME }
   ])
 
   const {
@@ -422,11 +423,13 @@
         months:
           selectedPeriod.value === 'YTD'
             ? 'YTD'
-            : Math.ceil(
-                (typeof selectedPeriod.value === 'string'
-                  ? parseInt(selectedPeriod.value)
-                  : selectedPeriod.value) / 30
-              )
+            : selectedPeriod.value === ALL_TIME
+              ? 'ALL'
+              : Math.ceil(
+                  (typeof selectedPeriod.value === 'string'
+                    ? parseInt(selectedPeriod.value)
+                    : selectedPeriod.value) / 30
+                )
       }))
     }),
     (useFetch as any)('/api/goals'),
@@ -500,7 +503,9 @@
     const endDate = getUserLocalDate()
     let startDate: Date
 
-    if (selectedPeriod.value === 'YTD') {
+    if (selectedPeriod.value === ALL_TIME) {
+      startDate = new Date(0)
+    } else if (selectedPeriod.value === 'YTD') {
       startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 0, 1))
     } else {
       const days =
@@ -527,12 +532,12 @@
       const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 30)
       const baselineStart = new Date(startDate)
       baselineStart.setUTCDate(startDate.getUTCDate() - windowDays)
-      const earliest = new Date(endDate)
-      earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
           compact: true,
-          startDate: (baselineStart < earliest ? earliest : baselineStart).toISOString(),
+          ...(selectedPeriod.value === ALL_TIME
+            ? { allTime: true }
+            : { startDate: baselineStart.toISOString() }),
           endDate: endDate.toISOString()
         }
       })

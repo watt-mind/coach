@@ -65,6 +65,27 @@ describe('GET /api/wellness', () => {
       vi.useRealTimers()
     }
   })
+  it('returns the whole history on request, however long', async () => {
+    const handler = await getHandler()
+    await handler({ query: { allTime: 'true', endDate: '2026-12-26' } } as any)
+
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date(0), endDate: new Date('2026-12-26') })
+    )
+  })
+
+  it('gives the hours of a night that is stored in seconds only', async () => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date: new Date('2026-07-01'), sleepHours: null, sleepSecs: 28800 },
+      { id: 'w-2', date: new Date('2026-07-02'), sleepHours: 6, sleepSecs: null }
+    ] as any)
+    const handler = await getHandler()
+    const result: any = await handler({ query: { compact: 'true' } } as any)
+
+    expect(result.map((w: any) => w.sleepHours)).toEqual([8, 6])
+  })
+
   it('projects Fitness readings and skips feedback only on request', async () => {
     const handler = await getHandler()
     await handler({ query: { compact: 'true' } } as any)

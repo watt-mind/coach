@@ -879,5 +879,6 @@
   "preset_source_zones": "Workout zones",
   "preset_source_intervals": "Workout intervals",
   "comparison_choose_workouts": "Choose workouts",
-  "builder_toast_field_required": "Choose a field for every metric."
+  "builder_toast_field_required": "Choose a field for every metric.",
+  "browser_more_workouts": "Showing the newest {shown} of {total} workouts. Narrow the search or filters to find older ones."
 }
