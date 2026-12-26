@@ -5,5 +5,11 @@
   "WorkoutReceived": "Allenamento registrato – {value}",
   "WorkoutAnalysisReady": "La tua analisi di {value} è pronta",
   "ThresholdUpdateDetected": "Nuova soglia rilevata – {value}",
-  "DailyRecommendation": "Allenamento di oggi – {value}"
+  "DailyRecommendation": "Allenamento di oggi – {value}",
+  "decision_proceed": "Procedi come previsto",
+  "decision_modify": "Modifica allenamento",
+  "decision_reduce": "Riduci intensità",
+  "decision_rest": "Giorno di riposo",
+  "decision_optional": "Allenamento facoltativo",
+  "threshold_pace": "Ritmo di soglia"
 }

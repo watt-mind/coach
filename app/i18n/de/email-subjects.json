@@ -5,5 +5,11 @@
   "WorkoutReceived": "Training erfasst – {value}",
   "WorkoutAnalysisReady": "Deine Analyse für {value} ist fertig",
   "ThresholdUpdateDetected": "Neuer Schwellenwert erkannt – {value}",
-  "DailyRecommendation": "Heutiges Training – {value}"
+  "DailyRecommendation": "Heutiges Training – {value}",
+  "decision_proceed": "Wie geplant fortfahren",
+  "decision_modify": "Workout anpassen",
+  "decision_reduce": "Intensität reduzieren",
+  "decision_rest": "Ruhetag",
+  "decision_optional": "Optionale Einheit",
+  "threshold_pace": "Schwellentempo"
 }

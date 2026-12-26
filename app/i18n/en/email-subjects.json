@@ -5,5 +5,11 @@
   "WorkoutReceived": "Workout logged — {value}",
   "WorkoutAnalysisReady": "Your analysis is ready for {value}",
   "ThresholdUpdateDetected": "New threshold detected — {value}",
-  "DailyRecommendation": "Today’s training — {value}"
+  "DailyRecommendation": "Today’s training — {value}",
+  "decision_proceed": "Proceed as planned",
+  "decision_modify": "Modify workout",
+  "decision_reduce": "Reduce intensity",
+  "decision_rest": "Rest day",
+  "decision_optional": "Optional session",
+  "threshold_pace": "Threshold pace"
 }

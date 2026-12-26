@@ -5,5 +5,11 @@
   "WorkoutReceived": "トレーニングを記録しました（{value}）",
   "WorkoutAnalysisReady": "{value} の分析が完了しました",
   "ThresholdUpdateDetected": "新しい閾値を検出しました（{value}）",
-  "DailyRecommendation": "今日のトレーニング（{value}）"
+  "DailyRecommendation": "今日のトレーニング（{value}）",
+  "decision_proceed": "予定どおり実施",
+  "decision_modify": "ワークアウトを変更",
+  "decision_reduce": "強度を下げる",
+  "decision_rest": "休養日",
+  "decision_optional": "任意のトレーニング",
+  "threshold_pace": "閾値ペース"
 }

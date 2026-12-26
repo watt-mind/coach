@@ -11,7 +11,7 @@ import zh from '../../app/i18n/zh/email-subjects.json'
 
 const subjectsWithData: Record<string, typeof en> = { de, en, es, fr, hu, it, ja, nl, ru, zh }
 
-function subjectValue(key: string, props: Record<string, unknown>) {
+function subjectValue(key: string, props: Record<string, unknown>, messages: typeof en) {
   switch (key) {
     case 'SubscriptionStarted': {
       const tier = String(props.tier ?? '')
@@ -19,8 +19,21 @@ function subjectValue(key: string, props: Record<string, unknown>) {
         .toLowerCase()
       return tier.charAt(0).toUpperCase() + tier.slice(1)
     }
-    case 'DailyRecommendation':
-      return props.recommendation
+    case 'DailyRecommendation': {
+      const decisions: Record<string, string> = {
+        PROCEED: messages.decision_proceed,
+        MODIFY: messages.decision_modify,
+        'REDUCE INTENSITY': messages.decision_reduce,
+        REST: messages.decision_rest,
+        'OPTIONAL SESSION': messages.decision_optional
+      }
+      return decisions[
+        String(props.recommendation ?? '')
+          .trim()
+          .toUpperCase()
+          .replaceAll('_', ' ')
+      ]
+    }
     case 'WorkoutReceived': {
       const workout =
         props.distanceValue && props.distanceUnitLabel
@@ -33,8 +46,18 @@ function subjectValue(key: string, props: Record<string, unknown>) {
     }
     case 'WorkoutAnalysisReady':
       return props.workoutTitle
-    case 'ThresholdUpdateDetected':
-      return [props.sportProfileName, props.metricLabel].filter(Boolean).join(' ')
+    case 'ThresholdUpdateDetected': {
+      const metrics: Record<string, string> = {
+        'Lactate Threshold Heart Rate': 'LTHR',
+        'Functional Threshold Power': 'FTP',
+        'Peak Heart Rate': 'HRmax',
+        'Threshold Pace': messages.threshold_pace,
+        FTP: 'FTP',
+        LTHR: 'LTHR'
+      }
+      const metric = metrics[String(props.metricLabel ?? '')]
+      return [props.sportProfileName, metric].filter(Boolean).join(' ')
+    }
     case 'CoachInvite':
       return props.coachName
     case 'TeamInvite':
@@ -158,9 +181,9 @@ export function resolveEmailSubject(
 ): string {
   const normLang = (lang || 'en').toLowerCase().slice(0, 2)
   if (templateKey === 'MarketingBroadcast' && fallbackSubject) return fallbackSubject
-  const value = subjectValue(templateKey, props)
+  const messages = subjectsWithData[normLang] ?? en
+  const value = subjectValue(templateKey, props, messages)
   if (value) {
-    const messages = subjectsWithData[normLang] ?? en
     return messages[templateKey as keyof typeof en].replace('{value}', () =>
       String(value).replace(/[\r\n]+/g, ' ')
     )
