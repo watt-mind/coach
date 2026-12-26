@@ -320,10 +320,7 @@ export const analyzePlanAdherenceTask = task({
           })
           await prisma.planAdherence.updateMany({
             where: { id: recordId, workoutId, plannedWorkoutId },
-            data: {
-              analysisStatus: 'QUOTA_EXCEEDED',
-              summary: 'Workout analysis quota exceeded.'
-            }
+            data: { analysisStatus: 'QUOTA_EXCEEDED' }
           })
           return { success: false, reason: 'QUOTA_EXCEEDED' }
         }
@@ -430,10 +427,8 @@ export const analyzePlanAdherenceTask = task({
           plannedWorkoutId,
           analysisStatus: { in: getOwnedAnalysisStatuses(context) }
         },
-        data: {
-          analysisStatus,
-          ...(analysisStatus === 'FAILED' ? { summary: 'Analysis failed: ' + error.message } : {})
-        }
+        // The result of an earlier run stays whole: nothing it compared has changed
+        data: { analysisStatus }
       })
 
       throw error

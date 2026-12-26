@@ -26,10 +26,10 @@ import {
   clampAnalysisScore
 } from '../server/utils/services/workout-analysis-prompt'
 import { generateWorkoutAnalysis } from '../server/utils/services/workout-analysis-generation'
+import { saveWorkoutAnalysis } from '../server/utils/workout-analysis-result'
 import { BACKGROUND_AI_RETRY, isRetryAttempt } from '../server/utils/task-retry'
 import { allowsAutomaticAi } from '../server/utils/ai-consent'
 import {
-  ANALYSIS_RESULT_STATUSES,
   getFailedAttemptStatus,
   getOwnedAnalysisStatuses,
   getStartableAnalysisStatuses,
@@ -80,6 +80,7 @@ export const analyzeWorkoutTask = task({
         return SUPERSEDED_RUN_RESULT
       }
 
+      const readAt = new Date()
       const workoutRecord = await prisma.workout.findUnique({
         where: { id: workoutId },
         include: {
@@ -330,14 +331,12 @@ export const analyzeWorkoutTask = task({
 
       // Clamp 1-10 (and normalize 0-100 style values) so DB check constraints hold.
       // Save both formats to the database, including scores and explanations
-      const saved = await workoutRepository.updateAnalysis(
-        workoutId,
-        ANALYSIS_RESULT_STATUSES,
+      const saved = await saveWorkoutAnalysis(
+        workout,
+        readAt,
         {
           aiAnalysis: markdownAnalysis,
           aiAnalysisJson: structuredAnalysis as any,
-          aiAnalysisStatus: 'COMPLETED',
-          aiAnalyzedAt: new Date(),
           // Store scores for easy querying and tracking
           overallScore: clampAnalysisScore(structuredAnalysis.scores?.overall),
           technicalScore: clampAnalysisScore(structuredAnalysis.scores?.technical),
@@ -381,6 +380,11 @@ export const analyzeWorkoutTask = task({
         await pbDetectionService.detectPBs(workoutId)
       } catch (pbError) {
         logger.warn('PB detection failed', { workoutId, error: pbError })
+      }
+
+      if (saved === 'OUTDATED') {
+        logger.log('The workout changed during its analysis', { workoutId })
+        return { success: true, workoutId, outdated: true }
       }
 
       if (source === 'AUTOMATIC') {

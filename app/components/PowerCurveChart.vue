@@ -10,6 +10,19 @@
       </p>
     </div>
 
+    <div v-else-if="hasFailed" class="flex h-24 flex-col items-center justify-center gap-3">
+      <p class="text-sm text-muted text-center">{{ t('chart_load_failed') }}</p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="sm"
+        icon="i-ph-arrows-clockwise-bold"
+        @click="fetchPowerCurve()"
+      >
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+
     <div v-else-if="!hasPowerData" class="flex h-24 items-center justify-center">
       <p class="text-sm text-muted text-center">{{ t('chart_empty') }}</p>
     </div>
@@ -107,6 +120,7 @@
 
   const theme = useTheme()
   const loading = ref(true)
+  const hasFailed = ref(false)
   const powerData = ref<any>(null)
 
   const chartSettings = computed(() => ({
@@ -174,6 +188,7 @@
   async function fetchPowerCurve() {
     const request = ++latestRequest
     loading.value = true
+    hasFailed.value = false
 
     try {
       let endpoint = ''
@@ -200,6 +215,7 @@
       console.error('Error fetching power curve:', e)
       if (isChartActive.value && request === latestRequest) {
         powerData.value = null
+        hasFailed.value = true
       }
     } finally {
       if (isChartActive.value && request === latestRequest) {

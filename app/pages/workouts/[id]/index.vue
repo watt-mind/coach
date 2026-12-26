@@ -265,7 +265,7 @@
                 </div>
               </div>
               <NuxtLink
-                v-if="workout.summaryPolyline"
+                v-if="workout.summaryPolyline && shouldShowMap(workout)"
                 :to="`/workouts/${workout.id}/map`"
                 :aria-label="t('map_analysis')"
                 class="hidden h-24 w-28 shrink-0 overflow-hidden rounded-xl border border-default bg-muted hover:border-accented sm:block"
@@ -276,6 +276,17 @@
                   class="text-primary"
                 />
               </NuxtLink>
+              <!-- The map page needs the recorded points: without them there is only the outline. -->
+              <div
+                v-else-if="workout.summaryPolyline"
+                class="hidden h-24 w-28 shrink-0 overflow-hidden rounded-xl border border-default bg-muted sm:block"
+              >
+                <UiWorkoutRoutePreview
+                  :polyline="workout.summaryPolyline"
+                  size="w-full h-full"
+                  class="text-primary"
+                />
+              </div>
             </div>
 
             <div v-if="showTagEditor" class="mt-4 space-y-3 border-t border-default pt-4">
@@ -471,6 +482,7 @@
           >
             <AdvancedWorkoutMetrics
               :workout-id="workout.id"
+              :activity-type="workout.type"
               :analysis="intervalAnalysis"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
@@ -566,7 +578,7 @@
               :notes-updated-at="workout.notesUpdatedAt"
               :api-endpoint="`/api/workouts/${workout.id}/notes`"
               class="border-0! p-0!"
-              @update:notes-updated-at="workout.notesUpdatedAt = $event"
+              @update:notes-updated-at="onNotesSaved"
             />
           </UiFold>
 
@@ -770,7 +782,7 @@
     v-if="workout && hasEditModalOpened"
     v-model:open="isEditModalOpen"
     :workout="workout"
-    @updated="fetchWorkout"
+    @updated="fetchWorkout()"
     @delete="onDeleteRequested"
   />
 
@@ -864,10 +876,10 @@
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
-  import { useNow } from '@vueuse/core'
+  import { useIntervalFn, useNow } from '@vueuse/core'
   import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
-  import { isAnalysisInProgress } from '#shared/analysis-status'
+  import { isAnalysisInProgress, STALE_PROCESSING_MS } from '#shared/analysis-status'
   import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import type { TriggerRun } from '~/utils/user-runs-client'
   import type { ChartMetric } from '#shared/workout-render-model'
@@ -1017,7 +1029,9 @@
   // after 5 minutes, when the analyze endpoint accepts a new request for it.
   const isAnalyzingWorkout = computed(() => {
     const { aiAnalysisStatus: status, updatedAt } = workout.value || {}
-    return analyzingWorkout.value || isAnalysisInProgress(status, updatedAt)
+    return (
+      analyzingWorkout.value || isAnalysisInProgress(status, updatedAt, quotaClock.value.getTime())
+    )
   })
   const unlinkingPlannedWorkout = ref(false)
   const promoting = ref(false)
@@ -1418,7 +1432,7 @@
       })
 
     // Training status
-    if (workout.value.ctl)
+    if (workout.value.ctl != null)
       metrics.push({
         key: 'ctl',
         label: t.value('detail_ctl_fitness'),
@@ -1426,7 +1440,7 @@
         value: formatNumber(workout.value.ctl, 1),
         numericValue: workout.value.ctl
       })
-    if (workout.value.atl)
+    if (workout.value.atl != null)
       metrics.push({
         key: 'atl',
         label: t.value('detail_atl_fatigue'),
@@ -1824,7 +1838,9 @@
   const getBlocks = (metric: ChartMetric) =>
     getPlannedBlocks(workout.value?.plannedWorkout, metric, sportSettings.value)
 
-  const isPaceSport = computed(() => /run|walk|hike|swim/i.test(workout.value?.type ?? ''))
+  const isPaceSport = computed(() =>
+    /run|treadmill|walk|hike|swim/i.test(workout.value?.type ?? '')
+  )
   const executionMetric = computed(() =>
     getExecutionMetric(
       workout.value?.streams?.time?.length ? workout.value.streams : null,
@@ -1851,41 +1867,63 @@
       (intervalAnalysis.value?.intervals ?? []).filter(({ type }: any) => type === 'WORK').length
   )
 
-  async function fetchIntervalAnalysis() {
+  async function fetchIntervalAnalysis(request: number) {
     const id = workout.value?.id
-    intervalAnalysis.value = null
-    if (!id || !shouldShowDetailedPacing(workout.value)) return
+    if (!id || !shouldShowDetailedPacing(workout.value)) {
+      intervalAnalysis.value = null
+      return
+    }
     try {
       const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`)
-      if (isPageActive.value && workout.value?.id === id) intervalAnalysis.value = result
+      if (isPageActive.value && request === latestRequest) intervalAnalysis.value = result
     } catch (e) {
       console.error('Error fetching interval analysis:', e)
     }
   }
 
-  // Fetch workout data
-  async function fetchWorkout() {
+  // Only the answer to the latest request may be shown
+  let latestRequest = 0
+  let loadedRouteId: unknown = null
+
+  /**
+   * Loads the workout. A workout that is already shown stays on the page meanwhile, with the note
+   * the athlete may be writing; `reload` starts over, for when its recording was replaced.
+   */
+  async function fetchWorkout({ reload = false } = {}) {
     if (!isPageActive.value) return
-    loading.value = true
+    const request = ++latestRequest
+    const isCurrent = () => isPageActive.value && request === latestRequest
+    const id = route.params.id
+    const isRefresh = !reload && loadedRouteId === id
+    if (!isRefresh) {
+      loading.value = true
+      intervalAnalysis.value = null
+    }
     error.value = null
     try {
-      const id = route.params.id
       const result = await $fetch<any, string & {}>(`/api/workouts/${id}`)
-      if (!isPageActive.value) return
+      if (!isCurrent()) return
       if (result?.streams) {
         result.streams = markRaw(result.streams)
       }
       workout.value = result
-      void fetchIntervalAnalysis()
+      loadedRouteId = id
+      void fetchIntervalAnalysis(request)
     } catch (e: any) {
-      if (!isPageActive.value) return
-      error.value = errorText(e) || t.value('error_failed_to_load')
+      if (!isCurrent()) return
       console.error('Error fetching workout:', e)
+      const message = errorText(e) || t.value('error_failed_to_load')
+      if (isRefresh) toast.add({ title: message, color: 'error' })
+      else error.value = message
     } finally {
-      if (isPageActive.value) {
-        loading.value = false
-      }
+      if (isCurrent()) loading.value = false
     }
+  }
+
+  function onNotesSaved(updatedAt: string) {
+    workout.value.notesUpdatedAt = updatedAt
+    // The analysis may have been about the earlier note
+    if (isAnalyzed.value) void fetchWorkout()
   }
 
   async function saveLocalTags() {
@@ -1954,8 +1992,10 @@
         return
       }
 
-      // Update status
+      // From here on the status says whether the run is still expected
       workout.value.aiAnalysisStatus = result.status
+      workout.value.updatedAt = new Date().toISOString()
+      analyzingWorkout.value = false
       if (result.jobId) startedRunIds.add(result.jobId)
       refreshRuns()
 
@@ -1994,11 +2034,13 @@
     if (!workout.value) return
 
     analyzingAdherence.value = true
+    const before = { startedAt: Date.now(), updatedAt: workout.value.planAdherence?.updatedAt }
     try {
       const result = await $fetch<any, string & {}>(
         `/api/workouts/${workout.value.id}/analyze-adherence`,
         { method: 'POST' }
       )
+      adherenceBefore = before
       if (result?.taskId) startedRunIds.add(result.taskId)
       refreshRuns()
 
@@ -2089,6 +2131,43 @@
       publishingSummary.value = false
     }
   }
+
+  let adherenceBefore: { startedAt: number; updatedAt?: string } | null = null
+
+  // The message that a run has ended can get lost, so the stored state is looked up as well.
+  useIntervalFn(async () => {
+    const { id, aiAnalysisStatus, updatedAt } = workout.value ?? {}
+    const wasAnalyzing = isAnalysisInProgress(aiAnalysisStatus, updatedAt)
+    if (!id || (!wasAnalyzing && !analyzingAdherence.value)) return
+    if (
+      analyzingAdherence.value &&
+      adherenceBefore &&
+      Date.now() - adherenceBefore.startedAt >= STALE_PROCESSING_MS
+    ) {
+      analyzingAdherence.value = false
+    }
+    const latest = await $fetch<any, string & {}>(`/api/workouts/${id}?includeStreams=false`).catch(
+      () => null
+    )
+    if (!latest || !isPageActive.value || workout.value?.id !== id) return
+
+    const { planAdherence: adherence } = latest
+    const isAdherenceDone =
+      analyzingAdherence.value &&
+      adherenceBefore &&
+      adherence &&
+      adherence.updatedAt !== adherenceBefore.updatedAt &&
+      !isAnalysisInProgress(adherence.analysisStatus, adherence.updatedAt)
+    if (wasAnalyzing) {
+      workout.value.aiAnalysisStatus = latest.aiAnalysisStatus
+      workout.value.updatedAt = latest.updatedAt
+    }
+    const isAnalysisDone =
+      wasAnalyzing && !isAnalysisInProgress(latest.aiAnalysisStatus, latest.updatedAt)
+
+    if (isAdherenceDone) analyzingAdherence.value = false
+    if (isAdherenceDone || isAnalysisDone) await fetchWorkout()
+  }, 60_000)
 
   const startedRunIds = new Set<string>()
   const isRunOfThisWorkout = (run: TriggerRun) =>
@@ -2210,7 +2289,7 @@
       isDuplicateUnlinkModalOpen.value = false
       duplicateUnlinkTargetId.value = null
       duplicateUnlinkTargetName.value = ''
-      await fetchWorkout()
+      await fetchWorkout({ reload: true })
     } catch (e: any) {
       console.error('Failed to unlink duplicate workout:', e)
       toast.add({
@@ -2240,7 +2319,7 @@
       })
 
       // Refresh to reflect changes
-      await fetchWorkout()
+      await fetchWorkout({ reload: true })
       isPromoteModalOpen.value = false
     } catch (e: any) {
       console.error('Failed to promote workout:', e)
@@ -2305,9 +2384,11 @@
       navigateTo(`/workouts/${neighborId}`)
     } else {
       // Fallback: if no neighbor, go to activities for that date range
-      const baseDate = new Date(workout.value.date)
-      const targetDate = new Date(baseDate)
-      targetDate.setDate(baseDate.getDate() + direction)
+      // The day before or after the athlete's own day; UTC keeps the calculation free of clock changes
+      const targetDate = new Date(
+        new Date(workout.value.date).toLocaleDateString('en-CA', { timeZone: timezone.value })
+      )
+      targetDate.setUTCDate(targetDate.getUTCDate() + direction)
       navigateTo({
         path: '/activities',
         query: { date: targetDate.toISOString().split('T')[0] }
@@ -2550,31 +2631,32 @@
     if (!w) return []
     const form = calculateForm(w)
     const load = Math.round(getStressScore(w))
+    const isTrimp = getStressScoreUnit(w) === 'TRIMP'
     return [
       {
         key: 'Fitness (CTL)',
         label: t.value('detail_fitness_ctl'),
         help: tt.value('fitness_ctl'),
-        metric: w.ctl ? Math.round(w.ctl) : 0,
-        value: w.ctl ? Math.round(w.ctl) : '-'
+        metric: w.ctl != null ? Math.round(w.ctl) : '-',
+        value: w.ctl != null ? Math.round(w.ctl) : '-'
       },
       {
         key: 'Fatigue (ATL)',
         label: t.value('detail_fatigue_atl'),
         help: tt.value('fatigue_atl'),
-        metric: w.atl ? Math.round(w.atl) : 0,
-        value: w.atl ? Math.round(w.atl) : '-'
+        metric: w.atl != null ? Math.round(w.atl) : '-',
+        value: w.atl != null ? Math.round(w.atl) : '-'
       },
       {
         key: 'Form (TSB)',
         label: t.value('detail_form_tsb'),
         help: tt.value('form_tsb'),
-        metric: form || 0,
+        metric: form ?? '-',
         value: form === null ? '-' : `${form > 0 ? '+' : ''}${form}`
       },
       {
-        key: 'TSS (Load)',
-        label: t.value('detail_load_tss'),
+        key: isTrimp ? 'TRIMP' : 'TSS (Load)',
+        label: isTrimp ? 'TRIMP' : t.value('detail_load_tss'),
         help: tt.value('tss_load'),
         metric: load,
         value: formatNumber(load)
@@ -2657,7 +2739,7 @@
   )
 
   function calculateForm(workout: any) {
-    if (!workout || workout.ctl === null || workout.atl === null) return null
+    if (workout?.ctl == null || workout.atl == null) return null
     return Math.round(workout.ctl - workout.atl)
   }
 

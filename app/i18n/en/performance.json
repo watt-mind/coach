@@ -203,6 +203,7 @@
   "bests_summary_running": "Running",
   "bests_summary_cycling": "Cycling",
   "bests_summary_swimming": "Swimming",
+  "chart_load_failed": "Failed to load the power curve",
   "chart_empty": "No data yet",
   "chart_power": "Power",
   "chart_heart_rate": "Heart rate",

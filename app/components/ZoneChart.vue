@@ -257,7 +257,8 @@
     // Categorize zones into groups (with null checks)
     const z1z2 = (percentages[0] || 0) + (percentages[1] || 0) // Easy/Endurance (Z1+Z2)
     const z3 = percentages[2] || 0 // Tempo (Z3)
-    const z4z5 = (percentages[3] || 0) + (percentages[4] || 0) // Threshold/VO2 Max (Z4+Z5)
+    const aboveZ4 = percentages.slice(4).reduce((sum, share) => sum + share, 0)
+    const z4z5 = (percentages[3] || 0) + aboveZ4 // Threshold and everything harder
 
     // Detection logic with confidence scoring
     let profile: TrainingProfile
@@ -283,7 +284,7 @@
         distribution: t.value('zone_dist_threshold', {
           tempo: formatNumber(z3 + (percentages[3] || 0)),
           easy: formatNumber(z1z2),
-          hard: formatNumber(percentages[4] || 0)
+          hard: formatNumber(aboveZ4)
         }),
         confidence: Math.min(100, (z3 + (percentages[3] || 0)) * 1.5)
       }
@@ -373,6 +374,7 @@
 
     sampledValues.forEach((value: number | null, i: number) => {
       if (value === null || value === undefined) return
+      if (selectedZoneType.value === 'hr' && value <= 0) return
       const zoneIndex = getZoneIndex(value)
       if (zoneIndex >= 0) {
         zoneData[zoneIndex][i] = 1 // Mark this zone as active at this time
@@ -682,6 +684,20 @@
         return 'i-ph-pulse-bold'
     }
   }
+
+  watch(
+    () => props.streamData,
+    (streamData) => {
+      if (streamData) localStreamData.value = streamData
+    }
+  )
+  watch(
+    () => props.activityType,
+    () => {
+      userZones.value = null
+      void fetchData()
+    }
+  )
 
   onMounted(() => {
     fetchData()

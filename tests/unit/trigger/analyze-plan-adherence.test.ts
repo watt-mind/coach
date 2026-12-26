@@ -209,6 +209,22 @@ describe('plan adherence of an activity that is corrected during the analysis', 
     await expect(run()).rejects.toThrow('changed during the analysis')
   })
 
+  it('leaves the earlier result alone when it fails or is over the quota', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.planAdherence.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(prisma.planAdherence.upsert).mockResolvedValue({ id: 'record-1' } as any)
+    generate.mockRejectedValueOnce(new Error('model unavailable'))
+    await expect(run()).rejects.toThrow('model unavailable')
+    vi.mocked(checkQuota).mockRejectedValueOnce(
+      Object.assign(new Error('Quota exceeded'), { statusCode: 429 })
+    )
+    await expect(run()).resolves.toMatchObject({ reason: 'QUOTA_EXCEEDED' })
+
+    expect(vi.mocked(prisma.planAdherence.updateMany).mock.calls.map(([{ data }]) => data)).toEqual(
+      [{ analysisStatus: 'FAILED' }, { analysisStatus: 'QUOTA_EXCEEDED' }]
+    )
+  })
+
   it('marks its record as failed when the activity cannot be read', async () => {
     vi.clearAllMocks()
     vi.mocked(prisma.planAdherence.upsert).mockResolvedValue({ id: 'record-1' } as any)

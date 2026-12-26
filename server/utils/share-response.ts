@@ -1,3 +1,5 @@
+import { isAnalysisOutdated, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
+import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
 
 function pickFields<T extends Record<string, unknown>>(
@@ -89,14 +91,27 @@ const SHARED_WORKOUT_RELATION_FIELDS = {
   streams: ['time', 'heartrate', 'watts', 'hrZoneTimes', 'powerZoneTimes']
 } as const
 
+const hasReadings = (stream: unknown) =>
+  Array.isArray(stream) && stream.some((value) => Number(value) > 0)
+
 /** Allowlisted WORKOUT payload for public share links. */
-export function sanitizeSharedWorkout(workout: Record<string, unknown>) {
-  const shared = pickFields(workout, SHARED_WORKOUT_FIELDS)
+export function sanitizeSharedWorkout(record: Record<string, unknown>) {
+  const workout: Record<string, any> = {
+    ...record,
+    // Visitors cannot tell that an assessment describes an earlier version of the workout
+    ...(isAnalysisOutdated(record) ? { ...WITHOUT_ANALYSIS_SCORES, aiAnalysisJson: null } : {}),
+    ...(record.planAdherence
+      ? { planAdherence: readPlanAdherence(record.planAdherence).result }
+      : {})
+  }
+  const shared: Record<string, any> = pickFields(workout, SHARED_WORKOUT_FIELDS)
   for (const [relation, fields] of Object.entries(SHARED_WORKOUT_RELATION_FIELDS)) {
     if (!(relation in workout)) continue
     const value = workout[relation] as Record<string, unknown> | null
     shared[relation] = value ? pickFields(value, fields) : null
   }
+  // The page offers the pacing chart by this; the readings come from the streams endpoint
+  if (shared.streams && hasReadings(workout.streams.velocity)) shared.streams.hasVelocity = true
   return shared
 }
 

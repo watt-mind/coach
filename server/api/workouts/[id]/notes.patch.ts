@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getServerSession } from '../../../utils/session'
+import { replacesAnalyzedNote } from '../../../../shared/analysis-status'
 
 defineRouteMeta({
   openAPI: {
@@ -95,6 +96,16 @@ export default defineEventHandler(async (event) => {
     notes: notes,
     notesUpdatedAt: new Date()
   })
+
+  if (replacesAnalyzedNote(workout, notes)) {
+    try {
+      if (await workoutRepository.markAnalysisOutdated(workoutId)) {
+        updatedWorkout.aiAnalysisStatus = 'OUTDATED'
+      }
+    } catch (err) {
+      console.error('[WorkoutNotes] Failed to mark the analysis outdated:', err)
+    }
+  }
 
   return {
     success: true,

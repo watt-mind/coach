@@ -203,6 +203,7 @@
   "bests_summary_running": "Бег",
   "bests_summary_cycling": "Велоспорт",
   "bests_summary_swimming": "Плавание",
+  "chart_load_failed": "Не удалось загрузить кривую мощности",
   "chart_empty": "Пока нет данных",
   "chart_power": "Мощность",
   "chart_heart_rate": "Пульс",

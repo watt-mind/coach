@@ -4,6 +4,7 @@ import {
   assertSameDayAsPlan,
   linkWorkoutToPlannedWorkout
 } from '../../../utils/planned-workout-linking'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
@@ -102,7 +103,7 @@ export default defineEventHandler(async (event) => {
   assertSameDayAsPlan(workout, plannedWorkout, timezone)
 
   try {
-    await runSerializable(async (tx) => {
+    const isOtherPlan = await runSerializable(async (tx) => {
       // Serializable isolation prevents concurrent relinks from committing a
       // reconciliation based on an obsolete link or remaining-link count.
       const [currentWorkout, currentPlan] = await Promise.all([
@@ -114,7 +115,9 @@ export default defineEventHandler(async (event) => {
       }
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
+      return currentWorkout.plannedWorkoutId !== plannedWorkoutId
     })
+    if (isOtherPlan) await markAnalysesOutdatedByPlan([workoutId])
 
     // REACTIVE: Trigger fueling plan update for the workout date
     try {

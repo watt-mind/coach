@@ -293,6 +293,7 @@
   async function fetchIntervals() {
     if (props.analysis) {
       data.value = props.analysis
+      error.value = null
       loading.value = false
       return
     }
@@ -303,8 +304,10 @@
         ? `/api/share/workouts/${props.publicToken}/intervals`
         : `/api/workouts/${props.workoutId}/intervals`
 
-      data.value = await $fetch<any, string & {}>(endpoint)
+      const result = await $fetch<any, string & {}>(endpoint)
+      data.value = props.analysis ?? result
     } catch (e: any) {
+      if (props.analysis) return
       console.error('Error fetching intervals:', e)
       error.value = serverError(e) || t.value('intervals_card_load_failed')
     } finally {
@@ -319,20 +322,21 @@
     const isDark = import.meta.client && document.documentElement.classList.contains('dark')
     const metric = data.value.detectionMetric || 'power'
 
-    // Choose dataset based on detection metric
+    // The metric the intervals were found in; provider laps name none, then the best recorded one
+    const recorded = data.value.chartData
+    const shown =
+      [metric, 'power', 'pace', 'heartrate'].find((key) => recorded[key]?.length) ?? 'power'
     let datasetLabel = t.value('intervals_card_power')
-    let datasetData = data.value.chartData.power
+    const datasetData = recorded[shown] ?? []
     let color: string = chartColors.purple // Purple
     let unit = 'W'
 
-    if (metric === 'heartrate' || (!datasetData.length && data.value.chartData.heartrate.length)) {
+    if (shown === 'heartrate') {
       datasetLabel = t.value('intervals_card_hr')
-      datasetData = data.value.chartData.heartrate
       color = chartColors.red // Red
       unit = 'bpm'
-    } else if (metric === 'pace' || (!datasetData.length && data.value.chartData.pace.length)) {
+    } else if (shown === 'pace') {
       datasetLabel = t.value('intervals_card_pace')
-      datasetData = data.value.chartData.pace
       color = chartColors.blue // Blue
       unit = 'm/s'
     }
@@ -422,7 +426,8 @@
           tooltip: {
             callbacks: {
               label: function (context: any) {
-                return `${context.dataset.label}: ${Math.round(context.parsed.y)} ${unit}`
+                const digits = shown === 'pace' ? 2 : 0
+                return `${context.dataset.label}: ${formatNumber(context.parsed.y, digits)} ${unit}`
               },
               afterBody: function (tooltipItems: any[]) {
                 // Find if we are hovering over an interval
@@ -538,8 +543,8 @@
           ? data.value.peaks.pace
           : data.value.peaks.heartrate
 
-    // Return 5min effort (index 3 usually: 5s, 30s, 1m, 5m...) or best available
-    return peaks.find((p: any) => p.duration === 300) || peaks[0]
+    // The card names five minutes; the peaks below list what a shorter recording has
+    return peaks.find((p: any) => p.duration === 300) ?? null
   })
 
   const peakEfforts = computed(() => {
@@ -622,6 +627,13 @@
     if (!mps) return '-'
     return formatPaceShared(1000 / mps, distanceUnits.value)
   }
+
+  watch(
+    () => props.analysis,
+    (analysis) => {
+      if (analysis) void fetchIntervals()
+    }
+  )
 
   onMounted(() => {
     fetchIntervals()

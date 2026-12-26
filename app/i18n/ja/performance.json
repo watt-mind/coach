@@ -203,6 +203,7 @@
   "bests_summary_running": "ランニング",
   "bests_summary_cycling": "サイクリング",
   "bests_summary_swimming": "水泳",
+  "chart_load_failed": "パワーカーブを読み込めませんでした",
   "chart_empty": "データはまだありません",
   "chart_power": "パワー",
   "chart_heart_rate": "心拍数",

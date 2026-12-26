@@ -203,6 +203,7 @@
   "bests_summary_running": "Course à pied",
   "bests_summary_cycling": "Cyclisme",
   "bests_summary_swimming": "Natation",
+  "chart_load_failed": "Impossible de charger la courbe de puissance",
   "chart_empty": "Pas encore de données",
   "chart_power": "Puissance",
   "chart_heart_rate": "Fréquence cardiaque",

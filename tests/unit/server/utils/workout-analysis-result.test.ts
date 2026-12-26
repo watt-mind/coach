@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { saveWorkoutAnalysis } from '../../../../server/utils/workout-analysis-result'
+
+/** The stored row, with the conditional write of the repository. */
+const db = vi.hoisted(() => ({ row: {} as any }))
+
+vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: {
+    updateAnalysis: async (_id: string, statuses: string[], data: any, where: any = {}) => {
+      const matches = Object.entries(where).every(([key, value]: [string, any]) =>
+        value?.gt ? db.row[key] > value.gt : db.row[key] === value
+      )
+      if (!statuses.includes(db.row.aiAnalysisStatus) || !matches) return null
+      return Object.assign(db.row, data)
+    }
+  }
+}))
+
+const readAt = new Date('2026-03-01T10:00:00Z')
+const answer = { aiAnalysis: 'Good ride', overallScore: 8 }
+
+describe('saving the answer of an analysis', () => {
+  let read: any
+
+  beforeEach(() => {
+    db.row = {
+      id: 'w1',
+      plannedWorkoutId: 'p1',
+      notes: 'Tired legs',
+      type: 'Ride',
+      date: new Date('2026-03-01T08:00:00Z'),
+      durationSec: 3600,
+      aiAnalysisStatus: 'PROCESSING',
+      aiAnalyzedAt: null
+    }
+    read = { ...db.row }
+  })
+
+  it('is current when the workout is as the run read it', async () => {
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
+    expect(db.row).toMatchObject({ ...answer, aiAnalysisStatus: 'COMPLETED' })
+  })
+
+  it.each([
+    ['the plan', { plannedWorkoutId: null }],
+    ['a note it read', { notes: 'Fresh legs' }],
+    ['the sport', { type: 'Run' }],
+    ['the duration', { durationSec: 1800 }]
+  ])('is outdated, without scores, when %s changed', async (_name, change) => {
+    Object.assign(db.row, change)
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('OUTDATED')
+    expect(db.row).toMatchObject({
+      aiAnalysis: 'Good ride',
+      overallScore: null,
+      aiAnalysisStatus: 'OUTDATED'
+    })
+  })
+
+  it('stays current when a first note is written meanwhile', async () => {
+    read.notes = null
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
+  })
+
+  it('replaces the outdated answer that an older run saved meanwhile', async () => {
+    Object.assign(db.row, {
+      aiAnalysisStatus: 'OUTDATED',
+      aiAnalyzedAt: new Date(readAt.getTime() + 1000)
+    })
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
+  })
+
+  it('leaves the workout to a newer run', async () => {
+    db.row.aiAnalysisStatus = 'PENDING'
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBeNull()
+    expect(db.row).not.toHaveProperty('aiAnalysis')
+  })
+})

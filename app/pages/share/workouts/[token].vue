@@ -235,6 +235,7 @@
             <UiFold :title="t('workout_advanced_analytics')">
               <AdvancedWorkoutMetrics
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
                 class="border-0! p-0!"
               />
@@ -242,6 +243,7 @@
             <UiFold v-if="hasSpeed" :title="t('workout_pacing')">
               <PacingAnalysis
                 :workout-id="workout.id"
+                :activity-type="workout.type"
                 :public-token="token"
                 :moving-time-sec="workout.durationSec"
                 :distance-meters="workout.distanceMeters"
@@ -450,8 +452,7 @@
 
   function shouldShowPowerCurve(w: any) {
     if (!w) return false
-    // Show power curve if workout has stream data and power metrics
-    return w.streams && (w.averageWatts || w.maxWatts)
+    return Boolean(w.streams?.watts?.some((watts: number | null) => (watts ?? 0) > 0))
   }
 
   function hasEfficiencyMetrics(w: any) {
@@ -484,7 +485,7 @@
   }
 
   const hasSpeed = computed(() =>
-    Boolean(workout.value?.averageSpeed || workout.value?.streams?.velocity)
+    Boolean(workout.value?.averageSpeed || workout.value?.streams?.hasVelocity)
   )
 
   const scoreRows = computed(() => {
@@ -549,14 +550,14 @@
       {
         key: 'ctl',
         label: t.value('workout_fitness_ctl'),
-        value: w.ctl ? Math.round(w.ctl) : '-',
+        value: w.ctl != null ? Math.round(w.ctl) : '-',
         hint: tt.value('fitness_ctl'),
         tone: 'text-highlighted'
       },
       {
         key: 'atl',
         label: t.value('workout_fatigue_atl'),
-        value: w.atl ? Math.round(w.atl) : '-',
+        value: w.atl != null ? Math.round(w.atl) : '-',
         hint: tt.value('fatigue_atl'),
         tone: 'text-highlighted'
       },

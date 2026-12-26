@@ -114,6 +114,11 @@ describe('GET /api/workouts/[id]', () => {
       analysisFacts: { v1: true },
       analysisFactsV2: { v2: true }
     })
+
+    // Two activities with the same start are both reachable
+    const [previous, next] = prismaMock.workout.findFirst.mock.calls.map(([query]) => query)
+    expect(previous.where.OR).toContainEqual({ date: workoutDate, id: { lt: 'workout-1' } })
+    expect(next.where.OR).toContainEqual({ date: workoutDate, id: { gt: 'workout-1' } })
   })
 
   it("searches the athlete's local day for a date", async () => {

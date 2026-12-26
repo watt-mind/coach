@@ -250,6 +250,20 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     expect(mocks.publish).not.toHaveBeenCalled()
   })
 
+  it.skipIf(name === 'nutrition')('keeps but does not announce an outdated answer', async () => {
+    mocks.generate.mockImplementationOnce(async () => {
+      db.row.plannedWorkoutId = 'other-plan'
+      return analysis('Before the change')
+    })
+    db.row.plannedWorkoutId = 'plan'
+
+    await expect(run(at(1))).resolves.toMatchObject({ outdated: true })
+
+    expect(db.row).toMatchObject({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
+    expect(db.row.aiAnalysisJson.title).toBe('Before the change')
+    expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
   it('is FAILED after the last attempt', async () => {
     db.row.aiAnalysisStatus = 'PROCESSING'
     mocks.generate.mockRejectedValueOnce(unavailable)

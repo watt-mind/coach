@@ -8,6 +8,7 @@ import {
   publishLinkEvents
 } from '../../../utils/planned-workout-linking'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
+import { markAnalysesOutdatedByPlan } from '../../../utils/workout-analysis-result'
 import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
@@ -118,6 +119,9 @@ export default defineEventHandler(async (event) => {
       })
       updatedWorkout = linked.workout
       updatedPlannedWorkout = linked.plannedWorkout
+      if (linked.previousPlannedWorkoutId !== plannedWorkoutId) {
+        await markAnalysesOutdatedByPlan([updatedWorkout.id])
+      }
       await publishLinkEvents(userId, updatedWorkout.id, plannedWorkoutId)
       if (linked.previousPlannedWorkoutId && linked.previousPlannedWorkoutId !== plannedWorkoutId) {
         await publishActivityEvent(userId, {
