@@ -61,7 +61,8 @@ export default defineEventHandler(async (event) => {
   const ratio = normalizeWorkoutImageRatio(typeof query.ratio === 'string' ? query.ratio : null)
 
   const shareToken = await prisma.shareToken.findUnique({
-    where: { token }
+    where: { token },
+    include: { user: { select: { distanceUnits: true } } }
   })
 
   if (!shareToken || shareToken.resourceType !== 'WORKOUT') {
@@ -79,7 +80,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  const workout = await attachStreamToWorkout(workoutRecord)
+  const workout = {
+    ...(await attachStreamToWorkout(workoutRecord)),
+    distanceUnits: shareToken.user.distanceUnits
+  }
 
   try {
     const cacheKey = buildWorkoutImageCacheKey({
