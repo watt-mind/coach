@@ -171,7 +171,7 @@ export async function resolveOnboardingStatus(
       }
     }),
     // The window that the athlete profile describes
-    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 30) }),
+    workoutRepository.count(userId, { startDate: getStartOfDaysAgoUTC(timezone, 29) }),
     prisma.report.findFirst({
       where: { userId, type: 'ATHLETE_PROFILE' },
       orderBy: { createdAt: 'desc' },

@@ -56,7 +56,7 @@ export function trackStartedRun(id: string | undefined, taskIdentifier: string) 
  * The current state of a run that the list of active runs no longer holds. The list names a run
  * only shortly after its end, so a tab that slept would otherwise never learn how it ended.
  */
-async function lookUpRun(run: TriggerRun): Promise<TriggerRun> {
+async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<TriggerRun | null> {
   try {
     const current = await ($fetch as any)(`/api/runs/${encodeURIComponent(run.id)}`)
     if (!current?.status) return run
@@ -71,8 +71,22 @@ async function lookUpRun(run: TriggerRun): Promise<TriggerRun> {
     }
   } catch (error: any) {
     if ((error?.statusCode ?? error?.status) !== 404) return run
+    const finishedAt = new Date().toISOString()
+    // Only a run that has not started can be cancelled. A started one has ended, and its result was
+    // cleared since, so nobody may be told that it failed.
+    if (run.status === 'EXECUTING') {
+      return { ...run, status: 'COMPLETED', output: null, finishedAt }
+    }
+    // A newer request can take the place of a postponed run, which is removed then.
+    const isReplaced =
+      run.status === 'DELAYED' &&
+      listed.some(
+        (other) =>
+          other.taskIdentifier === run.taskIdentifier && ACTIVE_STATUSES.includes(other.status)
+      )
+    if (isReplaced) return null
     // A run that was cancelled while it waited is removed.
-    return { ...run, status: 'CANCELED', finishedAt: new Date().toISOString() }
+    return { ...run, status: 'CANCELED', finishedAt }
   }
 }
 
@@ -148,8 +162,10 @@ export function useUserRuns() {
       const listedIds = new Set(data.map((run) => run.id))
       const isUnlisted = (run: TriggerRun) =>
         ACTIVE_STATUSES.includes(run.status) && !listedIds.has(run.id)
-      const lookedUp = await Promise.all(runs.value.filter(isUnlisted).map(lookUpRun))
-      const lookedUpIds = new Set(lookedUp.map((run) => run.id))
+      const unlisted = runs.value.filter(isUnlisted)
+      const answers = await Promise.all(unlisted.map((run) => lookUpRun(run, data)))
+      const lookedUp = answers.filter((run) => run !== null)
+      const lookedUpIds = new Set(unlisted.map((run) => run.id))
       const startedMeanwhile = runs.value.filter(
         (run) => isUnlisted(run) && !lookedUpIds.has(run.id)
       )

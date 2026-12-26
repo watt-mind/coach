@@ -15,7 +15,7 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
-import { calculateZoneSeconds } from '../training-metrics'
+import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -23,7 +23,6 @@ import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { editWorkout } from '../services/workoutEditService'
 import { enqueueWorkoutAnalysis } from '../workout-analysis-enqueue'
-import { measuredPower } from '../../../shared/power-gaps'
 import { isAnalysisInProgress, isAnalysisOutdated } from '../../../shared/analysis-status'
 import {
   getSessionRpe,
@@ -186,34 +185,12 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   }
 }
 
-// Stored zone times were counted against the boundaries of their day. With readings at hand, count
-// them against the boundaries in force now.
 async function withCurrentZoneTimes(userId: string, workout: Record<string, any>) {
   const stream = workout.streams
   if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
 
-  const settings = (await sportSettingsRepository.getForActivityType(
-    userId,
-    workout.type || ''
-  )) as any
-  const count = (readings: unknown, zones: any, stored: unknown, isHeartRate = false) =>
-    Array.isArray(readings) && readings.length && Array.isArray(zones) && zones.length
-      ? calculateZoneSeconds(
-          stream.time,
-          readings,
-          zones,
-          isHeartRate ? (value) => value > 0 : undefined
-        )
-      : stored
-
-  return {
-    ...workout,
-    streams: {
-      ...stream,
-      hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, true),
-      powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
-    }
-  }
+  const settings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
+  return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
 }
 
 // A zero average is an unmeasured channel, not a figure to quote

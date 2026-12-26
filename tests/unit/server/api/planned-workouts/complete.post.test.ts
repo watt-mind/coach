@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../../../../server/utils/db'
 
 const { tx, publish } = vi.hoisted(() => ({
   tx: {
@@ -75,6 +76,16 @@ describe('POST /api/planned-workouts/:id/complete', () => {
 
     it('refuses a day after today where the athlete is', async () => {
       await expect(markDone('2026-12-10T04:00:00Z')).rejects.toMatchObject({ statusCode: 400 })
+    })
+
+    it.each([
+      ['2026-12-09T20:00:00Z', 'accepts', '09:00 on 10 December in Auckland'],
+      ['2026-12-09T09:00:00Z', 'refuses', 'still 9 December everywhere']
+    ])('without a time zone, at %s %s the day (%s)', async (now, answer) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ timezone: null } as any)
+      const result = markDone(now)
+      if (answer === 'accepts') await expect(result).resolves.toMatchObject({ success: true })
+      else await expect(result).rejects.toMatchObject({ statusCode: 400 })
     })
 
     it('accepts today', async () => {

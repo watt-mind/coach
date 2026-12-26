@@ -508,7 +508,7 @@ describe('Aborted child tasks', () => {
     vi.unstubAllEnvs()
   })
 
-  it('gives an awaited child task its own time limit', async () => {
+  it('gives an awaited child task its own time limit, without another attempt', async () => {
     vi.resetAllMocks()
     vi.useFakeTimers()
     vi.stubEnv('TASK_QUEUE_DRIVER', 'inline')
@@ -520,9 +520,10 @@ describe('Aborted child tasks', () => {
         )
     )
 
-    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 1 } })
-    await vi.advanceTimersByTimeAsync(900_000)
+    const result = dispatchTaskAndWait('ingest-withings', {}, { retry: { maxAttempts: 3 } })
+    await vi.advanceTimersByTimeAsync(2_800_000)
     await expect(result).resolves.toMatchObject({ ok: false, error: { name: 'TimeoutError' } })
+    expect(executeRegisteredTask).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
     vi.unstubAllEnvs()
   })

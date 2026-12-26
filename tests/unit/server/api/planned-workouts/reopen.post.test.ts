@@ -45,7 +45,10 @@ describe('POST /api/planned-workouts/:id/reopen', () => {
       },
       data: { completed: false, completionStatus: 'PENDING' }
     })
-    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String))
+    // Also for a day that is over: marking it as done had counted it there.
+    expect(refreshStoredFuelingPlans).toHaveBeenCalledWith('user-1', [date], expect.any(String), {
+      includePast: true
+    })
   })
 
   it('refuses any other workout', async () => {

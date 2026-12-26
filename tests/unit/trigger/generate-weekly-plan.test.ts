@@ -200,7 +200,7 @@ describe('generateWeeklyPlan task', () => {
       const answer = async () => {
         const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
         vi.mocked(generateStructuredAnalysis).mockResolvedValue({
-          days: compliantDays,
+          days: structuredClone(compliantDays),
           weekSummary: 'ok',
           totalTSS: 100
         } as any)
@@ -228,6 +228,28 @@ describe('generateWeeklyPlan task', () => {
         await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 0 })
 
         expect(created()).toEqual([])
+      })
+
+      it('keeps to targets that were lowered during the generation', async () => {
+        await answer()
+        vi.mocked(prisma.trainingWeek.findUnique)
+          .mockResolvedValueOnce(trainingWeek as any)
+          .mockResolvedValueOnce({
+            ...trainingWeek,
+            volumeTargetMinutes: 120,
+            tssTarget: 100
+          } as any)
+
+        await expect(run()).resolves.toMatchObject({ success: true })
+
+        const minutes = created().reduce((sum, w) => sum + w.durationSec / 60, 0)
+        expect(minutes).toBeGreaterThan(0)
+        expect(minutes).toBeLessThanOrEqual(120 * 1.2)
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0].data as any
+        expect(saved.totalDuration).toBe(minutes * 60)
+        expect(saved.planJson.days.map((d: any) => d.durationMinutes * 60)).toEqual(
+          created().map((w) => w.durationSec)
+        )
       })
 
       it('gives the model the focus the athlete chose and that it is a recovery week', async () => {

@@ -1,8 +1,10 @@
 import { getStressScore } from '../../shared/training-load'
+import { measuredPower } from '../../shared/power-gaps'
 import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
 import { sampleCoverageSeconds } from './interval-detection'
+import { resolveDisplayZones } from './analytics/display-zones'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -159,6 +161,37 @@ export function calculateZoneSeconds(
 }
 
 /**
+ * A workout's times in zones by the athlete's current boundaries. The stored times were counted
+ * against older ones, so they only stand in for a channel without readings or without zones.
+ */
+export function currentZoneTimes(
+  stream: {
+    time?: unknown
+    heartrate?: unknown
+    watts?: unknown
+    hrZoneTimes?: unknown
+    powerZoneTimes?: unknown
+    extrasMeta?: unknown
+  },
+  settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
+) {
+  const count = (
+    readings: unknown,
+    zones: unknown,
+    stored: unknown,
+    isReading?: (value: number) => boolean
+  ) =>
+    Array.isArray(readings) && readings.length > 0 && Array.isArray(zones) && zones.length > 0
+      ? calculateZoneSeconds(stream.time, readings, zones, isReading)
+      : stored
+
+  return {
+    hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
+    powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+  }
+}
+
+/**
  * Calculate zone distribution from workout streams
  */
 export async function calculateZoneDistribution(
@@ -200,15 +233,24 @@ export async function calculateZoneDistribution(
     powerZones = (zoneProfile.powerZones as unknown as Zone[]) || []
   }
 
-  // Fallback to legacy User zones if default profile zones are empty
+  // Without zones in the profile: the legacy ones of the user, else those of the thresholds, as in
+  // the charts, else general ones
   if (hrZones.length === 0 || powerZones.length === 0) {
     const user = await prismaClient.user.findUnique({
       where: { id: userId },
-      select: { hrZones: true, powerZones: true }
+      select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
     })
-    if (hrZones.length === 0) hrZones = (user?.hrZones as unknown as Zone[]) || DEFAULT_HR_ZONES
+    const fromThresholds = resolveDisplayZones(
+      { ...zoneProfile, hrZones: [], powerZones: [] },
+      user
+    )
+    const firstFilled = (...options: unknown[]) =>
+      options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[]
+
+    if (hrZones.length === 0)
+      hrZones = firstFilled(user?.hrZones, fromThresholds.hr, DEFAULT_HR_ZONES)
     if (powerZones.length === 0)
-      powerZones = (user?.powerZones as unknown as Zone[]) || DEFAULT_POWER_ZONES
+      powerZones = firstFilled(user?.powerZones, fromThresholds.power, DEFAULT_POWER_ZONES)
   }
 
   // Stored zone times were counted against the boundaries of their day, so they only stand in for

@@ -173,6 +173,24 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     expect((await percentages(['w1'])).hr).toEqual([75, 25])
   })
 
+  it('uses the zones of the thresholds when the athlete has saved none', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: [],
+      powerZones: [],
+      ftp: 150
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ hrZones: [], lthr: 170 } as any)
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
+      { workoutId: 'w1', time: [0, 1], heartrate: [130, 130], watts: [150, 150] }
+    ])
+
+    const result = await calculateZoneDistribution(['w1'], 'user-1')
+
+    const zoneOf = (zones: any[] = []) => zones.find((zone) => zone.percentage === 100)?.name
+    expect(zoneOf(result.power?.zones)).toBe('Z4 Threshold')
+    expect(zoneOf(result.hr?.zones)).toBe('Z1 Recovery')
+  })
+
   it('never selects lat, lng, or velocity when falling back to raw series', async () => {
     vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([
       { workoutId: 'w1', ...samples }

@@ -128,7 +128,11 @@ export default defineEventHandler(async (event) => {
         })
       }
     } else {
-      if (plannedWorkout.date > getUserLocalDate(await getUserTimezone(userId))) {
+      // UTC is also what athletes without a time zone get, such as those who only use the mobile app.
+      // Their today can already be the next day, so only a day that has begun nowhere is refused.
+      const timezone = await getUserTimezone(userId)
+      const today = getUserLocalDate(timezone === 'UTC' ? 'Pacific/Kiritimati' : timezone)
+      if (plannedWorkout.date > today) {
         throw createError({
           statusCode: 400,
           message: 'A workout on a future day cannot be marked as done.'

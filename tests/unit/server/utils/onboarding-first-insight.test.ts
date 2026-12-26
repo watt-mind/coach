@@ -27,7 +27,8 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 vi.mock('../../../../server/utils/date', () => ({
   getUserTimezone: async () => 'UTC',
-  getStartOfDaysAgoUTC: () => new Date('2026-11-25T00:00:00Z'),
+  getStartOfDaysAgoUTC: (_timezone: string, days: number) =>
+    new Date(Date.UTC(2026, 11, 25 - days)),
   getUserLocalDate: () => new Date('2026-12-25T00:00:00Z')
 }))
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
@@ -71,6 +72,16 @@ describe('first coaching insight', () => {
 
     expect(count.mock.calls[0]![1]?.includeDuplicates).toBeFalsy()
   })
+})
+
+it('counts the workouts of the 30 days that the athlete profile describes', async () => {
+  const count = vi.mocked(workoutRepository.count)
+  count.mockClear()
+
+  await resolveOnboardingStatus('user-1')
+
+  expect(JSON.stringify(count.mock.calls)).toContain('2026-11-26T00:00:00.000Z')
+  expect(JSON.stringify(count.mock.calls)).not.toContain('2026-11-25T00:00:00.000Z')
 })
 
 describe('setup of a new athlete', () => {
