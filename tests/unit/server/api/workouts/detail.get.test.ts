@@ -49,6 +49,7 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
+    updateMetadata: vi.fn(async () => {}),
     findByWorkoutId: vi.fn()
   }
 }))
@@ -67,6 +68,52 @@ describe('GET /api/workouts/[id]', () => {
     vi.clearAllMocks()
   })
 
+  it('updates current HR and missing power without blocking on persistence or writing on delegated reads', async () => {
+    const handler = (await import('../../../../../server/api/workouts/[id].get')).default as any
+    workoutRepositoryMock.getById.mockResolvedValue({
+      id: 'workout-1',
+      userId: 'user-1',
+      type: 'Ride'
+    })
+    const read = vi.mocked(workoutStreamRepository.findByWorkoutId)
+    read.mockResolvedValue({
+      time: [0, 1, 2],
+      heartrate: [0, 120, 160],
+      watts: [100, 200, 200],
+      hrZoneTimes: [2, 0],
+      lapSplits: []
+    } as any)
+    const zones = [
+      { min: 0, max: 150 },
+      { min: 151, max: 250 }
+    ]
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: zones,
+      powerZones: zones
+    } as any)
+    const write = vi.mocked(workoutStreamRepository.updateMetadata)
+    for (const user of [{ isCoaching: true }, { isImpersonating: true }]) {
+      await handler({ context: { session: { user } } })
+    }
+    expect(write).not.toHaveBeenCalled()
+    const pending = Promise.withResolvers<undefined>()
+    write.mockReturnValueOnce(pending.promise)
+    const expected = { hrZoneTimes: [1, 1], powerZoneTimes: [1, 2] }
+    expect((await handler({})).streams).toMatchObject(expected)
+    expect(write).toHaveBeenCalledWith('workout-1', expected)
+    pending.resolve(undefined)
+    write.mockRejectedValueOnce(new Error('write failed'))
+    expect((await handler({})).streams).toMatchObject(expected)
+    read.mockResolvedValue({
+      time: [0, 1, 2],
+      heartrate: [0, 120, 160],
+      watts: [100, 200, 200],
+      hrZoneTimes: [1, 1],
+      powerZoneTimes: [3, 0]
+    } as any)
+    expect((await handler({})).streams.powerZoneTimes).toEqual([3, 0])
+    expect(write).toHaveBeenCalledTimes(2)
+  })
   it('parallelizes post-workout lookups and reuses user profile fields from requireAuth', async () => {
     const workoutDate = new Date('2026-12-20T09:00:00.000Z')
     workoutRepositoryMock.getById.mockResolvedValue({

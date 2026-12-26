@@ -1,3 +1,4 @@
+import { refreshRecordingZones } from '../../utils/recording-zones'
 import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
@@ -215,6 +216,7 @@ export default defineEventHandler(async (event) => {
 
   const streams = storedStreams && {
     ...storedStreams,
+    ...refreshRecordingZones(event, user.id, workout, storedStreams, sportSettings).updates,
     lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile.distanceUnits)
   }
   if (streams) {

@@ -1,5 +1,6 @@
 import { logger } from '@trigger.dev/sdk/v3'
-import { prisma } from '../../server/utils/db'
+import { importedZoneTimes } from '../../server/utils/recording-zones'
+import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { fetchStravaActivityStreams } from '../../server/utils/strava'
 import {
@@ -20,6 +21,7 @@ function isStravaStreamsNotFoundError(error: unknown) {
 export async function ingestStravaStreamsForWorkout(payload: {
   userId: string
   workoutId: string
+  workoutType?: string | null
   activityId: number
   integration: any
   skipStressRecalc?: boolean
@@ -102,7 +104,21 @@ export async function ingestStravaStreamsForWorkout(payload: {
     }
   }
 
+  let type = payload.workoutType
+  if (type === undefined && (heartrateData?.length || wattsData?.length)) {
+    const workout = await workoutRepository.getById(payload.workoutId, payload.userId, {
+      select: { type: true }
+    })
+    if (!workout) throw new Error('Workout unavailable for Strava recording')
+    type = workout.type
+  }
+  const zones = await importedZoneTimes(payload.userId, type ?? null, {
+    time: timeData,
+    heartrate: heartrateData,
+    watts: wattsData
+  })
   const workoutStream = await workoutStreamRepository.upsert(payload.workoutId, {
+    ...zones,
     time: timeData,
     distance: distanceData,
     velocity: velocityData,
