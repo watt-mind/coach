@@ -1043,6 +1043,14 @@ describe('planned workout linking', () => {
       expect((await importAll(plan, [bike(), run()])).sort()).toEqual(['2', '3'])
     })
 
+    it.each([
+      ['Aquabike', [swim(), bike()]],
+      ['Swimrun', [swim(), leg('3', 'Running', 31, 50)]]
+    ])('completes an %s with both legs, not with one of them', async (type, legs) => {
+      expect(await importAll(race({ type }), [{ ...legs[1]! }])).toEqual([])
+      expect((await importAll(race({ type }), legs)).sort()).toEqual(legs.map(({ id }) => id))
+    })
+
     it('takes no strength session for a leg', async () => {
       const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
       expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])

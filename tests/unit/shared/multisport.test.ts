@@ -25,6 +25,8 @@ describe('the plan of one leg', () => {
     [{ type: 'Triathlon', title: 'Race' }, 'Swim', true],
     [{ type: 'Workout', title: 'Brick: bike and run' }, 'Run', true],
     [{ type: 'Triathlon', title: 'Race' }, 'Triathlon', false],
+    [{ type: 'Aquabike', title: 'Race' }, 'Aquabike', false],
+    [{ type: 'Swimrun', title: 'Race' }, 'Swimrun', false],
     [{ type: 'Ride', title: 'Brick ride' }, 'Ride', false],
     [{ type: 'Ride', title: 'Endurance' }, 'Ride', false]
   ])('tells a leg of %o recorded as %s: %s', (plan, type, expected) => {

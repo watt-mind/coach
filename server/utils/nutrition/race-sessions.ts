@@ -122,9 +122,9 @@ export async function loadRaceSessions(
 
     const firstKey = races[0]!.dateKey
     const lastKey = races.at(-1)!.dateKey
-    const importedIds = races.flatMap(({ event }) =>
-      event.source === 'intervals' && event.externalId ? [event.externalId] : []
-    )
+    const importedId = ({ event }: (typeof races)[number]) =>
+      event.source === 'intervals' ? event.externalId : null
+    const importedIds = races.flatMap((race) => importedId(race) || [])
     const [planned, recorded] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: {
@@ -155,7 +155,19 @@ export async function loadRaceSessions(
       })
     ])
 
-    const open = races.filter(({ event, kind, dateKey, session }) => {
+    const startsDuring = (recording: { date: Date }, { session }: (typeof races)[number]) => {
+      if (!session.startTime) return false
+      const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
+      const time = recording.date.getTime()
+      return time >= start - EARLY_START_MS && time <= start + session.durationSec * 1000
+    }
+
+    const open = races.filter((race) => {
+      const { event, kind, dateKey, session } = race
+      // What was planned or recorded for another race of the day says nothing about this one
+      const otherRaces = races.filter(
+        (other) => other.dateKey === dateKey && other !== race && !isSameRace(other, race)
+      )
       // Also a skipped one: the athlete does not start, or another workout took its place
       const isImported = planned.some(
         (plan) => importedIds.includes(event.externalId!) && plan.externalId === event.externalId
@@ -167,6 +179,7 @@ export async function loadRaceSessions(
         (plan) =>
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
+          !otherRaces.some((other) => plan.externalId && plan.externalId === importedId(other)) &&
           canBeSport(plan, kind, event.type)
       )
       if (isLongEnough(plans, session.durationSec)) return false
@@ -174,16 +187,15 @@ export async function loadRaceSessions(
       const recordings = recorded.filter(
         (workout) =>
           getTimestampDateKey(workout.date, timezone) === dateKey &&
-          canBeSport(workout, kind, event.type)
+          canBeSport(workout, kind, event.type) &&
+          (startsDuring(workout, race) || !otherRaces.some((other) => startsDuring(workout, other)))
       )
       const start = getWorkoutDate({ ...session, source: 'planned' }, timezone)
       const startedInRace = recordings.some(
-        ({ date, durationSec }) =>
-          session.startTime &&
-          date.getTime() >= start - EARLY_START_MS &&
-          date.getTime() <= start + session.durationSec * 1000 &&
+        (recording) =>
+          startsDuring(recording, race) &&
           // Not a warm-up that was over before the race began
-          date.getTime() + (durationSec ?? 0) * 1000 > start
+          recording.date.getTime() + (recording.durationSec ?? 0) * 1000 > start
       )
       return !startedInRace && !isLongEnough(recordings, session.durationSec)
     })

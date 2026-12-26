@@ -1,6 +1,6 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
-import { isMultisportPlan, legSport, MULTISPORT } from '../../shared/multisport'
+import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
@@ -28,6 +28,8 @@ type PlannedWorkoutMatch = Pick<
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (planType === workoutType) return true
   if (MULTISPORT.test(planType) && MULTISPORT.test(workoutType)) return true
+  // One leg alone does not complete it: see `linkLegsToMultisportPlan`.
+  if (isWholeSession(planType) || isWholeSession(workoutType)) return false
   // A plan or an activity of the general type Ski matches every kind of skiing.
   const skiTypes = sportProfileTypes('Ski').map((type) => type.toLowerCase())
   if (planType === 'ski') return skiTypes.includes(workoutType)

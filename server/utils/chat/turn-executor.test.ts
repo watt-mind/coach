@@ -521,6 +521,22 @@ describe('fixed answers in the language of the athlete', () => {
     ).toContain('Einige Zonen')
   })
 
+  it('says what is missing from an incomplete change', () => {
+    const confirm = (toolName: string, result: object, args?: object) =>
+      buildApprovedContinuationConfirmation(toolName, { success: true, ...result }, 'de', args)
+    const failed = 'Planned workout created, but structure generation failed to start.'
+    expect(
+      confirm('create_planned_workout', { structure_error: 'x', message: failed }, { title: 'Z2' })
+    ).toMatch(/^Erledigt: .+\(Z2\)\.\n\nPlanned workout created, but/)
+    const exists = { outcome: 'already_exists', message: 'Planned workout already exists.' }
+    expect(confirm('create_planned_workout', exists)).toBe('Planned workout already exists.')
+    const kept = { remaining_items: [{ id: 'w' }], message: 'Cleared the snacks. Kept: Water (w).' }
+    expect(confirm('delete_nutrition_item', kept, { meal_type: 'snacks' })).toContain('Water (w)')
+    expect(
+      confirm('delete_nutrition_item', kept, { meal_type: 'snacks', item_id: 'a' })
+    ).not.toContain('Kept')
+  })
+
   it('never confirms a refused change or a job that only started', () => {
     expect(
       buildApprovedContinuationConfirmation(
