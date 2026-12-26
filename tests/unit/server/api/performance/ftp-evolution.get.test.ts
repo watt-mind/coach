@@ -88,6 +88,27 @@ describe('FTP stream storage compatibility', () => {
     }
   })
 
+  it('leaves runs out unless they are asked for (CW-1406)', async () => {
+    const date = new Date()
+    date.setMonth(date.getMonth() - 2)
+    const workouts = [
+      { id: 'ride', type: 'Ride', date, durationSec: 7200, ftp: 250, averageWatts: 180 },
+      { id: 'run', type: 'Run', date, durationSec: 7200, ftp: 390, averageWatts: 350 }
+    ]
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue(workouts as any)
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([])
+    const { default: handler } =
+      await import('../../../../../server/api/performance/ftp-evolution.get')
+    const all = await handler({} as any)
+    expect(all.data.map((point: any) => point.ftp)).toEqual([250, 280])
+    expect(all.estimatedData.map((point: any) => point.estimatedFtp)).toEqual([180])
+
+    queryState.query = { months: '12', sport: 'Run' }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([workouts[1]] as any)
+    const runs = await handler({} as any)
+    expect(runs.data[0]?.ftp).toBe(390)
+  })
+
   it('estimates from elapsed time when power is recorded every 5 s and skips short workouts from stream query', async () => {
     const longRide = {
       id: 'ride',

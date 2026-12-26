@@ -8,6 +8,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PlansPage from '../../../../app/pages/library/plans/index.vue'
 import WorkoutsPage from '../../../../app/pages/library/workouts/index.vue'
 
+const navigate = vi.hoisted(() => vi.fn())
+mockNuxtImport('navigateTo', () => navigate)
+mockNuxtImport('useLibrarySource', () => () => ({ source: ref('all'), options: ref([]) }))
 const fetchMock = vi.hoisted(() => vi.fn())
 
 mockNuxtImport('useRequestFetch', () => () => async () => [])
@@ -28,6 +31,29 @@ async function mountPage(page: any) {
 beforeEach(() => {
   fetchMock.mockReset().mockResolvedValue({})
   vi.stubGlobal('$fetch', fetchMock)
+})
+
+it('opens shared previews without copying them', async () => {
+  const vm = await mountPage(PlansPage)
+  const plan = { id: 'preview', isEditable: false, visibility: 'PUBLIC', accessState: 'RESTRICTED' }
+  vm.editPlan(plan)
+  expect
+    .soft(fetchMock)
+    .not.toHaveBeenCalledWith('/api/library/plans/preview/import', expect.anything())
+  expect(navigate).toHaveBeenCalledWith('/library/plans/preview/overview')
+  expect(vm.getPlanActions(plan).flat()).toHaveLength(0)
+})
+
+it('moves from the combined list using the selected plan owner', async () => {
+  const vm = await mountPage(PlansPage)
+  vm.plans = [{ id: 'p', ownerScope: 'coach', isEditable: true }]
+  await vm.openMovePlansModal(['p'])
+  vm.movePlansTargetScope = 'unfiled'
+  await vm.moveSelectedPlans()
+  expect(fetchMock).toHaveBeenCalledWith('/api/library/plans/bulk-move', {
+    method: 'POST',
+    body: { planIds: ['p'], folderId: null, ownerScope: 'coach' }
+  })
 })
 
 describe('library plan deletion (CW-1166)', () => {

@@ -14,6 +14,124 @@ describe('getWeekSummary', () => {
     expect(getWeekSummary([{ activities }]).tss).toBe(140)
   })
 
+  it.each([false, true])(
+    'keeps both original targets with second ride linked = %s',
+    (secondDone) => {
+      const ride = (id: string) => ({
+        id,
+        source: 'planned',
+        status: 'planned',
+        plannedDuration: 3600,
+        plannedTss: 60,
+        plannedDistance: 30000
+      })
+      const done = (id: string) => ({
+        source: 'completed',
+        duration: 2700,
+        tss: 40,
+        linkedPlannedWorkout: { id, duration: 3600, tss: 60, distance: 30000 }
+      })
+      const activities = [
+        done('a'),
+        secondDone ? done('b') : ride('b'),
+        { ...ride('a'), status: 'completed_plan' },
+        { ...ride('c'), status: 'skipped' }
+      ] as any
+      expect(getWeekSummary([{ activities }])).toMatchObject({
+        duration: secondDone ? 5400 : 2700,
+        tss: secondDone ? 80 : 40,
+        plannedDuration: secondDone ? 0 : 3600,
+        targetDuration: 7200,
+        targetTss: 120,
+        targetDistance: 60000
+      })
+    }
+  )
+  it('counts a plan once across duplicate links and an open calendar row', () => {
+    const linkedPlannedWorkout = { id: 'a', duration: 3600, tss: 60 }
+    const completed = { source: 'completed', duration: 1200, tss: 20, linkedPlannedWorkout }
+    const activities = [
+      { id: 'a', source: 'planned', plannedDuration: 3600, plannedTss: 60 },
+      completed,
+      completed
+    ] as any
+    expect(getWeekSummary([{ activities }])).toMatchObject({
+      targetDuration: 3600,
+      targetTss: 60,
+      plannedDuration: 0,
+      duration: 2400
+    })
+  })
+  it('keeps a Sunday target on Sunday when the ride was logged on Monday', () => {
+    const ride = {
+      id: 'done',
+      source: 'completed',
+      duration: 1800,
+      tss: 40,
+      linkedPlannedWorkout: {
+        id: 'plan',
+        date: '2026-03-29T00:00:00.000Z',
+        duration: 3600,
+        tss: 60,
+        distance: 25000
+      }
+    } as const
+    const loaded = [ride, { ...ride, id: 'second' }] as any
+    const sunday = getWeekSummary([{ date: new Date('2026-03-29'), activities: [] }], loaded)
+    const monday = getWeekSummary([{ date: new Date('2026-03-30'), activities: loaded }], loaded)
+    expect.soft(sunday).toMatchObject({
+      duration: 0,
+      targetDuration: 3600,
+      targetTss: 60,
+      targetDistance: 25000,
+      plannedDuration: 0
+    })
+    expect(monday).toMatchObject({
+      duration: 3600,
+      tss: 80,
+      targetDuration: 0,
+      targetTss: 0,
+      targetDistance: 0
+    })
+  })
+  it('keeps a manually completed plan in the target only', () => {
+    const activities = [
+      {
+        id: 'p',
+        source: 'planned',
+        status: 'completed_plan',
+        plannedDuration: 3600,
+        plannedTss: 60,
+        plannedDistance: 25000
+      }
+    ] as any
+    expect(getWeekSummary([{ activities }])).toMatchObject({
+      targetDuration: 3600,
+      targetTss: 60,
+      targetDistance: 25000,
+      plannedDuration: 0,
+      plannedTss: 0,
+      plannedDistance: 0,
+      duration: 0,
+      tss: 0
+    })
+  })
+  it.each([
+    [1800, 0],
+    [0, 30],
+    [0, 0]
+  ])('uses actual duration %i and load %i together once an activity is logged', (duration, tss) => {
+    const activities = [
+      { source: 'completed', duration, tss },
+      { id: 'p', source: 'planned', status: 'planned', plannedDuration: 3600, plannedTss: 90 }
+    ] as any
+    expect(getWeekSummary([{ activities }])).toMatchObject({ hasCompleted: true, duration, tss })
+    expect(getWeekSummary([{ activities: activities.slice(1) }])).toMatchObject({
+      hasCompleted: false,
+      targetDuration: 3600,
+      targetTss: 90
+    })
+  })
   it('leaves skipped workouts out of the planned load', () => {
     const planned = (status: string) => ({ source: 'planned', status, plannedTss: 50 })
     const activities = [planned('planned'), planned('missed'), planned('skipped')] as any

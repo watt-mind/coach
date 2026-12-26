@@ -102,6 +102,7 @@
   "acting_not_available": "Non puoi farlo mentre agisci per conto di un atleta.",
   "athlete_slug_taken": "Questo indirizzo atleta è già in uso.",
   "coach_slug_taken": "Questo indirizzo coach è già in uso.",
+  "plan_public_access": "Scegli un accesso gratuito o limitato per un piano pubblico.",
   "plan_slug_taken": "Questo indirizzo del piano è già in uso.",
   "plan_preview_only": "Questo piano è solo un’anteprima. Chiedi all’autore di condividere il piano completo.",
   "team_plan_needs_team": "I piani di team richiedono un team.",

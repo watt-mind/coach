@@ -53,3 +53,25 @@ describe('activity lookups of a skiing type (CW-1189)', () => {
     })
   })
 })
+
+describe('detected FTP of the general profile (CW-1406)', () => {
+  const time = Array.from({ length: 1500 }, (_, i) => i)
+  const workout = (type: string, watts: number) => ({
+    id: type,
+    type,
+    durationSec: 1500,
+    streams: { time, watts: time.map(() => watts) }
+  })
+
+  it.each([
+    ['of all activities uses rides only', [], 190],
+    ['for rides and runs uses rides only', ['Ride', 'Run'], 190],
+    ['for runs uses runs', ['Run'], 285]
+  ])('%s', async (_name, types, ftp) => {
+    mocks.profile.mockResolvedValue({ id: 'id-1', types })
+    mocks.workouts.mockResolvedValueOnce([workout('Run', 300), workout('Ride', 200)])
+    const { default: handler } =
+      await import('../../../../../server/api/profile/sport-settings/[id]/detect-from-workouts.post')
+    expect((await handler(event)).detections.ftp.newValue).toBe(ftp)
+  })
+})

@@ -161,4 +161,25 @@ describe('sendExpoPushToUser', () => {
       expect.objectContaining({ deviceCount: 101, pruned: 1, failedBatches: 1 })
     )
   })
+
+  it('leaves out devices whose app is too old for the message', async () => {
+    isMobilePushTypeEnabled.mockResolvedValue(true)
+    findMany.mockResolvedValue(
+      [null, '0.1.2', '0.1.3', '0.1.10', '1.0.0'].map((appVersion) => ({
+        id: String(appVersion),
+        token: String(appVersion),
+        appVersion
+      }))
+    )
+    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response)
+
+    await sendExpoPushToUser('user-1', {
+      title: 'Plan',
+      body: 'Look',
+      type: 'COACH_MESSAGE',
+      minAppVersion: '0.1.3'
+    })
+
+    expect(sentBatches()).toEqual([['0.1.3', '0.1.10', '1.0.0']])
+  })
 })

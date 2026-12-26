@@ -50,7 +50,13 @@ export default defineEventHandler(async (event) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: userAuth.id },
-      include: {
+      select: {
+        id: true,
+        ftp: true,
+        weight: true,
+        weightUnits: true,
+        weightSourceMode: true,
+        dashboardSettings: true,
         goals: {
           orderBy: { createdAt: 'desc' },
           include: { events: { where: { userId: userAuth.id } } }
@@ -67,7 +73,8 @@ export default defineEventHandler(async (event) => {
 
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
       weight: user.weight,
-      weightSourceMode: (user as any).weightSourceMode,
+      weightSourceMode: user.weightSourceMode,
+      dashboardSettings: user.dashboardSettings,
       weightUnits: user.weightUnits
     })
 
@@ -85,7 +92,8 @@ export default defineEventHandler(async (event) => {
       // For the goal form. An app allowed to read goals may not be allowed to read the weight.
       ...(event.context?.authType === 'session' ? { liveValues } : {})
     }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error fetching goals:', error)
     throw createError({
       statusCode: 500,

@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { getActingCoachId } from '../../utils/library-access'
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
 import {
   findPlannedWorkoutDates,
@@ -17,11 +18,19 @@ export default defineEventHandler(async (event) => {
   }
 
   const id = getRouterParam(event, 'id')
-  const userId = (session.user as any).id
+  let userId = session.user.id
 
   if (!id) throw createError({ statusCode: 400, message: 'Plan ID required' })
 
-  const plan = await trainingPlanRepository.getById(id, userId)
+  let plan = await trainingPlanRepository.getById(id, userId)
+  if (!plan) {
+    const coachId = getActingCoachId(session.user)
+    const coachPlan = coachId ? await trainingPlanRepository.getById(id, coachId) : null
+    if (coachId && coachPlan?.isTemplate) {
+      plan = coachPlan
+      userId = coachId
+    }
+  }
 
   if (!plan) {
     throw createError({ statusCode: 404, message: 'Plan not found' })

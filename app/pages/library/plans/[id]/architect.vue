@@ -747,6 +747,8 @@
   import { usePlanArchitect } from '~/composables/usePlanArchitect'
   import { useLibrarySource } from '~/composables/useLibrarySource'
 
+  definePageMeta({ middleware: 'auth' })
+
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('library')

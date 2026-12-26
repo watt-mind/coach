@@ -908,7 +908,7 @@
   "proposal_reason_low_week": "Vous vous êtes beaucoup moins entraîné que prévu la semaine dernière. Des séances plus courtes évitent un saut trop important sur les 7 prochains jours.",
   "proposal_change_move": "{from} → {to}",
   "proposal_change_skip": "{date} : passer",
-  "proposal_change_shorten": "{date}: {from} → {to}",
+  "proposal_change_shorten": "{date} : {from} → {to}",
   "proposal_accept": "Modifier mon plan",
   "proposal_dismiss": "Laisser tel quel",
   "proposal_accepted_title": "Votre plan a été modifié",

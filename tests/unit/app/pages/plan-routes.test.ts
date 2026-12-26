@@ -1,0 +1,32 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { reactive, ref, toValue } from 'vue'
+import { it, expect, vi } from 'vitest'
+import Single from '../../../../app/pages/training-plans/[slug].vue'
+import Nested from '../../../../app/pages/training-plans/[sport]/[slug].vue'
+import Detail from '../../../../app/components/plans/PublicPlanDetailPage.vue'
+const state = vi.hoisted(() => ({ route: null as any, url: null as any }))
+mockNuxtImport('useRoute', () => () => state.route)
+mockNuxtImport('useFetch', () => (url: any) => {
+  state.url = url
+  return { data: ref(null), pending: ref(true) }
+})
+vi.mock('@tolgee/vue', async (orig) => ({
+  ...(await orig<any>()),
+  useTranslate: () => ({ t: ref((key: string) => key) }),
+  useTolgee: () => ref({ getLanguage: () => 'en' })
+}))
+it.each([Single, Nested])('follows changes to a plan slug', async (page) => {
+  state.route = reactive({ params: { slug: 'first', sport: 'running' } })
+  const w = await mountSuspended(page, { shallow: true })
+  state.route.params.slug = 'second'
+  await w.vm.$nextTick()
+  expect(w.html()).toContain('second')
+})
+it('refetches the new detail URL', async () => {
+  state.route = reactive({ params: { slug: 'first' } })
+  const w = await mountSuspended(Detail, { shallow: true })
+  state.route.params.slug = 'second'
+  await w.vm.$nextTick()
+  expect(toValue(state.url)).toBe('/api/public/plans/second')
+})
