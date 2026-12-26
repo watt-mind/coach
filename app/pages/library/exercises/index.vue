@@ -1033,6 +1033,8 @@
     DEFAULT_PRESCRIPTION_MODE,
     createStrengthSetRow,
     normalizeStrengthSetRows,
+    changeStrengthLoad,
+    canOfferStrengthParameter,
     type StrengthLoadMode,
     type StrengthPrescriptionMode,
     type StrengthSetRow
@@ -1473,7 +1475,9 @@
       { label: t.value('exercises_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    return options.filter(
+      (option) => option.value === current || canOfferStrengthParameter(selected, option.value)
+    )
   }
 
   function canAddParameter(target: {
@@ -1493,13 +1497,7 @@
   }
 
   function updateLoadMode(target: EditableLibraryExercise, value: unknown) {
-    target.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (target.loadMode === 'none') {
-      target.setRows = normalizeStrengthSetRows(
-        target.setRows.map((row) => ({ ...row, loadValue: '' })),
-        target.setRows.length
-      )
-    }
+    changeStrengthLoad(target, String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode)
   }
 
   function toggleRestOverrideColumn(target: EditableLibraryExercise, value: unknown) {

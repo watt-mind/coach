@@ -887,6 +887,8 @@
     flattenStrengthBlocksToExercises,
     normalizeStrengthBlocks,
     normalizeStrengthSetRows,
+    changeStrengthLoad,
+    canOfferStrengthParameter,
     summarizeStrengthBlocks,
     type StrengthBlock,
     type StrengthBlockStep,
@@ -1251,13 +1253,7 @@
   }
 
   function updateLoadMode(step: StrengthBlockStep, value: unknown) {
-    step.loadMode = String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode
-    if (step.loadMode === 'none') {
-      step.setRows = normalizeStrengthSetRows(
-        step.setRows.map((row) => ({ ...row, loadValue: '' })),
-        step.setRows.length
-      )
-    }
+    changeStrengthLoad(step, String(value || DEFAULT_LOAD_MODE) as StrengthLoadMode)
   }
 
   function availableSecondaryParameterOptions(
@@ -1274,7 +1270,9 @@
       { label: t.value('editor_rest_override'), value: 'rest' as ParameterToken }
     ]
 
-    return options.filter((option) => option.value === current || !selected.includes(option.value))
+    return options.filter(
+      (option) => option.value === current || canOfferStrengthParameter(selected, option.value)
+    )
   }
 
   function canAddParameter(target: {

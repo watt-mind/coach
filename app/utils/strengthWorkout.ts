@@ -1,3 +1,5 @@
+import { KG_TO_LBS, LBS_TO_KG } from './metrics'
+
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -655,4 +657,30 @@ export function summarizeStrengthBlocks(
     totalSets,
     durationSec
   }
+}
+
+export function changeStrengthLoad(
+  target: { loadMode: StrengthLoadMode; setRows: StrengthSetRow[] },
+  mode: StrengthLoadMode
+) {
+  const from = target.loadMode
+  if (from === mode) return
+  const compatible =
+    from.startsWith('weight_') &&
+    mode.startsWith('weight_') &&
+    from.includes('per_side') === mode.includes('per_side')
+  for (const row of target.setRows) {
+    const amount = Number(row.loadValue?.trim().replace(',', '.'))
+    row.loadValue =
+      compatible && row.loadValue?.trim() && Number.isFinite(amount)
+        ? String(Math.round(amount * (mode.endsWith('_lb') ? KG_TO_LBS : LBS_TO_KG) * 2) / 2)
+        : ''
+  }
+  target.loadMode = mode
+}
+
+export function canOfferStrengthParameter(selected: string[], value: string) {
+  return value.startsWith('load:')
+    ? !selected.some((token) => token.startsWith('load:'))
+    : !selected.includes(value)
 }
