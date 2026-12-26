@@ -403,6 +403,7 @@
   const isFirstPage = useNuxtApp().isHydrating
   const render = useState<DashboardRender | null>('dashboard-render', () => null)
   const { data: session } = useAuth()
+  const athleteId = computed(() => actingAs.value || session.value?.user?.id)
   if (import.meta.server) {
     useResponseHeader('Cache-Control').value = 'private, no-store'
     const profile = userStore.profile
@@ -411,7 +412,7 @@
     if (data) {
       render.value = stamp
       onboardingStatus.value = data.status
-      recommendationStore.startDay(dayKey.value)
+      recommendationStore.startDay(dayKey.value, athleteId.value)
       recommendationStore.setTodayWorkouts(data.workouts)
       recommendationStore.todayRecommendation = data.recommendation
     }
@@ -679,10 +680,10 @@
     ])
   }
 
-  watch(localDay, () => {
+  watch([localDay, athleteId], () => {
     if (!hasLoadedDashboardWidgets.value && !hasInitialToday.value) return
     hasInitialToday.value = false
-    recommendationStore.startDay(dayKey.value)
+    recommendationStore.startDay(dayKey.value, athleteId.value)
     checkinStore.currentCheckin = null
     upcomingWorkouts.value = []
     dashboardPmcData.value = null
@@ -817,7 +818,10 @@
   onMounted(async () => {
     try {
       // The store outlives the page: it may still hold the day of an earlier visit.
-      if (recommendationStore.startDay(dayKey.value)) hasInitialToday.value = false
+      if (recommendationStore.startDay(dayKey.value, athleteId.value)) {
+        hasInitialToday.value = false
+        checkinStore.currentCheckin = null
+      }
       // Hydrate the original placeholder exactly, then validate it before showing the live cards.
       const account = session.value?.user
       const current = dashboardRender(
