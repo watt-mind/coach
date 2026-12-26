@@ -32,4 +32,31 @@ describe('FIT upload', () => {
 
     expect(vm.selectedFiles.map((file: File) => file.name)).toEqual(['second.fit'])
   })
+
+  it('does not send a file that was removed before its turn (CW-1428)', async () => {
+    const requests: { names: string[]; answer: () => void }[] = []
+    vi.stubGlobal('$fetch', (url: string, options: any) => {
+      if (url !== '/api/workouts/upload-fit') return Promise.resolve([])
+      const names = options.body.getAll('file').map((file: File) => file.name)
+      const results = { processed: names.length, duplicates: 0, failed: 0, errors: [] }
+      return new Promise((resolve) => requests.push({ names, answer: () => resolve({ results }) }))
+    })
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.addFiles(Array.from({ length: 102 }, (_, i) => new File(['a'], `${i}.fit`)))
+
+    const upload = vm.uploadFiles()
+    expect(requests[0]!.names).toHaveLength(100)
+    expect(vm.sentFiles).toHaveLength(100)
+    vm.removeFile(100)
+    requests[0]!.answer()
+    await vi.waitFor(() => expect(requests).toHaveLength(2))
+    requests[1]!.answer()
+    await upload
+
+    expect(requests[1]!.names).toEqual(['101.fit'])
+    expect(vm.uploadResult.results.processed).toBe(101)
+    expect(vm.selectedFiles).toEqual([])
+    expect(vm.sentFiles).toEqual([])
+  })
 })

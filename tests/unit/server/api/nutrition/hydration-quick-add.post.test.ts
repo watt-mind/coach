@@ -122,6 +122,25 @@ describe('POST /api/nutrition/hydration-quick-add', () => {
     expect(data.snacks[0]).toMatchObject({ amount: 300, unit: 'ml' })
   })
 
+  it('adds water with the same id only once (CW-1428)', async () => {
+    const id = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1', waterMl: 300 } as any)
+    const handler = await getHandler()
+    const send = () =>
+      handler({ context: {}, body: { date: '2026-07-21', volumeMl: 300, id } } as any)
+    await send()
+
+    const [{ snacks }] = vi.mocked(nutritionRepository.create).mock.calls[0]! as any
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      id: 'n1',
+      waterMl: 300,
+      snacks
+    } as any)
+    await expect(send()).resolves.toMatchObject({ success: true, totalWaterMl: 300 })
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   it('keeps a synced water total that has no items behind it (CW-1271)', async () => {
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
       id: 'n1',

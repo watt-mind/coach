@@ -133,6 +133,34 @@ describe('FoodItemModal', () => {
     expect(vm.state).toMatchObject({ calories: 380, carbs: 60, protein: 13, fat: 7, fiber: 10 })
   })
 
+  it('adds a food under one id until the form is opened again (CW-1428)', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    const sent = () => fetchMock.mock.calls.map(([, { body }]) => body)
+
+    fetchMock.mockRejectedValueOnce(new Error('Failed to fetch'))
+    await vm.onSubmit()
+    // It was saved after all, and the athlete has corrected it meanwhile
+    vm.state.calories = 500
+    fetchMock.mockRejectedValueOnce(
+      Object.assign(new Error(), { data: { data: { exists: true } } })
+    )
+    await vm.onSubmit()
+    expect(sent().map(({ action }) => action)).toEqual(['add', 'add', 'update'])
+    expect(sent()[2].item.calories).toBe(500)
+    expect(sent()[0].item.id).toBeTruthy()
+    expect(new Set(sent().map(({ item }) => item.id)).size).toBe(1)
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await vm.onSubmit()
+    expect(sent()[3].item.id).not.toBe(sent()[0].item.id)
+  })
+
   it('saves to the day it was opened for after the page has moved on (CW-1423)', async () => {
     const wrapper = await mountSuspended(FoodItemModal, {
       props: { open: false, date: '2026-07-21', nutritionId: 'yesterday', mode: 'add' },

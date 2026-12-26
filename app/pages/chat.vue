@@ -30,13 +30,16 @@
     type ChatTextDelta
   } from '~/utils/chat-realtime-merge'
   import {
-    CHAT_OUTGOING_QUEUE_STORAGE_KEY,
     clearChatOutgoingQueue,
     createChatSendAttemptTracker,
     dispatchChatOutgoing,
     getChatRetryDelay,
     isChatQuotaError,
-    isRefusedChatSend
+    isRefusedChatSend,
+    isStaleChatOutgoing,
+    loadChatOutgoingQueue,
+    removeStoredChatOutgoing,
+    storeChatOutgoingQueue
   } from '~/utils/chat-outgoing-queue'
 
   const { serverError, errorText, serverText } = useServerMessage()
@@ -109,10 +112,13 @@
   }
   type QueuedOutgoingMessage = {
     id: string
+    accountId: string
     roomId: string
     text: string
     attachments: QueuedAttachment[]
     createdAt: Date
+    /** Sent directly, and only kept until it has arrived. The chat already shows it. */
+    sending?: boolean
     failed?: boolean
     attempts?: number
   }
@@ -126,57 +132,19 @@
     activeTurnUpdatedAt: string | null
     hasAssistantMessage: boolean
   }
-  const CHAT_QUEUE_STORAGE_KEY = CHAT_OUTGOING_QUEUE_STORAGE_KEY
-
-  type SerializedQueuedOutgoingMessage = Omit<QueuedOutgoingMessage, 'createdAt'> & {
-    createdAt: string
-  }
-
-  const loadPersistedOutgoingQueue = (): Record<string, QueuedOutgoingMessage[]> => {
-    if (!import.meta.client) return {}
-
-    try {
-      const raw = sessionStorage.getItem(CHAT_QUEUE_STORAGE_KEY)
-      if (!raw) return {}
-
-      const parsed = JSON.parse(raw) as Record<string, SerializedQueuedOutgoingMessage[]>
-      return Object.fromEntries(
-        Object.entries(parsed).map(([roomId, messages]) => [
-          roomId,
-          messages.map((message) => ({
-            ...message,
-            createdAt: new Date(message.createdAt)
-          }))
-        ])
-      )
-    } catch {
-      return {}
-    }
-  }
-
-  const persistOutgoingQueue = (state: Record<string, QueuedOutgoingMessage[]>) => {
-    if (!import.meta.client) return
-
-    const serialized = Object.fromEntries(
-      Object.entries(state).map(([roomId, messages]) => [
-        roomId,
-        messages.map((message) => ({
-          ...message,
-          createdAt: message.createdAt.toISOString()
-        }))
-      ])
-    )
-    sessionStorage.setItem(CHAT_QUEUE_STORAGE_KEY, JSON.stringify(serialized))
-  }
-
-  const queuedOutgoingByRoom = ref<Record<string, QueuedOutgoingMessage[]>>(
-    loadPersistedOutgoingQueue()
-  )
   const queueDispatchInFlightByRoom = ref<Record<string, boolean>>({})
   const roomStateSignaturesByRoom = ref<Record<string, string>>({})
 
   // Reuse auth state instead of firing a redundant /api/auth/session request
   const { data: session } = useAuth()
+  const coachingStore = useCoachingStore()
+  const accountId = computed(() => {
+    const userId = (session.value?.user as any)?.id
+    return userId ? `${userId}:${coachingStore.actingAsUserId || ''}` : ''
+  })
+  const queuedOutgoingByRoom = ref<Record<string, QueuedOutgoingMessage[]>>(
+    loadChatOutgoingQueue(accountId.value)
+  )
 
   const { refresh: refreshRuns } = useUserRuns()
   const { showQuotaPaywall, getOperationQuota } = useQuotaPaywall()
@@ -210,16 +178,10 @@
     })
   }
   const userStore = useUserStore()
-  const coachingStore = useCoachingStore()
   const { trackChatSessionStart, trackChatError } = useAnalytics()
 
-  watch(
-    queuedOutgoingByRoom,
-    (value) => {
-      persistOutgoingQueue(value)
-    },
-    { deep: true }
-  )
+  // At once, because the page can be reloaded while the message is on its way.
+  watch(queuedOutgoingByRoom, storeChatOutgoingQueue, { flush: 'sync' })
 
   const route = useRoute()
   const router = useRouter()
@@ -323,7 +285,9 @@
   const chatStatus = computed(() => chat.status)
   const getQueuedOutgoingMessages = (roomId: string) =>
     roomId ? queuedOutgoingByRoom.value[roomId] || [] : []
-  const queuedOutgoingMessages = computed(() => getQueuedOutgoingMessages(currentRoomId.value))
+  const queuedOutgoingMessages = computed(() =>
+    getQueuedOutgoingMessages(currentRoomId.value).filter((message) => !message.sending)
+  )
   const queuedMessageCount = computed(() => queuedOutgoingMessages.value.length)
   const serializeRoomState = (state: ChatRoomStateSnapshot | null | undefined) =>
     JSON.stringify(state || null)
@@ -532,6 +496,7 @@
       })
       // The composer is disabled for as long as the SDK holds an error.
       .finally(() => chat.clearError())
+    if (!chatPageActive) removeStoredChatOutgoing(message.id)
     if (message.roomId === currentRoomId.value) {
       expectTurnStart()
     } else {
@@ -556,7 +521,9 @@
   }
   // In another room the message stays queued, and returns to the composer once that room is open.
   const isReturnedToComposer = (message: QueuedOutgoingMessage, error: any) =>
-    isRefusedChatSend(error) && message.roomId === currentRoomId.value
+    isRefusedChatSend(error) &&
+    message.roomId === currentRoomId.value &&
+    message.accountId === accountId.value
   const isTurnInProgress = () =>
     awaitingTurnStart.value || hasActiveChatTurn(chat.messages as any[])
   const scheduleFailedRetry = (roomId: string) => {
@@ -574,12 +541,18 @@
     roomId: string,
     options: { retryFailed?: boolean } = {}
   ) => {
-    if (!roomId || roomId !== currentRoomId.value) return
+    if (!chatPageActive || !roomId || roomId !== currentRoomId.value) return
     if (queueDispatchInFlightByRoom.value[roomId]) return
     if (isTurnInProgress()) return
 
     const nextQueuedMessage = getQueuedOutgoingMessages(roomId)[0]
-    if (!nextQueuedMessage || (nextQueuedMessage.failed && !options.retryFailed)) return
+    if (!nextQueuedMessage || nextQueuedMessage.sending) return
+    if (isStaleChatOutgoing(nextQueuedMessage)) {
+      // The history tells whether it arrived. If not, it goes back to the message field.
+      void loadMessages(roomId, { silent: true })
+      return
+    }
+    if (nextQueuedMessage.failed && !options.retryFailed) return
     clearFailedRetryTimer()
 
     if (nextQueuedMessage.failed) {
@@ -828,6 +801,7 @@
 
     const outgoingMessage: QueuedOutgoingMessage = {
       id: crypto.randomUUID(),
+      accountId: accountId.value,
       roomId: currentRoomId.value,
       text: submittedText,
       attachments,
@@ -846,8 +820,9 @@
       awaitingTurnSince = Date.now()
       // Messages typed meanwhile must not overtake this one when it fails.
       setQueueDispatchInFlight(outgoingMessage.roomId, true)
+      enqueueOutgoingMessage({ ...outgoingMessage, sending: true })
       await dispatchChatOutgoing(outgoingMessage, {
-        queued: false,
+        queued: true,
         getQueued: getQueuedOutgoingMessages,
         setQueued: setQueuedOutgoingMessages,
         send: () =>
@@ -860,13 +835,8 @@
         isRefused: (error) => isReturnedToComposer(outgoingMessage, error),
         sent: () => {},
         failed: (error) => {
-          // The direct-send path bypassed the durable outgoing queue entirely, so a
-          // transient failure here used to just restore the composer text and leave
-          // no trace of the message anywhere else. Fall back to the same durable
-          // queue the "turn already active" branch above uses, so the message is
-          // retained, visible, and retried the same way. Reusing outgoingMessage.id
-          // (rather than generating a new one) means a retry can't duplicate a
-          // message that actually landed server-side before the client saw the error.
+          // It stays in the queue, visible and retried under the same id, so a retry can't
+          // duplicate a message that reached the server before the client saw the error.
           if (outgoingMessage.roomId === currentRoomId.value) awaitingTurnStart.value = false
           if (isReturnedToComposer(outgoingMessage, error)) returnToComposer(outgoingMessage)
           else scheduleFailedRetry(outgoingMessage.roomId)
@@ -1395,12 +1365,22 @@
           .map((message) => message.id)
       )
       const queuedMessages = getQueuedOutgoingMessages(roomId)
-      if (queuedMessages.some((message) => savedIds.has(message.id))) {
-        setQueuedOutgoingMessages(
-          roomId,
-          queuedMessages.filter((message) => !savedIds.has(message.id))
-        )
+      const staleMessages = queueDispatchInFlightByRoom.value[roomId]
+        ? []
+        : queuedMessages.filter(
+            (message) => !savedIds.has(message.id) && isStaleChatOutgoing(message)
+          )
+      const waitingMessages = queuedMessages.filter(
+        (message) => !savedIds.has(message.id) && !staleMessages.includes(message)
+      )
+      if (waitingMessages.length < queuedMessages.length) {
+        setQueuedOutgoingMessages(roomId, waitingMessages)
       }
+      // One that is in the history already must not be written a second time.
+      staleMessages
+        .filter((message) => !transformedMessages.some(({ id }) => id === message.id))
+        .reverse()
+        .forEach(returnToComposer)
       restartTurnPolling()
       void processQueuedMessagesForRoom(roomId)
       messagesLoadError.value = null
@@ -1434,7 +1414,15 @@
   }
 
   async function loadChat() {
+    loadingMessages.value = true
+    messagesLoadError.value = null
     await loadRooms(false)
+    // An unread list is not an empty one. The address keeps what was asked for until the retry.
+    if (roomsLoadError.value) {
+      if (!currentRoomId.value) messagesLoadError.value = roomsLoadError.value
+      loadingMessages.value = false
+      return
+    }
 
     // Check for context from query params
     const roomFromQuery = route.query.room as string
@@ -1454,12 +1442,14 @@
           color: 'error'
         })
         await createNewChat()
+        if (!currentRoomId.value) return
       }
       // Clear query params
       router.replace({ query: {} })
     } else if (workoutId || recommendationId || initialMessage || route.query.new) {
       // Create new chat
       await createNewChat()
+      if (!currentRoomId.value) return
 
       let text = initialMessage || ''
       if (workoutId) {
@@ -1471,14 +1461,20 @@
       }
 
       if (text) {
-        input.value = text
+        // Something may have been typed while the page was loading.
+        input.value = [text, input.value.trim()].filter(Boolean).join('\n\n')
       }
 
       // Clear query params
       router.replace({ query: {} })
     } else {
       // No context provided - check if we should continue last chat or start new
-      if (rooms.value.length > 0 && rooms.value[0]) {
+      const roomWithUnsent = rooms.value.find(
+        (room) => getQueuedOutgoingMessages(room.roomId).length > 0
+      )
+      if (roomWithUnsent) {
+        await selectRoom(roomWithUnsent.roomId)
+      } else if (rooms.value.length > 0 && rooms.value[0]) {
         const lastRoom = rooms.value[0]
         const lastActivity = lastRoom.index // Timestamp in ms
         const now = Date.now()
@@ -1526,14 +1522,9 @@
   }
 
   async function retryChatLoad() {
-    if (roomsLoadError.value) {
-      await loadRooms(false)
-    }
-    if (currentRoomId.value) {
-      await loadMessages(currentRoomId.value)
-    } else if (!roomsLoadError.value) {
-      await loadChat()
-    }
+    if (!currentRoomId.value) return loadChat()
+    if (roomsLoadError.value) await loadRooms(false)
+    await loadMessages(currentRoomId.value)
   }
 
   async function createNewChat() {
@@ -1552,6 +1543,10 @@
       await selectRoom(newRoom.roomId, { skipLoad: true })
     } catch (err: any) {
       console.error('Failed to create new chat:', err)
+      if (!currentRoomId.value) {
+        loadingMessages.value = false
+        messagesLoadError.value = errorText(err) || t.value('toast_new_chat_failed_desc')
+      }
       useToast().add({
         title: t.value('toast_new_chat_failed'),
         description: errorText(err) || t.value('toast_new_chat_failed_desc'),
@@ -2198,6 +2193,8 @@
     () => [uiChatStatus.value, queuedMessageCount.value] as const,
     ([status, queueCount]) => {
       if (!currentRoomId.value || status !== 'ready' || queueCount === 0) return
+      // The history can already hold the message, and is followed by the queue anyway.
+      if (loadingMessages.value) return
       void processQueuedMessagesForRoom(currentRoomId.value)
     },
     { flush: 'post' }

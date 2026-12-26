@@ -48,3 +48,28 @@ it.each([
   await wrapper.setProps({ roomId: 'room-a' })
   expect(wrapper.text()).toContain('knee.png')
 })
+
+it('keeps an attachment until a room can take it (CW-1428)', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ url: 'https://files.test/knee.png' }))
+  const wrapper = await mountSuspended(ChatInput, {
+    props: { modelValue: 'Look', roomId: '' } as any
+  })
+  const picker = wrapper.find('input[type=file]')
+  Object.defineProperty(picker.element, 'files', {
+    configurable: true,
+    value: [new File(['x'], 'knee.png', { type: 'image/png' })]
+  })
+  await picker.trigger('change')
+  await flushPromises()
+
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.emitted('submit')).toBeUndefined()
+  expect(wrapper.text()).toContain('knee.png')
+  expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+
+  await wrapper.setProps({ roomId: 'room-a' })
+  await wrapper.find('form').trigger('submit')
+  expect(wrapper.emitted('submit')![0]![0]).toMatchObject({
+    attachments: [{ filename: 'knee.png' }]
+  })
+})

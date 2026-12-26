@@ -506,6 +506,32 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
     })
 
+    describe('an add that is sent again after its answer was lost (CW-1428)', () => {
+      const item = { ...eggs, logged_at: '2026-07-21T08:00:00.000Z' }
+      const add = (meals: Record<string, any[]>, body: any = {}) =>
+        patch(meals, { action: 'add', mealType: 'breakfast', item, ...body })
+      const saved = async () => {
+        await add({})
+        const data: any = vi.mocked(nutritionRepository.updateWithVersionCheck).mock.calls[0]![2]
+        vi.mocked(nutritionRepository.updateWithVersionCheck).mockClear()
+        return JSON.parse(JSON.stringify(data.breakfast))
+      }
+
+      it('succeeds without a second entry', async () => {
+        const breakfast = await saved()
+        await expect(add({ breakfast })).resolves.toMatchObject({ success: true, items: breakfast })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+
+      it('says that the food exists when it was changed in between', async () => {
+        const breakfast = await saved()
+        await expect(
+          add({ breakfast }, { item: { ...item, calories: 500 } })
+        ).rejects.toMatchObject({ statusCode: 409, data: { exists: true } })
+        expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+      })
+    })
+
     it('accepts an unused caller-supplied id', async () => {
       await patch(
         { breakfast: [eggs] },

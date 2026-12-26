@@ -494,7 +494,7 @@
   const getStatusLabel = (status: string) => {
     if (status === 'COMPLETED') return t.value('lifecycle_completed')
     if (status === 'PROCESSING') return t.value('lifecycle_processing')
-    if (status === 'PENDING') return t.value('lifecycle_pending')
+    if (status === 'PENDING' || status === 'QUEUED') return t.value('lifecycle_pending')
     if (status === 'FAILED') return t.value('lifecycle_failed')
     return enumLabel(status)
   }
@@ -503,7 +503,8 @@
     const baseClass = 'px-2 py-1 rounded text-xs font-medium'
     if (status === 'COMPLETED') return `${baseClass} bg-success/10 text-success`
     if (status === 'PROCESSING') return `${baseClass} bg-info/10 text-info`
-    if (status === 'PENDING') return `${baseClass} bg-warning/10 text-warning`
+    if (status === 'PENDING' || status === 'QUEUED')
+      return `${baseClass} bg-warning/10 text-warning`
     if (status === 'FAILED') return `${baseClass} bg-error/10 text-error`
     return `${baseClass} bg-muted text-muted`
   }

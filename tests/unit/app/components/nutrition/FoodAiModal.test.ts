@@ -44,6 +44,27 @@ describe('FoodAiModal', () => {
     })
   })
 
+  it('sends an entry again under the same id, and a changed one under its own (CW-1428)', async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+    vi.stubGlobal('$fetch', fetchMock)
+    const wrapper = await mountSuspended(FoodAiModal, {
+      props: { open: false, date: '2026-07-21' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.query = 'a banana'
+    await vm.onLog()
+    await vm.onLog()
+    vm.query = 'two bananas'
+    await vm.onLog()
+
+    const [first, again, changed] = fetchMock.mock.calls.map((call) => call[1].body.entryId)
+    expect(first).toBeTruthy()
+    expect(again).toBe(first)
+    expect(changed).not.toBe(first)
+  })
+
   it('sends a meal picked in the selector as chosen', async () => {
     expect(await log({ mealType: 'snacks', mealChosen: false }, 'dinner')).toMatchObject({
       mealType: 'dinner',

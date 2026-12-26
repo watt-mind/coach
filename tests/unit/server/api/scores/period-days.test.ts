@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { nutrition, workouts, queryRaw } = vi.hoisted(() => ({
-  nutrition: vi.fn(async () => []),
+  nutrition: vi.fn(async (): Promise<unknown[]> => []),
   workouts: vi.fn(async (): Promise<unknown[]> => []),
   queryRaw: vi.fn(async (_query: { values: unknown[] }) => [])
 }))
@@ -55,6 +55,22 @@ describe('a seven-day period', () => {
         endDate: new Date('2026-12-25T00:00:00Z')
       })
     )
+  })
+
+  it('has no average of nutrition scores that no day has (CW-1428)', async () => {
+    const handler = (await import('../../../../../server/api/scores/nutrition-trends.get'))
+      .default as any
+    nutrition.mockResolvedValueOnce([
+      { overallScore: 8, qualityScore: 6, hydrationScore: null },
+      { overallScore: 6, qualityScore: null, hydrationScore: null }
+    ])
+    expect((await handler({})).summary).toMatchObject({
+      total: 2,
+      avgOverall: 7,
+      avgQuality: 6,
+      avgHydration: null
+    })
+    expect((await handler({})).summary).toMatchObject({ total: 0, avgOverall: null })
   })
 
   const firstMoment = new Date('2026-12-19T10:00:00Z')
