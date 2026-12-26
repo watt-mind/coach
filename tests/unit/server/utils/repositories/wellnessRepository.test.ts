@@ -499,6 +499,28 @@ describe('wellnessRepository', () => {
       expect(row.hrv).toBe(55)
     })
 
+    it('does not create a night from an empty upload', async () => {
+      await save('health_connect', sleep(0, { hrv: 55 }))
+      expect(row.sleepSecs ?? null).toBeNull()
+      expect(row.hrv).toBe(55)
+    })
+    it('clears both durations on a seconds-only retraction', async () => {
+      await save('healthkit', oura)
+      await save('healthkit', { sleepSecs: 0 })
+      expect(row).toMatchObject({ sleepSecs: 0, sleepHours: 0, sleepScore: null })
+    })
+    it('ignores a zero night from another device', async () => {
+      await save('intervals', sleep(7.5, { sleepScore: 83 }))
+      await save('fitbit', sleep(0, { sleepDeepSecs: 0 }))
+      expect(row).toMatchObject({ sleepSecs: 27000, sleepScore: 83 })
+    })
+    it('accepts a measured night after an empty Fitbit night', async () => {
+      await save('fitbit', sleep(7))
+      await save('fitbit', sleep(0))
+      await save('garmin', sleep(7.5, { sleepScore: 86 }))
+      expect(row).toMatchObject({ sleepSecs: 27000, sleepScore: 86 })
+    })
+
     it('drops stale stage and score details when sleep is corrected to zero', async () => {
       await save('healthkit', oura)
       await save('healthkit', sleep(0))

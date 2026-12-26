@@ -380,6 +380,23 @@ describe('fitbit wellness normalization', () => {
     expect(normalized?.sleepScore).toBe(82)
   })
 
+  it('treats a zero summary without any sleep logs as missing', () => {
+    expect(
+      normalizeFitbitWellness(
+        { sleep: [], summary: { totalMinutesAsleep: 0 } },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        'u',
+        '2026-03-10'
+      )
+    ).toBeNull()
+  })
+
   it('returns null when no wellness metrics are available', () => {
     const normalized = normalizeFitbitWellness(
       {

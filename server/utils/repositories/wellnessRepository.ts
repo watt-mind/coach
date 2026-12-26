@@ -68,6 +68,9 @@ function mergeWellness(
 
   const isAthlete = options.athleteEntry === true || isAthleteWrite(source)
   let sleep: ReturnType<typeof mergeSleep> = { isTakenOver: false, cleared: [] }
+  if (!existing && !isAthlete) {
+    mergeSleep({}, sanitizedCreateData, source, false)
+  }
   if (existing && !isAthlete) {
     if (source === 'garmin') {
       const hasSamples = (samples: unknown) =>

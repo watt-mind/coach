@@ -158,10 +158,22 @@ export function mergeSleep(
   if (!fields.some((field) => incoming[field] != null)) return unchanged
 
   const owner = sleepSource(existing.history)
-  const stored = sleepDuration(existing)
+  const stored = sleepDuration(existing) || null
   const sent = sleepDuration(incoming)
+  // A zero can retract the sender's own night, never someone else's.
+  if (sent === 0 && (owner !== source || stored === null)) {
+    for (const field of fields) Reflect.deleteProperty(incoming, field)
+    return unchanged
+  }
+  if (sent === 0) {
+    incoming.sleepSecs = 0
+    incoming.sleepHours = 0
+  }
   const isSameNight =
-    stored !== null && sent !== null && Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
+    stored !== null &&
+    sent !== null &&
+    sent > 0 &&
+    Math.abs(stored - sent) <= SAME_NIGHT_TOLERANCE_SECS
   const hasNight = stored !== null || isDurationEdited
   const mayWrite =
     !hasNight ||
