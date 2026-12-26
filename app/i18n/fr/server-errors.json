@@ -8,6 +8,7 @@
   "workout_not_found": "Séance introuvable.",
   "planned_workout_not_found": "Séance planifiée introuvable.",
   "plan_not_found": "Plan introuvable.",
+  "plan_proposal_stale": "Votre plan a changé entre-temps, cette suggestion ne convient donc plus.",
   "folder_not_found": "Dossier introuvable.",
   "template_not_found": "Modèle de séance introuvable.",
   "chat_room_not_found": "Cette conversation est introuvable ou vous n’y avez pas accès.",

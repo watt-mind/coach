@@ -24,7 +24,9 @@ import { isPlausibleHeartRate } from './stream-plausibility'
 import {
   calculateNormalizedPower,
   coversWorkoutWithPower,
+  isImplausibleEffortScore,
   isImplausibleLoad,
+  MAX_LOAD_HOURS,
   missingPowerValues,
   powerPerSecond
 } from './power-metrics'
@@ -281,7 +283,7 @@ async function deriveTSS(
   // 2. Check for Strava Suffer Score
   if (workout.source === 'strava' && workout.rawJson) {
     const raw = workout.rawJson as any
-    if (raw.suffer_score && raw.suffer_score > 0) {
+    if (raw.suffer_score > 0 && !isImplausibleEffortScore(raw.suffer_score, workout.durationSec)) {
       // Strava's suffer score is a good TSS proxy
       return derived({
         tss: raw.suffer_score,
@@ -415,7 +417,11 @@ async function deriveTSS(
   if (
     workout.trimp !== null &&
     workout.trimp > 0 &&
-    !isImplausibleLoad(workout.trimp, workout.durationSec)
+    // For Strava it is the effort score of step 2
+    !(workout.source === 'strava' ? isImplausibleEffortScore : isImplausibleLoad)(
+      workout.trimp,
+      workout.durationSec
+    )
   ) {
     // TRIMP can be used as TSS proxy
     return derived({
@@ -435,8 +441,14 @@ async function deriveTSS(
       workout.type
     )
 
-    // Only save if it's a reasonable value (don't save obviously bad estimates)
-    if (estimatedTSS > 0 && estimatedTSS < estimateLimit) {
+    // Only save if it's a reasonable value (don't save obviously bad estimates). More than 500 takes
+    // a very long day: without a heart rate it is rather a device that was left running.
+    const isLongDay = Boolean(workout.averageHr) && workout.durationSec <= MAX_LOAD_HOURS * 3600
+    if (
+      estimatedTSS > 0 &&
+      (estimatedTSS < estimateLimit || isLongDay) &&
+      !isImplausibleLoad(estimatedTSS, workout.durationSec)
+    ) {
       return derived(
         {
           tss: estimatedTSS,

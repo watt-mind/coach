@@ -8,6 +8,7 @@
   "workout_not_found": "Workout nicht gefunden.",
   "planned_workout_not_found": "Geplantes Workout nicht gefunden.",
   "plan_not_found": "Plan nicht gefunden.",
+  "plan_proposal_stale": "Dein Plan hat sich inzwischen geändert, daher passt dieser Vorschlag nicht mehr.",
   "folder_not_found": "Ordner nicht gefunden.",
   "template_not_found": "Workout-Vorlage nicht gefunden.",
   "chat_room_not_found": "Dieser Chat existiert nicht oder du hast keinen Zugriff.",

@@ -81,7 +81,8 @@ async function findDueAthletes(now: Date) {
 async function startSummary(
   { id: userId, timezone, day }: Awaited<ReturnType<typeof findDueAthletes>>[number],
   now: Date,
-  delay: number
+  delay: number,
+  templateId: string | undefined
 ) {
   // The log entry keeps the next run from starting another one, also if this one fails later.
   const [report, entry] = await prisma.$transaction([
@@ -89,7 +90,7 @@ async function startSummary(
       data: {
         userId,
         type: 'WEEKLY_ANALYSIS',
-        templateId: WEEKLY_TEMPLATE_ID,
+        templateId,
         status: 'PENDING',
         dateRangeStart: getStartOfDaysAgoUTC(timezone, 6, now),
         dateRangeEnd: now
@@ -129,13 +130,19 @@ export const weeklySummaryCron = task({
     const due = await findDueAthletes(now)
     const interval = Math.min(START_INTERVAL_MS, START_SPREAD_MS / Math.max(1, due.length))
 
+    // Only the name comes from it, so a database without it still gets its reports.
+    const template = await prisma.reportTemplate.findUnique({
+      where: { id: WEEKLY_TEMPLATE_ID },
+      select: { id: true }
+    })
+
     let started = 0
     let failed = 0
     for (const athlete of due) {
       try {
         const tier = await resolveEffectiveTierForUser(athlete.id)
         if (!tier || tier === 'FREE') continue
-        await startSummary(athlete, now, Math.round(started * interval))
+        await startSummary(athlete, now, Math.round(started * interval), template?.id)
         started++
       } catch (error) {
         failed++
