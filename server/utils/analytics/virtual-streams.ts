@@ -101,7 +101,8 @@ export function calculateVirtualStream(
         const w = watts[i] || 0
         const dt = i === 0 ? 0 : seconds[i]!
         // A pause in the recording is rest: at 0 W, tau is wPrime / ftp
-        if (pauses[i]! > 0) currentW = wPrime + (currentW - wPrime) * Math.exp((-pauses[i]! * ftp) / wPrime)
+        if (pauses[i]! > 0)
+          currentW = wPrime + (currentW - wPrime) * Math.exp((-pauses[i]! * ftp) / wPrime)
 
         if (w > ftp) {
           // Depleting
