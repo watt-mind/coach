@@ -343,6 +343,16 @@ it('passes the athlete references to both interval selectors', async () => {
   }
 })
 
+it('takes the heart rates of the profile when the sport has none, but not its FTP', async () => {
+  const facts = await import('../../../server/utils/workout-analysis-facts')
+  const { buildPlanAdherencePrompt } = await import('../../../trigger/analyze-plan-adherence')
+  const format = vi.spyOn(facts, 'formatActualIntervalsForPrompt')
+  const user = { ftp: 250, lthr: 160, maxHr: 190 }
+  buildPlanAdherencePrompt({ user, type: 'Run' }, { title: 'Easy' }, {})
+  expect(format.mock.lastCall![2]).toMatchObject({ ftp: 0, lthr: 160, maxHr: 190 })
+  format.mockRestore()
+})
+
 describe('plan adherence that is asked for twice', () => {
   const requestedAt = '2026-08-01T10:00:00.000Z'
   const run = () =>

@@ -253,6 +253,38 @@ describe('workoutTools', () => {
       if (type === 'Ride') expect(result).not.toHaveProperty('cadenceUnit')
     })
 
+    it('reads the thresholds of the profile, which the workout page uses too', async () => {
+      const hr = Array.from({ length: 2400 }, (_, i) =>
+        i >= 600 && i < 2100 && Math.floor(i / 300) % 2 === 0 ? 172 : 120
+      )
+      vi.mocked(sportSettingsRepository.getForActivityType)
+        .mockResolvedValueOnce({} as any)
+        .mockResolvedValueOnce({} as any)
+      vi.mocked(workoutRepository.getById).mockImplementationOnce((async (
+        _id: string,
+        _userId: string,
+        { select }: any
+      ) => ({
+        id: 'w1',
+        date: new Date('2023-01-01'),
+        type: 'Run',
+        durationSec: 2400,
+        user: select.user && { ftp: null, lthr: 170, maxHr: 190 }
+      })) as any)
+      vi.mocked(attachStreamToWorkout).mockImplementationOnce(
+        async (workout: any) =>
+          ({ ...workout, streams: { time: hr.map((_, i) => i), heartrate: hr } }) as any
+      )
+
+      const result: any = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.intervals.filter((i: any) => i.classification === 'work')).toHaveLength(3)
+      expect(result).not.toHaveProperty('user')
+    })
+
     it('withholds the pacing verdict on an interval session, as the workout page does', async () => {
       const time = Array.from({ length: 3600 }, (_, i) => i)
       const isRep = (t: number) => t >= 600 && t < 3000 && Math.floor(t / 300) % 2 === 0

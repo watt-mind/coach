@@ -237,7 +237,9 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     ftp,
     workoutType: plan.type || workout.type
   })
-  const refs = resolveIntervalRefs(workout, sportSettings, null)
+  // Without the general FTP, which `findWorkoutFtp` refused where none is set
+  const athlete = { lthr: workout.user?.lthr, maxHr: workout.user?.maxHr }
+  const refs = resolveIntervalRefs(workout, sportSettings, athlete)
   const actualIntervals = formatActualIntervalsForPrompt(workout, plan, refs)
   const actualIntervalsSource = getActualIntervalsSourceForAnalysis(workout, plan, refs)
   const adherenceFacts = buildWorkoutAnalysisFactsV2({
@@ -245,6 +247,7 @@ export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?
     sportSettings,
     plannedWorkout: plan,
     userProfile: {
+      ...athlete,
       language: workout.user?.language || null
     }
   }).adherence
@@ -422,7 +425,15 @@ export const analyzePlanAdherenceTask = task({
               orderBy: { order: 'asc' }
             },
             user: {
-              select: { ftp: true, aiPersona: true, language: true, name: true, nickname: true }
+              select: {
+                ftp: true,
+                lthr: true,
+                maxHr: true,
+                aiPersona: true,
+                language: true,
+                name: true,
+                nickname: true
+              }
             }
           }
         }),

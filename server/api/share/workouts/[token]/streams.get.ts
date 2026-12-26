@@ -99,6 +99,9 @@ export default defineEventHandler(async (event) => {
       plannedWorkout: true,
       user: {
         select: {
+          ftp: true,
+          lthr: true,
+          maxHr: true,
           distanceUnits: true,
           weight: true,
           weightUnits: true,

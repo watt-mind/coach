@@ -463,6 +463,8 @@ export const workoutTools = (
             date: true,
             source: true,
             rawJson: true,
+            // Thresholds that the sport settings don't have, as on the workout page
+            user: { select: { ftp: true, lthr: true, maxHr: true } },
             plannedWorkout: {
               select: {
                 ...Object.fromEntries(PLANNED_DETAIL_FIELDS.map((field) => [field, true])),

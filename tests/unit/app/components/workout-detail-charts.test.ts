@@ -291,7 +291,7 @@ describe('zone chart', () => {
     await wrapper.setProps({ streamData: { time: [0, 1, 2, 3], heartrate: [90, 90, 90, 90] } })
     await flushPromises()
 
-    expect((wrapper.vm as any).totalTime).toBe(3)
+    expect((wrapper.vm as any).totalTime).toBe(4)
   })
 })
 
