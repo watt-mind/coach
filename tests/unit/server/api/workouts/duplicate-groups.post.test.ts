@@ -4,6 +4,7 @@ import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
 import { prisma } from '../../../../../server/utils/db'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { linkWorkoutToPlannedWorkout } from '../../../../../server/utils/planned-workout-linking'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
@@ -67,12 +68,16 @@ vi.mock('../../../../../server/utils/db', () => {
     workout: table(() => db.workouts),
     personalBest: table(() => db.records),
     plannedWorkout: table(() => db.plans),
-    planAdherence: { deleteMany: async () => {} },
+    planAdherence: { deleteMany: vi.fn() },
     $queryRaw: async () => []
   }
   client.$transaction = async (fn: any) => fn(client)
   return { prisma: client }
 })
+
+vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { markAnalysisOutdated: vi.fn() }
+}))
 
 vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshCompletedDays: vi.fn()
@@ -162,6 +167,21 @@ describe('manual duplicate groups', () => {
     expect(db.workouts[0].tss).toBe(80)
   })
 
+  it.each([
+    ['another load', 80, 1],
+    ['the same load', 0, 0]
+  ])('replaces the results only after a correction to %s', async (_name, tss, count) => {
+    db.workouts = [
+      { ...copy('a'), tss, trainingLoad: null },
+      { ...copy('b'), ...corrected }
+    ]
+    vi.mocked(prisma.planAdherence.deleteMany).mockClear()
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    await merge('a', 'b')
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
   it('refreshes the fueling of every day in the group', async () => {
     const dates = ['a', 'b', 'c'].map((_, i) => new Date(`2026-03-2${i + 6}T12:00:00Z`))
     db.workouts = [copy('a'), copy('b'), copy('c', 'b')].map((w, i) => ({ ...w, date: dates[i] }))
@@ -208,6 +228,18 @@ describe('manual duplicate groups', () => {
       'user-1',
       expect.objectContaining({ entityId: 'b' })
     )
+  })
+
+  it('takes the choice of the plan over with the plan', async () => {
+    db.workouts = [
+      { ...copy('a'), plannedWorkoutId: 'p', manuallyEditedFields: ['title', 'plannedWorkoutId'] },
+      { ...copy('b', 'a'), manuallyEditedFields: ['type'] }
+    ]
+    await promote('b')
+    expect(db.workouts[1]).toMatchObject({
+      plannedWorkoutId: 'p',
+      manuallyEditedFields: ['type', 'plannedWorkoutId']
+    })
   })
 
   it('does not bring back the plan of a promoted copy after an unlink (CW-1441)', async () => {
