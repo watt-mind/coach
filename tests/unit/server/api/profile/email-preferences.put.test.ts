@@ -329,3 +329,19 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
     expect(await load({})).toMatchObject({ dailyCoach: false, marketing: true })
   })
 })
+
+describe('POST /api/auth/unsubscribe', () => {
+  it('succeeds without writing preferences when the user account no longer exists', async () => {
+    db.users = []
+    prismaMock.emailPreference.upsert.mockClear()
+    prismaMock.emailSuppression.upsert.mockClear()
+
+    const result = await unsubscribe()
+
+    expect(result).toMatchObject({ success: true })
+    expect(prismaMock.emailPreference.upsert).not.toHaveBeenCalled()
+    expect(prismaMock.emailSuppression.upsert).not.toHaveBeenCalled()
+    expect(db.preferences).toEqual([])
+    expect(db.suppressions).toEqual([])
+  })
+})
