@@ -2,6 +2,7 @@ import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { findRaceIds, isAthleteRace } from './planned-sessions'
 
 /** Matches planned workouts that count as not done, neither by status nor by a visible activity. */
 export const NOT_COMPLETED = {
@@ -11,7 +12,8 @@ export const NOT_COMPLETED = {
 } satisfies Prisma.PlannedWorkoutWhereInput
 
 /**
- * Moves the upcoming workouts of these weeks. Completed and past ones keep the date they had.
+ * Moves the upcoming workouts of these weeks, which belong to one plan. Completed and past ones
+ * keep the date they had, and so do the races of the athlete.
  *
  * @param today The athlete's local day
  * @returns The ids of the moved workouts
@@ -29,14 +31,28 @@ export async function shiftUpcomingWorkouts(
     SELECT "id" FROM "PlannedWorkout"
     WHERE "trainingWeekId" = ANY(${weekIds})
     ORDER BY "id" FOR UPDATE`
-  const workouts = await tx.plannedWorkout.findMany({
+  const upcoming = await tx.plannedWorkout.findMany({
     where: {
       trainingWeekId: { in: weekIds },
       date: { gte: today },
       ...NOT_COMPLETED
     },
-    select: { id: true, date: true }
+    select: {
+      id: true,
+      date: true,
+      userId: true,
+      externalId: true,
+      category: true,
+      managedBy: true
+    }
   })
+  if (upcoming.length === 0) return []
+  const raceIds = await findRaceIds(
+    tx,
+    upcoming[0]!.userId,
+    upcoming.map((workout) => workout.externalId)
+  )
+  const workouts = upcoming.filter((workout) => !isAthleteRace(workout, raceIds))
   if (workouts.length === 0) return []
 
   // Workouts moved into the past would stay there, also when the change is undone.

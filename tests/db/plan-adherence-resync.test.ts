@@ -159,4 +159,53 @@ describe('the comparison with the plan (CW-1340)', () => {
     expect(generateStructuredAnalysis).toHaveBeenCalledOnce()
     expect(await adherences()).toBe(1)
   })
+
+  it('leaves the comparison of a later request alone when an earlier one retries (CW-1476)', async () => {
+    const { id } = await storedWorkout()
+    const answer = vi.mocked(generateStructuredAnalysis)
+    answer.mockReset()
+    answer.mockRejectedValueOnce(new Error('model unavailable'))
+    const attempt = (requestedAt: string, number: number) =>
+      (analyzePlanAdherenceTask as any).run(
+        { workoutId: id, plannedWorkoutId: planId, requestedAt },
+        { ctx: { attempt: { number }, run: { maxAttempts: 3 } } }
+      )
+    const earlier = new Date(Date.now() - 1000).toISOString()
+    await expect(attempt(earlier, 1)).rejects.toThrow('model unavailable')
+    const stored = () => prisma.planAdherence.findUniqueOrThrow({ where: { workoutId: id } })
+    expect(await stored()).toMatchObject({ analysisStatus: 'PROCESSING' })
+
+    // An edit of the plan discards the record.
+    await prisma.planAdherence.delete({ where: { workoutId: id } })
+    answer.mockImplementationOnce(async () => {
+      expect(await attempt(earlier, 2)).toMatchObject({ reason: 'SUPERSEDED' })
+      return { summary: 'later', overallScore: 80 } as any
+    })
+    expect(await attempt(new Date().toISOString(), 1)).toMatchObject({ success: true })
+
+    expect(answer).toHaveBeenCalledTimes(2)
+    expect(await stored()).toMatchObject({ analysisStatus: 'COMPLETED', summary: 'later' })
+  })
+
+  it('goes on with its own record on a retry (CW-1476)', async () => {
+    const { id } = await storedWorkout()
+    const answer = vi.mocked(generateStructuredAnalysis)
+    answer.mockReset()
+    answer.mockRejectedValueOnce(new Error('model unavailable'))
+    answer.mockResolvedValueOnce({ summary: 'ok', overallScore: 80 } as any)
+    const payload = {
+      workoutId: id,
+      plannedWorkoutId: planId,
+      requestedAt: new Date().toISOString()
+    }
+    const attempt = (number: number) =>
+      (analyzePlanAdherenceTask as any).run(payload, {
+        ctx: { attempt: { number }, run: { maxAttempts: 3 } }
+      })
+    await expect(attempt(1)).rejects.toThrow('model unavailable')
+    expect(await attempt(2)).toMatchObject({ success: true })
+    expect(await prisma.planAdherence.findUnique({ where: { workoutId: id } })).toMatchObject({
+      analysisStatus: 'COMPLETED'
+    })
+  })
 })

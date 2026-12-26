@@ -596,6 +596,7 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
         date: new Date('2026-07-13T00:00:00.000Z'),
         durationSec: 3600,
         syncStatus: 'LOCAL_ONLY',
+        structureRevision: 4,
         ...workout
       }
       vi.mocked(plannedWorkoutRepository.getById).mockResolvedValue(stored as any)
@@ -606,7 +607,15 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
 
     it('generates them again for the new values', async () => {
       expect(await editDuring({ durationSec: 1800 }, run)).toEqual([
-        [{ userId: 'user-1', plannedWorkoutId: 'w1', run, keepOverrides: true }]
+        [
+          {
+            userId: 'user-1',
+            plannedWorkoutId: 'w1',
+            structureRevision: 4,
+            run,
+            keepOverrides: true
+          }
+        ]
       ])
       expect(await editDuring({ type: 'Run' }, run)).toMatchObject([[{ keepOverrides: false }]])
     })

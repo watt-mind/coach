@@ -22,6 +22,7 @@ const tx = vi.hoisted(() => {
 
   return {
     $queryRaw: vi.fn(async () => []),
+    event: { findMany: vi.fn(async () => []) },
     plannedWorkout: {
       findMany: vi.fn(async ({ where }: any) =>
         db.workouts.filter(

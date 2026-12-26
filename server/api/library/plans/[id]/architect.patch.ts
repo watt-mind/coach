@@ -36,7 +36,7 @@ import {
 } from '../../../../utils/structure-generation-run'
 import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
 import {
-  discardAdherenceIfReplanned,
+  discardAdherenceRecords,
   discardReplannedAdherence,
   isReplanned
 } from '../../../../utils/outdated-adherence'
@@ -58,7 +58,7 @@ import { lockUser } from '../../../../utils/user-lock'
 
 const architectPatchSchema = z.object({
   // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot
-  // remove weeks or workouts.
+  // remove blocks, weeks or workouts.
   revision: z.string().optional(),
   name: z.string().optional(),
   description: z.string().nullable().optional(),
@@ -257,13 +257,13 @@ export default defineEventHandler(async (event) => {
 
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
-  let movedDates: Date[] = []
+  let fuelingDates: Date[] = []
+  let skippedAdherenceIds: string[] = []
   let savedBefore: any = null
-  const changedWorkouts: Array<{ stored: any; changed: Record<string, any> }> = []
   const restarts: Array<
     Pick<
       Parameters<typeof restartStructureGeneration>[0],
-      'plannedWorkoutId' | 'run' | 'keepOverrides'
+      'plannedWorkoutId' | 'run' | 'keepOverrides' | 'structureRevision'
     >
   > = []
   const result = await prisma.$transaction(
@@ -440,7 +440,8 @@ export default defineEventHandler(async (event) => {
           : null
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
-      movedDates = []
+      const changedWorkouts: Array<{ stored: any; changed: Record<string, any> }> = []
+      fuelingDates = []
       // Workouts whose changes Intervals.icu has to get, although they stay on their day
       const resentIds: string[] = []
       // The athlete may have moved a new workout out of the plan, before this repeat of its save
@@ -603,11 +604,15 @@ export default defineEventHandler(async (event) => {
                   : null
               if (newDate) {
                 movedIds.push(woData.id)
-                movedDates.push(new Date(previous!.date), newDate)
+                fuelingDates.push(new Date(previous!.date), newDate)
               }
               const changed = changedSessionFields(stored, fields)
               if (Object.keys(changed).length > 0) {
                 changedWorkouts.push({ stored, changed })
+                const changesLoad = isReplanned(stored, changed) || 'category' in changed
+                if (isActivePlan && !newDate && changesLoad) {
+                  fuelingDates.push(new Date(stored.date))
+                }
                 if (stored.syncStatus === 'PENDING' || changesPublishedEvent(stored, changed)) {
                   resentIds.push(woData.id)
                 }
@@ -624,7 +629,12 @@ export default defineEventHandler(async (event) => {
                   !hasNoDuration(after)
                 ) {
                   const keepOverrides = !('type' in changed)
-                  restarts.push({ plannedWorkoutId: woData.id, run, keepOverrides })
+                  restarts.push({
+                    plannedWorkoutId: woData.id,
+                    run,
+                    keepOverrides,
+                    structureRevision: stored.structureRevision + (structureChanged ? 1 : 0)
+                  })
                   await markRunForRestart(tx, woData.id, run, keepOverrides)
                 }
                 await supersedeActiveStructureGenerationRuns(woData.id, tx)
@@ -660,6 +670,7 @@ export default defineEventHandler(async (event) => {
               const workoutDate = isActivePlan
                 ? templateWorkoutDate(weekStartDate, woData.dayIndex)
                 : new Date(woData.dayIndex * DAY_MS)
+              if (isActivePlan) fuelingDates.push(workoutDate)
               const newWorkout = await tx.plannedWorkout.create({
                 data: {
                   id: takenIds.has(woData.newId ?? '') ? undefined : woData.newId,
@@ -691,6 +702,11 @@ export default defineEventHandler(async (event) => {
           trainingWeek: { block: { trainingPlanId: id } }
         })
         queuedRemovals = removal.queued
+        if (isActivePlan) {
+          fuelingDates.push(
+            ...workoutsToDelete.map((oid) => new Date(storedWorkouts.get(oid)!.date))
+          )
+        }
       }
       if (weeksToDelete.length > 0) {
         await tx.trainingWeek.deleteMany({
@@ -718,7 +734,7 @@ export default defineEventHandler(async (event) => {
       const replannedIds = changedWorkouts
         .filter(({ stored, changed }) => isReplanned(stored, changed))
         .map(({ stored }) => stored.id as string)
-      await discardReplannedAdherence(tx, replannedIds)
+      skippedAdherenceIds = await discardReplannedAdherence(tx, replannedIds)
 
       return {
         success: true,
@@ -735,12 +751,10 @@ export default defineEventHandler(async (event) => {
   }
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
-  for (const { stored, changed } of changedWorkouts) {
-    await discardAdherenceIfReplanned(stored, stored.id, changed)
-  }
+  await discardAdherenceRecords(skippedAdherenceIds)
   for (const restart of restarts) {
     await restartStructureGeneration({ userId: planOwnerId, ...restart })
   }
-  await refreshStoredFuelingPlans(planOwnerId, movedDates, 'PlanArchitect')
+  await refreshStoredFuelingPlans(planOwnerId, fuelingDates, 'PlanArchitect')
   return result
 })

@@ -26,7 +26,8 @@ vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     $queryRaw: vi.fn(async () => []),
-    $executeRaw: vi.fn()
+    $executeRaw: vi.fn(),
+    event: { findMany: vi.fn(async () => []) }
   }
 }))
 
