@@ -1,11 +1,11 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { isRecordedByNow } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 
 const querySchema = z.object({
   metricKey: z.string().optional(),
   historyMetricKey: z.string().optional(),
+  includeLatest: z.enum(['true', 'false']).optional(),
   historySource: z.string().optional(),
   from: z.string().optional(),
   to: z.string().optional(),
@@ -37,22 +37,24 @@ export default defineEventHandler(async (event) => {
     return source
   }
 
-  const pagedItems = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: query.metricKey ?? query.historyMetricKey,
-    source: query.historySource,
-    startDate,
-    endDate,
-    limit: query.limit + 1,
-    cursorRecordedAt,
-    cursorId: query.cursorId
-  })
-
-  const latestCandidates = await bodyMeasurementRepository.listForUser(user.id, {
-    metricKey: query.metricKey,
-    startDate,
-    endDate,
-    orderBy: [{ metricKey: 'asc' }, { recordedAt: 'desc' }, { id: 'desc' }]
-  })
+  const [pagedItems, latestCandidates] = await Promise.all([
+    bodyMeasurementRepository.listForUser(user.id, {
+      metricKey: query.metricKey ?? query.historyMetricKey,
+      source: query.historySource,
+      startDate,
+      endDate,
+      limit: query.limit + 1,
+      cursorRecordedAt,
+      cursorId: query.cursorId
+    }),
+    query.includeLatest === 'false'
+      ? []
+      : bodyMeasurementRepository.latestPerSource(user.id, {
+          metricKey: query.metricKey,
+          startDate,
+          endDate
+        })
+  ])
 
   const hasMore = pagedItems.length > query.limit
   const items = hasMore ? pagedItems.slice(0, query.limit) : pagedItems
@@ -60,8 +62,6 @@ export default defineEventHandler(async (event) => {
   const latestByMetricSource = new Map<string, Map<string, (typeof items)[number]>>()
 
   for (const item of latestCandidates) {
-    if (!isRecordedByNow(item)) continue
-
     if (!latestByMetric.has(item.metricKey)) {
       latestByMetric.set(item.metricKey, item)
     }

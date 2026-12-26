@@ -631,6 +631,7 @@
     if (historyMetricFilter.value !== 'all') query.historyMetricKey = historyMetricFilter.value
     if (historySourceFilter.value !== 'all') query.historySource = historySourceFilter.value
     if (!reset && nextCursor.value) {
+      query.includeLatest = 'false'
       query.cursorRecordedAt = nextCursor.value.recordedAt
       query.cursorId = nextCursor.value.id
     }
@@ -648,8 +649,10 @@
     }
 
     if (request !== historyRequest) return
-    latestMetricEntries.value = response.latestByMetric || {}
-    latestMetricSourceEntries.value = response.latestByMetricSource || {}
+    if (reset) {
+      latestMetricEntries.value = response.latestByMetric || {}
+      latestMetricSourceEntries.value = response.latestByMetricSource || {}
+    }
     entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
     hasMoreEntries.value = Boolean(response.pageInfo?.hasMore)
     nextCursor.value = response.pageInfo?.nextCursor || null
