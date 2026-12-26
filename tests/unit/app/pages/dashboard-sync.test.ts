@@ -69,6 +69,7 @@ mockNuxtImport('useUserRunsState', () => () => ({
   )
 }))
 
+mockNuxtImport('useAuth', () => () => ({ data: ref({ user: { id: 'a', timezone: 'UTC' } }) }))
 mockNuxtImport('useAnalytics', () => () => ({ trackWidgetClick: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: vi.fn(() => ''),
@@ -362,7 +363,7 @@ describe('Dashboard sync completion forces profile refresh (CW-852)', () => {
   })
 })
 
-it('discards expired server workouts even during the first hydration', async () => {
+it('discards another athlete’s server workouts even during the first hydration', async () => {
   const app = useNuxtApp()
   const hydrating = app.isHydrating
   const stamp = useState('dashboard-render')
@@ -379,7 +380,7 @@ it('discards expired server workouts even during the first hydration', async () 
     stamp.value = {
       renderedAt: Date.now() - 60000,
       accountId: 'a',
-      athleteId: 'a',
+      athleteId: 'other',
       day: new Date().toISOString().slice(0, 10)
     }
     status.value = { activationComplete: true }
@@ -538,5 +539,83 @@ describe('Dashboard nutrition refresh', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+})
+
+describe('Dashboard server data on hydration', () => {
+  const endpoints = [
+    '/api/user/onboarding-status',
+    '/api/workouts/planned/today',
+    '/api/recommendations/today'
+  ]
+  const fetch = vi.fn(async (url: string) => {
+    if (endpoints.includes(url)) throw new Error('offline')
+    if (url === '/api/profile/dashboard') return { profile: { id: 'a', timezone: 'UTC' } }
+    return []
+  })
+  let hydrating: boolean | undefined
+  beforeEach(() => {
+    hydrating = useNuxtApp().isHydrating
+    useNuxtApp().isHydrating = true
+    vi.stubGlobal('$fetch', fetch)
+    fetch.mockClear()
+    const user = useUserStore()
+    user.profile = { id: 'a', timezone: 'UTC' }
+    user.profileHydratedFromSsr = true
+    useState('onboarding-status').value = { activationComplete: true }
+    useRecommendationStore().setTodayWorkouts([{ title: 'Ride' }])
+    useRecommendationStore().todayRecommendation = { id: 'advice' }
+  })
+  afterEach(() => {
+    useNuxtApp().isHydrating = hydrating
+    useState('dashboard-render').value = null
+    useState('onboarding-status').value = null
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  async function hydrate(age: number, skew = 0, type = 'navigate') {
+    useState('dashboard-render').value = {
+      accountId: 'a',
+      athleteId: 'a',
+      day: new Date().toISOString().slice(0, 10),
+      renderedAt: Date.now() + skew
+    }
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      { type, responseStart: 100 }
+    ] as PerformanceNavigationTiming[])
+    vi.spyOn(performance, 'now').mockReturnValue(100 + age)
+    await flushPromises()
+    fetch.mockClear()
+    return mountPage()
+  }
+
+  it.each([0, -120000, 120000])('reuses a slow fresh page with clock offset %i', async (skew) => {
+    const wrapper = await hydrate(10000, skew)
+    const calls = fetch.mock.calls.map(([url]) => url)
+    for (const url of [...endpoints, '/api/profile/dashboard']) expect(calls).not.toContain(url)
+    wrapper.unmount()
+  })
+
+  it.each([
+    [60000, 'navigate'],
+    [100, 'back_forward']
+  ] as const)('refreshes after %i ms on %s and preserves data on failure', async (age, type) => {
+    const wrapper = await hydrate(age, 0, type)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining(endpoints))
+    expect(useState('onboarding-status').value).toEqual({ activationComplete: true })
+    expect(useRecommendationStore().todayWorkouts).toEqual([{ title: 'Ride' }])
+    expect(useRecommendationStore().todayRecommendation).toEqual({ id: 'advice' })
+    wrapper.unmount()
+  })
+
+  it('reloads a live page restored from the back/forward cache', async () => {
+    const wrapper = await hydrate(100)
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }))
+    expect(reload).not.toHaveBeenCalled()
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(reload).toHaveBeenCalled()
+    wrapper.unmount()
   })
 })
