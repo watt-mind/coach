@@ -105,6 +105,8 @@ export interface DayPlanOptions {
   carbAdjustment?: number
   /** Overrides each workout's own strategy (rescue protocols). */
   strategyOverride?: string
+  /** Targets the athlete set by hand (g), which the windows then add up to. */
+  dailyTargets?: { carbs?: number | null; protein?: number | null; fat?: number | null }
   /**
    * When true (the default) the windows are made to sum exactly to the daily macro targets.
    * Single-workout views turn this off so the windows keep their physiological targets instead of
@@ -388,13 +390,22 @@ function limitsMealCarbs(strategy: string | undefined, type: 'PRE_WORKOUT' | 'PO
 function extractSupplements(
   durationHours: number,
   intensity: number,
-  dietaryConstraints: string[] = []
+  dietaryConstraints: string[] = [],
+  enabledSupplements?: string[]
 ): string[] {
   const supplements: string[] = []
-  if (intensity > 0.85 && !namesExcludedFood(['caffeine'], dietaryConstraints)) {
+  const uses = (supplement: string) => enabledSupplements?.includes(supplement) ?? true
+  if (
+    intensity > 0.85 &&
+    uses('caffeine') &&
+    !namesExcludedFood(['caffeine'], dietaryConstraints)
+  ) {
     supplements.push('Caffeine (3-6mg/kg)')
   }
-  if (intensity > 0.9 && durationHours < 0.5) supplements.push('Sodium Bicarbonate')
+  if (intensity > 0.9 && durationHours < 0.5 && uses('sodium_bicarbonate')) {
+    supplements.push('Sodium Bicarbonate')
+  }
+  // Basic advice for a long session, also for an athlete who never chose any supplements
   if (durationHours > 3) supplements.push('Electrolytes')
   return supplements
 }
@@ -452,14 +463,18 @@ export function buildDayFuelingPlan(
   const carbDemand = carbDemandMultiplier(profile)
   const carbAdjustment = options.carbAdjustment ?? 1
 
-  const mealCarbCap = profile.weight * MEAL_CARB_CAP_PER_KG
+  // Targets are whole grams, and rounding must not lift one above the cap
+  const mealCarbCap = Math.floor(profile.weight * MEAL_CARB_CAP_PER_KG)
   const mealProteinCap = profile.weight * MEAL_PROTEIN_CAP_PER_KG
 
   // --- 1. DAILY MACRO TARGETS (computed once, from the whole day) ---
   const { state, carbRange, rule } = resolveDayFuelState(profile, workouts)
-  const dailyCarbs = Math.round(dailyCarbTarget(profile, carbRange, carbAdjustment))
-  const dailyProtein = dailyProteinTarget(profile)
-  const dailyFat = dailyFatTarget(profile)
+  const { dailyTargets } = options
+  const dailyCarbs = Math.round(
+    dailyTargets?.carbs ?? dailyCarbTarget(profile, carbRange, carbAdjustment)
+  )
+  const dailyProtein = Math.round(dailyTargets?.protein ?? dailyProteinTarget(profile))
+  const dailyFat = Math.round(dailyTargets?.fat ?? dailyFatTarget(profile))
 
   const breakdown = calculateDailyCalorieBreakdown(
     profile,
@@ -608,7 +623,8 @@ export function buildDayFuelingPlan(
           supplements: extractSupplements(
             workout.durationHours,
             workout.normalizedIntensity,
-            profile.dietaryConstraints
+            profile.dietaryConstraints,
+            profile.enabledSupplements
           ),
           plannedWorkoutId: workout.id,
           plannedWorkoutIds: sessionIds([workout]),
@@ -863,7 +879,8 @@ function distributeCarbs(
     (w) => w.targetCarbs || 0,
     (w, value) => {
       w.targetCarbs = value
-    }
+    },
+    mealCarbCap
   )
 
   if (unplaced >= 10) {
@@ -881,21 +898,23 @@ function distributeCarbs(
 
 /**
  * Rounding each window independently drifts the total by a gram or two. Settle the difference on
- * the largest window so the day's windows add up to the stated target exactly.
+ * the largest window with room below `cap` so the day's windows add up to the stated target exactly.
  */
 function settleDrift(
   windows: SerializedFuelingWindow[],
   target: number,
   read: (w: SerializedFuelingWindow) => number,
-  write: (w: SerializedFuelingWindow, value: number) => void
+  write: (w: SerializedFuelingWindow, value: number) => void,
+  cap = Infinity
 ) {
-  if (windows.length === 0) return
-  const assigned = windows.reduce((sum, w) => sum + read(w), 0)
-  const drift = target - assigned
-  if (drift === 0) return
-
-  const largest = windows.reduce((a, b) => (read(a) >= read(b) ? a : b))
-  write(largest, Math.max(0, read(largest) + drift))
+  let drift = target - windows.reduce((sum, w) => sum + read(w), 0)
+  for (const window of [...windows].sort((a, b) => read(b) - read(a))) {
+    if (drift === 0) return
+    const before = read(window)
+    const after = Math.max(0, Math.min(before + drift, Math.max(before, cap)))
+    write(window, after)
+    drift -= after - before
+  }
 }
 
 /** Fills the windows in the given order, each up to `cap`. Returns what is left over. */

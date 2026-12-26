@@ -83,6 +83,13 @@ describe('POST /api/nutrition meal bucketing', () => {
     vi.mocked(nutritionRepository.saveWithVersionCheck).mockResolvedValue({ id: 'n1' } as any)
   })
 
+  it('refuses a meal with figures nobody eats', async () => {
+    await expect(
+      bucketsFor([], [{ ...item('Feast', '12:00'), calories: 999999 }])
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
+  })
+
   it('buckets by the times an English meal pattern configures', async () => {
     const buckets = await bucketsFor(
       [

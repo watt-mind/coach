@@ -37,7 +37,9 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     integration: {
       findFirst
-    }
+    },
+    event: { findUnique: vi.fn(async () => null) },
+    $transaction: (run: any) => run({})
   }
 }))
 
@@ -74,7 +76,8 @@ describe('POST /api/events', () => {
         type: 'Ride',
         priority: 'A',
         syncStatus: 'LOCAL_ONLY'
-      })
+      }),
+      expect.anything()
     )
     expect(result).toMatchObject({ success: true, event: { id: 'ev-1' } })
   })

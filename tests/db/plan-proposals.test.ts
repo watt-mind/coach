@@ -391,6 +391,31 @@ describe('plan proposals (CW-1384)', () => {
     expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-12'))
   })
 
+  it('withdraws any proposal when a race moves onto one of its days', async () => {
+    const userId = await athlete('race-moved')
+    await planned(userId, '2026-06-10')
+    await sick(userId)
+    await tick()
+    expect(await current(userId)).toMatchObject({ kind: 'UNWELL' })
+
+    await prisma.event.create({ data: { userId, title: 'Race', date: day('2026-06-10') } })
+
+    expect(await current(userId)).toBeNull()
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    expect((await workouts(userId))[0]).toMatchObject({ completionStatus: 'PENDING' })
+  })
+
+  it('moves no session into a stage race that began long ago', async () => {
+    const userId = await athlete('long-race')
+    await planned(userId, '2026-06-09')
+    await prisma.event.create({
+      data: { userId, title: 'Tour', date: day('2026-06-01'), endDate: day('2026-06-14') }
+    })
+    await tick()
+
+    expect(await current(userId)).toBeNull()
+  })
+
   it('asks again the next day without another notice, but not after a no', async () => {
     const userId = await athlete('again')
     await planned(userId, '2026-06-09')

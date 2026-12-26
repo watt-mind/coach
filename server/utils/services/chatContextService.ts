@@ -6,7 +6,7 @@ import {
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
 import { prisma } from '../db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -117,7 +117,7 @@ export async function buildAthleteContext(
         priority: true,
         aiContext: true,
         createdAt: true,
-        events: multiDayGoalEvents(userId)
+        events: goalRaces(userId)
       }
     }),
     sportSettingsRepository.getByUserId(userId),
@@ -293,6 +293,7 @@ export async function buildAthleteContext(
       select: {
         id: true,
         date: true,
+        startTime: true,
         title: true,
         description: true,
         type: true,
@@ -498,12 +499,11 @@ export async function buildAthleteContext(
         athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
-      const eventDays = describeMultiDayGoalEvents(goal, '\n- ').trim()
-      if (eventDays) athleteContext += `${eventDays}\n`
+      const races = describeGoalRaces(goal, '\n- ', userTimezone).trim()
+      if (races) athleteContext += `${races}\n`
 
-      if (goal.aiContext) {
-        athleteContext += `- **Context**: ${goal.aiContext}\n`
-      }
+      const goalContext = goalContextText(goal)
+      if (goalContext) athleteContext += `- **Context**: ${goalContext}\n`
 
       athleteContext += `- **Created**: ${formatUserDate(goal.createdAt, userTimezone)}\n`
     }
@@ -726,7 +726,7 @@ export async function buildAthleteContext(
               : '○'
       athleteContext += `- ${syncIcon} **${formatDateUTC(workout.date)}**: ${workout.title || workout.type || 'Workout'}\n`
       if (workout.description) athleteContext += `  - ${workout.description}\n`
-      const details: string[] = []
+      const details: string[] = [`Start: ${workout.startTime || 'no time set'}`]
       if (workout.type) details.push(`Type: ${workout.type}`)
       if (workout.durationSec) details.push(`Duration: ${Math.round(workout.durationSec / 60)} min`)
       if (workout.tss) details.push(`TSS: ${Math.round(workout.tss)}`)

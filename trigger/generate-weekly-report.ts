@@ -21,6 +21,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -176,7 +177,8 @@ export const generateWeeklyReportTask = task({
           where: {
             userId,
             status: 'ACTIVE'
-          }
+          },
+          include: { events: goalRaces(userId) }
         })
       ])
       const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, endDate)
@@ -228,6 +230,7 @@ ${activeGoals
     }
     if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`
+    goalInfo += describeGoalRaces(g, ' | ', timezone)
 
     return goalInfo
   })

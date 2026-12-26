@@ -457,4 +457,130 @@ describe('mealRecommendationService', () => {
       expect(result.status).toBe('error')
     })
   })
+
+  describe('targets of a window (CW-1420)', () => {
+    const contextFor = (window: object, remaining?: number) => ({
+      targetContext: {
+        windowProgress: [window],
+        suggestedIntakeNow: { carbs: 56 },
+        dailyCarbStatus: { remaining }
+      },
+      constraints: {
+        dietaryProfile: [],
+        foodAllergies: [],
+        foodIntolerances: [],
+        lifestyleExclusions: []
+      },
+      athlete: { weightKg: 70 }
+    })
+    const ride = {
+      type: 'INTRA_WORKOUT',
+      startTime: '2026-02-13T09:00:00Z',
+      endTime: '2026-02-13T13:00:00Z',
+      unmetCarbs: 240
+    }
+    const gels = {
+      id: 'gels',
+      title: 'Gels and drink',
+      absorptionType: 'RAPID',
+      dietaryBuckets: [],
+      constraintTags: [],
+      baseMacros: { carbs: 60, protein: 0, fat: 0, kcal: 240 },
+      ingredients: [{ item: 'Drink mix', quantity: 60, unit: 'g', isScalable: true }],
+      prepMinutes: 1
+    }
+    const answer = (...carbs: number[]) =>
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        options: carbs.map((grams) => ({
+          title: `Meal ${grams}`,
+          items: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+          totals: { carbs: grams, protein: 0, fat: 0, kcal: grams * 4 }
+        }))
+      } as any)
+    const ask = (context: any, windowType: string, carbs?: number): Promise<any> =>
+      mealRecommendationService.generateLlmRecommendation(
+        userId,
+        date,
+        context,
+        'MEAL',
+        windowType,
+        { carbs }
+      )
+
+    beforeEach(() => {
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([gels] as any)
+    })
+
+    it.each([0, undefined])(
+      'suggests no food for a window of zero (requested: %s)',
+      async (carbs) => {
+        const context = contextFor({ ...ride, unmetCarbs: 0 }, 200)
+
+        expect(
+          await mealRecommendationService.selectFromCatalog(context, 'MEAL', 'INTRA_WORKOUT', {
+            carbs
+          })
+        ).toEqual([])
+        expect(await ask(context, 'INTRA_WORKOUT', carbs)).toMatchObject({
+          status: 'ready',
+          recommendations: []
+        })
+        expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      }
+    )
+
+    it('serves a four hour ride as hourly portions', async () => {
+      const options: any[] = await mealRecommendationService.selectFromCatalog(
+        contextFor(ride, 500),
+        'MEAL',
+        'INTRA_WORKOUT'
+      )
+
+      expect(options[0]).toMatchObject({
+        totals: { carbs: 240, kcal: 960 },
+        portions: 4,
+        portionCarbs: 60,
+        splitRequired: false,
+        postWorkoutDebtCarbs: 0
+      })
+      expect(options[0].ingredients[0].quantity).toBe(240)
+    })
+
+    it('asks the model for the portions and accepts the whole ride', async () => {
+      answer(240)
+      const result = await ask(contextFor(ride, 500), 'INTRA_WORKOUT')
+
+      expect(result.options[0]).toMatchObject({ portions: 4, portionCarbs: 60 })
+      expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('4 equal portions')
+    })
+
+    it('caps a single meal, and accepts a meal at the cap', async () => {
+      answer(140)
+      const result = await ask(contextFor({ type: 'PRE_WORKOUT' }, 500), 'PRE_WORKOUT', 180)
+
+      expect(result.options).toHaveLength(1)
+      expect(result.options[0].portions).toBeUndefined()
+    })
+
+    it('drops options that are more than 20% off or more than the day has left', async () => {
+      answer(80, 100, 105, 121)
+      const titles = async (remaining: number) =>
+        (await ask(contextFor({ type: 'PRE_WORKOUT' }, remaining), 'PRE_WORKOUT', 100)).options.map(
+          (option: any) => option.title
+        )
+
+      expect(await titles(500)).toEqual(['Meal 80', 'Meal 100', 'Meal 105'])
+      expect(await titles(100)).toEqual(['Meal 80', 'Meal 100'])
+    })
+
+    it('says when the model found nothing that fits', async () => {
+      answer(10)
+      expect(await ask(contextFor({ type: 'PRE_WORKOUT' }, 500), 'PRE_WORKOUT', 100)).toMatchObject(
+        {
+          status: 'error',
+          reason: 'NO_MATCH'
+        }
+      )
+    })
+  })
 })

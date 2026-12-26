@@ -13,7 +13,8 @@ const state = vi.hoisted(() => ({
   datedFtp: null as number | null,
   altitude: 0,
   time: null as number[] | null,
-  profile: null as { lthr?: number; maxHr?: number } | null,
+  profile: null as { lthr?: number; maxHr?: number; ftp?: number; types?: string[] } | null,
+  extrasMeta: null as object | null,
   loads: {} as {
     type?: string
     durationSec?: number
@@ -54,7 +55,12 @@ vi.mock('../../../../server/utils/db', () => ({
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamToWorkout: vi.fn(async (workout: any) => ({
     ...workout,
-    streams: { heartrate: state.heartrate, watts: state.watts, time: state.time }
+    streams: {
+      heartrate: state.heartrate,
+      watts: state.watts,
+      time: state.time,
+      extrasMeta: state.extrasMeta
+    }
   }))
 }))
 
@@ -371,6 +377,64 @@ describe('normalizeTSS power load', () => {
   ])('knows whether we worked out %s', async (_name, loads, expected) => {
     Object.assign(state, { datedFtp: 200, loads })
     expect(await isDerivedTSS(await stored())).toBe(expected)
+  })
+
+  it.each([
+    ['of a file without one', 'fit_file', { trainingStressScore: null }, 100, true],
+    ['of a file with an empty one', 'garmin', { trainingStressScore: 0 }, 100, true],
+    ['of a file with one', 'fit_file', { trainingStressScore: 100 }, 100, false],
+    ['of a file without a summary', 'fit_file', undefined, 100, false],
+    ['of a summary beside the file', 'rouvy', { trainingStressScore: null }, 100, false],
+    ['that is another one', 'fit_file', { trainingStressScore: null }, 90, false]
+  ])(
+    'knows whether we worked out the load of a run %s',
+    async (_name, source, sessionSummary, tss, expected) => {
+      Object.assign(state, {
+        profile: { ftp: 200, types: ['Run'] },
+        extrasMeta: { sessionSummary },
+        loads: { type: 'Run', source, tss }
+      })
+      expect(await isDerivedTSS(await stored())).toBe(expected)
+      Object.assign(state, { profile: null, extrasMeta: null })
+    }
+  )
+
+  const changeBeforeSave = (loads: object) =>
+    vi.mocked(prisma.workout.update).mockImplementationOnce((async () => {
+      Object.assign(state.loads, loads)
+      throw Object.assign(new Error('No record found'), { code: 'P2025' })
+    }) as any)
+
+  it.each([
+    ['entered', { tss: 0, manuallyEditedFields: ['tss', 'trainingLoad'] }, 0],
+    ['cleared', { tss: null }, null],
+    ['worked out by another request', { tss: 72, tssEstimate: 72 }, 72]
+  ])('leaves a load alone that was %s meanwhile', async (_name, loads, expected) => {
+    Object.assign(state, {
+      watts: null,
+      heartrate: [],
+      loads: { durationSec: 7200, tss: 36, tssEstimate: 36 }
+    })
+    vi.mocked(prisma.workout.update).mockClear()
+    changeBeforeSave(loads)
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(expected)
+    expect(vi.mocked(prisma.workout.update).mock.calls.map(([call]) => call.where)).toEqual([
+      expect.objectContaining({ id: 'w-1', tss: 36, durationSec: 7200 })
+    ])
+  })
+
+  it('works it out once more when the duration changed meanwhile', async () => {
+    state.loads = { durationSec: 7200, tss: 36, tssEstimate: 36 }
+    changeBeforeSave({ durationSec: 10_800 })
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(108)
+  })
+
+  it('keeps a 0 that was entered during the first calculation', async () => {
+    state.loads = { durationSec: 3600 }
+    vi.mocked(prisma.workout.update).mockClear()
+    changeBeforeSave({ tss: 0, manuallyEditedFields: ['tss'] })
+    expect(await normalizeTSS('w-1', 'user-1')).toMatchObject({ tss: 0, source: 'manual' })
+    expect(prisma.workout.update).toHaveBeenCalledOnce()
   })
 
   it('works a load of our own out again for another duration', async () => {

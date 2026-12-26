@@ -56,6 +56,9 @@ test.describe('Nutrition fueling plan', () => {
   const STACKED_DAY = () => dayOffset(stackedOffset) // two sessions back to back
   const SPLIT_DAY = () => dayOffset(splitOffset) // morning and evening sessions
   const REST_DAY = () => dayOffset(restOffset) // no training at all
+  // Meals are only drafted for windows that are still ahead, so the draft gets days two weeks on.
+  const DRAFT_STACKED_DAY = () => dayOffset(stackedOffset + 14)
+  const DRAFT_SPLIT_DAY = () => dayOffset(splitOffset + 14)
 
   async function clearDay(date: Date) {
     const key = dateKey(date)
@@ -199,7 +202,13 @@ test.describe('Nutrition fueling plan', () => {
       }
     }
 
-    for (const date of [STACKED_DAY(), SPLIT_DAY(), REST_DAY()]) {
+    for (const date of [
+      STACKED_DAY(),
+      SPLIT_DAY(),
+      REST_DAY(),
+      DRAFT_STACKED_DAY(),
+      DRAFT_SPLIT_DAY()
+    ]) {
       await clearDay(date)
     }
 
@@ -208,57 +217,62 @@ test.describe('Nutrition fueling plan', () => {
     })
     await prisma.nutritionPlan.deleteMany({ where: { userId: athleteId } })
 
-    await seedPlanned(STACKED_DAY(), [
-      {
-        id: 'e2e-fuel-stacked-a',
-        title: 'E2E Treadmill Warmup',
-        type: 'Run',
-        durationSec: 1800,
-        startTime: '08:00',
-        workIntensity: 0.65,
-        tss: 24
-      },
-      {
-        id: 'e2e-fuel-stacked-b',
-        title: 'E2E Full-Body Strength',
-        type: 'WeightTraining',
-        durationSec: 3600,
-        startTime: '08:40',
-        workIntensity: 0.8,
-        tss: 42
-      },
-      {
-        // 31 TSS in 8 minutes implies IF ~1.5, which used to promote the whole day to state 3.
-        id: 'e2e-fuel-stacked-c',
-        title: 'E2E Strength Finisher',
-        type: 'WeightTraining',
-        durationSec: 480,
-        startTime: '09:45',
-        workIntensity: 1.5,
-        tss: 31
-      }
-    ])
+    for (const [stackedDay, splitDay, suffix] of [
+      [STACKED_DAY(), SPLIT_DAY(), ''],
+      [DRAFT_STACKED_DAY(), DRAFT_SPLIT_DAY(), '-draft']
+    ] as const) {
+      await seedPlanned(stackedDay, [
+        {
+          id: `e2e-fuel-stacked-a${suffix}`,
+          title: 'E2E Treadmill Warmup',
+          type: 'Run',
+          durationSec: 1800,
+          startTime: '08:00',
+          workIntensity: 0.65,
+          tss: 24
+        },
+        {
+          id: `e2e-fuel-stacked-b${suffix}`,
+          title: 'E2E Full-Body Strength',
+          type: 'WeightTraining',
+          durationSec: 3600,
+          startTime: '08:40',
+          workIntensity: 0.8,
+          tss: 42
+        },
+        {
+          // 31 TSS in 8 minutes implies IF ~1.5, which used to promote the whole day to state 3.
+          id: `e2e-fuel-stacked-c${suffix}`,
+          title: 'E2E Strength Finisher',
+          type: 'WeightTraining',
+          durationSec: 480,
+          startTime: '09:45',
+          workIntensity: 1.5,
+          tss: 31
+        }
+      ])
 
-    await seedPlanned(SPLIT_DAY(), [
-      {
-        id: 'e2e-fuel-split-am',
-        title: 'E2E Morning Endurance Ride',
-        type: 'Ride',
-        durationSec: 5400,
-        startTime: '06:30',
-        workIntensity: 0.7,
-        tss: 58
-      },
-      {
-        id: 'e2e-fuel-split-pm',
-        title: 'E2E Evening Intervals',
-        type: 'Ride',
-        durationSec: 4500,
-        startTime: '17:00',
-        workIntensity: 0.92,
-        tss: 95
-      }
-    ])
+      await seedPlanned(splitDay, [
+        {
+          id: `e2e-fuel-split-am${suffix}`,
+          title: 'E2E Morning Endurance Ride',
+          type: 'Ride',
+          durationSec: 5400,
+          startTime: '06:30',
+          workIntensity: 0.7,
+          tss: 58
+        },
+        {
+          id: `e2e-fuel-split-pm${suffix}`,
+          title: 'E2E Evening Intervals',
+          type: 'Ride',
+          durationSec: 4500,
+          startTime: '17:00',
+          workIntensity: 0.92,
+          tss: 95
+        }
+      ])
+    }
   })
 
   test.afterAll(async () => {
@@ -378,8 +392,8 @@ test.describe('Nutrition fueling plan', () => {
   test('draft generation fills every window from the catalog, including intra', async ({
     authedPage
   }) => {
-    const start = dateKey(STACKED_DAY())
-    const end = dateKey(SPLIT_DAY())
+    const start = dateKey(DRAFT_STACKED_DAY())
+    const end = dateKey(DRAFT_SPLIT_DAY())
 
     const generated = await authedPage.request.post('/api/nutrition/plan/generate', {
       data: { startDate: start, endDate: end }

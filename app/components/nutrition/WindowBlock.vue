@@ -323,7 +323,11 @@
   )
   const showSuggestion = computed(
     () =>
-      !hasLogged.value && !props.isLocked && props.type !== 'DAILY_BASE' && showSuggestions.value
+      props.targetCarbs > 0 &&
+      !hasLogged.value &&
+      !props.isLocked &&
+      props.type !== 'DAILY_BASE' &&
+      showSuggestions.value
   )
 
   const strategyLabel = computed(() => {
@@ -402,9 +406,10 @@
   )
 
   function getGelCountLabel(carbs: number) {
-    const count = Math.round(carbs / 30)
+    if (carbs <= 0) return t.value('water_only')
 
-    if (count <= 0) return t.value('water_only')
+    const count = Math.round(carbs / 30)
+    if (count < 1) return t.value('grams_carbs', { grams: formatNumber(carbs) })
 
     return t.value('take_gels', { count })
   }

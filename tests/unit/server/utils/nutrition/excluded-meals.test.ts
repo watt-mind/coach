@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 }))
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     userNutritionSettings: { findUnique: findSettings },
     nutritionPlan: { findMany: findPlans },
     nutritionRecommendation: { findUnique: findRecommendation }

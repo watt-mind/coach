@@ -9,8 +9,9 @@ vi.stubGlobal('getRouterParam', () => 'plan-1')
 const { prisma, repo } = vi.hoisted(() => ({
   prisma: {
     user: { findUnique: vi.fn() },
-    goal: { findUnique: vi.fn(), update: vi.fn() },
-    event: { create: vi.fn(), update: vi.fn() }
+    goal: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
+    event: { create: vi.fn(), update: vi.fn() },
+    $transaction: vi.fn(async (run: any) => run(prisma))
   },
   repo: { getActive: vi.fn(), getById: vi.fn() }
 }))

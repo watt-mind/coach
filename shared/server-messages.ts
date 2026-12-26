@@ -205,6 +205,8 @@ export const SERVER_MESSAGES = {
     'Only a workout that you marked as done without an activity can be reopened.',
   workout_rescheduled:
     'This workout was rescheduled in the meantime. Check its new time and try again.',
+  event_changed:
+    'This event was changed in the meantime. Reload the page and make your change again.',
   not_a_duplicate: 'This workout is not a duplicate and cannot be promoted',
   segment_too_short: 'Selected segment is too short',
   no_gps: 'No GPS coordinates found for this workout',
@@ -258,6 +260,12 @@ export const SERVER_MESSAGES = {
   report_no_data:
     'There is nothing to analyze in this period. Choose a longer period or other data.',
   support_rate_limited: 'Too many support messages sent recently. Please try again later.',
+  event_start_time_invalid: 'Enter the start time as HH:MM, for example 07:30.',
+  food_kcal_limit: 'One food cannot have more than 20,000 kcal.',
+  food_grams_limit:
+    'One food cannot have more than 5,000 g of protein, carbs, fat, fiber or sugar.',
+  day_kcal_limit: 'One day cannot have more than 50,000 kcal.',
+  day_grams_limit: 'One day cannot have more than 10,000 g of protein, carbs or fat.',
   measurement_impossible: 'This value cannot be right for this measurement. Check the number.',
   birth_date_invalid: 'This date of birth cannot be right. Check the year.',
   ftp_out_of_range: 'FTP must be between 20 and 700 W.',

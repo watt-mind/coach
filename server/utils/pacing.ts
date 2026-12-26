@@ -249,6 +249,17 @@ export function calculatePaceVariability(velocityData: number[]): number {
 }
 
 /**
+ * The same dispersion for a recording known only by its splits, whose pace is in seconds per km.
+ * Null below two splits, which have nothing to vary between.
+ */
+export function calculateSplitPaceVariability(
+  lapSplits: Array<{ paceSeconds: number }>
+): number | null {
+  const speeds = lapSplits.filter((lap) => lap.paceSeconds > 0).map((lap) => 1000 / lap.paceSeconds)
+  return speeds.length > 1 ? calculatePaceVariability(speeds) : null
+}
+
+/**
  * Calculate time spent in different pace zones
  * @param velocityData - Array of velocity values in m/s
  * @param timeData - Array of elapsed time in seconds
@@ -387,7 +398,6 @@ export function analyzePacingStrategy(
     return {
       strategy: 'insufficient_data',
       description: 'Not enough laps to analyze pacing strategy',
-      evenness: 0,
       verdictApplicable: splitVerdict.applicable,
       verdictWithheldReason: splitVerdict.reason
     }

@@ -17,6 +17,7 @@ import {
 } from './date'
 import { buildWorkoutSummary, buildMetricsSummary } from './gemini'
 import { correctWorkoutLoads } from './training-stress'
+import { describeGoalRaces, goalRaces } from './event-schedule'
 import { formatPromptDistance } from './ai-prompt-format'
 import { lapSplitsForAthlete } from './pacing'
 import { getReadinessScale } from './readiness-scale'
@@ -209,14 +210,15 @@ export async function fetchReportContext(userId: string, inputConfig: any) {
             where: {
               userId,
               ...(source.filter || {})
-            }
+            },
+            include: { events: goalRaces(userId) }
           })
           context[key] = data
 
           // Build goals context string
           context[`${key}_context`] =
             data.length > 0
-              ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})`).join('\n')}`
+              ? `CURRENT GOALS (for context):\n${data.map((g: any) => `- [${g.priority}] ${g.title} (${g.type})${describeGoalRaces(g, ' | ', timezone)}`).join('\n')}`
               : ''
           break
       }

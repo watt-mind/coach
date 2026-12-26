@@ -47,7 +47,7 @@ it('dates wellness readings and events relative to the athlete', async () => {
   const card = wrapper.vm as any
   expect(card.formatWellnessDate('2026-07-31')).toBe('athlete_profile_date_yesterday')
   expect(card.isToday('2026-08-01')).toBe(true)
-  expect(card.formatDaysUntilEvent('2026-08-01')).toBe('athlete_profile_date_today_title')
+  expect(card.formatDaysUntilEvent({ date: '2026-08-01' })).toBe('athlete_profile_date_today_title')
   expect(card.upcomingEvents).toEqual([])
   wrapper.unmount()
 })

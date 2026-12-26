@@ -141,6 +141,27 @@ describe('WindowBlock during a session (CW-1391)', () => {
     expect(labels).toHaveLength(9)
     expect(text(wrapper)).toContain('10 g carbs')
   })
+
+  it.each([
+    [10, true],
+    [0, false]
+  ])('names food only where there is some to eat (%s g)', async (targetCarbs, hasFood) => {
+    const wrapper = await mountSuspended(WindowBlock, {
+      props: {
+        type: 'INTRA_WORKOUT',
+        title: 'Ride',
+        startTime: inMinutes(60),
+        endTime: inMinutes(120),
+        targetCarbs,
+        targetProtein: 0,
+        targetFat: 0,
+        items: []
+      }
+    })
+    expect(text(wrapper).includes('(10 g carbs)')).toBe(hasFood)
+    expect(text(wrapper).includes('A little is enough')).toBe(hasFood)
+    expect(text(wrapper)).not.toContain('Water/electrolytes only')
+  })
 })
 
 describe('DayIntake', () => {

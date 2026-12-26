@@ -612,13 +612,15 @@ function windowOfMeal(
     if (timed.type !== 'DAILY_BASE' && mealsOf(timed).length === 0) return timed
   }
 
+  // A snack is eaten at any time, so it does not move to a snack slot from the time it was eaten
+  if (item.meal === 'snacks') return timed
+
   const at = scheduledAt(item.meal).getTime()
   const distance = (w: FuelingTimelineWindow) =>
     Math.max(w.startTime.getTime() - at, at - w.endTime.getTime(), 0)
   const named = windows.filter((w) => mealsOf(w).includes(item.meal))
   if (named.length > 0) return named.sort((a, b) => distance(a) - distance(b))[0]
-  // A snack is eaten at any time, and a slot whose name tells no meal can be the chosen one
-  if (item.meal === 'snacks') return timed
+  // A slot whose name tells no meal can be the chosen one
   if (timed && slotNames(timed).length > 0 && mealsOf(timed).length === 0) return timed
   return windows.find((w) => w.type === 'DAILY_BASE' && distance(w) === 0) ?? timed
 }

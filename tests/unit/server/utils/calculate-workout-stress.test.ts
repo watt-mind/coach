@@ -159,6 +159,21 @@ describe('calculate-workout-stress', () => {
     })
   })
 
+  it('reads a workout again that changed while its load was worked out (CW-1423)', async () => {
+    const watts = Array(3600).fill(200)
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce({ watts } as any)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+    add('x', '2026-03-10', null)
+    vi.mocked(prisma.workout.update).mockRejectedValueOnce(
+      Object.assign(new Error('No record found'), { code: 'P2025' })
+    )
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(db.workouts[0].tss).toBeNull()
+    expect(normalizeTSS).toHaveBeenCalledExactlyOnceWith('x', 'user-1', false)
+  })
+
   it('replaces an estimate once there is power, with the FTP of the sport (CW-1392)', async () => {
     const watts = Array(3600).fill(200)
     vi.mocked(workoutStreamRepository.findByWorkoutId)

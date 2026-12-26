@@ -140,6 +140,7 @@
             </div>
             <NutritionFuelingTimeline
               v-if="timeline.length"
+              :fuel-state="fuelState"
               :windows="timeline"
               :is-locked="nutrition.isManualLock"
               :settings="chartSettings.timeline"

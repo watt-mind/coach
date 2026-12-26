@@ -5,7 +5,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
 import { v4 as uuidv4 } from 'uuid'
 import { prisma } from '../server/utils/db'
-import { describeEventDates } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import {
   formatStoredDay,
@@ -221,18 +221,7 @@ export async function runGenerateRecommendations(
           targetValue: true,
           metric: true,
           targetDate: true,
-          events: {
-            where: { userId },
-            select: {
-              title: true,
-              date: true,
-              endDate: true,
-              distance: true,
-              elevation: true,
-              priority: true,
-              type: true
-            }
-          }
+          events: goalRaces(userId)
         }
       }
     }
@@ -335,15 +324,7 @@ export async function runGenerateRecommendations(
         if (g.targetValue && g.metric) details += `\n  Target: ${g.targetValue} ${g.metric}`
         if (g.targetDate) details += `\n  Target Date: ${formatStoredDay(g.targetDate, timezone)}`
 
-        if (g.events && g.events.length > 0) {
-          details += `\n  LINKED EVENTS:`
-          g.events.forEach((e) => {
-            details += `\n    * ${e.title} (${describeEventDates(e)}) [Priority: ${e.priority || 'C'}]`
-            if (e.distance) details += `, Dist: ${e.distance}km`
-            if (e.elevation) details += `, Elev: ${e.elevation}m`
-            if (e.type) details += `, Type: ${e.type}`
-          })
-        }
+        details += describeGoalRaces(g, '\n  ', timezone)
         return details
       })
       .join('\n') || 'General Fitness / Maintenance (No specific goals active)'

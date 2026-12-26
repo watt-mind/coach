@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "Choisir le sous-type",
   "form_start_time": "Heure de départ",
   "form_save_failed": "Impossible d'enregistrer l'événement",
+  "form_changed_elsewhere": "Cet événement a été modifié entre-temps. Vos saisies sont toujours là. Vérifiez-les et enregistrez à nouveau.",
   "form_date": "Date",
   "form_date_required": "La date est obligatoire",
   "form_description": "Description",

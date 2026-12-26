@@ -136,6 +136,7 @@
                         v-if="timeline.length"
                         :windows="timeline"
                         :is-locked="dayNutrition.isManualLock"
+                        :fuel-state="fuelState"
                         :settings="chartSettings.timeline"
                         compact
                         @add="logFood"
@@ -167,6 +168,7 @@
                   >
                     <NutritionUpcomingFuelingFeed
                       :windows="upcomingPlan.windows"
+                      :day-totals="upcomingPlan.days"
                       @suggest="openAiHelperForWindow"
                       @export-grocery="showGroceryList = true"
                     />
@@ -310,6 +312,7 @@
                   @generate-draft="generatePlan"
                   @open-grocery="showGroceryList = true"
                   @suggest-window="openAiHelperForWindow"
+                  @plan-changed="refresh"
                   @prev-week="prevWeek"
                   @next-week="nextWeek"
                 />
@@ -350,6 +353,7 @@
           :window-type="recommendationContext.windowType"
           :window-key="recommendationContext.windowKey"
           :slot-name="recommendationContext.slotName"
+          :plan-meal-id="recommendationContext.planMealId"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
@@ -377,6 +381,7 @@
   import { useTranslate } from '@tolgee/vue'
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { getCalendarActivities } from '~/utils/calendar'
+  import { createLatestRequest } from '~/utils/latest-request'
   import {
     getPlannedWorkoutsWithMissingStartTime,
     mealTypeForWindow
@@ -550,9 +555,10 @@
     windowType: '',
     windowKey: '',
     slotName: '',
+    planMealId: null as string | null,
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
-    dayPlannedCarbs: 0,
+    dayPlannedCarbs: 0 as number | undefined,
     currentAssignedCarbs: 0
   })
   const baseDate = ref(parseISO(today.value))
@@ -666,6 +672,13 @@
     }
   }
 
+  // An earlier request for the same part can answer after a later one.
+  const requests: Record<string, ReturnType<typeof createLatestRequest<string>>> = {}
+  function beginRequest(url: string) {
+    requests[url] ??= createLatestRequest(() => url)
+    return requests[url].begin()
+  }
+
   /** Every part shows as soon as it is there; a failed part leaves the others in place. */
   async function loadPart(
     url: string,
@@ -673,22 +686,29 @@
     isLoading: Ref<boolean> | null,
     apply: (result: any) => void
   ) {
+    const isLatest = beginRequest(url)
     if (isLoading) isLoading.value = true
     try {
-      apply(await $fetch<any, string & {}>(url))
+      const result = await $fetch<any, string & {}>(url)
+      if (isLatest()) apply(result)
     } catch (error) {
       console.error(`Failed to load ${url}:`, error)
+      if (!isLatest()) return
       apply(null)
       loadErrors.value.push(t.value(errorKey))
     } finally {
-      if (isLoading) isLoading.value = false
+      if (isLoading && isLatest()) isLoading.value = false
     }
   }
 
   /** The window on screen ran out. What is shown stays when the new one can't be loaded. */
   async function refreshActiveFeed() {
+    // The load that is under way brings the current window
+    if (loadingActiveFeed.value) return
+    const isLatest = beginRequest('/api/nutrition/active-feed')
     try {
-      activeFeed.value = await $fetch<any, string & {}>('/api/nutrition/active-feed')
+      const feed = await $fetch<any, string & {}>('/api/nutrition/active-feed')
+      if (isLatest()) activeFeed.value = feed
     } catch (error) {
       console.error('Failed to refresh the next fueling window:', error)
     }
@@ -740,6 +760,7 @@
       if (planDashboard.value) {
         planDashboard.value.refresh()
       }
+      void refresh()
 
       toast.add({
         title: t.value('plan_generate_success_title'),
@@ -767,6 +788,20 @@
     trackTabFilterChange('nutrition', 'tab', tab === '0' ? 'strategy' : 'plan')
   })
 
+  /** The next fueling window comes without the figures of its day. */
+  function dayImpact(context: any, date: string) {
+    const day = upcomingPlan.value?.days?.find((candidate: any) => candidate.dateKey === date)
+    const feedTarget =
+      activeFeed.value?.dateKey === date ? activeFeed.value?.dailyCarbStatus?.target : 0
+    return {
+      dayTargetCarbs: context.dayTargetCarbs ?? day?.totalCarbs ?? feedTarget ?? 0,
+      // Unknown, not zero, while the upcoming plan is missing
+      dayPlannedCarbs:
+        context.dayPlannedCarbs ?? day?.plannedCarbs ?? (upcomingPlan.value ? 0 : undefined),
+      currentAssignedCarbs: context.currentAssignedCarbs ?? context.lockedMeal?.totals?.carbs ?? 0
+    }
+  }
+
   function openAiHelper(context: any) {
     syncToday()
     // If we have targetCarbs and windowType, it's a recommendation request
@@ -783,12 +818,11 @@
           context.basedOnWindowType ||
           context.type,
         slotName: context.slotName || context.label || '',
+        planMealId: context.planMealId || null,
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
           : [],
-        dayTargetCarbs: context.dayTargetCarbs || 0,
-        dayPlannedCarbs: context.dayPlannedCarbs || 0,
-        currentAssignedCarbs: context.currentAssignedCarbs || 0
+        ...dayImpact(context, context.date || today.value)
       }
       showRecommendations.value = true
       return
@@ -821,6 +855,7 @@
       windowType: window.type,
       windowKey: window.windowKey || window.type,
       slotName: window.slotName || window.label || '',
+      planMealId: window.planMealId || null,
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,
       dayPlannedCarbs: window.dayPlannedCarbs || 0,

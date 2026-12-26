@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
-import type { Prisma } from '@prisma/client'
+import type { Integration, Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
@@ -8,6 +8,7 @@ import {
   fetchIntervalsWorkouts,
   fetchIntervalsActivity,
   fetchIntervalsWellness,
+  fetchIntervalsEvent,
   fetchIntervalsPlannedWorkouts,
   buildIntervalsWorkoutUpdate,
   normalizeIntervalsWorkout,
@@ -31,7 +32,7 @@ import { workoutRepository } from '../repositories/workoutRepository'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
-import { eventRepository } from '../repositories/eventRepository'
+import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
@@ -65,6 +66,7 @@ import { shouldIngestWellness } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
 import { requeuePendingPublication } from '../planned-workout-manual-structure-edit'
+import { NO_INTEGRATION_ERROR, queueSyncOperation } from '../intervals-sync'
 import { enqueueIntervalsStreamSync } from '../intervals-stream-queue'
 import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
@@ -210,18 +212,106 @@ function isInternalWeeklyNote(event: any) {
   )
 }
 
-/** Events of workouts deleted here that Intervals.icu still has. An import must not restore them. */
+/** Events of workouts and races deleted here that Intervals.icu still has. An import must not restore them. */
 async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
   const removals = await prisma.syncQueue.findMany({
     where: {
       userId,
-      entityType: 'planned_workout',
+      entityType: { in: ['planned_workout', 'racing_event'] },
       operation: 'DELETE',
       status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
     },
     select: { payload: true }
   })
   return new Set(removals.map(({ payload }) => String((payload as any)?.externalId)))
+}
+
+/** The events of races that were edited here and that Intervals.icu does not have like that yet. */
+async function findUnpublishedRaces(userId: string, externalIds: string[]): Promise<Set<string>> {
+  const races = await prisma.event.findMany({
+    where: { userId, source: 'intervals', externalId: { in: externalIds } },
+    select: { externalId: true, syncStatus: true }
+  })
+  return new Set(races.filter(isUnpublishedEvent).map((race) => race.externalId!))
+}
+
+/**
+ * Tries again to publish edited races that nothing in the queue waits for, for example after the
+ * athlete was disconnected. Until they are published, imports leave them alone. A failed one gets
+ * its next attempts a day later.
+ */
+async function requeueUnpublishedRaces(userId: string) {
+  try {
+    const races = await prisma.event.findMany({
+      where: { userId, source: 'intervals', syncStatus: { in: ['PENDING', 'FAILED'] } },
+      select: { id: true, externalId: true }
+    })
+    if (races.length === 0) return
+
+    const tried = await prisma.syncQueue.findMany({
+      where: {
+        userId,
+        entityType: 'racing_event',
+        entityId: { in: races.map((race) => race.id) },
+        operation: { not: 'DELETE' },
+        OR: [
+          { status: { in: ['PENDING', 'PROCESSING'] } },
+          {
+            status: 'FAILED',
+            error: { not: NO_INTEGRATION_ERROR },
+            updatedAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) }
+          }
+        ]
+      },
+      select: { entityId: true }
+    })
+    const triedIds = new Set(tried.map((item) => item.entityId))
+    for (const { id, externalId } of races) {
+      if (triedIds.has(id)) continue
+      await queueSyncOperation({
+        userId,
+        entityType: 'racing_event',
+        entityId: id,
+        operation: 'UPDATE',
+        payload: { id, externalId }
+      })
+    }
+  } catch (error) {
+    console.error('[Intervals Sync] Failed to queue unpublished races again:', error)
+  }
+}
+
+/** Whether a workout on the calendar has an edit that Intervals.icu does not have yet. */
+function isUnpublishedWorkout(
+  workout: { modifiedLocally?: boolean | null; syncStatus?: string | null } | null | undefined
+) {
+  return Boolean(workout?.modifiedLocally && workout.syncStatus && workout.syncStatus !== 'SYNCED')
+}
+
+const MAX_FAILED_RACE_CHECKS = 3
+
+/**
+ * Splits races that are missing from a date window: the ones that are gone from Intervals.icu, and
+ * the events of those that only moved to a day outside of it. A race is in neither list when the
+ * answer is unclear, so it stays as it is.
+ */
+async function checkMissingRaces(integration: Integration, externalIds: string[]) {
+  const gone: string[] = []
+  const moved: any[] = []
+  let failures = 0
+  for (const externalId of externalIds) {
+    await yieldTaskHeartbeat()
+    try {
+      const event = await fetchIntervalsEvent(integration, externalId)
+      if (event) moved.push(event)
+      else gone.push(externalId)
+    } catch (error) {
+      console.warn(`[Intervals Sync] Kept race ${externalId}, it could not be checked:`, error)
+      // Each failure can take minutes of retries; the next import checks the others.
+      if (++failures >= MAX_FAILED_RACE_CHECKS) break
+    }
+  }
+  return { gone, moved }
 }
 
 async function fetchDetailedIntervalsActivityIfNeeded(
@@ -656,15 +746,11 @@ async function isLeftOutOfImport(userId: string, activity: any): Promise<boolean
 /**
  * Remove the racing event left behind when its Intervals item became a regular workout.
  *
- * Events without a priority are published to Intervals as WORKOUT, and unsynced local edits are
- * not on Intervals yet, so for both of these WORKOUT does not mean the race is gone.
+ * Events without a priority are published to Intervals as WORKOUT, so for these WORKOUT does not
+ * mean the race is gone.
  */
 async function deleteFormerRacingEvent(userId: string, externalId: string) {
-  await deleteImportedEvents(userId, {
-    externalId,
-    priority: { not: null },
-    OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
-  })
+  await deleteImportedEvents(userId, { externalId, priority: { not: null } })
 }
 
 /**
@@ -683,10 +769,35 @@ async function deleteImportedPlannedWorkouts(userId: string, externalIds: string
   await prisma.plannedWorkout.deleteMany({ where })
 }
 
-/** Deletes events that are gone from Intervals.icu; goal deadlines taken from them follow. */
-async function deleteImportedEvents(userId: string, which: Prisma.EventWhereInput) {
-  const where = { userId, source: 'intervals', ...which }
-  await keepGoalDeadlines(userId, where, () => prisma.event.deleteMany({ where }))
+/**
+ * Deletes events that are gone from Intervals.icu; goal deadlines taken from them follow. One with an
+ * edit that Intervals.icu does not have stays.
+ */
+async function deleteImportedEvents(
+  userId: string,
+  which: Omit<Prisma.EventWhereInput, 'userId' | 'source' | 'OR'>
+) {
+  const where = {
+    userId,
+    source: 'intervals',
+    ...which,
+    OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
+  } satisfies Prisma.EventWhereInput
+  await prisma.$transaction((tx) =>
+    keepGoalDeadlines(userId, where, () => tx.event.deleteMany({ where }), tx)
+  )
+}
+
+/** Saves an imported race, and moves the goal deadlines taken from it, or neither. */
+async function importRace(userId: string, externalId: string, data: object) {
+  await prisma.$transaction((tx) =>
+    keepGoalDeadlines(
+      userId,
+      { source: 'intervals', externalId },
+      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx),
+      tx
+    )
+  )
 }
 
 /**
@@ -1586,7 +1697,8 @@ export const IntervalsService = {
       where: {
         userId,
         date: { gte: startDate, lte: endDate },
-        source: 'intervals'
+        source: 'intervals',
+        OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
       },
       select: { externalId: true }
     })
@@ -1619,11 +1731,20 @@ export const IntervalsService = {
       return isIntervalsId
     })
 
-    if (orphans.length > 0) {
+    // A race keeps its goals and course when it only moved to a day outside this window.
+    const localRaceIds = new Set(localEvents.map((e) => e.externalId))
+    const { gone, moved } = await checkMissingRaces(
+      integration,
+      orphans.filter((id) => localRaceIds.has(id))
+    )
+    const ghosts = orphans.filter((id) => !localRaceIds.has(id) || gone.includes(id))
+    if (!options.skipExisting) plannedWorkouts.push(...moved)
+
+    if (ghosts.length > 0) {
       console.log(
-        `[Intervals Sync] 🧹 Reconciliation: Deleting ${orphans.length} orphaned items (Ghosts) that no longer exist in Intervals.`
+        `[Intervals Sync] 🧹 Reconciliation: Deleting ${ghosts.length} orphaned items (Ghosts) that no longer exist in Intervals.`
       )
-      await IntervalsService.deletePlannedWorkouts(userId, orphans)
+      await IntervalsService.deletePlannedWorkouts(userId, ghosts)
     }
 
     // Fetch existing workouts to preserve local structure (exercises) if remote is text-only
@@ -1637,6 +1758,7 @@ export const IntervalsService = {
     })
     const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
     const removedIds = await findUnconfirmedRemovals(userId)
+    const unpublishedRaces = await findUnpublishedRaces(userId, externalIds)
 
     let plannedUpserted = 0
     let eventsUpserted = 0
@@ -1653,6 +1775,7 @@ export const IntervalsService = {
       if (isInternalWeeklyNote(planned)) continue
 
       if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
+      if (unpublishedRaces.has(String(planned.id))) continue
 
       const category = planned.category || ''
       const type = planned.type || ''
@@ -1726,14 +1849,17 @@ export const IntervalsService = {
         const eventData = racingEventData(planned, normalizedPlanned, planned.category!)
 
         const externalId = planned.id.toString()
-        await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
-          eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
-        )
-        eventsUpserted++
+        // Its workout can have an unpublished edit, and stays when the race itself was deleted here.
+        if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
+          await importRace(userId, externalId, eventData)
+          eventsUpserted++
+        }
       } else if (category === 'WORKOUT') {
         await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
       }
     }
+
+    await requeueUnpublishedRaces(userId)
 
     return { plannedWorkouts: plannedUpserted, events: eventsUpserted, notes: notesUpserted }
   },
@@ -1778,11 +1904,28 @@ export const IntervalsService = {
    * Handle planned workout/event deletion.
    */
   async deletePlannedWorkouts(userId: string, externalIds: string[]) {
-    await deleteImportedPlannedWorkouts(userId, externalIds)
+    // A race and its workout on the calendar stay together when one of them has an unpublished edit.
+    const [unpublishedRaces, workouts] = await Promise.all([
+      findUnpublishedRaces(userId, externalIds),
+      prisma.plannedWorkout.findMany({
+        where: { userId, externalId: { in: externalIds } },
+        select: { externalId: true, modifiedLocally: true, syncStatus: true }
+      })
+    ])
+    const unpublishedWorkouts = new Set(
+      workouts.filter(isUnpublishedWorkout).map((workout) => workout.externalId)
+    )
+
+    await deleteImportedPlannedWorkouts(
+      userId,
+      externalIds.filter((id) => !unpublishedRaces.has(id))
+    )
 
     await calendarNoteRepository.deleteExternal(userId, 'intervals', externalIds)
 
-    await deleteImportedEvents(userId, { externalId: { in: externalIds } })
+    await deleteImportedEvents(userId, {
+      externalId: { in: externalIds.filter((id) => !unpublishedWorkouts.has(id)) }
+    })
   },
 
   /**
@@ -2166,11 +2309,13 @@ export const IntervalsService = {
           })
           const existingMap = new Map(existingWorkouts.map((w) => [w.externalId, w]))
           const removedIds = await findUnconfirmedRemovals(userId)
+          const unpublishedRaces = await findUnpublishedRaces(userId, externalIds)
 
           for (const planned of changedEvents) {
             if (!planned?.id) continue
             if (isInternalWeeklyNote(planned)) continue
             if (removedIds.has(String(planned.id)) && !existingMap.has(String(planned.id))) continue
+            if (unpublishedRaces.has(String(planned.id))) continue
 
             const category = planned.category || ''
             const workoutType = planned.type || ''
@@ -2289,9 +2434,9 @@ export const IntervalsService = {
               const eventData = racingEventData(planned, normalizedPlanned, category)
 
               const externalId = planned.id.toString()
-              await keepGoalDeadlines(userId, { source: 'intervals', externalId }, () =>
-                eventRepository.upsertExternal(userId, 'intervals', externalId, eventData)
-              )
+              if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
+                await importRace(userId, externalId, eventData)
+              }
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
             }

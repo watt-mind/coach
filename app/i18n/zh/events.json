@@ -49,6 +49,7 @@
   "form_sub_type_placeholder": "选择子类型",
   "form_start_time": "开始时间",
   "form_save_failed": "保存赛事失败",
+  "form_changed_elsewhere": "此赛事已被更改。你填写的内容仍然保留。请检查后重新保存。",
   "form_date": "日期",
   "form_date_required": "请输入日期",
   "form_description": "描述",

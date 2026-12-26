@@ -17,6 +17,7 @@ import {
   separateDuplicateIds
 } from '../../../utils/nutrition/items'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
+import { assertPlausibleFood } from '../../../utils/nutrition/limits'
 import { getUserNutritionSettings } from '../../../utils/nutrition/settings'
 import { buildZonedDateTimeFromUtcDate, getUserTimezone } from '../../../utils/date'
 
@@ -111,6 +112,8 @@ export default defineEventHandler(async (event) => {
   const { action, item, itemId, original, originalMealType, replaced, nutrientsMatchAmount } =
     parsed
   let mealType = parsed.mealType
+  // Before a day is created for it
+  if (action === 'add') assertPlausibleFood(item)
 
   let nutrition: any
   if (/^\d{4}-\d{2}-\d{2}$/.test(id!)) {
@@ -286,6 +289,7 @@ export default defineEventHandler(async (event) => {
     }
 
     // Update the item and ensure it has an ID now
+    const stored = updatedItems[index]
     updatedItems[index] = {
       // A replacement is stored whole, also where its values equal those of the old food
       ...applyItemEdit(updatedItems[index], replaced ? { ...edit, ...foodValues(item) } : edit, {
@@ -294,6 +298,7 @@ export default defineEventHandler(async (event) => {
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
       ...(movedFromMeal ? keepAtNextSync(updatedItems[index], 'Meal') : {})
     }
+    assertPlausibleFood(updatedItems[index], stored)
   } else if (action === 'delete') {
     if (!itemId && !item)
       throw createError({

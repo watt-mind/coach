@@ -1,0 +1,657 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
+
+const state = vi.hoisted(() => ({
+  plans: [] as any[],
+  meals: [] as any[],
+  nutrition: null as any,
+  timezone: 'UTC',
+  clock: 0,
+  /** Runs once, right before the next write of a saved meal or of the day. */
+  interfere: null as null | (() => void)
+}))
+
+vi.mock('../../../../../server/utils/db', () => {
+  const touch = () => new Date(1_000_000 + ++state.clock)
+  const interfere = () => {
+    const run = state.interfere
+    state.interfere = null
+    run?.()
+  }
+  const guarded = (row: any, where: any) => {
+    if (!row || (where.updatedAt && row.updatedAt.getTime() !== where.updatedAt.getTime())) {
+      throw Object.assign(new Error('Record not found'), { code: 'P2025' })
+    }
+    return row
+  }
+  const withMeals = (plan: any, include: any) => {
+    if (!plan) return null
+    const date = include?.meals?.where?.date
+    const from = date instanceof Date ? date : date?.gte
+    const to = date instanceof Date ? date : date?.lte
+    const meals = state.meals
+      .filter(
+        (meal) => meal.planId === plan.id && (!date || (meal.date >= from && meal.date <= to))
+      )
+      .map((meal) => structuredClone(meal))
+    return { ...structuredClone(plan), ...(include && { meals }) }
+  }
+  const planMatches = (plan: any, where: any) =>
+    (!where.id || plan.id === where.id) &&
+    (!(where.startDate instanceof Date) || +plan.startDate === +where.startDate) &&
+    (!where.startDate?.lte || plan.startDate <= where.startDate.lte) &&
+    (!where.endDate?.gte || plan.endDate >= where.endDate.gte)
+  const addMeal = (data: any) => {
+    const row = { id: `new-${state.meals.length}`, ...structuredClone(data), updatedAt: touch() }
+    state.meals.push(row)
+    return row
+  }
+  const prisma: any = {
+    $transaction: (writes: Promise<unknown>[]) => Promise.all(writes),
+    nutritionPlan: {
+      findFirst: async ({ where, include }: any) =>
+        withMeals(
+          state.plans.find((plan) => planMatches(plan, where)),
+          include
+        ),
+      findMany: async ({ where, include }: any) =>
+        state.plans
+          .filter((plan) => planMatches(plan, where))
+          .map((plan) => withMeals(plan, include)),
+      create: async ({ data, include }: any) => {
+        const plan = { id: `plan-${state.plans.length + 1}`, ...data, updatedAt: touch() }
+        state.plans.push(plan)
+        return withMeals(plan, include)
+      },
+      update: async ({ where, data }: any) =>
+        Object.assign(
+          guarded(
+            state.plans.find((plan) => plan.id === where.id),
+            where
+          ),
+          structuredClone(data),
+          { updatedAt: touch() }
+        )
+    },
+    nutritionPlanMeal: {
+      findUnique: async ({ where }: any) => {
+        const meal = state.meals.find((row) => row.id === where.id)
+        return meal ? { ...structuredClone(meal), plan: { userId: 'user-1' } } : null
+      },
+      update: async ({ where, data }: any) => {
+        interfere()
+        const row = guarded(
+          state.meals.find((meal) => meal.id === where.id),
+          where
+        )
+        return structuredClone(Object.assign(row, structuredClone(data), { updatedAt: touch() }))
+      },
+      delete: async ({ where }: any) => {
+        interfere()
+        const row = guarded(
+          state.meals.find((meal) => meal.id === where.id),
+          where
+        )
+        state.meals.splice(state.meals.indexOf(row), 1)
+      },
+      upsert: async ({ where, create, update }: any) => {
+        const key = where.planId_date_windowType
+        const row = state.meals.find(
+          (meal) =>
+            meal.planId === key.planId &&
+            +meal.date === +key.date &&
+            meal.windowType === key.windowType
+        )
+        return structuredClone(
+          row
+            ? Object.assign(row, structuredClone(update), { updatedAt: touch() })
+            : addMeal(create)
+        )
+      },
+      createMany: async ({ data }: any) => data.forEach(addMeal)
+    },
+    nutrition: {
+      findUnique: async () => structuredClone(state.nutrition),
+      update: async ({ where, data }: any) => {
+        interfere()
+        return Object.assign(guarded(state.nutrition, where), structuredClone(data), {
+          updatedAt: touch()
+        })
+      }
+    },
+    userNutritionSettings: { findUnique: async () => null },
+    user: { findUnique: async () => ({ weight: 70, timezone: state.timezone }) },
+    mealOptionCatalog: {
+      findMany: async () =>
+        ['BASE', 'PRE', 'INTRA', 'POST'].map((windowType) => ({
+          id: `template-${windowType}`,
+          windowType,
+          title: `Rice ${windowType}`,
+          baseMacros: { carbs: 60, protein: 10, fat: 5, kcal: 325 },
+          ingredients: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+          constraintTags: [],
+          dietaryBuckets: [],
+          absorptionType: 'BALANCED',
+          prepMinutes: 10
+        }))
+    }
+  }
+  return { prisma }
+})
+vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
+  nutritionRepository: {
+    getByDate: vi.fn(async () => structuredClone(state.nutrition)),
+    getForUser: vi.fn(async () => (state.nutrition ? [structuredClone(state.nutrition)] : []))
+  }
+}))
+vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: async () => ({ value: 70 }) }
+}))
+
+const DAY = '2026-02-10'
+const date = new Date(`${DAY}T00:00:00.000Z`)
+const slot = (name: string, hour: number, targetCarbs = 57) => ({
+  type: 'DAILY_BASE',
+  windowKey: `DAILY_BASE:${name.toLowerCase()}`,
+  slotName: name,
+  startTime: `${DAY}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+  endTime: `${DAY}T${String(hour + 1).padStart(2, '0')}:00:00.000Z`,
+  targetCarbs
+})
+const session = (type: string, ordinal: string, id: string, hour: number, targetCarbs = 60) => ({
+  type,
+  windowKey: `${type}#${ordinal}`,
+  plannedWorkoutIds: [id],
+  startTime: `${DAY}T${String(hour).padStart(2, '0')}:00:00.000Z`,
+  endTime: `${DAY}T${String(hour + 2).padStart(2, '0')}:00:00.000Z`,
+  targetCarbs
+})
+const planOf = (windows: any[]) => ({
+  windows,
+  dailyTotals: { carbs: windows.reduce((sum, window) => sum + window.targetCarbs, 0) }
+})
+
+function savedMeal(window: any, fields: any = {}) {
+  const { mealJson, ...rest } = fields
+  const meal = {
+    id: `meal-${state.meals.length}`,
+    planId: 'plan-1',
+    date,
+    windowType: window.windowKey,
+    scheduledAt: new Date(window.startTime),
+    status: 'PLANNED',
+    actualNutritionItemId: null,
+    targetJson: nutritionPlanService.buildTargetJson(window),
+    mealJson: {
+      title: 'Chosen',
+      totals: { carbs: window.targetCarbs },
+      ingredients: [{ item: 'Oats', quantity: 50, unit: 'g' }],
+      ...mealJson
+    },
+    updatedAt: new Date(1_000_000),
+    ...rest
+  }
+  state.meals.push(meal)
+  return meal
+}
+const generated = (window: any, fields: any = {}) =>
+  savedMeal(window, {
+    ...fields,
+    mealJson: { id: 'template-BASE', title: 'Drafted', autoGenerated: true, ...fields.mealJson }
+  })
+
+async function draft(windows: any[]) {
+  const spy = vi
+    .spyOn(metabolicService, 'calculateFuelingPlansForRange')
+    .mockResolvedValue(new Map([[DAY, { success: true, skipped: false, plan: planOf(windows) }]]))
+  try {
+    return await nutritionPlanService.generateDraftPlan('user-1', date, date)
+  } finally {
+    spy.mockRestore()
+  }
+}
+const recalculate = async (windows: any[]) =>
+  metabolicService.keepSavedMeals('user-1', DAY, planOf(windows))
+const titles = () => state.meals.map((meal) => [meal.windowType, meal.mealJson.title])
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: date, toFake: ['Date'] })
+  Object.assign(state, {
+    plans: [
+      {
+        id: 'plan-1',
+        startDate: new Date('2026-02-09T00:00:00.000Z'),
+        endDate: new Date('2026-02-15T00:00:00.000Z'),
+        summaryJson: null,
+        updatedAt: new Date(1_000_000)
+      }
+    ],
+    meals: [],
+    nutrition: null,
+    timezone: 'UTC',
+    interfere: null
+  })
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe.each([
+  ['a new draft', draft],
+  ['a recalculation of the day', recalculate]
+])('saved meals after %s', (_name, change) => {
+  it('sizes a generated meal for the new target and leaves the food of a chosen one', async () => {
+    generated(slot('Breakfast', 7))
+    savedMeal(slot('Lunch', 12))
+
+    await change([slot('Breakfast', 7, 65), slot('Lunch', 12, 65)])
+
+    expect(state.meals[0].mealJson).toMatchObject({ autoGenerated: true, totals: { carbs: 65 } })
+    expect(state.meals[0].mealJson.ingredients[0].quantity).toBe(108)
+    expect(state.meals[1].mealJson).toMatchObject({ title: 'Chosen', totals: { carbs: 57 } })
+    expect(state.meals.map((meal) => meal.targetJson.carbs)).toEqual([65, 65])
+  })
+
+  it.each([
+    ['done', { status: 'DONE', mealJson: { completedAt: 'then' } }],
+    ['skipped', { status: 'SKIPPED' }],
+    ['logged', { status: 'DONE', actualNutritionItemId: 'food-1' }]
+  ])('does not change a generated meal that is %s', async (_state, fields) => {
+    const before = structuredClone(generated(slot('Breakfast', 7), fields))
+    await change([slot('Breakfast', 7, 65)])
+    expect(state.meals).toEqual([before])
+  })
+
+  it('keeps the meal of a renamed slot as its only one', async () => {
+    savedMeal(slot('Lunch', 12))
+    await change([slot('Brunch', 12)])
+    expect(titles()).toEqual([['DAILY_BASE:brunch', 'Chosen']])
+  })
+
+  it('drops the generated second meal of a renamed slot, not the chosen one', async () => {
+    generated(slot('Brunch', 12))
+    savedMeal(slot('Lunch', 12))
+    await change([slot('Brunch', 12)])
+    expect(titles()).toEqual([['DAILY_BASE:brunch', 'Chosen']])
+  })
+
+  it('removes only the untouched generated meal of a removed session', async () => {
+    generated(session('PRE_WORKOUT', '1', 'gone', 6))
+    savedMeal(session('POST_WORKOUT', '1', 'gone', 9))
+    await change([slot('Dinner', 19)])
+    expect(titles().filter(([, title]) => title !== 'Rice BASE')).toEqual([
+      ['POST_WORKOUT#1', 'Chosen']
+    ])
+  })
+
+  it('keeps the meal with its session when the first session of the day is removed', async () => {
+    generated(session('PRE_WORKOUT', '1', 'a', 6))
+    savedMeal(session('PRE_WORKOUT', '2', 'b', 16))
+    const windows = [session('PRE_WORKOUT', '1', 'b', 16)]
+
+    await change(windows)
+
+    expect(titles()).toEqual([['PRE_WORKOUT#2', 'Chosen']])
+    expect(nutritionPlanService.markSavedMeals(windows, state.meals)[0]).toMatchObject({
+      isLocked: true,
+      lockedMeal: { title: 'Chosen' }
+    })
+  })
+
+  it('keeps a chosen meal with a session that was removed and added again', async () => {
+    savedMeal(session('PRE_WORKOUT', '1', 'old-id', 6))
+    generated(session('POST_WORKOUT', '1', 'old-id', 9))
+    const windows = [session('PRE_WORKOUT', '1', 'new-id', 6), slot('Dinner', 19)]
+
+    await change(windows)
+
+    const pre = state.meals.filter((meal) => meal.windowType.startsWith('PRE'))
+    expect(pre).toMatchObject([
+      { mealJson: { title: 'Chosen' }, targetJson: { plannedWorkoutIds: ['new-id'] } }
+    ])
+    // From now on it follows the new session
+    const moved = [session('PRE_WORKOUT', '1', 'new-id', 15)]
+    await change(moved)
+    expect(nutritionPlanService.markSavedMeals(moved, state.meals)[0].lockedMealId).toBe(pre[0].id)
+  })
+
+  it('keeps a drafted meal that the athlete saved in an older version', async () => {
+    // It still carries the marks of the draft, but only a saved meal has an allocation
+    generated(session('PRE_WORKOUT', '1', 'gone', 6), {
+      mealJson: { allocation: { ratio: 1, splitAcrossWindows: false } }
+    })
+    await change([slot('Dinner', 19)])
+    expect(titles()).toContainEqual(['PRE_WORKOUT#1', 'Drafted'])
+  })
+
+  it('stores the new targets of the day in the weekly plan', async () => {
+    const other = { date: '2026-02-12', targets: { carbs: 1 } }
+    state.plans[0].summaryJson = { days: [{ date: DAY, targets: { carbs: 1 } }, other] }
+
+    await change([slot('Lunch', 12, 90)])
+
+    const { days } = state.plans[0].summaryJson
+    expect(days.map((day: any) => [day.date, day.targets.carbs])).toEqual([
+      [DAY, 90],
+      ['2026-02-12', 1]
+    ])
+  })
+})
+
+describe('a new draft', () => {
+  it('gives a session its own meal when a chosen one of a removed session holds the key', async () => {
+    savedMeal(session('PRE_WORKOUT', '1', 'gone', 6))
+    const windows = [session('PRE_WORKOUT', '1', 'kept', 16)]
+
+    await draft(windows)
+    await draft(windows)
+
+    expect(titles()).toEqual([
+      ['PRE_WORKOUT#1', 'Chosen'],
+      ['PRE_WORKOUT#2', 'Rice PRE']
+    ])
+  })
+
+  it.each([
+    [188, 40],
+    [228, 0]
+  ])('shares out what is left of the day after %s g', async (eaten, left) => {
+    state.nutrition = { id: 'n', date, carbs: eaten, carbsGoal: 228, updatedAt: new Date(1) }
+    await draft([slot('A', 7), slot('B', 12), slot('C', 15), slot('D', 18)])
+    expect(state.meals.reduce((sum, meal) => sum + meal.mealJson.totals.carbs, 0)).toBe(left)
+  })
+
+  it('leaves enough for the last meal when less is left than the day needs', async () => {
+    state.nutrition = { id: 'n', date, carbs: 68, carbsGoal: 228, updatedAt: new Date(1) }
+    await draft([slot('A', 7), slot('B', 12), slot('C', 15), slot('D', 18)])
+    expect(state.meals.map((meal) => meal.mealJson.totals.carbs)).toEqual([40, 40, 40, 40])
+  })
+
+  it('counts the meals that are already planned', async () => {
+    savedMeal(slot('A', 7), { mealJson: { totals: { carbs: 90 } } })
+    await draft([slot('A', 7), slot('B', 12)])
+    expect(state.meals[1].mealJson.totals.carbs).toBe(24)
+  })
+
+  it('adds no meal to a window that is over or needs only fluid', async () => {
+    vi.setSystemTime(new Date(`${DAY}T13:00:00.000Z`))
+    await draft([
+      slot('Lunch', 12),
+      session('INTRA_WORKOUT', '1.1', 'a', 15, 0),
+      slot('Dinner', 19)
+    ])
+    expect(titles()).toEqual([['DAILY_BASE:dinner', 'Rice BASE']])
+  })
+
+  it('refuses more than 31 days instead of leaving the rest out', async () => {
+    const range = vi.spyOn(metabolicService, 'calculateFuelingPlansForRange')
+    await expect(
+      nutritionPlanService.generateDraftPlan(
+        'user-1',
+        new Date('2027-01-01T00:00:00Z'),
+        new Date('2027-02-01T23:59:59.999Z')
+      )
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(range).not.toHaveBeenCalled()
+  })
+
+  it('returns all days of a range over two weeks', async () => {
+    const days = ['2026-02-15', '2026-02-16']
+    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockResolvedValue(
+      new Map(
+        days.map((day) => [
+          day,
+          { success: true, skipped: false, plan: { windows: [], dailyTotals: { carbs: 5 } } }
+        ])
+      )
+    )
+    const plan = await nutritionPlanService.generateDraftPlan(
+      'user-1',
+      new Date(`${days[0]}T00:00:00Z`),
+      new Date(`${days[1]}T00:00:00Z`)
+    )
+    expect(plan?.summaryJson.days.map((day: any) => day.date)).toEqual(days)
+  })
+})
+
+describe('week boundaries', () => {
+  const zone = process.env.TZ
+  afterEach(() => {
+    process.env.TZ = zone
+    if (zone === undefined) delete process.env.TZ
+  })
+  it.each(['America/New_York', 'Pacific/Auckland'])('stay the same on a server in %s', (tz) => {
+    process.env.TZ = tz
+    const monday = new Date('2027-01-04T00:00:00.000Z')
+    expect(nutritionPlanService.getWeekStartUtc(monday)).toEqual(monday)
+    expect(nutritionPlanService.getWeekEndUtc(monday).toISOString()).toBe(
+      '2027-01-10T23:59:59.999Z'
+    )
+  })
+})
+
+describe('locking a meal', () => {
+  const lock = (windowType: string, meal: any = {}, options?: any) =>
+    nutritionPlanService.lockMeal(
+      'user-1',
+      DAY,
+      windowType,
+      { title: 'New', ...meal },
+      undefined,
+      options
+    )
+  const live = (windows: any[]) =>
+    vi
+      .spyOn(metabolicService, 'calculateFuelingPlanForDate')
+      .mockResolvedValue({ success: true, skipped: false, plan: planOf(windows) } as any)
+
+  it('stores the time of the slot and the other windows of a day without a plan', async () => {
+    live([slot('Breakfast', 7), slot('Lunch', 12)])
+    await lock('DAILY_BASE:breakfast')
+    expect(state.meals[0].scheduledAt).toEqual(new Date(`${DAY}T07:00:00.000Z`))
+    expect(state.plans[0].summaryJson.days[0]).toMatchObject({
+      date: DAY,
+      targets: { carbs: 114 },
+      fuelingPlan: { windows: [{ slotName: 'Breakfast' }, { slotName: 'Lunch' }] }
+    })
+  })
+
+  it('refuses a daily meal without its slot, except on a day with one slot', async () => {
+    const plan = live([slot('Breakfast', 7), slot('Lunch', 12)])
+    await expect(lock('DAILY_BASE')).rejects.toMatchObject({ statusCode: 400 })
+    expect(state.meals).toEqual([])
+
+    plan.mockRestore()
+    live([slot('Lunch', 12)])
+    await lock('DAILY_BASE')
+    expect(titles()).toEqual([['DAILY_BASE:lunch', 'New']])
+  })
+
+  it('finds the window of a bare intra-workout type', async () => {
+    live([session('INTRA_WORKOUT', '1.1', 'a', 10)])
+    await lock('INTRA_WORKOUT')
+    expect(titles()).toEqual([['INTRA_WORKOUT#1.1', 'New']])
+  })
+
+  it('keeps a newer plan of the day that was stored in the meantime', async () => {
+    state.nutrition = {
+      id: 'n',
+      date,
+      updatedAt: new Date(1),
+      fuelingPlan: planOf([slot('Lunch', 12)])
+    }
+    state.interfere = () => {
+      state.nutrition.fuelingPlan = planOf([slot('Lunch', 12, 99)])
+      state.nutrition.updatedAt = new Date(2)
+    }
+    await lock('DAILY_BASE:lunch')
+    expect(state.nutrition.fuelingPlan).toMatchObject({
+      dailyTotals: { carbs: 99 },
+      windows: [{ targetCarbs: 99, isLocked: true }]
+    })
+  })
+
+  it('keeps the total when a meal is split', async () => {
+    live(['1', '2', '3', '4'].map((n) => session('PRE_WORKOUT', n, n, 10)))
+    await lock(
+      'PRE_WORKOUT',
+      { totals: { fat: 2 } },
+      { windowAssignments: ['1', '2', '3', '4'].map((n) => ({ windowType: `PRE_WORKOUT#${n}` })) }
+    )
+    expect(state.meals).toHaveLength(4)
+    expect(state.meals.reduce((sum, meal) => sum + meal.mealJson.totals.fat, 0)).toBe(2)
+  })
+
+  it('counts as chosen, also when the meal is copied from a draft', async () => {
+    live([slot('Lunch', 12)])
+    await lock('DAILY_BASE:lunch', { autoGenerated: true, ingredients: [{ name: 'Oats' }] })
+    expect(state.meals[0].mealJson.autoGenerated).toBeUndefined()
+    expect(state.meals[0].mealJson.ingredients).toEqual([{ name: 'Oats', item: 'Oats' }])
+  })
+})
+
+describe('changing a saved meal', () => {
+  const swapFood = () => {
+    state.meals[0].mealJson = { title: 'Swapped' }
+    state.meals[0].updatedAt = new Date(5)
+  }
+
+  it.each(['complete', 'skip', 'unlock'] as const)(
+    'does not %s a meal that took the place of the one acted on',
+    async (action) => {
+      const { id } = savedMeal(slot('Lunch', 12))
+      state.interfere = swapFood
+      await expect(
+        nutritionPlanService.updatePlanMealStatus('user-1', id, action)
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(state.meals[0]).toMatchObject({ status: 'PLANNED', mealJson: { title: 'Swapped' } })
+    }
+  )
+
+  it('refuses when the athlete saw another meal', async () => {
+    const { id } = savedMeal(slot('Lunch', 12))
+    await expect(
+      nutritionPlanService.updatePlanMealStatus('user-1', id, 'complete', { mealTitle: 'Old' })
+    ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('tries again when only the target of the meal changed', async () => {
+    const { id } = savedMeal(slot('Lunch', 12))
+    state.interfere = () => {
+      state.meals[0].targetJson = { carbs: 80 }
+      state.meals[0].updatedAt = new Date(5)
+    }
+    await nutritionPlanService.updatePlanMealStatus('user-1', id, 'complete')
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', targetJson: { carbs: 80 } })
+  })
+
+  it('replaces the meal of a removed session without moving it to another one', async () => {
+    const window = session('PRE_WORKOUT', '1', 'gone', 6)
+    const { id } = savedMeal(window)
+    savedMeal(session('PRE_WORKOUT', '2', 'kept', 16))
+    state.plans[0].summaryJson = {
+      days: [{ date: DAY, fuelingPlan: planOf([session('PRE_WORKOUT', '1', 'kept', 16)]) }]
+    }
+
+    await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', {
+      meal: { title: 'New' }
+    })
+
+    expect(state.meals[0]).toMatchObject({
+      windowType: 'PRE_WORKOUT#1',
+      scheduledAt: new Date(window.startTime),
+      targetJson: { plannedWorkoutIds: ['gone'] },
+      mealJson: { title: 'New' }
+    })
+    expect(state.meals[1].mealJson.title).toBe('Chosen')
+  })
+
+  it('credits food logged when the session starts to the session', async () => {
+    const pre = session('PRE_WORKOUT', '1', 'a', 8)
+    const intra = session('INTRA_WORKOUT', '1.1', 'a', 10)
+    savedMeal(pre)
+    savedMeal(intra)
+    const gel = { id: 'gel', carbs: 25, logged_at: `${DAY}T10:00:00.000Z` }
+    state.nutrition = {
+      id: 'n',
+      date,
+      updatedAt: new Date(1),
+      snacks: [gel],
+      fuelingPlan: planOf([pre, intra])
+    }
+
+    state.interfere = () => {
+      state.meals[1].mealJson = { title: 'Swapped' }
+      state.meals[1].updatedAt = new Date(5)
+    }
+    await nutritionPlanService.reconcileLoggedMealsForDate('user-1', DAY, 'UTC')
+
+    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual([null, 'gel'])
+    expect(state.meals[1].mealJson).toMatchObject({ title: 'Swapped', isLogged: true })
+  })
+})
+
+describe('meals around midnight', () => {
+  const window = { ...session('PRE_WORKOUT', '1', 'a', 10), startTime: '2026-02-09T21:30:00.000Z' }
+  beforeEach(() => {
+    state.timezone = 'Europe/Berlin'
+    savedMeal(window)
+    state.plans[0].summaryJson = { days: [{ date: DAY, fuelingPlan: planOf([window]) }] }
+  })
+  const range = (day: string) =>
+    [new Date(`${day}T00:00:00.000Z`), new Date(`${day}T23:59:59.999Z`)] as const
+
+  it('are listed and bought for the day they are eaten on', async () => {
+    const eve = await nutritionPlanService.getPlanForRange('user-1', ...range('2026-02-09'))
+    expect(eve?.meals).toMatchObject([{ date, eatingDate: '2026-02-09' }])
+    expect(eve?.summaryJson.days).toMatchObject([
+      { date: '2026-02-09', fuelingPlan: { windows: [{ planDate: DAY }] } }
+    ])
+    const next = await nutritionPlanService.getPlanForRange('user-1', ...range(DAY))
+    expect(next?.meals).toEqual([])
+    expect(next?.summaryJson.days[0].fuelingPlan.windows).toEqual([])
+
+    const grocery = await nutritionPlanService.getGroceryList('user-1', ...range('2026-02-09'))
+    expect(grocery.items[0].sourceMeals).toEqual([{ date: '2026-02-09', title: 'Chosen' }])
+  })
+})
+
+describe('the grocery list', () => {
+  it('for 24 hours covers the hours from now and leaves out completed meals', async () => {
+    vi.setSystemTime(new Date('2026-02-09T23:00:00.000Z'))
+    const at = (iso: string) => ({ scheduledAt: new Date(iso) })
+    const eaten = new Date('2026-02-09T00:00:00.000Z')
+    savedMeal(slot('Dinner', 19), { ...at('2026-02-09T19:00:00.000Z'), date: eaten })
+    savedMeal(slot('Breakfast', 7), { mealJson: { title: 'Tomorrow' } })
+    savedMeal(slot('Lunch', 12), { status: 'DONE' })
+    savedMeal(slot('Late', 22), at(`${DAY}T23:30:00.000Z`))
+
+    const list = await nutritionPlanService.getGroceryListForHours('user-1', 24)
+
+    expect(list.items[0].sourceMeals).toEqual([{ date: DAY, title: 'Tomorrow' }])
+    expect(list.end).toEqual(new Date(`${DAY}T23:00:00.000Z`))
+  })
+
+  it('adds up amounts written as fractions', async () => {
+    const half = { ingredients: [{ item: 'Oats', quantity: '1/2', unit: 'cup' }] }
+    savedMeal(slot('Breakfast', 7), { mealJson: half })
+    savedMeal(slot('Lunch', 12), { mealJson: half })
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items[0].quantity).toBe(1)
+  })
+})
+
+describe('days of the weekly plan without stored targets', () => {
+  it('are refreshed when their training changes', async () => {
+    state.plans[0].summaryJson = { days: [{ date: DAY, targets: { carbs: 1 } }] }
+    const live = vi
+      .spyOn(metabolicService, 'calculateFuelingPlanForDate')
+      .mockResolvedValue({ plan: planOf([slot('Lunch', 12, 80)]) } as any)
+    await nutritionPlanService.refreshPlannedDays('user-1', [DAY, '2026-02-11'])
+    expect(live).toHaveBeenCalledTimes(1)
+    expect(live.mock.calls[0]![2]).toEqual({ persist: false })
+    expect(state.plans[0].summaryJson.days).toMatchObject([{ date: DAY, targets: { carbs: 80 } }])
+  })
+})

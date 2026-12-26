@@ -323,3 +323,189 @@ describe('MealRecommendationModal stale and failed requests', () => {
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
   })
 })
+
+describe('MealRecommendationModal saving', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['replaces the saved meal', 'meal-1', '/api/nutrition/plan/meals/meal-1', 'PATCH'],
+    ['adds a meal to an empty window', null, '/api/nutrition/plan/meal', 'POST']
+  ])('%s', async (_label, planMealId, url, method) => {
+    const fetch = vi.fn(async (..._args: any[]) => ({}))
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountModal({ planMealId })
+    const vm = wrapper.vm as any
+    vm.selectedOption = { title: 'Bagel' }
+    await vm.confirmSelection()
+
+    expect(fetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({
+        method,
+        body: expect.objectContaining({ meal: { title: 'Bagel' } })
+      })
+    )
+  })
+})
+
+it('stays open for another window when an earlier save ends', async () => {
+  let saved: (value: unknown) => void = () => {}
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn((url: string) =>
+      url === '/api/nutrition/plan/meal'
+        ? new Promise((resolve) => (saved = resolve))
+        : new Promise(() => {})
+    )
+  )
+  const wrapper = await mountModal({ windowKey: 'A' })
+  await wrapper.setProps({ open: true })
+  const vm = wrapper.vm as any
+  vm.selectedOption = { title: 'Bagel' }
+  const saving = vm.confirmSelection()
+  await wrapper.setProps({ open: false })
+  await wrapper.setProps({ open: true, windowKey: 'B' })
+  saved({})
+  await saving
+
+  expect(wrapper.emitted('update:open')).toBeUndefined()
+  expect(wrapper.emitted('updated')).toHaveLength(1)
+  wrapper.unmount()
+  vi.unstubAllGlobals()
+})
+
+describe('MealRecommendationModal answers (CW-1420)', () => {
+  type Answer = { options?: string[]; source?: string; output?: object; error?: boolean }
+  let bodies: any[]
+  let answers: Answer[]
+
+  beforeEach(() => {
+    bodies = []
+    completions.length = 0
+    toastAddMock.mockReset()
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string, options: any = {}) => {
+        const answer = answers[bodies.length - (options.method === 'POST' ? 0 : 1)]!
+        if (options.method === 'POST') {
+          bodies.push(options.body)
+          if (answer.error) throw new Error('offline')
+          return answer.output
+            ? { runId: 'run-1' }
+            : { cached: true, recommendationId: `rec-${bodies.length}` }
+        }
+        if (!url.startsWith('/api/nutrition/recommendations/')) throw new Error(url)
+        return {
+          recommendation: {
+            resultJson: {
+              recommendations: answer.options!.map((title) => ({ id: title, title })),
+              source: answer.source ?? 'catalog'
+            }
+          }
+        }
+      })
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function open(...list: Answer[]) {
+    answers = list
+    const wrapper = await mountModal()
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    const button = (label: string) =>
+      wrapper.findAll('button').find((entry) => entry.text().includes(label))
+    return {
+      wrapper,
+      button,
+      click: async (label: string) => {
+        await button(label)!.trigger('click')
+        await flushPromises()
+        // The answer of a run, delivered as the socket does
+        const output = answers[bodies.length - 1]?.output
+        if (output) {
+          for (const done of completions) await done({ id: 'run-1', status: 'COMPLETED', output })
+        }
+        await flushPromises()
+      }
+    }
+  }
+  const canApply = (button: any) => button('Apply to plan').attributes('disabled') === undefined
+
+  it('asks the server again when it is opened again', async () => {
+    const { wrapper } = await open({ options: ['Peanut toast'] }, { options: ['Jam toast'] })
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Jam toast')
+    expect(wrapper.text()).not.toContain('Peanut toast')
+  })
+
+  it('does not keep a choice from replaced options', async () => {
+    const { wrapper, button, click } = await open({ options: ['Bagel'] }, { options: ['Rice'] })
+    await wrapper.find('.meal-option-card').trigger('click')
+    expect(canApply(button)).toBe(true)
+
+    await click('Ask')
+
+    expect(bodies[1]).toMatchObject({ forceLlm: true })
+    expect(wrapper.text()).toContain('Rice')
+    expect(canApply(button)).toBe(false)
+  })
+
+  it.each([
+    ['catalog', false],
+    ['llm', true]
+  ])('re-generates options from the %s without the stored answer', async (source, forceLlm) => {
+    const { click } = await open({ options: ['Bagel'], source }, { options: ['Rice'] })
+    await click('Re-generate')
+    expect(bodies.map(({ refresh, forceLlm }) => ({ refresh, forceLlm }))).toEqual([
+      { refresh: false, forceLlm: false },
+      { refresh: true, forceLlm }
+    ])
+  })
+
+  it.each([
+    ['the request fails', { error: true }],
+    ['the run fails', { output: { status: 'error', message: 'x' } }],
+    ['nothing new fits', { output: { status: 'error', reason: 'NO_MATCH' } }]
+  ])('keeps the earlier options when %s', async (_, answer) => {
+    const { wrapper, click } = await open({ options: ['Bagel'] }, answer)
+    await click('Re-generate')
+
+    expect(wrapper.text()).toContain('Bagel')
+    expect(toastAddMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Recommendation failed' })
+    )
+  })
+
+  it('keeps the choice when the end of the run is reported a second time', async () => {
+    const output = { recommendations: [{ id: 'Rice', title: 'Rice' }], source: 'llm' }
+    const { wrapper, button, click } = await open({ options: ['Bagel'] }, { output })
+    await click('Ask')
+    await wrapper.find('.meal-option-card').trigger('click')
+
+    for (const done of completions) await done({ id: 'run-1', status: 'COMPLETED', output })
+    await flushPromises()
+
+    expect(canApply(button)).toBe(true)
+  })
+
+  it('shows the effect on the day only when its figures are known', async () => {
+    const { wrapper } = await open({ options: ['Bagel'] })
+    expect(wrapper.text()).not.toContain('Daily impact')
+
+    await wrapper.setProps({ dayTargetCarbs: 200, dayPlannedCarbs: 0 })
+    expect(wrapper.text()).toContain('Daily impact')
+  })
+
+  it('offers a retry after a failure, which is not shown as no matches', async () => {
+    const { wrapper, click } = await open({ error: true }, { options: ['Bagel'] })
+    expect(wrapper.text()).toContain('Recommendation failed')
+    expect(wrapper.text()).not.toContain('No catalog matches found')
+
+    await click('Re-generate')
+    expect(wrapper.text()).toContain('Bagel')
+  })
+})

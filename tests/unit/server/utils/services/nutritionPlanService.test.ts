@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nutritionPlanService } from '../../../../../server/utils/services/nutritionPlanService'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { prisma } from '../../../../../server/utils/db'
@@ -13,6 +13,7 @@ import { nutritionRepository } from '../../../../../server/utils/repositories/nu
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $transaction: vi.fn((writes: Promise<unknown>[]) => Promise.all(writes)),
     nutritionPlan: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -112,8 +113,10 @@ vi.mock('../../../../../server/utils/services/metabolicService', async (importOr
 })
 
 describe('nutritionPlanService', () => {
+  afterEach(() => vi.useRealTimers())
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.nutritionPlan.findMany).mockResolvedValue([])
     vi.mocked(getUserTimezone).mockResolvedValue('America/Chicago')
   })
 
@@ -476,10 +479,6 @@ describe('nutritionPlanService', () => {
     })
 
     it('writes lockedMeal into fueling plan windows without scope errors', async () => {
-      vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
-        id: 'plan-1'
-      } as any)
-
       const persistedMeal = {
         id: 'plan-meal-1',
         planId: 'plan-1',
@@ -489,6 +488,9 @@ describe('nutritionPlanService', () => {
         mealJson: { title: 'Banana + Gel', totals: { carbs: 45 } }
       }
       vi.mocked(prisma.nutritionPlanMeal.upsert).mockResolvedValue(persistedMeal as any)
+      vi.mocked(prisma.nutritionPlan.findFirst)
+        .mockResolvedValueOnce({ id: 'plan-1' } as any)
+        .mockResolvedValue({ id: 'plan-1', meals: [persistedMeal] } as any)
 
       vi.mocked(prisma.nutrition.findUnique).mockResolvedValue({
         id: 'nutrition-1',
@@ -645,6 +647,8 @@ describe('nutritionPlanService', () => {
     })
 
     it('keeps a meal locked while the catalog was being read', async () => {
+      // Only windows that are still ahead get a meal.
+      vi.useFakeTimers({ now: new Date('2026-02-15T00:00:00.000Z'), toFake: ['Date'] })
       // Rows keyed like the unique (planId, date, windowType) constraint.
       const rows = new Map<string, any>()
       const keyOf = (row: any) => `${row.planId}|${row.date.toISOString()}|${row.windowType}`
@@ -1243,6 +1247,8 @@ describe('nutritionPlanService', () => {
     })
 
     it('produces identical meal selections, targets, and summaries while batching catalog reads and inserts', async () => {
+      // Only windows that are still ahead get a meal.
+      vi.useFakeTimers({ now: new Date('2026-02-09T00:00:00.000Z'), toFake: ['Date'] })
       const start = new Date('2026-02-09T00:00:00.000Z')
       const end = new Date('2026-02-11T23:59:59.999Z')
       const catalog = [
@@ -1371,6 +1377,7 @@ describe('nutritionPlanService', () => {
           .data
         expect(created).toHaveLength(8)
 
+        const plannedCarbs: Record<string, number> = {}
         // Compare every generated meal's totals & targets against direct unbatched selectFromCatalog
         for (const row of created) {
           const dateKey = row.date.toISOString().split('T')[0]!
@@ -1383,8 +1390,17 @@ describe('nutritionPlanService', () => {
           const dayNutr = nutritionRows.find((n) => n.date.toISOString().split('T')[0] === dateKey)
           const remaining = Math.max(
             0,
-            (dayNutr?.carbsGoal || dayPlan.dailyTotals.carbs) - (dayNutr?.carbs || 0)
+            (dayNutr?.carbsGoal || dayPlan.dailyTotals.carbs) -
+              (dayNutr?.carbs || 0) -
+              // What the earlier meals of the day already take
+              (plannedCarbs[dateKey] ?? 0)
           )
+          // What is left is shared by the windows that still need a meal
+          const openCarbs = dayPlan.windows
+            .slice(dayPlan.windows.indexOf(win))
+            .reduce((sum: number, w: any) => sum + w.targetCarbs, 0)
+          const share = Math.round((remaining * win.targetCarbs) / openCarbs)
+          plannedCarbs[dateKey] = (plannedCarbs[dateKey] ?? 0) + row.mealJson.totals.carbs
           const directOptions = await mealRecommendationService.selectFromCatalog(
             {
               constraints: {
@@ -1394,7 +1410,7 @@ describe('nutritionPlanService', () => {
                 lifestyleExclusions: []
               },
               athlete: { weightKg: 70 },
-              targetContext: { dailyCarbStatus: { remaining } }
+              targetContext: { dailyCarbStatus: { remaining: share } }
             },
             'MEAL',
             win.type,

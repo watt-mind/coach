@@ -9,6 +9,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       upsert: vi.fn()
     },
     goal: { findMany: vi.fn() }
@@ -143,7 +144,7 @@ describe('eventRepository events over several days (CW-1219)', () => {
   it('keeps the length when Intervals.icu moves the event', async () => {
     await eventRepository.upsertExternal('user-1', 'intervals', '1', { title: 'Tour', date })
 
-    expect(vi.mocked(prisma.event.upsert).mock.calls[0]![0].update).toEqual({
+    expect(vi.mocked(prisma.event.updateMany).mock.calls[0]![0].data).toEqual({
       title: 'Tour',
       date,
       endDate: new Date('2026-06-12T00:00:00Z')

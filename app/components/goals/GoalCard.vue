@@ -81,6 +81,9 @@
             <div v-else-if="isRunning(event)" class="text-warning">
               {{ t('card_running') }}
             </div>
+            <div v-else-if="daysUntil(event.date) === 0" class="text-warning">
+              {{ tDashboard('athlete_profile_date_today_title') }}
+            </div>
             <div v-else class="text-success flex items-center gap-1">
               <UIcon name="i-ph-check-bold" class="w-3 h-3" />
               {{ t('card_done') }}
@@ -90,6 +93,9 @@
         <div v-else-if="effectiveEventDate">
           <p v-if="daysUntil(effectiveEventDate) > 0" class="text-toned">
             {{ t('card_days_until_event', { count: daysUntil(effectiveEventDate) }) }}
+          </p>
+          <p v-else-if="daysUntil(effectiveEventDate) === 0" class="text-toned">
+            {{ tDashboard('athlete_profile_date_today_title') }}
           </p>
           <p v-else class="text-success flex items-center gap-1">
             <UIcon name="i-ph-check-circle-bold" class="w-4 h-4" />
@@ -107,15 +113,17 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { isMultiDayEventRunning } from '#shared/event-dates'
+  import { calendarDaysBetween, isMultiDayEventRunning } from '#shared/event-dates'
   import { getGoalLiveMetric } from '#shared/goal-current-value'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
   import { calculateGoalProgress } from '~/utils/goal-progress'
   import { LBS_TO_KG } from '~/utils/metrics'
 
-  const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
+  const { today } = useLocalDay()
   const { t } = useTranslate('goals')
+  const { t: tDashboard } = useTranslate('dashboard')
   const userStore = useUserStore()
   const { formatLocalizedDate } = useLocalizedDate()
 
@@ -225,8 +233,7 @@
     }
   })
 
-  const isRunning = (event: any) =>
-    isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+  const isRunning = (event: any) => isMultiDayEventRunning(event, today.value)
 
   const sortedEvents = computed(() => {
     if (!props.goal.events) return []
@@ -260,10 +267,6 @@
 
   function daysUntil(dateString: string) {
     if (!dateString) return 0
-    const today = getUserLocalDate()
-    const target = new Date(formatDateUTC(dateString, 'yyyy-MM-dd'))
-    // Both are UTC midnight
-    const diffTime = target.getTime() - today.getTime()
-    return Math.round(diffTime / (1000 * 60 * 60 * 24))
+    return calendarDaysBetween(today.value, formatDateUTC(dateString, 'yyyy-MM-dd'))
   }
 </script>

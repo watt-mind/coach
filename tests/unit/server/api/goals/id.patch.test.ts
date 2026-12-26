@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
@@ -33,7 +33,9 @@ vi.mock('../../../../../server/utils/db', () => ({
       upsert: vi.fn(),
       update: vi.fn(),
       create: vi.fn()
-    }
+    },
+    trainingPlan: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
+    $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
 
@@ -382,5 +384,58 @@ describe('PATCH /api/goals/:id editable fields', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 400 })
     expect(prisma.goal.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('PATCH /api/goals/:id with other races', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00.000Z`)
+  const race = { id: 'race', date: day('2026-10-10'), endDate: null }
+  const later = { id: 'later', date: day('2026-11-07'), endDate: null }
+  const stored = { id: 'goal-1', targetDate: day('2026-10-10'), eventDate: null }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: day('2026-09-01'), toFake: ['Date'] })
+    vi.clearAllMocks()
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'attacker-1' } as any)
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...ownedGoal, events: [race] } as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValue([race, later] as any)
+    vi.mocked(prisma.goal.findMany)
+      .mockResolvedValueOnce([{ ...stored, events: [race] }] as any)
+      .mockResolvedValueOnce([{ ...stored, events: [race, later] }] as any)
+    vi.mocked(prisma.trainingPlan.findMany).mockResolvedValueOnce([
+      { id: 'plan', targetDate: day('2026-10-10') }
+    ] as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const patch = async (body: any) =>
+    (await getHandler())({
+      context: { params: { id: 'goal-1' } },
+      body: { eventIds: ['race', 'later'], ...body }
+    } as any)
+  const savedDeadline = () =>
+    vi
+      .mocked(prisma.goal.update)
+      .mock.calls.flatMap(([{ data }]) => (data.targetDate ? [data.targetDate] : []))
+      .at(-1)
+
+  it('moves the deadline and the plan to the new last race', async () => {
+    await patch({})
+
+    expect(savedDeadline()).toEqual(day('2026-11-07'))
+    expect(prisma.trainingPlan.update).toHaveBeenCalledWith({
+      where: { id: 'plan' },
+      data: { targetDate: day('2026-11-07') }
+    })
+  })
+
+  it('keeps the deadline that the athlete sends along', async () => {
+    await patch({ targetDate: '2026-10-10T00:00:00.000Z' })
+
+    expect(savedDeadline()).toEqual(day('2026-10-10'))
+    expect(prisma.trainingPlan.update).toHaveBeenCalled()
   })
 })

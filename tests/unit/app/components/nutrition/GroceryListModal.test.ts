@@ -53,4 +53,52 @@ describe('GroceryListModal', () => {
     expect(text).toContain('No planned meal ingredients')
     expect(text).not.toContain('now exclude')
   })
+
+  async function mountWithAnswers() {
+    const answers: Array<{ resolve: (value: object) => void; reject: (e: Error) => void }> = []
+    const fetch = vi.fn(
+      (..._args: any[]) =>
+        new Promise((resolve, reject) => {
+          answers.push({ resolve, reject })
+        })
+    )
+    vi.stubGlobal('$fetch', fetch)
+    const wrapper = await mountSuspended(GroceryListModal, {
+      props: { open: false, weekStart: '2026-07-20', weekEnd: '2026-07-26' },
+      global: {
+        stubs: { UModal: { template: '<div><slot name="body" /></div>' }, UTabs: true, UIcon: true }
+      }
+    })
+    await wrapper.setProps({ open: true })
+    return { wrapper, answers, fetch }
+  }
+
+  it('keeps the list of the chosen range when an older answer arrives last', async () => {
+    const { wrapper, answers, fetch } = await mountWithAnswers()
+    ;(wrapper.vm as any).groceryRange = '24h'
+    await flushPromises()
+    expect(fetch.mock.calls[1]![1].query).toEqual({ hours: 24 })
+
+    const listOf = (ingredient: string, quantity: number) => ({
+      items: [{ ingredient, unit: 'cup', quantity, sourceMeals: [] }],
+      totals: { ingredients: 1, meals: 1 }
+    })
+    answers[1]!.resolve(listOf('Honey', 0.04))
+    await flushPromises()
+    answers[0]!.resolve(listOf('Rice', 3))
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Honey')
+    expect(wrapper.text()).toContain('0.04 cup')
+    expect(wrapper.text()).not.toContain('Rice')
+  })
+
+  it('does not call a failed list empty', async () => {
+    const { wrapper, answers } = await mountWithAnswers()
+    answers[0]!.reject(new Error('offline'))
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="grocery-failed"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('No planned meal ingredients')
+  })
 })

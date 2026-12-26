@@ -48,6 +48,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn() },
     bodyMeasurementEntry: { findFirst: vi.fn() },
     goal: { findMany: vi.fn() },
+    event: { findMany: vi.fn() },
     trainingAvailability: { findMany: vi.fn(), findFirst: vi.fn() },
     workout: { findMany: vi.fn(), findFirst: vi.fn() },
     wellness: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -111,6 +112,7 @@ describe('generateWeeklyPlan task', () => {
     vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.report.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockReset().mockResolvedValue([])
     vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
     vi.mocked(prisma.workout.findMany).mockResolvedValue([])
@@ -228,6 +230,76 @@ describe('generateWeeklyPlan task', () => {
         await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 0 })
 
         expect(created()).toEqual([])
+      })
+
+      const stageRace = [{ date: new Date('2026-03-15'), endDate: new Date('2026-03-17') }]
+
+      it.each([
+        [
+          'known before',
+          () => vi.mocked(prisma.event.findMany).mockResolvedValue(stageRace as any)
+        ],
+        [
+          'moved there during the generation',
+          () =>
+            vi
+              .mocked(prisma.event.findMany)
+              .mockResolvedValueOnce([])
+              .mockResolvedValueOnce(stageRace as any)
+        ]
+      ])('saves no session on the days of a race %s', async (_name, setRace) => {
+        await answer()
+        setRace()
+
+        await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 1 })
+
+        expect(created().map((w) => w.date)).toEqual([new Date('2026-03-18')])
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.calls[0]![0].data as any
+        expect(saved.planJson.days.map((d: any) => d.date)).toEqual(['2026-03-18'])
+      })
+
+      it('names the race days of the week only', async () => {
+        const generate = await answer()
+        vi.mocked(prisma.event.findMany).mockResolvedValue(stageRace as any)
+
+        await run()
+
+        expect(generate.mock.calls[0]![0]).toContain(
+          'RACE DAYS (the athlete races, add no workouts): 2026-03-16, 2026-03-17\n'
+        )
+      })
+
+      it('describes every race of a goal as it is now, not as the goal stored it', async () => {
+        const generate = await answer()
+        const race = { type: 'Run', distance: null, elevation: null, expectedDuration: null }
+        vi.mocked(prisma.goal.findMany).mockResolvedValue([
+          {
+            type: 'EVENT',
+            priority: 'HIGH',
+            title: 'Season',
+            targetDate: new Date('2026-05-02'),
+            eventDate: null,
+            events: [
+              { ...race, title: 'Local', priority: null, date: new Date('2026-03-21') },
+              {
+                ...race,
+                title: 'Half',
+                priority: 'A',
+                date: new Date('2026-05-02'),
+                distance: 21.1
+              }
+            ],
+            aiContext:
+              'Type: EVENT. Goal: Season. Race Type: Triathlon (70.3). Distance: 10km. Elevation: nullm. Terrain: Rolling. Expected Duration: nullh. Wants to enjoy it.'
+          }
+        ] as any)
+
+        await run()
+
+        const prompt = generate.mock.calls[0]![0]
+        expect(prompt).toContain('Race: [No priority] Local: 2026-03-21, Run\n')
+        expect(prompt).toContain('Race: [Priority A] Half: 2026-05-02, Run, 21.1 km\n')
+        expect(prompt).toContain('Context: Type: EVENT. Goal: Season. Wants to enjoy it.\n')
       })
 
       it('keeps to targets that were lowered during the generation', async () => {

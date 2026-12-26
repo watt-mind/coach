@@ -5,6 +5,7 @@ import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
 import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
 import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
+import { getEffectiveTss } from '../../../shared/training-load'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -230,7 +231,7 @@ function toFieldExpression(
   if (field === 'tsb') return Prisma.raw('("ctl" - "atl")')
   // Stored in joules, shown in kJ.
   if (field === 'workAboveFtp') return Prisma.raw('("workAboveFtp" / 1000.0)')
-  if (source === 'workouts' && field === 'tss' && usage === 'metric') {
+  if (source === 'workouts' && field === 'tss') {
     return Prisma.raw(STRESS_SCORE_SQL)
   }
 
@@ -671,6 +672,8 @@ export const analyticsRepository = {
         statusMessage: `Unsupported workout comparison metric: ${field}`
       })
     }
+
+    if (field === 'tss') return getEffectiveTss(workout)
 
     const value = normalizeNumber((workout as any)[field])
     // Stored in joules, shown in kJ.

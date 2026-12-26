@@ -196,6 +196,8 @@ describe('public events', () => {
         }
       })
     )
+    // The catalog's noon is not part of the athlete's race day.
+    expect(upsertEvent.mock.calls[0]![0].create.date).toEqual(new Date('2026-09-27T00:00:00Z'))
     expect(createGoal).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({

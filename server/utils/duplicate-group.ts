@@ -21,7 +21,15 @@ export async function findDuplicateGroup(
         isDuplicate: true,
         duplicateOf: true,
         plannedWorkoutId: true,
-        separatedFromIds: true
+        separatedFromIds: true,
+        source: true,
+        type: true,
+        durationSec: true,
+        distanceMeters: true,
+        tss: true,
+        tssEstimate: true,
+        trainingLoad: true,
+        manuallyEditedFields: true
       }
     })
     for (const workout of workouts) {

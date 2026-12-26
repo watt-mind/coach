@@ -3,6 +3,7 @@ import { createError } from 'h3'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import { formatDateUTC, getStartOfDaysAgoUTC, getTimestampDateKey, getUserLocalDate } from './date'
 import { prisma } from './db'
+import { loadEventDays } from './event-schedule'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import {
   buildPlanProposal,
@@ -42,7 +43,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const from = plusDays(today, -PAST_DAYS)
   const until = plusDays(today, NEXT_DAYS)
-  const [planned, workouts, wellness, notes, events, availability] = await Promise.all([
+  const [planned, workouts, wellness, notes, eventDays, availability] = await Promise.all([
     prisma.plannedWorkout.findMany({
       where: { userId, date: { gte: from, lte: until }, ...OPEN_PLANNED_WORKOUT_WHERE },
       select: {
@@ -90,10 +91,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       },
       select: { category: true, startDate: true, endDate: true, source: true, rawJson: true }
     }),
-    prisma.event.findMany({
-      where: { userId, date: { gte: from, lte: plusDays(until, 1) } },
-      select: { date: true, endDate: true }
-    }),
+    loadEventDays(prisma, userId, from, plusDays(until, 1)),
     availabilityRepository.getFullSchedule(userId)
   ])
 
@@ -145,11 +143,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       ...noteDays(true)
     ]),
     isAway: noteDays(false).length > 0,
-    eventDays: new Set(
-      events.flatMap(({ date, endDate }) =>
-        daysBetween(date, endDate && endDate > date ? endDate : date)
-      )
-    ),
+    eventDays,
     availableWeekdays: availability.length
       ? new Set(
           availability
@@ -242,6 +236,14 @@ function undoableChanges(
   })
 }
 
+/** Whether a race has moved onto one of the days that the changes are for. */
+async function isOnEventDay(userId: string, changes: PlanChange[]) {
+  const days = changes.map((change) => (change.action === 'MOVE' ? change.to : change.date)).sort()
+  if (!days.length) return false
+  const eventDays = await loadEventDays(prisma, userId, new Date(days[0]!), new Date(days.at(-1)!))
+  return days.some((day) => eventDays.has(day))
+}
+
 /** Whether the missed session may still move to that day: no other training, race or illness. */
 async function stillHasRoom(userId: string, timezone: string, changes: PlanChange[]) {
   const proposal = buildPlanProposal(await loadProposalInputs(userId, timezone, new Date()))
@@ -259,6 +261,7 @@ async function canAccept(userId: string, timezone: string, { kind, changes }: Pl
   const planChanges = changes as unknown as PlanChange[]
   const today = getTimestampDateKey(new Date(), timezone)
   if (!stillFits(planChanges, await findWorkouts(userId, planChanges), today)) return false
+  if (await isOnEventDay(userId, planChanges)) return false
   return kind !== 'MISSED' || stillHasRoom(userId, timezone, planChanges)
 }
 

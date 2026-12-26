@@ -19,5 +19,11 @@ export function useLocalDay(onCheck?: () => void) {
     if (visibility === 'visible') check()
   })
 
-  return { day, currentDay }
+  // For what is derived from the day: also follows a timezone that arrives after the page.
+  const today = computed(() => {
+    void day.value
+    return currentDay()
+  })
+
+  return { day, today, currentDay }
 }

@@ -4,6 +4,7 @@ import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { CARB_LOADING_DAYS } from '../nutrition-domain/carb-loading'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { metabolicService } from '../services/metabolicService'
+import { nutritionPlanService } from '../services/nutritionPlanService'
 import { isNutritionTrackingEnabled } from './feature'
 
 /** How many days from today on have their plans rebuilt when the athlete's settings change. */
@@ -28,7 +29,8 @@ export function upcomingFuelingDays(today: Date, offset = 0): Date[] {
 /**
  * Recalculates the stored day targets of the given calendar days after their workouts changed, and
  * of the days before them that carry their carb loading. Only days that have a nutrition row hold
- * targets that can go stale, so no rows are created, and days locked by hand stay as they are.
+ * targets that can go stale, and days locked by hand stay as they are. With `createMissing` the
+ * given days get a row: the mobile app reads the targets of a day from it.
  *
  * Days before today are left alone, unless `includePast` says that completed workouts changed:
  * then the given days of the last month are refreshed too. Never throws.
@@ -37,7 +39,10 @@ export async function refreshStoredFuelingPlans(
   userId: string,
   dates: Array<Date | null | undefined>,
   action: string,
-  { includePast = false }: { includePast?: boolean } = {}
+  {
+    includePast = false,
+    createMissing = false
+  }: { includePast?: boolean; createMissing?: boolean } = {}
 ) {
   try {
     if (dates.length === 0 || !(await isNutritionTrackingEnabled(userId))) return
@@ -63,14 +68,32 @@ export async function refreshStoredFuelingPlans(
       endDate: new Date(`${sorted[sorted.length - 1]}T00:00:00Z`)
     })
 
-    for (const row of rows) {
-      if (row.isManualLock || !days.has(formatDateUTC(row.date))) continue
+    const storedDays = new Set(rows.map((row) => formatDateUTC(row.date)))
+    if (createMissing) {
+      for (const day of changedDays.map((date) => formatDateUTC(date))) {
+        if (days.has(day)) storedDays.add(day)
+      }
+    }
+    const lockedDays = new Set(
+      rows.filter((row) => row.isManualLock).map((row) => formatDateUTC(row.date))
+    )
+
+    for (const day of sorted) {
+      if (!storedDays.has(day) || lockedDays.has(day)) continue
       try {
-        await metabolicService.calculateFuelingPlanForDate(userId, row.date, { persist: true })
+        await metabolicService.calculateFuelingPlanForDate(userId, new Date(`${day}T00:00:00Z`), {
+          persist: true
+        })
       } catch (err) {
         console.error(`[${action}] Failed to refresh the fueling plan:`, err)
       }
     }
+
+    // The weekly meal plan also covers days without stored targets
+    await nutritionPlanService.refreshPlannedDays(
+      userId,
+      sorted.filter((day) => !storedDays.has(day))
+    )
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }

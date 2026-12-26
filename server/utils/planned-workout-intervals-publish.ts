@@ -20,6 +20,7 @@ import {
   buildStructurePublishFields
 } from './planned-workout-structure-sync'
 import { buildExportOptionsFromPlannedWorkout } from './workout-export-settings'
+import { importedCategory } from './planned-workout-sync-payload'
 import { serializeCanonicalForIntervals } from './canonical-workout-serializer'
 import {
   appendPublishStalenessWarning,
@@ -74,6 +75,8 @@ function buildIntervalsPayload(
     title: string
     description?: string | null
     type?: string | null
+    externalId?: string | null
+    category?: string | null
     durationSec?: number | null
     tss?: number | null
     managedBy?: string | null
@@ -87,6 +90,7 @@ function buildIntervalsPayload(
     title: workout.title,
     description: cleanIntervalsDescription(workout.description || ''),
     type: intervalsType,
+    category: importedCategory(workout),
     // Only a missing duration gets the default: an explicit zero stays zero
     durationSec: workout.durationSec ?? 3600,
     tss: workout.tss ?? undefined,
