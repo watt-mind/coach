@@ -109,6 +109,10 @@ describe('ingest-hevy', () => {
 
     expect(result.success).toBe(true)
     expect(result.counts.workouts).toBe(10)
+    expect(mocks.workoutUpsert.mock.calls[0]![0]).toMatchObject({
+      create: { tss: 40 },
+      update: { tss: 40 }
+    })
     expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
   })
 

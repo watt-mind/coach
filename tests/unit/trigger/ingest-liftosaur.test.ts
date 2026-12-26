@@ -89,6 +89,22 @@ describe('Liftosaur measurement day bucketing', () => {
 
 describe('Liftosaur first workout import', () => {
   const payload = { userId: 'user-1', startDate: '2026-03-01', endDate: '2026-03-03' }
+  it('estimates session load on initial and repeat imports', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+    vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+    vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+      { id: 1, text: '2026-03-01T10:00:00Z / duration: 45m / exercises: {\nSquat / 3x5 100kg\n}' }
+    ] as any)
+    const upsert = vi.fn().mockRejectedValue(new Error('stop after upsert'))
+    vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
+      fn({ workout: { upsert } })
+    )
+    await expect((ingestLiftosaurTask as any).run(payload)).rejects.toThrow('stop after upsert')
+    expect(upsert.mock.calls[0]![0]).toMatchObject({ create: { tss: 30 }, update: { tss: 30 } })
+  })
   it.each(['lookup', 'transaction', 'malformed'])('handles a %s failure', async (failure) => {
     vi.clearAllMocks()
     const { prisma } = await import('../../../server/utils/db')

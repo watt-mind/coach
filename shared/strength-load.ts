@@ -6,3 +6,31 @@ export function strengthSessionTss(durationSec: number | null | undefined) {
   const hours = Number(durationSec || 0) / 3600
   return hours > 0 ? Math.round(hours * STRENGTH_TSS_PER_HOUR) : 0
 }
+
+export function importedStrengthLoad(
+  durationSec: number,
+  stored?: {
+    durationSec: number
+    manuallyEditedFields: string[]
+    tss: number | null
+    tssEstimate: number | null
+    trainingLoad: number | null
+    hrLoad: number | null
+    trimp: number | null
+  } | null
+) {
+  if (
+    stored &&
+    (stored.trainingLoad ||
+      stored.hrLoad ||
+      stored.trimp ||
+      stored.manuallyEditedFields?.includes('tss') ||
+      (stored.tss != null && stored.tss !== stored.tssEstimate))
+  )
+    return {}
+  const duration = stored?.manuallyEditedFields?.includes('durationSec')
+    ? stored.durationSec
+    : durationSec
+  const estimate = strengthSessionTss(duration)
+  return estimate ? { tss: estimate, tssEstimate: estimate } : {}
+}

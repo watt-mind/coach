@@ -1,3 +1,4 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
@@ -145,8 +146,11 @@ export const ingestHevyTask = task({
               }
             },
             // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-            update: keepManualEdits(normalized, existingWorkout),
-            create: normalized
+            update: keepManualEdits(
+              { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
+              existingWorkout
+            ),
+            create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
           })
           await discardAdherenceIfRemeasured(existingWorkout, workout)
 

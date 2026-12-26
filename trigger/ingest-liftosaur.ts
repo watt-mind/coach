@@ -1,3 +1,4 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -166,7 +167,17 @@ export const ingestLiftosaurTask = task({
             where: {
               userId_source_externalId: { userId, source: 'liftosaur', externalId }
             },
-            select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+            select: {
+              id: true,
+              manuallyEditedFields: true,
+              ...MEASURED_SELECT,
+              ...EFFORT_SELECT,
+              tss: true,
+              tssEstimate: true,
+              trainingLoad: true,
+              hrLoad: true,
+              trimp: true
+            }
           })
 
           const saved = await prisma.$transaction(async (tx) => {
@@ -185,6 +196,7 @@ export const ingestLiftosaurTask = task({
                   : parsed.dayName,
                 type: 'WeightTraining',
                 durationSec: parsed.durationSec,
+                ...importedStrengthLoad(parsed.durationSec),
                 rawJson: {
                   liftosaur: {
                     id: record.id,
@@ -204,6 +216,7 @@ export const ingestLiftosaurTask = task({
                     : parsed.dayName,
                   type: 'WeightTraining',
                   durationSec: parsed.durationSec,
+                  ...importedStrengthLoad(parsed.durationSec, existing),
                   rawJson: {
                     liftosaur: {
                       id: record.id,
