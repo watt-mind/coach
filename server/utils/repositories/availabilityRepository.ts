@@ -26,9 +26,9 @@ export const availabilityRepository = {
     return this.replaceDays({ userId }, userId, availability)
   },
 
-  /** Replaces the given days and keeps the others. */
+  /** Replaces the given days and keeps the others. Those marked `isNew` are only added. */
   async updateDays(userId: string, availability: any[]) {
-    const dayOfWeek = { in: availability.map((day) => day.dayOfWeek) }
+    const dayOfWeek = { in: availability.filter((day) => !day.isNew).map((day) => day.dayOfWeek) }
     return this.replaceDays({ userId, dayOfWeek }, userId, availability)
   },
 
@@ -53,7 +53,8 @@ export const availabilityRepository = {
         bikeAccess: item.bikeAccess ?? false,
         slots: item.slots || null,
         notes: item.notes || null
-      }))
+      })),
+      ...(availability.some((item) => item.isNew) && { skipDuplicates: true })
     })
 
     const [, created] = await prisma.$transaction([clearSchedule, createSchedule])
