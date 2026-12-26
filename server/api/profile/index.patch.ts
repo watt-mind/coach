@@ -3,6 +3,7 @@ import { requireAuth } from '../../utils/auth-guard'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { profileUpdateSchema } from '../../utils/schemas/profile'
 import { LBS_TO_KG } from '../../utils/number'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 import { ProfileInputError, profileUpdateService } from '../../utils/services/profileUpdateService'
 
 defineRouteMeta({
@@ -116,6 +117,7 @@ export default defineEventHandler(async (event) => {
         lthr: true,
         weight: true,
         weightUnits: true,
+        dashboardSettings: true,
         weightSourceMode: true,
         dob: true,
         language: true,
@@ -150,6 +152,11 @@ export default defineEventHandler(async (event) => {
       }
     })
 
+    const { dashboardSettings, ...savedProfile } = finalUser!
+    const effective = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      ...savedProfile,
+      dashboardSettings
+    })
     // Helper to format date as YYYY-MM-DD
     const formatDate = (date: Date | null) => {
       if (!date) return null
@@ -159,7 +166,9 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       profile: {
-        ...finalUser,
+        ...savedProfile,
+        effectiveWeight: effective.value,
+        effectiveWeightSource: effective.source,
         dob: formatDate(finalUser?.dob || null),
         // Return updated sport settings
         sportSettings: updatedSettings

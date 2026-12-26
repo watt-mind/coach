@@ -93,11 +93,7 @@ export const athleteMetricsService = {
 
     // 3. Recalculate Zones
     // Only a changed threshold rebuilds calculated zones; custom zones are kept.
-    const thresholds = {
-      ftp: metrics.ftp ?? undefined,
-      lthr: metrics.lthr ?? undefined,
-      maxHr: metrics.maxHr ?? undefined
-    }
+    const thresholds = { ftp: metrics.ftp, lthr: metrics.lthr, maxHr: metrics.maxHr }
     const withZones = (profile: any) => {
       const zones = resolveZonesForUpdate(profile, thresholds)
       return {
@@ -106,9 +102,9 @@ export const athleteMetricsService = {
         ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
       }
     }
-    const ftp = metrics.ftp ?? user.ftp
-    const maxHr = metrics.maxHr ?? user.maxHr
-    const lthr = metrics.lthr ?? user.lthr
+    const ftp = metrics.ftp === undefined ? user.ftp : metrics.ftp
+    const maxHr = metrics.maxHr === undefined ? user.maxHr : metrics.maxHr
+    const lthr = metrics.lthr === undefined ? user.lthr : metrics.lthr
 
     // 4. Persist Updates
     const oldMetrics = await prisma.user.findUnique({

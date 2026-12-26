@@ -31,3 +31,71 @@ describe('POST /api/checkin/answer', () => {
     expect(update.mock.calls[0]![1].userNotes).toBe(expected)
   })
 })
+
+it('reapplies the changed answer after another question was saved', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const current = (answer: string) =>
+    ({
+      id: 'c1',
+      userId: 'user-1',
+      questions: [
+        { id: 'a', answer },
+        { id: 'b', answer: 'YES' }
+      ]
+    }) as any
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce(current('YES'))
+    .mockResolvedValueOnce(current('NO'))
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  const result = await handler({ body: { checkinId: 'c1', answers: { b: 'NO' } } } as any)
+  expect(result.questions).toEqual([
+    { id: 'a', answer: 'NO' },
+    { id: 'b', answer: 'NO' }
+  ])
+  expect(update.mock.calls[0]![2]).toEqual(current('YES').questions)
+})
+
+it('completes a check-in when an answer is saved during regeneration', async () => {
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  vi.mocked(repo.findById).mockResolvedValueOnce({
+    id: 'c1',
+    userId: 'user-1',
+    status: 'PROCESSING',
+    questions: [{ id: 'q' }]
+  } as any)
+  update.mockReset().mockImplementationOnce((_, data) => data)
+  const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+  expect(await handler({ body: { checkinId: 'c1', answers: { q: 'YES' } } } as any)).toMatchObject({
+    status: 'COMPLETED',
+    questions: [{ id: 'q', answer: 'YES' }]
+  })
+})
+
+it.each(['stale page', 'write retry'])(
+  'rejects a reused id for a different question on a %s',
+  async (phase) => {
+    const { dailyCheckinRepository: repo } =
+      await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+    vi.stubGlobal('createError', (data: unknown) => data)
+    const entry = (text: string) =>
+      ({ id: 'c1', userId: 'user-1', questions: [{ id: 'q1', text }] }) as any
+    update.mockReset()
+    if (phase === 'write retry') {
+      vi.mocked(repo.findById).mockResolvedValueOnce(entry('Rested?'))
+      update.mockRejectedValueOnce({ code: 'P2025' })
+    }
+    vi.mocked(repo.findById).mockResolvedValueOnce(entry('Sore?'))
+    const handler = (await import('../../../../../server/api/checkin/answer.post')).default
+    const snapshot = phase === 'stale page' ? { questionTexts: { q1: 'Rested?' } } : {}
+    await expect(
+      handler({ body: { checkinId: 'c1', answers: { q1: 'YES' }, ...snapshot } } as any)
+    ).rejects.toMatchObject({ statusCode: 409, data: { questions: entry('Sore?').questions } })
+    expect(update).toHaveBeenCalledTimes(phase === 'write retry' ? 1 : 0)
+  }
+)

@@ -329,3 +329,15 @@ describe('polarService.syncNightlyRecharge', () => {
     expect(scores).toMatchObject([{ sleepScore: null }, { sleepScore: 85 }])
   })
 })
+
+it('revises a Polar recharge estimate if no sleep score arrived', async () => {
+  vi.mocked(listPolarNightlyRecharges).mockResolvedValue([
+    { date: '2026-01-02', sleepScore: 30 }
+  ] as any)
+  vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+    sleepScore: 75,
+    rawJson: { sleep_charge_status: 'OK' }
+  } as any)
+  await polarService.syncNightlyRecharge(baseIntegration as any)
+  expect(vi.mocked(wellnessRepository.upsert).mock.calls.at(-1)?.[3].sleepScore).toBe(30)
+})

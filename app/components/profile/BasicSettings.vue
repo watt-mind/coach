@@ -794,7 +794,11 @@
   initializeHeightInputs()
 
   function syncHeightFromFtIn() {
-    localProfile.value.height = ftInToCm(heightFt.value || 0, heightIn.value || 0)
+    const empty = (v: unknown) => v == null || v === ''
+    localProfile.value.height =
+      empty(heightFt.value) && empty(heightIn.value)
+        ? null
+        : ftInToCm(heightFt.value || 0, heightIn.value || 0)
   }
 
   function handleHeightUnitChange(newUnits: string) {
