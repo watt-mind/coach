@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import type { Prisma } from '@prisma/client'
+import type { Event, Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
-import { isIntervalsEventId } from './intervals'
+import { cleanIntervalsDescription, isIntervalsEventId } from './intervals'
+import { keepGoalDeadlines } from './goal-deadlines'
 import {
   queueSyncOperation,
   removeReplacedPlannedWorkoutsFromIntervals,
@@ -34,6 +35,7 @@ import { resolvePreservedPlannedDurationSec } from './planned-workout-manual-str
 import { restartStructureGeneration } from './planned-workout-structure-trigger'
 import { hasRenderableStructure } from './structured-workout-persistence'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { eventRepository } from './repositories/eventRepository'
 import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -319,6 +321,88 @@ export async function isPlannedWorkoutSyncEnabled(
 }
 
 /**
+ * An imported race is both a workout on the calendar and an event. Changes the event along with its
+ * workout, whose publication also tells Intervals.icu about the event.
+ */
+async function updateRaceOfWorkout(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  externalId: string,
+  changes: Partial<Pick<Event, 'title' | 'description' | 'type' | 'startTime' | 'date'>>
+) {
+  const race = await tx.event.findUnique({
+    where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
+    select: { id: true, date: true }
+  })
+  if (!race) return
+  const { date, ...rest } = changes
+  const isMoved = date && normalizePlannedWorkoutDate(race.date).getTime() !== date.getTime()
+  const data = { ...rest, ...(isMoved && { date }) }
+  if (Object.keys(data).length === 0) return
+  await keepGoalDeadlines(
+    userId,
+    { id: race.id },
+    () => eventRepository.update(race.id, userId, data, { tx }),
+    tx
+  )
+}
+
+/** The fields that a race on the calendar shares with its event, as far as an edit changed them. */
+function changedRaceFields(existing: any, changes: Record<string, any>) {
+  const fields = ['title', 'description', 'type', 'startTime', 'date']
+  return Object.fromEntries(
+    fields
+      .filter((key) => key in changes && String(changes[key]) !== String(existing[key]))
+      .map((key) => [key, changes[key]])
+  )
+}
+
+/**
+ * Changes the workout on the calendar along with its imported race. One with a recording stays as
+ * it is. Returns the days whose workouts changed.
+ */
+export async function updateWorkoutOfRace(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  before: Event,
+  after: Event
+): Promise<Date[]> {
+  if (after.source !== 'intervals' || !isIntervalsEventId(after.externalId)) return []
+  const workout = await tx.plannedWorkout.findFirst({
+    where: { userId, externalId: after.externalId, ...NOT_COMPLETED }
+  })
+  if (!workout) return []
+
+  const date = normalizePlannedWorkoutDate(after.date)
+  const isMoved = normalizePlannedWorkoutDate(before.date).getTime() !== date.getTime()
+  const isChanged = (key: keyof Event) => before[key] !== after[key]
+  // The steps belong to the sport and the duration; the next import brings both together.
+  const hasStructure = hasRenderableStructure(workout.structuredWorkout)
+  const data: Prisma.PlannedWorkoutUpdateInput = {
+    ...(isMoved && {
+      date,
+      ...reopenIfSkipped(workout),
+      ...(await trainingWeekAfterMove(tx, workout, date))
+    }),
+    ...(isChanged('title') && { title: after.title }),
+    ...(isChanged('description') && {
+      description: cleanIntervalsDescription(after.description || '')
+    }),
+    ...(isChanged('startTime') && { startTime: after.startTime || null }),
+    ...(isChanged('priority') && {
+      category: after.priority ? `RACE_${after.priority}` : 'WORKOUT'
+    }),
+    ...(!hasStructure && isChanged('type') && { type: after.type }),
+    ...(!hasStructure &&
+      isChanged('expectedDuration') &&
+      after.expectedDuration && { durationSec: Math.round(after.expectedDuration * 3600) })
+  }
+  if (Object.keys(data).length === 0) return []
+  await tx.plannedWorkout.update({ where: { id: workout.id }, data })
+  return isMoved ? [workout.date, date] : [date]
+}
+
+/**
  * Marks workouts whose date changed in this transaction, so that an import does not remove or
  * move back the published ones before Intervals.icu has the new dates. Returns the ids to pass
  * to `queueMovedPlannedWorkouts` after the commit; none when sync is off.
@@ -330,10 +414,14 @@ export async function markMovedPlannedWorkouts(
 ): Promise<string[]> {
   const workouts = await tx.plannedWorkout.findMany({
     where: { ...moved, userId },
-    select: { id: true, externalId: true }
+    select: { id: true, externalId: true, date: true }
   })
-  const publishedIds = workouts.filter((w) => isIntervalsEventId(w.externalId)).map((w) => w.id)
+  const published = workouts.filter((w) => isIntervalsEventId(w.externalId))
+  const publishedIds = published.map((w) => w.id)
   if (publishedIds.length === 0) return []
+  for (const { externalId, date } of published) {
+    await updateRaceOfWorkout(tx, userId, externalId, { date })
+  }
 
   await tx.plannedWorkout.updateMany({
     where: { id: { in: publishedIds } },
@@ -664,6 +752,17 @@ export async function updatePlannedWorkoutForUser(
       )
     : await plannedWorkoutRepository.update(workoutId, userId, changes)
   await discardAdherenceIfReplanned(existing, workoutId, changes)
+  const raceFields = changedRaceFields(existing, changes)
+  if (isIntervalsEventId(existing.externalId) && Object.keys(raceFields).length > 0) {
+    try {
+      await prisma.$transaction((tx) =>
+        updateRaceOfWorkout(tx, userId, existing.externalId, raceFields)
+      )
+    } catch (error) {
+      // The workout is saved; once it is published, the next import updates the race.
+      console.error(`Failed to update the race of workout ${workoutId}:`, error)
+    }
+  }
 
   try {
     const newDate = forcedDate || updated.date

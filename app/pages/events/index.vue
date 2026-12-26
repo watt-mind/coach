@@ -131,7 +131,7 @@
   )
 
   const toast = useToast()
-  const { getUserLocalDate } = useFormat()
+  const { today } = useLocalDay()
   const loadFailed = ref(false)
   const loading = ref(true)
   const events = ref<any[]>([])
@@ -158,15 +158,19 @@
 
   // The next race comes first; past events follow, most recent first.
   function sortUpcomingFirst(items: any[]) {
-    const today = getUserLocalDate().toISOString().slice(0, 10)
     const day = (event: any) => String(event.date).slice(0, 10)
-    const upcoming = items.filter((event) => eventLastDay(event) >= today)
-    const past = items.filter((event) => eventLastDay(event) < today)
+    const upcoming = items.filter((event) => eventLastDay(event) >= today.value)
+    const past = items.filter((event) => eventLastDay(event) < today.value)
     return [
       ...upcoming.sort((a, b) => day(a).localeCompare(day(b))),
       ...past.sort((a, b) => day(b).localeCompare(day(a)))
     ]
   }
+
+  // A race that ended at midnight moves behind the upcoming ones.
+  watch(today, () => {
+    events.value = sortUpcomingFirst(events.value)
+  })
 
   async function fetchEvents() {
     loading.value = true

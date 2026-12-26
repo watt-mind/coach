@@ -300,10 +300,17 @@ export default defineEventHandler(async (event) => {
   data.updatedAt = new Date()
 
   try {
-    const goal = await prisma.goal.update({
-      where: { id },
-      data
-    })
+    // Other races can bring another last day: the deadline and the plan follow, as when a race is
+    // linked or moved on its own page. A deadline sent along is the athlete's own.
+    const goal = data.events
+      ? await prisma.$transaction(async (tx) => {
+          await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
+            id
+          ])
+          const { targetDate, eventDate } = data
+          return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
+        })
+      : await prisma.goal.update({ where: { id }, data })
 
     if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {
       await applyGoalRaceType({

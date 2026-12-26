@@ -700,6 +700,7 @@ describe('retried racing event creation (CW-801)', () => {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findFirst).mockResolvedValue({ id: 'integration-1' } as any)
     vi.mocked(prisma.event.update).mockReset()
+    vi.mocked(prisma.event.updateMany).mockReset()
     vi.mocked(prisma.event.findUnique).mockReset()
     vi.mocked(prisma.event.findUnique).mockResolvedValue(localEvent as any)
     vi.mocked(createIntervalsEvent).mockReset()
@@ -726,7 +727,8 @@ describe('retried racing event creation (CW-801)', () => {
     const stored: Record<string, any> = { ...localEvent, externalId: null, source: null }
     const store = (async ({ data }: any) => Object.assign(stored, data)) as any
     vi.mocked(prisma.event.update).mockImplementation(store)
-    vi.mocked(prisma.event.updateMany).mockImplementationOnce(store)
+    vi.mocked(prisma.event.updateMany).mockImplementation(store)
+    vi.mocked(prisma.event.findUnique).mockImplementation((async () => stored) as any)
     vi.mocked(createIntervalsEvent)
       .mockRejectedValueOnce(new Error('Intervals API error: 503'))
       .mockResolvedValueOnce({ id: 777 } as any)

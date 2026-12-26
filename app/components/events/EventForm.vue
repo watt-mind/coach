@@ -170,6 +170,7 @@
     elevationInputValue
   } from '~/utils/display-units'
   import { eventTypeLabel } from '~/utils/event-labels'
+  import { safeRandomUUID } from '~/utils/uuid'
   import { eventDayCount, eventLastDay } from '#shared/event-dates'
 
   const { serverError } = useServerMessage()
@@ -212,6 +213,9 @@
   const NO_PRIORITY = 'NONE'
 
   const isEditing = computed(() => !!props.initialData)
+
+  // Stays the same when the athlete sends the form again, so that no second event is created.
+  let newEventId = safeRandomUUID()
 
   // Populate state when initialData changes
   watch(
@@ -268,10 +272,16 @@
   )
 
   // The profile may arrive after the form was filled.
-  watch(units, () => {
-    if (!props.initialData) return
-    state.distance = distanceInputValue(props.initialData.distance, units.value)
-    state.elevation = elevationInputValue(props.initialData.elevation, units.value)
+  watch(units, (next, previous) => {
+    // Convert what the fields hold now: the athlete may already have typed.
+    state.distance = distanceInputValue(
+      distanceInputToKm(state.distance, previous, props.initialData?.distance),
+      next
+    )
+    state.elevation = elevationInputValue(
+      elevationInputToMeters(state.elevation, previous, props.initialData?.elevation),
+      next
+    )
   })
 
   const schema = computed(() =>
@@ -400,13 +410,14 @@
       if (isEditing.value && props.initialData?.id) {
         await $fetch<any, string & {}>(`/api/events/${props.initialData.id}`, {
           method: 'PUT',
-          body: payload
+          body: { ...payload, updatedAt: props.initialData.updatedAt }
         })
       } else {
         await $fetch<any, string & {}>('/api/events', {
           method: 'POST',
-          body: payload
+          body: { ...payload, id: newEventId }
         })
+        newEventId = safeRandomUUID()
       }
       emit('success')
     } catch (error: any) {

@@ -1,7 +1,11 @@
 import { measuredPower } from '../../../../shared/power-gaps'
 import { requireAuth } from '../../../utils/auth-guard'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../../utils/pacing'
+import {
+  analyzePacingStrategy,
+  calculateSplitPaceVariability,
+  withLapPaceUnits
+} from '../../../utils/pacing'
 import {
   calculateZoneSeconds,
   currentZoneTimes,
@@ -342,19 +346,7 @@ export default defineEventHandler(async (event) => {
         )
         const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
-        const paceSeconds = lapSplits.map((s: any) => s.paceSeconds).filter((p: number) => p > 0)
-        const avgPaceSecondsValue = paceSeconds.length
-          ? paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
-          : 0
-        const paceVariability =
-          paceSeconds.length > 1
-            ? Math.sqrt(
-                paceSeconds.reduce(
-                  (sum: number, p: number) => sum + Math.pow(p - avgPaceSecondsValue, 2),
-                  0
-                ) / paceSeconds.length
-              )
-            : 0
+        const paceVariability = calculateSplitPaceVariability(lapSplits)
 
         // Use shared utility for consistent pacing analysis
         const pacingStrategy = analyzePacingStrategy(lapSplits, await resolveAnalysisFactsV2())

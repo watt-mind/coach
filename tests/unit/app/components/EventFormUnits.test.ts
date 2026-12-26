@@ -137,4 +137,41 @@ describe('EventForm with miles', () => {
     await input.trigger('blur')
     expect(input.element.value).toBe('26.2')
   })
+
+  const submit = async (initialData: any, answer: () => Promise<unknown>) => {
+    const fetchMock = vi.fn(async (_url: string, options?: any) => (options ? answer() : []))
+    vi.stubGlobal('$fetch', fetchMock)
+    const stubs = Object.fromEntries(
+      ['UFormField', 'UInput', 'UInputNumber', 'USelect', 'UCheckbox', 'UTextarea', 'UButton'].map(
+        (name) => [name, true]
+      )
+    )
+    const wrapper = mount(EventForm, {
+      props: { initialData },
+      global: {
+        stubs: {
+          ...stubs,
+          UForm: { template: '<form @submit.prevent="$emit(\'submit\')"><slot /></form>' }
+        }
+      }
+    })
+    for (let i = 0; i < 2; i++) {
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+    }
+    return fetchMock.mock.calls.filter(([, options]) => options).map(([, { body }]) => body)
+  }
+
+  it('sends the version it was filled from, so that a newer one is not overwritten', async () => {
+    const updatedAt = '2026-08-01T10:00:00.123Z'
+    const event = { id: 'event-1', title: 'Race', date: '2026-10-15T00:00:00.000Z', updatedAt }
+    const [body] = await submit(event, async () => ({}))
+    expect(body.updatedAt).toBe(updatedAt)
+  })
+
+  it('sends a new event again with the same id after a lost answer', async () => {
+    const [first, second] = await submit(undefined, () => Promise.reject(new Error('offline')))
+    expect(first.id).toMatch(/^[0-9a-f-]{36}$/)
+    expect(second.id).toBe(first.id)
+  })
 })

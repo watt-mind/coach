@@ -157,6 +157,7 @@
   "planned_future_done": "Un allenamento in un giorno futuro non può essere segnato come fatto.",
   "planned_reopen_refused": "Si può riaprire solo un allenamento segnato come fatto senza un’attività.",
   "workout_rescheduled": "Questo allenamento è stato riprogrammato nel frattempo. Controlla il nuovo orario e riprova.",
+  "event_changed": "Questo evento è stato modificato nel frattempo. Ricarica la pagina e ripeti la modifica.",
   "not_a_duplicate": "Questo allenamento non è un duplicato e non può essere promosso.",
   "segment_too_short": "Il segmento selezionato è troppo corto.",
   "no_gps": "Nessuna coordinata GPS per questo allenamento.",

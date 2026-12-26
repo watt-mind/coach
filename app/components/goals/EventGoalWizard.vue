@@ -84,6 +84,27 @@
         </div>
 
         <div
+          v-else-if="eventsFailed"
+          role="alert"
+          class="text-center py-12 border-2 border-dashed border-default rounded-lg"
+        >
+          <UIcon name="i-ph-warning-circle-bold" class="w-12 h-12 text-dimmed mx-auto mb-3" />
+          <p class="text-muted text-sm mb-4">{{ tEvents('page_toast_load_failed') }}</p>
+          <UButton
+            color="neutral"
+            variant="outline"
+            icon="i-ph-arrow-clockwise-bold"
+            @click="
+              () => {
+                void fetchUserEvents()
+              }
+            "
+          >
+            {{ $t({ key: 'retry', ns: 'common' }) }}
+          </UButton>
+        </div>
+
+        <div
           v-else-if="userEvents.length === 0"
           class="text-center py-12 border-2 border-dashed border-default rounded-lg"
         >
@@ -96,60 +117,62 @@
         </div>
 
         <div v-else class="space-y-3">
-          <div class="flex justify-between items-center mb-2">
-            <h4 class="text-sm font-semibold text-highlighted">
-              {{ t('wizard_upcoming_events') }}
-            </h4>
-            <span v-if="form.eventIds.length > 0" class="text-xs text-primary font-semibold">{{
-              t('wizard_selected', { count: form.eventIds.length })
-            }}</span>
-          </div>
-          <div
-            v-for="event in userEvents"
-            :key="event.id"
-            v-press
-            :aria-pressed="form.eventIds.includes(event.id)"
-            class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
-            :class="
-              form.eventIds.includes(event.id)
-                ? 'border-primary bg-primary/5 ring-1 ring-primary'
-                : 'border-default hover:border-primary/50'
-            "
-            @click="
-              () => {
-                void toggleUserEvent(event)
-              }
-            "
-          >
-            <div>
-              <div
-                class="font-medium text-lg"
-                :class="form.eventIds.includes(event.id) ? 'text-primary' : ''"
+          <template v-for="(section, index) in eventSections" :key="section.title">
+            <div class="flex justify-between items-center mb-2" :class="{ 'pt-3': index > 0 }">
+              <h4 class="text-sm font-semibold text-highlighted">{{ section.title }}</h4>
+              <span
+                v-if="index === 0 && form.eventIds.length > 0"
+                class="text-xs text-primary font-semibold"
+                >{{ t('wizard_selected', { count: form.eventIds.length }) }}</span
               >
-                {{ event.title }}
-              </div>
-              <div class="text-sm text-muted mt-1 flex items-center gap-2">
-                <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
-                {{ formatEventDays(event) }}
-                <span class="w-1 h-1 rounded-full bg-accented" />
-                {{ eventTypeLabel(tEvents, event.type) }}
-              </div>
             </div>
             <div
-              class="w-6 h-6 rounded-full border flex items-center justify-center transition-colors"
+              v-for="event in section.events"
+              :key="event.id"
+              v-press
+              :aria-pressed="form.eventIds.includes(event.id)"
+              class="p-4 rounded-lg border cursor-pointer transition-all flex justify-between items-center group"
               :class="
                 form.eventIds.includes(event.id)
-                  ? 'bg-primary border-primary text-inverted'
-                  : 'border-accented group-hover:border-primary'
+                  ? 'border-primary bg-primary/5 ring-1 ring-primary'
+                  : 'border-default hover:border-primary/50'
+              "
+              @click="
+                () => {
+                  void toggleUserEvent(event)
+                }
               "
             >
-              <UIcon
-                v-if="form.eventIds.includes(event.id)"
-                name="i-ph-check-bold"
-                class="w-4 h-4"
-              />
+              <div>
+                <div
+                  class="font-medium text-lg"
+                  :class="form.eventIds.includes(event.id) ? 'text-primary' : ''"
+                >
+                  {{ event.title }}
+                </div>
+                <div class="text-sm text-muted mt-1 flex items-center gap-2">
+                  <UIcon name="i-ph-calendar-blank-bold" class="w-4 h-4" />
+                  {{ formatEventDays(event) }}
+                  <span class="w-1 h-1 rounded-full bg-accented" />
+                  {{ eventTypeLabel(tEvents, event.type) }}
+                </div>
+              </div>
+              <div
+                class="w-6 h-6 rounded-full border flex items-center justify-center transition-colors"
+                :class="
+                  form.eventIds.includes(event.id)
+                    ? 'bg-primary border-primary text-inverted'
+                    : 'border-accented group-hover:border-primary'
+                "
+              >
+                <UIcon
+                  v-if="form.eventIds.includes(event.id)"
+                  name="i-ph-check-bold"
+                  class="w-4 h-4"
+                />
+              </div>
             </div>
-          </div>
+          </template>
 
           <div class="pt-6 flex justify-end">
             <UButton
@@ -617,6 +640,7 @@
   const eventSource = ref('manual') // 'manual' or 'calendar'
   const userEvents = ref<any[]>([])
   const loadingEvents = ref(false)
+  const eventsFailed = ref(false)
   const saving = ref(false)
 
   const form = reactive({
@@ -821,7 +845,25 @@
   )
 
   const selectedEvents = computed(() => {
-    return userEvents.value.filter((e) => form.eventIds.includes(e.id))
+    // Until the list is there, the goal's own copy of its events stands in.
+    const known = userEvents.value.length ? userEvents.value : (props.goal?.events ?? [])
+    return known.filter((e: any) => e.date && form.eventIds.includes(e.id))
+  })
+
+  /** Events to come or under way, then those that are over, the latest first. */
+  const eventSections = computed(() => {
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    const isOver = (event: any) => eventLastDay(event) < today
+    return [
+      {
+        title: t.value('wizard_upcoming_events'),
+        events: userEvents.value.filter((event) => !isOver(event))
+      },
+      {
+        title: t.value('wizard_past_events'),
+        events: userEvents.value.filter(isOver).reverse()
+      }
+    ].filter(({ events }) => events.length > 0)
   })
 
   function formatDistance(event: { distance?: number | null }) {
@@ -859,11 +901,13 @@
   async function fetchUserEvents() {
     eventSource.value = 'calendar'
     loadingEvents.value = true
+    eventsFailed.value = false
     try {
       const data = (await ($fetch as any)('/api/events')) as any[]
       userEvents.value = data
     } catch (error) {
       console.error('Failed to fetch events', error)
+      eventsFailed.value = true
     } finally {
       loadingEvents.value = false
     }
@@ -966,9 +1010,12 @@
     let aiContext = `Type: ${selectedType.value}. Goal: ${form.title}.`
     // BASE used to be saved without being chosen, so it is not a preference.
     if (form.phase && form.phase !== 'BASE') aiContext += ` Phase Preference: ${form.phase}.`
-    if (selectedType.value === 'EVENT') {
+    // The facts of linked races are read from the races, so that they are never out of date.
+    if (selectedType.value === 'EVENT' && !form.eventIds.length) {
       if (form.eventType) aiContext += ` Race Type: ${form.eventType}.`
-      aiContext += ` Distance: ${form.distance}km. Elevation: ${form.elevation}m. Terrain: ${form.terrain}. Expected Duration: ${form.expectedDuration}h.`
+      if (form.distance) aiContext += ` Distance: ${form.distance}km.`
+      if (form.elevation) aiContext += ` Elevation: ${form.elevation}m.`
+      if (form.expectedDuration) aiContext += ` Expected Duration: ${form.expectedDuration}h.`
     }
 
     if (selectedType.value === 'EVENT' && props.prefill?.rationale) {

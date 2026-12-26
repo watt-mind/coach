@@ -157,6 +157,7 @@
   "planned_future_done": "Une séance prévue un jour à venir ne peut pas être marquée comme faite.",
   "planned_reopen_refused": "Seule une séance marquée comme faite sans activité peut être rouverte.",
   "workout_rescheduled": "Cette séance a été reprogrammée entre-temps. Vérifiez le nouvel horaire et réessayez.",
+  "event_changed": "Cet événement a été modifié entre-temps. Rechargez la page et refaites votre modification.",
   "not_a_duplicate": "Cette séance n’est pas un doublon et ne peut pas être promue.",
   "segment_too_short": "Le segment sélectionné est trop court.",
   "no_gps": "Aucune coordonnée GPS pour cette séance.",
