@@ -88,12 +88,14 @@
           class="group -m-3 cursor-pointer rounded-lg p-3 transition-colors hover:bg-muted"
           @click="
             () => {
-              emit('open-metric', {
-                key: 'W\' Bal Depletion',
-                label: t('advanced_wprime_depletion'),
-                value: Math.round(data.advanced.wPrime?.minWPrimeBalance / 1000) || 0,
-                unit: 'kJ'
-              })
+              data.advanced.wPrime &&
+                emit('open-metric', {
+                  key: 'W\' Bal Depletion',
+                  label: t('advanced_wprime_depletion'),
+                  value: formatNumber(data.advanced.wPrime.maxDepletion / 1000, 1),
+                  numericValue: data.advanced.wPrime.maxDepletion,
+                  unit: 'kJ'
+                })
             }
           "
         >
@@ -127,7 +129,7 @@
 
           <div v-if="data.advanced.wPrime">
             <div class="text-2xl font-semibold text-highlighted tracking-tight tabular-nums">
-              {{ Math.round(data.advanced.wPrime.minWPrimeBalance / 1000) }}
+              {{ formatNumber(data.advanced.wPrime.maxDepletion / 1000, 1) }}
               <span class="text-xs font-medium text-muted">kJ</span>
             </div>
             <div class="text-xs font-medium text-muted mt-1">
@@ -618,9 +620,12 @@
                   }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
                 </td>
                 <td class="px-5 py-4 whitespace-nowrap text-xs text-muted font-medium tabular-nums">
-                  {{ surge.cost_avg_power
-                  }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
-                  {{ t('advanced_ledger_avg') }}
+                  <template v-if="surge.cost_avg_power !== null">
+                    {{ surge.cost_avg_power
+                    }}<span class="text-xs ml-0.5 text-dimmed font-semibold">W</span>
+                    {{ t('advanced_ledger_avg') }}
+                  </template>
+                  <template v-else>-</template>
                 </td>
               </tr>
             </tbody>

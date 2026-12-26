@@ -202,6 +202,58 @@ describe('efforts that replaced streams no longer cover', () => {
   })
 })
 
+describe('fastest times over a distance', () => {
+  const fiveK = (time: number[], distance: number[]) =>
+    pbDetectionService.findFastestDistanceSegments(time, distance).find((c) => c.type === 'RUN_5K')
+      ?.value
+  const seconds = (count: number) => Array.from({ length: count + 1 }, (_, i) => i)
+
+  it('measures the full distance', () => {
+    const time = seconds(2100)
+    expect(
+      fiveK(
+        time,
+        time.map((t) => t * 2.5)
+      )
+    ).toBe(2000)
+  })
+
+  it('finds the finish between two samples', () => {
+    // 5 km after 1,250 of the 1,300 s
+    expect(fiveK([0, 1200, 1300], [0, 4800, 5200])).toBe(1250)
+    expect(fiveK([0, 100, 1300], [0, 200, 5200])).toBe(1200)
+  })
+
+  it('scales a run that GPS recorded slightly short', () => {
+    // 4,995 m in 1,998 s, then a minute of standing
+    const time = seconds(2058)
+    const distance = time.map((t) => Math.min(4995, t * 2.5))
+    expect(fiveK(time, distance)).toBe(2000)
+    expect(
+      fiveK(
+        time,
+        distance.map((meters) => meters * 0.99)
+      )
+    ).toBeUndefined()
+  })
+
+  it('keeps the record of the same recording that an earlier version measured shorter', async () => {
+    const time = seconds(2000)
+    const streams = { time, distance: time.map((t) => t * 2.5) }
+    const candidates = pbDetectionService.collectCandidates({ type: 'Run', streams })
+    db.records = [{ type: 'RUN_5K', value: 1996, unit: 's', workoutId: 'w1' }]
+
+    await pbDetectionService.rebuildOutdated('user-1', 'w1', candidates, undefined, streams)
+    expect(db.records).toMatchObject([{ type: 'RUN_5K', value: 1996 }])
+
+    const rebuild = vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(true)
+    db.records[0].value = 1700
+    await pbDetectionService.rebuildOutdated('user-1', 'w1', candidates, undefined, streams)
+    expect(rebuild).toHaveBeenCalledWith('user-1', ['RUN_5K'])
+    rebuild.mockRestore()
+  })
+})
+
 describe('batched backfillUserPBs parity with sequential detectPBs', () => {
   const createInMemoryPrisma = (workouts: any[], initialRecords: any[] = []) => {
     const state = {

@@ -3,8 +3,6 @@ import { prisma } from '../../../../utils/db'
 import { attachStreamToWorkout } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
-  type Interval,
-  detectIntervals,
   findPeakEfforts,
   calculateHeartRateRecovery,
   calculateAerobicDecoupling,
@@ -12,7 +10,7 @@ import {
   detectSurgesAndFades,
   hasReadings,
   calculateRecoveryRateTrend,
-  resolveHrWorkThreshold
+  sampleCoverageSeconds
 } from '../../../../utils/interval-detection'
 import {
   calculateWPrimeBalance,
@@ -20,8 +18,16 @@ import {
   calculateQuadrantAnalysis,
   calculateFatigueSensitivity,
   calculateStabilityMetrics,
+  DEFAULT_W_PRIME,
   MOVING_SPEED
 } from '../../../../utils/performance-metrics'
+import {
+  resolveIntervalRefs,
+  resolveWorkoutIntervals,
+  withStreamAverages
+} from '../../../../utils/workout-intervals'
+import { averageSamples } from '../../../../utils/stream-sampling'
+import { measuredPower } from '../../../../../shared/power-gaps'
 
 defineRouteMeta({
   openAPI: {
@@ -99,6 +105,8 @@ export default defineEventHandler(async (event) => {
       id: shareToken.resourceId
     },
     include: {
+      // Only to choose between the laps and the detected intervals. It is not returned.
+      plannedWorkout: { select: { structuredWorkout: true } },
       user: {
         select: {
           id: true,
@@ -163,82 +171,22 @@ export default defineEventHandler(async (event) => {
   const hasHr = !!(hrStream && hrStream.length > 0)
   const hasCadence = !!(cadenceStream && cadenceStream.length > 0)
 
-  // Advanced metrics heavily rely on FTP
-  // We use workout.ftp (snapshot) or user.ftp (current)
-  const effectiveFtp = workout.ftp || (workout as any).user?.ftp
+  // This endpoint is authenticated by share token, not by session user, so the reference values must
+  // come from the workout OWNER's profile - never from whoever is viewing the link. They are read
+  // server-side only and are NOT added to the response (see share-response-sanitize.test.ts).
+  const ownerId = workout.userId || workout.user?.id
+  const ownerSportSettings = ownerId
+    ? await sportSettingsRepository.getForActivityType(ownerId, workout.type || '')
+    : null
+  const intervalRefs = resolveIntervalRefs(workout, ownerSportSettings, workout.user)
+  // Power-model metrics are left out without an FTP
+  const calculationFtp = intervalRefs.ftp || null
 
-  // 1. Detect Intervals
-  // Priority: Power > Pace (Velocity) > HR
-  let detectedIntervals: Interval[] = []
-  let detectionMetric = ''
-
-  if (hasWatts) {
-    // Detect based on Power
-    detectionMetric = 'power'
-    // Use FTP as threshold if available, otherwise auto-baseline
-    detectedIntervals = detectIntervals(
-      time,
-      wattsStream!,
-      'power',
-      effectiveFtp || undefined,
-      undefined,
-      undefined,
-      cadenceStream || undefined
-    )
-  } else if (
-    hasReadings(velocityStream) &&
-    (workout.type === 'Run' || workout.type === 'Swim' || workout.type === 'Walk')
-  ) {
-    // Detect based on Pace (Velocity)
-    // Only for runs/swims typically
-    detectionMetric = 'pace'
-    detectedIntervals = detectIntervals(
-      time,
-      velocityStream!,
-      'pace',
-      undefined,
-      undefined,
-      undefined,
-      cadenceStream || undefined
-    )
-  } else if (hasHr) {
-    // Detect based on HR (least reliable for short intervals due to lag, but good for steady state)
-    detectionMetric = 'heartrate'
-
-    // This endpoint is authenticated by share token, not by session user, so the HR
-    // references must come from the workout OWNER's profile - never from whoever is viewing
-    // the link. `workout.userId` is the owner, and the sport settings are read server-side
-    // only: they feed the detection engine and are NOT added to the response, so the shared
-    // payload gains no athlete profile fields (see share-response-sanitize.test.ts).
-    const ownerId = (workout as any).userId || (workout as any).user?.id
-    const ownerSportSettings = ownerId
-      ? await sportSettingsRepository.getForActivityType(ownerId, workout.type || '')
-      : null
-
-    // Profile first (sport settings, then the user record); `resolveHrWorkThreshold` prefers
-    // 0.82 * LTHR and falls back to 0.7 * max HR, with this workout's own max HR only as an
-    // explicit last resort. Scaling belongs to that helper alone (CW-383/CW-418).
-    const hrRefs = {
-      lthr: ownerSportSettings?.lthr ?? (workout as any).user?.lthr,
-      maxHr: ownerSportSettings?.maxHr ?? (workout as any).user?.maxHr
-    }
-    const threshold = resolveHrWorkThreshold({
-      ...hrRefs,
-      sessionMaxHr: workout.maxHr
-    })
-
-    detectedIntervals = detectIntervals(
-      time,
-      hrStream!,
-      'heartrate',
-      threshold,
-      undefined,
-      undefined,
-      cadenceStream || undefined,
-      // Zone reference, kept separate from the work bar above (CW-400).
-      hrRefs
-    )
-  }
+  // 1. The intervals that the owner sees, without the texts of the plan and of the laps
+  const { intervals, metric: detectionMetric } = resolveWorkoutIntervals(workout, intervalRefs)
+  const detectedIntervals = intervals.map(
+    ({ label: _label, planned_step_id: _stepId, ambiguity_note: _note, ...interval }) => interval
+  )
 
   // 2. Find Peak Efforts
   const peakPower = hasWatts ? findPeakEfforts(time, wattsStream!, 'power') : []
@@ -249,19 +197,15 @@ export default defineEventHandler(async (event) => {
   const hrRecovery = hasHr ? calculateHeartRateRecovery(time, hrStream!) : null
 
   // 4. Advanced Metrics (Drift, Coasting, Surges)
-  const decoupling =
-    workout.decoupling ??
-    (hasWatts && hasHr
-      ? (calculateAerobicDecoupling(time, wattsStream!, hrStream!) || 0) * 100
-      : null)
+  const drift =
+    workout.decoupling == null && hasWatts && hasHr
+      ? calculateAerobicDecoupling(time, wattsStream!, hrStream!)
+      : null
+  const decoupling = workout.decoupling ?? (drift === null ? null : drift * 100)
 
   const coasting = hasWatts
     ? calculateCoastingStats(time, wattsStream!, cadenceStream || [], velocityStream || [])
     : null
-
-  // Try to use workout-specific FTP if available, else user profile FTP
-  // Power-model metrics are left out when both are missing
-  const calculationFtp = workout.ftp || (workout as any).user?.ftp || null
 
   const surges =
     hasWatts && calculationFtp ? detectSurgesAndFades(time, wattsStream!, calculationFtp) : []
@@ -271,7 +215,12 @@ export default defineEventHandler(async (event) => {
   let wPrime = null
   if (hasWatts && calculationFtp) {
     try {
-      wPrime = calculateWPrimeBalance(wattsStream!, time, calculationFtp, 20000)
+      wPrime = calculateWPrimeBalance(
+        wattsStream!,
+        time,
+        calculationFtp,
+        workout.wPrime || ownerSportSettings?.wPrime || DEFAULT_W_PRIME
+      )
     } catch (e) {
       console.error(`[Intervals API] Error calculating W' Bal:`, e)
     }
@@ -289,7 +238,13 @@ export default defineEventHandler(async (event) => {
   let quadrants = null
   if (hasWatts && hasCadence && calculationFtp) {
     try {
-      quadrants = calculateQuadrantAnalysis(wattsStream!, cadenceStream!, calculationFtp)
+      quadrants = calculateQuadrantAnalysis(
+        measuredPower({ watts: wattsStream, time, extrasMeta: streams.extrasMeta }),
+        cadenceStream!,
+        calculationFtp,
+        undefined,
+        time
+      )
     } catch (e) {
       console.error(`[Intervals API] Error calculating Quadrants:`, e)
     }
@@ -311,53 +266,31 @@ export default defineEventHandler(async (event) => {
   const recoveryTrend = hasHr ? calculateRecoveryRateTrend(time, hrStream!, detectedIntervals) : []
 
   // Enrich intervals with stats from other streams
-  const enrichedIntervals = detectedIntervals.map((interval) => {
-    const startIdx = interval.start_index
-    const endIdx = interval.end_index
-
-    const stats: any = { ...interval }
-
-    // Add avg Power if available and not already set
-    if (hasWatts && detectionMetric !== 'power') {
-      const vals = wattsStream!.slice(startIdx, endIdx + 1)
-      stats.avg_power = vals.reduce((a, b) => a + b, 0) / vals.length
-      stats.max_power = Math.max(...vals)
-    }
-
-    // Add avg HR if available
-    if (hasHr) {
-      // 0 means the sensor sent no reading
-      const vals = hrStream!.slice(startIdx, endIdx + 1).filter((hr) => hr > 0)
-      if (vals.length) {
-        stats.avg_heartrate = vals.reduce((a, b) => a + b, 0) / vals.length
-        stats.max_heartrate = Math.max(...vals)
-      }
-    }
-
-    // Add avg Pace if available
-    if (velocityStream) {
-      const vals = velocityStream!.slice(startIdx, endIdx + 1)
-      stats.avg_pace = vals.reduce((a, b) => a + b, 0) / vals.length
-    }
-
-    // Add avg Cadence if available
-    if (hasCadence) {
-      const vals = cadenceStream!.slice(startIdx, endIdx + 1)
-      stats.avg_cadence = vals.reduce((a, b) => a + b, 0) / vals.length
-    }
-
-    return stats
-  })
+  const seconds = sampleCoverageSeconds(time)
+  const enrichedIntervals = withStreamAverages(
+    detectedIntervals,
+    {
+      watts: hasWatts ? wattsStream : null,
+      heartrate: hrStream,
+      velocity: velocityStream,
+      cadence: cadenceStream
+    },
+    seconds
+  )
 
   // Sample data for chart (return ~500 points for performance)
   const sampleRate = Math.max(1, Math.floor(time.length / 500))
-  const sample = (data: number[]) => (data ? data.filter((_, i) => i % sampleRate === 0) : [])
+  const sample = <T>(data: T[]) => data.filter((_, i) => i % sampleRate === 0)
+  const sampleStarts = sample([...time.keys()])
+  const average = (data: number[], options?: Parameters<typeof averageSamples>[3]) =>
+    sampleRate === 1 ? data : averageSamples(data, sampleStarts, seconds, options)
+  const hasPulse = (hr: number) => hr > 0
 
   const chartData = {
     time: sample(time),
-    power: hasWatts ? sample(wattsStream!) : [],
-    heartrate: hasHr ? sample(hrStream!) : [],
-    pace: velocityStream ? sample(velocityStream!) : [],
+    power: hasWatts ? average(wattsStream!) : [],
+    heartrate: hasHr ? average(hrStream!, { isReading: hasPulse }) : [],
+    pace: velocityStream ? average(velocityStream, { decimals: 3 }) : [],
     wPrime: wPrime ? sample(wPrime.wPrimeBalance) : [],
     ef: efDecay ? sample(efDecay.efStream) : []
   }

@@ -15,8 +15,10 @@ import {
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { detectClimbs } from '../../../utils/climb-detection'
 import { formatPromptPace } from '../../../utils/ai-prompt-format'
+import { sampleCoverageSeconds } from '../../../utils/interval-detection'
+import { averageSamples } from '../../../utils/stream-sampling'
+import { resolveIntervalRefs, resolveWorkoutIntervals } from '../../../utils/workout-intervals'
 import {
-  buildDetectedIntervalCandidate,
   buildWorkoutAnalysisFactsV2,
   type WorkoutAnalysisFactsV2
 } from '../../../utils/workout-analysis-facts'
@@ -61,6 +63,17 @@ defineRouteMeta({
     }
   }
 })
+
+/** Channels that go up and down between two points of a long recording. The others are positions. */
+const AVERAGED_STREAMS: Record<string, Parameters<typeof averageSamples>[3]> = {
+  watts: {},
+  targetPower: {},
+  torque: {},
+  cadence: {},
+  // 0 means the sensor sent no reading
+  heartrate: { isReading: (hr) => hr > 0 },
+  velocity: { decimals: 3 }
+}
 
 export default defineEventHandler(async (event) => {
   try {
@@ -271,9 +284,18 @@ export default defineEventHandler(async (event) => {
           'hrZoneTimes',
           'powerZoneTimes'
         ])
+        // Each point stands for the samples closest to it
+        const starts = indices.map((index, i) =>
+          i === 0 ? 0 : Math.ceil((indices[i - 1]! + index) / 2)
+        )
+        const seconds = sampleCoverageSeconds(time)
         for (const [key, values] of Object.entries(processedStream)) {
-          if (Array.isArray(values) && !metadata.has(key))
-            processedStream[key] = indices.map((i) => values[i] ?? null)
+          if (!Array.isArray(values) || metadata.has(key)) continue
+          const averaging = AVERAGED_STREAMS[key]
+          processedStream[key] =
+            averaging && values.length === time.length
+              ? averageSamples(values, starts, seconds, averaging)
+              : indices.map((i) => values[i] ?? null)
         }
         processedStream._debugDownsampling = buildDownsamplingDebug(
           workoutStream as Record<string, any>,
@@ -288,20 +310,18 @@ export default defineEventHandler(async (event) => {
         start_index: displayIndex(segment.start_index),
         end_index: displayIndex(segment.end_index)
       })
-      const candidate = buildDetectedIntervalCandidate(
+      const { intervals } = resolveWorkoutIntervals(
         { ...workout, streams: workoutStream },
-        workout.plannedWorkout,
-        {
-          ftp: workout.ftp || sportSettings?.ftp || user.ftp || 0,
-          lthr: sportSettings?.lthr ?? user.lthr ?? 0,
-          maxHr: sportSettings?.maxHr ?? user.maxHr ?? 0,
-          thresholdPace: sportSettings?.thresholdPace || 0,
-          powerZones: sportSettings?.powerZones || [],
-          hrZones: sportSettings?.hrZones || [],
-          paceZones: sportSettings?.paceZones || []
-        }
+        resolveIntervalRefs(workout, sportSettings, user)
       )
-      processedStream.detectedIntervals = candidate.intervals.map(onDisplay)
+      processedStream.detectedIntervals = intervals
+        .filter(({ start_index, end_index }) => start_index >= 0 && start_index < end_index)
+        .filter(({ start_index }) => start_index < time.length)
+        .map((interval) => ({
+          ...interval,
+          end_index: Math.min(interval.end_index, time.length - 1)
+        }))
+        .map(onDisplay)
       const altitude = workoutStream.altitude as number[]
       const distance = workoutStream.distance as number[]
       if (altitude?.length === time.length && distance?.length === time.length) {

@@ -151,3 +151,44 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     expect(serialized).not.toContain('owner-1')
   })
 })
+
+describe('GET /api/share/workouts/[token]/intervals measurements', () => {
+  const load = async (workout: Record<string, unknown>) => {
+    vi.clearAllMocks()
+    getForActivityType.mockResolvedValue(null)
+    shareTokenFindUnique.mockResolvedValue({
+      resourceType: 'WORKOUT',
+      resourceId: 'workout-1',
+      expiresAt: null
+    })
+    workoutFindUnique.mockResolvedValue({ ...makeWorkout({ ftp: 250 }), ...workout })
+    const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    return (await mod.default({ context: { params: { token: 'share-token' } } } as any)) as any
+  }
+
+  it('says nothing about the drift of a short ride', async () => {
+    const time = Array.from({ length: 300 }, (_, i) => i)
+    const result = await load({
+      type: 'Ride',
+      __streams: { time, watts: time.map(() => 200), heartrate: time.map(() => 140) }
+    })
+    expect(result.advanced.decoupling).toBeNull()
+  })
+
+  it('shows the recorded laps, without their names', async () => {
+    const lap = { type: 'WORK', average_speed: 3, label: 'Private name' }
+    const result = await load({
+      type: 'TrailRun',
+      rawJson: {
+        icu_intervals: [
+          { ...lap, start_index: 0, end_index: 30, start_time: 0, end_time: 30 },
+          { ...lap, start_index: 30, end_index: 60, start_time: 30, end_time: 60 }
+        ]
+      },
+      __streams: { time: TIME, velocity: TIME.map(() => 3) }
+    })
+    expect(result.detectionMetric).toBe('intervals.icu')
+    expect(result.intervals).toHaveLength(2)
+    expect(JSON.stringify(result)).not.toContain('Private name')
+  })
+})

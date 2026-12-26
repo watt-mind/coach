@@ -33,7 +33,9 @@ import {
 import { getQuotaStatus } from '../quotas/engine'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { resolveIntervalArbitrationRefs } from '../services/workout-analysis-prompt'
+import { analyzePacingStrategy } from '../pacing'
 import {
+  buildWorkoutAnalysisFactsV2,
   getActualIntervalsForAnalysis,
   getActualIntervalsSourceForAnalysis
 } from '../workout-analysis-facts'
@@ -191,6 +193,26 @@ async function withCurrentZoneTimes(userId: string, workout: Record<string, any>
 
   const settings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
   return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
+}
+
+// The stored pacing verdict is from the import, when it was not known yet whether the splits of this
+// session can be compared. The workout page decides that when it is opened, so chat does too.
+async function withCurrentPacing(userId: string, workout: Record<string, any>) {
+  const lapSplits = workout.streams?.lapSplits
+  if (!Array.isArray(lapSplits) || lapSplits.length === 0) return workout
+
+  let facts: ReturnType<typeof buildWorkoutAnalysisFactsV2> | undefined
+  try {
+    facts = buildWorkoutAnalysisFactsV2({
+      workout: workout as any,
+      sportSettings: await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+      plannedWorkout: workout.plannedWorkout
+    })
+  } catch (error) {
+    console.error('get_workout_details pacing check failed', error)
+  }
+  const pacingStrategy = analyzePacingStrategy(lapSplits, facts)
+  return { ...workout, streams: { ...workout.streams, pacingStrategy } }
 }
 
 // A zero average is an unmeasured channel, not a figure to quote
@@ -412,7 +434,10 @@ export const workoutTools = (
         const workout = await attachStreamToWorkout(workoutRecord)
 
         return {
-          ...toCompletedDetails(await withCurrentZoneTimes(userId, workout), timezone),
+          ...toCompletedDetails(
+            await withCurrentPacing(userId, await withCurrentZoneTimes(userId, workout)),
+            timezone
+          ),
           ...(await resolveDetailIntervals(userId, workout))
         }
       } catch (error: any) {
@@ -459,7 +484,10 @@ export const workoutTools = (
           // pace/zone context for V2-only athletes exactly when the primary
           // path had already failed. Same repository the primary path uses, so
           // both paths see the same generations of stream data.
-          const withStreams = await attachStreamToWorkout(fallbackWorkout)
+          const withStreams = await withCurrentPacing(
+            userId,
+            await attachStreamToWorkout(fallbackWorkout)
+          )
           // The degraded select has no provider laps, so no interval set is claimed here
           return {
             ...toCompletedDetails(withStreams, timezone),
