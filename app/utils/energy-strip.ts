@@ -5,15 +5,19 @@ export type WavePoint = Pick<EnergyPoint, 'time' | 'timestamp' | 'level'> & { da
 /** What a day's curve rests on, from the server. */
 export interface WaveDay {
   dateKey: string
-  /** Food that was logged, the assumption that the athlete ate about what they burned, or the plan. */
-  intake: 'logged' | 'assumed' | 'projected'
+  /**
+   * All meals logged, some of them, none (the athlete is assumed to have eaten about what they
+   * burned), or the plan of a day to come.
+   */
+  intake: 'logged' | 'partial' | 'assumed' | 'projected'
   hasWorkout: boolean
 }
 
 export interface EnergyDay {
   /** `x` is the share of the local day that has passed, 0 to 100. */
   points: { x: number; level: number; time: string; timestamp: number }[]
-  lowest: { x: number; level: number; time: string }
+  /** Before the next midnight, whose time would read as the start of the day. */
+  lowest: { x: number; level: number; time: string; timestamp: number }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -33,7 +37,9 @@ export function toEnergyDay(points: WavePoint[]): EnergyDay | null {
     time,
     timestamp
   }))
-  const lowest = placed.reduce((low, point) => (point.level < low.level ? point : low))
+  const lowest = (closesDay ? placed.slice(0, -1) : placed).reduce((low, point) =>
+    point.level < low.level ? point : low
+  )
   return { points: placed, lowest }
 }
 

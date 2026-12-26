@@ -76,6 +76,21 @@ describe('GET /api/nutrition/metabolic-wave range bounds (CW-73)', () => {
       journeyEvents: [{}]
     })
   })
+
+  it('says when the plan stands in for some meals of a logged day', async () => {
+    const point = { dateKey: '2026-02-01', eventType: 'meal', intakeProvenance: 'logged' }
+    const intakeOf = async (...meals: string[]) => {
+      vi.mocked(metabolicService.getWaveRange).mockResolvedValue({
+        points: meals.map((eventProvenance) => ({ ...point, eventProvenance }))
+      } as any)
+      const params = { startDate: point.dateKey, endDate: point.dateKey, compact: 'true' }
+      return ((await get(params)) as any).days[0].intake
+    }
+    expect(await intakeOf('logged', 'logged')).toBe('logged')
+    expect(await intakeOf('logged', 'assumed')).toBe('partial')
+    expect(await intakeOf('projected', 'logged')).toBe('partial')
+  })
+
   it('accepts a normal range', async () => {
     const result: any = await get({ startDate: '2026-02-01', endDate: '2026-02-10' })
 

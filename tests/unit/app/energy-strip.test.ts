@@ -29,6 +29,11 @@ describe('energy of a day in the calendar', () => {
     expect(points.every((point, index) => index === 0 || point.x > points[index - 1]!.x)).toBe(true)
   })
 
+  it('never names the closing midnight, which reads as the start of the day', () => {
+    const energy = toEnergyDay(day(24, (hour) => 90 - hour))!
+    expect(energy.lowest).toMatchObject({ level: 67, time: '23:00' })
+  })
+
   it('has nothing for a day without points', () => {
     expect(toEnergyDay([])).toBeNull()
   })

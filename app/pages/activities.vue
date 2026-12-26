@@ -304,6 +304,7 @@
                     :week="week"
                     :points="metabolicWaveResponse?.points"
                     :wave-days="metabolicWaveResponse?.days"
+                    :status="metabolicWaveStatus"
                     @day-click="openDay"
                   />
 
@@ -1414,7 +1415,11 @@
   // Metabolic Wave Fetch (Consolidated to fix N+1)
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data: metabolicWaveResponse, refresh: refreshMetabolicWave } = useAsyncData(
+  const {
+    data: metabolicWaveResponse,
+    status: metabolicWaveStatus,
+    refresh: refreshMetabolicWave
+  } = useAsyncData(
     'metabolic-wave',
     async () => {
       if (!showEnergy.value) return null

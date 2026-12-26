@@ -75,9 +75,12 @@ function parseDateOnlyUtc(value: unknown, field: string) {
 /** Once per day what the compact points leave out: what the curve rests on, and whether there is training. */
 function summariseDays(points: any[]) {
   const days = new Map<string, { dateKey: string; intake: string; hasWorkout: boolean }>()
-  for (const { dateKey, intakeProvenance, eventType } of points) {
+  for (const { dateKey, intakeProvenance, eventType, eventProvenance } of points) {
     const day = days.get(dateKey) ?? { dateKey, intake: intakeProvenance, hasWorkout: false }
     if (eventType === 'workout') day.hasWorkout = true
+    // One logged meal makes the whole day `logged`; the plan still fills the others
+    if (day.intake === 'logged' && ['assumed', 'projected'].includes(eventProvenance))
+      day.intake = 'partial'
     days.set(dateKey, day)
   }
   return [...days.values()]

@@ -46,7 +46,10 @@
           <span
             class="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-(--ui-bg)"
             :class="isLow(day.energy.lowest.level) ? 'bg-data-red' : 'bg-data-blue'"
-            :style="{ left: `${day.energy.lowest.x}%`, top: `${y(day.energy.lowest.level)}%` }"
+            :style="{
+              left: `${Math.max(2, Math.min(98, day.energy.lowest.x))}%`,
+              top: `${y(day.energy.lowest.level)}%`
+            }"
           />
           <span
             class="absolute text-2xs font-medium leading-none tabular-nums"
@@ -63,6 +66,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useNow } from '@vueuse/core'
+  import type { CalendarActivity } from '~/types/calendar'
   import {
     energyScaleFloor,
     toEnergyDay,
@@ -73,10 +78,11 @@
 
   /** The energy stores of a week, drawn under its days. Nothing at all for a week that says nothing. */
   const props = defineProps<{
-    week: { date: Date; isOtherMonth?: boolean }[]
+    week: { date: Date; isOtherMonth?: boolean; activities?: CalendarActivity[] }[]
     /** Of the whole month, so that every week has the same scale. */
     points?: WavePoint[]
     waveDays?: WaveDay[]
+    status?: 'idle' | 'pending' | 'success' | 'error'
   }>()
 
   defineEmits<{ 'day-click': [date: Date] }>()
@@ -89,7 +95,7 @@
   const isLow = (level: number) => level <= LOW_LEVEL
 
   const floor = computed(() => energyScaleFloor(props.points ?? []))
-  const now = computed(() => (props.points ? Date.now() : 0))
+  const now = useNow({ interval: 60_000 })
 
   const days = computed(() =>
     props.week.map(({ date, isOtherMonth }) => {
@@ -97,14 +103,16 @@
       const info = props.waveDays?.find((day) => day.dateKey === dateKey)
       const energy = toEnergyDay((props.points ?? []).filter((point) => point.dateKey === dateKey))
       const points = energy?.points ?? []
-      const past = points.filter((point) => point.timestamp <= now.value)
+      const past = points.filter((point) => point.timestamp <= now.value.getTime())
       return {
         date,
         dateKey,
         isOtherMonth,
         energy,
         intake: info?.intake,
-        isNotable: Boolean(info && (info.hasWorkout || info.intake === 'logged')),
+        isNotable: Boolean(
+          info && (info.hasWorkout || info.intake === 'logged' || info.intake === 'partial')
+        ),
         past,
         // Starts where the line so far ends
         future: points.slice(Math.max(0, past.length - 1)),
@@ -113,22 +121,36 @@
     })
   )
 
-  const isShown = computed(() => days.value.some((day) => day.isNotable))
+  const notableDays = computed(() => days.value.filter((day) => day.isNotable))
 
-  /** Says how far the line can be trusted. */
+  /** Keeps the row while it loads, so that the days below don't move, and says when that fails. */
+  const isShown = computed(
+    () =>
+      notableDays.value.length > 0 ||
+      ((props.status === 'pending' || props.status === 'error') &&
+        props.week.some((day) =>
+          day.activities?.some(({ source }) => source === 'completed' || source === 'planned')
+        ))
+  )
+
+  /** Says how far the numbers of the week can be trusted. */
   const basis = computed(() => {
-    if (days.value.some((day) => day.intake === 'logged')) return ''
-    return days.value.every((day) => day.intake === 'projected')
-      ? t.value('metabolic_forecast')
-      : t.value('metabolic_estimated')
+    if (props.status === 'error') return t.value('metabolic_failed')
+    const all = (intake: WaveDay['intake']) =>
+      notableDays.value.every((day) => day.intake === intake)
+    if (all('logged')) return ''
+    return all('projected') ? t.value('metabolic_forecast') : t.value('metabolic_estimated')
   })
 
   function describe({ lowest }: EnergyDay, intake?: WaveDay['intake']) {
-    const low = t.value('metabolic_lowest', {
-      level: `${lowest.level}%`,
-      time: formatTime(lowest.time)
-    })
-    return intake ? `${low} ${t.value(`metabolic_from_${intake}`)}` : low
+    const parts = [
+      t.value('metabolic_lowest', { level: `${lowest.level}%`, time: formatTime(lowest.time) })
+    ]
+    if (isLow(lowest.level)) parts.push(t.value('metabolic_low_fuel'))
+    // What is still to come rests on the plan, whatever was logged so far
+    const basis = lowest.timestamp > now.value.getTime() ? 'projected' : intake
+    if (basis) parts.push(t.value(`metabolic_from_${basis}`))
+    return parts.join(' ')
   }
 
   const dayName = (date: Date) => `${t.value('metabolic_title')}, ${formatDateUTC(date, 'PPPP')}`
