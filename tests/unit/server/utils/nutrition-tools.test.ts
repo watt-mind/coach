@@ -222,6 +222,23 @@ describe('nutrition chat tools', () => {
     expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
   })
 
+  it('asks for the exact meal window when one is named', async () => {
+    const tools = nutritionTools(userId, 'UTC', aiSettings)
+    vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({} as any)
+
+    await (tools.get_meal_recommendations.execute as any)({
+      date: '2026-02-20',
+      window_type: 'PRE_WORKOUT',
+      window_key: 'PRE_WORKOUT#2'
+    })
+
+    expect(vi.mocked(mealRecommendationService.getRecommendations).mock.lastCall![2]).toMatchObject(
+      {
+        windowType: 'PRE_WORKOUT#2'
+      }
+    )
+  })
+
   it('formats naive local meal timestamps without adding a ghost hour', async () => {
     const tools = nutritionTools(userId, 'Europe/Brussels', aiSettings)
 

@@ -29,6 +29,7 @@ import {
 import { hasNoDuration } from '../planned-workout-kind'
 import type { AiSettings } from '../ai-user-settings'
 import {
+  holdsNutrients,
   normalizeFluidFields,
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
@@ -117,10 +118,6 @@ async function changeNutritionDay(
 
   return { rejected: SAVE_CONFLICT }
 }
-
-/** A sports drink or a shake is food as well as fluid. */
-const holdsNutrients = (item: any) =>
-  ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
 
 /** The average over the days on which this value is known, zeros included. */
 const averageIntake = (days: any[], field: 'calories' | 'protein' | 'carbs') => {
@@ -1165,17 +1162,25 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       window_type: z
         .enum(['PRE_WORKOUT', 'INTRA_WORKOUT', 'POST_WORKOUT', 'DAILY_BASE'])
         .optional()
-        .describe('Specific window type to get recommendations for')
+        .describe(
+          'Specific window type to get recommendations for. When the day has several of this type, the current or next one is used.'
+        ),
+      window_key: z
+        .string()
+        .optional()
+        .describe(
+          'One exact window, for a day with several of a type, such as PRE_WORKOUT#2 for the second workout or DAILY_BASE:lunch.'
+        )
     }),
-    execute: async ({ date, window_type }) => {
-      const parsedDate = parseToolDateInput('date', date, { date, window_type })
+    execute: async ({ date, window_type, window_key }) => {
+      const parsedDate = parseToolDateInput('date', date, { date, window_type, window_key })
       if ('error' in parsedDate) return parsedDate.error
 
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
       const result = (await mealRecommendationService.getRecommendations(userId, targetDate, {
         scope: 'MEAL',
-        windowType: window_type
+        windowType: window_key || window_type
       })) as any
       if (result && typeof result === 'object') {
         const { recommendations: _duplicate, options, ...rest } = result
@@ -1197,7 +1202,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       window_type: z
         .string()
         .describe(
-          'The window type (e.g. PRE_WORKOUT). For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
+          'The windowKey from get_meal_recommendations (e.g. PRE_WORKOUT#2), or the window type. For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
         ),
       meal: z.any().describe('The meal object to lock (from get_meal_recommendations)')
     }),

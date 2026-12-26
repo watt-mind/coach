@@ -185,6 +185,7 @@ export async function buildAthleteContext(
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
+      endDate: getEndOfDayUTC(userTimezone),
       orderBy: { date: 'desc' },
       select: {
         id: true,
@@ -209,10 +210,12 @@ export async function buildAthleteContext(
     nutritionTrackingEnabled
       ? nutritionRepository.getForUser(userId, {
           startDate: firstRecentDay,
+          endDate: todayDate,
           orderBy: { date: 'desc' },
           select: {
             id: true,
             date: true,
+            waterMl: true,
             calories: true,
             protein: true,
             carbs: true,
@@ -546,11 +549,17 @@ export async function buildAthleteContext(
 
   // Recent Nutrition Summary
   if (nutritionTrackingEnabled) {
-    if (recentNutrition.length > 0) {
-      athleteContext += `\n### Nutrition (${recentNutrition.length} days logged)\n`
-      for (const nutrition of recentNutrition) {
+    // A day also has a row when only its targets were calculated.
+    const hasFood = (day: (typeof recentNutrition)[number]) =>
+      [day.calories, day.protein, day.carbs, day.fat].some((value) => value && value > 0)
+    const loggedDays = recentNutrition.filter((day) => hasFood(day) || (day.waterMl ?? 0) > 0)
+    if (loggedDays.length > 0) {
+      athleteContext += `\n### Nutrition (${loggedDays.length} days logged)\n`
+      for (const nutrition of loggedDays) {
         athleteContext += `- **${formatDateUTC(nutrition.date)}**: `
-        athleteContext += `${nutrition.calories || 0} kcal`
+        athleteContext += hasFood(nutrition)
+          ? `${nutrition.calories || 0} kcal`
+          : `No food logged, only drinks: ${nutrition.waterMl} ml`
         if (nutrition.protein) athleteContext += ` | Protein: ${Math.round(nutrition.protein)}g`
         if (nutrition.carbs) athleteContext += ` | Carbs: ${Math.round(nutrition.carbs)}g`
         if (nutrition.fat) athleteContext += ` | Fat: ${Math.round(nutrition.fat)}g`
