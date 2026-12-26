@@ -1,6 +1,6 @@
 /**
- * One column holds two measures: the 1-10 rating of the athlete, and the sleep efficiency of Fitbit in
- * percent. A night with an efficiency of 10% or less is not recorded as sleep, so the value tells.
+ * The column is out of 10: the athlete's rating, or the sleep efficiency of Fitbit. Older Fitbit imports
+ * stored percent. A night with an efficiency of 10% or less is not recorded as sleep, so the value tells.
  */
 export function isSleepEfficiency(value: number) {
   return value > 10

@@ -4,7 +4,7 @@ import {
   sleepSource,
   SAME_NIGHT_TOLERANCE_SECS
 } from './wellness-edits'
-import { isSleepEfficiency } from '../../shared/sleep-quality'
+import { isSleepEfficiency, sleepQualityPercent } from '../../shared/sleep-quality'
 import { readinessOutOf } from '../../shared/readiness'
 
 export function ownedWhoopSleep(wellness: Record<string, any>) {
@@ -312,6 +312,22 @@ export function hasFitbitHrv({ history, lastSource, rawJson }: MeasuredDay): boo
 const POOR_SLEEP_EFFICIENCY = 75
 const POOR_SLEEP_RATING = 5
 
+/** Whether the sleep quality is an efficiency that Fitbit measured, also when stored out of 10. */
+function hasFitbitSleepQuality({ history, lastSource }: MeasuredDay): boolean {
+  const entries: any[] = Array.isArray(history) ? history : []
+  const writer = entries.findLast(
+    (entry) => entry?.changes === 'created' || entry?.changes?.sleepQuality
+  )
+  if (writer) return writer.source === 'fitbit' && !isAthleteEntry(writer)
+  return lastSource?.toLowerCase() === 'fitbit'
+}
+
+function isPoorSleepQuality(quality: number, day: MeasuredDay): boolean {
+  return isSleepEfficiency(quality) || hasFitbitSleepQuality(day)
+    ? sleepQualityPercent(quality)! < POOR_SLEEP_EFFICIENCY
+    : quality < POOR_SLEEP_RATING
+}
+
 export interface FitbitRecoveryAlertInput extends MeasuredDay {
   hrv?: number | null
   sleepHours?: number | null
@@ -359,8 +375,7 @@ export function evaluateFitbitRecoveryAlert(
   const poorSleep =
     (sleepHours !== null && sleepHours < 6.5) ||
     (sleepScore !== null && sleepScore < 70) ||
-    (sleepQuality !== null &&
-      sleepQuality < (isSleepEfficiency(sleepQuality) ? POOR_SLEEP_EFFICIENCY : POOR_SLEEP_RATING))
+    (sleepQuality !== null && isPoorSleepQuality(sleepQuality, input))
 
   const highAtl = atl !== null && atl >= 95
   const triggered = isFitbit && lowHrv && poorSleep && highAtl

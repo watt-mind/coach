@@ -112,13 +112,20 @@ describe('hasFitbitHrv', () => {
 })
 
 it.each([
-  [10, false],
-  [7, false],
-  [4, true],
-  [92, false],
-  [70, true]
-])('reads a sleep quality of %i on its own scale', (sleepQuality, poorSleep) => {
-  const alert = evaluateFitbitRecoveryAlert({ lastSource: 'fitbit', sleepQuality })
+  ['fitbit', 10, false],
+  ['fitbit', 7, true],
+  ['fitbit', 92, false],
+  ['fitbit', 70, true],
+  ['manual_edit', 7, false],
+  ['manual_edit', 4, true],
+  ['intervals', 7, false]
+])('reads a sleep quality from %s of %i on its own scale', (source, sleepQuality, poorSleep) => {
+  const history = [
+    { source: 'fitbit', changes: 'created' },
+    { source, changes: { sleepQuality: { old: null, new: sleepQuality } } },
+    { source: 'fitbit', changes: { hrv: { old: null, new: 40 } } }
+  ]
+  const alert = evaluateFitbitRecoveryAlert({ lastSource: 'fitbit', history, sleepQuality })
   expect(alert.poorSleep).toBe(poorSleep)
   expect(formatSleepQuality(sleepQuality)).toBe(
     sleepQuality > 10 ? `${sleepQuality}%` : `${sleepQuality}/10`

@@ -545,6 +545,9 @@ export const pbDetectionService = {
    * then pass the result to rebuildPBs.
    */
   async removeForWorkout(userId: string, workoutId: string, prisma: any): Promise<string[]> {
+    // The workout before its records, as in processCandidate: the other order can deadlock with it, or
+    // miss a record that it stores meanwhile.
+    await prisma.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
     const where = { userId, workoutId }
     const records = await prisma.personalBest.findMany({
       where,
