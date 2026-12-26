@@ -80,6 +80,16 @@ describe('WellnessModal logs', () => {
     vi.unstubAllGlobals()
   })
 
+  it('notifies the page once after the save succeeds and never on failure', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'day', mood: 7 })
+    const vm = wrapper.vm as any
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    await vm.saveWellness()
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    await vm.saveWellness()
+    expect(wrapper.emitted('saved')).toEqual([[]])
+  })
+
   it('saves only what the athlete changed, more than once', async () => {
     const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 7 })
     const save = async (note: string) => {

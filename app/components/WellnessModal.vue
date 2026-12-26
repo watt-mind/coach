@@ -788,6 +788,7 @@
 
   const emit = defineEmits<{
     'update:open': [value: boolean]
+    saved: []
   }>()
 
   const { t } = useTranslate('dashboard')
@@ -1007,6 +1008,7 @@
         body: changedValues.value
       })
       finishedSaves++
+      emit('saved')
       if (wellnessData.value?.id === id) {
         wellnessData.value = {
           ...wellnessData.value,
