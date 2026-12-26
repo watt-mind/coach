@@ -159,6 +159,12 @@ export default defineEventHandler(async (event) => {
   } catch {
     config = {}
   }
+  if (config?.public?.subscriptionsEnabled === false) {
+    throw createError({
+      statusCode: 503,
+      message: 'Subscriptions are temporarily unavailable'
+    })
+  }
   assertPublishedStripePrice(priceId, config?.public ?? {})
 
   const baseUrl = config?.public?.siteUrl || 'http://localhost:3099'

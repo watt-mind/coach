@@ -561,7 +561,17 @@ export const planningTools = (
       const workouts = await plannedWorkoutRepository.list(userId, {
         startDate: start,
         endDate: end,
-        limit
+        limit,
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          description: true
+        }
       })
 
       return {

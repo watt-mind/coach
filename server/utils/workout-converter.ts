@@ -127,16 +127,18 @@ function downloadPower(
   }
 
   const inWatts = units === 'w' || units === 'watts'
+  const isRelative =
+    !inWatts && (units === '' || units === 'ftp' || units === '%ftp' || units.includes('%'))
   const hasTarget = Boolean(target.value || target.range?.start || target.range?.end)
   if (hasTarget && absolute !== inWatts && !effectiveFtp) return null
-  const convert = (value: number) =>
-    absolute
-      ? inWatts
-        ? value
-        : value * effectiveFtp
-      : inWatts && value
-        ? value / effectiveFtp
-        : value
+  const toRelativeFraction = (value: number) => (isRelative && value > 3 ? value / 100 : value)
+  const convert = (value: number) => {
+    if (inWatts) {
+      return absolute ? value : value ? value / effectiveFtp : value
+    }
+    const fraction = toRelativeFraction(value)
+    return absolute ? fraction * effectiveFtp : fraction
+  }
   return {
     ...target,
     value: convert(target.value ?? 0),

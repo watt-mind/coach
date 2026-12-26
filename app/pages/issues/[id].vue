@@ -26,7 +26,8 @@
   const {
     data: report,
     refresh: refreshReport,
-    pending: loading
+    pending: loading,
+    error: loadError
   } = await useFetch(() => `/api/issues/${id.value}`, {
     key: () => `issue-${id.value}`
   })
@@ -69,7 +70,7 @@
   }
 
   async function addComment() {
-    if (!newComment.value.trim()) return
+    if (sendingComment.value || !newComment.value.trim()) return
     sendingComment.value = true
     try {
       await $fetch<any, string & {}>(`/api/issues/${id.value}/comments`, {
@@ -754,7 +755,7 @@
                 </div>
               </UCard>
 
-              <UCard v-if="report.context" class="bg-muted">
+              <UCard v-if="Object.keys(report.context || {}).length" class="bg-muted">
                 <template #header>
                   <h2 class="text-base font-semibold text-highlighted">
                     {{ tr('issues_detail_system_context', 'System Context') }}
@@ -777,6 +778,32 @@
             </div>
           </div>
         </div>
+
+        <UiEmptyState
+          v-else-if="loadError?.statusCode === 404"
+          icon="i-ph-ticket-bold"
+          :title="tr('issues_detail_not_found_title', 'Issue not found')"
+          :description="
+            tr('issues_detail_not_found_desc', 'It may have been deleted, or the link is wrong.')
+          "
+        />
+
+        <UAlert
+          v-else
+          color="error"
+          variant="soft"
+          icon="i-ph-warning-circle-bold"
+          :title="tr('issues_detail_load_failed', 'This issue could not be loaded')"
+          :description="tr('please_try_again', 'Please try again.')"
+          :actions="[
+            {
+              label: tr('retry', 'Retry'),
+              color: 'error',
+              variant: 'outline',
+              onClick: () => void refreshReport()
+            }
+          ]"
+        />
       </div>
 
       <IssueFormModal

@@ -16,7 +16,9 @@ vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/repositories/issuesRepository', () => ({
+vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
+vi.mock('../../../../../server/utils/repositories/issuesRepository', async (original) => ({
+  ...(await original<object>()),
   issuesRepository: {
     getById: vi.fn(),
     acknowledgeComment: vi.fn(),

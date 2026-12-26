@@ -14,21 +14,28 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:read'])
 
   try {
-    // Get Sport Settings via Repository (ensures Default exists)
-    const sportSettings = await sportSettingsRepository.getByUserId(user.id)
-    const defaultProfile = sportSettings.find((s: any) => s.isDefault)
-    const timezone = await getUserTimezone(user.id)
+    const timezone = user.timezone || (await getUserTimezone(user.id))
     // Wellness and daily metrics are calendar days: nothing after the athlete's today.
     const latestAllowedDate = getUserLocalDate(timezone)
 
     const [
+      sportSettings,
       wellness,
       dailyMetric,
       latestSleepWellness,
       latestSleepDailyMetric,
-      latestWeightWellness,
-      latestBodyFatWellness
+      latestBodyFatWellness,
+      effectiveWeight,
+      reportCount,
+      integrations,
+      oauthConsents,
+      workoutCount,
+      nutritionCount,
+      wellnessCount,
+      latestWorkout
     ] = await Promise.all([
+      // Get Sport Settings via Repository (ensures Default exists)
+      sportSettingsRepository.getByUserId(user.id),
       // Query most recent wellness record with any meaningful values (not only resting HR)
       prisma.wellness.findFirst({
         where: {
@@ -162,18 +169,6 @@ export default defineEventHandler(async (event) => {
           sleepAwakeSecs: true
         }
       }),
-
-      prisma.wellness.findFirst({
-        where: {
-          userId: user.id,
-          date: {
-            lte: latestAllowedDate
-          },
-          weight: { not: null }
-        },
-        orderBy: { date: 'desc' },
-        select: { weight: true }
-      }),
       prisma.wellness.findFirst({
         where: {
           userId: user.id,
@@ -184,8 +179,47 @@ export default defineEventHandler(async (event) => {
         },
         orderBy: { date: 'desc' },
         select: { bodyFat: true }
+      }),
+      bodyMetricResolver.resolveEffectiveWeight(user.id, {
+        weight: user.weight,
+        weightSourceMode: user.weightSourceMode,
+        weightUnits: user.weightUnits
+      }),
+      prisma.report.count({
+        where: {
+          userId: user.id,
+          status: 'COMPLETED'
+        }
+      }),
+      prisma.integration.findMany({
+        where: { userId: user.id },
+        select: {
+          provider: true,
+          lastSyncAt: true
+        }
+      }),
+      prisma.oAuthConsent.findMany({
+        where: { userId: user.id },
+        select: {
+          scopes: true,
+          app: {
+            select: {
+              name: true
+            }
+          }
+        }
+      }),
+      workoutRepository.count(user.id),
+      nutritionRepository.count(user.id),
+      wellnessRepository.count(user.id),
+      prisma.workout.findFirst({
+        where: { userId: user.id },
+        orderBy: { date: 'desc' },
+        select: { date: true }
       })
     ])
+
+    const defaultProfile = sportSettings.find((s: any) => s.isDefault)
 
     // Determine which record is more recent or use Wellness as primary
     let wellnessData: any = null
@@ -274,12 +308,6 @@ export default defineEventHandler(async (event) => {
     const todayLocalKey = formatDateUTC(todayLocal, 'yyyy-MM-dd')
     const hasCurrentDayWellness = latestWellnessDateKey === todayLocalKey
 
-    // Use the wellness data we found
-    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(user.id, {
-      weight: user.weight,
-      weightSourceMode: user.weightSourceMode,
-      weightUnits: user.weightUnits
-    })
     const recentRestingHR = wellnessData?.restingHr ?? null
     const recentHRV = wellnessData?.hrv ?? null
     const recentWeight = effectiveWeight.value
@@ -332,68 +360,32 @@ export default defineEventHandler(async (event) => {
     const recentStress = normalizeStressScore(wellnessData?.stress ?? null)
     const recentMood = wellnessData?.mood ?? null
 
-    // Calculate 7-day HRV average if we have wellness data
+    // Calculate 7-day HRV average and readiness scale in parallel when needed
+    const [weekWellness, readinessScale] = await Promise.all([
+      wellnessDate
+        ? (() => {
+            const sevenDaysAgo = new Date(wellnessDate)
+            sevenDaysAgo.setDate(wellnessDate.getDate() - 7)
+            return wellnessRepository.getForUser(user.id, {
+              startDate: sevenDaysAgo,
+              endDate: wellnessDate,
+              select: {
+                hrv: true
+              }
+            })
+          })()
+        : Promise.resolve([]),
+      recentReadiness != null ? getReadinessScale(user.id) : Promise.resolve(null)
+    ])
+
     let avgRecentHRV = null
-    if (wellnessDate) {
-      const sevenDaysAgo = new Date(wellnessDate)
-      sevenDaysAgo.setDate(wellnessDate.getDate() - 7)
-
-      const weekWellness = await wellnessRepository.getForUser(user.id, {
-        startDate: sevenDaysAgo,
-        endDate: wellnessDate,
-        select: {
-          hrv: true
-        }
-      })
-
+    if (weekWellness.length > 0) {
       const hrvValues = weekWellness.map((w) => w.hrv).filter((v) => v != null) as number[]
 
       if (hrvValues.length > 0) {
         avgRecentHRV = hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length
       }
     }
-
-    // Check if user has any reports
-    const reportCount = await prisma.report.count({
-      where: {
-        userId: user.id,
-        status: 'COMPLETED'
-      }
-    })
-
-    // Get user's integrations
-    const [integrations, oauthConsents] = await Promise.all([
-      prisma.integration.findMany({
-        where: { userId: user.id },
-        select: {
-          provider: true,
-          lastSyncAt: true
-        }
-      }),
-      prisma.oAuthConsent.findMany({
-        where: { userId: user.id },
-        select: {
-          scopes: true,
-          app: {
-            select: {
-              name: true
-            }
-          }
-        }
-      })
-    ])
-
-    // Check data sync status for different categories
-    const [workoutCount, nutritionCount, wellnessCount, latestWorkout] = await Promise.all([
-      workoutRepository.count(user.id),
-      nutritionRepository.count(user.id),
-      wellnessRepository.count(user.id),
-      prisma.workout.findFirst({
-        where: { userId: user.id },
-        orderBy: { date: 'desc' },
-        select: { date: true }
-      })
-    ])
 
     // Determine which integrations provide data for each category
     const workoutProviders: string[] = []
@@ -518,7 +510,7 @@ export default defineEventHandler(async (event) => {
             ? null
             : readinessOutOf(recentReadiness, {
                 ...wellnessData,
-                readinessScale: await getReadinessScale(user.id)
+                readinessScale
               }),
         recentFatigue,
         recentStress,

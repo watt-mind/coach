@@ -29,6 +29,7 @@ vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) },
     workout: { findFirst: vi.fn(async () => ({ id: 'w1', plannedWorkoutId: 'p1' })) },
+    reportTemplate: { findFirst: vi.fn(async () => ({ id: 'template-1' })) },
     report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
     goal: {
       findUnique: vi.fn(async () => ({

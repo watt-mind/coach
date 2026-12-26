@@ -44,7 +44,8 @@ import {
   getTaskDriver,
   markUserRedisRunInactive,
   recordUserRedisRun,
-  redisBackoffStrategy
+  redisBackoffStrategy,
+  touchUserRunIndex
 } from '../../server/utils/task-dispatcher'
 import { publishTaskRunUpdateEvent } from '../../server/utils/task-run-events'
 import { isAbortTaskError } from '../../server/utils/task-retry'
@@ -845,7 +846,7 @@ export async function processFitbitWebhookJob(job: Pick<Job, 'id' | 'data'>) {
 
       await dispatchTask(
         'ingest-fitbit',
-        { userId, startDate: date, endDate: date },
+        { userId, startDate: date, endDate: date, forceRefresh: true },
         {
           // A retry of this job does not repeat the syncs that were started already.
           idempotencyKey: `fitbit-webhook:${logId ?? job.id}:${userId}:${date}`,
@@ -1811,6 +1812,7 @@ export const startCommand = new Command('start')
     mainTaskWorker.on('ready', () => {
       console.log(chalk.green.bold('🚀 Main Task Worker listening on "mainTaskQueue"'))
       console.log(chalk.white(`   Concurrency: ${chalk.yellow(taskConcurrency)}`))
+      void touchUserRunIndex(connection as any).catch(() => {})
     })
 
     mainTaskWorker.on('failed', handleMainTaskFailure)
@@ -1825,6 +1827,7 @@ export const startCommand = new Command('start')
     // Stats Reporter
     const statsInterval = setInterval(async () => {
       try {
+        void touchUserRunIndex(connection as any).catch(() => {})
         const counts = await webhookQueue.getJobCounts(
           'waiting',
           'active',

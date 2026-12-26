@@ -78,14 +78,14 @@ describe('profileTools', () => {
         aiPersona: 'Coach'
       }
 
-      vi.mocked(userRepository.getById).mockResolvedValue(mockUser as any)
+      findUser.mockResolvedValue(mockUser)
 
       const result = await tools.get_user_profile.execute(
         {},
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(userRepository.getById).toHaveBeenCalledWith(userId)
+      expect(findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { id: userId } }))
       expect(result).toEqual({
         name: 'Test Athlete',
         ftp: 250,
@@ -113,13 +113,13 @@ describe('profileTools', () => {
     })
 
     it('names the unit of the stored values next to the preferred one (CW-1342)', async () => {
-      vi.mocked(userRepository.getById).mockResolvedValue({
+      findUser.mockResolvedValue({
         id: userId,
         weight: 70,
         weightUnits: 'Pounds',
         height: 180,
         heightUnits: 'ft/in'
-      } as any)
+      })
 
       expect(
         await tools.get_user_profile.execute({}, { toolCallId: '1', messages: [], context: {} })
@@ -134,14 +134,14 @@ describe('profileTools', () => {
     })
 
     it('should return error when user does not exist', async () => {
-      vi.mocked(userRepository.getById).mockResolvedValue(null)
+      findUser.mockResolvedValue(null)
 
       const result = await tools.get_user_profile.execute(
         {},
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(userRepository.getById).toHaveBeenCalledWith(userId)
+      expect(findUser).toHaveBeenCalledWith(expect.objectContaining({ where: { id: userId } }))
       expect(result).toEqual({ error: 'Profile not found' })
     })
   })

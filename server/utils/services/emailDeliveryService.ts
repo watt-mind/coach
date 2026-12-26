@@ -132,6 +132,7 @@ async function getOptOutReason(delivery: EmailDelivery) {
     where: delivery.userId ? { id: delivery.userId } : { email: delivery.toEmail },
     include: { emailPreferences: true }
   })
+  if (user?.deactivatedAt) return 'Recipient account is deactivated'
   if (user && user.emailStatus !== 'VALID') return 'Recipient email status is not valid'
 
   const preference = user?.emailPreferences.find((p) => p.channel === 'EMAIL')
@@ -382,6 +383,7 @@ export const EmailDeliveryService = {
     const recipientEmail = toEmail || user?.email
     if (!recipientEmail) return
 
+    if (user?.deactivatedAt && audience !== 'TRANSACTIONAL') return
     if (user && user.emailStatus !== 'VALID' && audience !== 'TRANSACTIONAL') return
 
     if (user) {

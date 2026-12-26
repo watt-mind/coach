@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "补给时机反馈",
   "bullet_nutrition_analysis_2": "计划执行趋势",
   "bullet_wellness_analysis_1": "恢复趋势解读",
-  "bullet_wellness_analysis_2": "异常健康数值提醒"
+  "bullet_wellness_analysis_2": "异常健康数值提醒",
+  "paywall_unavailable_title": "无法检查使用限额",
+  "paywall_unavailable_desc": "请稍后再试。"
 }

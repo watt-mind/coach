@@ -5,6 +5,8 @@ import {
   IntegrationProviderError,
   isIntegrationAuthError
 } from './integration-errors'
+import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
+import { roundOptionalInt } from './number'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -25,10 +27,6 @@ interface StravaTokenResponse {
  * Refreshes an expired Strava access token using the refresh token
  */
 export async function refreshStravaToken(integration: Integration): Promise<Integration> {
-  if (!integration.refreshToken) {
-    throw new Error('No refresh token available for Strava integration')
-  }
-
   const clientId = process.env.STRAVA_CLIENT_ID
   const clientSecret = process.env.STRAVA_CLIENT_SECRET
 
@@ -36,60 +34,59 @@ export async function refreshStravaToken(integration: Integration): Promise<Inte
     throw new Error('Strava credentials not configured')
   }
 
-  console.log('Refreshing Strava token for integration:', integration.id)
+  return refreshRotatingToken(integration, async ({ id: integrationId, refreshToken }, signal) => {
+    if (!refreshToken) {
+      throw new Error('No refresh token available for Strava integration')
+    }
 
-  const response = await fetch('https://www.strava.com/oauth/token', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      grant_type: 'refresh_token',
-      refresh_token: integration.refreshToken
+    console.log('Refreshing Strava token for integration:', integrationId)
+
+    const response = await fetch('https://www.strava.com/oauth/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken
+      }),
+      signal
     })
-  })
 
-  if (!response.ok) {
-    const errorText = await response.text()
-    console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error('Strava token refresh failed:', excerptUpstreamBody(errorText))
 
-    if (response.status === 400 || response.status === 401) {
-      throw new IntegrationAuthError({
-        provider: 'strava',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
-      })
+      if (isStravaTokenRejection(response.status, errorText)) {
+        throw new IntegrationAuthError({
+          provider: 'strava',
+          integrationId,
+          statusCode: response.status,
+          message: 'Strava authorization expired or was revoked. Please reconnect Strava.'
+        })
+      }
+
+      if (response.status >= 500) {
+        throw new IntegrationProviderError({
+          provider: 'strava',
+          integrationId,
+          statusCode: response.status,
+          message: `Strava token refresh unavailable (Status ${response.status})`
+        })
+      }
+
+      throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
     }
 
-    if (response.status >= 500) {
-      throw new IntegrationProviderError({
-        provider: 'strava',
-        integrationId: integration.id,
-        statusCode: response.status,
-        message: `Strava token refresh unavailable (Status ${response.status})`
-      })
-    }
-
-    throw new Error(`Failed to refresh Strava token: ${response.status} ${response.statusText}`)
-  }
-
-  const tokenData: StravaTokenResponse = await response.json()
-  const expiresAt = new Date(tokenData.expires_at * 1000) // Strava returns unix timestamp in seconds
-
-  // Update the integration in the database
-  const updatedIntegration = await prisma.integration.update({
-    where: { id: integration.id },
-    data: {
+    const tokenData: StravaTokenResponse = await response.json()
+    return {
       accessToken: tokenData.access_token,
       refreshToken: tokenData.refresh_token,
-      expiresAt
+      expiresAt: new Date(tokenData.expires_at * 1000) // Strava returns unix timestamp in seconds
     }
   })
-
-  return updatedIntegration
 }
 
 /** Tells a rejected token apart from rejected app credentials, which leave the grant in place. */
@@ -152,11 +149,7 @@ function isTokenExpired(integration: Integration): boolean {
  * Ensures the integration has a valid access token, refreshing if necessary
  */
 async function ensureValidToken(integration: Integration): Promise<Integration> {
-  if (isTokenExpired(integration)) {
-    console.log('Strava token expired or expiring soon, refreshing...')
-    return await refreshStravaToken(integration)
-  }
-  return integration
+  return ensureCurrentToken(integration, isTokenExpired, refreshStravaToken)
 }
 
 interface StravaActivity {
@@ -414,45 +407,48 @@ export function checkStravaAuthorization(integration: Integration) {
   return checkStravaResource(integration, '/athlete')
 }
 
+const STRAVA_TYPE_MAPPING: Record<string, string> = {
+  Ride: 'Ride',
+  VirtualRide: 'Ride',
+  Run: 'Run',
+  VirtualRun: 'Run',
+  Swim: 'Swim',
+  Walk: 'Walk',
+  Hike: 'Hike',
+  AlpineSki: 'AlpineSki',
+  BackcountrySki: 'BackcountrySki',
+  NordicSki: 'NordicSki',
+  RollerSki: 'RollerSki',
+  VirtualSki: 'VirtualSki',
+  WeightTraining: 'Gym',
+  Workout: 'Gym',
+  Yoga: 'Yoga',
+  Elliptical: 'Other',
+  StairStepper: 'Other',
+  Crossfit: 'Gym',
+  RockClimbing: 'Other',
+  IceSkate: 'Other',
+  InlineSkate: 'Other',
+  Kayaking: 'Other',
+  Kitesurf: 'Other',
+  Rowing: 'Row',
+  Snowboard: 'Snowboard',
+  Snowshoe: 'Other',
+  Soccer: 'Other',
+  StandUpPaddling: 'Other',
+  Surfing: 'Other',
+  Windsurf: 'Other'
+}
+
+export function normalizeStravaSportType(sportType?: string, type?: string): string {
+  return (sportType ? STRAVA_TYPE_MAPPING[sportType] : undefined) || type || 'Other'
+}
+
 /**
  * Normalize Strava activity to our Workout model
  */
 export function normalizeStravaActivity(activity: StravaActivity, userId: string) {
-  // Map Strava sport types to our types
-  const typeMapping: Record<string, string> = {
-    Ride: 'Ride',
-    VirtualRide: 'Ride',
-    Run: 'Run',
-    VirtualRun: 'Run',
-    Swim: 'Swim',
-    Walk: 'Walk',
-    Hike: 'Hike',
-    AlpineSki: 'AlpineSki',
-    BackcountrySki: 'BackcountrySki',
-    NordicSki: 'NordicSki',
-    RollerSki: 'RollerSki',
-    VirtualSki: 'VirtualSki',
-    WeightTraining: 'Gym',
-    Workout: 'Gym',
-    Yoga: 'Yoga',
-    Elliptical: 'Other',
-    StairStepper: 'Other',
-    Crossfit: 'Gym',
-    RockClimbing: 'Other',
-    IceSkate: 'Other',
-    InlineSkate: 'Other',
-    Kayaking: 'Other',
-    Kitesurf: 'Other',
-    Rowing: 'Row',
-    Snowboard: 'Snowboard',
-    Snowshoe: 'Other',
-    Soccer: 'Other',
-    StandUpPaddling: 'Other',
-    Surfing: 'Other',
-    Windsurf: 'Other'
-  }
-
-  const normalizedType = typeMapping[activity.sport_type] || activity.type || 'Other'
+  const normalizedType = normalizeStravaSportType(activity.sport_type, activity.type)
 
   // Build enhanced description with relevant training data
   let enhancedDescription = activity.description || ''
@@ -477,27 +473,31 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     title: activity.name,
     description: enhancedDescription.trim() || null,
     type: normalizedType,
-    durationSec: activity.moving_time,
+    durationSec: roundOptionalInt(activity.moving_time) ?? 0,
     distanceMeters: activity.distance || null,
-    elevationGain: activity.total_elevation_gain ? Math.round(activity.total_elevation_gain) : null,
+    elevationGain: activity.total_elevation_gain
+      ? roundOptionalInt(activity.total_elevation_gain)
+      : null,
 
     // Power metrics
-    averageWatts: activity.average_watts ? Math.round(activity.average_watts) : null,
-    maxWatts: activity.max_watts || null,
+    averageWatts: activity.average_watts ? roundOptionalInt(activity.average_watts) : null,
+    maxWatts: activity.max_watts ? roundOptionalInt(activity.max_watts) : null,
     normalizedPower: activity.weighted_average_watts
-      ? Math.round(activity.weighted_average_watts)
+      ? roundOptionalInt(activity.weighted_average_watts)
       : null,
     weightedAvgWatts: activity.weighted_average_watts
-      ? Math.round(activity.weighted_average_watts)
+      ? roundOptionalInt(activity.weighted_average_watts)
       : null,
 
     // Heart rate
-    averageHr: activity.average_heartrate ? Math.round(activity.average_heartrate) : null,
-    maxHr: activity.max_heartrate ? Math.round(activity.max_heartrate) : null,
+    averageHr: activity.average_heartrate ? roundOptionalInt(activity.average_heartrate) : null,
+    maxHr: activity.max_heartrate ? roundOptionalInt(activity.max_heartrate) : null,
 
     // Cadence
-    averageCadence: activity.average_cadence ? Math.round(activity.average_cadence) : null,
-    maxCadence: (activity as any).max_cadence ? Math.round((activity as any).max_cadence) : null,
+    averageCadence: activity.average_cadence ? roundOptionalInt(activity.average_cadence) : null,
+    maxCadence: (activity as any).max_cadence
+      ? roundOptionalInt((activity as any).max_cadence)
+      : null,
 
     // Speed
     averageSpeed: activity.average_speed || null,
@@ -508,8 +508,8 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     // Strava doesn't provide Normalized Power or FTP, so we can't calculate proper Intensity Factor
     // If the user has FTP set, we could estimate IF as average_watts / FTP, but that's not accurate
     intensity: null,
-    kilojoules: activity.kilojoules ? Math.round(activity.kilojoules) : null,
-    trimp: activity.suffer_score || null, // Strava's suffer_score is similar to TRIMP
+    kilojoules: activity.kilojoules ? roundOptionalInt(activity.kilojoules) : null,
+    trimp: activity.suffer_score ? roundOptionalInt(activity.suffer_score) : null, // Strava's suffer_score is similar to TRIMP
 
     // Performance metrics - Calculate some if we have the data
     ftp: null,
@@ -530,7 +530,9 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     atl: null,
 
     // Subjective metrics - Strava has perceived exertion in detailed view
-    rpe: (activity as any).perceived_exertion || null,
+    rpe: (activity as any).perceived_exertion
+      ? roundOptionalInt((activity as any).perceived_exertion)
+      : null,
     sessionRpe: null,
     feel: null,
 
@@ -542,8 +544,8 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     lrBalance: null,
 
     // Energy & Time
-    calories: activity.calories || null,
-    elapsedTimeSec: activity.elapsed_time || null,
+    calories: activity.calories ? roundOptionalInt(activity.calories) : null,
+    elapsedTimeSec: activity.elapsed_time ? roundOptionalInt(activity.elapsed_time) : null,
 
     // Device & Metadata
     deviceName: activity.device_name || null,

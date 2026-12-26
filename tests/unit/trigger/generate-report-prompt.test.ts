@@ -29,6 +29,7 @@ vi.mock('../../../server/utils/db', () => {
         )
       },
       report,
+      reportTemplate: { findFirst: vi.fn(async () => null) },
       goal: { findMany: vi.fn(async () => []) },
       $transaction: (run: (client: unknown) => unknown) => run({ report })
     }
@@ -41,6 +42,7 @@ it("adds the athlete's name to a prompt from a stored template (CW-764)", async 
     status: 'PENDING',
     template: {
       id: 'template-1',
+      isSystem: true,
       name: 'Weekly Training Analysis',
       inputConfig: { sources: [] },
       outputConfig: { promptTemplate: 'Analyze this week. FTP: {{user.ftp}}', schema: {} }
@@ -61,6 +63,7 @@ it('stores the range that was analyzed', async () => {
     status: 'PENDING',
     template: {
       id: 'template-2',
+      isSystem: true,
       name: 'Weekly Training Analysis',
       inputConfig: { sources: [{ entity: 'goal' }, { range: { type: 'days', value: 7 } }] },
       outputConfig: { promptTemplate: '', schema: {} }
@@ -74,5 +77,31 @@ it('stores the range that was analyzed', async () => {
     status: 'COMPLETED',
     dateRangeStart: expect.any(Date),
     dateRangeEnd: expect.any(Date)
+  })
+})
+
+it('rejects templates owned by another user in the background job', async () => {
+  vi.mocked(prisma.report.findUnique).mockResolvedValue({
+    id: 'report-3',
+    status: 'PENDING',
+    template: {
+      id: 'private-template',
+      isSystem: false,
+      userId: 'other-user',
+      name: 'Private Coach Template',
+      inputConfig: { sources: [] },
+      outputConfig: { promptTemplate: 'secret', schema: {} }
+    }
+  } as any)
+  vi.mocked(prisma.reportTemplate.findFirst).mockResolvedValueOnce(null)
+
+  await expect(
+    runGenerateReport({ userId: 'user-1', reportId: 'report-3', templateId: 'private-template' })
+  ).rejects.toThrow(/Report template not found/)
+  expect(prisma.reportTemplate.findFirst).toHaveBeenCalledWith({
+    where: {
+      id: 'private-template',
+      OR: [{ isSystem: true }, { userId: 'user-1' }]
+    }
   })
 })

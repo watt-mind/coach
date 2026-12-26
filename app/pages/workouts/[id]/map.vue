@@ -483,14 +483,7 @@
               >
                 <client-only>
                   <StreamChart
-                    :datasets="
-                      selectedStreams.map((key) => ({
-                        label: getStreamMetadata(key).label,
-                        data: displayStreams[key],
-                        color: getStreamMetadata(key).color,
-                        unit: getStreamMetadata(key).unit
-                      }))
-                    "
+                    :datasets="unifiedChartDatasets"
                     :labels="zoomedStreams.time"
                     :height-class="'h-full'"
                     :highlight-index="zoomedHoverIndex"
@@ -660,6 +653,17 @@
   const selectedStreamObjects = ref<{ label: string; value: string }[]>([])
   const selectedStreamValues = ref<string[]>([])
   const selectedStreams = computed(() => selectedStreamObjects.value.map((s) => s.value))
+  const unifiedChartDatasets = computed(() =>
+    selectedStreams.value.map((key) => {
+      const meta = getStreamMetadata(key)
+      return {
+        label: meta.label,
+        data: displayStreams.value[key],
+        color: meta.color,
+        unit: meta.unit
+      }
+    })
+  )
   const summaryPolylineCoordinates = computed<[number, number][]>(() => {
     const polyline = workout.value?.summaryPolyline
     if (!polyline) return []
@@ -766,6 +770,8 @@
     ]
   })
 
+  let isHydratingStreamSelection = false
+
   // Save selection and order when changed
   watch(
     selectedStreamObjects,
@@ -780,9 +786,14 @@
         selectedStreamValues.value = newValues
       }
 
+      if (isHydratingStreamSelection) return
+
       // Save preference including ORDER
       if (newValues.length > 0) {
-        userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        const saved = userStore.user?.dashboardSettings?.mapSelectedStreams
+        if (JSON.stringify(saved) !== JSON.stringify(newValues)) {
+          userStore.updateDashboardSettings({ mapSelectedStreams: newValues })
+        }
       }
     },
     { deep: true }
@@ -1024,21 +1035,29 @@
               .filter(Boolean)
           }
         } // Initialize from user settings or auto-detect
-        const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
-        if (Array.isArray(savedSelection) && savedSelection.length > 0) {
-          selectedStreamObjects.value = savedSelection.map((key) => ({
-            label: getStreamMetadata(key).label,
-            value: key
-          }))
-        } else if (selectedStreamObjects.value.length === 0) {
-          const initial: string[] = []
-          if (newStreams.heartrate) initial.push('heartrate')
-          if (newStreams.altitude) initial.push('altitude')
-          if (newStreams.watts) initial.push('watts')
+        // Initialize from user settings or auto-detect
+        isHydratingStreamSelection = true
+        try {
+          const savedSelection = userStore.user?.dashboardSettings?.mapSelectedStreams
+          if (Array.isArray(savedSelection) && savedSelection.length > 0) {
+            selectedStreamObjects.value = savedSelection.map((key) => ({
+              label: getStreamMetadata(key).label,
+              value: key
+            }))
+          } else if (selectedStreamObjects.value.length === 0) {
+            const initial: string[] = []
+            if (newStreams.heartrate) initial.push('heartrate')
+            if (newStreams.altitude) initial.push('altitude')
+            if (newStreams.watts) initial.push('watts')
 
-          selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
-            initial.includes(option.value)
-          )
+            selectedStreamObjects.value = availableStreamOptions.value.filter((option) =>
+              initial.includes(option.value)
+            )
+          }
+        } finally {
+          nextTick(() => {
+            isHydratingStreamSelection = false
+          })
         }
 
         loading.value = false

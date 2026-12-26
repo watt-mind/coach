@@ -17,7 +17,7 @@ const SUPPORTED_UI_LOCALES = new Set(['en', ...Object.keys(UI_LOCALE_LOADERS)])
 const loadedUiLocales = shallowRef<Record<string, typeof en>>({ en })
 const pendingUiLocales = new Map<string, Promise<typeof en>>()
 
-/** Loads only the active Nuxt UI locale pack on demand. */
+/** Loads the Nuxt UI locale pack on demand so visitors only bundle their active language. */
 export async function loadUiLocale(language?: string | null): Promise<typeof en> {
   if (!language || language === 'en') return en
   if (loadedUiLocales.value[language]) return loadedUiLocales.value[language]!

@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "Media semanal",
   "pp_longest_workout_short": "Entrenamiento más largo",
   "pp_access_note": "Tienes un enlace privado al plan completo.",
+  "pp_access_note_preview": "Tienes un enlace privado a una vista previa de este plan.",
+  "pp_access_preview_empty": "Esta vista previa aún no tiene semanas de muestra. Pide al entrenador un enlace al plan completo.",
   "pp_owner_view": "Así ven tu página los visitantes.",
   "pp_hours_by_week": "Horas de entrenamiento por semana"
 }

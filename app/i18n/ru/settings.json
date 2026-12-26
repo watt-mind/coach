@@ -388,6 +388,7 @@
   "apps_dedup_desc": "Если включено, новые импортированные тренировки автоматически очищаются от дубликатов после синхронизации. Отключите, если предпочитаете проверять дубликаты вручную.",
   "apps_dedup_checkbox": "Включить автоматическое удаление дубликатов",
   "apps_dedup_note": "Это влияет только на будущие импорты. Существующие тренировки и ручное удаление дубликатов не изменятся.",
+  "apps_toast_account_linked_desc": "Этот аккаунт {provider} подключён к другому аккаунту Coach Watts. Отключите его там или обратитесь в поддержку.",
   "apps_toast_settings_updated": "Настройки обновлены",
   "apps_toast_ingestion_saved": "Настройки импорта сохранены.",
   "apps_toast_update_failed": "Не удалось обновить",
@@ -418,6 +419,7 @@
   "apps_toast_connected_desc": "Вы подключились к {provider}",
   "apps_toast_auth_cancelled": "Авторизация отменена или код не получен",
   "apps_toast_connect_failed_desc": "Не удалось подключиться к {provider}: {error}",
+  "apps_toast_connect_failed_retry": "Не удалось подключиться к {provider}. Попробуйте ещё раз.",
   "apps_card_intervals_desc": "Данные о мощности и календарь тренировок",
   "apps_card_whoop_desc": "Данные о восстановлении, сне и нагрузке",
   "apps_card_oura_desc": "Данные о готовности, сне и активности",
@@ -675,5 +677,11 @@
   "quotas_other_limits": "Другие лимиты",
   "quotas_none_used": "Пока ничего не израсходовано.",
   "quotas_row_limit": "{used} из {limit} {period}",
-  "dev_section_mcp_desc": "Подключайте ИИ-ассистентов к своему аккаунту Coach Watts."
+  "dev_section_mcp_desc": "Подключайте ИИ-ассистентов к своему аккаунту Coach Watts.",
+  "billing_coaching_mode_title": "Оплата относится к вашему собственному аккаунту",
+  "billing_coaching_mode_desc": "Выйдите из режима тренера, чтобы просмотреть или изменить свою подписку и счета.",
+  "billing_store_plan_title": "Управляется через магазин приложений",
+  "billing_store_plan_desc_apple": "Оплата подписки проходит через App Store. Управляйте ею или отмените её в настройках подписок Apple ID.",
+  "billing_store_plan_desc_google": "Оплата подписки проходит через Google Play. Управляйте ею или отмените её в настройках подписок Google Play.",
+  "billing_store_manage_button": "Управлять подпиской"
 }

@@ -388,6 +388,7 @@
   "apps_dedup_desc": "Wenn aktiviert, werden neu importierte Workouts nach der Synchronisierung automatisch von Dubletten bereinigt. Schalte dies aus, wenn du Dubletten lieber selbst prüfst.",
   "apps_dedup_checkbox": "Automatische Dublettenbereinigung aktivieren",
   "apps_dedup_note": "Dies betrifft nur künftige Importe. Vorhandene Workouts und die manuelle Bereinigung bleiben unverändert.",
+  "apps_toast_account_linked_desc": "Dieses {provider}-Konto ist mit einem anderen Coach-Watts-Konto verbunden. Trenne die Verbindung dort oder kontaktiere den Support.",
   "apps_toast_settings_updated": "Einstellungen aktualisiert",
   "apps_toast_ingestion_saved": "Import-Einstellungen gespeichert.",
   "apps_toast_update_failed": "Aktualisierung fehlgeschlagen",
@@ -418,6 +419,7 @@
   "apps_toast_connected_desc": "Erfolgreich mit {provider} verbunden",
   "apps_toast_auth_cancelled": "Die Autorisierung wurde abgebrochen oder es wurde kein Code empfangen",
   "apps_toast_connect_failed_desc": "Verbindung zu {provider} fehlgeschlagen: {error}",
+  "apps_toast_connect_failed_retry": "Verbindung zu {provider} fehlgeschlagen. Bitte versuche es erneut.",
   "apps_card_intervals_desc": "Leistungsdaten und Trainingskalender",
   "apps_card_whoop_desc": "Daten zu Erholung, Schlaf und Belastung",
   "apps_card_oura_desc": "Daten zu Bereitschaft, Schlaf und Aktivität",
@@ -675,5 +677,11 @@
   "quotas_other_limits": "Weitere Limits",
   "quotas_none_used": "Noch nichts verbraucht.",
   "quotas_row_limit": "{used} von {limit} {period}",
-  "dev_section_mcp_desc": "Verbinde KI-Assistenten mit deinem Coach-Watts-Konto."
+  "dev_section_mcp_desc": "Verbinde KI-Assistenten mit deinem Coach-Watts-Konto.",
+  "billing_coaching_mode_title": "Die Abrechnung gehört zu deinem eigenen Konto",
+  "billing_coaching_mode_desc": "Verlasse den Coaching-Modus, um dein Abonnement und deine Rechnungen anzusehen oder zu verwalten.",
+  "billing_store_plan_title": "Über deinen App Store verwaltet",
+  "billing_store_plan_desc_apple": "Dein Abonnement wird über den App Store abgerechnet. Verwalte oder kündige es in deinen Apple-ID-Aboneinstellungen.",
+  "billing_store_plan_desc_google": "Dein Abonnement wird über Google Play abgerechnet. Verwalte oder kündige es in deinen Google-Play-Aboneinstellungen.",
+  "billing_store_manage_button": "Abonnement verwalten"
 }

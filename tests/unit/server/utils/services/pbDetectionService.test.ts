@@ -201,3 +201,172 @@ describe('efforts that replaced streams no longer cover', () => {
     expect(db.records).toHaveLength(1)
   })
 })
+
+describe('batched backfillUserPBs parity with sequential detectPBs', () => {
+  const createInMemoryPrisma = (workouts: any[], initialRecords: any[] = []) => {
+    const state = {
+      records: initialRecords.map((r) => ({ ...r })),
+      backfilledAt: null as Date | null
+    }
+    const client: any = {
+      workout: {
+        findMany: vi.fn(async () => workouts)
+      },
+      user: {
+        findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: state.backfilledAt })),
+        update: vi.fn(async ({ data }: any) => {
+          if ('personalBestsBackfilledAt' in data) {
+            state.backfilledAt = data.personalBestsBackfilledAt
+          }
+          return { id: 'user-1', personalBestsBackfilledAt: state.backfilledAt }
+        })
+      },
+      personalBest: {
+        findMany: vi.fn(async ({ where }: any) =>
+          state.records.filter((r) => {
+            if (where?.userId && r.userId !== where.userId) return false
+            if (where?.workoutId && r.workoutId !== where.workoutId) return false
+            if (where?.type?.in && !where.type.in.includes(r.type)) return false
+            return true
+          })
+        ),
+        findUnique: vi.fn(
+          async ({ where }: any) =>
+            state.records.find(
+              (r) => r.userId === where.userId_type.userId && r.type === where.userId_type.type
+            ) ?? null
+        ),
+        deleteMany: vi.fn(async ({ where }: any) => {
+          state.records = state.records.filter((r) => {
+            const matchUser = !where?.userId || r.userId === where.userId
+            const matchWorkout = !where?.workoutId || r.workoutId === where.workoutId
+            const matchType = !where?.type?.in || where.type.in.includes(r.type)
+            return !(matchUser && matchWorkout && matchType)
+          })
+        }),
+        upsert: vi.fn(async ({ where, create, update }: any) => {
+          const existing = state.records.find(
+            (r) => r.userId === where.userId_type.userId && r.type === where.userId_type.type
+          )
+          if (existing) Object.assign(existing, update)
+          else state.records.push({ ...create })
+        })
+      },
+      metricHistory: { create: vi.fn() },
+      $executeRaw: vi.fn(),
+      $transaction: vi.fn(async (fn: any) => fn(client))
+    }
+    return { client, state }
+  }
+
+  it('produces identical PersonalBest records to sequential detectPBs across rides, runs, ties, and improvements', async () => {
+    const rideTime = Array.from({ length: 65 }, (_, i) => i)
+    const fixtures = [
+      {
+        id: 'ride-1',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2024-01-10T08:00:00Z'),
+        elevationGain: 450,
+        averageHr: 150,
+        averageCadence: 88,
+        maxHr: 175,
+        maxCadence: 105,
+        streams: { time: rideTime, watts: rideTime.map(() => 310), distance: null }
+      },
+      {
+        id: 'ride-2-tie',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2024-03-15T08:00:00Z'),
+        elevationGain: 900,
+        averageHr: 155,
+        averageCadence: 90,
+        maxHr: 180,
+        maxCadence: 110,
+        streams: { time: rideTime, watts: rideTime.map(() => 310), distance: null }
+      },
+      {
+        id: 'ride-3-peak',
+        userId: 'user-1',
+        type: 'Ride',
+        date: new Date('2024-05-20T08:00:00Z'),
+        elevationGain: 600,
+        averageHr: 162,
+        averageCadence: 92,
+        maxHr: 188,
+        maxCadence: 115,
+        streams: {
+          time: rideTime,
+          watts: rideTime.map((s) => (s < 10 ? 520 : 280)),
+          distance: null
+        }
+      },
+      {
+        id: 'run-1',
+        userId: 'user-1',
+        type: 'Run',
+        date: new Date('2024-02-01T08:00:00Z'),
+        elevationGain: 120,
+        averageHr: 165,
+        averageCadence: 176,
+        maxHr: 185,
+        maxCadence: 190,
+        streams: { time: [0, 600, 1250], watts: null, distance: [0, 2500, 5000] }
+      },
+      {
+        id: 'run-2-faster',
+        userId: 'user-1',
+        type: 'Run',
+        date: new Date('2024-06-01T08:00:00Z'),
+        elevationGain: 80,
+        averageHr: 170,
+        averageCadence: 182,
+        maxHr: 192,
+        maxCadence: 195,
+        streams: { time: [0, 560, 1180], watts: null, distance: [0, 2500, 5000] }
+      }
+    ]
+
+    const streamMap = new Map(fixtures.map((w) => [w.id, w.streams]))
+    const findSeriesSpy = vi
+      .spyOn(workoutStreamRepository, 'findSeriesByWorkoutIds')
+      .mockImplementation(async (ids) => {
+        const res = new Map<string, any>()
+        for (const id of ids) {
+          if (streamMap.has(id)) res.set(id, streamMap.get(id))
+        }
+        return res
+      })
+
+    try {
+      const sequential = createInMemoryPrisma(fixtures)
+      for (const workout of fixtures) {
+        await pbDetectionService.detectPBs(workout, sequential.client)
+      }
+
+      const batched = createInMemoryPrisma(fixtures.map(({ streams: _s, ...w }) => w))
+      const processed = await pbDetectionService.backfillUserPBs('user-1', batched.client)
+
+      const normalize = (rows: any[]) =>
+        [...rows]
+          .sort((a, b) => a.type.localeCompare(b.type))
+          .map(({ type, category, value, unit, workoutId, date, metadata }) => ({
+            type,
+            category,
+            value,
+            unit,
+            workoutId,
+            date: date.toISOString(),
+            metadata
+          }))
+
+      expect(processed).toBe(fixtures.length)
+      expect(batched.state.backfilledAt).toBeInstanceOf(Date)
+      expect(normalize(batched.state.records)).toEqual(normalize(sequential.state.records))
+      expect(normalize(batched.state.records).length).toBeGreaterThan(0)
+    } finally {
+      findSeriesSpy.mockRestore()
+    }
+  })
+})

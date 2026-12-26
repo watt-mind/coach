@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Cola de archivos pendientes",
   "upload_ready_label": "Listo para procesar",
   "upload_reset": "Restablecer",
+  "upload_result_summary": "Archivos aceptados: {processed}. Ya existentes: {duplicates}. Con error: {failed}.",
   "upload_select_files": "Seleccionar archivos",
   "upload_session_count": "{count, plural, one {# sesión} other {# sesiones}}",
   "upload_submit": "Subir",

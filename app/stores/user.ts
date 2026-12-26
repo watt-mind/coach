@@ -57,6 +57,7 @@ interface UserEntitlements {
 export const useUserStore = defineStore('user', () => {
   const user = ref<User | null>(null)
   const profile = ref<any>(null)
+  const profileHydratedFromSsr = ref(false)
   const dataSyncStatus = ref<any>(null)
   const missingFields = ref<string[]>([])
   const loading = ref(false)
@@ -199,6 +200,7 @@ export const useUserStore = defineStore('user', () => {
       const fetcher = import.meta.server ? (useRequestFetch() as any) : ($fetch as any)
       const data = await fetcher('/api/profile/dashboard')
       profile.value = data?.profile || null
+      profileHydratedFromSsr.value = Boolean(import.meta.server && profile.value)
       dataSyncStatus.value = data?.dataSyncStatus || null
       missingFields.value = data?.missingFields || []
     } catch (error: any) {
@@ -446,6 +448,7 @@ export const useUserStore = defineStore('user', () => {
   return {
     user,
     profile,
+    profileHydratedFromSsr,
     currentFtp,
     defaultProfileFtp,
     rideFtp,

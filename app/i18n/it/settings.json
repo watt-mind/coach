@@ -388,6 +388,7 @@
   "apps_dedup_desc": "Se attivo, i nuovi allenamenti importati vengono deduplicati automaticamente dopo la sincronizzazione. Disattivalo se preferisci controllare i duplicati manualmente.",
   "apps_dedup_checkbox": "Attiva deduplicazione automatica",
   "apps_dedup_note": "Riguarda solo le importazioni future. Gli allenamenti esistenti e la deduplicazione manuale restano invariati.",
+  "apps_toast_account_linked_desc": "Questo account {provider} è collegato a un altro account Coach Watts. Scollegalo da lì o contatta l'assistenza.",
   "apps_toast_settings_updated": "Impostazioni aggiornate",
   "apps_toast_ingestion_saved": "Impostazioni di importazione salvate.",
   "apps_toast_update_failed": "Aggiornamento non riuscito",
@@ -418,6 +419,7 @@
   "apps_toast_connected_desc": "Collegamento a {provider} riuscito",
   "apps_toast_auth_cancelled": "Autorizzazione annullata o nessun codice ricevuto",
   "apps_toast_connect_failed_desc": "Impossibile collegarsi a {provider}: {error}",
+  "apps_toast_connect_failed_retry": "Impossibile collegarsi a {provider}. Riprova.",
   "apps_card_intervals_desc": "Dati di potenza e calendario di allenamento",
   "apps_card_whoop_desc": "Dati su recupero, sonno e sforzo",
   "apps_card_oura_desc": "Dati su prontezza, sonno e attività",
@@ -675,5 +677,11 @@
   "quotas_other_limits": "Altri limiti",
   "quotas_none_used": "Ancora nessun utilizzo.",
   "quotas_row_limit": "{used} di {limit} {period}",
-  "dev_section_mcp_desc": "Collega gli assistenti IA al tuo account Coach Watts."
+  "dev_section_mcp_desc": "Collega gli assistenti IA al tuo account Coach Watts.",
+  "billing_coaching_mode_title": "La fatturazione appartiene al tuo account",
+  "billing_coaching_mode_desc": "Esci dalla modalità allenatore per visualizzare o gestire il tuo abbonamento e le fatture.",
+  "billing_store_plan_title": "Gestito tramite il tuo app store",
+  "billing_store_plan_desc_apple": "Il tuo abbonamento è fatturato tramite App Store. Gestiscilo o annullalo nelle impostazioni degli abbonamenti del tuo ID Apple.",
+  "billing_store_plan_desc_google": "Il tuo abbonamento è fatturato tramite Google Play. Gestiscilo o annullalo nelle impostazioni degli abbonamenti di Google Play.",
+  "billing_store_manage_button": "Gestisci abbonamento"
 }

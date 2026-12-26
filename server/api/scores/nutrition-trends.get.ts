@@ -67,6 +67,7 @@ export default defineEventHandler(async (event) => {
     where: { email: session.user.email },
     select: {
       id: true,
+      timezone: true,
       nutritionTrackingEnabled: true
     }
   })
@@ -92,7 +93,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const timezone = await getUserTimezone(user.id)
+  const timezone = user.timezone || 'UTC'
   // Nutrition days are calendar dates, stored as UTC midnight
   const today = getUserLocalDate(timezone)
   const startDate = new Date(today)
@@ -104,16 +105,26 @@ export default defineEventHandler(async (event) => {
     startDate.setUTCDate(startDate.getUTCDate() - (daysRequested - 1))
   }
 
-  const nutrition = (await nutritionRepository.getForUser(user.id, {
+  const nutritionWithScores = (await nutritionRepository.getForUser(user.id, {
     startDate,
     endDate: today,
-    orderBy: { date: 'asc' }
-    // Note: 'select' is not directly exposed in getForUser options currently, returning full objects.
-    // If performance is an issue, we can add 'select' to nutritionRepository.
-    // For now, fetching full objects is acceptable as per standard repo pattern.
+    orderBy: { date: 'asc' },
+    where: { overallScore: { not: null } },
+    select: {
+      id: true,
+      date: true,
+      calories: true,
+      protein: true,
+      carbs: true,
+      fat: true,
+      waterMl: true,
+      overallScore: true,
+      macroBalanceScore: true,
+      qualityScore: true,
+      adherenceScore: true,
+      hydrationScore: true
+    }
   })) as any[]
-
-  const nutritionWithScores = nutrition.filter((n: any) => n.overallScore != null)
 
   return {
     nutrition: nutritionWithScores,

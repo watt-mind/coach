@@ -12,6 +12,8 @@ import {
   listRecentTaskRuns,
   listTaskRunsForUser,
   parseTaskRunId,
+  recordUserRedisRun,
+  touchUserRunIndex,
   USER_RUNS_INDEX_WARMUP_MS,
   USER_RUNS_SINCE_KEY,
   USER_RUNS_SINCE_TTL_SEC
@@ -650,7 +652,8 @@ describe('Redis per-user run index (Finding 1)', () => {
     })
     vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => storedJobs.get(id) as any)
 
-    // First recorded run sets cw:user-runs-since with NX and 2 h TTL.
+    // The worker heartbeat sets cw:user-runs-since with NX and a short lifetime.
+    await touchUserRunIndex()
     await dispatchTask('ingest-strava', { userId: 'u1' }, { tags: ['user:u1'] })
     expect(fakeRedis.set).toHaveBeenCalledWith(
       USER_RUNS_SINCE_KEY,
@@ -660,20 +663,16 @@ describe('Redis per-user run index (Finding 1)', () => {
       'NX'
     )
 
-    // Subsequent runs renew the 2 h expiry without overwriting the original start time.
-    vi.advanceTimersByTime(60 * 60 * 1000)
-    await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
-    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
-
-    // Keep renewing through 24 h warmup (simulate activity at least every 2 h).
-    for (let h = 2; h <= 24; h++) {
-      vi.advanceTimersByTime(60 * 60 * 1000)
-      if (h === 24) {
-        await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
-      } else {
-        await fakeRedis.expire(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    // Later heartbeats renew the expiry without overwriting the original start time.
+    for (let minutes = 5; minutes <= 24 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await touchUserRunIndex()
+      if (minutes === 60) {
+        await dispatchTask('ingest-whoop', { userId: 'u2' }, { tags: ['user:u2'] })
       }
     }
+    expect(fakeRedis.expire).toHaveBeenCalledWith(USER_RUNS_SINCE_KEY, USER_RUNS_SINCE_TTL_SEC)
+    await dispatchTask('analyze-workout', { userId: 'u1' }, { tags: ['user:u1'] })
 
     vi.mocked(mainTaskQueue.getJobs).mockClear()
     const u1Runs = await listTaskRunsForUser('u1', 10)
@@ -699,6 +698,41 @@ describe('Redis per-user run index (Finding 1)', () => {
     const runsForU1 = await listTaskRunsForUser('u1')
     expect(runsForU1).toEqual([])
     expect(fakeRedis.zrem).toHaveBeenCalledWith('cw:user-runs:u1', 'foreign-job')
+  })
+
+  it('lets cw:user-runs-since expire without the heartbeat, also when jobs are queued', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    for (let minutes = 0; minutes < 15; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await recordUserRedisRun('u1', `job-${minutes}`, 'ingest-strava')
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBeNull()
+  })
+
+  it('keeps cw:user-runs-since warm across idle windows when refreshed by touchUserRunIndex', async () => {
+    vi.useFakeTimers({ now: new Date('2026-06-01T00:00:00Z') })
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+
+    await touchUserRunIndex()
+    const startedAt = await fakeRedis.get(USER_RUNS_SINCE_KEY)
+    expect(startedAt).toBe(String(Date.now()))
+
+    for (let minutes = 0; minutes < 25 * 60; minutes += 5) {
+      vi.advanceTimersByTime(5 * 60 * 1000)
+      await touchUserRunIndex()
+    }
+
+    expect(await fakeRedis.get(USER_RUNS_SINCE_KEY)).toBe(startedAt)
+    vi.mocked(mainTaskQueue.getJobs).mockClear()
+    const runs = await listTaskRunsForUser('u1', 10)
+    expect(runs).toEqual([])
+    expect(mainTaskQueue.getJobs).not.toHaveBeenCalled()
   })
 
   it.each(['list-then-active', 'active-then-list'] as const)(

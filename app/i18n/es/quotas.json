@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "Comentarios sobre cuándo nutrirte",
   "bullet_nutrition_analysis_2": "Tendencias de cumplimiento",
   "bullet_wellness_analysis_1": "Explicaciones de las tendencias de recuperación",
-  "bullet_wellness_analysis_2": "Avisos de valores de bienestar inusuales"
+  "bullet_wellness_analysis_2": "Avisos de valores de bienestar inusuales",
+  "paywall_unavailable_title": "No se pudieron comprobar los límites de uso",
+  "paywall_unavailable_desc": "Vuelve a intentarlo en unos momentos."
 }

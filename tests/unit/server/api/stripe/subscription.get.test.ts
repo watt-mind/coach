@@ -77,4 +77,16 @@ describe('GET /api/stripe/subscription period end', () => {
 
     await expect(handler({} as any)).resolves.toMatchObject({ priceId: 'price_coach', tier })
   })
+
+  it('rejects subscription reads and syncs while acting as an athlete', async () => {
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'athlete_1', isCoaching: true }
+    } as any)
+    const getHandler = (await import('../../../../../server/api/stripe/subscription.get')).default
+    const syncHandler = (await import('../../../../../server/api/stripe/sync.post')).default
+
+    await expect(getHandler({} as any)).rejects.toMatchObject({ statusCode: 403 })
+    await expect(syncHandler({} as any)).rejects.toMatchObject({ statusCode: 403 })
+    expect(stripe.subscriptions.retrieve).not.toHaveBeenCalled()
+  })
 })

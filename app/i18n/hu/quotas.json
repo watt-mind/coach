@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "Visszajelzés az energiapótlás időzítéséről",
   "bullet_nutrition_analysis_2": "A terv követésének alakulása",
   "bullet_wellness_analysis_1": "Magyarázat a regeneráció alakulásához",
-  "bullet_wellness_analysis_2": "Jelzés szokatlan közérzeti értékeknél"
+  "bullet_wellness_analysis_2": "Jelzés szokatlan közérzeti értékeknél",
+  "paywall_unavailable_title": "Nem sikerült ellenőrizni a használati limiteket",
+  "paywall_unavailable_desc": "Kérjük, próbáld meg újra egy pillanat múlva."
 }

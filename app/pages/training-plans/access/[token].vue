@@ -12,13 +12,18 @@
           <p v-if="plan.publicDescription || plan.description" class="public-lead mt-4">
             {{ plan.publicDescription || plan.description }}
           </p>
-          <p class="mt-4 text-muted">{{ t('pp_access_note') }}</p>
+          <p class="mt-4 text-muted">
+            {{ t(plan.previewMode ? 'pp_access_note_preview' : 'pp_access_note') }}
+          </p>
         </template>
       </div>
     </section>
 
     <section v-if="plan" class="public-section">
       <div class="public-wrap space-y-14">
+        <p v-if="plan.previewMode && !plan.blocks.length" class="text-muted">
+          {{ t('pp_access_preview_empty') }}
+        </p>
         <div v-for="block in plan.blocks" :key="block.id">
           <h2 class="public-heading">{{ block.name }}</h2>
           <p class="mt-2 text-muted">

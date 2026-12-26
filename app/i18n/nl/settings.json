@@ -388,6 +388,7 @@
   "apps_dedup_desc": "Indien ingeschakeld worden nieuw geïmporteerde trainingen na synchronisatie automatisch ontdubbeld. Zet dit uit als je duplicaten liever zelf controleert.",
   "apps_dedup_checkbox": "Automatisch ontdubbelen inschakelen",
   "apps_dedup_note": "Dit geldt alleen voor toekomstige imports. Bestaande trainingen en handmatig ontdubbelen blijven ongewijzigd.",
+  "apps_toast_account_linked_desc": "Dit {provider}-account is gekoppeld aan een ander Coach Watts-account. Ontkoppel het daar of neem contact op met support.",
   "apps_toast_settings_updated": "Instellingen bijgewerkt",
   "apps_toast_ingestion_saved": "Importinstellingen opgeslagen.",
   "apps_toast_update_failed": "Bijwerken mislukt",
@@ -418,6 +419,7 @@
   "apps_toast_connected_desc": "Gekoppeld met {provider}",
   "apps_toast_auth_cancelled": "De autorisatie is geannuleerd of er is geen code ontvangen",
   "apps_toast_connect_failed_desc": "Koppelen met {provider} mislukt: {error}",
+  "apps_toast_connect_failed_retry": "Koppelen met {provider} mislukt. Probeer het opnieuw.",
   "apps_card_intervals_desc": "Vermogensgegevens en trainingskalender",
   "apps_card_whoop_desc": "Gegevens over herstel, slaap en belasting",
   "apps_card_oura_desc": "Gegevens over paraatheid, slaap en activiteit",
@@ -675,5 +677,11 @@
   "quotas_other_limits": "Overige limieten",
   "quotas_none_used": "Nog niets gebruikt.",
   "quotas_row_limit": "{used} van {limit} {period}",
-  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account."
+  "dev_section_mcp_desc": "Verbind AI-assistenten met je Coach Watts-account.",
+  "billing_coaching_mode_title": "Facturering hoort bij je eigen account",
+  "billing_coaching_mode_desc": "Sluit de coachmodus af om je abonnement en facturen te bekijken of te beheren.",
+  "billing_store_plan_title": "Beheerd via je app store",
+  "billing_store_plan_desc_apple": "Je abonnement wordt via de App Store gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van je Apple ID.",
+  "billing_store_plan_desc_google": "Je abonnement wordt via Google Play gefactureerd. Beheer of annuleer het in de abonnementsinstellingen van Google Play.",
+  "billing_store_manage_button": "Abonnement beheren"
 }

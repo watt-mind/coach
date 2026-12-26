@@ -388,6 +388,7 @@
   "apps_dedup_desc": "Si activé, les séances nouvellement importées sont dédoublonnées automatiquement après la synchronisation. Désactivez-le pour vérifier les doublons vous-même.",
   "apps_dedup_checkbox": "Activer le dédoublonnage automatique",
   "apps_dedup_note": "Cela ne concerne que les futures importations. Les séances existantes et le dédoublonnage manuel restent inchangés.",
+  "apps_toast_account_linked_desc": "Ce compte {provider} est connecté à un autre compte Coach Watts. Déconnectez-le là-bas ou contactez le support.",
   "apps_toast_settings_updated": "Paramètres mis à jour",
   "apps_toast_ingestion_saved": "Paramètres d'importation enregistrés.",
   "apps_toast_update_failed": "Échec de la mise à jour",
@@ -418,6 +419,7 @@
   "apps_toast_connected_desc": "Connexion à {provider} réussie",
   "apps_toast_auth_cancelled": "L'autorisation a été annulée ou aucun code n'a été reçu",
   "apps_toast_connect_failed_desc": "Impossible de se connecter à {provider} : {error}",
+  "apps_toast_connect_failed_retry": "Impossible de se connecter à {provider}. Veuillez réessayer.",
   "apps_card_intervals_desc": "Données de puissance et calendrier d'entraînement",
   "apps_card_whoop_desc": "Données de récupération, sommeil et effort",
   "apps_card_oura_desc": "Données de disponibilité, sommeil et activité",
@@ -675,5 +677,11 @@
   "quotas_other_limits": "Autres limites",
   "quotas_none_used": "Rien d’utilisé pour le moment.",
   "quotas_row_limit": "{used} sur {limit} {period}",
-  "dev_section_mcp_desc": "Connectez des assistants IA à votre compte Coach Watts."
+  "dev_section_mcp_desc": "Connectez des assistants IA à votre compte Coach Watts.",
+  "billing_coaching_mode_title": "La facturation appartient à votre propre compte",
+  "billing_coaching_mode_desc": "Quittez le mode coach pour consulter ou gérer votre abonnement et vos factures.",
+  "billing_store_plan_title": "Géré via votre boutique d’applications",
+  "billing_store_plan_desc_apple": "Votre abonnement est facturé via l’App Store. Gérez-le ou annulez-le dans les réglages d’abonnement de votre identifiant Apple.",
+  "billing_store_plan_desc_google": "Votre abonnement est facturé via Google Play. Gérez-le ou annulez-le dans les réglages d’abonnement de Google Play.",
+  "billing_store_manage_button": "Gérer l’abonnement"
 }

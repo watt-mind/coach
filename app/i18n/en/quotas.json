@@ -85,5 +85,7 @@
   "bullet_nutrition_analysis_1": "Fuel timing feedback",
   "bullet_nutrition_analysis_2": "Compliance trend tracking",
   "bullet_wellness_analysis_1": "Recovery trend explanations",
-  "bullet_wellness_analysis_2": "Alerts for unusual wellness values"
+  "bullet_wellness_analysis_2": "Alerts for unusual wellness values",
+  "paywall_unavailable_title": "Could not check usage limits",
+  "paywall_unavailable_desc": "Please try again in a moment."
 }
