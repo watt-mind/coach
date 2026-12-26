@@ -143,7 +143,7 @@ describe('WorkoutParser', () => {
     ['heartRate', { value: 2, units: 'hr_zone' }, 'Run'],
     ['pace', { value: 2, units: 'pace_zone' }, 'Run'],
     ['pace', { value: 4, units: 'm/s' }, 'Run'],
-    ['pace', { range: { start: 4, end: 4.2 }, units: 'm/s' }, 'Run']
+    ['pace', { range: { start: 4, end: 4.1667 }, units: 'm/s' }, 'Run']
   ] as const)('reads back a serialized %s target %j', (metric, target, type) => {
     const steps = [{ type: 'Active', name: 'Z2 Endurance', durationSeconds: 600, [metric]: target }]
     const text = WorkoutConverter.toIntervalsICU({ title: 't', type, steps } as any)
@@ -284,5 +284,48 @@ describe('WorkoutParser', () => {
     expect(parsed).toMatchObject(step)
     expect(parsed.pace?.value).toBeUndefined()
     if (parsed.pace) expect(parsed.pace.range).toEqual({ start: 2.5, end: 2.7 })
+  })
+
+  it.each([
+    ['Strides 100m 5:00/km', { distance: 100, name: 'Strides' }],
+    ['400m 90% Pace', { distance: 400 }],
+    ['400m Z2 HR', { distance: 400 }],
+    ['1mi 8:00/mi', { distance: 1609 }],
+    ['Fast 10m 5:00/km', { durationSeconds: 600 }],
+    ['90m 5:00/km', { durationSeconds: 5400 }],
+    ['120m Z2', { durationSeconds: 7200 }],
+    ['150m Z2 HR', { durationSeconds: 9000 }],
+    ['10m with 100m strides 5:00/km', { durationSeconds: 600 }]
+  ])('reads the length of the run step "%s"', (text, length) => {
+    const [step] = WorkoutParser.parseIntervalsICU(`- ${text}`, { workoutType: 'Run' })
+    expect(step).toMatchObject(length)
+    expect(step).not.toHaveProperty('distance' in length ? 'durationSeconds' : 'distance')
+  })
+
+  it('reads a bare "400m" as minutes on a ride', () => {
+    const [step] = WorkoutParser.parseIntervalsICU('- 400m Z2', { workoutType: 'Ride' })
+    expect(step?.durationSeconds).toBe(24000)
+  })
+
+  it.each([6000, 7200, 9000, 12000, 24000])('reads back a run step of %d seconds', (seconds) => {
+    const steps = [{ type: 'Active', durationSeconds: seconds, pace: { value: 4, units: 'm/s' } }]
+    const text = WorkoutConverter.toIntervalsICU({ title: 't', type: 'Run', steps } as any)
+    const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' })
+    expect(step).toMatchObject({ durationSeconds: seconds })
+    expect(step?.distance).toBeUndefined()
+  })
+
+  it.each([
+    [{ name: '400m fast', distance: 400, durationSeconds: 100 }, { distance: 400 }],
+    [{ name: 'Build 5 min', durationSeconds: 600 }, { durationSeconds: 600 }],
+    [{ name: 'Jog 15m', durationSeconds: 300 }, { durationSeconds: 300 }],
+    [{ name: 'With 100m strides', durationSeconds: 1200 }, { durationSeconds: 1200 }],
+    [{ name: '10 min easy', durationSeconds: 600 }, { durationSeconds: 600 }]
+  ])('writes one length for the named step %j', (step, length) => {
+    const steps = [{ type: 'Active', pace: { value: 4, units: 'm/s' }, ...step }]
+    const text = WorkoutConverter.toIntervalsICU({ title: 't', type: 'Run', steps } as any)
+    const [read] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Run' })
+    expect(read, text).toMatchObject(length)
+    expect(read).not.toHaveProperty('distance' in length ? 'durationSeconds' : 'distance')
   })
 })

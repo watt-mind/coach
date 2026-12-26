@@ -149,17 +149,24 @@ it('uses DEDUPLICATE_WORKOUT_SELECT without large blobs and hydrates Garmin pare
   expect(passedWorkouts[1].rawJson).toBeUndefined()
 })
 
-it('tells the deduplication how much repeated uploads recorded (CW-1373)', async () => {
-  const upload = { source: 'fit_file', date: new Date('2026-01-01T10:00:00Z'), durationSec: 60 }
-  const rows = ['a', 'b'].map((id) => ({ ...upload, id }))
-  mocks.getForUser.mockResolvedValueOnce([...rows, { ...upload, id: 'other', durationSec: 61 }])
+it('reads the recordings only of workouts that have to be merged (CW-1373, CW-1380)', async () => {
+  const rows = ['a', 'b', 'other'].map((id) => ({ id, source: 'fit_file', date: new Date() }))
+  mocks.getForUser.mockResolvedValue(rows)
   const size = { heartRate: 60, power: 0, track: 60, time: 60 }
-  mocks.queryRaw.mockResolvedValueOnce([{ workoutId: 'b', ...size }])
+  mocks.queryRaw.mockResolvedValue([{ workoutId: 'b', ...size }])
   mocks.groups.mockReturnValue([])
   await run({ dryRun: true })
-  expect(mocks.groups.mock.calls[0]![0].map((w: any) => w.recording)).toEqual([
+  expect(mocks.queryRaw).not.toHaveBeenCalled()
+
+  const group = { bestWorkoutId: 'a', toDelete: ['b'], workouts: rows.slice(0, 2) }
+  const byRecording = { ...group, bestWorkoutId: 'b', toDelete: ['a'] }
+  mocks.groups.mockReturnValueOnce([group]).mockReturnValueOnce([byRecording])
+  mocks.merge.mockResolvedValue({ deletedCount: 1, keptCount: 1 })
+  await run()
+  expect(mocks.groups.mock.lastCall![0].map((w: any) => w.recording)).toEqual([
     { heartRate: 0, power: 0, track: 0, time: 0 },
     size,
     undefined
   ])
+  expect(mocks.merge).toHaveBeenCalledExactlyOnceWith(byRecording)
 })

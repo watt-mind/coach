@@ -1,3 +1,4 @@
+import { paceToMps } from './pace-units'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -23,10 +24,79 @@ function isPlannedDistance(meters: number): boolean {
   )
 }
 
+const METERS_PER_UNIT = { k: 1000, mi: 1609.344, y: 0.9144, m: 1 }
+const SECONDS_PER_UNIT = { h: 3600, m: 60, s: 1 }
+
+function amountsIn(name: string, pattern: RegExp, sizes: Record<string, number>) {
+  return [...name.matchAll(pattern)].map(([, amount, unit]) => {
+    const key = unit!.toLowerCase()
+    return Number(amount!.replace(',', '.')) * (sizes[key.slice(0, 2)] ?? sizes[key[0]!]!)
+  })
+}
+
+/** Which of the two lengths of a step its name repeats: "400m", "1 mile", "10 min easy". */
+function lengthInName(step: any, distance: number, seconds: number) {
+  const name = String(step?.name || '')
+  const distances = amountsIn(
+    name,
+    /(?<![\d.,:])(\d+(?:[.,]\d+)?)[\s-]*(km?|mi(?:les?)?|m(?:trs?|et(?:er|re)s?)?|y(?:r?ds?|ards?))\b(?!\s*pace)/gi,
+    METERS_PER_UNIT
+  )
+  if (distances.some((meters) => Math.abs(meters - distance) <= distance * 0.02)) return 'distance'
+
+  const times = amountsIn(
+    name,
+    /(?<![\d.,:])(\d+(?:[.,]\d+)?)[\s-]*(h(?:(?:ou)?rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)(?![a-z])/gi,
+    SECONDS_PER_UNIT
+  )
+  const total = times.reduce((sum, time) => sum + time, 0)
+  if ([...times, total].some((time) => Math.abs(time - seconds) < 1)) return 'time'
+  return null
+}
+
+/** Whether the distance of a step that also has a duration is only an estimate. */
+function isTimedStep(step: any, distance: number, seconds: number): boolean {
+  if (step?.prescribedBy === 'time' || step?.prescribedBy === 'distance') {
+    return step.prescribedBy === 'time'
+  }
+  const named = lengthInName(step, distance, seconds)
+  if (named) return named === 'time'
+  if (['Warmup', 'Cooldown', 'Rest'].includes(step?.type)) return true
+  if (seconds >= 300 && seconds % 60 === 0) return true
+  return seconds % 30 === 0 && !isPlannedDistance(distance)
+}
+
+/** Whether the steps are as Intervals.icu gave them, in the canonical form or as saved before it. */
+export function isIntervalsImport(structure: any): boolean {
+  if (!structure) return false
+  if (structure.source) return structure.source === 'INTERVALS_IMPORT'
+  return !structure.schemaVersion && ('zoneTimes' in structure || 'locales' in structure)
+}
+
 /**
- * How long a step lasts on a device. A distance wins over a duration, unless it is clearly an
- * estimate: runs were generated with one on their timed steps too, such as 1873 m for 10 minutes.
- * In a pool any length can be planned.
+ * An import saved before `prescribedBy`, with that field. Intervals.icu gives a distance only to the
+ * steps planned by it, next to their estimated time. The stored structure is left as it is.
+ */
+export function markImportedLengths<T>(structure: T): T {
+  const steps = (structure as any)?.steps
+  if (!Array.isArray(steps) || !isIntervalsImport(structure)) return structure
+  let isChanged = false
+  const mark = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    if (step.steps?.length) return { ...step, steps: step.steps.map(mark) }
+    const seconds = Number(step.durationSeconds || step.duration) || 0
+    if (step.prescribedBy || !(Number(step.distance) > 0) || !(seconds > 0)) return step
+    isChanged = true
+    return { ...step, prescribedBy: 'distance' }
+  }
+  const marked = steps.map(mark)
+  return isChanged ? { ...structure, steps: marked } : structure
+}
+
+/**
+ * How long a step lasts, in the app and on a device. Steps saved before `prescribedBy` can have both
+ * a time and a distance without saying which one is an estimate: runs were generated with a
+ * distance on their timed steps too, such as 1873 m for 10 minutes. In a pool a distance always wins.
  */
 export function prescribedStepLength(
   step: any,
@@ -39,9 +109,8 @@ export function prescribedStepLength(
   const seconds = Number(step?.durationSec || step?.durationSeconds || step?.duration) || 0
   const isEstimate =
     seconds > 0 &&
-    seconds % 30 === 0 &&
-    !isPlannedDistance(distance) &&
-    normalizeWorkoutSport(workoutType) !== 'swim'
+    normalizeWorkoutSport(workoutType) !== 'swim' &&
+    isTimedStep(step, distance, seconds)
   if (distance > 0 && !isEstimate) return { type: 'distance', value: distance }
   return { type: seconds > 0 ? 'time' : 'open', value: Math.max(0, seconds) }
 }
@@ -89,108 +158,120 @@ export function inferStepSpeedMps(
   const units = String(target?.units || target?.sourceUnit || '')
     .trim()
     .toLowerCase()
-  if (units === 'm/s') return value
-  if (units.includes('/')) {
-    const secondsPerKm = value * 60
-    if (secondsPerKm > 0) return 1000 / secondsPerKm
-  }
+  if (units.includes('/')) return paceToMps(value, units)
   if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
-    return value * refs.thresholdPace
+    return (value > 3 ? value / 100 : value) * refs.thresholdPace
   if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
     return (value / 100) * refs.thresholdPace
 
   return null
 }
 
-function parseSwimTargetSplitMps(targetSplit: unknown): number | null {
-  if (typeof targetSplit !== 'string') return null
-  const text = targetSplit.trim()
-  if (!text) return null
+/** An amount behind a sign or a decimal point, as in "CSS +10s/100m", is no split of its own. */
+const SPLIT =
+  /(?<![\d.:,\-–]|\+\s*)(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?)(?:\s*[-–]\s*(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d{2,3})\s*(m(?!i)|y)/i
 
-  const candidate = text.includes('-') ? text.split('-')[0]! : text
-  const match = candidate.match(/(\d+):(\d+)\s*\/\s*(25|50|100)m/i)
+/** From 5:33 to 0:37 per 100 m. Anything else in a written split is not the pace of a swim. */
+const SWIM_MPS = { min: 0.3, max: 2.7 }
+
+/** The speeds of a written split such as "1:40/100m", "1:40-1:45/100m" or "50s/50yd". */
+function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null {
+  const match = typeof targetSplit === 'string' ? targetSplit.match(SPLIT) : null
   if (!match) return null
-
-  const minutes = Number(match[1])
-  const seconds = Number(match[2])
-  const meters = Number(match[3])
-  if (
-    !Number.isFinite(minutes) ||
-    !Number.isFinite(seconds) ||
-    !Number.isFinite(meters) ||
-    meters <= 0
-  ) {
-    return null
-  }
-
-  const totalSeconds = minutes * 60 + seconds
-  if (totalSeconds <= 0) return null
-  return meters / totalSeconds
+  const meters = Number(match[7]) * (match[8]!.toLowerCase() === 'y' ? 0.9144 : 1)
+  const speeds = [match.slice(1, 4), match.slice(4, 7)].flatMap(([minutes, rest, seconds]) => {
+    const time = seconds ? Number(seconds) : Number(minutes) * 60 + Number(rest)
+    return time > 0 ? [Number((meters / time).toFixed(4))] : []
+  })
+  if (speeds.some((speed) => speed < SWIM_MPS.min || speed > SWIM_MPS.max)) return null
+  return speeds.length ? { min: Math.min(...speeds), max: Math.max(...speeds) } : null
 }
 
-function inferSwimSpeedMps(
+export const hasPaceValue = (pace: any) =>
+  Boolean(pace) &&
+  !pace.unresolved &&
+  (typeof pace === 'number' || typeof pace.value === 'number' || pace.range || pace.rangeMps)
+
+/** The written split of a swim step as its pace target, or null when it has a pace already. */
+export function splitPaceTarget(step: any) {
+  if (step?.steps?.length || hasPaceValue(step?.pace)) return null
+  const speeds = splitSpeeds(step?.targetSplit)
+  if (!speeds) return null
+  return {
+    metric: 'pace' as const,
+    kind: 'absolute' as const,
+    rangeMps: speeds,
+    range: { start: speeds.min, end: speeds.max },
+    units: 'm/s'
+  }
+}
+
+/** Whether the pace of a step says the same as its written split; null when one of them is missing. */
+export function matchesSplit(step: any): boolean | null {
+  const split = splitSpeeds(step?.targetSplit)
+  const pace = step?.pace?.rangeMps || (step?.pace?.units === 'm/s' ? step.pace : null)
+  const speed = pace && 'min' in pace ? (pace.min + pace.max) / 2 : getTargetMidpoint(pace)
+  if (!split || !speed) return null
+  const own = (split.min + split.max) / 2
+  return Math.abs(speed - own) <= own * 0.005
+}
+
+/**
+ * Speed that the pace target or the split of a swim step says, or null when it has neither. A pace
+ * known in m/s goes before the split, and the split before a share of the threshold pace.
+ */
+function swimTargetSpeedMps(
   step: any,
   refs: SpeedRefs,
   fallbackOrder: readonly StepMetric[]
-): number {
-  const splitSpeed = parseSwimTargetSplitMps(step?.targetSplit)
-  if (splitSpeed && splitSpeed > 0) return splitSpeed
-
+): number | null {
+  const split = splitSpeeds(step?.targetSplit)
+  const isKnownSpeed = step?.pace?.rangeMps || String(step?.pace?.units || '').includes('/')
+  if (split && !isKnownSpeed) return (split.min + split.max) / 2
   if (followsPace(step, fallbackOrder)) {
-    const target = step?.pace
-    const value = getTargetMidpoint(target)
-    if (value !== null && Number.isFinite(value) && value > 0) {
-      const units = String(target?.units || '')
-        .trim()
-        .toLowerCase()
-
-      if (units === 'm/s') return value
-      if (units.includes('/')) {
-        const splitText =
-          units === '/km'
-            ? `${value}:00/1000m`
-            : units === '/100m' || units === '/50m' || units === '/25m'
-              ? `${value}`
-              : ''
-        const parsed = parseSwimTargetSplitMps(splitText)
-        if (parsed && parsed > 0) return parsed
-      }
-      if (units === 'pace' || units === '') {
-        if (value >= 0.2 && value <= 3) return value
-        if (refs.thresholdPace > 0 && value > 0 && value <= 1.5) {
-          return value * refs.thresholdPace
-        }
-      }
-    }
+    const speed = inferStepSpeedMps(step, refs, fallbackOrder)
+    if (speed && speed > 0) return speed
+    const value = getTargetMidpoint(step?.pace)
+    const units = String(step?.pace?.units || '')
+      .trim()
+      .toLowerCase()
+    if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
   }
+  return split ? (split.min + split.max) / 2 : null
+}
 
-  if (refs.thresholdPace > 0) return refs.thresholdPace * 0.75
-  return 0.65
+type EstimateContext = {
+  refs: SpeedRefs
+  fallbackOrder?: readonly StepMetric[]
+  workoutType?: string | null
+}
+
+/** Seconds that a step planned by distance takes at its own target, or null when none says it. */
+export function targetDistanceStepSeconds(step: any, context: EstimateContext): number | null {
+  const distance = Number(step?.distance || 0)
+  if (!(distance > 0)) return null
+  const { refs, fallbackOrder = ['pace'] } = context
+  const sport = normalizeWorkoutSport(context.workoutType)
+  const speed =
+    sport === 'run'
+      ? inferStepSpeedMps(step, refs, fallbackOrder)
+      : sport === 'swim'
+        ? swimTargetSpeedMps(step, refs, fallbackOrder)
+        : null
+  return speed && speed > 0 ? secondsFromDistance(distance, speed) : null
 }
 
 /** Seconds a step planned by distance takes, or 0 without a distance. */
-export function estimateDistanceStepSeconds(
-  step: any,
-  context: {
-    refs: SpeedRefs
-    fallbackOrder?: readonly StepMetric[]
-    workoutType?: string | null
-  }
-): number {
+export function estimateDistanceStepSeconds(step: any, context: EstimateContext): number {
   const distance = Number(step?.distance || 0)
   if (!(distance > 0)) return 0
-  const { refs, fallbackOrder = ['pace'] } = context
-  const workoutType = String(context.workoutType || '').toLowerCase()
+  const seconds = targetDistanceStepSeconds(step, context)
+  if (seconds) return seconds
 
-  if (workoutType.includes('run')) {
-    const speed = inferStepSpeedMps(step, refs, fallbackOrder)
-    if (speed) return secondsFromDistance(distance, speed)
+  const sport = normalizeWorkoutSport(context.workoutType)
+  if (sport === 'swim') {
+    const { thresholdPace } = context.refs
+    return secondsFromDistance(distance, thresholdPace > 0 ? thresholdPace * 0.75 : 0.65)
   }
-  if (workoutType.includes('swim')) {
-    return secondsFromDistance(distance, inferSwimSpeedMps(step, refs, fallbackOrder))
-  }
-  return secondsFromDistance(
-    distance,
-    normalizeWorkoutSport(workoutType) === 'ride' ? RIDE_SPEED_MPS : null
-  )
+  return secondsFromDistance(distance, sport === 'ride' ? RIDE_SPEED_MPS : null)
 }

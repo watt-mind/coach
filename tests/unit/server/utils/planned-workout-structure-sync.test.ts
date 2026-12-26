@@ -170,3 +170,46 @@ describe('scaleStructureToDuration', () => {
     expect(scaled).toEqual(reps(10, on(91)))
   })
 })
+
+describe('rests at the wall', () => {
+  const swim = {
+    steps: [{ type: 'Active', distance: 100, durationSeconds: 100, reps: 6, restSeconds: 20 }]
+  }
+  const remote = {
+    steps: [
+      {
+        reps: 6,
+        steps: [
+          { type: 'Active', distance: 100, durationSeconds: 100 },
+          { type: 'Rest', durationSeconds: 20 }
+        ]
+      }
+    ]
+  }
+
+  it.each([720, 600])('keep an edited swim of %i s from being replaced', (durationSec) => {
+    const local = {
+      structuredWorkout: swim,
+      durationSec,
+      modifiedLocally: true,
+      lastStructureEditSource: 'AI'
+    }
+    const event =
+      durationSec === 720 ? remote : { steps: [{ type: 'Active', durationSeconds: 600 }] }
+    expect(shouldAcceptRemoteStructure(local, event)).toMatchObject({ accept: false })
+  })
+
+  it('count when the session gets another duration', () => {
+    expect(scaleStructureToDuration(swim, 720, 720)).toBeNull()
+    expect(scaleStructureToDuration(swim, 720, 1440)).toMatchObject({
+      steps: [{ durationSeconds: 200, restSeconds: 40 }]
+    })
+  })
+})
+
+it('hashes a structure as before the planned length was noted', () => {
+  const step = { type: 'Active', distance: 400, durationSeconds: 96 }
+  expect(computeStructuredWorkoutHash({ steps: [{ ...step, prescribedBy: 'distance' }] })).toBe(
+    computeStructuredWorkoutHash({ steps: [step] })
+  )
+})

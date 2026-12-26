@@ -103,6 +103,23 @@ export async function findHandSetLoad(
 }
 
 /**
+ * A load set by hand after the AI adjusted the steps; null when the old one was calculated. It
+ * changes by as much as the calculated load: 100 for a session cut to half would be wrong.
+ */
+export async function findAdjustedHandSetLoad(
+  existing: Parameters<typeof findHandSetLoad>[0],
+  adjusted: unknown,
+  userIds: string[]
+) {
+  const load = await findHandSetLoad(existing, userIds)
+  if (load === null) return null
+  const [targeting] = await targetingsFor(userIds, existing.type)
+  const before = computeStructuredWorkoutMetrics(existing.structuredWorkout, targeting!).tss
+  const after = computeStructuredWorkoutMetrics(adjusted, targeting!).tss
+  return before > 0 && after > 0 ? Math.max(1, Math.round((load * after) / before)) : load
+}
+
+/**
  * The load and intensity of a template after its steps changed; `load` is null when the change does
  * not affect them. A load entered by hand stays.
  */

@@ -1,3 +1,5 @@
+import { expandWallRests } from '../../shared/planned-wall-rests'
+
 function hasNonEmptySteps(steps: unknown): boolean {
   return Array.isArray(steps) && steps.length > 0
 }
@@ -59,7 +61,7 @@ export function workStepSignature(step: any): string {
  * threshold" written as three consecutive identical Active steps with no
  * recovery between them, and no repeat wrapper.
  *
- * `hasValidRepeatBlockRecovery` only inspects steps with `reps > 1`, so a
+ * `checkRepeatRecovery` only inspects steps with `reps > 1`, so a
  * flattened set has no step it examines and passes untouched. The athlete then
  * receives what is effectively one continuous 24-minute threshold block.
  *
@@ -100,12 +102,18 @@ function findFlattenedRepeatWithoutRecovery(steps: any[]): string | null {
   return runLength > 1 ? violation() : null
 }
 
-export function hasValidRepeatBlockRecovery(steps: unknown): {
-  valid: boolean
-  reason: string | null
-} {
-  if (!Array.isArray(steps)) return { valid: true, reason: null }
+type RecoveryCheck = { valid: boolean; reason: string | null }
 
+/** Checks the steps with their rests at the wall and send-offs written out. */
+export function hasValidRepeatBlockRecovery(
+  steps: unknown,
+  options: { thresholdPace?: number | null } = {}
+): RecoveryCheck {
+  if (!Array.isArray(steps)) return { valid: true, reason: null }
+  return checkRepeatRecovery(expandWallRests(steps, options))
+}
+
+function checkRepeatRecovery(steps: any[]): RecoveryCheck {
   const flattened = findFlattenedRepeatWithoutRecovery(steps)
   if (flattened) return { valid: false, reason: flattened }
 
@@ -117,13 +125,10 @@ export function hasValidRepeatBlockRecovery(steps: unknown): {
 
     if (reps > 1) {
       if (!hasSubSteps) {
-        const restSec = Number((step as any).restSeconds) || 0
-        if (restSec <= 0) {
-          const stepName = (step as any).name || 'Interval'
-          return {
-            valid: false,
-            reason: `repeat block "${stepName}" with ${reps} reps lacks recovery/rest steps`
-          }
+        const stepName = (step as any).name || 'Interval'
+        return {
+          valid: false,
+          reason: `repeat block "${stepName}" with ${reps} reps lacks recovery/rest steps`
         }
       } else {
         const childSteps = (step as any).steps as any[]
@@ -133,7 +138,6 @@ export function hasValidRepeatBlockRecovery(steps: unknown): {
           const childIntent = String(child.intent || '').toLowerCase()
           const durationSec = Number(child.durationSeconds) || Number(child.duration) || 0
           const distM = Number(child.distanceMeters) || Number(child.distance) || 0
-          const restSec = Number(child.restSeconds) || 0
 
           const isRecoveryTypeOrIntent =
             childType === 'rest' ||
@@ -142,15 +146,12 @@ export function hasValidRepeatBlockRecovery(steps: unknown): {
             childIntent === 'rest' ||
             childIntent === 'easy'
 
-          const hasDurationOrDistanceOrRest = durationSec > 0 || distM > 0 || restSec > 0
-
-          if (isRecoveryTypeOrIntent && hasDurationOrDistanceOrRest) return true
-          if (restSec > 0) return true
+          if (isRecoveryTypeOrIntent && (durationSec > 0 || distM > 0)) return true
 
           if (Array.isArray(child.steps) && child.steps.length > 0) {
             const childReps = Number(child.reps ?? child.repeat ?? child.intervals ?? 1)
             if (childReps > 1) {
-              const nestedRes = hasValidRepeatBlockRecovery([child])
+              const nestedRes = checkRepeatRecovery([child])
               return nestedRes.valid
             }
           }
@@ -169,7 +170,7 @@ export function hasValidRepeatBlockRecovery(steps: unknown): {
     }
 
     if (hasSubSteps) {
-      const childCheck = hasValidRepeatBlockRecovery((step as any).steps)
+      const childCheck = checkRepeatRecovery((step as any).steps)
       if (!childCheck.valid) return childCheck
     }
   }

@@ -18,6 +18,7 @@ import {
 } from './structured-workout-persistence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
+import { nameStepsOutOfRange } from './step-issue-message'
 import { markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
@@ -92,7 +93,7 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
   const limitIssues = validateStructuredWorkoutLimits(canonical)
   const semanticIssues =
     options.source === 'AI_GENERATION' || options.source === 'MANUAL_EDIT'
-      ? validateCanonicalSemantics(canonical)
+      ? nameStepsOutOfRange(canonical, validateCanonicalSemantics(canonical, options.workoutType))
       : []
   const issues = [
     ...limitIssues,

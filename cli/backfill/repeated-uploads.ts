@@ -81,7 +81,8 @@ export async function findRepeatedUploads(
     if (records.length < 2) continue // changed meanwhile
     const workouts = await attachRecordingSizes(
       prisma,
-      await attachStreamsToWorkouts(records, { fields: [] })
+      await attachStreamsToWorkouts(records, { fields: [] }),
+      records.map((w) => w.id)
     )
     let grouped = 0
     // The deduplication decides which ones belong together and which one has the most data.
