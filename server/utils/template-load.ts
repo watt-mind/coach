@@ -1,7 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import { computeStructuredWorkoutMetrics } from './structured-workout-persistence'
+import {
+  computeStructuredWorkoutMetrics,
+  hasRenderableStructure
+} from './structured-workout-persistence'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { resolveSportLoadTargeting } from './sport-load-targeting'
 
 /**
  * Marks a structure whose template has a load that was entered by hand. Its steps can later come to
@@ -36,25 +39,24 @@ export function isTemplateSessionEdited(before: TemplateSession, now: TemplateSe
 
 type Targeting = Parameters<typeof computeStructuredWorkoutMetrics>[1]
 
+/** A stored load can also come from a release that calculated it without the zones. */
+function withoutZones(targeting: Targeting): Targeting {
+  const { ftp, lthr, maxHr, thresholdPace } = targeting.refs
+  return { ...targeting, refs: { ftp, lthr, maxHr, thresholdPace } }
+}
+
 /**
  * The thresholds a stored load may have been calculated with: those of the given users, in that
- * order, and none.
+ * order, with and without their zones, and none.
  */
 async function targetingsFor(userIds: string[], workoutType: string): Promise<Targeting[]> {
   const settings = await Promise.all(
     [...new Set(userIds)].map((id) => sportSettingsRepository.getForActivityType(id, workoutType))
   )
-  return [...settings, null].map((entry: any) => ({
-    refs: {
-      ftp: Number(entry?.ftp || 0),
-      lthr: Number(entry?.lthr || 0),
-      maxHr: Number(entry?.maxHr || 0),
-      thresholdPace: Number(entry?.thresholdPace || 0)
-    },
-    fallbackOrder: resolveWorkoutTargeting(entry || {}).targetPolicy
-      .fallbackOrder as Targeting['fallbackOrder'],
-    workoutType
-  }))
+  return [...settings, null].flatMap((entry: any) => {
+    const targeting = { ...resolveSportLoadTargeting(entry), workoutType }
+    return entry ? [targeting, withoutZones(targeting)] : [targeting]
+  })
 }
 
 /**
@@ -95,20 +97,15 @@ export async function isHandSetLoad(
   return !isCalculated(load, intensity, structure, await targetingsFor(userIds, workoutType))
 }
 
-/**
- * The load of a template that was set by hand, for writers that replace its steps; else null.
- */
-export async function findHandSetLoad(
-  template: {
-    tss?: number | null
-    workIntensity?: number | null
-    durationSec?: number | null
-    type: string
-    structuredWorkout?: unknown
-  },
-  userIds: string[]
-) {
-  const { tss, workIntensity, durationSec, type, structuredWorkout } = template
+type LoadedSession = {
+  tss?: number | null
+  workIntensity?: number | null
+  durationSec?: number | null
+  structuredWorkout?: unknown
+}
+
+function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
+  const { tss, workIntensity, durationSec, structuredWorkout } = session
   if (!tss) return null
   const structure = structuredWorkout as any
   // The AI jobs rate strength work at 40 TSS per hour of their own duration estimate, which the
@@ -120,8 +117,45 @@ export async function findHandSetLoad(
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null
-  const isHandSet = await isHandSetLoad(tss, workIntensity, structure, type, userIds)
-  return isHandSet ? tss : null
+  return tss > 0 && !isCalculated(tss, workIntensity, structure, targetings) ? tss : null
+}
+
+/**
+ * The load of a template that was set by hand, for writers that replace its steps; else null.
+ */
+export async function findHandSetLoad(
+  template: LoadedSession & { type: string },
+  userIds: string[]
+) {
+  if (!template.tss) return null
+  return handSetLoadOf(template, await targetingsFor(userIds, template.type))
+}
+
+function scaleLoad(load: number, before: unknown, after: unknown, targeting: Targeting) {
+  const old = computeStructuredWorkoutMetrics(before, targeting).tss
+  const now = computeStructuredWorkoutMetrics(after, targeting).tss
+  return old > 0 && now > 0 ? Math.max(1, Math.round((load * now) / old)) : load
+}
+
+/**
+ * The load of a planned session after its steps were edited, when it was set by hand; else null. An
+ * edit by the athlete keeps it, one by the AI changes it by as much as the calculated load. A load
+ * planned before there were steps is an estimate, which the first steps replace.
+ */
+export function findEditedSessionLoad(
+  previous: LoadedSession | null | undefined,
+  next: unknown,
+  targeting: Targeting,
+  mode: 'keep' | 'scale'
+) {
+  if (!previous?.tss || !hasRenderableStructure(previous.structuredWorkout)) return null
+  const load = handSetLoadOf(previous, [
+    targeting,
+    withoutZones(targeting),
+    { ...targeting, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+  ])
+  if (load === null || mode === 'keep') return load
+  return scaleLoad(load, previous.structuredWorkout, next, targeting)
 }
 
 /**
@@ -136,9 +170,7 @@ export async function findAdjustedHandSetLoad(
   const load = await findHandSetLoad(existing, userIds)
   if (load === null) return null
   const [targeting] = await targetingsFor(userIds, existing.type)
-  const before = computeStructuredWorkoutMetrics(existing.structuredWorkout, targeting!).tss
-  const after = computeStructuredWorkoutMetrics(adjusted, targeting!).tss
-  return before > 0 && after > 0 ? Math.max(1, Math.round((load * after) / before)) : load
+  return scaleLoad(load, existing.structuredWorkout, adjusted, targeting!)
 }
 
 /**

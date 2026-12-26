@@ -114,6 +114,24 @@ describe('the load of a library session after an edit', () => {
     expect(emptied.tss).not.toBe(90)
   })
 
+  it('does not count a distance as repetitions', async () => {
+    const blocks = [
+      {
+        type: 'single_exercise',
+        title: 'Carry',
+        steps: [
+          {
+            name: 'Carry',
+            prescriptionMode: 'distance_meters',
+            setRows: [{ index: 1, value: '400' }]
+          }
+        ]
+      }
+    ]
+    const emptied = await save(90, { structuredWorkout: { blocks }, tss: null })
+    expect(emptied).toMatchObject({ tss: 4, durationSec: 357 })
+  })
+
   it('stays next to the new intensity when other steps come to the same load', async () => {
     const written = await save(90, { structuredWorkout: ride(2400, 0.98) })
     expect(written).toMatchObject({ tss: 90, workIntensity: 0.98 })

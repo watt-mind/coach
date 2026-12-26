@@ -21,9 +21,9 @@ import { cleanIntervalsDescription, normalizeIntervalsSportType } from './interv
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
-import { markHandSetLoad } from './template-load'
+import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
+import { findEditedSessionLoad, markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -45,7 +45,7 @@ export type CanonicalWriteOptions = {
   structure: unknown
   syncStatus?: string | null
   zoneProfileSnapshot?: ZoneProfileSnapshot
-  refs?: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+  refs?: LoadRefs
   fallbackOrder?: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
   preservePlannedDuration?: number | null
   /** Sport of the workout. Runs get a distance from their pace targets. */
@@ -62,26 +62,16 @@ function mapEditSource(source: WriteSource) {
   return 'USER' as const
 }
 
-function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null) {
-  const { targetPolicy } = resolveWorkoutTargeting(sportSettings || {})
+function metricsContext(options: CanonicalWriteOptions) {
   return {
-    refs: {
-      ftp: Number(sportSettings?.ftp || userFtp || 0),
-      lthr: Number(sportSettings?.lthr || 0),
-      maxHr: Number(sportSettings?.maxHr || 0),
-      thresholdPace: Number(sportSettings?.thresholdPace || 0)
-    },
-    fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
-  }
+    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
+    workoutType: options.workoutType
+  } satisfies Parameters<typeof computeStructuredWorkoutMetrics>[1]
 }
 
 function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assumeSpeed = false) {
-  return computeStructuredWorkoutMetrics(structure, {
-    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
-    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
-    workoutType: options.workoutType,
-    assumeSpeed
-  })
+  return computeStructuredWorkoutMetrics(structure, { ...metricsContext(options), assumeSpeed })
 }
 
 /** Builds the Prisma update payload for a canonical structure write. */
@@ -132,7 +122,7 @@ export function buildRemoteImportAcceptedWriteData(options: {
   allowDiagnostics?: boolean
   incrementRevision?: boolean
 }) {
-  const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
   const seenAt = options.seenAt || new Date()
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'INTERVALS_IMPORT',
@@ -163,7 +153,7 @@ export function buildTemplateStructureWriteData(options: {
   allowDiagnostics?: boolean
   syncStatus?: string | null
 }) {
-  const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
     structure: options.structure,
@@ -985,6 +975,11 @@ export async function writeCanonicalPlannedWorkoutStructure(
     expectedStructureRevision?: number
     /** Together with it: writes only while this is the version of Intervals.icu to choose from. */
     expectedRemoteStructureHash?: string | null
+    /**
+     * What a manual edit does to a load that was set by hand, unless `extra` has one: it stays,
+     * scales with the steps (edits by the AI), or is calculated again.
+     */
+    handSetLoad?: 'keep' | 'scale' | 'recalculate'
     tx?: DbClient
   }
 ) {
@@ -1002,6 +997,16 @@ export async function writeCanonicalPlannedWorkoutStructure(
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
+
+  const loadMode = options.handSetLoad ?? 'keep'
+  if (
+    options.source === 'MANUAL_EDIT' &&
+    loadMode !== 'recalculate' &&
+    options.extra?.tss === undefined
+  ) {
+    const load = findEditedSessionLoad(previous, canonical, metricsContext(options), loadMode)
+    if (load !== null) data.tss = load
+  }
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.

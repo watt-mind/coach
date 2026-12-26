@@ -14,6 +14,7 @@ import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
@@ -82,6 +83,7 @@ import {
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
   settleStepLength,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics,
   hasRenderableStructure
 } from '../server/utils/structured-workout-persistence'
@@ -748,6 +750,14 @@ export async function runAdjustStructuredWorkout(
       type: workout.type,
       hasExistingStructure: Boolean(workout.structuredWorkout),
       durationSec: workout.durationSec
+    })
+
+    // The requested changes are written into `workout` below, so what was stored is kept apart.
+    const storedSession = structuredClone({
+      type: workout.type,
+      durationSec: workout.durationSec,
+      workIntensity: workout.workIntensity,
+      structuredWorkout: workout.structuredWorkout
     })
 
     const requestedGeneratorMode = resolveStructureGeneratorModeForWorkout(workout.type || '')
@@ -1473,23 +1483,11 @@ OUTPUT JSON matching the schema.`
     const totalDistance = computedTotals.distance
     let totalDuration = computedTotals.duration
     let totalTSS = computedTotals.tss
-    if (Array.isArray(structure.exercises) && structure.exercises.length > 0) {
-      const strengthMetrics = computeStrengthExerciseMetrics(structure.exercises)
+    const strengthExercises = collectStrengthExercises(structure)
+    if (strengthExercises.length > 0) {
+      const strengthMetrics = computeStrengthExerciseMetrics(strengthExercises)
       totalDuration += strengthMetrics.durationSec
       totalTSS += strengthMetrics.tss
-    }
-    if (Array.isArray(structure.blocks) && structure.blocks.length > 0) {
-      let blockDuration = 0
-      for (const block of structure.blocks) {
-        const blockSteps = Array.isArray(block?.steps) ? block.steps : []
-        for (const step of blockSteps) {
-          blockDuration += Number(step?.durationSeconds || step?.duration || 0)
-        }
-      }
-      totalDuration += blockDuration
-      if (blockDuration > 0 && totalTSS === 0) {
-        totalTSS += (blockDuration / 3600) * 40
-      }
     }
     logStage('structure-normalized', {
       totalDistance,
@@ -1562,7 +1560,13 @@ OUTPUT JSON matching the schema.`
         zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
         expectedGenerationRevision: payload.generationRevision,
         syncStatus: workout.syncStatus,
-        refs: { ftp, lthr, maxHr, thresholdPace },
+        refs: {
+          ...resolveSportLoadTargeting(sportSettings).refs,
+          ftp,
+          lthr,
+          maxHr,
+          thresholdPace
+        },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
         // The duration that was asked for is only met roughly; what counts is that of the steps.
         preservePlannedDuration: resolvePreservedPlannedDurationSec({
@@ -1687,7 +1691,7 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: workoutTemplateId! }
       })
-      if (!current || isTemplateSessionEdited(workout, current)) return discardResult()
+      if (!current || isTemplateSessionEdited(storedSession, current)) return discardResult()
       const handSetLoad = await findAdjustedHandSetLoad(current, canonicalStructure, [
         workout.userId
       ])

@@ -141,6 +141,7 @@
   "structure_generating": "La structure de cette séance est encore en cours de génération. Attendez la fin ou régénérez-la avant de la modifier.",
   "structure_changed": "Cette séance a été modifiée après son ouverture. Rechargez-la avant d’enregistrer.",
   "structure_no_steps": "Aucune étape trouvée dans le texte. Commencez chaque étape par \"-\", par exemple \"- 10m 60%\".",
+  "structure_unread_lines": "Ces lignes du texte ressemblent à des intervalles mais n'ont pas pu être lues : {lines}. Écrivez chaque étape comme \"- 10m 60%\".",
   "structure_empty_repeat": "Une répétition comme 4x doit avoir ses étapes sur les lignes en dessous, en retrait de deux espaces.",
   "free_adjust_window": "Avec le forfait gratuit, l’ajustement des séances structurées est limité à 4 semaines à l’avance. Passez à Pro pour planifier plus loin.",
   "free_generate_window": "Avec le forfait gratuit, la génération de séances structurées est limitée à 4 semaines à l’avance. Passez à Pro pour planifier plus loin.",

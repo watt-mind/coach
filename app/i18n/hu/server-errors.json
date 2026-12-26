@@ -141,6 +141,7 @@
   "structure_generating": "Az edzés struktúrája még készül. Szerkesztés előtt várd meg, vagy generáld újra.",
   "structure_changed": "Az edzés megváltozott, mióta megnyitottad. Mentés előtt töltsd be újra.",
   "structure_no_steps": "A szövegben nincs lépés. Minden lépést \"-\" jellel kezdj, például \"- 10m 60%\".",
+  "structure_unread_lines": "A szöveg alábbi sorai intervallumnak tűnnek, de nem értelmezhetők: {lines}. Minden lépést így írj: \"- 10m 60%\".",
   "structure_empty_repeat": "Az olyan ismétléshez, mint a 4x, az alatta lévő sorokban, két szóközzel behúzva kellenek a lépések.",
   "free_adjust_window": "Ingyenes csomagban a strukturált edzés legfeljebb 4 héttel előre módosítható. Hosszabb tervezéshez válts Pro csomagra.",
   "free_generate_window": "Ingyenes csomagban strukturált edzés legfeljebb 4 héttel előre generálható. Hosszabb tervezéshez válts Pro csomagra.",

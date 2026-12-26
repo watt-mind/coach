@@ -18,6 +18,7 @@ import {
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
@@ -1664,7 +1665,13 @@ OUTPUT JSON matching the schema.`
         zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
         expectedGenerationRevision: payload.generationRevision,
         syncStatus: workout.syncStatus,
-        refs: { ftp, lthr, maxHr, thresholdPace },
+        refs: {
+          ...resolveSportLoadTargeting(sportSettings).refs,
+          ftp,
+          lthr,
+          maxHr,
+          thresholdPace
+        },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
         // The duration that was asked for is only met roughly; what counts is that of the steps.
         preservePlannedDuration: resolvePreservedPlannedDurationSec({

@@ -163,6 +163,49 @@ describe('PATCH /api/workouts/planned/:id/structure', () => {
     } as any)
   })
 
+  describe('the text editor', () => {
+    const opened = 'Bring water\n\n- 1h 60%'
+    const patchText = async (text: string, extra = {}) => {
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        id: 'workout-1',
+        userId: 'user-1',
+        type: 'Ride',
+        durationSec: 3600,
+        description: 'Bring water',
+        syncStatus: 'LOCAL_ONLY',
+        structuredWorkout: {
+          steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.6, units: '%' } }],
+          messages: [{ timestamp: 2700, text: 'Push' }]
+        },
+        user: { ftp: 250 }
+      } as any)
+      return (await getHandler())({
+        params: { id: 'workout-1' },
+        body: { text, openedText: opened, ...extra }
+      } as any)
+    }
+    const written = () => vi.mocked(writeCanonicalPlannedWorkoutStructure).mock.lastCall![0] as any
+
+    it('saves nothing when a line that looks like an interval cannot be read', async () => {
+      await expect(patchText('- 10m 60%\n20m 90%\n- 5m 50%')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('could not be read: 2.')
+      })
+      expect(writeCanonicalPlannedWorkoutStructure).not.toHaveBeenCalled()
+    })
+
+    it('saves the edited description and moves the messages with the steps', async () => {
+      await patchText('Bring two bottles\n\n- 30m 60%')
+      expect(written().extra.description).toBe('Bring two bottles')
+      expect(written().structure.messages).toEqual([{ timestamp: 1350, text: 'Push' }])
+    })
+
+    it('leaves the description alone for clients that do not send the opened text', async () => {
+      await patchText('- 30m 60%', { openedText: undefined })
+      expect(written().extra).not.toHaveProperty('description')
+    })
+  })
+
   it('saves strength-only structure payloads without interval steps', async () => {
     const handler = await getHandler()
 

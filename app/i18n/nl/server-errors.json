@@ -141,6 +141,7 @@
   "structure_generating": "De structuur van deze workout wordt nog gemaakt. Wacht tot die klaar is of genereer opnieuw voordat je bewerkt.",
   "structure_changed": "Deze workout is gewijzigd nadat je hem hebt geopend. Laad hem opnieuw voordat je opslaat.",
   "structure_no_steps": "Er staan geen stappen in de tekst. Begin elke stap met \"-\", bijvoorbeeld \"- 10m 60%\".",
+  "structure_unread_lines": "Deze regels in de tekst lijken op intervallen, maar konden niet worden gelezen: {lines}. Schrijf elke stap als \"- 10m 60%\".",
   "structure_empty_repeat": "Een herhaling zoals 4x heeft stappen nodig op de regels eronder, met twee spaties ingesprongen.",
   "free_adjust_window": "Met het gratis abonnement kun je gestructureerde workouts maximaal 4 weken vooruit aanpassen. Upgrade naar Pro om verder te plannen.",
   "free_generate_window": "Met het gratis abonnement kun je gestructureerde workouts maximaal 4 weken vooruit genereren. Upgrade naar Pro om verder te plannen.",

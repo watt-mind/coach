@@ -5,6 +5,7 @@ import { Prisma, type PlannedWorkout } from '@prisma/client'
 export {
   getStructuredWorkoutStepDurationSec,
   hasOnlySteps,
+  moveMessagesWithSteps,
   scaleStructureToDuration
 } from '../../shared/planned-step-scaling'
 
