@@ -34,34 +34,42 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     workoutsLoaded.value = true
   }
 
+  let workoutRequest = 0
   async function fetchTodayWorkout() {
+    const request = ++workoutRequest
     loadingWorkout.value = true
     try {
       const data = (await ($fetch as any)('/api/workouts/planned/today')) as any[]
-      setTodayWorkouts(data || [])
+      if (request === workoutRequest) setTodayWorkouts(data || [])
     } catch (error) {
+      if (request !== workoutRequest) return
       // What was loaded before stays; a failure must not read as "nothing planned"
       console.error('Failed to fetch today workouts:', error)
       workoutsFailed.value = true
     } finally {
-      loadingWorkout.value = false
-      workoutsLoaded.value = true
+      if (request === workoutRequest) {
+        loadingWorkout.value = false
+        workoutsLoaded.value = true
+      }
     }
   }
 
-  async function fetchTodayRecommendation() {
-    loading.value = true
+  let recommendationRequest = 0
+  async function fetchTodayRecommendation({ background = false } = {}) {
+    const request = ++recommendationRequest
+    loading.value = !background
     try {
       const data = await ($fetch as any)('/api/recommendations/today')
-      todayRecommendation.value = data ?? null
+      if (request === recommendationRequest) todayRecommendation.value = data ?? null
     } catch (error: any) {
+      if (request !== recommendationRequest) return
       if (error?.statusCode === 404) {
         todayRecommendation.value = null
       } else {
         console.error('Error fetching recommendation:', error)
       }
     } finally {
-      loading.value = false
+      if (request === recommendationRequest) loading.value = false
     }
   }
 

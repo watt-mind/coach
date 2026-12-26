@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { flushPromises } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { defineComponent, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
@@ -9,6 +9,8 @@ import NutritionFuelingCard from '../../../../app/components/dashboard/Nutrition
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
 import { useUserStore } from '../../../../app/stores/user'
+
+enableAutoUnmount(afterEach)
 
 // `t` from @tolgee/vue is used both as a plain function in templates
 // (`t('key')`) and as `t.value('key')` inside computed()/plain functions in
@@ -609,6 +611,25 @@ describe('Dashboard server data on hydration', () => {
     wrapper.unmount()
   })
 
+  it('keeps the existing answer visible while refreshing an older page', async () => {
+    const advice = Promise.withResolvers<{ id: string }>()
+    vi.stubGlobal('$fetch', (url: string) =>
+      url === '/api/recommendations/today' ? advice.promise : fetch(url)
+    )
+    const wrapper = await hydrate(60000)
+    const store = useRecommendationStore()
+    try {
+      expect(store.loading).toBe(false)
+      expect(store.todayRecommendation).toEqual({ id: 'advice' })
+      expect(store.todayWorkouts).toEqual([{ title: 'Ride' }])
+      advice.resolve({ id: 'updated' })
+      await flushPromises()
+      expect(store.todayRecommendation).toEqual({ id: 'updated' })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('reloads a live page restored from the back/forward cache', async () => {
     const wrapper = await hydrate(100)
     const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => {})
@@ -618,4 +639,58 @@ describe('Dashboard server data on hydration', () => {
     expect(reload).toHaveBeenCalled()
     wrapper.unmount()
   })
+})
+
+it('replaces day-specific widgets at athlete midnight and ignores late replies', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date('2026-07-31T09:59:59Z'))
+  const routes = [
+    '/api/workouts/planned/today',
+    '/api/recommendations/today',
+    '/api/checkin/today',
+    '/api/workouts/planned/upcoming'
+  ]
+  const requests = routes.map(() => [
+    Promise.withResolvers<unknown>(),
+    Promise.withResolvers<unknown>()
+  ])
+  const counts = routes.map(() => 0)
+  vi.stubGlobal('$fetch', async (url: string) => {
+    if (url === '/api/user/onboarding-status') return { activationComplete: true }
+    if (url === '/api/profile/dashboard') return { profile: { timezone: 'Pacific/Kiritimati' } }
+    const index = routes.indexOf(url)
+    if (index >= 0) return requests[index]![counts[index]!++]!.promise
+    return []
+  })
+  const wrapper = await mountPage()
+  try {
+    const store = useRecommendationStore()
+    const checkin = useCheckinStore()
+    const page = wrapper.vm as any
+    store.setTodayWorkouts([{ id: 'old' }])
+    store.todayRecommendation = { id: 'old' }
+    checkin.currentCheckin = { id: 'old' }
+    page.upcomingWorkouts = [{ id: 'old' }]
+    expect(counts).toEqual([1, 1, 1, 1])
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(counts).toEqual([2, 2, 2, 2])
+    expect(store.todayWorkouts).toEqual([])
+    expect(store.todayRecommendation).toBeNull()
+    expect(checkin.currentCheckin).toBeNull()
+    expect(page.upcomingWorkouts).toEqual([])
+    for (const index of [1, 0]) {
+      const row = { id: index === 1 ? 'new' : 'late' }
+      const replies = [[row], row, row, { workouts: [row] }]
+      requests.forEach((pair, route) => pair[index]!.resolve(replies[route]))
+      await flushPromises()
+      expect(store.todayWorkouts).toEqual([{ id: 'new' }])
+      expect(store.todayRecommendation).toEqual({ id: 'new' })
+      expect(checkin.currentCheckin).toEqual({ id: 'new' })
+      expect(page.upcomingWorkouts).toEqual([{ id: 'new' }])
+    }
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  }
 })

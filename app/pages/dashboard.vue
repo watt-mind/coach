@@ -591,7 +591,8 @@
 
     hasLoadedDashboardWidgets.value = true
     await Promise.all([
-      !reuseToday && recommendationStore.fetchTodayRecommendation(),
+      !reuseToday &&
+        recommendationStore.fetchTodayRecommendation({ background: hasInitialToday.value }),
       !reuseToday && recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
@@ -601,6 +602,22 @@
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
   }
+
+  watch(localDay, () => {
+    if (!hasLoadedDashboardWidgets.value && !hasInitialToday.value) return
+    hasInitialToday.value = false
+    recommendationStore.todayWorkouts = []
+    recommendationStore.workoutsLoaded = false
+    recommendationStore.workoutsFailed = false
+    recommendationStore.todayRecommendation = null
+    checkinStore.currentCheckin = null
+    upcomingWorkouts.value = []
+    if (!hasLoadedDashboardWidgets.value) return
+    void recommendationStore.fetchTodayWorkout()
+    void recommendationStore.fetchTodayRecommendation()
+    void checkinStore.fetchToday()
+    void fetchUpcomingWorkouts()
+  })
 
   let nutritionRequest = 0
 
@@ -655,22 +672,25 @@
     void fetchUpcomingWorkouts()
   }
 
+  let upcomingRequest = 0
   async function fetchUpcomingWorkouts() {
+    const request = ++upcomingRequest
     loadingUpcoming.value = true
     upcomingWorkoutsError.value = null
     try {
       const { workouts } = (await ($fetch as any)('/api/workouts/planned/upcoming')) as {
         workouts: any[]
       }
-      if (workouts) {
+      if (request === upcomingRequest && workouts) {
         upcomingWorkouts.value = workouts
       }
     } catch (error: any) {
+      if (request !== upcomingRequest) return
       console.error('Failed to fetch upcoming workouts:', error)
       upcomingWorkoutsError.value =
         error?.statusMessage || error?.message || t.value('upcoming_workouts_error')
     } finally {
-      loadingUpcoming.value = false
+      if (request === upcomingRequest) loadingUpcoming.value = false
     }
   }
 
@@ -757,7 +777,7 @@
         userStore.fetchProfile(Boolean(userStore.profile) && !skipFreshSsrRefresh),
         !reuseToday && refreshOnboardingStatus()
       ])
-      void loadDashboardWidgets(reuseToday)
+      void loadDashboardWidgets(reuseToday && hasInitialToday.value)
     } finally {
       isLoading.value = false
     }
