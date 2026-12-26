@@ -49,10 +49,10 @@
             icon="i-ph-arrow-left-bold"
             variant="ghost"
             size="sm"
-            :disabled="isEditMode && !form.eventIds.length"
+            :disabled="isEditMode && missingRequiredEvent"
             @click="
               () => {
-                if (!isEditMode || form.eventIds.length) step = isEditMode ? 3 : 1
+                if (!isEditMode || !missingRequiredEvent) step = isEditMode ? 3 : 1
               }
             "
           />
@@ -156,7 +156,7 @@
               size="lg"
               color="primary"
               icon="i-ph-arrow-right-bold"
-              :disabled="form.eventIds.length === 0"
+              :disabled="missingRequiredEvent"
               @click="
                 () => {
                   step = 3
@@ -640,6 +640,10 @@
     source: undefined as string | undefined
   })
 
+  const missingRequiredEvent = computed(() => {
+    const hadEvents = props.goal?.events?.length ?? Boolean(props.goal?.eventId)
+    return !form.eventIds.length && (!isEditMode.value || !!hadEvents)
+  })
   const blankForm = { ...form }
   const inPounds = computed(
     () =>
@@ -951,7 +955,7 @@
   }
 
   async function saveGoal() {
-    if (isEditMode.value && selectedType.value === 'EVENT' && !form.eventIds.length) {
+    if (isEditMode.value && selectedType.value === 'EVENT' && missingRequiredEvent.value) {
       step.value = 2
       return
     }

@@ -52,6 +52,18 @@ describe('PATCH /api/goals/:id event IDOR', () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue(ownedGoal as any)
   })
 
+  it('allows editing a goal whose event was already deleted', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...ownedGoal, type: 'EVENT' } as any)
+    await expect(
+      (await getHandler())({
+        context: { params: { id: 'goal-1' } },
+        body: { title: 'Edited', eventIds: [] }
+      } as any)
+    ).resolves.toMatchObject({ success: true })
+    expect(prisma.goal.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ title: 'Edited' }) })
+    )
+  })
   it('rejects removing the last event from an event goal', async () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({
       ...ownedGoal,

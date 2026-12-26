@@ -239,6 +239,17 @@ describe('EventGoalWizard', () => {
       expect(vm.form).toMatchObject({ title: 'Personal', description: 'Mine' })
     })
 
+    it('allows returning and saving after the linked event was deleted elsewhere', async () => {
+      const wrapper = await editGoal({ events: [] })
+      const vm = wrapper.vm as any
+      vm.step = 2
+      await wrapper.vm.$nextTick()
+      await wrapper.find('button').trigger('click')
+      expect.soft(vm.step).toBe(3)
+      vm.form.title = 'Edited'
+      await vm.saveGoal()
+      expect(sentBody('PATCH')).toMatchObject({ title: 'Edited' })
+    })
     it('cannot go back to configuration or save an empty event selection', async () => {
       const wrapper = await editGoal({ events: [event] })
       const vm = wrapper.vm as any
