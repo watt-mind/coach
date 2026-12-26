@@ -1,7 +1,12 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
-import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
+import {
+  getEndOfDayUTC,
+  getUserTimezone,
+  getStartOfYearUTC,
+  getStartOfDaysAgoUTC
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import {
   getBestPowersByWorkout,
@@ -27,7 +32,8 @@ type FreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
 function getDaysSince(date: Date | null, now: Date): number | null {
   if (!date) return null
   const msInDay = 24 * 60 * 60 * 1000
-  return Math.floor((now.getTime() - date.getTime()) / msInDay)
+  // An entry without a time can be a few hours ahead, at noon of today.
+  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / msInDay))
 }
 
 function getFreshnessState(daysSince: number | null): FreshnessState {
@@ -127,7 +133,8 @@ export default defineEventHandler(async (event) => {
 
   // Single query over the whole history; current-period workouts are filtered from it in memory.
   const allTimeWorkouts = await workoutRepository.getForUser(userId, {
-    endDate: now,
+    // A workout entered without a time sits at noon of its day, also before noon.
+    endDate: getEndOfDayUTC(await getUserTimezone(userId), now),
     tags,
     includeDuplicates: false,
     where: sportTypeFilter(sport),

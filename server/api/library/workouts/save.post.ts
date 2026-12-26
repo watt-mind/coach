@@ -103,8 +103,12 @@ export default defineEventHandler(async (event) => {
         durationSec: sourceData.durationSec || 0,
         tss: sourceData.tss,
         workIntensity: sourceData.workIntensity,
-        // The mark is about the load of the template that the session was scheduled from.
-        structuredWorkout: markHandSetLoad(sourceData.structuredWorkout, false),
+        // The mark is about the load of the template that the session was scheduled from. A zero
+        // is only a load with it.
+        structuredWorkout: markHandSetLoad(
+          sourceData.structuredWorkout,
+          sourceData.tss === 0 && Boolean((sourceData.structuredWorkout as any)?.isLoadHandSet)
+        ),
         tags: tags || []
       },
       include: {

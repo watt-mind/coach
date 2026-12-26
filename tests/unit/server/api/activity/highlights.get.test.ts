@@ -95,6 +95,34 @@ describe('GET /api/activity/highlights', () => {
     expect(result.load.hasEnoughHistory).toBe(true)
   })
 
+  it("counts today's workout entered without a time also before noon", async () => {
+    vi.setSystemTime(new Date('2026-12-25T08:00:00.000Z'))
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+    vi.mocked(workoutRepository.count).mockResolvedValue(0)
+
+    const { default: handler } = await import('../../../../../server/api/activity/highlights.get')
+    await handler({} as any)
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.endDate).toEqual(
+      new Date('2026-12-25T23:59:59.999Z')
+    )
+  })
+
+  it('leaves a load from TRIMP alone out of the TSS totals, not out of the load', async () => {
+    const date = new Date('2026-12-24T10:00:00.000Z')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { date, durationSec: 3600, tss: 50 },
+      { date, durationSec: 3600, trimp: 80 }
+    ] as any)
+    vi.mocked(workoutRepository.count).mockResolvedValue(1)
+
+    const { default: handler } = await import('../../../../../server/api/activity/highlights.get')
+    const result = (await handler({} as any)) as any
+
+    expect(result.period).toMatchObject({ workoutCount: 2, totalTSS: 50, avgTSS: 50 })
+    expect(result.load.acuteLoad).toBeCloseTo(130 / 7, 5)
+  })
+
   it('compares 7 calendar days with 42, today included', async () => {
     const on = (date: string, tss: number) => ({
       date: new Date(date),

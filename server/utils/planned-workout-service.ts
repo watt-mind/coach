@@ -55,7 +55,7 @@ import {
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
-import { isHandSetLoad } from './template-load'
+import { isHandSetLoad, markHandSetLoad } from './template-load'
 import { workoutValueError } from './workout-values'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -245,6 +245,13 @@ export async function preparePlannedWorkoutForUser(
     ((options.keepTss && body.tss > 0) || (await isHandSetLibraryLoad(userId, body)))
   ) {
     structureWrite.data.tss = body.tss
+    // Only the mark tells that a zero was chosen, when the steps are edited later.
+    if (body.tss === 0) {
+      structureWrite.data.structuredWorkout = markHandSetLoad(
+        structureWrite.data.structuredWorkout,
+        true
+      )
+    }
   }
   body = {
     ...body,

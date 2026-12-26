@@ -573,6 +573,7 @@
   import { hasLoggedIntake, knownIntake } from '~~/shared/nutrition-intake'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import { fetchAllPages } from '~/utils/fetch-all-pages'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -775,23 +776,28 @@
   // Fetch all nutrition data
   const loadFailed = ref(false)
 
+  // Each finished analysis reloads the history; an older, slower reload must not win.
+  const historyRequest = createLatestRequest(() => null)
+
   async function fetchNutrition() {
+    const isLatest = historyRequest.begin()
     loading.value = true
     loadFailed.value = false
     try {
       const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       // Page through the whole history: days that only hold targets would fill a fixed limit
-      allNutrition.value = await fetchAllPages<any>(async (offset, limit) => {
+      const history = await fetchAllPages<any>(async (offset, limit) => {
         const response: any = await $fetch<any, string & {}>('/api/nutrition', {
           query: { limit, offset, compact: true, endDate: today }
         })
         return response.nutrition || []
       })
+      if (isLatest()) allNutrition.value = history
     } catch (error) {
       console.error('Error fetching nutrition:', error)
-      loadFailed.value = true
+      if (isLatest()) loadFailed.value = true
     } finally {
-      loading.value = false
+      if (isLatest()) loading.value = false
     }
   }
 

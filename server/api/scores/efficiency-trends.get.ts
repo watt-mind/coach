@@ -3,7 +3,12 @@ import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
-import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
+import {
+  getEndOfDayUTC,
+  getUserTimezone,
+  getStartOfYearUTC,
+  getStartOfDaysAgoUTC
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
 import { isAllTime } from '../../../shared/all-time'
@@ -93,13 +98,16 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
   }
 
+  // A workout entered without a time sits at noon of its day, also before noon.
+  const until = getEndOfDayUTC(await getUserTimezone(userId), now)
+
   // Extract only the two decoupling keys from rawJson in Postgres instead of pulling full
   // rawJson/aiAnalysisJson blobs for every workout in the range.
   const conditions: Prisma.Sql[] = [
     Prisma.sql`"userId" = ${userId}`,
     Prisma.sql`"isDuplicate" = false`,
     Prisma.sql`"date" >= ${startDate}`,
-    Prisma.sql`"date" <= ${now}`,
+    Prisma.sql`"date" <= ${until}`,
     Prisma.sql`("averageWatts" > 0 OR "normalizedPower" > 0)`,
     Prisma.sql`"averageHr" > 0`
   ]

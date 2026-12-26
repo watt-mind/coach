@@ -32,6 +32,7 @@ function canBeSport({ type }: Session, kind: RaceKind, raceType?: string | null)
   const adaptive = adaptiveSport(name)
   if (adaptive) return adaptive === adaptiveSport(raceType)
   if (/^(workout|other|race|event|)$|triathlon|duathlon|multi/.test(name)) return true
+  if (adaptiveSport(raceType)) return false
   const family = sportFamily(name)
   if (kind === 'RUN') return family === 'Run'
   if (kind === 'RIDE') return family === 'Ride'

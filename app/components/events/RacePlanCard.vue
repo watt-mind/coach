@@ -52,7 +52,7 @@
         <p class="mt-1 text-sm text-muted">
           {{ t(isMaybeFaster ? 'race_plan_today_easy' : 'race_plan_today') }}
         </p>
-        <p v-if="prediction.shortLongestRunM" class="mt-1 text-sm text-muted">
+        <p v-if="prediction.shortLongestRunM !== null" class="mt-1 text-sm text-muted">
           {{ t('race_plan_long_run', { distance: distanceLabel(prediction.shortLongestRunM, 0) }) }}
         </p>
       </section>
@@ -192,7 +192,7 @@
 
   // Next to "the slower end is more likely" it would say the opposite.
   const isMaybeFaster = computed(
-    () => prediction.value?.mayBeFaster && !prediction.value.shortLongestRunM
+    () => prediction.value?.mayBeFaster && prediction.value.shortLongestRunM === null
   )
 
   const durationNoteKey = computed(() => {

@@ -1,4 +1,4 @@
-import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'])
 
@@ -290,12 +290,10 @@ function normalizeLegacyStructuredStepsToBlocks(legacySteps: unknown) {
       steps: []
     }
 
-    const children = Array.isArray(step?.steps) && step.steps.length > 0 ? step.steps : [step]
-    // A repeated parent repeats the sets of each child.
-    const rounds = children[0] === step ? 1 : plannedStepReps(step)
-    normalizedBlock.steps = children.map((child: any, stepIndex: number) => {
+    // A repeated parent repeats the sets of each exercise below it.
+    normalizedBlock.steps = listRepeatedLeafSteps(step).map(({ step: child, reps }, stepIndex) => {
       const exercise = normalizeLegacyStructuredStepToStrengthStep(child, blockIndex, stepIndex)
-      exercise.setRows = normalizeStrengthSetRows([], rounds * plannedStepReps(child), {
+      exercise.setRows = normalizeStrengthSetRows([], reps, {
         value: exercise.setRows[0]!.value
       })
       return exercise

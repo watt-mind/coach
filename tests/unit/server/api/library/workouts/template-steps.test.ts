@@ -183,6 +183,18 @@ describe('steps of a library template', () => {
   })
 })
 
+it('keeps a load of 0 entered for a new template with intervals', async () => {
+  h.create.mockClear()
+  h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
+  const power = { value: 0.8, units: '%' }
+  const steps = [{ type: 'Active', name: 'Steady', durationSeconds: 3600, power }]
+  await create({ body: { title: 'Zero', type: 'Ride', tss: 0, structuredWorkout: { steps } } })
+  expect(h.create.mock.calls[0]![0].data).toMatchObject({
+    tss: 0,
+    structuredWorkout: { isLoadHandSet: true }
+  })
+})
+
 it('refuses to overwrite a template moved by another tab', async () => {
   h.findFirst.mockResolvedValue(template())
   h.update.mockImplementationOnce(async ({ where }) => {

@@ -35,6 +35,11 @@ export function getStressScoreUnit(workout: WorkoutLoad): 'TSS' | 'TRIMP' {
   return tss == null && !trainingLoad && !hrLoad && getStressScore(workout) > 0 ? 'TRIMP' : 'TSS'
 }
 
+/** What a total labelled TSS adds up: a load from TRIMP alone has another unit and is left out. */
+export function getTssLoad(workout: WorkoutLoad): number {
+  return getStressScoreUnit(workout) === 'TRIMP' ? 0 : getStressScore(workout)
+}
+
 /** The load with its unit, such as `85 TSS`, or null when there is none. */
 export function formatStressScore(workout: WorkoutLoad): string | null {
   const load = getStressScore(workout)
