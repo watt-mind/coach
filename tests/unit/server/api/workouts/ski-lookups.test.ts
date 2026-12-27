@@ -155,6 +155,15 @@ describe('thresholds detected from workouts', () => {
     expect(ftp.available).toBe(false)
   })
 
+  it('leaves whole swimruns out of profile pace detection', async () => {
+    const { thresholdPace } = await detect(
+      { time: hour, velocity: hour.map(() => 4) },
+      { thresholdPace: 3 },
+      { type: 'Swimrun' }
+    )
+    expect(thresholdPace.available).toBe(false)
+  })
+
   it('does not take two minutes of power for a 20-minute test', async () => {
     const { ftp } = await detect(
       { time: gappy, watts: gappy.map(() => 300) },

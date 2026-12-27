@@ -1,4 +1,4 @@
-import { expandSportTypes } from '../../../../../shared/sport-family'
+import { expandSportTypes, sportFamily } from '../../../../../shared/sport-family'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
 import { canDetectFtp, hasOwnFtp } from '../../../../utils/workout-ftp'
@@ -213,8 +213,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const isRunWorkout = (workout.type || '').toLowerCase().includes('run')
-    if (!isRunWorkout) continue
+    if (sportFamily(workout.type) !== 'Run') continue
 
     const paceSeries = alignSeries(workout.streams.time, workout.streams.velocity)
     if (paceSeries.time.length === 0) continue

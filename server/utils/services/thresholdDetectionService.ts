@@ -12,7 +12,7 @@ import { formatPromptPace } from '../ai-prompt-format'
 import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zones'
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
-import { adaptiveSport } from '../../../shared/adaptive-sports'
+import { sportFamily } from '../../../shared/sport-family'
 
 /**
  * Threshold pace is taken directly off the best sustained 40 minute effort (no
@@ -527,6 +527,7 @@ export const thresholdDetectionService = {
       { createDefault: !dryRun }
     )
 
+    const family = sportFamily(workout.type)
     const sportName = sportSettings?.name?.trim() || null
     const currentLthr = sportSettings?.lthr || workout.user?.lthr
     // Power of other sports says nothing about the general FTP, which is the one for cycling.
@@ -671,15 +672,7 @@ export const thresholdDetectionService = {
         // unless it's a specific 30m test protocol. For auto-detection, 95% is more accurate.
         const estimatedLthr = Math.round(peak20mHR * 0.95)
 
-        const workoutType = (workout.type || '').toLowerCase()
-        const isRun = workoutType.includes('run')
-        const isBike =
-          !adaptiveSport(workoutType) &&
-          (workoutType.includes('ride') ||
-            workoutType.includes('bike') ||
-            workoutType.includes('cycle'))
-
-        const minDurationSec = isRun ? 40 * 60 : isBike ? 50 * 60 : 30 * 60
+        const minDurationSec = family === 'Run' ? 40 * 60 : family === 'Ride' ? 50 * 60 : 30 * 60
         const minMet = workout.durationSec >= minDurationSec
 
         results.minDurationMet = minMet
@@ -919,9 +912,8 @@ export const thresholdDetectionService = {
     }
 
     // 4. Threshold Pace Detection (Running)
-    const workoutType = (workout.type || '').toLowerCase()
     if (
-      workoutType.includes('run') &&
+      family === 'Run' &&
       workout.streams.velocity &&
       Array.isArray(workout.streams.velocity) &&
       Array.isArray(workout.streams.time)
