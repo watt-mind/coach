@@ -37,7 +37,7 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
 }))
 vi.mock('../../../../../server/utils/planned-workout-service', () => ({
   updatePlannedWorkoutForUser: update,
-  takeOverPlannedWorkout: vi.fn()
+  takeOverPlannedWorkout: vi.fn(async () => undefined)
 }))
 vi.mock('../../../../../server/utils/quotas/engine', () => ({
   checkQuota: vi.fn(),
@@ -103,3 +103,54 @@ it.each([{ volume_target_minutes: 10081 }, { tss_target: 10001 }, { volume_targe
     expect(weekUpdate).not.toHaveBeenCalled()
   }
 )
+
+it('reports a saved workout and failed generation separately to the approval handler', async () => {
+  const { getToolResultError } = await import('../../../../../server/utils/chat/tool-execution')
+  const { describeToolOutcome } = await import('../../../../../server/utils/chat/answer-texts')
+  generate.mockResolvedValue({ status: 'failed', error: 'queue down' })
+  const created = await tools.create_planned_workout.execute!(
+    { ...ride, generate_structure: true },
+    {} as any
+  )
+  const edited = await tools.update_planned_workout.execute!(
+    { ...seen, duration_minutes: 40, generate_structure: true },
+    {} as any
+  )
+  for (const result of [created, edited]) {
+    expect(getToolResultError(result)).toMatch(/saved/i)
+    expect(result).toMatchObject({
+      success: false,
+      workout_id: 'ride',
+      structure_generation: 'failed',
+      workout_saved: true
+    })
+    expect(isWriteRefusal(result)).toBe(false)
+    expect(describeToolOutcome('de', 'update_planned_workout', result)).toContain('gespeichert')
+  }
+  generate.mockResolvedValue({ status: 'queued', runId: 'retry' })
+  adjust.mockResolvedValue({ status: 'queued', runId: 'adjust' })
+  expect(
+    await tools.generate_planned_workout_structure.execute!({ workout_id: 'ride' }, {} as any)
+  ).toMatchObject({ run_id: 'retry' })
+  expect(
+    await tools.adjust_planned_workout.execute!(
+      { workout_id: 'ride', instructions: 'Keep it easy' },
+      {} as any
+    )
+  ).toMatchObject({ run_id: 'adjust' })
+})
+
+it('does not save a second ride when a call without a stored turn repeats after a queue failure', async () => {
+  const { wrapChatToolsForExecution } =
+    await import('../../../../../server/utils/chat/tool-execution')
+  generate.mockResolvedValue({ status: 'failed', error: 'queue down' })
+  const wrapped = wrapChatToolsForExecution({
+    create_planned_workout: tools.create_planned_workout
+  })
+  const save = (toolCallId: string) =>
+    wrapped.create_planned_workout!.execute!({ ...ride, generate_structure: true }, { toolCallId })
+  const first = await save('one')
+  expect(first).toMatchObject({ success: false, workout_saved: true })
+  expect(await save('two')).toEqual(first)
+  expect(create).toHaveBeenCalledTimes(1)
+})

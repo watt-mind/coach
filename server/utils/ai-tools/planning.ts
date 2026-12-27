@@ -83,6 +83,17 @@ import {
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
 
+function generationOutcome(status: StructureGenerationStatus) {
+  if (status !== 'failed') return { success: true }
+  return {
+    success: false,
+    workout_saved: true,
+    retry_tool: 'generate_planned_workout_structure',
+    error:
+      'The workout was saved, but interval generation failed to start. Retry only the intervals.'
+  }
+}
+
 const structureEditWorkoutSelect = {
   id: true,
   externalId: true,
@@ -1735,7 +1746,7 @@ export const planningTools = (
         }
 
         return {
-          success: true,
+          ...generationOutcome(structureStatus),
           workout_id: existingByExternalId.id,
           date: formatDateUTC(existingByExternalId.date),
           start_time: existingByExternalId.startTime,
@@ -1837,7 +1848,7 @@ export const planningTools = (
       }
 
       return {
-        success: true,
+        ...generationOutcome(structureStatus),
         workout_id: workout.id,
         // A later move has to name them, and the start time is often picked here
         date: formatDateUTC(parsedDate.date),
@@ -1990,7 +2001,7 @@ export const planningTools = (
       }
 
       return {
-        success: true,
+        ...generationOutcome(structureStatus),
         workout_id: workout.id,
         ...(requestedRegenerate ? { structure_generation: structureStatus } : {}),
         ...(regenerationSkippedByPolicy

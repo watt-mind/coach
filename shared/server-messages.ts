@@ -51,6 +51,8 @@ export const SERVER_MESSAGES = {
   chat_tool_done: 'Done: {tool}.',
   chat_tool_done_named: 'Done: {tool} ({name}).',
   chat_tool_started: 'Started: {tool}. The result will follow shortly.',
+  chat_intervals_failed:
+    'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",
   chat_zones_not_moved:
     'Some zones are custom, so they did not follow the new threshold and still have their old bounds. You can recalculate them in Settings under Sports.',

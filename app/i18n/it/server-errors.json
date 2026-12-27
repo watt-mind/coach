@@ -42,6 +42,7 @@
   "chat_tool_done": "Fatto: {tool}.",
   "chat_tool_done_named": "Fatto: {tool} ({name}).",
   "chat_tool_started": "Avviato: {tool}. Il risultato arriverà a breve.",
+  "chat_intervals_failed": "L’allenamento è stato salvato, ma la generazione degli intervalli non è partita. Riprova solo a generare gli intervalli.",
   "chat_tool_failed": "Non ha funzionato: {tool}. {reason}",
   "chat_zones_not_moved": "Alcune zone sono personalizzate, quindi non hanno seguito la nuova soglia e mantengono i vecchi limiti. Puoi ricalcolarle nelle impostazioni, nella sezione degli sport.",
   "chat_day_totals": "Nuovi totali del giorno: {calories} kcal, {carbs} g di carboidrati, {protein} g di proteine, {fat} g di grassi, {water} ml di liquidi.",

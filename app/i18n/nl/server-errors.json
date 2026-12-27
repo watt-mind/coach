@@ -42,6 +42,7 @@
   "chat_tool_done": "Klaar: {tool}.",
   "chat_tool_done_named": "Klaar: {tool} ({name}).",
   "chat_tool_started": "Gestart: {tool}. Het resultaat volgt binnenkort.",
+  "chat_intervals_failed": "De training is opgeslagen, maar het aanmaken van de intervallen kon niet starten. Probeer alleen de intervallen opnieuw aan te maken.",
   "chat_tool_failed": "Dat is niet gelukt: {tool}. {reason}",
   "chat_zones_not_moved": "Sommige zones zijn aangepast. Ze zijn daarom niet met de nieuwe drempel meegegaan en hebben nog hun oude grenzen. Je kunt ze opnieuw berekenen in de instellingen, bij de sporten.",
   "chat_day_totals": "Nieuwe totalen van de dag: {calories} kcal, {carbs} g koolhydraten, {protein} g eiwit, {fat} g vet, {water} ml vocht.",

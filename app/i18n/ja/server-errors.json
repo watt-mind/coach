@@ -42,6 +42,7 @@
   "chat_tool_done": "完了：{tool}",
   "chat_tool_done_named": "完了：{tool}（{name}）",
   "chat_tool_started": "開始しました：{tool}。結果はまもなく届きます。",
+  "chat_intervals_failed": "ワークアウトは保存されましたが、インターバルの生成を開始できませんでした。インターバルの生成だけを再試行してください。",
   "chat_tool_failed": "うまくいきませんでした：{tool}。{reason}",
   "chat_zones_not_moved": "一部のゾーンはカスタム設定のため、新しい閾値に合わせて変わらず、以前の範囲のままです。設定のスポーツの項目で再計算できます。",
   "chat_day_totals": "この日の新しい合計：{calories} kcal、炭水化物 {carbs} g、たんぱく質 {protein} g、脂質 {fat} g、水分 {water} ml。",

@@ -42,6 +42,7 @@
   "chat_tool_done": "已完成：{tool}。",
   "chat_tool_done_named": "已完成：{tool}（{name}）。",
   "chat_tool_started": "已开始：{tool}。结果稍后就会出来。",
+  "chat_intervals_failed": "训练已保存，但未能开始生成间歇训练。请仅重试生成间歇训练。",
   "chat_tool_failed": "未能完成：{tool}。{reason}",
   "chat_zones_not_moved": "部分区间是自定义的，因此没有随新阈值变化，仍保留原来的范围。你可以在设置的运动项目中重新计算。",
   "chat_day_totals": "当天新的总计：{calories} 千卡，碳水 {carbs} 克，蛋白质 {protein} 克，脂肪 {fat} 克，液体 {water} 毫升。",
