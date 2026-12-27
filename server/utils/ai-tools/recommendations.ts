@@ -262,7 +262,10 @@ export const recommendationTools = (userId: string, timezone: string) => ({
     }),
     execute: async ({ recommendation_id }) => {
       const rec = await recommendationRepository.findById(recommendation_id, userId)
-      if (rec) return rec
+      if (rec) {
+        const { history: _history, ...current } = rec
+        return current
+      }
 
       const activityRec = await activityRecommendationRepository.findById(recommendation_id, userId)
       if (!activityRec) return { error: 'Recommendation not found' }
