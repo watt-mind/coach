@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   processDelete: vi.fn(),
   structure: vi.fn(),
   dispatchSaved: vi.fn(),
+  clearEndedPlans: vi.fn(async () => ({ dates: [] as Date[], queuedRemovals: 0 })),
+  endGeneratedWeeks: vi.fn(),
+  processQueuedRemovals: vi.fn(),
   prisma: {
     bodyMeasurementEntry: { findFirst: vi.fn() },
     calendarNote: { findMany: vi.fn(async () => []) },
@@ -53,6 +56,13 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
+vi.mock('../../../server/utils/plans/replaced-plans', () => ({
+  clearEndedPlans: mocks.clearEndedPlans
+}))
+vi.mock('../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: mocks.endGeneratedWeeks,
+  processQueuedRemovals: mocks.processQueuedRemovals
+}))
 vi.mock('../../../server/utils/gemini', () => ({
   generateStructuredAnalysis: mocks.generate
 }))
@@ -350,6 +360,35 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   afterEach(() => vi.useRealTimers())
+
+  it('clears the replaced plan and the old weekly targets when the block is saved (CW-1516)', async () => {
+    const day = new Date('2026-10-14T00:00:00Z')
+    mocks.clearEndedPlans.mockResolvedValueOnce({ dates: [day], queuedRemovals: 2 })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const range = { from: new Date('2026-10-12'), to: new Date('2026-10-25') }
+    expect(mocks.clearEndedPlans).toHaveBeenCalledExactlyOnceWith(mocks.tx, 'user-1', range, [])
+    expect(mocks.endGeneratedWeeks).toHaveBeenCalledExactlyOnceWith(
+      mocks.tx,
+      'user-1',
+      'plan-1',
+      range.from,
+      range.to
+    )
+    expect(mocks.processQueuedRemovals).toHaveBeenCalledWith(2)
+    const [, dates] = vi.mocked(refreshStoredFuelingPlans).mock.calls[0]!
+    expect(dates).toContainEqual(day)
+  })
+
+  it('leaves the replaced plan alone when the generation fails (CW-1516)', async () => {
+    mocks.generate.mockRejectedValue(new Error('Model unavailable'))
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('Model unavailable')
+    expect(mocks.clearEndedPlans).not.toHaveBeenCalled()
+    expect(mocks.processQueuedRemovals).not.toHaveBeenCalled()
+  })
 
   it.each([
     [undefined, true],
@@ -785,13 +824,15 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   describe('edits of a week during the generation (CW-1413)', () => {
-    const run = async (edited: Record<string, unknown>) => {
+    const run = async (edited: Record<string, unknown>, stored = {}) => {
       const before = {
         volumeTargetMinutes: 300,
         tssTarget: 250,
         isRecovery: false,
         focusKey: 'TEMPO',
-        focusLabel: 'Tempo'
+        focusLabel: 'Tempo',
+        focus: 'Tempo',
+        ...stored
       }
       const block = await mocks.prisma.trainingBlock.findUnique()
       mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
@@ -828,8 +869,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         isRecovery: true
       })
       expect(weeks).toMatchObject([
-        { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Recovery', isRecovery: true },
+        { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Tempo', isRecovery: true },
         { focusKey: 'THRESHOLD', focusLabel: 'Threshold week' }
+      ])
+    })
+
+    it('keeps the chosen focus in a later generation too (CW-1516)', async () => {
+      const chosen = { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Tempo' }
+      const { weeks } = await run(chosen, chosen)
+      expect(weeks).toMatchObject([chosen, chosen])
+    })
+
+    it('keeps the texts of a week that is over (CW-1516)', async () => {
+      vi.setSystemTime(new Date('2026-10-20T08:00:00Z'))
+      const { weeks } = await run({ explanation: 'What was done.' })
+      expect(weeks).toMatchObject([
+        { focusKey: 'TEMPO', focusLabel: 'Tempo', focus: 'Tempo', explanation: 'What was done.' },
+        { focusKey: 'THRESHOLD', explanation: 'Weekly progression.' }
       ])
     })
 
@@ -1158,6 +1214,15 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         expect(prompt).not.toContain('Target date of the goal')
       }
     )
+
+    it('takes the date of an event goal without its race for a deadline (CW-1516)', async () => {
+      const goal = { title: 'Marathon', type: 'EVENT', events: [], eventDate: null }
+      const targetDate = new Date('2026-12-01')
+      const prompt = await promptFor({ targetDate, goal: { ...goal, targetDate } })
+      expect(prompt).toContain('This goal has no race')
+      expect(prompt).toContain('Target date of the goal (no race): ')
+      expect(prompt).not.toContain('Primary Event Date')
+    })
 
     it('keeps the date of a race that is stored without an event', async () => {
       const goal = { title: 'Marathon', type: 'EVENT', events: [] }

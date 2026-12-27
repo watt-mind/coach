@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   findGoal: vi.fn(),
@@ -183,6 +183,38 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
     await expect(weeksOf({}, goal('2027-01-24T00:00:00Z'))).rejects.toMatchObject({
       statusCode: 400
     })
+  })
+})
+
+describe('POST /api/plans/initialize week targets (CW-1516)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2027-01-20T12:00:00Z'), toFake: ['Date'] })
+    h.findDrafts.mockResolvedValue([])
+    h.findGoal.mockResolvedValue(goalOf('user-1'))
+    h.generate.mockResolvedValue({ rationale: 'ok', blocks: [] })
+    h.createPlan.mockResolvedValue({ id: 'plan-1' })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const volumesFrom = async (startDate: string) => {
+    h.createPlan.mockClear()
+    await handler({ body: { goalId: 'goal-1', startDate, durationWeeks: 10, volumeHours: 12 } })
+    const plan = h.createPlan.mock.calls[0]![0]
+    expect(plan.weeklyVolumeMinutes).toBe(720)
+    return plan.blocks.create
+      .flatMap((block: any) => block.weeks.create)
+      .filter((week: any) => !week.isRecovery)
+      .map((week: any) => week.volumeTargetMinutes)
+  }
+
+  it('starts the ramp in the first week that is not over', async () => {
+    const [first, second] = await volumesFrom('2027-01-18')
+    expect(second).toBeGreaterThan(first)
+    // The weeks of 4 and 11 January are over.
+    expect((await volumesFrom('2027-01-04')).slice(0, 4)).toEqual([first, first, first, second])
   })
 })
 

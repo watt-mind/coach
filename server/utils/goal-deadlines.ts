@@ -18,10 +18,10 @@ const GOAL_SELECT = {
 /**
  * Runs a change that can move, delete, link or unlink an event, and moves the goal deadlines that
  * were derived from the goal's events along with it. A deadline the athlete set to another day
- * stays, and so does the deadline of a goal left without events, unless the goal also stores the day
- * of its event. A plan that ends on the old deadline or on the day of a moved event follows too,
- * unless it has ended. `where` finds the changed event, if it exists already, and `linkedGoalIds`
- * names the goals the change links it to.
+ * stays, and so does the deadline of a goal left without events. The day of its removed event does
+ * not, because the plan would still prepare for it. A plan that ends on the old deadline or on the
+ * day of a moved event follows too, unless it has ended. `where` finds the changed event, if it
+ * exists already, and `linkedGoalIds` names the goals the change links it to.
  */
 export async function keepGoalDeadlines<T>(
   userId: string,
@@ -52,7 +52,21 @@ export async function keepGoalDeadlines<T>(
   const timezone = await getUserTimezone(userId)
   for (const goal of before) {
     const events = after.find(({ id }) => id === goal.id)?.events
-    if (!events?.length) continue
+    if (!events?.length) {
+      const { eventDate } = goal
+      const isRemoved =
+        goal.type === 'EVENT' &&
+        goal.events.length > 0 &&
+        eventDate &&
+        formatStoredDay(eventDate, timezone) === latestEventDay(goal.events)
+      if (isRemoved) {
+        await tx.goal.update({
+          where: { id: goal.id },
+          data: { eventDate: null, targetDate: goal.targetDate ?? eventDate }
+        })
+      }
+      continue
+    }
     // Without events, only the event date tells their last day. A deadline alone can be one that the
     // athlete entered, so it stays.
     const keptDate = goal.type === 'EVENT' ? goal.eventDate : null

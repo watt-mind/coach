@@ -181,3 +181,30 @@ describe('keepGoalDeadlines', () => {
     })
   })
 })
+
+describe('a goal that loses its last race (CW-1516)', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    db.user.findUnique.mockResolvedValue({ timezone: 'America/New_York' })
+    db.trainingPlan.findMany.mockResolvedValue([])
+  })
+
+  it.each([
+    ['its own deadline', day('2026-11-01'), day('2026-11-01')],
+    ['the day of the race as a deadline', null, day('2026-10-10')]
+  ])('forgets the day of the race and keeps %s', async (_name, targetDate, kept) => {
+    await change({ type: 'EVENT', eventDate: race.date, targetDate }, [race], [])
+    expect(db.goal.update.mock.calls).toEqual([
+      [{ where: { id: 'goal' }, data: { eventDate: null, targetDate: kept } }]
+    ])
+    expect(db.trainingPlan.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an event date of another day', { type: 'EVENT', eventDate: day('2026-10-20') }, [race]],
+    ['an event date that had no race', { type: 'EVENT', eventDate: race.date }, []]
+  ])('keeps %s', async (_name, goal, before) => {
+    await change({ targetDate: null, ...goal }, before, [])
+    expect(db.goal.update).not.toHaveBeenCalled()
+  })
+})

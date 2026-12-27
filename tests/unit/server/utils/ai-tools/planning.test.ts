@@ -40,6 +40,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     trainingAvailability: { findFirst: vi.fn(async () => null) },
     weeklyTrainingPlan: { findFirst: vi.fn() },
+    trainingPlan: { findUnique: vi.fn(async () => null) },
     user: { findUnique: async () => ({ defaultWorkoutStartTime: '06:00' }) }
   }
 }))

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -113,6 +113,13 @@ function template(workouts: any[], week: object = {}, plan: object = {}) {
 const activePlans = () => db.state.plans.filter((p) => p.status === 'ACTIVE').map((p) => p.id)
 
 describe('activating a template', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T12:00:00Z'), toFake: ['Date'] })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     Object.assign(db.state, {
       plans: [{ id: 'current', status: 'ACTIVE', isTemplate: false }],

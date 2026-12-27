@@ -239,6 +239,7 @@
   "plan_ended_generate": "Dit plan is afgelopen, er kunnen geen workouts meer voor worden gemaakt.",
   "plan_adapt_unavailable": "Deze planaanpassing is nog niet beschikbaar. Je plan is niet gewijzigd.",
   "plan_move_past": "Deze wijziging zou komende workouts naar het verleden verplaatsen.",
+  "plan_already_over": "Dit plan zou al voorbij zijn. Kies een latere startdatum.",
   "recommendation_accepted": "De aanbeveling is al geaccepteerd.",
   "recommendation_no_changes": "Geen voorgestelde wijzigingen gevonden.",
   "recommendation_threshold_changed": "Deze drempelwaarde is veranderd sinds de aanbeveling is gemaakt, dus je huidige waarde is behouden.",

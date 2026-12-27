@@ -767,13 +767,14 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
  * their Intervals.icu events. Completed ones, races on the calendar and those of the athlete stay:
  * deleting the weeks only detaches them. Returns the number of queued removals, to pass to
  * `processQueuedRemovals` after the commit. With `from`, only workouts on or after that day are
- * deleted.
+ * deleted, and with `only`, only those that also match it.
  */
 export async function removeGeneratedPlannedWorkouts(
   tx: Prisma.TransactionClient,
   userId: string,
   weekIds: string[],
-  from?: Date
+  from?: Date,
+  only?: Prisma.PlannedWorkoutWhereInput
 ): Promise<number> {
   if (weekIds.length === 0) return 0
 
@@ -786,7 +787,7 @@ export async function removeGeneratedPlannedWorkouts(
     managedBy: { not: 'USER' },
     ...(from ? { date: { gte: from } } : {}),
     ...NOT_COMPLETED,
-    AND: [{ OR: [isNoRace, isOfTemplate] }]
+    AND: [{ OR: [isNoRace, isOfTemplate] }, ...(only ? [only] : [])]
   } satisfies Prisma.PlannedWorkoutWhereInput
   return (await deletePlannedWorkoutsAndQueueRemovals(tx, userId, where)).queued
 }
@@ -800,10 +801,16 @@ async function endLegacyWeeks(
   tx: Prisma.TransactionClient,
   userId: string,
   planId: string,
-  from: Date
+  from: Date,
+  to?: Date
 ) {
   const activeWeeks = await tx.weeklyTrainingPlan.findMany({
-    where: { userId, status: 'ACTIVE', weekEndDate: { gte: from } },
+    where: {
+      userId,
+      status: 'ACTIVE',
+      weekEndDate: { gte: from },
+      ...(to && { weekStartDate: { lte: to } })
+    },
     select: { id: true, weekStartDate: true, weekEndDate: true, planJson: true }
   })
   const endedIds: string[] = []
@@ -844,23 +851,52 @@ async function endLegacyWeeks(
 }
 
 /**
- * Clears a plan that is no longer active from the calendar, from the given day on. The athlete's own
- * workouts and races stay without the plan, and completed ones stay as they are. The weeks generated for the
- * plan that end on that day or later no longer count as current. Run `processQueuedRemovals`
- * after the transaction.
+ * The weeks generated for a plan that touch these days no longer count as current. Call it before
+ * the sessions of the plan on these days change: they tell which plan an older week belongs to.
+ */
+export async function endGeneratedWeeks(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  from: Date,
+  to?: Date
+) {
+  await tx.weeklyTrainingPlan.updateMany({
+    where: {
+      userId,
+      status: 'ACTIVE',
+      weekEndDate: { gte: from },
+      ...(to && { weekStartDate: { lte: to } }),
+      planJson: { path: ['trainingPlanId'], equals: planId }
+    },
+    data: { status: ENDED_WEEK_STATUS }
+  })
+  await endLegacyWeeks(tx, userId, planId, from, to)
+}
+
+/**
+ * Clears a plan that is no longer active from the calendar, from the given day on, up to and
+ * including `to` when it is given. The athlete's own workouts and races stay without the plan, and
+ * completed ones stay as they are. The weeks generated for the plan that end on that day or later no
+ * longer count as current. Run `processQueuedRemovals` after the transaction.
  */
 export async function clearFuturePlanWorkouts(
   tx: Prisma.TransactionClient,
   userId: string,
   planId: string,
-  from: Date
+  from: Date,
+  to?: Date
 ) {
   const weeks = await tx.trainingWeek.findMany({
     where: { block: { trainingPlanId: planId } },
     select: { id: true }
   })
   const weekIds = weeks.map((week) => week.id)
-  const future = { userId, trainingWeekId: { in: weekIds }, date: { gte: from } }
+  const future = {
+    userId,
+    trainingWeekId: { in: weekIds },
+    date: { gte: from, ...(to && { lte: to }) }
+  }
   const { isRace, isNoRace } = await loadRaceFilters(tx, userId)
 
   await tx.plannedWorkout.updateMany({
@@ -871,20 +907,17 @@ export async function clearFuturePlanWorkouts(
     where: { ...future, ...NOT_COMPLETED, AND: [isRace] },
     data: { trainingWeekId: null }
   })
-  await tx.weeklyTrainingPlan.updateMany({
-    where: {
-      userId,
-      status: 'ACTIVE',
-      weekEndDate: { gte: from },
-      planJson: { path: ['trainingPlanId'], equals: planId }
-    },
-    data: { status: ENDED_WEEK_STATUS }
-  })
-  await endLegacyWeeks(tx, userId, planId, from)
+  await endGeneratedWeeks(tx, userId, planId, from, to)
   const deletedWorkouts = await tx.plannedWorkout.count({
     where: { ...future, managedBy: { not: 'USER' }, ...NOT_COMPLETED, ...isNoRace }
   })
-  const queuedRemovals = await removeGeneratedPlannedWorkouts(tx, userId, weekIds, from)
+  const queuedRemovals = await removeGeneratedPlannedWorkouts(
+    tx,
+    userId,
+    weekIds,
+    from,
+    to && { date: { lte: to } }
+  )
   return { deletedWorkouts, queuedRemovals }
 }
 

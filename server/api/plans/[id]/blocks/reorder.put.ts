@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
+  const leftOut: string[] = []
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
     await lockUser(tx, user.id)
@@ -116,7 +117,8 @@ export default defineEventHandler(async (event) => {
             block.weeks.map((w) => w.id),
             deltaDays,
             today,
-            tx
+            tx,
+            leftOut
           ))
         )
       }
@@ -135,5 +137,5 @@ export default defineEventHandler(async (event) => {
 
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
-  return { success: true }
+  return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }
 })

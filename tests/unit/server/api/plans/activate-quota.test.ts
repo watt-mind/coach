@@ -10,7 +10,7 @@ const { prisma, repo, dispatchTask, listActiveTaskRuns, checkQuota, clearPlan, s
     prisma: {
       plannedWorkout: { findMany: vi.fn(), updateMany: vi.fn() },
       llmUsage: { findFirst: vi.fn(), count: vi.fn(async () => 0) },
-      trainingBlock: { findMany: vi.fn() },
+      trainingBlock: { findMany: vi.fn(async (): Promise<any[]> => []) },
       weeklyTrainingPlan: { findFirst: vi.fn() },
       trainingPlan: { findMany: vi.fn(async () => [{ id: 'old-plan' }]) },
       $queryRaw: vi.fn(),
@@ -83,6 +83,7 @@ const blockJobs = [
 
 describe('plan activation generation quota', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T10:01:00Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     repo.getById.mockResolvedValue({
       id: 'plan-1',
@@ -163,6 +164,37 @@ describe('plan activation generation quota', () => {
     const [cleared] = clearPlan.mock.invocationCallOrder
     expect(findPlannedWorkoutDates.mock.invocationCallOrder[0]).toBeLessThan(cleared!)
     expect(refreshStoredFuelingPlans.mock.invocationCallOrder[0]).toBeGreaterThan(cleared!)
+  })
+
+  it('keeps the replaced sessions on the days that a block still has to fill (CW-1516)', async () => {
+    prisma.trainingBlock.findMany.mockResolvedValueOnce([
+      { startDate, durationWeeks: 2, weeks: [] },
+      { startDate: new Date('2026-01-19'), durationWeeks: 1, weeks: [{ id: 'generated' }] },
+      { startDate: new Date('2026-01-26'), durationWeeks: 1, weeks: [] }
+    ])
+
+    await activate({ body: {} })
+
+    expect(clearPlan.mock.calls.map(([, , plan, from, to]) => [plan, from, to])).toEqual([
+      ['old-plan', new Date('2026-01-19'), new Date('2026-01-25')],
+      ['old-plan', new Date('2026-02-02'), undefined]
+    ])
+  })
+
+  it('refuses a plan that would already be over (CW-1516)', async () => {
+    const plan = (durationWeeks: number) => ({
+      id: 'plan-1',
+      status: 'DRAFT',
+      startDate: new Date('2025-12-22'),
+      blocks: [{ id: 'block-1', durationWeeks, weeks: [{ id: 'week-1' }] }]
+    })
+    repo.getById.mockResolvedValue(plan(1))
+    await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 400 })
+    expect(repo.activateDraft).not.toHaveBeenCalled()
+    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+
+    repo.getById.mockResolvedValue(plan(2))
+    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
   })
 
   it('names the job of every block, in their order', async () => {

@@ -41,6 +41,8 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
+import { recoveryTargets, saveWeekOff } from '../plans/change-week'
+import { isRestWeek } from '../../../shared/rest-week'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
 import { labelTargetUnits, readTarget } from './step-target-units'
@@ -1313,7 +1315,7 @@ export const planningTools = (
 
   update_training_week: tool({
     description:
-      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week.',
+      'Update a training week target or focus. Use this when the user wants to change weekly TSS, volume, recovery status, or focus for an existing plan week. A volume of 0 takes the week off and removes its open generated workouts, but none that the athlete added or edited.',
     inputSchema: trainingWeekUpdateSchema,
     needsApproval: async () => true,
     execute: async ({
@@ -1404,6 +1406,17 @@ export const planningTools = (
         updateData.isRecovery = focus?.value === 'RECOVERY'
       }
 
+      if (
+        typeof updateData.isRecovery === 'boolean' &&
+        volume_target_minutes === undefined &&
+        tss_target === undefined
+      ) {
+        Object.assign(
+          updateData,
+          await recoveryTargets(week, week.block.plan.id, updateData.isRecovery)
+        )
+      }
+
       if (volume_target_minutes !== undefined && tss_target === undefined) {
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
@@ -1420,7 +1433,12 @@ export const planningTools = (
               : GOAL_MESSAGES.load
         })
       }
-      const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
+      const isWeekOff = volume_target_minutes !== undefined && isRestWeek(updateData)
+      const updatedWeek = isWeekOff
+        ? await saveWeekOff(userId, week, week.block.plan.id, (tx) =>
+            trainingWeekRepository.update(targetWeekId!, updateData as any, tx)
+          )
+        : await trainingWeekRepository.update(targetWeekId!, updateData as any)
 
       return {
         success: true,
@@ -1438,7 +1456,9 @@ export const planningTools = (
           plan_status: week.block.plan.status,
           plan_name: week.block.plan.name || undefined
         },
-        message: 'Training week updated successfully.'
+        message: isWeekOff
+          ? 'Training week updated successfully. It is off now, so its open generated workouts were removed.'
+          : 'Training week updated successfully.'
       }
     }
   }),

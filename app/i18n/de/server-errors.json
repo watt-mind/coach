@@ -239,6 +239,7 @@
   "plan_ended_generate": "Dieser Plan ist beendet, dafür lassen sich keine Workouts mehr erstellen.",
   "plan_adapt_unavailable": "Diese Plananpassung ist noch nicht verfügbar. Dein Plan wurde nicht geändert.",
   "plan_move_past": "Durch diese Änderung würden anstehende Workouts in die Vergangenheit rutschen.",
+  "plan_already_over": "Dieser Plan wäre schon vorbei. Wähle ein späteres Startdatum.",
   "recommendation_accepted": "Die Empfehlung wurde bereits angenommen.",
   "recommendation_no_changes": "Keine vorgeschlagenen Änderungen gefunden.",
   "recommendation_threshold_changed": "Dieser Schwellenwert hat sich seit der Empfehlung geändert, daher bleibt dein aktueller Wert erhalten.",
