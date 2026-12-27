@@ -166,6 +166,7 @@ export async function runGenerateAdHocWorkout(
           weight: true,
           maxHr: true,
           aiPersona: true,
+          aiContext: true,
           distanceUnits: true,
           temperatureUnits: true,
           language: true,
@@ -212,6 +213,9 @@ export async function runGenerateAdHocWorkout(
     ftpContext = `no threshold power for ${settingsType} (describe intensity by heart rate, pace or RPE, never in watts)`
   }
   let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.\n${formatAthleteIdentity(user)}`
+  if (user?.aiContext) {
+    context += `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${user.aiContext}`
+  }
   if (todayMetric) {
     const sleepHours =
       todayMetric.sleepHours ??
