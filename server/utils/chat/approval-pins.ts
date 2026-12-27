@@ -8,20 +8,29 @@ import { findWorkoutsToReschedule } from '../ai-tools/planning'
 import { parseCalendarDate } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
 import { normalizeFluidFields } from '../nutrition/totals'
+import { isUntouchedGeneratedMeal } from '../../../shared/window-keys'
+import { prisma } from '../db'
+import { getToolResultError } from './tool-execution'
 import { hashToolArgs } from './turns'
 
 type ReadTarget = (userId: string, args: any) => Promise<unknown>
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
-/** What identifies a logged item. A sync can rewrite its other fields without a change of the food. */
+/**
+ * What identifies logged items, in any order. A sync can rewrite the other fields and the order
+ * without a change of the food, and works out some calories anew, with another rounding error.
+ */
+const describeItems = (items: any[]) =>
+  items.map((item) => JSON.stringify(describeItem(item))).sort()
+
 const describeItem = (item: any) =>
   [
     item?.id,
     item?.name || item?.product_name,
     item?.amount,
     item?.quantity,
-    item?.calories,
+    Math.round(Number(item?.calories) || 0),
     normalizeFluidFields(item || {}).hydrationContributionMl,
     item?.logged_at
   ].map((value) => value ?? null)
@@ -77,6 +86,8 @@ const TARGET_READERS: Record<string, ReadTarget> = {
     const plan = await nutritionPlanService.findPlanForDate(userId, day)
     return (plan?.meals || [])
       .filter((meal: any) => {
+        // The draft swaps its own picks whenever the targets change. The athlete chose none of them.
+        if (isUntouchedGeneratedMeal(meal)) return false
         // Numbers such as PRE_WORKOUT#2 are counted anew when sessions change.
         const [mealType, mealSlot] = String(meal.windowType).split(':')
         return (
@@ -92,13 +103,13 @@ const TARGET_READERS: Record<string, ReadTarget> = {
     if (item_id) return undefined
     const items = ((await readDay(userId, date))?.[meal_type] as any[]) || []
     const name = item_name?.toLowerCase()
-    return items
-      .filter((item) =>
+    return describeItems(
+      items.filter((item) =>
         name
           ? String(item?.name || item?.product_name || '').toLowerCase() === name
           : meal_type !== 'snacks' || isOrdinarySnack(item)
       )
-      .map(describeItem)
+    )
   },
 
   delete_hydration: async (userId, { date, item_id, volume_ml }) => {
@@ -110,12 +121,12 @@ const TARGET_READERS: Record<string, ReadTarget> = {
         Math.abs((normalizeFluidFields(item).hydrationContributionMl || 0) - volume_ml) < 1
     )
     // Without entries, clearing the day sets its total to zero.
-    return drinks.length > 0 || volume_ml ? drinks.map(describeItem) : (day?.waterMl ?? null)
+    return drinks.length > 0 || volume_ml ? describeItems(drinks) : (day?.waterMl ?? null)
   },
 
   // SET removes the plain drinks of the day.
   log_hydration_intake: async (userId, { date, mode }) =>
-    mode === 'SET' ? readDrinks(await readDay(userId, date)).map(describeItem) : undefined
+    mode === 'SET' ? describeItems(readDrinks(await readDay(userId, date))) : undefined
 }
 
 async function readTargetHash(userId: string, toolName: string, args: any) {
@@ -159,4 +170,59 @@ export async function refuseChangedTarget(
     error:
       'The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.'
   }
+}
+
+/**
+ * Runs an approved action. The actions of one answer were shown to the athlete together, so the
+ * others that applied until now also apply to what this one leaves behind.
+ */
+export async function runBesideOtherApprovals<T>(
+  userId: string,
+  message: { id: string; approvals: any[] } | null,
+  approvalId: string,
+  run: () => Promise<T>
+): Promise<T> {
+  const others = (message?.approvals || []).filter(
+    (approval) => approval?.targetHash && approval.toolCallId !== approvalId
+  )
+  if (!message || others.length === 0) return await run()
+
+  const refusals = await Promise.all(
+    others.map((approval) => refuseChangedTarget(userId, approval).catch(() => true))
+  )
+  const unchanged = others.filter((_, index) => !refusals[index])
+  const result = await run()
+  if (unchanged.length === 0 || getToolResultError(result)) return result
+
+  try {
+    const pinned = await pinApprovalTargets(userId, unchanged)
+    if (pinned.every(({ targetHash }, index) => targetHash === unchanged[index].targetHash)) {
+      return result
+    }
+    const stored = await prisma.chatMessage.findUnique({
+      where: { id: message.id },
+      select: { metadata: true }
+    })
+    const metadata = (stored?.metadata || {}) as Record<string, any>
+    if (!Array.isArray(metadata.pendingApprovals)) return result
+    await prisma.chatMessage.update({
+      where: { id: message.id },
+      data: {
+        metadata: {
+          ...metadata,
+          pendingApprovals: metadata.pendingApprovals.map(
+            (approval: any) =>
+              pinned.find(({ toolCallId }) => toolCallId === approval?.toolCallId) ?? approval
+          )
+        }
+      }
+    })
+  } catch (error) {
+    // The change is saved. The other actions are refused then and can be asked for again.
+    console.error('[ChatTurn] Updating what the other approvals apply to failed:', {
+      messageId: message.id,
+      error: formatErrorForLog(error)
+    })
+  }
+  return result
 }

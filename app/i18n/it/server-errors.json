@@ -41,6 +41,7 @@
   "chat_interrupted_after_changes": "La risposta è stata interrotta dopo il salvataggio di alcune modifiche.",
   "chat_interrupted_retries": "La risposta è stata interrotta e non è stato possibile recuperarla.",
   "chat_draft_replaced": "Questa bozza è stata sostituita da una più recente. Usa quella più recente.",
+  "chat_approval_outdated": "I dati interessati sono stati modificati dopo la preparazione. Non è stato salvato nulla. Controlla i dati attuali e richiedi di nuovo la modifica.",
   "chat_change_declined": "Annullato. Non è stato modificato nulla.",
   "chat_tool_done": "Fatto: {tool}.",
   "chat_tool_done_named": "Fatto: {tool} ({name}).",

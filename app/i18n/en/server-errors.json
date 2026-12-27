@@ -41,6 +41,7 @@
   "chat_interrupted_after_changes": "Turn interrupted after some of its changes were saved.",
   "chat_interrupted_retries": "Turn interrupted after recovery attempts were exhausted.",
   "chat_draft_replaced": "This draft was replaced by a newer one. Use the newer draft.",
+  "chat_approval_outdated": "The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.",
   "chat_change_declined": "Cancelled. Nothing was changed.",
   "chat_tool_done": "Done: {tool}.",
   "chat_tool_done_named": "Done: {tool} ({name}).",

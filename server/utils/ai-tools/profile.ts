@@ -18,6 +18,7 @@ import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport
 import type { AiSettings } from '../ai-user-settings'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
 import type { McpToolRuntimeContext } from '../mcp/types'
+import type { ChatToolExecutionContext } from '../chat/turns'
 
 /** Tells the coach which zones did not follow a new threshold. */
 function unmovedZonesNote(before: any, after: any) {
@@ -61,12 +62,17 @@ const effectiveDateInput = z
 /** There is no history to write a value into, so another day is refused rather than saved as today. */
 function refuseOtherDay(effectiveDate: string | undefined, timezone: string) {
   const today = formatDateUTC(getUserLocalDate(timezone))
-  if (!effectiveDate || effectiveDate === today) return null
+  const day = effectiveDate?.trim().toLowerCase()
+  if (!day || day === 'today' || day.slice(0, 10) === today) return null
   return refuseWrite({
     success: false,
     error: `Profile values and thresholds can only be changed as of today (${today}), not from ${effectiveDate}. Nothing was saved. Ask the athlete whether to apply the new value from today instead.`
   })
 }
+
+/** An action that waited for approval was for the day it was prepared on, which can be over by now. */
+const isApproved = (options: unknown) =>
+  !!(options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context?.isApproved
 
 export const profileTools = (
   userId: string,
@@ -232,8 +238,8 @@ export const profileTools = (
     ),
     needsApproval: async (input) =>
       !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
-      const refusal = refuseOtherDay(data.effective_date, timezone)
+    execute: async (data, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(data.effective_date, timezone)
       if (refusal) return refusal
 
       try {
@@ -269,8 +275,11 @@ export const profileTools = (
 
         const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
         const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
+        // Other MCP clients can send a whole profile back, with the weight they read in it.
+        const isWholeProfile =
+          mcpContext && Object.keys(payload).some((key) => !['weight', 'weightUnits'].includes(key))
         await profileUpdateService.updateProfile(userId, payload, {
-          isWeighIn: payload.weight !== undefined
+          isWeighIn: payload.weight !== undefined && !isWholeProfile
         })
         const after = before
           ? await sportSettingsRepository.getDefault(userId).catch(() => null)
@@ -328,8 +337,8 @@ export const profileTools = (
     }),
     needsApproval: async (input) =>
       !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
-    execute: async ({ effective_date, ...data }) => {
-      const refusal = refuseOtherDay(effective_date, timezone)
+    execute: async ({ effective_date, ...data }, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(effective_date, timezone)
       if (refusal) return refusal
 
       try {

@@ -95,10 +95,52 @@ describe('profileTools', () => {
     )
 
     recordProfileMetrics.mockClear()
-    findMeasurement.mockResolvedValueOnce({ id: 'today' })
+    findMeasurement.mockResolvedValueOnce({ value: 69.85 })
     await (tools.update_user_profile as any).execute(weighIn, call)
     expect(recordProfileMetrics).not.toHaveBeenCalled()
+
+    // Another weight was recorded after the first weigh-in
+    findMeasurement.mockResolvedValueOnce({ value: 71 })
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).toHaveBeenCalledOnce()
   })
+
+  it('takes the weight in a profile that an MCP client sends back for no weigh-in', async () => {
+    vi.mocked(userRepository.getById).mockResolvedValue({} as any)
+    findUser.mockResolvedValue({ weight: 70, timezone: 'UTC' })
+    const mcpTools = profileTools(userId, timezone, {} as any, { scopes: new Set() } as any)
+    const save = (input: any) => (mcpTools.update_user_profile as any).execute(input)
+    recordProfileMetrics.mockClear()
+
+    await save({ weight: 70, weight_unit: 'kg', city: 'Boulder' })
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+
+    await save({ weight: 70, weight_unit: 'kg' })
+    expect(recordProfileMetrics).toHaveBeenCalledOnce()
+  })
+
+  it.each(['update_user_profile', 'update_sport_settings'] as const)(
+    '%s saves a value of today that was approved after midnight',
+    async (name) => {
+      vi.useFakeTimers({ now: new Date('2026-12-02T00:05:00Z') })
+      try {
+        const save = (effective_date: string, context = {}) =>
+          (profileTools(userId, 'UTC', {} as any)[name] as any).execute(
+            { ftp: 265, effective_date },
+            { ...call, context }
+          )
+        sportSettings.getByUserId.mockResolvedValue([])
+        sportSettings.upsertSettings.mockResolvedValue([{ id: 's', name: 'Ride' }])
+
+        expect(await save('2026-12-01', { isApproved: true })).toMatchObject({ success: true })
+        expect(await save('2026-12-01')).toMatchObject({ success: false })
+        expect(await save('2026-12-02T00:00:00')).toMatchObject({ success: true })
+        expect(await save('today')).toMatchObject({ success: true })
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+  )
 
   it.each(['update_user_profile', 'update_sport_settings'] as const)(
     '%s saves nothing for a value from another day (CW-1496)',

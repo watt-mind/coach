@@ -38,7 +38,7 @@ import {
 } from '../../api/chat/sanitize-tool-approval'
 import { signChatMessages } from '../chat-files'
 import { denyCancelledApproval, findPendingApproval } from './approval-continuation'
-import { pinApprovalTargets, refuseChangedTarget } from './approval-pins'
+import { pinApprovalTargets, refuseChangedTarget, runBesideOtherApprovals } from './approval-pins'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
@@ -1553,22 +1553,26 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         currentTurnToolCalls.set(approvedContinuation.toolCallId, continuationCall)
 
         const { toolName, args } = approvedContinuation
-        const { targetHash } =
-          (await findPendingApproval(turn.roomId, approvedContinuation.toolCallId)) || {}
-        const directResult = await tools[approvedContinuation.toolName].execute(
-          approvedContinuation.args,
-          {
-            toolCallId: approvedContinuation.toolCallId,
-            context: {
-              turnId: activeTurn.id,
-              lineageId: turn.lineageId,
-              roomId: turn.roomId,
-              userId: turn.userId,
-              actorUserId,
-              refuseBeforeRun: () =>
-                refuseChangedTarget(turn.userId, { toolName, args, targetHash })
-            }
-          }
+        const prepared = await findPendingApproval(turn.roomId, approvedContinuation.toolCallId)
+        const targetHash = prepared?.approval?.targetHash
+        const directResult = await runBesideOtherApprovals(
+          turn.userId,
+          prepared?.message ?? null,
+          approvedContinuation.toolCallId,
+          () =>
+            tools[toolName].execute(args, {
+              toolCallId: approvedContinuation.toolCallId,
+              context: {
+                turnId: activeTurn.id,
+                lineageId: turn.lineageId,
+                roomId: turn.roomId,
+                userId: turn.userId,
+                actorUserId,
+                isApproved: true,
+                refuseBeforeRun: () =>
+                  refuseChangedTarget(turn.userId, { toolName, args, targetHash })
+              }
+            })
         )
 
         const directDetailedResult = {
