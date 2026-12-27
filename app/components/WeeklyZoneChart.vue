@@ -53,6 +53,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
   import { formatDateUTC } from '~/composables/useFormat'
   import { Bar } from 'vue-chartjs'
@@ -107,7 +108,7 @@
         query: computed(() => ({
           weeks: props.weeks || 12,
           sport: props.sport,
-          tags: props.tags?.join(',')
+          tags: joinTagQuery(props.tags)
         }))
       })
 
