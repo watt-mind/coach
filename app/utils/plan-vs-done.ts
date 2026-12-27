@@ -1,6 +1,6 @@
 import { isPlanLeg } from '#shared/multisport'
 import { sportFamily } from '#shared/sport-family'
-import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '#shared/training-load'
+import { getEffectiveTss, getStressScoreUnit, type WorkoutLoad } from '#shared/training-load'
 
 /** How a completed workout compares with its plan, in one word. */
 export type PlanResult = 'as_planned' | 'shorter' | 'longer' | 'easier' | 'harder' | 'other_sport'
@@ -62,7 +62,7 @@ export function planResult(
 
 /** Done load as a share of the planned one. TRIMP and TSS are different scales, so no share. */
 function plannedLoadShare(planned: PlannedAmounts, done: WorkoutLoad): number | null {
-  const load = getStressScore(done)
-  if (!planned.tss || load <= 0 || getStressScoreUnit(done) !== 'TSS') return null
+  const load = getEffectiveTss(done)
+  if (!planned.tss || load == null || getStressScoreUnit(done) !== 'TSS') return null
   return load / planned.tss
 }

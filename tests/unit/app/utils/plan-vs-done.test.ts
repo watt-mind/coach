@@ -1,3 +1,4 @@
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { describe, expect, it } from 'vitest'
 import { planResult } from '../../../../app/utils/plan-vs-done'
 
@@ -47,4 +48,10 @@ describe('planResult of another sport (CW-1455)', () => {
   ])('compares a planned run with a recorded %s', (type, result) => {
     expect(planResult(run, { type, durationSec: 3600, tss: 60 })).toBe(result)
   })
+})
+
+it('compares a zero load with the plan but makes no claim for missing load', () => {
+  const target = { durationSec: athleteWeek.ride.durationSec, tss: 55 }
+  expect(planResult(target, athleteWeek.ride)).toBe('easier')
+  expect(planResult(target, { durationSec: target.durationSec })).toBe('as_planned')
 })
