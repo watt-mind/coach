@@ -287,6 +287,37 @@ describe('activating a template', () => {
     )
   })
 
+  it.each([
+    ['Ride', { power: { value: 200, units: 'w' } }, 64, 0.8],
+    ['Run', { heartRate: { value: 150, units: 'bpm' } }, 78, 0.88],
+    ['Run', { pace: { value: 1000 / 300, units: 'm/s' } }, 69, 0.83]
+  ] as const)(
+    'keeps the original rating without thresholds for %s %j',
+    async (type, target, tss, workIntensity) => {
+      const { sportSettingsRepository } =
+        await import('../../../../../server/utils/repositories/sportSettingsRepository')
+      await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+        async () => null as any,
+        async () => {
+          template([
+            {
+              title: 'Steady',
+              dayIndex: 0,
+              type,
+              durationSec: 3600,
+              tss,
+              workIntensity,
+              structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 3600, ...target }] }
+            }
+          ])
+          await activate(event)
+          const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+          expect(saved).toMatchObject({ tss, workIntensity })
+        }
+      )
+    }
+  )
+
   it('uses the generic estimate when only the original threshold is recorded', async () => {
     const { sportSettingsRepository } =
       await import('../../../../../server/utils/repositories/sportSettingsRepository')

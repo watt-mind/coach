@@ -1077,6 +1077,21 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     })
   })
 
+  it('keeps the rated load for a coach assignment or applied plan without an FTP', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 200, units: 'w' }, type: 'Active', durationSeconds: 3600 }
+    const ride = {
+      type: 'Ride',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: { steps: [target] }
+    }
+    for (const keepTss of [true, false]) {
+      const result = await create(ride, { keepTss, publish: false })
+      expect(result).toMatchObject({ tss: 64, workIntensity: 0.8 })
+    }
+  })
+
   it('schedules nested pace targets with the receiving athlete’s threshold and zones', async () => {
     const { adaptStructuredWorkout, createZoneProfileSnapshot } =
       await import('../../../../shared/structured-workout-contract')

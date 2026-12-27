@@ -14,8 +14,10 @@ import {
 } from './planned-workout-structure-sync'
 import {
   computeStructuredWorkoutMetrics,
-  getPendingSyncStatus
+  getPendingSyncStatus,
+  toIntensityFactorFromTarget
 } from './structured-workout-persistence'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
@@ -153,6 +155,23 @@ export function buildRemoteImportAcceptedWriteData(options: {
       remoteStructureHash: computeStructuredWorkoutHash(result.canonical)
     }
   }
+}
+
+/** Keep a complete rating from the source when a step would get only a generic intensity. */
+export function originalRatingIfNeeded(source: any, structure: any, settings: any) {
+  const { tss, workIntensity } = source
+  if (!(Number.isFinite(tss) && tss > 0 && Number.isFinite(workIntensity) && workIntensity > 0)) {
+    return {}
+  }
+  const { refs } = resolveSportLoadTargeting(settings)
+  const metrics = ['power', 'heartRate', 'pace'] as const
+  const needsRating = listRepeatedLeafSteps(structure).some(({ step }) => {
+    if (step.rpe || !metrics.some((metric) => step[metric])) return false
+    return metrics.every(
+      (metric) => toIntensityFactorFromTarget(step[metric], metric, refs) === null
+    )
+  })
+  return needsRating ? { tss, workIntensity } : {}
 }
 
 /** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
