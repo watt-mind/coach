@@ -136,6 +136,29 @@ const readClock = (time: string | null | undefined) => {
   return hours && minutes ? `${hours.padStart(2, '0')}:${minutes}` : null
 }
 
+/** The workouts of a day that fit the title and start time of a move without a workout ID. */
+export async function findWorkoutsToReschedule(
+  userId: string,
+  date: Date,
+  args: { title_contains?: string; current_time_of_day?: string }
+) {
+  const candidates = await plannedWorkoutRepository.list(userId, {
+    startDate: date,
+    endDate: date,
+    limit: 50
+  })
+
+  const titleQuery = args.title_contains?.trim().toLowerCase()
+  return candidates.filter((candidate) => {
+    if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
+    // "" names the session without a start time.
+    return (
+      args.current_time_of_day === undefined ||
+      readClock(candidate.startTime) === readClock(args.current_time_of_day)
+    )
+  })
+}
+
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
 function getMovedMeanwhileResult(
   workout: { date: Date; startTime: string | null },
@@ -2026,24 +2049,7 @@ export const planningTools = (
         const parsedCurrentDate = parsePlanningDateInput('current_date', args.current_date, args)
         if ('error' in parsedCurrentDate) return parsedCurrentDate.error
 
-        const candidates = await plannedWorkoutRepository.list(userId, {
-          startDate: parsedCurrentDate.date,
-          endDate: parsedCurrentDate.date,
-          limit: 50
-        })
-
-        const titleQuery = args.title_contains?.trim().toLowerCase()
-        const filtered = candidates.filter((candidate) => {
-          if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
-          // "" names the session without a start time.
-          if (
-            args.current_time_of_day !== undefined &&
-            readClock(candidate.startTime) !== readClock(args.current_time_of_day)
-          ) {
-            return false
-          }
-          return true
-        })
+        const filtered = await findWorkoutsToReschedule(userId, parsedCurrentDate.date, args)
 
         if (filtered.length === 0) {
           return refuseWrite({

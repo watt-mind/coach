@@ -237,7 +237,7 @@ describe('nutrition chat tools', () => {
     const seen = { meal_id: 'meal-1', current_title: 'Oats' }
 
     await tools.swap_planned_meal.execute(
-      { ...seen, current_status: 'PLANNED', meal: { title: 'Eggs' } },
+      { ...seen, current_status: 'PLANNED', meal: { title: 'Eggs', kcal: 200 } },
       {}
     )
     await tools.complete_planned_meal.execute({ ...seen, action: 'complete' }, {})
@@ -247,7 +247,7 @@ describe('nutrition chat tools', () => {
         'user-123',
         'meal-1',
         'replace',
-        { meal: { title: 'Eggs' }, mealTitle: 'Oats', mealStatus: 'PLANNED' }
+        { meal: { title: 'Eggs', kcal: 200 }, mealTitle: 'Oats', mealStatus: 'PLANNED' }
       ],
       ['user-123', 'meal-1', 'complete', { mealTitle: 'Oats' }]
     ])
@@ -632,12 +632,52 @@ describe('lock_meal_to_plan for a window that is gone', () => {
     const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
 
     const result = await tools.lock_meal_to_plan.execute!(
-      { date: '2026-02-16', window_type: 'PRE_WORKOUT#2', meal: {} },
+      { date: '2026-02-16', window_type: 'PRE_WORKOUT#2', meal: { title: 'Oats', carbs: 60 } },
       {} as any
     )
 
     expect(result).toEqual({ error: message })
     expect(isWriteRefusal(result)).toBe(true)
+  })
+})
+
+describe('arguments that hold nothing to save', () => {
+  const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each(['Tofu curry', {}, { title: 'Tofu curry' }, { totals: { kcal: 500 } }, undefined])(
+    'refuses the meal %j without asking the athlete',
+    async (meal) => {
+      const input: any = { date: '2026-02-16', window_type: 'DAILY_BASE:dinner', meal }
+
+      expect(await (tools.lock_meal_to_plan.needsApproval as any)(input)).toBe(false)
+      const result = await tools.lock_meal_to_plan.execute!(input, {} as any)
+
+      expect(isWriteRefusal(result)).toBe(true)
+      expect(nutritionPlanService.lockMeal).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    { title: 'Tofu curry', totals: { kcal: '650' } },
+    { name: 'Water', calories: 0 }
+  ])('saves the meal %j', async (meal) => {
+    const input: any = { date: '2026-02-16', window_type: 'DAILY_BASE:dinner', meal }
+
+    expect(await (tools.lock_meal_to_plan.needsApproval as any)(input)).toBe(true)
+    await tools.lock_meal_to_plan.execute!(input, {} as any)
+
+    expect(nutritionPlanService.lockMeal).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{}, { name: '' }, { replaced: true }])('refuses the correction %j', async (update) => {
+    const result = await tools.patch_nutrition_items.execute!(
+      { date: '2026-02-16', meal_type: 'dinner', updates: [{ item_id: 'item-1', ...update }] },
+      {} as any
+    )
+
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(nutritionRepository.getByDate).not.toHaveBeenCalled()
   })
 })
 

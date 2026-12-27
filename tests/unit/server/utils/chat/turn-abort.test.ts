@@ -121,7 +121,8 @@ vi.mock('../../../../../server/utils/ws-state', () => ({
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: h.summary }))
 vi.mock('../../../../../server/utils/chat/approval-continuation', () => ({
-  denyCancelledApproval: async (_room: string, messages: any[]) => messages
+  denyCancelledApproval: async (_room: string, messages: any[]) => messages,
+  findPendingApproval: async () => null
 }))
 vi.mock('../../../../../server/utils/chat/skills', async (importOriginal) => ({
   ...(await importOriginal<any>()),

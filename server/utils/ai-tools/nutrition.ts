@@ -36,6 +36,7 @@ import {
   recalculateTotalsAfterItemChange
 } from '../nutrition/totals'
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
+import { isUsablePlanMeal } from '../nutrition/plan-meal-schema'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { knownIntake } from '../../../shared/nutrition-intake'
 import {
@@ -107,7 +108,9 @@ async function changeNutritionDay(
       const saved = await nutritionRepository.updateWithVersionCheck(
         day.id,
         day.updatedAt,
-        result.data
+        result.data,
+        undefined,
+        day
       )
       if (saved !== CONCURRENT_UPDATE_CONFLICT) return { saved }
       continue
@@ -178,6 +181,9 @@ const isEmptyPortion = (item: { amount?: number; quantity?: string }) =>
   (item.amount !== undefined && !(item.amount > 0)) ||
   /^-\s*\d|^0+([.,]0+)?(?![\d.,%])/.test(item.quantity?.trim() ?? '')
 
+const UNUSABLE_MEAL_MESSAGE =
+  'The meal must be an object with a title and its calories or macros, such as { "title": "Tofu curry", "totals": { "kcal": 650, "carbs": 80, "protein": 30, "fat": 20 } }. Nothing was saved. Pass the whole meal from get_meal_recommendations, or one with these values.'
+
 const NEGATIVE_VALUE_MESSAGE =
   'Calories, macros and fluid cannot be negative. Nothing was saved. To take food off the log, use delete_nutrition_item; to correct a logged item, use patch_nutrition_items with its right values.'
 
@@ -195,7 +201,7 @@ const hasNegativeValue = (item: Partial<Record<(typeof NUTRIENT_FIELDS)[number],
   NUTRIENT_FIELDS.some((field) => (item[field] ?? 0) < 0)
 
 /** Water and meals of the athlete's own slots are stored under snacks, but are no snacks. */
-const isOrdinarySnack = (item: any) => {
+export const isOrdinarySnack = (item: any) => {
   if (item?.entryType === 'HYDRATION') return false
   const slot = /^\[(.+?)\]/.exec(String(item?.name || ''))?.[1]
   return !slot || mealTypeForSlotName(slot) === 'snacks'
@@ -886,6 +892,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       if (updates.some(isEmptyPortion)) return refuseWrite({ error: EMPTY_PORTION_MESSAGE })
       if (updates.some(hasNegativeValue)) return refuseWrite({ error: NEGATIVE_VALUE_MESSAGE })
 
+      const isEmptyEdit = ({ item_id, replaced, name, logged_at, ...fields }: any) =>
+        !name && !logged_at && Object.values(fields).every((value) => value === undefined)
+      if (updates.some(isEmptyEdit)) {
+        return refuseWrite({
+          error:
+            'An update names no new value. Nothing was saved. Pass the changed fields with each item_id.'
+        })
+      }
+
       let updatedCount = 0
       let separatedMessage = ''
 
@@ -1274,7 +1289,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
   }),
 
   lock_meal_to_plan: tool({
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
+    // An unusable meal is refused right away, so that the athlete is not asked about it.
+    needsApproval: async (input) =>
+      aiSettings.aiRequireToolApproval && (!input || isUsablePlanMeal(input.meal)),
     description:
       "Lock a specific meal option into the user's nutrition plan for a metabolic window.",
     inputSchema: z.object({
@@ -1289,6 +1306,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     execute: async ({ date, window_type, meal }) => {
       const parsedDate = parseToolDateInput('date', date, { date, window_type, meal })
       if ('error' in parsedDate) return parsedDate.error
+      if (!isUsablePlanMeal(meal)) return refuseWrite({ error: UNUSABLE_MEAL_MESSAGE })
 
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
@@ -1358,6 +1376,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       current_status: CURRENT_STATUS
     }),
     execute: async ({ meal_id, meal, current_title, current_status }) => {
+      if (!isUsablePlanMeal(meal)) return refuseWrite({ error: UNUSABLE_MEAL_MESSAGE })
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, 'replace', {
         meal,
         mealTitle: current_title,
