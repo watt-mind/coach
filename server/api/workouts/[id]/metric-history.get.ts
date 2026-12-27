@@ -1,7 +1,7 @@
 import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
-import { getStressScore, getStressScoreUnit } from '../../../../shared/training-load'
+import { getEffectiveTss, getStressScoreUnit } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
@@ -143,7 +143,7 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'training load') return workout.trainingLoad || null
   if (key === 'tss (load)' || key === 'tss') {
     // TRIMP is a scale of its own
-    return getStressScoreUnit(workout) === 'TRIMP' ? null : getStressScore(workout) || null
+    return getStressScoreUnit(workout) === 'TRIMP' ? null : getEffectiveTss(workout)
   }
   if (key === 'intensity (if)') return workout.intensity ?? null
   if (key === 'calories') return readWorkoutEnergy(workout).calories

@@ -1,3 +1,4 @@
+import { athleteWeek } from '../../../fixtures/athlete-week'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 vi.mock('../../../../../server/utils/session', () => ({
@@ -134,4 +135,22 @@ it('leaves a load measured as TRIMP out of the TSS history', async () => {
   const { points, periodPoints } = await (handler as any)({})
   expect(points.map(({ value }: any) => value)).toEqual([50])
   expect(periodPoints.map(({ value }: any) => value)).toEqual([50])
+})
+
+it('includes an explicit zero in the TSS history and its averages', async () => {
+  metricKey = 'TSS'
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => ({ ...workout, type: 'Ride' }),
+      findMany: async () => [
+        athleteWeek.ride,
+        { ...athleteWeek.ride, id: 'unknown', tss: null, trainingLoad: null, trimp: null }
+      ]
+    }
+  })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points.map(({ value }: any) => value)).toEqual([0])
+  expect(periodPoints.map(({ value }: any) => value)).toEqual([0])
 })
