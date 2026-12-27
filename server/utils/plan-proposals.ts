@@ -142,7 +142,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
       return daysBetween(first < from ? from : first, last > until ? until : last)
     })
   // A later note does not make anyone ill or away yet.
-  const begun = notes.filter(({ startDate }) => startDate <= plusDays(today, 1))
+  const begun = notes.filter(({ startDate }) => startDate < plusDays(today, 1))
   const notedUnwell = notes.filter(({ category }) => category !== 'HOLIDAY')
 
   return {

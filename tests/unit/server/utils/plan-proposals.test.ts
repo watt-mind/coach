@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { answerPlanProposal } from '../../../../server/utils/plan-proposals'
+import { answerPlanProposal, getCurrentPlanProposal } from '../../../../server/utils/plan-proposals'
 
 const db = vi.hoisted(() => ({
   planProposal: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
   plannedWorkout: { findMany: vi.fn() },
   workout: { findMany: vi.fn() },
-  calendarNote: { findMany: vi.fn(async () => []) },
+  calendarNote: { findMany: vi.fn(async (): Promise<object[]> => []) },
   event: { findMany: vi.fn(async () => []) },
   wellness: { findMany: vi.fn(async () => []) },
   athleteJourneyEvent: { findMany: vi.fn(async () => []) },
@@ -78,5 +78,23 @@ it('does not shorten a run already recorded when the rest of the week still need
     data: expect.objectContaining({
       changes: [expect.objectContaining({ workoutId: '2' })]
     })
+  })
+})
+
+it('can offer today before a holiday that starts tomorrow', async () => {
+  vi.useFakeTimers().setSystemTime(day(0))
+  db.calendarNote.findMany.mockResolvedValue([
+    { category: 'HOLIDAY', startDate: day(1), endDate: day(4) }
+  ])
+  db.plannedWorkout.findMany.mockResolvedValue([session(-1)])
+  db.workout.findMany.mockResolvedValue([{ date: day(-5), tss: 40 }])
+  db.planProposal.findFirst.mockResolvedValue({
+    status: 'OPEN',
+    kind: 'MISSED',
+    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+  })
+  expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({
+    kind: 'MISSED',
+    changes: [{ to: '2026-06-10' }]
   })
 })
