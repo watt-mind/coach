@@ -24,7 +24,8 @@ import {
   getCurrentFitnessSummary,
   getInitialPMCValues
 } from '../../utils/training-stress'
-import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
+import { PLANNED_LOAD_WHERE } from '../planned-sessions'
+import { plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
 import { createReportWithinAllowance } from '../quotas/report-allowance'
@@ -213,11 +214,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const givenWorkloads = (planned_workouts || [])
         .map((workout) => ({
           date: new Date(`${workout.date}T00:00:00Z`),
-          tss:
-            workout.tss ??
-            (workout.duration_minutes
-              ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
-              : 0)
+          tss: plannedTss({ ...workout, durationSec: (workout.duration_minutes ?? 0) * 60 })
         }))
         .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 
@@ -242,6 +239,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
                   userId,
                   date: { gte: todayDate, lte: calendarEnd },
                   ...NOT_COMPLETED,
+                  ...PLANNED_LOAD_WHERE,
                   completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] }
                 },
                 select: {

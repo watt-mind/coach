@@ -306,6 +306,15 @@ describe('analysisTools', () => {
         ])
       })
 
+      it('forecasts the same rest with a dated rest entry or an empty schedule', async () => {
+        const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
+        const rest = await forecast({ ...range, planned_workouts: [] })
+        const given = await forecast({
+          ...range,
+          planned_workouts: [{ date: range.start_date, type: 'Rest', duration_minutes: 60 }]
+        })
+        expect(given.predictions).toEqual(rest.predictions)
+      })
       it('simulates rest for an empty schedule', async () => {
         const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
         const calendar = await forecast(range)
