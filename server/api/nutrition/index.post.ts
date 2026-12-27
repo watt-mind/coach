@@ -200,12 +200,13 @@ export default defineEventHandler(async (event) => {
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
   // Identified items make the upload an addition to the day. An item without an ID in it needs one
-  // that a retry repeats; a count tells equal items of one upload apart.
+  // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
+  // within the athlete's day.
   const isIdentified = items.some((item) => item.id)
   const repeats = new Map<string, number>()
   const entries = items.map((item) => {
     if (item.id || !isIdentified) return item
-    const content = JSON.stringify([userId, targetDate, source, item])
+    const content = JSON.stringify([targetDate, item])
     const repeat = repeats.get(content) ?? 0
     repeats.set(content, repeat + 1)
     return { ...item, id: contentId([content, repeat]) }
