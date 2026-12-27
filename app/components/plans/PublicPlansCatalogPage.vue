@@ -334,10 +334,25 @@
     subtypeOptions.value.map((value) => ({ label: label('subtype', value), value }))
   )
 
+  const search = ref(filters.q)
+  watch(
+    () => filters.q,
+    (value, _, onCleanup) => {
+      if (!value) {
+        search.value = ''
+        return
+      }
+      const timer = setTimeout(() => {
+        search.value = value
+      }, 250)
+      onCleanup(() => clearTimeout(timer))
+    }
+  )
+
   const apiQuery = computed(() =>
     Object.fromEntries(
       Object.entries({
-        q: filters.q,
+        q: search.value,
         sport: filters.sport,
         subtype: filters.subtype,
         skillLevel: filters.skillLevel,
@@ -432,6 +447,7 @@
   })
 
   function applyFilters() {
+    search.value = filters.q
     router.push({
       path: browsePath.value,
       query: queryWithoutPathFilters.value
