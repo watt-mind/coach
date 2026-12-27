@@ -134,3 +134,21 @@ it('includes open water sessions in the swim selector and its charts', () => {
   expect(sportTypeFilter('Swim')).toEqual({ type: { in: ['Swim', 'OpenWaterSwim'] } })
   expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
 })
+
+it.each([
+  ['Run', { thresholdPace: 3.2 }, { ftp: 250, lthr: 165 }],
+  ['Ride', { thresholdPace: 3.2 }, { ftp: 250 }],
+  ['Strength', { lthr: 160, createdAt: '2025-02-01' }, { lthr: 165, createdAt: '2025-01-01' }]
+] as const)('chooses the same %s thresholds in either row order', (type, first, second) => {
+  const a = { id: 'a', types: [type], ...first }
+  const b = { id: 'b', types: [type], ...second }
+  expect(profileFor(type, [a, b])).toBe('b')
+  expect(profileFor(type, [b, a])).toBe('b')
+})
+
+it('breaks a tie between equally old strength profiles by id', () => {
+  const a = { id: 'a', types: ['Strength'], lthr: 162, createdAt: new Date(0) }
+  const b = { ...a, id: 'b' }
+  expect(profileFor('Strength', [b, a])).toBe('a')
+  expect(profileFor('Strength', [a, b])).toBe('a')
+})

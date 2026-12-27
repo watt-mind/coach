@@ -107,16 +107,29 @@ export function findSportProfile<
     ftp?: number | null
     lthr?: number | null
     thresholdPace?: number | null
+    createdAt?: Date | string | null
+    id?: string
   }
 >(settings: T[], activityType?: string | null): T | null {
   const matches = activityType ? sportProfileMatches(settings, activityType) : []
+  const family = sportFamily(activityType)
+  const usesPace =
+    family === 'Run' ||
+    family === 'Swim' ||
+    family === 'Rowing' ||
+    family === 'Walk' ||
+    family === 'Hike'
+  const usesPower =
+    family !== 'Strength' && family !== 'Walk' && family !== 'Hike' && family !== 'Swim'
+  const score = (profile: T) =>
+    Number((profile.lthr ?? 0) > 0) +
+    Number(usesPower && (profile.ftp ?? 0) > 0) +
+    Number(usesPace && (profile.thresholdPace ?? 0) > 0)
+  const created = (profile: T) => new Date(profile.createdAt ?? 0).getTime()
+  const rank = (a: T, b: T) =>
+    score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
   return (
-    matches.find(
-      (profile) => profile.ftp != null || profile.lthr != null || profile.thresholdPace != null
-    ) ??
-    matches[0] ??
-    settings.find((profile) => profile.isDefault) ??
-    null
+    matches.sort(rank)[0] ?? settings.filter((profile) => profile.isDefault).sort(rank)[0] ?? null
   )
 }
 

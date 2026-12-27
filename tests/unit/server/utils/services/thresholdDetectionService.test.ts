@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { findSportProfile } from '../../../../../shared/sport-family'
 import { prisma } from '../../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import {
@@ -238,6 +239,43 @@ describe('thresholdDetectionService', () => {
       expect((written[0]![0] as any).data.history).toMatchObject({ oldValue, newValue: 266 })
     }
   })
+
+  it.each([false, true])(
+    'targets the cycling FTP profile with reversed rows %s',
+    async (reverse) => {
+      const rows = [
+        { id: 'a', types: ['Ride'], thresholdPace: 3.2 },
+        { id: 'b', types: ['Ride'], ftp: 250 }
+      ]
+      if (reverse) rows.reverse()
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementationOnce(
+        async (_, type) => findSportProfile(rows, type)
+      )
+      const { time, values } = steadyEffortStream({
+        warmupSec: 300,
+        warmupValue: 150,
+        effortSec: 1200,
+        effortValue: 280
+      })
+      await thresholdDetectionService.detectThresholdIncreases({
+        id: 'ride',
+        userId: 'user-1',
+        type: 'Ride',
+        title: 'Threshold Builder',
+        durationSec: 3600,
+        date: new Date('2025-02-05T10:00:00Z'),
+        streams: { watts: values, time },
+        user: { ftp: 250 }
+      })
+      expect(vi.mocked(prisma.recommendation.create).mock.calls[0]?.[0].data.history).toMatchObject(
+        {
+          sportProfileId: 'b',
+          oldValue: 250,
+          newValue: 266
+        }
+      )
+    }
+  )
 
   it('logs FTP history on the triggering workout date and stores the sport profile', async () => {
     const workoutDate = new Date('2025-02-05T10:00:00Z')
