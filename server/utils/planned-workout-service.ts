@@ -11,7 +11,12 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
-import { findEventToAdopt, getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import {
+  findEventToAdopt,
+  getPublishedEventId,
+  isHeldBySkip,
+  PUBLISHED_EVENT_TARGETS
+} from './published-event'
 import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
@@ -1296,6 +1301,29 @@ async function trainingWeekAfterMove(
 }
 
 /**
+ * Sends what was held back while the workouts were skipped. The queue leaves out what nothing has
+ * touched for a week, so without this a longer skip would keep them unpublished for good.
+ */
+export async function resumeHeldPublications(userId: string, workoutIds: string[]) {
+  if (workoutIds.length === 0) return
+  try {
+    const { count } = await prisma.syncQueue.updateMany({
+      where: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: { in: workoutIds },
+        operation: { in: ['CREATE', 'UPDATE'] },
+        status: 'PENDING'
+      },
+      data: { attempts: 0 }
+    })
+    if (count > 0) await dispatchTask('process-sync-queue', {})
+  } catch (error) {
+    console.error('Failed to resume the held Intervals.icu changes:', error)
+  }
+}
+
+/**
  * Moves a workout to another day, or swaps it with the chosen workout of that day. With
  * `sourceDateInput`, the day the athlete saw it on, a workout that has moved since is refused. A
  * `startTime` replaces the workout's own.
@@ -1314,7 +1342,7 @@ export async function movePlannedWorkoutForUser(
   const swapId = targetWorkoutId && targetWorkoutId !== workoutId ? targetWorkoutId : null
   const ids = swapId ? [workoutId, swapId] : [workoutId]
 
-  const { sourceDate, movedPublishedIds } = await prisma.$transaction(async (tx) => {
+  const { sourceDate, movedPublishedIds, reopenedIds } = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
     // Overlapping moves take turns, in one order so that they cannot block each other for good.
     await tx.$queryRaw`
@@ -1374,7 +1402,8 @@ export async function movePlannedWorkoutForUser(
       sourceDate,
       movedPublishedIds: dateChanged
         ? await markMovedPlannedWorkouts(tx, userId, { id: { in: ids } })
-        : []
+        : [],
+      reopenedIds: dateChanged ? workouts.filter(isHeldBySkip).map(({ id }) => id) : []
     }
   }, USER_LOCK_TRANSACTION)
 
@@ -1386,6 +1415,7 @@ export async function movePlannedWorkoutForUser(
 
   if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
+    await resumeHeldPublications(userId, reopenedIds)
     await refreshFueling(userId, [targetDate, sourceDate], 'Move')
   }
 

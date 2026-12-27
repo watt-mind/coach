@@ -28,7 +28,10 @@ vi.mock('../../../server/utils/gemini', () => ({ generateStructuredAnalysis: moc
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: mocks.checkQuota }))
 vi.mock('../../../server/utils/quotas/run-usage', () => ({ releaseRunUsage: mocks.releaseUsage }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({
-  getUserAiSettings: vi.fn(async () => ({ nutritionTrackingEnabled: true }))
+  getUserAiSettings: vi.fn(async () => ({
+    nutritionTrackingEnabled: true,
+    aiAutoAnalyzeNutrition: true
+  }))
 }))
 vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
@@ -216,6 +219,23 @@ describe('nutrition analysis and the intake it describes', () => {
     expect((result as any).reason).toBe(isDropped ? 'SUPERSEDED' : undefined)
     // Nothing else resets the status, unlike for a change of the food
     expect(mocks.markOutdated.mock.calls).toEqual(isDropped ? [['n1', ['PROCESSING']]] : [])
+  })
+
+  it.each([
+    ['an automatic run', { source: 'AUTOMATIC' as const }, 1],
+    ['a request of the athlete', {}, 0]
+  ])('leaves a changed day to the next import only after %s', async (_name, payload, resets) => {
+    Object.assign(mocks.row, { calories: 2000, caloriesGoal: 2500 })
+    mocks.generate.mockImplementation(async () => {
+      mocks.row.caloriesGoal = 2100
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1', ...payload })
+
+    expect((result as any).reason).toBe('SUPERSEDED')
+    const reset = ['n1', ['OUTDATED'], { aiAnalysisStatus: 'NOT_STARTED' }]
+    const calls = mocks.updateAnalysis.mock.calls.filter(([, from]) => from[0] === 'OUTDATED')
+    expect(calls).toEqual(resets ? [reset] : [])
   })
 
   describe('the allowance', () => {

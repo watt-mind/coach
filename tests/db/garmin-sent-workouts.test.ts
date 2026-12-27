@@ -138,6 +138,27 @@ describe('workouts sent to Garmin', () => {
     expect(requests).toEqual([])
   })
 
+  it('follows an FTP that changes while Garmin still answers', async () => {
+    const power = { value: 1, units: '%ftp' }
+    await change({
+      structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 1200, power }] }
+    })
+    let isChanged = false
+    vi.stubGlobal('fetch', async (input: any, init: any) => {
+      if (!isChanged) {
+        isChanged = true
+        await prisma.sportSettings.updateMany({ where: { userId }, data: { ftp: 300 } })
+      }
+      return garmin(input, init)
+    })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(onlyWorkout().segments[0].steps[0].targetValueLow).toBe(190)
+
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(onlyWorkout().segments[0].steps[0].targetValueLow).toBe(290)
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 0 })
+  })
+
   it('follows a changed step and a new day', async () => {
     await change({ structuredWorkout: steps(250), date: day('2026-12-24') })
     await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })

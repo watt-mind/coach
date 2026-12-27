@@ -188,7 +188,9 @@ export async function sendWorkoutToGarmin(
         garminUserId: integration.externalUserId,
         date: workout.date,
         attempts: 0,
-        error: null
+        error: null,
+        // Thresholds that change while Garmin answers are newer than what was sent
+        updatedAt: context.readAt
       }
       return prisma.garminSentWorkout.upsert({
         where: { plannedWorkoutId: workout.id },
@@ -347,7 +349,12 @@ async function followWorkout(
   }
   await prisma.garminSentWorkout.update({
     where: { id: sent.id },
-    data: { workoutUpdatedAt: loaded.context.workout.updatedAt, attempts: 0, error: null }
+    data: {
+      workoutUpdatedAt: loaded.context.workout.updatedAt,
+      attempts: 0,
+      error: null,
+      updatedAt: loaded.context.readAt
+    }
   })
   return 'unchanged'
 }

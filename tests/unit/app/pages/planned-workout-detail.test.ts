@@ -378,16 +378,29 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
       return null
     })
 
-    await page.refreshChangedWorkout()
-    await flushPromises()
-    expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+    const loads = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/fueling')).length
+    fetchMock.mockClear()
+    vi.useFakeTimers()
+    try {
+      // An import saves one session after the other
+      for (let change = 0; change < 4; change++) {
+        await page.refreshChangedWorkout()
+        await vi.advanceTimersByTimeAsync(1000)
+      }
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(loads()).toBe(1)
+      expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
 
-    fueling = () => {
-      throw new Error('down')
+      fueling = () => {
+        throw new Error('down')
+      }
+      await page.refreshChangedWorkout()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(loads()).toBe(2)
+      expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+    } finally {
+      vi.useRealTimers()
     }
-    await page.refreshChangedWorkout()
-    await flushPromises()
-    expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
   })
 
   describe('saving a structure', () => {

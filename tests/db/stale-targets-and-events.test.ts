@@ -4,6 +4,7 @@ import {
   movePlannedWorkoutForUser,
   updatePlannedWorkoutForUser
 } from '../../server/utils/planned-workout-service'
+import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { metabolicService } from '../../server/utils/services/metabolicService'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
@@ -66,6 +67,29 @@ describe('an event that only the publish target names (CW-1511)', () => {
 
     expect(await read('stale-1')).toMatchObject({ externalId: 'ai-gen-1', date: day('2027-03-03') })
     expect(await prisma.syncQueue.count({ where: { userId } })).toBe(0)
+  })
+
+  it('lets a workout be published that was skipped for long and is moved', async () => {
+    await plan('stale-1', 'ai-gen-1')
+    const isSkipped = { completionStatus: 'SKIPPED' as const }
+    await prisma.plannedWorkout.update({ where: { id: 'stale-1' }, data: isSkipped })
+    await prisma.syncQueue.create({
+      data: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: 'stale-1',
+        operation: 'CREATE',
+        payload: {},
+        updatedAt: new Date(Date.now() - 10 * 86_400_000)
+      }
+    })
+    await movePlannedWorkoutForUser(userId, 'stale-1', '2027-03-03')
+
+    // The queue only looks at what was touched in the last week
+    const item = await prisma.syncQueue.findFirstOrThrow({ where: { userId } })
+    expect(item.status).toBe('PENDING')
+    expect(Date.now() - item.updatedAt.getTime()).toBeLessThan(60_000)
+    expect(dispatchTask).toHaveBeenCalledWith('process-sync-queue', {})
   })
 
   it('is not doubled by an edit', async () => {
