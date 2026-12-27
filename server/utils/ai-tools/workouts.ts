@@ -789,16 +789,21 @@ export const workoutTools = (
     }),
     needsApproval: async () => true,
     execute: async ({ workout_id, notes, mode = 'APPEND' }) => {
-      const merge = (previous?: string | null) =>
-        mode === 'APPEND' && previous?.trim()
-          ? `${previous.trim()}\n\n${notes.trim()}`
-          : notes.trim()
+      const success = { success: true, message: `Workout notes update prepared (${mode}).` }
+      const merge = (previous?: string | null) => {
+        const value = notes.trim()
+        const text = previous?.trim()
+        if (mode !== 'APPEND' || !text) return value
+        if (!value || text === value || text.endsWith(`\n\n${value}`)) return previous!
+        return `${text}\n\n${value}`
+      }
       // Compare the exact text we read. A concurrent edit makes Prisma reject the update.
       for (let attempt = 0; ; attempt++) {
         try {
           const workout = await workoutRepository.getById(workout_id, userId)
           if (workout) {
             const nextNotes = merge(workout.notes)
+            if (nextNotes === workout.notes) return success
             await workoutRepository.update(
               workout_id,
               {
@@ -822,10 +827,12 @@ export const workoutTools = (
             if (!plan) return refuseWrite({ error: 'Workout not found' })
             // Like the workout editor: the session becomes the athlete's, and its race and
             // published event follow.
+            const description = merge(plan.description)
+            if (description === plan.description) return success
             await updatePlannedWorkoutForUser(
               userId,
               workout_id,
-              { description: merge(plan.description) },
+              { description },
               {
                 publishLocal: false,
                 returnPendingOnSyncError: true,
@@ -833,7 +840,7 @@ export const workoutTools = (
               }
             )
           }
-          return { success: true, message: `Workout notes update prepared (${mode}).` }
+          return success
         } catch (e: any) {
           if (e.code === 'P2025') {
             if (mode === 'APPEND' && attempt < 2) continue

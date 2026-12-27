@@ -50,3 +50,24 @@ it.each([true, false])(
     expect(write).toHaveBeenCalledTimes(1)
   }
 )
+
+it.each([true, false])(
+  'does not append the same paragraph twice (planned %s)',
+  async (isPlanned) => {
+    const read = isPlanned ? planned : getById
+    const write = isPlanned ? savePlan : update
+    const field = isPlanned ? 'description' : 'notes'
+    let saved = 'Hills'
+    read.mockImplementation(async () => ({ [field]: saved }))
+    write.mockImplementation(async (...args) => {
+      saved = args[isPlanned ? 2 : 1][field]
+    })
+    for (let i = 0; i < 2; i++)
+      await tools.update_workout_notes.execute!(
+        { workout_id: 'run', notes: 'Felt strong' },
+        {} as any
+      )
+    expect(saved).toBe('Hills\n\nFelt strong')
+    expect(write).toHaveBeenCalledTimes(1)
+  }
+)
