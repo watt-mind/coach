@@ -12,6 +12,7 @@ import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 // The page adds compared workouts one at a time, from a list of 80.
@@ -55,7 +56,10 @@ function resolveAlignedSeries(
   distanceUnits?: string | null,
   workoutType?: string | null
 ) {
-  const rawValues = toStreamReadings(workoutStream?.[field], field)
+  const rawValues = toStreamReadings(
+    field === 'watts' ? measuredPower(workoutStream ?? {}) : workoutStream?.[field],
+    field
+  )
   const valueStream =
     field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
   if (!hasReading(valueStream)) return null
@@ -112,6 +116,8 @@ export default defineEventHandler(async (event) => {
   // Time, watts, heart rate and velocity come with every read.
   const optionalFields: WorkoutStreamOptionalField[] = []
   if (comparison.alignment === 'distance') optionalFields.push('distance')
+  // Tells where the power meter was off, see `measuredPower`
+  if (comparison.field === 'watts') optionalFields.push('extrasMeta')
   if (
     comparison.field === 'cadence' ||
     comparison.field === 'altitude' ||

@@ -175,6 +175,17 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     }
   )
 
+  it('shows no power where the meter was off, but real zeros', async () => {
+    const streams = { time: [0, 1, 2, 3], watts: [200, 0, 0, 0] }
+    const extrasMeta = { powerReadings: { gaps: [[2, 3]] } }
+
+    const measured = await chartOf({ ...streams, extrasMeta })
+    expect(ys(measured.datasets[0])).toEqual([200, 0, null, null])
+    expect(vi.mocked(attachStreamToWorkout).mock.lastCall![1]!.series).toContain('extrasMeta')
+    // Stored before the gaps were kept
+    expect(ys((await chartOf(streams)).datasets[0])).toEqual([200, 0, 0, 0])
+  })
+
   it.each([
     ['Ride', [31.8, 31.8]],
     ['Run', undefined],
