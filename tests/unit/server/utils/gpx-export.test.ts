@@ -53,10 +53,10 @@ describe('generateGPX', () => {
     expect(gpx.match(/<trkpt /g)).toHaveLength(3)
     expect(gpx.match(/<time>2026-07-01T08:00:00\.000Z<\/time>/g)).toHaveLength(2) // metadata + pt 0
     expect(gpx).toContain('<gpxtpx:hr>140</gpxtpx:hr>')
-    expect(gpx).toContain('<gpxpx:PowerInWatts>210</gpxpx:PowerInWatts>')
-    expect(gpx).toContain('<gpxpx:PowerInWatts>220</gpxpx:PowerInWatts>')
-    expect(gpx).toContain('<gpxpx:PowerInWatts>230</gpxpx:PowerInWatts>')
-    expect(gpx).not.toContain('<gpxpx:PowerInWatts>240</gpxpx:PowerInWatts>')
+    expect(gpx).toContain('<power>210</power>')
+    expect(gpx).toContain('<power>220</power>')
+    expect(gpx).toContain('<power>230</power>')
+    expect(gpx).not.toContain('<power>240</power>')
   })
 
   it('starts a new track segment after a gap in the positions', () => {

@@ -251,7 +251,7 @@ describe('workoutStreamRepository', () => {
       const last = gpx.split('<trkpt')[2]!
       expect(last).toContain('10:00:15.000Z')
       expect(last).toContain('<gpxtpx:hr>123</gpxtpx:hr>')
-      expect(last).toContain('<gpxpx:PowerInWatts>203</gpxpx:PowerInWatts>')
+      expect(last).toContain('<power>203</power>')
       expect(last).toContain('<ele>103')
       workoutStreamV2.findUnique.mockResolvedValueOnce({ extrasMeta: update.extrasMeta })
       await workoutStreamRepository.upsert('w', { latlng: points })
