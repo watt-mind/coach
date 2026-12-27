@@ -134,9 +134,8 @@ defineRouteMeta({
               date: { type: 'string', format: 'date', description: 'YYYY-MM-DD or ISO string' },
               requestId: {
                 type: 'string',
-                maxLength: 200,
                 description:
-                  'Optional ID of this upload. Reuse it when sending the same upload again after an error: it is then applied only once. Use a new ID for each correction.'
+                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again after an error: it is then applied only once. Use a new ID for each correction.'
               },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
               calories: { type: 'integer', description: 'Optional override for daily total' },
