@@ -1,3 +1,4 @@
+import { sportFamily } from '../../shared/sport-family'
 import type { LlmTrackingContext } from '../../server/utils/gemini'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
 import type { TargetPolicy } from '../../server/utils/workout-target-policy'
@@ -204,10 +205,7 @@ export function buildRunPaceUnitInstruction(targetFormatPolicy: TargetFormatPoli
 }
 
 export function isStrengthWorkoutType(workoutType: unknown): boolean {
-  const normalized = String(workoutType || '')
-    .trim()
-    .toLowerCase()
-  return normalized.includes('gym') || normalized.includes('weight')
+  return sportFamily(String(workoutType || '')) === 'Strength'
 }
 
 export function buildLegacyStructureJsonRules(workoutType: unknown): string {

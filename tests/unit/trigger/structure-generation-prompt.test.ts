@@ -279,3 +279,11 @@ describe('buildDurationRetryFeedback', () => {
     ).toBe('DURATION: planned 1800s, previous draft measured 990s, accepted 1440s to 1980s.')
   })
 })
+
+it.each(['Strength', 'Strength Training', 'Resistance Training'])(
+  'requests the strength schema for %s',
+  (type) => {
+    expect(isStrengthWorkoutType(type)).toBe(true)
+    expect(buildLegacyStructureJsonRules(type)).toContain("'blocks'")
+  }
+)
