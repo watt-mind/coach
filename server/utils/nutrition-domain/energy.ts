@@ -1,6 +1,6 @@
 import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { indoorFtpFor } from '../../../shared/indoor-ftp'
-import { findSportProfile } from '../../../shared/sport-family'
+import { findSportProfile, sportFamily } from '../../../shared/sport-family'
 import { getExerciseCalories } from '../../../shared/workout-energy'
 import type { CalorieBreakdown, FuelingProfile } from './types'
 
@@ -28,13 +28,6 @@ const CYCLING_TYPES = new Set([
 
 const RUN_TYPES = new Set(['run', 'virtualrun', 'trailrun', 'treadmill', 'running'])
 const SWIM_TYPES = new Set(['swim', 'openwaterswim', 'swimming'])
-const RESISTANCE_TYPES = new Set([
-  'gym',
-  'weighttraining',
-  'weight training',
-  'strength',
-  'crossfit'
-])
 const LOW_INTENSITY_TYPES = new Set([
   'walk',
   'yoga',
@@ -71,9 +64,8 @@ export function getEnergyModel(type?: string | null): EnergyModel {
   if (RUN_TYPES.has(normalized)) return 'RUN'
   if (SWIM_TYPES.has(normalized)) return 'SWIM'
 
-  // The resistance/low-intensity sets carry spaces in some sources, so check both forms.
+  if (sportFamily(canonical) === 'Strength' || normalized === 'crossfit') return 'RESISTANCE'
   const spaced = canonical.toLowerCase()
-  if (RESISTANCE_TYPES.has(normalized) || RESISTANCE_TYPES.has(spaced)) return 'RESISTANCE'
   if (LOW_INTENSITY_TYPES.has(normalized) || LOW_INTENSITY_TYPES.has(spaced)) {
     return 'LOW_INTENSITY'
   }

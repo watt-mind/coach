@@ -155,3 +155,8 @@ describe('indoor FTP (CW-1501)', () => {
     expect(cost('Ride')).toBe(720)
   })
 })
+
+it('uses the resistance model for resistance training', () => {
+  const session = { type: 'Resistance Training', durationHours: 1, intensity: 0.6 }
+  expect(estimateWorkoutCalories({ weight: 70, ftp: 220 }, session)).toBe(378)
+})
