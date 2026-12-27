@@ -1108,6 +1108,9 @@
     return Math.min(page, Math.max(1, Math.ceil(total / itemsPerPage)))
   }
 
+  // GET /api/wellness refuses more than 3660 days.
+  const MAX_WELLNESS_RANGE_MS = 3650 * 24 * 60 * 60 * 1000
+
   // The summary and the fitness table share one request for the whole history, in the reduced form:
   // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
@@ -1209,6 +1212,23 @@
     }
   }
 
+  /** The complete days of the shown ones, newest first, in ranges that the API accepts. */
+  async function fetchCompleteWellness(shown: any[]) {
+    const ranges: Array<{ startDate: string; endDate: string }> = []
+    for (const { date } of shown) {
+      const range = ranges.at(-1)
+      if (range && Date.parse(range.endDate) - Date.parse(date) <= MAX_WELLNESS_RANGE_MS) {
+        range.startDate = date
+      } else {
+        ranges.push({ startDate: date, endDate: date })
+      }
+    }
+    const days = await Promise.all(
+      ranges.map((query) => $fetch<any, string & {}>('/api/wellness', { query }))
+    )
+    return days.flat()
+  }
+
   // Fetch fitness data
   async function fetchFitnessData() {
     const page = fitnessPage.value
@@ -1223,11 +1243,7 @@
       fitnessTotalItems.value = sorted.length
       const start = (page - 1) * fitnessItemsPerPage
       const shown = sorted.slice(start, start + fitnessItemsPerPage)
-      const complete = shown.length
-        ? await $fetch<any, string & {}>('/api/wellness', {
-            query: { startDate: shown.at(-1).date, endDate: shown[0].date }
-          })
-        : []
+      const complete = await fetchCompleteWellness(shown)
       // Another page was chosen meanwhile
       if (page !== fitnessPage.value) return
       const completeById = new Map(complete.map((day: any) => [day.id, day]))

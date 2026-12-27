@@ -173,3 +173,32 @@ it('shows the days, states and pages the athlete has', async () => {
   expect(page.plannedWorkouts).toHaveLength(1)
   wrapper.unmount()
 })
+
+it('loads days that are more than ten years apart (CW-1517)', async () => {
+  const days = ['2026-01-05', '2026-01-04', '2014-03-01'].map((date) => ({
+    id: date,
+    date: `${date}T00:00:00.000Z`,
+    restingHr: 50
+  }))
+  const ranges: string[][] = []
+  const fetch = vi.fn(async (url: string, options?: any): Promise<any> => {
+    if (url !== '/api/wellness') return []
+    const { compact, startDate, endDate } = options.query
+    if (compact) return days
+    ranges.push([startDate, endDate])
+    if (Date.parse(endDate) - Date.parse(startDate) > 3660 * 86_400_000) throw new Error('400')
+    return days
+      .filter(({ date }) => date >= startDate && date <= endDate)
+      .map((day) => ({ ...day, spO2: 97 }))
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, { shallow: true })
+  await flushPromises()
+
+  expect((wrapper.vm as any).fitnessData).toEqual(days.map((day) => ({ ...day, spO2: 97 })))
+  expect(ranges).toEqual([
+    [days[1]!.date, days[0]!.date],
+    [days[2]!.date, days[2]!.date]
+  ])
+  wrapper.unmount()
+})
