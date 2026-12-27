@@ -1,4 +1,5 @@
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
+import { withReadUnit } from '#shared/planned-step-reading'
 
 export type TargetMetric = 'power' | 'heartRate' | 'pace'
 
@@ -102,11 +103,12 @@ function zoneToShare(
  * one chart can draw watts, bpm, zones and percentages. Keeps the written value for display.
  */
 export function toThresholdShare(
-  target: WorkoutTarget,
+  stored: WorkoutTarget,
   metric: TargetMetric,
   references: TargetReferences,
   zones?: Zones
 ): WorkoutTarget {
+  const target = metric === 'pace' ? stored : withReadUnit(stored, metric)
   const reference = {
     power: references.ftp,
     heartRate: references.lthr,
@@ -126,9 +128,7 @@ export function toThresholdShare(
       : { originalValue: scale(factor).value })
   })
 
-  // A heart rate without a unit that is too large for a share is in bpm.
-  const unitless = metric === 'heartRate' && !units && topOf(target) > 3
-  const written = unitless ? 'bpm' : { w: 'W', watts: 'W', bpm: 'bpm' }[units]
+  const written = { w: 'W', watts: 'W', bpm: 'bpm' }[units]
   if (written) {
     if (!(reference > 0)) return { ...target, ...original(written), absolute: true }
     return { ...scale(1 / reference), ramp: target.ramp, units: 'ratio', ...original(written) }

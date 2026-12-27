@@ -1,9 +1,11 @@
 import type { Integration } from '@prisma/client'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
+import { stepIntensity } from '../../shared/planned-step-reading'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { ensureValidGarminToken } from './garmin'
-import { sportFamily } from '../../shared/sport-family'
+import { isWholeSession, sportFamily } from '../../shared/sport-family'
+import { isHike, normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 export type GarminTargetThresholds = {
   ftp?: number
@@ -92,16 +94,6 @@ async function requestGarmin(
   if (response.ok) return response
   const text = await response.text().catch(() => response.statusText)
   throw new GarminRequestError(action, response.status, text)
-}
-
-function mapStepIntensity(stepType: string): string {
-  const type = stepType?.toLowerCase?.() || ''
-  if (type.includes('warm')) return 'WARMUP'
-  if (type.includes('cool')) return 'COOLDOWN'
-  if (type.includes('recover')) return 'RECOVERY'
-  if (type.includes('rest')) return 'REST'
-  if (type.includes('interval')) return 'INTERVAL'
-  return 'ACTIVE'
 }
 
 function normalizeRelativeFraction(value: number): number {
@@ -348,16 +340,16 @@ function swimTargetText(step: any, thresholds: GarminTargetThresholds): string {
   const texts = collectMetricCandidates(step, thresholds).flatMap((candidate) => {
     const low = candidate.targetValueLow ?? candidate.targetValue
     const high = candidate.targetValueHigh ?? candidate.targetValue
-    if (!low || !high) return []
+    if (low === undefined || !high) return []
     const range = (from: string | number, to: string | number) =>
       from === to ? `${from}` : `${from}-${to}`
-    if (candidate.kind === 'HEART_RATE') return [`${range(low, high)} bpm`]
+    if (candidate.kind === 'HEART_RATE') return [`${low ? range(low, high) : `<${high}`} bpm`]
     if (candidate.kind !== 'PACE') return []
     const clock = (speed: number) => {
       const seconds = Math.round(100 / speed)
       return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
     }
-    return [`${range(clock(high), clock(low))}/100m`]
+    return [`${low ? range(clock(high), clock(low)) : `>${clock(high)}`}/100m`]
   })
   if (Number(step?.rpe) > 0) texts.push(`RPE ${step.rpe}`)
   return texts.join(', ')
@@ -388,7 +380,7 @@ function buildWorkoutStep(
   return {
     type: 'WorkoutStep',
     stepOrder,
-    intensity: mapStepIntensity(step.type || ''),
+    intensity: stepIntensity(step.type).toUpperCase(),
     description: shorten(description || '', GARMIN_STEP_DESCRIPTION_MAX_LEN) || undefined,
     durationType,
     ...(durationValue > 0 ? { durationValue } : {}),
@@ -790,6 +782,7 @@ export function mapSportToGarmin(type: string): string {
   if (map[normalized]) return map[normalized]!
 
   const lower = normalized.toLowerCase()
+  if (isWholeSession(normalized)) return 'GENERIC'
   if (lower.includes('swim')) return 'LAP_SWIMMING'
   if (lower.includes('yoga')) return 'YOGA'
   if (lower.includes('pilates')) return 'PILATES'
@@ -797,8 +790,7 @@ export function mapSportToGarmin(type: string): string {
   if (lower.includes('run')) return 'RUNNING'
   // `VirtualSki` is no virtual ride
   if (lower.includes('ski')) return 'GENERIC'
-  if (lower.includes('virtual') || lower.includes('ride') || lower.includes('bike')) {
-    return 'CYCLING'
-  }
-  return 'GENERIC'
+  const known = normalizeWorkoutSport(normalized)
+  if (known === 'ride' || lower.includes('virtual')) return 'CYCLING'
+  return known === 'run' && !lower.includes('walk') && !isHike(normalized) ? 'RUNNING' : 'GENERIC'
 }

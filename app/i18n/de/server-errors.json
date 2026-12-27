@@ -181,6 +181,8 @@
   "export_garmin_strength": "Krafttrainings können noch nicht an Garmin gesendet werden. Veröffentliche sie stattdessen auf Intervals.icu.",
   "export_open_step_power": "Der Schritt „{step}“ hat kein Leistungsziel, was MRC- und ERG-Dateien nicht abbilden können. Nutze stattdessen FIT oder ZWO.",
   "export_heart_rate_step": "Der Schritt „{step}“ hat ein Herzfrequenzziel und kein Leistungsziel, was ZWO-Dateien nicht abbilden können. Verwende stattdessen FIT.",
+  "export_step_no_length": "Der Schritt „{step}“ hat keine Dauer oder Distanz, was ZWO-, MRC- und ERG-Dateien nicht abbilden können. Nutze stattdessen FIT.",
+  "export_power_zones_unset": "Dieses Workout nutzt Leistungszonen, für die in deinem Profil keine Grenzen hinterlegt sind. Lege deine Leistungszonen fest, um es in diesem Format zu exportieren.",
   "export_needs_ftp": "Lege deine FTP fest, um dieses Training in diesem Format zu exportieren.",
   "export_step_target_unsupported": "Der Schritt „{step}“ hat ein Ziel, das diese Sportart oder dieses Format nicht unterstützt. Wähle eine andere Art von Ziel oder keines.",
   "workout_duration_range": "Die Dauer muss zwischen 1 Sekunde und 7 Tagen liegen.",

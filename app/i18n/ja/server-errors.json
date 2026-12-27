@@ -181,6 +181,8 @@
   "export_garmin_strength": "筋力トレーニングはまだGarminに送信できません。代わりにIntervals.icuに公開してください。",
   "export_open_step_power": "ステップ「{step}」にはパワー目標がないため、MRCおよびERGファイルでは表現できません。FITまたはZWOを使用してください。",
   "export_heart_rate_step": "ステップ「{step}」には心拍数の目標があり、パワーの目標がありません。ZWOファイルでは表現できないため、FITをご利用ください。",
+  "export_step_no_length": "ステップ「{step}」には長さがないため、ZWO、MRC、ERGファイルでは表現できません。FITを使用してください。",
+  "export_power_zones_unset": "このワークアウトは、プロフィールで範囲が設定されていないパワーゾーンを使用しています。この形式でエクスポートするには、パワーゾーンを設定してください。",
   "export_needs_ftp": "この形式でワークアウトを書き出すには、FTPを設定してください。",
   "export_step_target_unsupported": "ステップ「{step}」の目標は、この種目または形式では使えません。別の種類の目標を選ぶか、目標なしにしてください。",
   "workout_duration_range": "時間は1秒から7日の間で入力してください。",

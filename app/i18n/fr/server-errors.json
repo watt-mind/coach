@@ -181,6 +181,8 @@
   "export_garmin_strength": "Les séances de renforcement ne peuvent pas encore être envoyées à Garmin. Publiez-les plutôt sur Intervals.icu.",
   "export_open_step_power": "L’étape « {step} » n’a pas de cible de puissance, ce que les fichiers MRC et ERG ne peuvent pas exprimer. Utilisez FIT ou ZWO.",
   "export_heart_rate_step": "L’étape « {step} » a un objectif de fréquence cardiaque et aucun objectif de puissance, ce que les fichiers ZWO ne peuvent pas exprimer. Utilisez plutôt FIT.",
+  "export_step_no_length": "L’étape « {step} » n’a ni durée ni distance, ce que les fichiers ZWO, MRC et ERG ne peuvent pas exprimer. Utilisez FIT.",
+  "export_power_zones_unset": "Cet entraînement utilise des zones de puissance sans limites dans votre profil. Définissez vos zones de puissance pour l’exporter dans ce format.",
   "export_needs_ftp": "Renseignez votre FTP pour exporter cette séance dans ce format.",
   "export_step_target_unsupported": "L'étape « {step} » a une cible que ce sport ou ce format ne prend pas en charge. Choisissez un autre type de cible, ou aucune.",
   "workout_duration_range": "La durée doit être comprise entre 1 seconde et 7 jours.",

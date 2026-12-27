@@ -181,6 +181,8 @@
   "export_garmin_strength": "Az erősítő edzések még nem küldhetők a Garminra. Tedd közzé inkább az Intervals.icu-n.",
   "export_open_step_power": "A(z) „{step}” lépésnek nincs teljesítménycélja, amit az MRC és ERG fájlok nem tudnak kifejezni. Használj FIT vagy ZWO formátumot.",
   "export_heart_rate_step": "A(z) „{step}” lépésnek pulzuscélja van, teljesítménycélja nincs, ezt a ZWO-fájlok nem tudják kifejezni. Használd inkább a FIT formátumot.",
+  "export_step_no_length": "A(z) „{step}” lépésnek nincs hossza, amit a ZWO, MRC és ERG fájlok nem tudnak kifejezni. Használj FIT formátumot.",
+  "export_power_zones_unset": "Ez az edzés olyan teljesítményzónákat használ, amelyeknek nincsenek határai a profilodban. Állítsd be a teljesítményzónáidat, hogy ebben a formátumban exportálhasd.",
   "export_needs_ftp": "Add meg az FTP-det, hogy ezt az edzést ebben a formátumban exportálhasd.",
   "export_step_target_unsupported": "A(z) „{step}” lépés célját ez a sportág vagy formátum nem támogatja. Válassz másfajta célt, vagy hagyd cél nélkül.",
   "workout_duration_range": "Az időtartamnak 1 másodperc és 7 nap között kell lennie.",
