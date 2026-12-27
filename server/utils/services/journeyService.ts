@@ -6,6 +6,9 @@ import { getUserTimezone, getUserLocalDate, formatUserDate, parseDateTimeInTimez
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
 import type { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
+/** The longest recording that is expected to still run into a later period. */
+const MAX_SESSION_MS = 48 * 60 * 60 * 1000
+
 export interface WellnessEventInput {
   userId: string
   timestamp: Date
@@ -205,16 +208,19 @@ export const journeyService = {
     let remediation = ''
     let suspectedTriggerId: string | undefined
 
-    // Fetch workouts in the lookback window
-    const workouts = await prisma.workout.findMany({
+    // Sessions that run into the lookback window, also those that started long before it
+    const started = await prisma.workout.findMany({
       where: {
         userId,
         date: {
-          gte: lookbackStart,
+          gte: new Date(lookbackStart.getTime() - MAX_SESSION_MS),
           lte: timestamp
         }
       }
     })
+    const workouts = started.filter(
+      (w) => w.date.getTime() + (w.durationSec || 0) * 1000 >= lookbackStart.getTime()
+    )
 
     if (kind === 'GI_DISTRESS') {
       // Check for high intra-workout carbs (> 90g/hr), from what was logged as eaten
@@ -226,8 +232,8 @@ export const journeyService = {
       let intakeUnknown = false
 
       for (const w of sessions) {
-        const start = w.date.getTime()
-        const end = Math.min(start + w.durationSec! * 1000, timestamp.getTime())
+        const start = Math.max(w.date.getTime(), lookbackStart.getTime())
+        const end = Math.min(w.date.getTime() + w.durationSec! * 1000, timestamp.getTime())
         const carbs = loggedItems
           .filter((item) => item.at >= start && item.at <= end)
           .reduce((sum, item) => sum + item.carbs, 0)

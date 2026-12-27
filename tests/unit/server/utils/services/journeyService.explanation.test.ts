@@ -51,6 +51,27 @@ describe('the explanation of a wellness event', () => {
     expect(result?.data.suspectedTriggerId).toBeNull()
   })
 
+  it('counts a session that started before the four hours and ran into them', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { id: 'long', date: at('07'), durationSec: 5 * 3600 },
+      { id: 'earlier', date: at('05'), durationSec: 3600 }
+    ] as any)
+    const getTimedIntake = vi
+      .spyOn(journeyService, 'getTimedIntake')
+      .mockResolvedValue([{ at: at('10').getTime(), carbs: 400 }])
+
+    const result = await journeyService.explainEvent('user-1', {
+      timestamp: at('12'),
+      category: 'GI_DISTRESS',
+      eventType: 'SYMPTOM'
+    })
+
+    expect(result.suspectedTriggerId).toBe('long')
+    // 400 g in the four hours of the session that the window holds
+    expect(result.analysis).toContain('100g/hr')
+    getTimedIntake.mockRestore()
+  })
+
   it('stays when neither the time nor the kind changes', async () => {
     await expect(reexplainedFields('user-1', dizzy, { ...dizzy })).resolves.toBeNull()
     expect(metabolicService.getDailyTimeline).not.toHaveBeenCalled()
