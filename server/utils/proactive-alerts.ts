@@ -46,6 +46,8 @@ export interface AlertInputs {
   unplannedWorkouts: UnplannedWorkout[]
   /** Local days (yyyy-MM-dd) that a calendar note marks as sick, injured or on holiday. */
   daysOff: Set<string>
+  /** A source of activities has failed since its last import, so done sessions can be missing. */
+  activitySyncFailed?: boolean
 }
 
 export const LOAD_DAYS = 35
@@ -215,7 +217,7 @@ export const isUnwellDay = ({ tags, injury }: { tags: string | null; injury: str
 function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
   // Without any workout the athlete has stopped, or the sync has. Someone who is ill or away knows
   // why the sessions are open.
-  if (inputs.trainedDays.size === 0) return null
+  if (inputs.trainedDays.size === 0 || inputs.activitySyncFailed) return null
   const from = inputs.today.getTime() - SESSION_DAYS * DAY_MS
   if (inputs.daysOff.size > 0) return null
   const unwell = inputs.wellness.some(
