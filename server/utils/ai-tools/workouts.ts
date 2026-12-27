@@ -1153,7 +1153,7 @@ export const workoutTools = (
 
   get_workout_streams: tool({
     description:
-      'Get raw stream data (heart rate, power, cadence) for a workout. Use sparingly for deep analysis.',
+      'Raw stream samples are unavailable. Use get_workout_details for summary metrics and executed intervals.',
     inputSchema: z.object({
       workout_id: z.string(),
       include_streams: z
@@ -1164,6 +1164,7 @@ export const workoutTools = (
     }),
     execute: async () => {
       return {
+        success: false,
         message:
           'Stream access restricted for performance. Use get_workout_details for summary metrics.'
       }
