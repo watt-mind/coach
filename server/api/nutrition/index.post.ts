@@ -218,16 +218,13 @@ export default defineEventHandler(async (event) => {
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
-  // With its content, so that a correction under the same ID still counts.
+  // With its content, so that a correction under the same ID still counts, and the app that sent it.
+  const app = source === 'manual' ? '' : String(event.context.oauthAppId).slice(0, 8)
   const contentKey =
-    requestId && hashOf([source, requestId, items, totals]).digest('base64url').slice(0, 14)
+    requestId && app + hashOf([requestId, items, totals]).digest('base64url').slice(0, 14)
   // The date as sent finds it on another day: the day it stands for changes with the time zone. On
   // the same day it doesn't count, because a retry can send its own time.
   const uploadKey = contentKey && `${contentKey}.${hashOf(date).digest('base64url').slice(0, 5)}`
-  // Days stored before have a key with the day.
-  const uploadKeys = contentKey
-    ? [contentKey, contentId([source, requestId, targetDate, items, totals])]
-    : []
 
   // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
   // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
@@ -312,7 +309,7 @@ export default defineEventHandler(async (event) => {
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
     const applied = appliedUploads(existing?.rawJson)
-    if (existing && hasAppliedUpload(existing.rawJson, uploadKeys)) {
+    if (existing && contentKey && hasAppliedUpload(existing.rawJson, [contentKey])) {
       await refreshPlan()
       return { success: true, data: existing }
     }

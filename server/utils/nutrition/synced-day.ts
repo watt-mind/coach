@@ -70,8 +70,6 @@ export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
 const UPLOAD_RETRY_MS = 7 * 24 * 60 * 60 * 1000
 /** Only keeps the row small: more than one upload a minute for a whole day. */
 const MAX_APPLIED_UPLOADS = 2000
-/** Entries from before they had a time. */
-const MAX_UNTIMED_UPLOADS = 50
 
 /**
  * The uploads with a request ID that this day already holds, as `content.date@minute`: hashes of
@@ -95,9 +93,9 @@ export const appliedUploadEntry = (key: string) =>
 
 function withoutExpired(entries: string[]) {
   const oldest = Math.floor((Date.now() - UPLOAD_RETRY_MS) / 60_000)
-  const untimed = entries.filter((entry) => !entry.includes('@'))
-  const timed = entries.filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
-  return [...untimed.slice(-MAX_UNTIMED_UPLOADS), ...timed.slice(-MAX_APPLIED_UPLOADS)]
+  return entries
+    .filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
+    .slice(-MAX_APPLIED_UPLOADS)
 }
 
 /** Notes uploads in `rawJson`, so that the write that applies one also tells that it did. */
