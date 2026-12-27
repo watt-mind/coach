@@ -2,6 +2,7 @@ import type { Prisma, Workout } from '@prisma/client'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
+import { lockUser } from './user-lock'
 import { transferredPlanEdits } from './workout-edits'
 
 type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
@@ -26,19 +27,18 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
  * hidden behind the visible workout at the end of its links. Where there is none, as in older data,
  * the best of them becomes visible. Returns the earliest date whose training load changes, or null
  * when it stays the same. `onPromoted` gets the copy that became visible: it can hold records that
- * the deleted workout did not, so the caller checks it for personal bests after the commit.
+ * the deleted workout did not, so the caller checks it for personal bests after the commit. Call it
+ * before the transaction changes anything else.
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
-  workout: PlanLink & {
-    id: string
-    userId: string
-    date: Date
-    isDuplicate: boolean
-  },
+  { id, userId }: Pick<Workout, 'id' | 'userId'>,
   onPromoted?: (workoutId: string) => void
 ): Promise<Date | null> {
-  const { userId } = workout
+  // A merge that ran since the caller read the workout can have changed its group.
+  await lockUser(tx, userId)
+  const workout = await tx.workout.findFirst({ where: { id, userId } })
+  if (!workout) return null
   if (workout.isDuplicate) {
     // Deleting it would clear their link, and then nothing would show them again.
     const primaryId = await findStoredPrimary(tx, workout.id)

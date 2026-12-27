@@ -154,12 +154,12 @@ describe('analytics query by athlete days', () => {
     expect(chart.labels).toEqual(['2026-09-01', '2026-10-01', '2026-11-01'])
   })
 
-  it('sums the shared load of a workout, and work above threshold in kJ', async () => {
+  it('sums the TSS of a workout without TRIMP, and work above threshold in kJ', async () => {
     await analyticsRepository.query('u1', options('workouts', ['tss', 'workAboveFtp']))
 
     expect(lastSql().sql).toContain(
       'COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END, ' +
-        'CASE WHEN "hrLoad" > 0 THEN "hrLoad" END, CASE WHEN "trimp" > 0 THEN "trimp" END)'
+        'CASE WHEN "hrLoad" > 0 THEN "hrLoad" END)'
     )
     expect(lastSql().sql).toContain('("workAboveFtp" / 1000.0)')
     expect(

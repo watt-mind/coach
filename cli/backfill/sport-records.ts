@@ -1,8 +1,11 @@
 import { Command } from 'commander'
 import chalk from 'chalk'
 import type { PersonalBest, PrismaClient } from '@prisma/client'
-import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
-import { isMisfiledRecord, parseSportRecordType } from '../../shared/personal-best-types'
+import {
+  isRecordOfOtherSport,
+  pbDetectionService
+} from '../../server/utils/services/pbDetectionService'
+import { parseSportRecordType } from '../../shared/personal-best-types'
 import {
   addRepairOptions,
   describeError,
@@ -88,16 +91,16 @@ export async function restoreRecords(
 const sportRecordsCommand = new Command('sport-records')
 
 addRepairOptions(sportRecordsCommand)
-  .description('Separate power and climbing records of other sports from the cycling records')
+  .description('Move power and climbing records that are stored under another sport to their own')
   .option('--user <email_or_id>', 'Only this account')
   .addHelpText(
     'after',
     `
-Run it on production only after the release that contains CW-1274. The older version would store
-records of other sports as cycling records again.
+Run it on production only after the release that contains CW-1465. The older version would keep
+handcycling records that are stored as cycling records.
 
-It moves each such record to the type of its own sport and works out the best ride for the cycling
-type from all workouts of the account. Other types stay as they are, and the metric history gets no
+It moves each such record to the type of its own sport and works the type that it held out again
+from all workouts of the account. Other types stay as they are, and the metric history gets no
 entries. The output has ids and types only.
 
 Without it, an account is updated when its next workout with power or climbing arrives. Until then
@@ -145,16 +148,14 @@ account is moved again when its next workout with power or climbing arrives.
       }
 
       const records = await prisma.personalBest.findMany({
-        where: {
-          OR: [{ type: { startsWith: 'POWER_' } }, { type: 'ELEVATION_GAIN' }],
-          category: { not: 'CYCLE' },
-          ...(onlyUser && { user: onlyUser })
-        },
-        select: { userId: true, type: true, category: true },
+        where: onlyUser ? { user: onlyUser } : {},
+        select: { userId: true, type: true, category: true, workout: { select: { type: true } } },
         orderBy: [{ userId: 'asc' }, { type: 'asc' }]
       })
       const typesByUser = new Map<string, string[]>()
-      const misfiled = records.filter(isMisfiledRecord)
+      const misfiled = records.filter(
+        (record) => parseSportRecordType(record.type) && isRecordOfOtherSport(record)
+      )
       for (const record of misfiled) {
         typesByUser.set(record.userId, [...(typesByUser.get(record.userId) ?? []), record.type])
       }

@@ -216,7 +216,8 @@
       mealType: mealTypeForWindow({
         type: window?.type,
         meals: window?.slotName ? [window.slotName] : []
-      })
+      }),
+      mealChosen: Boolean(window?.slotName)
     }
     showItemModal.value = true
   }

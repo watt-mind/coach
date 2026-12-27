@@ -21,6 +21,7 @@ const { prisma, repo, dispatchTask, listActiveTaskRuns, checkQuota, clearPlan, s
       list: vi.fn(),
       archiveAllExcept: vi.fn(),
       revertToDraft: vi.fn(),
+      resumeActivation: vi.fn(),
       activateDraft: vi.fn()
     },
     dispatchTask: vi.fn(),
@@ -73,6 +74,7 @@ vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 const activate = (await import('../../../../../server/api/plans/[id]/activate.post')).default as any
 
 const startDate = new Date('2026-01-05T00:00:00Z')
+const activatedAt = new Date('2026-01-02T10:00:00Z')
 
 const blockJobs = [
   { blockId: 'block-1', jobId: 'run' },
@@ -91,7 +93,9 @@ describe('plan activation generation quota', () => {
         { id: 'block-2', weeks: [{ id: 'week-3' }] }
       ]
     })
-    repo.activateDraft.mockResolvedValue(true)
+    repo.activateDraft.mockResolvedValue(activatedAt)
+    repo.revertToDraft.mockResolvedValue(true)
+    repo.resumeActivation.mockResolvedValue(true)
     clearPlan.mockResolvedValue({ deletedWorkouts: 3, queuedRemovals: 2 })
     repo.list.mockResolvedValue([{ id: 'plan-1' }, { id: 'old-plan', isTemplate: false }])
     prisma.$transaction.mockImplementation(async (run: any) => run(prisma))
@@ -237,7 +241,13 @@ describe('plan activation generation quota', () => {
 
       await expect(activate({ body: { startDate: '2026-01-19' } })).rejects.toThrow('queue down')
 
-      expect(repo.revertToDraft).toHaveBeenCalledWith('plan-1', 'user-1', startDate, 14)
+      expect(repo.revertToDraft).toHaveBeenCalledWith(
+        'plan-1',
+        'user-1',
+        startDate,
+        14,
+        activatedAt
+      )
     })
   })
 
@@ -246,13 +256,31 @@ describe('plan activation generation quota', () => {
 
     await expect(activate({ body: { anchorWorkoutIds: ['w1'] } })).rejects.toThrow('queue down')
 
-    expect(repo.revertToDraft).toHaveBeenLastCalledWith('plan-1', 'user-1', startDate, 0)
+    expect(repo.revertToDraft).toHaveBeenLastCalledWith(
+      'plan-1',
+      'user-1',
+      startDate,
+      0,
+      activatedAt
+    )
     expect(prisma.plannedWorkout.updateMany).toHaveBeenLastCalledWith({
       where: { id: 'w1', userId: 'user-1' },
       data: { trainingWeekId: 'week-1' }
     })
     expect(clearPlan).not.toHaveBeenCalled()
     expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+  })
+
+  it('leaves the anchors to a request that has resumed the activation meanwhile (CW-1479)', async () => {
+    dispatchTask.mockRejectedValue(new Error('queue down'))
+    repo.revertToDraft.mockResolvedValue(false)
+
+    await expect(activate({ body: { anchorWorkoutIds: ['w1'] } })).rejects.toThrow('queue down')
+
+    expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledOnce()
+    expect(prisma.plannedWorkout.updateMany.mock.calls[0]![0].data).toEqual({
+      trainingWeekId: null
+    })
   })
 
   it('completes the activation when only a later block cannot be queued', async () => {
@@ -269,7 +297,7 @@ describe('plan activation generation quota', () => {
   })
 
   it('queues nothing for the second of two simultaneous requests', async () => {
-    repo.activateDraft.mockResolvedValue(false)
+    repo.activateDraft.mockResolvedValue(null)
     repo.getById
       .mockResolvedValueOnce({ id: 'plan-1', status: 'DRAFT', startDate, blocks: [] })
       .mockResolvedValueOnce({ id: 'plan-1', status: 'ACTIVE' })
@@ -376,6 +404,23 @@ describe('plan activation generation quota', () => {
       expect(dispatchTask).not.toHaveBeenCalled()
     })
 
+    it('takes the activation over before it queues anything (CW-1479)', async () => {
+      stored(block('block-1'))
+      await activate({ body: {} })
+      expect(repo.resumeActivation.mock.invocationCallOrder[0]).toBeLessThan(
+        dispatchTask.mock.invocationCallOrder[0]!
+      )
+    })
+
+    it('queues and archives nothing when the plan is a draft again (CW-1479)', async () => {
+      stored(block('block-1'))
+      repo.resumeActivation.mockResolvedValue(false)
+
+      await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 409 })
+      expect(dispatchTask).not.toHaveBeenCalled()
+      expect(repo.archiveAllExcept).not.toHaveBeenCalled()
+    })
+
     it('stays active when nothing could be queued', async () => {
       stored(block('block-1'))
       dispatchTask.mockRejectedValue(new Error('queue down'))
@@ -392,7 +437,7 @@ describe('plan activation generation quota', () => {
     await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 409 })
 
     // Or that ends while it is being activated
-    repo.activateDraft.mockResolvedValue(false)
+    repo.activateDraft.mockResolvedValue(null)
     repo.getById.mockResolvedValueOnce({ ...ended, status: 'DRAFT' }).mockResolvedValueOnce(ended)
     await expect(activate({ body: {} })).rejects.toMatchObject({ statusCode: 409 })
     expect(dispatchTask).not.toHaveBeenCalled()

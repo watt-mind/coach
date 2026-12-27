@@ -1019,6 +1019,8 @@ export async function writeCanonicalPlannedWorkoutStructure(
   ) {
     const load = findEditedSessionLoad(previous, canonical, metricsContext(options), loadMode)
     if (load !== null) data.tss = load
+    // Only the mark tells that a zero was chosen, also at the next edit.
+    if (load === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
   }
 
   // A total that came from the replaced structure must not outlive it. A distance that was

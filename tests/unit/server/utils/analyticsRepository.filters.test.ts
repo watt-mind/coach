@@ -60,7 +60,7 @@ describe('analytics query filters', () => {
 
     expect(where()).toContain(
       '"isDuplicate" = false AND (COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
-        ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END, CASE WHEN "trimp" > 0 THEN "trimp" END))' +
+        ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END))' +
         '::double precision > ?::double precision' +
         ' AND ("averageHr")::double precision < ?::double precision' +
         ' AND ("durationSec")::double precision = ?::double precision' +
@@ -122,5 +122,7 @@ describe('analytics query filters', () => {
     expect(tss({ tss: null, trainingLoad: 80 })).toBe(80)
     expect(tss({ tss: 0, trainingLoad: 80 })).toBe(0)
     expect(tss({ tss: null })).toBeNull()
+    // TRIMP is a metric of its own
+    expect(tss({ tss: null, trimp: 60 })).toBeNull()
   })
 })

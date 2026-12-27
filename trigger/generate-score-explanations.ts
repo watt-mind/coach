@@ -253,32 +253,34 @@ function averageScore(items: any[], key: string): number | null {
 const formatScore = (score: number | null | undefined) =>
   score == null ? 'N/A' : `${score.toFixed(1)}/10`
 
-function summarizeNutrition(allNutrition: any[]) {
-  const total = allNutrition.filter((n: any) => n.overallScore != null).length
-  if (total === 0) return null
+/** Every average is missing: there is nothing to explain. */
+const isUnscored = (summary: Record<string, number | null>) =>
+  Object.entries(summary).every(([key, value]) => key === 'total' || value === null)
 
-  return {
-    total,
-    avgOverall: averageScore(allNutrition, 'overallScore'),
-    avgMacroBalance: averageScore(allNutrition, 'macroBalanceScore'),
-    avgQuality: averageScore(allNutrition, 'qualityScore'),
-    avgAdherence: averageScore(allNutrition, 'adherenceScore'),
-    avgHydration: averageScore(allNutrition, 'hydrationScore')
+function summarizeNutrition(allNutrition: any[]) {
+  // The pages average only days with an overall score, and show no text of another average.
+  const scored = allNutrition.filter((n: any) => n.overallScore != null)
+  const summary = {
+    total: allNutrition.filter((n: any) => n.overallScore != null || hasLoggedIntake(n)).length,
+    avgOverall: averageScore(scored, 'overallScore'),
+    avgMacroBalance: averageScore(scored, 'macroBalanceScore'),
+    avgQuality: averageScore(scored, 'qualityScore'),
+    avgAdherence: averageScore(scored, 'adherenceScore'),
+    avgHydration: averageScore(scored, 'hydrationScore')
   }
+  return isUnscored(summary) ? null : summary
 }
 
 function summarizeWorkouts(allWorkouts: any[]) {
-  const total = allWorkouts.filter((w: any) => w.overallScore != null).length
-  if (total === 0) return null
-
-  return {
-    total,
+  const summary = {
+    total: allWorkouts.length,
     avgOverall: averageScore(allWorkouts, 'overallScore'),
     avgTechnical: averageScore(allWorkouts, 'technicalScore'),
     avgEffort: averageScore(allWorkouts, 'effortScore'),
     avgPacing: averageScore(allWorkouts, 'pacingScore'),
     avgExecution: averageScore(allWorkouts, 'executionScore')
   }
+  return isUnscored(summary) ? null : summary
 }
 
 type GenerateScoreExplanationsPayload = { userId: string; force?: boolean; requestedAt?: string }

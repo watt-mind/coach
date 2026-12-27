@@ -188,7 +188,6 @@ describe.each(Object.entries(FORMATS))('text of a saved workout, %s format', (_n
   ])('%s %j is the same workout after it is opened and saved', (type, text) => {
     const sport = { ...(type === 'Swim' ? swimSettings : settings), targetFormatPolicy: format }
     const first = save(type, text, sport)
-    // Intervals.icu gets whole metres, the editor also yards.
     const exact = text.includes('yd') && type === 'Swim'
     const written = editorText(type, first.structure, sport, exact)
     const second = save(type, written, sport, first.structure)

@@ -552,7 +552,11 @@
 
   function openItemModal(window: { type: string; meals?: string[]; startTime?: Date }) {
     modalMode.value = 'add'
-    modalInitialData.value = { mealType: mealTypeForWindow(window), slotStart: window.startTime }
+    modalInitialData.value = {
+      mealType: mealTypeForWindow(window),
+      mealChosen: Boolean(window.meals?.length),
+      slotStart: window.startTime
+    }
     showItemModal.value = true
   }
 

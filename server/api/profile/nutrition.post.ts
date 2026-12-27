@@ -7,6 +7,7 @@ import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import {
   validateFuelStates,
   validateMealPattern,
+  NEW_SETTINGS_FUEL_STATES,
   type SettingsIssue
 } from '../../utils/nutrition/settings-validation'
 import { upcomingFuelingDays } from '../../utils/nutrition/refresh-stored-fueling'
@@ -159,17 +160,19 @@ export default defineEventHandler(async (event) => {
   const sentMeals = result.data.mealPattern
   const mealsStayEmpty =
     sentMeals?.length === 0 && Array.isArray(stored?.mealPattern) && stored.mealPattern.length === 0
+  // Without a stored record the database fills in what the request leaves out
+  const current = stored ?? NEW_SETTINGS_FUEL_STATES
   const relationalIssues: SettingsIssue[] = [
     ...(sentMeals && !mealsStayEmpty ? validateMealPattern(sentMeals) : []),
     ...validateFuelStates({
-      fuelState1Trigger: result.data.fuelState1Trigger ?? stored?.fuelState1Trigger,
-      fuelState2Trigger: result.data.fuelState2Trigger ?? stored?.fuelState2Trigger,
-      fuelState1Min: result.data.fuelState1Min ?? stored?.fuelState1Min,
-      fuelState1Max: result.data.fuelState1Max ?? stored?.fuelState1Max,
-      fuelState2Min: result.data.fuelState2Min ?? stored?.fuelState2Min,
-      fuelState2Max: result.data.fuelState2Max ?? stored?.fuelState2Max,
-      fuelState3Min: result.data.fuelState3Min ?? stored?.fuelState3Min,
-      fuelState3Max: result.data.fuelState3Max ?? stored?.fuelState3Max
+      fuelState1Trigger: result.data.fuelState1Trigger ?? current?.fuelState1Trigger,
+      fuelState2Trigger: result.data.fuelState2Trigger ?? current?.fuelState2Trigger,
+      fuelState1Min: result.data.fuelState1Min ?? current?.fuelState1Min,
+      fuelState1Max: result.data.fuelState1Max ?? current?.fuelState1Max,
+      fuelState2Min: result.data.fuelState2Min ?? current?.fuelState2Min,
+      fuelState2Max: result.data.fuelState2Max ?? current?.fuelState2Max,
+      fuelState3Min: result.data.fuelState3Min ?? current?.fuelState3Min,
+      fuelState3Max: result.data.fuelState3Max ?? current?.fuelState3Max
     })
   ]
 

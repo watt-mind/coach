@@ -1,6 +1,7 @@
 import { prisma } from '../db'
-import { pbDetectionService } from './pbDetectionService'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
+import { USER_LOCK_TRANSACTION } from '../user-lock'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
@@ -384,6 +385,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       let recalculateFrom: Date | null = null
       let pbTypes: string[] = []
       let promotedId: string | undefined
+      let clearedMarker: ClearedBackfillMarker | undefined
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -407,15 +409,13 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           where: { id: workout.id, userId }
         })
         await resetPlanWithoutActivities(tx, plannedWorkoutId)
+        if (pbTypes.length > 0 || promotedId) {
+          clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+        }
         return { handled: true, message: `Deleted workout ${workout.id}` }
-      })
+      }, USER_LOCK_TRANSACTION)
 
-      await pbDetectionService.rebuildPBs(userId, pbTypes)
-      if (promotedId) {
-        await pbDetectionService.detectPBs(promotedId).catch((error) => {
-          console.error('[StravaService] Failed to check personal bests:', error)
-        })
-      }
+      await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
       if (recalculateFrom) {
         try {

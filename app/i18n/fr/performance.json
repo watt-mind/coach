@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Natation",
   "chart_load_failed": "Impossible de charger la courbe de puissance",
   "chart_empty": "Pas encore de données",
+  "chart_last_near_best": "Dernier effort proche du record : {time}",
   "chart_power": "Puissance",
   "chart_heart_rate": "Fréquence cardiaque",
   "ftp_message_aging": "L’estimation de la FTP vieillit ; prévoyez bientôt un effort au seuil pour la valider.",

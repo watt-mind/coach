@@ -166,6 +166,21 @@ describe('POST /api/nutrition meal bucketing', () => {
       calories: 200
     })
   })
+  it('keeps what the food sync stored when totals come with their own metadata', async () => {
+    const snapshot = { summary: { water_intake: 500 }, items: { products: [] } }
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({ rawJson: snapshot } as any)
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+    await handler({
+      context: {},
+      body: { date: '2026-07-21', calories: 1600, rawJson: { source: 'food-diary' } }
+    } as any)
+
+    expect(vi.mocked(nutritionRepository.saveWithVersionCheck).mock.calls[0]![3]).toMatchObject({
+      calories: 1600,
+      rawJson: { source: 'food-diary', ...snapshot }
+    })
+  })
+
   it('buckets by the times an English meal pattern configures', async () => {
     const buckets = await bucketsFor(
       [

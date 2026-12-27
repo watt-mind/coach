@@ -116,6 +116,7 @@ describe('generateCustomReportTask', () => {
     expect(buildWorkoutSummary).toHaveBeenCalledWith(
       expect.any(Array),
       'America/New_York',
+      undefined,
       undefined
     )
   })

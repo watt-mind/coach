@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Swimming",
   "chart_load_failed": "Failed to load the power curve",
   "chart_empty": "No data yet",
+  "chart_last_near_best": "Last near-best effort: {time}",
   "chart_power": "Power",
   "chart_heart_rate": "Heart rate",
   "ftp_message_aging": "FTP estimate is aging; consider a validating threshold effort soon.",

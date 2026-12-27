@@ -1575,7 +1575,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
       )
       const currentLockedDays = toLockedDays(
-        weekWorkouts.filter((w) => isKept(w) || formatDateUTC(w.date) < firstPlannedDay)
+        weekWorkouts.filter(
+          (w) =>
+            formatDateUTC(w.date) < firstPlannedDay ||
+            (isKept(w) && (!races.includes(w) || anchoredWorkouts.some(({ id }) => id === w.id)))
+        )
       )
       const isLockedChanged = JSON.stringify(currentLockedDays) !== JSON.stringify(lockedDays)
       if (isLockedChanged) {

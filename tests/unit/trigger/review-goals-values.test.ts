@@ -34,6 +34,28 @@ vi.mock('../../../server/utils/db', () => ({
           targetValue: 0,
           createdAt: new Date(),
           events: []
+        },
+        {
+          id: 'g3',
+          type: 'CONSISTENCY',
+          title: 'Train often',
+          metric: 'Workouts',
+          startValue: 1,
+          currentValue: 1,
+          targetValue: 4,
+          createdAt: new Date(),
+          events: []
+        },
+        {
+          id: 'g4',
+          type: 'BODY_COMPOSITION',
+          title: 'Lean out',
+          metric: 'body_fat',
+          startValue: 20,
+          currentValue: 14,
+          targetValue: 15,
+          createdAt: new Date(),
+          events: []
         }
       ])
     },
@@ -50,7 +72,9 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn(async () => ({}))
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { getForUser: vi.fn(async () => []) }
+  workoutRepository: {
+    getForUser: vi.fn(async () => [{ durationSec: 3600 }, { durationSec: 3600 }])
+  }
 }))
 vi.mock('../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
@@ -74,6 +98,12 @@ it('reviews an FTP goal at the profile FTP and keeps zero values', async () => {
   expect(prompt).toContain('Progress: 50%')
   expect(prompt).toContain('Start Value: 0')
   expect(prompt).toContain('Target Value: 0')
+
+  const goal = (id: string) => prompt.split(`Goal ID: ${id}`)[1]!.split('---')[0]!
+  expect(goal('g3')).toContain('Current Value: 2 (completed this week')
+  expect(goal('g3')).toContain('Progress: 50%')
+  expect(goal('g4')).toContain('Current Value: 14 (as last entered')
+  expect(goal('g4')).toContain('Progress: 100%')
 })
 
 it.each(['review-goals', 'suggest-goals'])(

@@ -1,7 +1,13 @@
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { getUserTimezone, getStartOfYearUTC, getTimestampDateKey } from '../../utils/date'
+import {
+  getEndOfDayUTC,
+  getUserTimezone,
+  getStartOfDaysAgoUTC,
+  getStartOfYearUTC,
+  getTimestampDateKey
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { findWorkoutFtp, usesGeneralFtp } from '../../utils/workout-ftp'
 import {
@@ -26,7 +32,8 @@ type FtpFreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
 function getDaysSince(date: Date | null, now: Date): number | null {
   if (!date) return null
   const msInDay = 24 * 60 * 60 * 1000
-  return Math.floor((now.getTime() - date.getTime()) / msInDay)
+  // An entry without a time can be a few hours ahead, at noon of today.
+  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / msInDay))
 }
 
 function getFreshnessState(daysSince: number | null): FtpFreshnessState {
@@ -54,6 +61,12 @@ defineRouteMeta({
         name: 'months',
         in: 'query',
         schema: { type: ['integer', 'string'], default: 12 }
+      },
+      {
+        name: 'days',
+        in: 'query',
+        description: 'Last days to cover, today included. Takes the place of months.',
+        schema: { type: 'integer' }
       },
       {
         name: 'sport',
@@ -125,7 +138,11 @@ export default defineEventHandler(async (event) => {
   const endDate = new Date()
   let startDate = new Date()
 
-  if (query.months === 'YTD') {
+  const days = parseInt(query.days as string)
+
+  if (days > 0) {
+    startDate = getStartOfDaysAgoUTC(timezone, days - 1)
+  } else if (query.months === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else if (query.months === '3650' || query.months === 'ALL') {
     startDate = new Date(0)
@@ -147,7 +164,8 @@ export default defineEventHandler(async (event) => {
 
   const foundWorkouts = (await workoutRepository.getForUser(user.id, {
     startDate: unionStartDate,
-    endDate,
+    // A workout entered without a time sits at noon of its day, also before noon.
+    endDate: getEndOfDayUTC(timezone, endDate),
     tags,
     includeDuplicates: false,
     where: sportTypeFilter(sport),
@@ -415,7 +433,7 @@ export default defineEventHandler(async (event) => {
       startingFTP,
       peakFTP,
       floorFTP,
-      improvement: improvement ? Math.round(improvement * 10) / 10 : null,
+      improvement: improvement === null ? null : Math.round(improvement * 10) / 10,
       dataPoints: ftpData.length
     },
     context: {

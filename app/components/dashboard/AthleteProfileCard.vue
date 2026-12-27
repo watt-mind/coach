@@ -364,7 +364,14 @@
                   }}
                 </template>
                 <template v-else-if="metric.key === 'thresholdPace'">
-                  {{ userStore.currentThresholdPace || '–' }}
+                  {{
+                    userStore.currentThresholdPace
+                      ? formatPace(
+                          1000 / userStore.currentThresholdPace,
+                          userStore.profile.distanceUnits
+                        )
+                      : '–'
+                  }}
                 </template>
               </div>
               <TrendIndicator
@@ -534,8 +541,12 @@
                 </template>
                 <template v-else-if="metric.key === 'skinTemp'">
                   <template v-if="userStore.profile.recentSkinTemp != null">
-                    {{ formatNumber(userStore.profile.recentSkinTemp, 2) }}
-                    <span class="text-xs font-normal text-muted">°C</span>
+                    {{
+                      formatSkinTemperature(
+                        userStore.profile.recentSkinTemp,
+                        userStore.profile.temperatureUnits || 'Celsius'
+                      )
+                    }}
                   </template>
                   <template v-else>–</template>
                 </template>
@@ -544,7 +555,7 @@
                 </template>
               </div>
               <TrendIndicator
-                v-if="wellnessHistory.length > 0 && getValueForKey(metric.key)"
+                v-if="getValueForKey(metric.key) && getHistoryForKey(metric.key).length > 0"
                 :current="getValueForKey(metric.key)"
                 :previous="getHistoryForKey(metric.key)"
                 :type="
@@ -735,7 +746,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { calendarDaysBetween, eventLastDay, isMultiDayEventRunning } from '#shared/event-dates'
   import { countries } from '~/utils/countries'
-  import { formatHeight, LBS_TO_KG } from '~/utils/metrics'
+  import { formatHeight, formatPace, formatSkinTemperature, LBS_TO_KG } from '~/utils/metrics'
   import { normalizeStressScore, withSleepHours } from '~/utils/wellness'
 
   const { t } = useTranslate('dashboard')

@@ -257,8 +257,7 @@ describe('a yard pool', () => {
     const written = editorText('Swim', structure)
     expect(written).toContain('- 100yd ')
     expect(save('Swim', written, {}, structure).metrics).toEqual(metrics)
-    // Intervals.icu keeps getting whole metres.
-    expect(editorText('Swim', structure, false)).toContain('- 91mtr ')
+    expect(editorText('Swim', structure, false)).toContain('- 100y ')
   })
 })
 

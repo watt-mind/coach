@@ -9,6 +9,7 @@ import { publishActivityEvent } from '../../../../../server/utils/activity-realt
 import { linkWorkoutToPlannedWorkout } from '../../../../../server/utils/planned-workout-linking'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
+const marker = vi.hoisted(() => ({ backfilledAt: '2026-01-01', clearedAt: '2026-03-01' }))
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
@@ -29,8 +30,9 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
   pbDetectionService: {
     detectPBs: vi.fn(async () => []),
+    clearBackfillMarker: vi.fn(),
     removeUnsupported: vi.fn(async (_userId: string, id: string) =>
-      id === 'c' ? [] : [`OF_${id}`]
+      id === 'c' ? { types: [] } : { types: [`OF_${id}`], clearedMarker: marker }
     )
   }
 }))
@@ -135,7 +137,7 @@ describe('manual duplicate groups', () => {
     await merge('a', 'c')
     expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
       'rebuild-personal-bests',
-      { userId: 'user-1', mode: 'rebuild', types: ['OF_a'] },
+      { userId: 'user-1', mode: 'rebuild', types: ['OF_a'], clearedMarker: marker },
       expect.objectContaining({ concurrencyKey: 'user-1' })
     )
   })

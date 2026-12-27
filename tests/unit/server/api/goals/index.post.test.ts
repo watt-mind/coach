@@ -35,6 +35,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateMany: vi.fn(),
       create: vi.fn()
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
@@ -181,6 +182,22 @@ describe('POST /api/goals event IDOR', () => {
           connect: [{ id: 'owned-event-1' }, { id: 'owned-event-2' }]
         }
       })
+    })
+  })
+
+  it('takes the deadline from the race days under the lock that moving a race takes', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.event.findMany)
+      .mockResolvedValueOnce([{ id: 'race' }] as any)
+      .mockResolvedValueOnce([{ date: new Date('2026-09-08T00:00:00Z'), endDate: null }] as any)
+    vi.mocked(prisma.goal.create).mockResolvedValue({ id: 'goal-1' } as any)
+
+    await handler({ body: { type: 'EVENT', title: 'My race', eventIds: ['race'] } } as any)
+
+    const [locked] = vi.mocked(prisma.$queryRaw).mock.invocationCallOrder
+    expect(locked).toBeLessThan(vi.mocked(prisma.event.findMany).mock.invocationCallOrder[1]!)
+    expect(vi.mocked(prisma.goal.create).mock.calls[0]![0].data).toMatchObject({
+      targetDate: new Date('2026-09-08T00:00:00Z')
     })
   })
 

@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Zwemmen",
   "chart_load_failed": "Vermogenscurve laden mislukt",
   "chart_empty": "Nog geen gegevens",
+  "chart_last_near_best": "Laatste inspanning dicht bij je beste: {time}",
   "chart_power": "Vermogen",
   "chart_heart_rate": "Hartslag",
   "ftp_message_aging": "De FTP-schatting veroudert; plan binnenkort een drempelinspanning ter controle.",

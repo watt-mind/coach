@@ -617,6 +617,7 @@
     label?: string
     slotName?: string
     startTime?: string
+    endTime?: string
     targetCarbs: number
     targetProtein: number
     targetKcal: number
@@ -711,6 +712,11 @@
     if (status === 'SKIPPED') return 'skipped'
     if (status === 'DONE' || isLoggedMeal(meal)) return 'done'
     return 'planned'
+  }
+
+  function isWindowOver(window: FuelWindow) {
+    const end = new Date(window.endTime || window.startTime || '').getTime()
+    return end <= Date.now()
   }
 
   function hasAssignedMeal(window: FuelWindow) {
@@ -862,6 +868,7 @@
               label: window.label,
               slotName: window.slotName,
               startTime: window.startTime,
+              endTime: window.endTime,
               targetCarbs: Number(window.targetCarbs ?? totals.carbs ?? 0),
               targetProtein: Number(window.targetProtein ?? totals.protein ?? 0),
               targetKcal: Number(window.targetKcal ?? totals.kcal ?? 0),
@@ -940,8 +947,10 @@
         (window) => isWorkoutWindow(window.type) && Number(window.targetCarbs || 0) > 0
       )
 
-      const isUnplanned = (window: FuelWindow) =>
-        window.status === 'target' && Number(window.targetCarbs || 0) > 0
+      // No meal can be planned any more for a window that is over, so it is not a gap to fill.
+      const isPlannable = (window: FuelWindow) =>
+        Number(window.targetCarbs || 0) > 0 && (window.status !== 'target' || !isWindowOver(window))
+      const isUnplanned = (window: FuelWindow) => window.status === 'target' && isPlannable(window)
 
       // "Critical" stays limited to workout windows - those are the ones with a timing constraint.
       const criticalMissingCount = windows.filter(
@@ -951,7 +960,7 @@
       // Completeness covers every window with a target. Rest days used to have no windows at all
       // and so counted as complete without a single meal planned.
       const missingCount = windows.filter(isUnplanned).length
-      const plannableCount = windows.filter((window) => Number(window.targetCarbs || 0) > 0).length
+      const plannableCount = windows.filter(isPlannable).length
 
       const keyMeals = windows
         .filter((window) => window.mealTitle)

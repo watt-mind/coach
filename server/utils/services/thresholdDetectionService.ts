@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
-import { findThresholdTarget } from '../threshold-target'
+import { findThresholdTarget, isFromOtherSport } from '../threshold-target'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
@@ -13,6 +13,7 @@ import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zo
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
+import { hasRunningPace } from '../../../shared/sport-family'
 
 /**
  * Threshold pace is taken directly off the best sustained 40 minute effort (no
@@ -353,6 +354,32 @@ async function isHigherPeakStillValid(
   )
 }
 
+async function isRetagged(
+  client: Prisma.TransactionClient,
+  userId: string,
+  metric: string,
+  recorded: Record<string, any>,
+  type: string | null | undefined
+) {
+  const target = await findThresholdTarget(userId, metric, recorded, client)
+  return isFromOtherSport(userId, metric, recorded, type, target, client)
+}
+
+/** A waiting recommendation that can no longer be accepted must not hold back another one. */
+async function isSourceRetagged(
+  client: Prisma.TransactionClient,
+  userId: string,
+  metric: string,
+  recorded: Record<string, any>
+) {
+  if (typeof recorded.workoutId !== 'string') return false
+  const source = await client.workout.findFirst({
+    where: { id: recorded.workoutId, userId },
+    select: { type: true }
+  })
+  return isRetagged(client, userId, metric, recorded, source?.type)
+}
+
 /** The title and text of a threshold recommendation. */
 function thresholdCopy(
   metric: 'LTHR' | 'FTP' | 'MAX_HR' | 'THRESHOLD_PACE',
@@ -434,16 +461,33 @@ async function isNewerAndStronger(
 }
 
 /**
+ * Lets one analysis at a time write what it detected, and keeps the workout from being merged or
+ * retagged until that is saved. Null when it is gone or hidden behind another copy by now.
+ */
+async function lockDetectedWorkout(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workoutId: string
+) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`threshold-recommendation:${userId}`}))`
+  await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR SHARE`
+  return tx.workout.findFirst({
+    where: { id: workoutId, userId, isDuplicate: false },
+    select: { type: true }
+  })
+}
+
+/**
  * Makes room for new values of an analysis that runs again. A threshold the athlete has accepted is
  * not detected a second time, so its row must stay when nothing replaces it.
  */
 async function deleteDetectedMetrics(
-  prisma: Pick<typeof globalPrisma, 'metricHistory'>,
+  tx: Prisma.TransactionClient,
   userId: string,
   workoutId: string,
   types: string[]
 ) {
-  await prisma.metricHistory.deleteMany({
+  await tx.metricHistory.deleteMany({
     where: { userId, workoutId, source: 'AUTOMATIC', type: { in: types } }
   })
 }
@@ -672,7 +716,7 @@ export const thresholdDetectionService = {
         const estimatedLthr = Math.round(peak20mHR * 0.95)
 
         const workoutType = (workout.type || '').toLowerCase()
-        const isRun = workoutType.includes('run')
+        const isRun = hasRunningPace(workoutType)
         const isBike =
           !adaptiveSport(workoutType) &&
           (workoutType.includes('ride') ||
@@ -875,7 +919,7 @@ export const thresholdDetectionService = {
       const peak5m = powerPeaks.find((p) => p.duration === 300)?.value
 
       if (!dryRun) {
-        const peakLogs = []
+        const peakLogs: Prisma.MetricHistoryCreateManyInput[] = []
         if (peak5s)
           peakLogs.push({
             userId: workout.userId,
@@ -907,21 +951,23 @@ export const thresholdDetectionService = {
             source: 'AUTOMATIC'
           })
         if (peakLogs.length > 0) {
-          await deleteDetectedMetrics(
-            prisma,
-            workout.userId,
-            workout.id,
-            peakLogs.map((log) => log.type)
-          )
-          await prisma.metricHistory.createMany({ data: peakLogs })
+          await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+            if (!(await lockDetectedWorkout(tx, workout.userId, workout.id))) return
+            await deleteDetectedMetrics(
+              tx,
+              workout.userId,
+              workout.id,
+              peakLogs.map((log) => log.type)
+            )
+            await tx.metricHistory.createMany({ data: peakLogs })
+          })
         }
       }
     }
 
     // 4. Threshold Pace Detection (Running)
-    const workoutType = (workout.type || '').toLowerCase()
     if (
-      workoutType.includes('run') &&
+      hasRunningPace(workout.type) &&
       workout.streams.velocity &&
       Array.isArray(workout.streams.velocity) &&
       Array.isArray(workout.streams.time)
@@ -1101,7 +1147,8 @@ export const thresholdDetectionService = {
 
   /**
    * Create a recommendation record for a threshold update. Returns false when a stronger value is
-   * already waiting for the athlete, which then stays.
+   * already waiting for the athlete, which then stays, and when the workout was merged behind another
+   * one, deleted or given another sport since it was read.
    */
   async createThresholdRecommendation(
     userId: string,
@@ -1127,11 +1174,31 @@ export const thresholdDetectionService = {
     )
     const unit = metric === 'FTP' ? 'W' : metric === 'THRESHOLD_PACE' ? 's/km' : ' bpm'
 
-    const history = { oldValue, newValue, workoutId, sportName, sportProfileId, workoutDate }
+    const target = { workoutId, sportName, sportProfileId }
     const isRecommended: boolean = await prisma.$transaction(
       async (tx: Prisma.TransactionClient) => {
-        // Two detections at once would both compare with the same older value, or both create one.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`threshold-recommendation:${userId}`}))`
+        const source = await lockDetectedWorkout(tx, userId, workoutId)
+        if (!source || (await isRetagged(tx, userId, metric, target, source.type))) return false
+        const history = { oldValue, newValue, ...target, workoutType: source.type, workoutDate }
+
+        // Always log to history table for permanent record
+        await deleteDetectedMetrics(tx, userId, workoutId, [metric])
+        await tx.metricHistory.create({
+          data: {
+            userId,
+            type: metric,
+            value: newValue,
+            oldValue,
+            workoutId,
+            source: 'AUTOMATIC',
+            date: workoutDate,
+            sportProfileName: sportName || undefined,
+            notes: sportName
+              ? `Detected for ${sportName} profile.`
+              : 'Detected from workout analysis.'
+          }
+        })
+
         // The athlete cannot complete or dismiss one between the comparison and the update.
         await tx.$queryRaw`SELECT "id" FROM "Recommendation" WHERE "userId" = ${userId} AND "metric" = ${metric} AND "status" = 'ACTIVE' AND "sourceType" = 'workout' ORDER BY "id" FOR UPDATE`
 
@@ -1158,7 +1225,7 @@ export const thresholdDetectionService = {
                 target.sportProfile.id !== target.defaultProfile?.id)
             return isPerProfile ? target.sportProfile.id : 'general'
           }
-          const key = await targetKey({ workoutId, sportName, sportProfileId })
+          const key = await targetKey(target)
           for (const candidate of active) {
             if (key !== null && (await targetKey(candidate.history)) === key) {
               sameTarget.push(candidate)
@@ -1169,6 +1236,7 @@ export const thresholdDetectionService = {
         if (metric === 'MAX_HR') {
           for (const pending of sameTarget) {
             const recorded = pending.history as Record<string, any>
+            if (await isSourceRetagged(tx, userId, metric, recorded)) continue
             if (!(await isHigherPeakStillValid(userId, workoutId, newValue, recorded, tx))) continue
             if (recorded.oldValue !== oldValue) {
               // Completing it checks the old value, so it has to follow the athlete's setting.
@@ -1188,6 +1256,7 @@ export const thresholdDetectionService = {
         if (metric !== 'MAX_HR') {
           for (const pending of sameTarget) {
             const recorded = pending.history as Record<string, any>
+            if (await isSourceRetagged(tx, userId, metric, recorded)) continue
             if (!(await isNewerAndStronger(tx, userId, metric, recorded, newValue, workoutDate))) {
               continue
             }
@@ -1236,22 +1305,6 @@ export const thresholdDetectionService = {
         return true
       }
     )
-
-    // Always log to history table for permanent record
-    await deleteDetectedMetrics(prisma, userId, workoutId, [metric])
-    await prisma.metricHistory.create({
-      data: {
-        userId,
-        type: metric,
-        value: newValue,
-        oldValue,
-        workoutId,
-        source: 'AUTOMATIC',
-        date: workoutDate,
-        sportProfileName: sportName || undefined,
-        notes: sportName ? `Detected for ${sportName} profile.` : 'Detected from workout analysis.'
-      }
-    })
 
     // Queue email notification
     if (!noNotify && isRecommended) {

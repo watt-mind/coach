@@ -139,3 +139,21 @@ describe('GET /api/performance/weight-evolution', () => {
     ])
   })
 })
+
+it('gives the summary in pounds to an athlete who uses them', async () => {
+  vi.clearAllMocks()
+  vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', weightUnits: 'Pounds' } as any)
+  vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([
+    entry('2026-03-09', 76),
+    entry('2026-03-01', 80)
+  ] as any)
+  vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(entry('2026-03-09', 76) as any)
+  vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({ dashboardSettings: {} } as any)
+  const { default: handler } =
+    await import('../../../../../server/api/performance/weight-evolution.get')
+
+  const { summary } = await (handler as any)({})
+
+  expect(summary).toMatchObject({ starting: 176.4, current: 167.6, change: -8.8, unit: 'Pounds' })
+})

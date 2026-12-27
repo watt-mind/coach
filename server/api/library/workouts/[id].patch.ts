@@ -10,7 +10,8 @@ import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/templat
 import {
   hasSameSteps,
   hasTemplateSteps,
-  prepareTemplateSteps
+  prepareTemplateSteps,
+  withoutLeftoverExercises
 } from '../../../utils/template-structure'
 import { z } from 'zod/v3'
 import {
@@ -21,7 +22,6 @@ import {
 } from '../../../utils/library-access'
 import { normalizeStructuredStrengthWorkout } from '../../../utils/strength-exercise-library'
 import { adaptStructuredWorkout } from '../../../../shared/structured-workout-contract'
-import { normalizeWorkoutSport } from '../../../../shared/workout-support-matrix'
 
 // The editor sends the whole template back, and these columns can be empty.
 const workoutTemplateUpdateSchema = z.object({
@@ -84,12 +84,10 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Where the type has intervals, its steps count, and exercises left from another sport do not.
-  const sport = normalizeWorkoutSport(data.type ?? existing.type)
-  if (['ride', 'run', 'swim'].includes(sport) && data.structuredWorkout?.steps?.length) {
-    const { blocks: _blocks, exercises: _exercises, ...intervals } = data.structuredWorkout
-    data.structuredWorkout = intervals
-  }
+  data.structuredWorkout = withoutLeftoverExercises(
+    data.structuredWorkout,
+    data.type ?? existing.type
+  )
 
   if (Array.isArray(data.structuredWorkout?.exercises)) {
     try {

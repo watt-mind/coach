@@ -687,7 +687,7 @@ describe('changing a saved meal', () => {
     const intra = session('INTRA_WORKOUT', '1.1', 'a', 10)
     savedMeal(pre)
     savedMeal(intra)
-    const gel = { id: 'gel', carbs: 25, logged_at: `${DAY}T10:00:00.000Z` }
+    const gel = { id: 'gel', carbs: 45, logged_at: `${DAY}T10:00:00.000Z` }
     state.nutrition = {
       id: 'n',
       date,
@@ -704,6 +704,110 @@ describe('changing a saved meal', () => {
 
     expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual([null, 'gel'])
     expect(state.meals[1].mealJson).toMatchObject({ title: 'Swapped', isLogged: true })
+  })
+})
+
+describe('a meal that is eaten in part or replaced', () => {
+  const ride = session('INTRA_WORKOUT', '1', 'ride', 10, 300)
+  const lunch = slot('Lunch', 12, 60)
+  const reconcile = () => nutritionPlanService.reconcileLoggedMealsForDate('user-1', DAY, 'UTC')
+  const log = (window: any, meals: any) => {
+    state.nutrition = {
+      id: 'n',
+      date,
+      updatedAt: new Date(1),
+      ...meals,
+      fuelingPlan: planOf([window])
+    }
+  }
+  const food = (id: string, carbs: number, time: string) => ({
+    id,
+    carbs,
+    logged_at: `${DAY}T${time}:00.000Z`
+  })
+
+  it('stays planned after one gel, and only the rest is to be bought', async () => {
+    savedMeal(ride)
+    log(ride, { snacks: [food('gel', 30, '10:30')] })
+    await reconcile()
+    expect(state.meals[0]).toMatchObject({ status: 'PLANNED', actualNutritionItemId: null })
+    const list = await nutritionPlanService.getGroceryList('user-1', date, date)
+    expect(list.items[0].quantity).toBeCloseTo(45)
+
+    state.nutrition.snacks.push(food('bottle', 180, '11:00'))
+    await reconcile()
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'gel' })
+  })
+
+  it('counts what is left of it, not all of it, when a draft shares out the day', () => {
+    const meal = savedMeal(ride)
+    const items = nutritionPlanService.buildLoggedItems(
+      { snacks: [food('gel', 30, '10:30')] },
+      'UTC',
+      date
+    )
+    expect(nutritionPlanService.assignedCarbs([meal], [ride], items)).toBeCloseTo(270)
+  })
+
+  it.each(['replace', 'lock'])('does not count the old food for a new meal (%s)', async (how) => {
+    const { id } = savedMeal(lunch)
+    log(lunch, { lunch: [food('rice', 40, '12:10'), food('juice', 20, '12:20')] })
+    await reconcile()
+    expect(state.meals[0].status).toBe('DONE')
+
+    const meal = { title: 'Pasta', totals: { carbs: 60 } }
+    if (how === 'replace') {
+      await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal })
+    } else {
+      await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    }
+    expect(state.meals).toMatchObject([
+      { status: 'PLANNED', actualNutritionItemId: null, mealJson: { title: 'Pasta' } }
+    ])
+
+    state.nutrition.lunch.push(food('pasta', 60, '12:40'))
+    await reconcile()
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'pasta' })
+  })
+
+  it.each(['replace', 'lock'])('nor the food of a meal eaten in part (%s)', async (how) => {
+    const { id } = savedMeal({ ...lunch, targetCarbs: 150 })
+    log(lunch, { lunch: [food('rice', 60, '12:10')] })
+    await reconcile()
+    expect(state.meals[0].status).toBe('PLANNED')
+
+    const meal = { title: 'Pasta', totals: { carbs: 60 } }
+    if (how === 'replace') {
+      await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal })
+    } else {
+      await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', meal)
+    }
+    await reconcile()
+    expect(state.meals[0]).toMatchObject({ status: 'PLANNED', mealJson: { title: 'Pasta' } })
+  })
+
+  it('keeps an eaten meal done when the same one is locked again', async () => {
+    savedMeal(lunch)
+    log(lunch, { lunch: [food('rice', 60, '12:10')] })
+    await reconcile()
+    await nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE:lunch', {
+      title: 'Chosen',
+      totals: { carbs: 60 }
+    })
+    expect(state.meals[0]).toMatchObject({ status: 'DONE', actualNutritionItemId: 'rice' })
+  })
+
+  it('refuses a split with a negative weight', async () => {
+    log(lunch, {})
+    await expect(
+      nutritionPlanService.lockMeal('user-1', DAY, 'DAILY_BASE', { title: 'Rice' }, undefined, {
+        windowAssignments: [
+          { windowType: 'DAILY_BASE:lunch', targetCarbs: -10 },
+          { windowType: 'DAILY_BASE:dinner', targetCarbs: 50 }
+        ]
+      })
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(state.meals).toEqual([])
   })
 })
 
@@ -874,6 +978,37 @@ describe('the grocery list', () => {
 
     expect(list.items[0].sourceMeals).toEqual([{ date: DAY, title: 'Tomorrow' }])
     expect(list.end).toEqual(new Date(`${DAY}T23:00:00.000Z`))
+  })
+
+  it('for 24 hours leaves out a past breakfast at UTC midnight', async () => {
+    state.timezone = 'Asia/Tokyo'
+    // Wednesday noon in Tokyo; breakfast is at 09:00 there
+    vi.setSystemTime(new Date(`${DAY}T03:00:00.000Z`))
+    const breakfast = slot('Breakfast', 0)
+    const next = new Date('2026-02-11T00:00:00.000Z')
+    const nextBreakfast = {
+      ...breakfast,
+      startTime: next.toISOString(),
+      endTime: '2026-02-11T01:00:00.000Z'
+    }
+    state.plans[0].summaryJson = {
+      days: [
+        { date: DAY, fuelingPlan: planOf([breakfast]) },
+        { date: '2026-02-11', fuelingPlan: planOf([nextBreakfast]) }
+      ]
+    }
+    savedMeal(breakfast)
+    savedMeal(nextBreakfast, { date: next })
+    // No window tells when this one is eaten
+    savedMeal(session('PRE_WORKOUT', '1', 'gone', 0), {
+      mealJson: { ingredients: [{ item: 'Rice', quantity: 1 }] }
+    })
+
+    const list = await nutritionPlanService.getGroceryListForHours('user-1', 24)
+    expect(list.items).toMatchObject([
+      { ingredient: 'Oats', quantity: 50, sourceMeals: [{ date: '2026-02-11' }] },
+      { ingredient: 'Rice' }
+    ])
   })
 
   it('of a day keeps a meal that is still planned, also when its time has passed', async () => {

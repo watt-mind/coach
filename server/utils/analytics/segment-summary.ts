@@ -46,6 +46,8 @@ interface SegmentMetricStreams {
   watts?: number[]
   heartrate?: number[]
   cadence?: number[]
+  /** Tells where the power meter was off, see `measuredPower` */
+  extrasMeta?: unknown
   /** null where nothing was measured, see `measuredAltitude` */
   altitude?: (number | null)[]
 }
@@ -167,9 +169,15 @@ export function calculateSegmentMetricsFromStreams(
 ): Omit<SegmentSummaryResult, 'zoneDistribution'> {
   const time = streams.time || []
   const distance = streams.distance || []
+  // A best effort is measured on the stored stream, like the power curve. Everything else leaves
+  // out the time when the meter was off.
   const watts = pausesAsZero
     ? powerForBestEfforts(streams.watts || [])
-    : replaceImplausiblePower(streams.watts || [])
+    : (measuredPower({
+        watts: replaceImplausiblePower(streams.watts || []),
+        time,
+        extrasMeta: streams.extrasMeta
+      }) as number[])
   const heartrate = streams.heartrate || []
   const cadence = streams.cadence || []
   const altitude = (streams.altitude || []).map((value) => value ?? NaN)
@@ -348,7 +356,7 @@ export async function calculateSegmentSummary(
   }
 
   const metrics = calculateSegmentMetricsFromStreams(
-    { time, distance, watts, heartrate, cadence, altitude },
+    { time, distance, watts, heartrate, cadence, altitude, extrasMeta: s.extrasMeta },
     startIdx,
     endIdx,
     window

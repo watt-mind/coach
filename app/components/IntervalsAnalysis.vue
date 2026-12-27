@@ -637,9 +637,7 @@
 
   watch(
     () => props.analysis,
-    (analysis) => {
-      if (analysis) void fetchIntervals()
-    }
+    () => void fetchIntervals()
   )
 
   onMounted(() => {

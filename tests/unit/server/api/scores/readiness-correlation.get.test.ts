@@ -28,7 +28,10 @@ describe('GET /api/scores/readiness-correlation', () => {
 
   it('pairs an evening workout with recovery from the same local day', async () => {
     const date = new Date('2026-06-11T03:00:00Z') // 10 June, 20:00 local
-    mocks.workouts.mockResolvedValue([{ date, tss: 80, type: 'Ride', title: 'Evening ride' }])
+    mocks.workouts.mockResolvedValue([
+      { date, tss: 80, type: 'Ride', title: 'Evening ride' },
+      { date, trimp: 60, type: 'Ride', title: 'TRIMP only' }
+    ])
     mocks.wellness.mockResolvedValue([
       { date: new Date('2026-06-10T00:00:00Z'), recoveryScore: 70, sleepScore: 50 },
       { date: new Date('2026-06-11T00:00:00Z'), recoveryScore: 20, sleepScore: 50 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { raceFueling } from '../../../../../shared/race-plan'
 import {
   buildDayFuelingPlan,
   estimateDailyCarbTargetGrams,
@@ -59,7 +60,7 @@ describe('normalizeIntensity', () => {
 
   it('falls back to a moderate default when intensity is missing', () => {
     const bare = { id: 'x', title: 'x', durationSec: 3600, date: DAY }
-    expect(normalizeIntensity(bare)).toBeCloseTo(0.65)
+    expect(normalizeIntensity(bare)).toBeCloseTo(0.6)
   })
 })
 
@@ -69,6 +70,12 @@ describe('getSportFuelingClass', () => {
     expect(getSportFuelingClass('WeightTraining')).toBe('RESISTANCE')
     expect(getSportFuelingClass('Gym')).toBe('RESISTANCE')
     expect(getSportFuelingClass('Yoga')).toBe('LOW_INTENSITY')
+    expect(getSportFuelingClass('Walking')).toBe('LOW_INTENSITY')
+    expect(getSportFuelingClass('indoor_walking')).toBe('LOW_INTENSITY')
+    expect(getSportFuelingClass('Hiking')).toBe('LOW_INTENSITY')
+    expect(getSportFuelingClass('Active Recovery')).toBe('LOW_INTENSITY')
+    expect(getSportFuelingClass('Strength Training')).toBe('RESISTANCE')
+    expect(getSportFuelingClass('Running')).toBe('ENDURANCE')
     expect(getSportFuelingClass(undefined)).toBe('ENDURANCE')
   })
 })
@@ -646,5 +653,99 @@ describe('limits and choices of the athlete (CW-1420)', () => {
 
     expect(dailyTotals).toMatchObject({ carbs: 150, protein: 90, fat: 0 })
     expect([total('targetCarbs'), total('targetProtein'), total('targetFat')]).toEqual([150, 90, 0])
+  })
+})
+
+describe('fluid of a day (CW-1480)', () => {
+  const at = (id: string, hour: string, extra: object = {}) =>
+    workout({ id, startTime: new Date(`2026-07-21T${hour}:00:00.000Z`), ...extra })
+  const build = (workouts: any[], extra: Partial<FuelingProfile> = {}) =>
+    buildDayFuelingPlan({ ...profile, sweatRate: 0.8, sodiumTarget: 750, ...extra }, workouts, {
+      date: DAY,
+      mealSlots
+    })
+  const drinks = (plan: any) => plan.windows.reduce((sum: number, w: any) => sum + w.targetFluid, 0)
+  const during = (plan: any) => plan.windows.find((w: any) => w.type === 'INTRA_WORKOUT')
+
+  it('asks for no more in the windows than for the day with two workouts', () => {
+    const plan = build([at('a', '09'), at('b', '15')])
+    expect(plan.dailyTotals.fluid).toBe(3600)
+    expect(drinks(plan)).toBeLessThanOrEqual(3600)
+    expect(drinks(plan)).toBeGreaterThan(3500)
+    expect(during(plan).targetFluid).toBe(800)
+  })
+
+  it('leaves the drinks of a rest day alone', () => {
+    expect(build([]).windows.map((w) => w.targetFluid)).toEqual([400, 400, 400])
+  })
+
+  it('keeps a race within the limits of the race plan', () => {
+    const race = at('a', '09', { type: 'Run', durationSec: 2 * 3600, isRace: true })
+    const small = build([race], { weight: 45 })
+    const card = raceFueling({
+      seconds: 2 * 3600,
+      weightKg: 45,
+      carbLimitPerHour: 90,
+      sweatRateLph: 0.8,
+      sodiumMgPerLiter: 750
+    })
+    expect(during(small)).toMatchObject({
+      targetFluid: 2 * card.fluidPerHourMl!.high,
+      targetSodium: 2 * card.sodiumPerHourMg!
+    })
+    expect(small.dailyTotals.fluid).toBe(2 * 600 + 2000)
+
+    // The athlete's own sweat rate still counts for training, and for a race below the limit
+    expect(during(build([{ ...race, isRace: false }], { weight: 45 })).targetFluid).toBe(1600)
+    expect(during(build([race])).targetFluid).toBe(1600)
+  })
+})
+
+describe('energy of a rest day (CW-1480)', () => {
+  const heavy: FuelingProfile = {
+    ...profile,
+    weight: 110,
+    bmr: 1600,
+    targetAdjustmentPercent: -15,
+    fuelState1Min: 2.5,
+    fuelState1Max: 4
+  }
+  const rest = (extra: Partial<FuelingProfile> = {}) =>
+    buildDayFuelingPlan({ ...heavy, ...extra }, [], { date: DAY, mealSlots }).dailyTotals
+
+  it('fits the macros into the energy goal of an athlete who loses weight', () => {
+    // 1600 x 1.55 - 15% = 2108 kcal
+    const { carbs, protein, fat, calories } = rest()
+    expect(protein).toBe(176)
+    expect(carbs).toBe(Math.round(110 * 2.5 * 0.85))
+    expect(fat).toBeGreaterThanOrEqual(47)
+    expect(calories).toBeGreaterThan(2095)
+    expect(calories).toBeLessThanOrEqual(2108)
+    expect(estimateDailyCarbTargetGrams(heavy, [], { date: DAY })).toBe(carbs)
+  })
+
+  it('lowers only carbohydrate, within its range, without a weight goal', () => {
+    // 2480 kcal
+    expect(rest({ weight: 90, targetAdjustmentPercent: 0 })).toMatchObject({ carbs: 273, fat: 90 })
+    expect(rest({ targetAdjustmentPercent: 0 })).toMatchObject({ carbs: 275, fat: 110 })
+  })
+
+  it('keeps a fifth of the energy as fat', () => {
+    expect(rest({ weight: 130, fuelState1Min: 3 }).fat).toBe(47)
+  })
+
+  it('changes nothing where the macros fit already', () => {
+    expect(rest({ weight: 75, targetAdjustmentPercent: 0 }).carbs).toBe(244)
+  })
+
+  it('does not go below resting needs', () => {
+    const { calories } = rest({
+      weight: 70,
+      activityLevel: 'SEDENTARY',
+      targetAdjustmentPercent: -40,
+      fuelState1Min: 0.5,
+      fuelState1Max: 9
+    })
+    expect(calories).toBeGreaterThan(1590)
   })
 })

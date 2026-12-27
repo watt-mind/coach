@@ -1,5 +1,11 @@
 import { findVolumes, parseQuantity, volumeOfUnit } from '../../../shared/food-portion'
-import { inferContainerMl, MEAL_LINKED_WATER_ML, namesDrink, wordPattern } from './hydration'
+import {
+  ALCOHOL_WORDS,
+  COFFEE_TEA_WORDS,
+  inferContainerMl,
+  MEAL_LINKED_WATER_ML,
+  namesDrink
+} from './hydration'
 
 type MealKey = 'breakfast' | 'lunch' | 'dinner' | 'snacks'
 
@@ -14,10 +20,7 @@ function toNumber(value: unknown): number {
 export const holdsNutrients = (item: any) =>
   ['calories', 'protein', 'carbs', 'fat'].some((key) => Number(item?.[key]) > 0)
 
-/**
- * A plain "oz" is a weight unless the item is a drink. The names are English only: athletes using
- * the other app languages log drinks in millilitres.
- */
+/** A plain "oz" is a weight and food is measured in cl and dl too, unless the item is a drink. */
 function isBeverage(item: Record<string, any>): boolean {
   if (item.entryType === 'HYDRATION') return true
   return namesDrink(String(item.name || ''))
@@ -56,14 +59,14 @@ function inferFluidMl(item: Record<string, any>): number {
   return fromQuantity
 }
 
-const NON_ALCOHOLIC_PATTERN = /non-alcoholic|alcohol free|(?<![\d.])0\.0(?![\d.])/
-const ALCOHOL_WORDS = wordPattern(['beer', 'wine', 'vodka', 'whisky', 'whiskey', 'gin', 'rum'])
-const COFFEE_TEA_WORDS = wordPattern(['coffee', 'espresso', 'tea', 'cappuccino', 'latte'])
+const NON_ALCOHOLIC_PATTERN =
+  /non-alcoholic|alcohol free|alkoholfrei|sin alcohol|sans alcool|alkoholmentes|analcolic|senza alcol|alcoholvrij|безалкогольн|ノンアルコール|无醇|无酒精|(?<!\d[.,]?)0[.,]0(?![.,]?\d)/
 
 function inferHydrationFactor(item: Record<string, any>): number {
   if (item.entryType === 'HYDRATION') return 1
 
   const name = String(item.name || '')
+    .normalize('NFC')
     .toLowerCase()
     .trim()
 

@@ -18,6 +18,7 @@ const { state, tx } = vi.hoisted(() => {
   }
   const tx = {
     $queryRaw: async () => [],
+    event: { findMany: async () => [] },
     $executeRaw: async (sql: TemplateStringsArray) =>
       write(sql.join().match(/UPDATE "(\w+)"/)![1]!),
     trainingBlock: { findMany: async () => [{ id: 'block-b' }], update: async () => write('meta') },

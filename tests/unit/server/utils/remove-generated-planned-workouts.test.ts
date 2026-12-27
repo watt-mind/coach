@@ -25,7 +25,7 @@ const matches = (w: any, where: any): boolean =>
   (!where.managedBy || w.managedBy !== where.managedBy.not) &&
   (!where.OR ||
     ('category' in where.OR[0]
-      ? !where.OR[1].category.notIn.includes(w.category)
+      ? !where.OR[1].category.notIn.includes(w.category) || w.managedBy !== 'USER'
       : 'completed' in where.OR[0]
         ? !w.completed
         : where.OR.some((part: any) => matches(w, part)))) &&
@@ -92,13 +92,18 @@ describe('removeGeneratedPlannedWorkouts', () => {
     ])
   })
 
-  it('keeps races, known by their category or their event', async () => {
-    db.races = ['102']
-    db.workouts = [workout('1'), workout('2'), workout('3', { category: 'RACE_A' })]
+  it('keeps races with an event, but not one copied from a template (CW-1476)', async () => {
+    db.races = ['102', '104']
+    db.workouts = [
+      workout('1'),
+      workout('2'),
+      workout('3', { externalId: 'plan_abc', category: 'RACE_A' }),
+      workout('4', { category: 'RACE_A' })
+    ]
 
     await remove()
 
-    expect(keptIds()).toEqual(['2', '3'])
+    expect(keptIds()).toEqual(['2', '4'])
     expect(db.queue.map((item) => item.entityId)).toEqual(['1'])
   })
 

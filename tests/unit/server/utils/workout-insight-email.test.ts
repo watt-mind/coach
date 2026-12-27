@@ -236,9 +236,10 @@ describe('email chart stream projection', () => {
 
 describe('threshold in the activity email (CW-1406)', () => {
   it.each([
-    ['Ride', 250],
-    ['Run', undefined]
-  ])('measures a %s against %s', async (type, ftp) => {
+    ['Ride', null, 250],
+    ['Ride', 200, 200],
+    ['Run', null, undefined]
+  ])('measures a %s recorded with an FTP of %s against %s', async (type, recorded, ftp) => {
     const { prisma } = await import('../../../../server/utils/db')
     const { sportSettingsRepository } =
       await import('../../../../server/utils/repositories/sportSettingsRepository')
@@ -253,6 +254,7 @@ describe('threshold in the activity email (CW-1406)', () => {
       id: 'w',
       userId: 'user',
       type,
+      ftp: recorded,
       source: 'garmin',
       date: new Date(),
       durationSec: 3600

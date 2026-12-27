@@ -1,4 +1,4 @@
-import { getStressScore } from '../../../shared/training-load'
+import { getStressScore, getStressScoreUnit, getTssLoad } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
@@ -110,6 +110,7 @@ export default defineEventHandler(async (event) => {
   const [unionWorkouts, historyCount] = await Promise.all([
     workoutRepository.getForUser(userId, {
       startDate: allTime ? undefined : unionStartDate,
+      // A workout entered without a time sits at noon of its day, also before noon.
       endDate: getEndOfDayUTC(timezone, now),
       tags,
       includeDuplicates: false,
@@ -136,6 +137,7 @@ export default defineEventHandler(async (event) => {
   let totalDistance = 0
   let totalTSS = 0
   let workoutCount = 0
+  let trimpOnlyCount = 0
   let acuteStressSum = 0
   let chronicStressSum = 0
 
@@ -147,7 +149,8 @@ export default defineEventHandler(async (event) => {
       workoutCount += 1
       totalDuration += w.durationSec || 0
       totalDistance += w.distanceMeters || 0
-      totalTSS += stress
+      totalTSS += getTssLoad(w)
+      if (getStressScoreUnit(w) === 'TRIMP') trimpOnlyCount += 1
     }
     if (workoutDate >= acuteStartDate) {
       acuteStressSum += stress
@@ -175,7 +178,7 @@ export default defineEventHandler(async (event) => {
       totalDistance,
       totalTSS,
       workoutCount,
-      avgTSS: workoutCount > 0 ? totalTSS / workoutCount : 0
+      avgTSS: workoutCount > trimpOnlyCount ? totalTSS / (workoutCount - trimpOnlyCount) : 0
     },
     load: {
       acuteLoad,

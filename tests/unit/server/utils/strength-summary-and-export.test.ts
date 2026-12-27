@@ -1,3 +1,4 @@
+import { estimateStrengthExerciseDurationSec } from '../../../../shared/strength-duration'
 import { describe, expect, it } from 'vitest'
 import {
   applyStrengthSummaryPatch,
@@ -220,4 +221,32 @@ it.each([
   const path = ['blocks', '0', 'steps', '0', 'duration']
   applyStrengthSummaryPatch(structure, path, { op: 'replace', value })
   expect(flattenStrengthBlocksToExercises(structure.blocks)[0]!.duration).toBe(duration)
+})
+
+it.each([
+  ['distance_km', '0,5', 333],
+  ['distance_km', '500 m', 333],
+  ['distance_meters', '150', 100],
+  ['duration', '1m30s', 90],
+  ['duration', '1 min 30 sec', 90]
+])('estimates a %s set of %s', (prescriptionMode, value, seconds) => {
+  const exercise = { prescriptionMode, setRows: [{ value, restOverride: '0s' }] }
+  expect(estimateStrengthExerciseDurationSec(exercise)).toBe(seconds)
+})
+
+it('exports the time of a warm-up whose exercise has no amount', () => {
+  const text = (value: string) =>
+    formatStrengthWorkoutText({
+      blocks: [
+        {
+          type: 'warmup',
+          title: 'Warm Up',
+          durationSec: 300,
+          steps: [{ name: 'Bike', prescriptionMode: 'duration', setRows: [{ value }] }]
+        }
+      ]
+    })
+
+  expect(text('')).toContain('> Block: Warm Up | 5 min')
+  expect(text('120')).not.toContain('5 min')
 })

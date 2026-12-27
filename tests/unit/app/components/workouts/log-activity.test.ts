@@ -80,6 +80,20 @@ describe('logging an activity by hand', () => {
     expect(next).not.toBe(first)
   })
 
+  it('says so when the entry changed since it was sent', async () => {
+    failures = 3
+    const { type, submit } = await open('2026-01-14')
+    await type('input[aria-required]', 'Yoga')
+    for (const minutes of ['30', '45', '45']) {
+      await type('input[placeholder="60"]', minutes)
+      await submit()
+      await flushPromises()
+    }
+
+    expect(new Set(sent.map(({ entryId }) => entryId)).size).toBe(1)
+    expect(sent.map(({ isCorrection }) => isCorrection)).toEqual([undefined, true, true])
+  })
+
   it('starts with the sport of the latest workout, if it is on offer', async () => {
     for (const [latest, expected] of [
       ['Run', 'Run'],
@@ -106,6 +120,24 @@ describe('logging an activity by hand', () => {
 
     expect(sent).toHaveLength(0)
   })
+})
+
+it('takes today after midnight in a form opened the evening before', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-03-09T12:00:00Z'))
+  const { wrapper, type } = await open('')
+  await type('input[aria-required]', 'Yoga')
+  await type('input[placeholder="60"]', '30')
+
+  vi.setSystemTime(new Date('2026-03-10T12:00:00Z'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  await type('input[type="date"]', '2026-03-10')
+
+  expect(wrapper.get('input[type="date"]').attributes('max')).toBe('2026-03-10')
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  expect((wrapper.get('input[aria-required]').element as HTMLInputElement).value).toBe('Yoga')
+  wrapper.unmount()
+  vi.useRealTimers()
 })
 
 it('reuses the manual entry id when the response was lost', async () => {

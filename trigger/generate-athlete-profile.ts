@@ -37,7 +37,8 @@ import { checkQuota } from '../server/utils/quotas/engine'
 import { recommendTodayActivityTask } from './recommend-today-activity'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { raceTypesOfGoal } from '../shared/race-types'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
 import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
@@ -462,20 +463,31 @@ export const athleteProfileSchema = {
   ]
 }
 
-/** The schema for an athlete without enough logged food: it asks for no nutrition assessment. */
-function withoutNutrition(schema: typeof athleteProfileSchema) {
-  const { nutrition_profile: _profile, athlete_scores: scores, ...properties } = schema.properties
-  const isNutrition = (key: string) => key.startsWith('nutrition_compliance')
+/**
+ * The schema without what there is no data to judge: nutrition for an athlete without enough logged
+ * food, HR/power alignment for one without a workout that recorded both.
+ */
+function profileSchemaFor(has: { nutrition: boolean; hrAndPower: boolean }) {
+  if (has.nutrition && has.hrAndPower) return athleteProfileSchema
+  const {
+    nutrition_profile,
+    athlete_scores: scores,
+    ...properties
+  } = athleteProfileSchema.properties
+  const isAsked = (key: string) =>
+    (has.nutrition || !key.startsWith('nutrition_compliance')) &&
+    (has.hrAndPower || !key.startsWith('hr_power_alignment'))
   return {
-    ...schema,
+    ...athleteProfileSchema,
     properties: {
       ...properties,
+      ...(has.nutrition && { nutrition_profile }),
       athlete_scores: {
         ...scores,
         properties: Object.fromEntries(
-          Object.entries(scores.properties).filter(([key]) => !isNutrition(key))
+          Object.entries(scores.properties).filter(([key]) => isAsked(key))
         ),
-        required: scores.required.filter((key) => !isNutrition(key))
+        required: scores.required.filter(isAsked)
       }
     }
   }
@@ -557,7 +569,8 @@ export async function runGenerateAthleteProfile(
           lthr: true,
           sex: true,
           language: true,
-          distanceUnits: true
+          distanceUnits: true,
+          temperatureUnits: true
         }
       }),
       workoutRepository
@@ -576,6 +589,7 @@ export async function runGenerateAthleteProfile(
             ...WORKOUT_LOAD_SELECT,
             calories: true,
             averageWatts: true,
+            averageHr: true,
             ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
@@ -664,6 +678,7 @@ export async function runGenerateAthleteProfile(
       sportSettingsRepository.getByUserId(userId)
     ])
     const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayEnd)
+    const goalWeek = await loadGoalWeek(userId, activeGoals, timezone, now)
 
     const userAge = calculateAge(user?.dob, timezone)
 
@@ -733,6 +748,7 @@ Recent sleep: ${recentWellness
       ? recentNutrition.filter((day) => day.calories || day.protein || day.carbs || day.fat)
       : []
     const hasNutritionEvidence = loggedNutrition.length >= MIN_LOGGED_NUTRITION_DAYS
+    const hasHrAndPower = recentWorkouts.some((w) => w.averageHr && w.averageWatts)
     const formatIntake = (value: number | null, goal: number | null, unit: string) =>
       `${value == null ? 'N/A' : Math.round(value)}${goal ? `/${Math.round(goal)}` : ''} ${unit}`
     const nutritionSummary = hasNutritionEvidence
@@ -800,12 +816,11 @@ Recent sleep: ${recentWellness
               if (g.description) goalInfo += `\n  Description: ${g.description}`
               if (g.metric && g.targetValue) {
                 goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
-                const currentValue = resolveGoalCurrentValue(g, {
+                goalInfo += describeGoalProgress(g, {
                   weight: effectiveWeight.value,
-                  ftp: user?.ftp
+                  ftp: user?.ftp,
+                  week: goalWeek
                 })
-                if (currentValue)
-                  goalInfo += ` (Current: ${currentValue}, Start: ${g.startValue || 'N/A'})`
               }
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
@@ -897,7 +912,7 @@ WORKOUT INSIGHTS (from AI analysis):
 ${workoutInsights || 'No detailed workout analysis available'}
 
 RECENT TRAINING DETAILS (Last 20 sessions):
-${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits)}
+${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}
@@ -951,11 +966,15 @@ ${
     ? '- **Nutrition Compliance**: Overall nutrition quality and adherence, based on the logged days only\n'
     : ''
 }- **Training Consistency**: Adherence to training plans and consistency over time
-- **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
+${
+  hasHrAndPower
+    ? `- **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
   - 9-10: Perfect correlation across modalities
   - 5-6: Moderate drift but usable
   - 1-2: Significant mismatch (e.g., MTB power surges without HR response)
-
+`
+    : ''
+}
 Scoring Guidelines:
 - 9-10: Elite level in this aspect
 - 7-8: Strong, well-developed
@@ -969,9 +988,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Generating athlete profile with Gemini')
 
     // Generate structured profile
-    const profileSchema = hasNutritionEvidence
-      ? athleteProfileSchema
-      : withoutNutrition(athleteProfileSchema)
+    const profileSchema = profileSchemaFor({
+      nutrition: hasNutritionEvidence,
+      hrAndPower: hasHrAndPower
+    })
     const generateProfile = () =>
       generateStructuredAnalysis<any>(prompt, profileSchema, aiSettings.aiModelPreference, {
         userId,
@@ -1038,24 +1058,34 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
             ? profileJson.athlete_scores?.nutrition_compliance
             : null,
           trainingConsistencyScore: profileJson.athlete_scores?.training_consistency,
-          currentFitnessExplanation: profileJson.athlete_scores?.current_fitness_explanation,
-          recoveryCapacityExplanation: profileJson.athlete_scores?.recovery_capacity_explanation,
+          // What this profile leaves out must not stay behind from the one before.
+          currentFitnessExplanation:
+            profileJson.athlete_scores?.current_fitness_explanation ?? null,
+          recoveryCapacityExplanation:
+            profileJson.athlete_scores?.recovery_capacity_explanation ?? null,
           nutritionComplianceExplanation: hasNutritionEvidence
-            ? profileJson.athlete_scores?.nutrition_compliance_explanation
+            ? (profileJson.athlete_scores?.nutrition_compliance_explanation ?? null)
             : null,
           trainingConsistencyExplanation:
-            profileJson.athlete_scores?.training_consistency_explanation,
-          hrPowerAlignmentScore: profileJson.athlete_scores?.hr_power_alignment,
-          hrPowerAlignmentExplanation: profileJson.athlete_scores?.hr_power_alignment_explanation,
-          currentFitnessExplanationJson: profileJson.athlete_scores
-            ?.current_fitness_explanation_json as any,
-          recoveryCapacityExplanationJson: profileJson.athlete_scores
-            ?.recovery_capacity_explanation_json as any,
+            profileJson.athlete_scores?.training_consistency_explanation ?? null,
+          hrPowerAlignmentScore: hasHrAndPower
+            ? (profileJson.athlete_scores?.hr_power_alignment ?? null)
+            : null,
+          hrPowerAlignmentExplanation: hasHrAndPower
+            ? (profileJson.athlete_scores?.hr_power_alignment_explanation ?? null)
+            : null,
+          currentFitnessExplanationJson:
+            (profileJson.athlete_scores?.current_fitness_explanation_json as any) ?? Prisma.DbNull,
+          recoveryCapacityExplanationJson:
+            (profileJson.athlete_scores?.recovery_capacity_explanation_json as any) ??
+            Prisma.DbNull,
           nutritionComplianceExplanationJson: hasNutritionEvidence
-            ? (profileJson.athlete_scores?.nutrition_compliance_explanation_json as any)
+            ? ((profileJson.athlete_scores?.nutrition_compliance_explanation_json as any) ??
+              Prisma.DbNull)
             : Prisma.DbNull,
-          trainingConsistencyExplanationJson: profileJson.athlete_scores
-            ?.training_consistency_explanation_json as any,
+          trainingConsistencyExplanationJson:
+            (profileJson.athlete_scores?.training_consistency_explanation_json as any) ??
+            Prisma.DbNull,
           profileLastUpdated: currentReport.createdAt
         }
       })

@@ -3,6 +3,7 @@ import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
 import { promotedPlan } from '../../../utils/duplicate-promotion'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
@@ -52,53 +53,55 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Workout ID is required' })
   }
 
-  // Fetch the workout to be promoted
   const userId = (session.user as any).id
-  const workoutToPromote = await prisma.workout.findFirst({
-    where: {
-      id,
-      userId
-    }
-  })
-
-  if (!workoutToPromote) {
-    throw createError({ statusCode: 404, message: 'Workout not found' })
-  }
-
-  if (!workoutToPromote.isDuplicate || !workoutToPromote.duplicateOf) {
-    throw createError({
-      statusCode: 400,
-      message: 'This workout is not a duplicate and cannot be promoted'
-    })
-  }
-
-  const oldPrimaryId = workoutToPromote.duplicateOf
-
-  // Fetch the current primary workout, which older merges can have left further up the links
-  let oldPrimaryWorkout = await prisma.workout.findFirst({
-    where: {
-      id: oldPrimaryId,
-      userId
-    }
-  })
-  const seen = new Set([id, oldPrimaryId])
-  while (oldPrimaryWorkout?.isDuplicate && oldPrimaryWorkout.duplicateOf) {
-    if (seen.has(oldPrimaryWorkout.duplicateOf)) break
-    seen.add(oldPrimaryWorkout.duplicateOf)
-    oldPrimaryWorkout = await prisma.workout.findFirst({
-      where: { id: oldPrimaryWorkout.duplicateOf, userId }
-    })
-  }
-
-  if (!oldPrimaryWorkout) {
-    throw createError({
-      statusCode: 404,
-      message: 'Primary workout not found'
-    })
-  }
-
   try {
-    const groupDates = await prisma.$transaction(async (tx) => {
+    const promoted = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+
+      // Fetch the workout to be promoted
+      const workoutToPromote = await tx.workout.findFirst({
+        where: {
+          id,
+          userId
+        }
+      })
+
+      if (!workoutToPromote) {
+        throw createError({ statusCode: 404, message: 'Workout not found' })
+      }
+
+      if (!workoutToPromote.isDuplicate || !workoutToPromote.duplicateOf) {
+        throw createError({
+          statusCode: 400,
+          message: 'This workout is not a duplicate and cannot be promoted'
+        })
+      }
+
+      const oldPrimaryId = workoutToPromote.duplicateOf
+
+      // Fetch the current primary workout, which older merges can have left further up the links
+      let oldPrimaryWorkout = await tx.workout.findFirst({
+        where: {
+          id: oldPrimaryId,
+          userId
+        }
+      })
+      const seen = new Set([id, oldPrimaryId])
+      while (oldPrimaryWorkout?.isDuplicate && oldPrimaryWorkout.duplicateOf) {
+        if (seen.has(oldPrimaryWorkout.duplicateOf)) break
+        seen.add(oldPrimaryWorkout.duplicateOf)
+        oldPrimaryWorkout = await tx.workout.findFirst({
+          where: { id: oldPrimaryWorkout.duplicateOf, userId }
+        })
+      }
+
+      if (!oldPrimaryWorkout) {
+        throw createError({
+          statusCode: 404,
+          message: 'Primary workout not found'
+        })
+      }
+
       // 1. Update the new primary (the one being promoted)
       const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
 
@@ -121,8 +124,13 @@ export default defineEventHandler(async (event) => {
         id,
         group.map((workout) => workout.id)
       )
-      return group.map((workout) => workout.date)
-    })
+      return {
+        workoutToPromote,
+        oldPrimaryWorkout,
+        groupDates: group.map((workout) => workout.date)
+      }
+    }, USER_LOCK_TRANSACTION)
+    const { workoutToPromote, oldPrimaryWorkout, groupDates } = promoted
 
     await refreshCompletedDays(userId, groupDates, 'WorkoutPromote')
 
@@ -150,7 +158,8 @@ export default defineEventHandler(async (event) => {
     })
 
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error promoting workout:', error)
     throw createError({
       statusCode: 500,

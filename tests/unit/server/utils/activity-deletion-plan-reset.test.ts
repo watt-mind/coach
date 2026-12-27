@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 import { IntervalsService } from '../../../../server/utils/services/intervalsService'
 import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
+import { prisma } from '../../../../server/utils/db'
+import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
 import { processStravaWebhookEvent } from '../../../../server/utils/services/stravaService'
 import { WhoopService } from '../../../../server/utils/services/whoopService'
 
@@ -107,6 +109,12 @@ describe.each(paths)('deleting an activity (%s)', (source, remove) => {
   beforeEach(() => {
     db.plan = { completed: true, completionStatus: 'COMPLETED' }
     db.workouts = [activity('w', { source, externalId: '123' })]
+  })
+
+  it('waits as long as a plan of the athlete can hold the lock', async () => {
+    vi.mocked(prisma.$transaction).mockClear()
+    await remove()
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]![1]).toEqual(USER_LOCK_TRANSACTION)
   })
 
   it('puts its planned workout back to pending', async () => {

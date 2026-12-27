@@ -12,6 +12,8 @@ import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-e
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
+import { adaptiveSport } from '../../../shared/adaptive-sports'
+import { sportFamily } from '../../../shared/sport-family'
 import { workoutCadence } from '../../../shared/cadence'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import {
@@ -23,7 +25,8 @@ import {
   isEditedUpload,
   isRepeatedUpload
 } from '../repeated-uploads'
-import { pbDetectionService } from './pbDetectionService'
+import { lockUser } from '../user-lock'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { thresholdDetectionService } from './thresholdDetectionService'
 
 export interface DuplicateGroup {
@@ -193,9 +196,15 @@ export function areConsecutiveSports(w1: any, w2: any): boolean {
   const gapMs = Math.abs(new Date(w1.date).getTime() - new Date(w2.date).getTime())
   return (
     gapMs <= 30 * 60 * 1000 &&
-    !deduplicationService.areTypesSimilar(w1.type, w2.type) &&
+    (!deduplicationService.areTypesSimilar(w1.type, w2.type) ||
+      isAdaptiveBesidePlain(w1.type, w2.type)) &&
     startsAfterEnd(w1, w2)
   )
+}
+
+/** A service can call a wheelchair session a run or walk, so only the times tell these apart. */
+function isAdaptiveBesidePlain(t1?: string | null, t2?: string | null): boolean {
+  return Boolean((adaptiveSport(t1) && sportFamily(t2)) || (adaptiveSport(t2) && sportFamily(t1)))
 }
 
 function startsAfterEnd(w1: any, w2: any): boolean {
@@ -1952,11 +1961,27 @@ export const deduplicationService = {
     // is derived in memory above, so the transaction holds its connection only for
     // queries. The block resets the only local state it changes, so starting it again is safe.
     let pbTypes: string[] = []
+    let clearedMarker: ClearedBackfillMarker | undefined
     let recordHolderId = group.bestWorkoutId
     let hasNewStreams = false
+    let isSeparated = false
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
+          await lockUser(tx, bestWorkout.userId)
+
+          // The athlete can have separated two of them since the group was computed.
+          const ids = [group.bestWorkoutId, ...group.toDelete]
+          const separated = await tx.workout.findMany({
+            where: { id: { in: ids }, separatedFromIds: { hasSome: ids } },
+            select: { id: true, separatedFromIds: true }
+          })
+          isSeparated = separated.some(({ id, separatedFromIds }) => {
+            const known = group.workouts.find((w) => w.id === id)?.separatedFromIds ?? []
+            return separatedFromIds.some((other) => ids.includes(other) && !known.includes(other))
+          })
+          if (isSeparated) return
+
           // 1. Update primary workout with merged fields and completeness score.
           //    Kept first so a deleted primary surfaces as P2025 here — see above.
           await tx.workout.update({
@@ -2063,6 +2088,10 @@ export const deduplicationService = {
           for (const id of group.wholeCopyIds ?? []) {
             pbTypes.push(...(await pbDetectionService.removeForWorkout(bestWorkout.userId, id, tx)))
           }
+          clearedMarker =
+            pbTypes.length > 0
+              ? await pbDetectionService.clearBackfillMarker(bestWorkout.userId, tx)
+              : undefined
 
           // 7. Parts that were hidden behind a whole copy count again
           if (group.toShow?.length) {
@@ -2130,12 +2159,14 @@ export const deduplicationService = {
       throw error
     }
 
+    if (isSeparated) return { deletedCount: 0, keptCount: 0, skipped: true }
+
     // No single part completes a planned triathlon, but all of them, visible from now on, do.
     if (group.wholeCopyIds?.length && !isLinked && !autoLinkDisabledAt && !group.keepWinnerHidden) {
       await linkLegsToMultisportPlan({ ...bestWorkout, plannedWorkoutId: null })
     }
 
-    await pbDetectionService.rebuildPBs(bestWorkout.userId, pbTypes)
+    await pbDetectionService.rebuildRemoved(bestWorkout.userId, pbTypes, clearedMarker)
     await pbDetectionService.rebuildUnsupported(bestWorkout.userId, recordHolderId)
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 

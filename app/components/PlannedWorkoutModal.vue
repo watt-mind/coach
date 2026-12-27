@@ -1042,7 +1042,6 @@
     }
   }
 
-  const manualEntryId = ref(crypto.randomUUID())
   const { activityTypeLabel } = useEnumLabel()
 
   const {
@@ -1050,7 +1049,8 @@
     values: manualWorkoutValues,
     errors: manualWorkoutErrors,
     isValid: isManualWorkoutValid,
-    reset: resetManualValues
+    withEntryId,
+    reset: resetManualWorkout
   } = useManualWorkout(() => props.plannedWorkout?.type)
 
   // Watch for workout selector opening
@@ -1083,11 +1083,6 @@
   /** Closes the modal unless it shows another workout by now. */
   function closeModalFor(plannedWorkoutId: string) {
     if (props.plannedWorkout?.id === plannedWorkoutId) closeModal()
-  }
-
-  function resetManualWorkout() {
-    manualEntryId.value = crypto.randomUUID()
-    resetManualValues()
   }
 
   function cancelManualEntry() {
@@ -1219,14 +1214,12 @@
 
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
-        body: {
+        body: withEntryId({
           ...manualWorkoutValues.value,
           type: props.plannedWorkout.type || 'Activity',
           date,
-          plannedWorkoutId: id,
-          // The same when it is sent again, so that a lost answer does not save it twice.
-          entryId: manualEntryId.value
-        }
+          plannedWorkoutId: id
+        })
       })
 
       emit('completed', id)

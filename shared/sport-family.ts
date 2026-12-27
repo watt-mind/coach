@@ -23,6 +23,11 @@ export function sportFamily(type?: string | null): SportFamily | null {
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
 }
 
+/** Whether the pace of an activity says something about running. */
+export function hasRunningPace(type?: string | null): boolean {
+  return /run/i.test(type || '') && !adaptiveSport(type)
+}
+
 /** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
 const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
   Rowing: ['row'],
@@ -56,6 +61,9 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const exactTypes = sportProfileTypes(activityType)
   const exact = listing((type) => exactTypes.includes(type))
   if (exact.length > 0) return exact
+
+  const adaptive = adaptiveSport(activityType)
+  if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
 
   const family = listing((type) => type === sportFamily(activityType))
   return family.length > 0 ? family : listing((type) => activityType.includes(type))

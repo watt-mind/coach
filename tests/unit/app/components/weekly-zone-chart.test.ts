@@ -21,7 +21,9 @@ mockNuxtImport('useFetch', () => () => {
       weeks: [
         {
           weekStart: '2026-12-14',
-          powerZones: [state.power],
+          powerZones: state.powerLabels.map((_, i) =>
+            i === state.powerLabels.length - 1 ? state.power : 0
+          ),
           hrZones: [state.hr],
           totalDuration: 1
         }
@@ -113,4 +115,16 @@ it('renders parent data without fetching its own copy', async () => {
   })
   expect(state.calls).toBe(calls)
   expect(wrapper.findComponent({ name: 'Bar' }).props('data').datasets[0].data).toEqual([3])
+})
+
+describe('weekly zone chart with nine zones', () => {
+  it('draws the ninth zone too', async () => {
+    state.power = 1
+    state.powerLabels = Array.from({ length: 9 }, (_, i) => `Z${i + 1}`)
+    const wrapper = await mount()
+
+    const { datasets } = wrapper.findComponent({ name: 'Bar' }).props('data')
+    expect(datasets.at(-1)).toMatchObject({ label: 'Z9', data: [1] })
+    expect(datasets.at(-1).backgroundColor).toBeTruthy()
+  })
 })

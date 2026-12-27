@@ -225,3 +225,27 @@ describe('FuelingTimeline', () => {
     expect(text(wrapper)).toContain('Pasta')
   })
 })
+
+describe('gels in the hourly script', () => {
+  it.each([
+    [{}, true],
+    [{ lifestyleExclusions: ['NO_REFINED_SUGAR'] }, false]
+  ])('with the settings %j names them: %s', async (dietaryConstraints, named) => {
+    const wrapper = await mountSuspended(WindowBlock, {
+      props: {
+        type: 'INTRA_WORKOUT',
+        title: 'Ride',
+        startTime: inMinutes(60),
+        endTime: inMinutes(120),
+        targetCarbs: 30,
+        targetProtein: 0,
+        targetFat: 0,
+        targetKcal: 120,
+        items: [],
+        dietaryConstraints
+      }
+    })
+
+    expect(/gel/i.test(text(wrapper))).toBe(named)
+  })
+})

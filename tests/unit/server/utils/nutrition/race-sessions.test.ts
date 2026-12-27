@@ -148,6 +148,48 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
   })
 
+  it('counts an untimed planned or recorded session for one of two races only', async () => {
+    const events = [
+      race({ expectedDuration: 1 }),
+      race({ id: 'evening', startTime: '17:00', expectedDuration: 1 })
+    ]
+    const run = { type: 'Run', durationSec: HOUR }
+    expect(await sessions({ events, planned: [run] })).toHaveLength(1)
+    expect(await sessions({ events, planned: [run, { ...run }] })).toEqual([])
+    expect(await sessions({ events, recorded: [{ ...run, date: DAY }] })).toHaveLength(1)
+  })
+
+  it('matches a planned session with a start time to the race at that time', async () => {
+    const events = [
+      race({ expectedDuration: 1 }),
+      race({ id: 'evening', startTime: '17:00', expectedDuration: 1 })
+    ]
+    const planned = [{ type: 'Run', durationSec: HOUR, startTime: '17:00' }]
+    expect((await sessions({ events, planned })).map(({ id }) => id)).toEqual(['race'])
+  })
+
+  it('keeps an evening race next to an unrelated run of the morning', async () => {
+    const events = [race({ startTime: '18:00', expectedDuration: 1 })]
+    const run = { type: 'Run', durationSec: 0.5 * HOUR }
+    expect(await sessions({ events, planned: [{ ...run, startTime: '07:00' }] })).toHaveLength(1)
+    const recorded = [{ ...run, date: new Date('2026-07-21T07:00:00Z') }]
+    expect(await sessions({ events, recorded })).toHaveLength(1)
+  })
+
+  it('keeps a race after a long warm-up that was over before its start', async () => {
+    const events = [race({ expectedDuration: 0.5 })]
+    const warmUp = { type: 'Run', durationSec: 1200, date: new Date('2026-07-21T07:30:00Z') }
+    expect(await sessions({ events, recorded: [warmUp] })).toHaveLength(1)
+  })
+
+  it('takes a session without a length at the start of the race for the race', async () => {
+    const plan = { type: 'Run', durationSec: null, startTime: '08:00' }
+    expect(await sessions({ planned: [plan] })).toEqual([])
+    expect(await sessions({ planned: [{ ...plan, startTime: '07:55' }] })).toEqual([])
+    expect(await sessions({ planned: [{ ...plan, startTime: '06:00' }] })).toHaveLength(1)
+    expect(await sessions({ planned: [{ ...plan, startTime: '18:00' }] })).toHaveLength(1)
+  })
+
   it('knows a handcycle race by its recording, and no other sport for it', async () => {
     const events = [race({ type: 'Handcycle', subType: null })]
     expect(await sessions({ events })).toHaveLength(1)
@@ -156,6 +198,13 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events, recorded: recording('Wheelchair') })).toHaveLength(1)
     const ride = [race({ type: 'Ride', subType: null })]
     expect(await sessions({ events: ride, recorded: recording('Handcycle') })).toHaveLength(1)
+  })
+
+  it('keeps a handcycle race next to an ordinary ride', async () => {
+    const events = [race({ type: 'Handcycle', subType: null, expectedDuration: 2 })]
+    const ride = { type: 'Ride', durationSec: HOUR }
+    expect(await sessions({ events, recorded: [ride] })).toHaveLength(1)
+    expect(await sessions({ events, planned: [ride] })).toHaveLength(1)
   })
 
   it('plans the day without the race when it cannot be read', async () => {

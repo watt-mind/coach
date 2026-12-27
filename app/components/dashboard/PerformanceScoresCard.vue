@@ -402,7 +402,12 @@
     if (key === 'ctl') return pmcHistory.value.slice(0, -1).map((h: any) => h.ctl)
     if (key === 'atl') return pmcHistory.value.slice(0, -1).map((h: any) => h.atl)
     if (key === 'tsb') return pmcHistory.value.slice(0, -1).map((h: any) => h.tsb)
-    if (key === 'avgTss') return pmcHistory.value.slice(0, -1).map((h: any) => h.tss)
+    // The value shown is per workout, so each earlier workout counts once here too.
+    if (key === 'avgTss') {
+      return pmcHistory.value
+        .slice(0, -1)
+        .flatMap((h: any) => Array(h.workoutCount ?? 0).fill(h.tss / h.workoutCount))
+    }
 
     return scoresHistory.value
       .slice(0, -1)

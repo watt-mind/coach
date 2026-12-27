@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
+import { getUserTimezone } from '../../utils/date'
+import { loadGoalWeek } from '../../utils/goal-live-values'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -80,10 +82,12 @@ export default defineEventHandler(async (event) => {
 
     const liveValues = { weight: effectiveWeight.value, ftp: user.ftp }
 
-    // Dynamic update for Body Composition and FTP goals to ensure fresh UI
+    const week = await loadGoalWeek(user.id, user.goals, await getUserTimezone(user.id))
+
+    // Weight, FTP and weekly goals follow what they measure
     const goals = user.goals.map((goal) => ({
       ...goal,
-      currentValue: resolveGoalCurrentValue(goal, liveValues)
+      currentValue: resolveGoalCurrentValue(goal, { ...liveValues, week })
     }))
 
     return {

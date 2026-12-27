@@ -46,6 +46,26 @@ export function withoutReplacedFoods<T extends Day>(
   return { ...incoming, ...kept, ...totals }
 }
 
+const PROVIDER_KEYS = ['summary', 'items', 'waterLog', 'independentTotals']
+
+/**
+ * The `rawJson` of a day after an upload. What the food sync stored there stays: without it, the
+ * next sync can't tell the uploaded totals from its own.
+ */
+export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
+  if (!uploaded) return stored || null
+  const snapshot = Object.fromEntries(
+    PROVIDER_KEYS.flatMap((key) => {
+      const value = (stored as Day | null | undefined)?.[key]
+      return value === undefined ? [] : [[key, value]]
+    })
+  )
+  if (!Object.keys(snapshot).length) return uploaded
+  const metadata =
+    typeof uploaded === 'object' && !Array.isArray(uploaded) ? uploaded : { uploaded }
+  return { ...metadata, ...snapshot }
+}
+
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
 
 /** What `rawJson.independentTotals` remembers, as the floor can't be read off a day above it. */

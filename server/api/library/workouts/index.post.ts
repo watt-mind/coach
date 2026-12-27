@@ -19,7 +19,11 @@ import {
   adaptStructuredWorkout,
   isCanonicalStructuredWorkout
 } from '../../../../shared/structured-workout-contract'
-import { hasTemplateSteps, prepareTemplateSteps } from '../../../utils/template-structure'
+import {
+  hasTemplateSteps,
+  prepareTemplateSteps,
+  withoutLeftoverExercises
+} from '../../../utils/template-structure'
 
 const workoutTemplateSchema = z.object({
   title: z.string().min(1),
@@ -55,6 +59,8 @@ export default defineEventHandler(async (event) => {
     context,
     parseLibraryScope(data.ownerScope, 'coach')
   )
+
+  data.structuredWorkout = withoutLeftoverExercises(data.structuredWorkout, data.type)
 
   if (
     Array.isArray(data.structuredWorkout?.exercises) ||
@@ -108,12 +114,14 @@ export default defineEventHandler(async (event) => {
       collectStrengthExercises(data.structuredWorkout),
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
-    if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
-    else if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
     }
   }
+
+  // An entered 0 is a load of its own, which nothing calculated replaces.
+  if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
 
   // Interval steps give their load too, so that a plan shows it as soon as the session is added.
   if (

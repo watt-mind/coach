@@ -847,6 +847,7 @@
     matchesTemplateType
   } from '~/utils/template-steps'
   import { useTranslate } from '@tolgee/vue'
+  import { currentDateLocale } from '~/utils/date-locale'
   import WorkoutFolderSelector from '~/components/workouts/library/WorkoutFolderSelector.vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
@@ -1050,9 +1051,10 @@
       result = result.filter((t) => matchesTemplateSearch(t, query))
     }
 
+    const language = currentDateLocale().code
     return [...result].sort((a, b) => {
       if (sortBy.value === 'title') {
-        return (a.title || '').localeCompare(b.title || '')
+        return (a.title || '').localeCompare(b.title || '', language)
       }
 
       if (sortBy.value === 'duration') {

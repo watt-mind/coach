@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
+import { hasRunningPace, sportProfileMatches } from '../../shared/sport-family'
 
 /**
  * The profile a threshold recommendation is about, whether it leaves the general values, and
@@ -56,4 +57,42 @@ export async function findThresholdTarget(
     isOwnThreshold,
     isMissing: !sportProfile && !!(profileId || name)
   }
+}
+
+/**
+ * Whether the activity behind a recommendation has another sport by now than the one that the
+ * recommendation is about. `type` is the present type of the activity.
+ */
+export async function isFromOtherSport(
+  userId: string,
+  metric: string,
+  recorded: { workoutId?: unknown; workoutType?: unknown } | null | undefined,
+  type: string | null | undefined,
+  target: Awaited<ReturnType<typeof findThresholdTarget>>,
+  client: Prisma.TransactionClient = prisma
+): Promise<boolean> {
+  if (!type) return false
+  if (metric === 'THRESHOLD_PACE' && !hasRunningPace(type)) return true
+
+  const { sportProfile } = target
+  if (
+    sportProfile?.types?.length &&
+    !sportProfile.isDefault &&
+    sportProfileMatches([sportProfile], type).length === 0
+  ) {
+    return true
+  }
+
+  // A general value fits any sport without a threshold of its own. Without the type of that time,
+  // a profile that was added since looks the same as another sport.
+  if (typeof recorded?.workoutType !== 'string' || recorded.workoutType === type) return false
+  const present = await findThresholdTarget(
+    userId,
+    metric,
+    { workoutId: recorded.workoutId },
+    client
+  )
+  const valueOf = ({ isOwnThreshold, sportProfile }: typeof target) =>
+    isOwnThreshold ? sportProfile.id : 'general'
+  return valueOf(present) !== valueOf(target)
 }

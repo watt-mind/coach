@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { getWeekSummary, isWeekAhead } from '../../../../app/composables/useWeekSummary'
 
 describe('getWeekSummary', () => {
-  it('counts the same load as the fitness chart for workouts without TSS', () => {
+  it('adds up TSS, training load and heart rate load, but no TRIMP', () => {
     const completed = (loads: object) => ({ source: 'completed', ...loads })
     const activities = [
       completed({ tss: 50, hrLoad: 90 }),
@@ -11,7 +11,7 @@ describe('getWeekSummary', () => {
       completed({ tss: null, trimp: 20 })
     ] as any
 
-    expect(getWeekSummary([{ activities }]).tss).toBe(140)
+    expect(getWeekSummary([{ activities }]).tss).toBe(120)
   })
 
   it.each([false, true])(

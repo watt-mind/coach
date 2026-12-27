@@ -28,7 +28,8 @@ import { generateTrainingContext, formatTrainingContextForPrompt } from '../trai
 import { getInjuryLabel } from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
 import { raceTypesOfGoal } from '../../../shared/race-types'
-import { resolveGoalCurrentValue } from '../../../shared/goal-current-value'
+import { describeGoalProgress } from '../goal-target'
+import { loadGoalWeek } from '../goal-live-values'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
 import { getLastBegunDay } from '../planned-workout-completion'
@@ -477,6 +478,7 @@ export async function buildAthleteContext(
   // Add Current Goals
   if (currentGoals.length > 0) {
     athleteContext += '\n\n## Current Goals\n'
+    const goalWeek = await loadGoalWeek(userId, currentGoals, userTimezone)
     for (const goal of currentGoals) {
       const daysToTarget = goal.targetDate
         ? daysUntilStoredDay(new Date(goal.targetDate), userTimezone)
@@ -490,10 +492,7 @@ export async function buildAthleteContext(
 
       if (goal.metric && goal.targetValue) {
         athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        const currentValue = resolveGoalCurrentValue(goal, userProfile ?? {})
-        if (currentValue)
-          athleteContext += ` (Current: ${currentValue}, Start: ${goal.startValue || 'N/A'})`
-        athleteContext += '\n'
+        athleteContext += `${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
       }
 
       if (daysToTarget !== null) {

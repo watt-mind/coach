@@ -612,6 +612,29 @@ describe('deduplicationService with entries logged by hand for different plans (
   })
 })
 
+describe('a wheelchair session beside a walk', () => {
+  const session = (id: string, type: string, source: string, minute: number) => ({
+    id,
+    type,
+    source,
+    externalId: id,
+    title: id,
+    date: new Date(Date.UTC(2026, 4, 1, 8, minute)),
+    durationSec: 20 * 60
+  })
+  const wheelchair = session('Push', 'Wheelchair', 'garmin', 0)
+
+  it.each(['Walk', 'Run'])('is another activity when the %s starts after it', (type) => {
+    const next = session('Later', type, 'manual', 20)
+    expect(deduplicationService.areDuplicates(wheelchair, next)).toBe(false)
+  })
+
+  it('is the same one when both start together', () => {
+    const copy = session('Morning', 'Run', 'strava', 0)
+    expect(deduplicationService.areDuplicates(wheelchair, copy)).toBe(true)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)
@@ -837,6 +860,10 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
       updateMany: vi.fn(async () => ({ count: 0 })),
       findMany: vi.fn(async () => [] as any[]),
       deleteMany: vi.fn(async () => ({ count: 0 }))
+    },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
     },
     workoutExercise: {
       // Zero either way, for the same cascade reason as the stream lookup.
@@ -1288,6 +1315,10 @@ describe('deduplicationService.mergeDuplicateGroup concurrent deletion', () => {
       where: expect.objectContaining({ workoutId: 'whole-1' })
     })
     expect(rebuild.mock.calls[0]![1]).toEqual(['POWER_20M'])
+    // Due in the same transaction, in case the process stops before the rebuild
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { personalBestsBackfilledAt: null } })
+    )
     expect(check.mock.calls[0]![1]).toBe('best-1')
     check.mockRestore()
     rebuild.mockRestore()
@@ -2561,6 +2592,7 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
       .mockResolvedValueOnce([] as any)
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
       fn({
+        $queryRaw: vi.fn(async () => []),
         workout: {
           update: vi.fn(async (args: any) => {
             workoutUpdates.push(args)

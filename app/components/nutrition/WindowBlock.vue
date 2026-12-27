@@ -91,7 +91,7 @@
             <span class="font-medium">
               {{ t('carbs_per_hour', { grams: formatNumber(targetCarbs / windowHours) }) }}
             </span>
-            <span class="text-muted">({{ getGelCountLabel(targetCarbs) }})</span>
+            <span v-if="gelCountLabel" class="text-muted">({{ gelCountLabel }})</span>
           </p>
           <p v-if="strategyLabel" class="text-muted">{{ strategyLabel }}</p>
           <div v-for="item in intraScriptItems" :key="item.time" class="mt-2 flex items-center">
@@ -207,7 +207,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
-  import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
+  import { allowsGels, fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
   import {
     intraWorkoutPortions,
@@ -340,11 +340,21 @@
     return null
   })
 
+  const gelsAllowed = computed(() => allowsGels(props.dietaryConstraints ?? null))
+  // Without gels only the amounts in grams remain
+  const gelCountLabel = computed(() =>
+    !gelsAllowed.value && Math.round(props.targetCarbs / 30) >= 1
+      ? ''
+      : getGelCountLabel(props.targetCarbs)
+  )
+
   const intraScriptItems = computed(() =>
     intraWorkoutPortions(props.targetCarbs, windowHours.value * 60).map(({ minute, grams }) => ({
       time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`,
       label:
-        grams === 30 ? t.value('gel_30') : t.value('grams_carbs', { grams: formatNumber(grams) })
+        grams === 30 && gelsAllowed.value
+          ? t.value('gel_30')
+          : t.value('grams_carbs', { grams: formatNumber(grams) })
     }))
   )
 

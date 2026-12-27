@@ -1050,6 +1050,7 @@
     mapLibraryExerciseToWorkoutStep
   } from '~/utils/strengthExerciseLibrary'
   import { useTranslate } from '@tolgee/vue'
+  import { currentDateLocale } from '~/utils/date-locale'
   import {
     getYouTubeEmbedUrl,
     normalizeYouTubeUrl,
@@ -1342,10 +1343,11 @@
       )
     }
 
+    const language = currentDateLocale().code
     result.sort((a, b) => {
-      if (sortBy.value === 'title') return (a.title || '').localeCompare(b.title || '')
+      if (sortBy.value === 'title') return (a.title || '').localeCompare(b.title || '', language)
       if (sortBy.value === 'movementPattern') {
-        return (a.movementPattern || '').localeCompare(b.movementPattern || '')
+        return (a.movementPattern || '').localeCompare(b.movementPattern || '', language)
       }
       const aUpdated = new Date((a as any).updatedAt || (a as any).createdAt || 0).getTime()
       const bUpdated = new Date((b as any).updatedAt || (b as any).createdAt || 0).getTime()

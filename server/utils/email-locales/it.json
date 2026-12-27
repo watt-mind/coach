@@ -100,5 +100,23 @@
     "heading": "Abbonamento annullato",
     "intro": "Il tuo abbonamento {tier} è terminato. Il tuo account ora è sul piano Free. I tuoi dati di allenamento sono conservati.",
     "action": "Riattiva l’abbonamento"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} è sincronizzato. Aprilo per vedere l'analisi e il contesto del carico.",
+    "heading": "Il tuo allenamento è sincronizzato e pronto da rivedere.",
+    "intro": "{title} è stato aggiunto al tuo storico degli allenamenti.",
+    "synthesis": "Sintesi del coach",
+    "load": "Carico",
+    "volume": "Volume",
+    "output": "Prestazione",
+    "minutes": "min",
+    "averagePower": "W medi",
+    "next": "Guarda come questa sessione ha influito su forma e affaticamento.",
+    "action": "Vedi allenamento",
+    "insights": "Indicazioni dai dati registrati",
+    "shareTitle": "Fiero di questa attività?",
+    "shareText": "Condividi il tuo impegno e le osservazioni del coach con gli amici.",
+    "share": "Condividi allenamento",
+    "chat": "Chatta con il coach"
   }
 }

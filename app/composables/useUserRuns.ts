@@ -274,9 +274,10 @@ export function useUserRuns() {
           // Show toast for new notification
           if (inserted) {
             const toast = useToast()
+            const notificationText = useAppNotificationText()
             toast.add({
-              title: data.notification.title,
-              description: data.notification.message,
+              title: notificationText(data.notification.title),
+              description: notificationText(data.notification.message),
               icon: data.notification.icon || 'i-ph-bell-bold',
               color: 'primary',
               onClick: () => {

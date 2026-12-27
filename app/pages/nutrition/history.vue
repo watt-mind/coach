@@ -573,6 +573,7 @@
   import { hasLoggedIntake, knownIntake } from '~~/shared/nutrition-intake'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import { fetchAllPages } from '~/utils/fetch-all-pages'
+  import { createLatestRequest } from '~/utils/latest-request'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -775,23 +776,28 @@
   // Fetch all nutrition data
   const loadFailed = ref(false)
 
+  // Each finished analysis reloads the history; an older, slower reload must not win.
+  const historyRequest = createLatestRequest(() => null)
+
   async function fetchNutrition() {
+    const isLatest = historyRequest.begin()
     loading.value = true
     loadFailed.value = false
     try {
       const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       // Page through the whole history: days that only hold targets would fill a fixed limit
-      allNutrition.value = await fetchAllPages<any>(async (offset, limit) => {
+      const history = await fetchAllPages<any>(async (offset, limit) => {
         const response: any = await $fetch<any, string & {}>('/api/nutrition', {
           query: { limit, offset, compact: true, endDate: today }
         })
         return response.nutrition || []
       })
+      if (isLatest()) allNutrition.value = history
     } catch (error) {
       console.error('Error fetching nutrition:', error)
-      loadFailed.value = true
+      if (isLatest()) loadFailed.value = true
     } finally {
-      loading.value = false
+      if (isLatest()) loading.value = false
     }
   }
 
@@ -1012,7 +1018,7 @@
       return
     }
 
-    const cacheKey = `${selectedPeriod.value}-${metric}`
+    const cacheKey = `${selectedPeriod.value}-${metric}-${score}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -1028,7 +1034,8 @@
         query: {
           type: 'nutrition',
           period: selectedPeriod.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -1050,7 +1057,7 @@
           explanationRetryTimer = null
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-              query: { type: 'nutrition', period, metric }
+              query: { type: 'nutrition', period, metric, score }
             })
             if (request !== latestModalRequest) return
 
@@ -1066,7 +1073,7 @@
         }, 3000)
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights')
+        modalData.value.explanation = t.value('no_insights')
       }
     } catch (error) {
       if (request !== latestModalRequest) return
@@ -1304,8 +1311,8 @@
     const priorityOrder = { high: 0, medium: 1, low: 2 }
     recommendations.sort((a, b) => {
       return (
-        (priorityOrder[a.priority as keyof typeof priorityOrder] || 99) -
-        (priorityOrder[b.priority as keyof typeof priorityOrder] || 99)
+        (priorityOrder[a.priority as keyof typeof priorityOrder] ?? 99) -
+        (priorityOrder[b.priority as keyof typeof priorityOrder] ?? 99)
       )
     })
 

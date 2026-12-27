@@ -37,6 +37,7 @@
   "page_detail_start_time": "Heure de départ",
   "page_detail_status_done": "Terminé",
   "page_detail_status_active": "Actif",
+  "page_detail_status_archived": "Archivé",
   "page_detail_visit_website": "Voir le site",
   "page_meta_description": "Gérez votre calendrier de courses et vos jalons d'entraînement.",
   "form_title": "Titre de l'événement",

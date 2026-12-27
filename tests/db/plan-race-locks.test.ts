@@ -152,8 +152,11 @@ it('moves a race and the blocks of its plan at the same time without a deadlock'
     () => extendFirstBlock(plan)
   )
 
-  // A week after the day that the race was moved to
-  expect(await deadline()).toEqual(day('2099-07-26'))
+  // The race stays on the day it was moved to, although the weeks of its block moved on
+  expect(await deadline()).toEqual(day('2099-07-19'))
+  expect(await prisma.plannedWorkout.findFirst({ where: { userId } })).toMatchObject({
+    date: day('2099-07-19')
+  })
 })
 
 it('moves a race while its plan is abandoned without a deadlock', async () => {

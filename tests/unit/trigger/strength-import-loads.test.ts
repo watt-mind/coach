@@ -83,6 +83,7 @@ vi.mock('../../../server/utils/db', () => {
     workoutSet: { createMany: vi.fn() },
     exercise: { upsert: async () => ({ id: 'exercise' }) },
     $transaction: async (fn: any): Promise<any> => (Array.isArray(fn) ? Promise.all(fn) : fn(db)),
+    $queryRaw: async () => [],
     $executeRaw: async (sql: TemplateStringsArray, value: string) => {
       if (sql[0]?.includes('pg_advisory_xact_lock')) sync.loadRuns()
       if (sql[0]?.includes('UPDATE "Workout"'))

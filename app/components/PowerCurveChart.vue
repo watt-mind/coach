@@ -461,11 +461,19 @@
               return `${context.dataset.label}: ${context.parsed.y} W`
             }
 
-            const reached =
-              typeof point.daysSince === 'number'
-                ? ` · ${formatRelativeTime(new Date(Date.now() - point.daysSince * 86_400_000))}`
-                : ''
-            return `${context.dataset.label}: ${context.parsed.y} W${reached}`
+            const reached = point.bestDate ? ` · ${formatRelativeTime(point.bestDate)}` : ''
+            const result = `${context.dataset.label}: ${context.parsed.y} W${reached}`
+
+            // The freshness colors judge the last near-best effort, which can be another one
+            if (!point.lastValidatingDate || point.lastValidatingDate === point.bestDate) {
+              return result
+            }
+            return [
+              result,
+              t.value('chart_last_near_best', {
+                time: formatRelativeTime(point.lastValidatingDate)
+              })
+            ]
           }
         }
       }

@@ -137,3 +137,19 @@ describe('strength exercise matching', () => {
     expect(nextStep.setRows[0]?.value).toBe('5')
   })
 })
+
+it.each([
+  ['100 kg', ''],
+  ['100', ''],
+  ['light band', 'light band']
+])('warms up without the working weight of an old library exercise (%s)', (weight, loadValue) => {
+  const step = applyMatchedLibraryDefaultsToStrengthStep(
+    { name: 'Squat', setRows: [{ value: '', loadValue: '' }] },
+    { id: 'lib-1', title: 'Squat', sets: 3, reps: '5', weight, loadMode: null, setRows: null },
+    { isWarmup: true }
+  )
+
+  expect(step.setRows.map((row: any) => [row.value, row.loadValue])).toEqual(
+    Array(3).fill(['5', loadValue])
+  )
+})

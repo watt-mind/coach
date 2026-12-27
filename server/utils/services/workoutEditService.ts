@@ -1,4 +1,4 @@
-import type { Workout } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
@@ -6,14 +6,20 @@ import { getTimestampDateKey, getUserTimezone } from '../date'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
 import { readIntervalsLoad } from '../intervals-loads'
 import { discardPlanAdherence } from '../outdated-adherence'
-import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
-import { unlinkMovedWorkout } from '../planned-workout-linking'
+import {
+  fillPowerValues,
+  isDerivedTSS,
+  normalizeTSS,
+  recalculateDerivedTSS
+} from '../normalize-tss'
+import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields } from '../workout-edits'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
 import { metabolicService } from './metabolicService'
-import { pbDetectionService, sportCategory } from './pbDetectionService'
+import { queueRecordRebuild } from '../merged-records'
+import { pbDetectionService, type RecordRebuild } from './pbDetectionService'
 
 /** The recorded values an athlete can correct. A missing one stays, null clears it. */
 export type WorkoutEdit = {
@@ -31,38 +37,63 @@ export type WorkoutEdit = {
 
 const SUBJECTIVE_FIELDS = ['rpe', 'feel', 'sessionRpe'] as const
 
+const CALCULATED_FIELDS = {
+  tss: true,
+  tssEstimate: true,
+  hrLoad: true,
+  ftp: true,
+  intensity: true,
+  normalizedPower: true
+} as const
+
 const MAX_SAVE_ATTEMPTS = 5
 
 /**
- * Saves an edit and adds its fields to the corrected ones. Fields of another edit that was saved
- * since the workout was read must stay marked, or the next calculation or sync replaces them.
+ * Leaves out the values that the athlete did not change, which older pages send back too. Another
+ * edit can have replaced them since the workout was read.
+ */
+function changedValues(workout: Workout, edit: WorkoutEdit): WorkoutEdit {
+  const changedFields = changedWorkoutFields(workout, edit)
+  const storedLoad = workout.tss ?? workout.trainingLoad ?? null
+  const isLoadSentBack =
+    !changedFields.includes('tss') &&
+    [edit.tss, edit.trainingLoad].every((load) => load === undefined || load === storedLoad)
+
+  return Object.fromEntries(
+    Object.entries(edit).filter(([field, value]) => {
+      if (value === undefined) return false
+      if (field === 'tss' || field === 'trainingLoad') return !isLoadSentBack
+      if (field === 'date') return changedFields.includes('date')
+      return value !== workout[field as keyof WorkoutEdit]
+    })
+  ) as WorkoutEdit
+}
+
+/**
+ * Saves an edit and adds its fields to the corrected ones, which the next calculation or sync then
+ * leaves alone. Null, without saving anything, when another edit has marked fields meanwhile.
  */
 async function saveEditedFields(
   workout: Workout,
   data: any,
   editedFields: string[],
-  isLoadCleared: boolean
+  isLoadCleared: boolean,
+  afterUpdate?: Parameters<typeof workoutRepository.update>[3]
 ) {
-  let stored: string[] = workout.manuallyEditedFields ?? []
-  for (let attempt = 1; ; attempt++) {
-    const kept = isLoadCleared
-      ? stored.filter((field) => field !== 'tss' && field !== 'trainingLoad')
-      : stored
-    try {
-      return await workoutRepository.update(
-        workout.id,
-        { ...data, manuallyEditedFields: [...new Set([...kept, ...editedFields])] },
-        { manuallyEditedFields: { equals: stored } }
-      )
-    } catch (error: any) {
-      if (error?.code !== 'P2025' || attempt === MAX_SAVE_ATTEMPTS) throw error
-      const current = await prisma.workout.findUnique({
-        where: { id: workout.id },
-        select: { manuallyEditedFields: true }
-      })
-      if (!current) throw error
-      stored = current.manuallyEditedFields
-    }
+  const stored: string[] = workout.manuallyEditedFields ?? []
+  const kept = isLoadCleared
+    ? stored.filter((field) => field !== 'tss' && field !== 'trainingLoad')
+    : stored
+  try {
+    return await workoutRepository.update(
+      workout.id,
+      { ...data, manuallyEditedFields: [...new Set([...kept, ...editedFields])] },
+      { manuallyEditedFields: { equals: stored } },
+      afterUpdate
+    )
+  } catch (error: any) {
+    if (error?.code !== 'P2025') throw error
+    return null
   }
 }
 
@@ -73,19 +104,39 @@ async function isOtherDay(userId: string, before: Date, after: Date) {
 
 /**
  * Saves an athlete's corrections of a completed workout, from the editor or the chat, and brings
- * everything that depends on them up to date. `extra` holds other columns to save with them.
+ * everything that depends on them up to date. `extra` holds other columns to save with them, and
+ * `merge` works out those that depend on what is stored, from the locked row.
  */
 export async function editWorkout(
   userId: string,
   workout: Workout,
   edit: WorkoutEdit,
-  extra: Record<string, any> = {}
-) {
+  extra: Record<string, any> = {},
+  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
+): Promise<Workout> {
   // The TSS wins over the training load, so a load that comes alone has to replace both.
   if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
     edit = { ...edit, tss: edit.trainingLoad }
   }
 
+  const changes = changedValues(workout, edit)
+  let current: Workout | null = workout
+  for (let attempt = 0; current && attempt < MAX_SAVE_ATTEMPTS; attempt++) {
+    const updated = await applyEdit(userId, current, changes, extra, merge)
+    if (updated) return updated
+    current = await prisma.workout.findUnique({ where: { id: workout.id } })
+  }
+  throw new Error(`Workout ${workout.id} was deleted or kept changing while it was edited`)
+}
+
+/** Null, without saving anything, when the workout was edited since it was read. */
+async function applyEdit(
+  userId: string,
+  workout: Workout,
+  edit: WorkoutEdit,
+  extra: Record<string, any>,
+  merge?: (stored: Workout) => Prisma.WorkoutUpdateInput
+): Promise<Workout | null> {
   const updateData: any = { ...extra }
   for (const [field, value] of Object.entries(edit)) {
     if (value !== undefined) updateData[field] = value
@@ -142,16 +193,16 @@ export async function editWorkout(
     (await isOtherDay(userId, workout.date, updateData.date))
 
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
-  const isLoadOutdated =
-    !isLoadCleared &&
-    !editedFields.includes('tss') &&
+  const isLoadDerived =
     (editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
     (await isDerivedTSS(workout).catch((err) => {
       console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
       return false
     }))
-  if (isFtpDated && isLoadOutdated) {
-    // Cleared before the load is worked out again, so that it is looked up for the new date.
+  const isLoadOutdated = isLoadDerived && !isLoadCleared && !editedFields.includes('tss')
+  const isFtpOutdated = isFtpDated && isLoadDerived
+  if (isFtpOutdated) {
+    // Cleared before they are worked out again, so that the FTP is looked up for the new date.
     updateData.ftp = null
     updateData.intensity = null
   }
@@ -166,10 +217,43 @@ export async function editWorkout(
     updateData.intensity = null
   }
 
+  // Records name the sport, date and climbing of their workout.
+  let recordRebuild: RecordRebuild | undefined
+  const isRecordEdited = ['type', 'date', 'elevationGain'].some((f) => editedFields.includes(f))
+  // Together with the date: a repeated request would no longer see that the workout was moved.
+  let unlinkedPlanId: string | null | undefined
+  const timezone = editedFields.includes('date') ? await getUserTimezone(userId) : null
+  // An update without values would only read the row, without the lock that `merge` counts on.
+  if (merge) updateData.updatedAt = new Date()
+  const updateTogether =
+    isRecordEdited || merge
+      ? async (updated: Workout, tx: Prisma.TransactionClient) => {
+          if (merge) {
+            const data = merge(updated)
+            Object.assign(updated, await tx.workout.update({ where: { id: workout.id }, data }))
+          }
+          if (timezone && updated.plannedWorkoutId && !updated.isDuplicate) {
+            const { id, date } = workout
+            unlinkedPlanId = await unlinkMovedWorkout(tx, userId, id, date, timezone)
+            if (unlinkedPlanId) updated.plannedWorkoutId = null
+          }
+          if (isRecordEdited) {
+            recordRebuild = await pbDetectionService.updateForEdit(workout, updated, tx)
+          }
+        }
+      : undefined
+
   const updatedWorkout =
     editedFields.length > 0 || isLoadCleared
-      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared)
-      : await workoutRepository.update(workout.id, updateData)
+      ? await saveEditedFields(workout, updateData, editedFields, isLoadCleared, updateTogether)
+      : await workoutRepository.update(workout.id, updateData, undefined, updateTogether)
+
+  if (!updatedWorkout) return null
+  if (unlinkedPlanId) {
+    await publishLinkEvents(userId, workout.id, unlinkedPlanId).catch((err) =>
+      console.error('[WorkoutUpdate] Failed to announce the released plan:', err)
+    )
+  }
 
   if (isLoadCleared && workout.source !== 'manual') {
     try {
@@ -187,24 +271,28 @@ export async function editWorkout(
     }
   }
 
-  const isRedated = updatedWorkout.date.getTime() !== workout.date.getTime()
-  if (isRedated && workout.plannedWorkoutId && !workout.isDuplicate) {
+  if (isFtpOutdated && !isLoadOutdated && !isLoadCleared) {
     try {
-      if (await unlinkMovedWorkout(userId, workout.id, workout.date)) {
-        updatedWorkout.plannedWorkoutId = null
-      }
+      await fillPowerValues(workout.id, userId)
     } catch (err) {
-      console.error('[WorkoutUpdate] Failed to check the plan of a moved workout:', err)
+      console.error('[WorkoutUpdate] Failed to look up the FTP of the new date:', err)
     }
   }
-  const isOtherSport = sportCategory(updatedWorkout.type) !== sportCategory(workout.type)
-  // A record carries the date of its workout.
-  if (
-    !workout.isDuplicate &&
-    (isOtherSport || isRedated || editedFields.includes('elevationGain'))
-  ) {
-    await pbDetectionService.reconcileWorkout(userId, workout.id)
+
+  if (isLoadCleared || isLoadOutdated || isFtpOutdated) {
+    try {
+      // The calculations above also store the values that a load comes from.
+      const calculated = await prisma.workout.findUnique({
+        where: { id: workout.id },
+        select: CALCULATED_FIELDS
+      })
+      Object.assign(updatedWorkout, calculated)
+    } catch (err) {
+      console.error('[WorkoutUpdate] Failed to read the calculated values:', err)
+    }
   }
+
+  if (recordRebuild) await queueRecordRebuild(userId, recordRebuild)
 
   // Renaming or retagging leaves the analysis valid; the recorded numbers do not.
   const analysisInputsChanged =

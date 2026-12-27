@@ -82,7 +82,8 @@
           props.type === 'workout'
             ? t.value('score_workout_performance')
             : t.value('score_nutrition_performance'),
-        data: scoreKeys.value.map((key) => props.scores[key] || 0),
+        // A dimension without a score is left out, not drawn as 0
+        data: scoreKeys.value.map((key) => props.scores[key] || null),
         backgroundColor: chartColor.value + '26', // ~15% opacity
         borderColor: chartColor.value,
         borderWidth: 2,

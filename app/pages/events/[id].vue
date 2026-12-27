@@ -189,7 +189,13 @@
                           </div>
                         </div>
                         <UBadge
-                          :color="goal.status === 'COMPLETED' ? 'success' : 'primary'"
+                          :color="
+                            goal.status === 'COMPLETED'
+                              ? 'success'
+                              : goal.status === 'ARCHIVED'
+                                ? 'neutral'
+                                : 'primary'
+                          "
                           variant="soft"
                           size="xs"
                           class="font-semibold text-2xs"
@@ -197,7 +203,9 @@
                           {{
                             goal.status === 'COMPLETED'
                               ? t('page_detail_status_done')
-                              : t('page_detail_status_active')
+                              : goal.status === 'ARCHIVED'
+                                ? t('page_detail_status_archived')
+                                : t('page_detail_status_active')
                           }}
                         </UBadge>
                       </div>

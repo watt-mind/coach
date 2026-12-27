@@ -44,7 +44,7 @@
       <!-- Legend -->
       <div v-if="hasData[selectedType]" class="flex flex-wrap gap-x-4 gap-y-1 justify-center pt-2">
         <div v-for="(label, i) in activeLabels" :key="label" class="flex items-center gap-1.5">
-          <div class="size-2 rounded-full" :style="{ backgroundColor: ZONE_COLORS[i] }" />
+          <div class="size-2 rounded-full" :style="{ backgroundColor: getZoneColor(i) }" />
           <span class="text-xs text-muted font-medium">{{ label.split(' ')[0] }}</span>
         </div>
       </div>
@@ -65,7 +65,7 @@
     Tooltip,
     Legend
   } from 'chart.js'
-  import { ZONE_COLORS } from '~/utils/zone-colors'
+  import { getZoneColor } from '~/utils/zone-colors'
 
   ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
@@ -135,12 +135,7 @@
 
   const activeLabels = computed(() => {
     if (!data.value?.zoneLabels) return []
-    const labels =
-      selectedType.value === 'power' ? data.value.zoneLabels.power : data.value.zoneLabels.hr
-
-    // Filter labels to only include those that have a corresponding color
-    // AND ensure we don't try to show more zones than we have colors for
-    return labels.slice(0, ZONE_COLORS.length)
+    return selectedType.value === 'power' ? data.value.zoneLabels.power : data.value.zoneLabels.hr
   })
 
   const chartData = computed(() => {
@@ -167,7 +162,7 @@
         datasets.push({
           label: activeLabels.value[z],
           data: zoneData,
-          backgroundColor: ZONE_COLORS[z],
+          backgroundColor: getZoneColor(z),
           borderRadius: z === numZones - 1 ? 4 : 0,
           stack: 'intensity'
         })

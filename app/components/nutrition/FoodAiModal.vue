@@ -91,9 +91,14 @@
   const mealChosen = ref(false)
   // Sending the same entry again after a lost answer must not log it twice
   let entryId = ''
+  // Counts the openings, so that a late answer leaves the dialog opened after it alone
+  let session = 0
+  const toast = useToast()
 
   watch(isOpen, (newValue) => {
     if (newValue) {
+      session++
+      loading.value = false
       error.value = null
       mealChosen.value = props.initialContext?.mealChosen ?? false
       if (props.initialContext) {
@@ -133,6 +138,12 @@
     if (!query.value.trim()) return
     loading.value = true
     error.value = null
+    const submitted = session
+    const isSameDialog = () => session === submitted
+    const fail = (message: string) => {
+      if (isSameDialog() && isOpen.value) error.value = message
+      else toast.add({ title: t.value('save_failed'), description: message, color: 'error' })
+    }
 
     try {
       const res = await ($fetch as any)(`/api/nutrition/${props.nutritionId || props.date}/log`, {
@@ -146,19 +157,19 @@
       })
 
       if (res.success) {
-        isOpen.value = false
+        if (isSameDialog()) isOpen.value = false
         emit('updated')
       } else {
-        error.value = res.message || t.value('ai_parse_error')
+        fail(res.message || t.value('ai_parse_error'))
       }
     } catch (e: any) {
       if ((e?.statusCode ?? e?.status) === 429) {
         await showQuotaPaywall({ operation: 'nutrition_log', reason: 'quota_exceeded' })
         return
       }
-      error.value = serverError(e) || t.value('ai_coach_error')
+      fail(serverError(e) || t.value('ai_coach_error'))
     } finally {
-      loading.value = false
+      if (isSameDialog()) loading.value = false
     }
   }
 </script>

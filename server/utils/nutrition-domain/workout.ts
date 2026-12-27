@@ -6,6 +6,9 @@ export const DEFAULT_WORKOUT_START_HOUR = 10
 /** The same as HH:mm, for services that need a time. Never saved as the time of the workout. */
 export const DEFAULT_WORKOUT_START_TIME = `${DEFAULT_WORKOUT_START_HOUR}:00`
 
+/** For a session that says nothing about its intensity: an easy one. */
+export const DEFAULT_WORKOUT_INTENSITY = 0.6
+
 export function getWorkoutDate(workout: any, timezone: string): number {
   const d = new Date(workout.date)
   if (isNaN(d.getTime())) {

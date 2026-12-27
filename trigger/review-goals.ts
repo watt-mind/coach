@@ -1,5 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -20,7 +20,13 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
+import {
+  getGoalLiveMetric,
+  getWeeklyMetric,
+  resolveGoalCurrentValue
+} from '../shared/goal-current-value'
+import { getGoalProgress } from '../shared/goal-progress'
 import { LBS_TO_KG } from '../server/utils/number'
 import { formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
@@ -396,7 +402,7 @@ export const reviewGoalsTask = task({
       )
 
       // Calculate training metrics
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
+      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getTssLoad(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
@@ -407,6 +413,8 @@ export const reviewGoalsTask = task({
         weightSourceMode: user?.weightSourceMode,
         weightUnits: user?.weightUnits
       })
+
+      const goalWeek = await loadGoalWeek(userId, activeGoals, timezone, now)
 
       // Format goals for review
       const goalsForReview = activeGoals
@@ -421,15 +429,17 @@ export const reviewGoalsTask = task({
           // The same value the goal card shows
           const effectiveCurrentValue = resolveGoalCurrentValue(g, {
             weight: effectiveWeight.value,
-            ftp: user.ftp
+            ftp: user.ftp,
+            week: goalWeek
           })
 
-          let progressPct = null
-          if (g.startValue !== null && effectiveCurrentValue !== null && g.targetValue !== null) {
-            const totalChange = g.targetValue - g.startValue
-            const currentChange = effectiveCurrentValue - g.startValue
-            progressPct = totalChange !== 0 ? Math.round((currentChange / totalChange) * 100) : 0
-          }
+          const progressPct = getGoalProgress({ ...g, currentValue: effectiveCurrentValue })
+          const isWeekly = getWeeklyMetric(g) !== null
+          const currentValueSource = isWeekly
+            ? 'completed this week, from Monday to now'
+            : getGoalLiveMetric(g)
+              ? 'from the latest profile data'
+              : 'as last entered by the athlete, not measured since'
 
           return `
 Goal ID: ${g.id}
@@ -438,10 +448,10 @@ Type: ${g.type}
 Description: ${g.description || 'N/A'}
 Priority: ${g.priority}
 Metric: ${g.metric || 'N/A'}
-Start Value: ${g.startValue ?? 'N/A'}
-Current Value: ${effectiveCurrentValue ?? 'N/A'} (Note: Using latest profile data for analysis)
+Start Value: ${isWeekly ? '0 (every week starts from zero)' : (g.startValue ?? 'N/A')}
+Current Value: ${effectiveCurrentValue !== null ? `${effectiveCurrentValue} (${currentValueSource})` : 'N/A'}
 Target Value: ${g.targetValue ?? 'N/A'}
-Progress: ${progressPct !== null ? progressPct + '%' : 'N/A'}
+Progress: ${progressPct !== null ? `${progressPct}%${isWeekly ? ' of this week, which may not be over yet' : ''}` : 'N/A'}
 Target Date: ${g.targetDate ? formatStoredDay(g.targetDate, timezone) : 'N/A'}
 Days to Target: ${daysToTarget !== null ? daysToTarget : 'N/A'}
 Days Active: ${daysActive}

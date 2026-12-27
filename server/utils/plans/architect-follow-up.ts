@@ -8,8 +8,11 @@ import {
   processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../planned-workout-service'
-import { restartStructureGeneration } from '../planned-workout-structure-trigger'
-import { findRunsToRestart } from '../structure-generation-run'
+import {
+  dispatchSavedGeneration,
+  restartStructureGeneration
+} from '../planned-workout-structure-trigger'
+import { findInterruptedRestarts } from '../structure-generation-run'
 import { hasRenderableStructure } from '../structured-workout-persistence'
 import { addUtcDays } from './insert-weeks'
 
@@ -67,9 +70,12 @@ export async function resumeArchitectFollowUp(plan: any, userId: string) {
   const withoutSteps = workouts.filter(
     (workout) => !hasRenderableStructure(workout.structuredWorkout) && !hasNoDuration(workout)
   )
-  for (const restart of await findRunsToRestart(withoutSteps.map((workout) => workout.id))) {
-    await restartStructureGeneration({ userId, ...restart })
+  const { toRestart, toDispatch } = await findInterruptedRestarts(withoutSteps.map(({ id }) => id))
+  for (const restart of toRestart) {
+    const { structureRevision } = withoutSteps.find(({ id }) => id === restart.plannedWorkoutId)
+    await restartStructureGeneration({ userId, structureRevision, ...restart })
   }
+  for (const run of toDispatch) await dispatchSavedGeneration(userId, run)
 
   if (workouts.length) {
     await refreshStoredFuelingPlans(
