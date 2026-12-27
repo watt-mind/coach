@@ -17,6 +17,8 @@ import {
   formatDateUTC,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
+  parseIsoDateOrTimestamp,
+  resolveRelativeDateReference,
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
@@ -277,6 +279,17 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
     console.error('get_workout_details interval resolution failed', error)
     return { intervals: [], intervalsSource: 'none' as const }
   }
+}
+
+function completedWorkoutInstant(input: string, timezone: string) {
+  const value = input.trim()
+  const relative = resolveRelativeDateReference(value, timezone)
+  const date = relative.success
+    ? relative.resolvedDateString
+    : /^\d{2}-\d{2}$/.test(value)
+      ? `${getUserLocalDate(timezone).getUTCFullYear()}-${value}`
+      : value
+  return parseIsoDateOrTimestamp(date) ? parseWorkoutInstant(date, timezone) : new Date(Number.NaN)
 }
 
 export const workoutTools = (
@@ -906,7 +919,7 @@ export const workoutTools = (
         // Approvals prepared while this tool asked for 1 to 10 can still hold a higher number.
         if (feel !== undefined) extra.feel = feel > 5 ? Math.round(feel / 2) : feel
 
-        const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
+        const parsedDate = date === undefined ? undefined : completedWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {
           return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
         }
@@ -1050,7 +1063,7 @@ export const workoutTools = (
       rpe,
       planned_workout_id
     }) => {
-      const parsedDate = parseWorkoutInstant(date, timezone)
+      const parsedDate = completedWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
         return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
       }

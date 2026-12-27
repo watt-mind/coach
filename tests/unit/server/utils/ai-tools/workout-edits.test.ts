@@ -91,3 +91,21 @@ it('keeps a tag added between reading and saving', async () => {
   })
   expect(stored).toContain('rain')
 })
+
+it('anchors yearless manual workouts to the local year and rejects impossible ISO days', async () => {
+  vi.useFakeTimers({ now: new Date('2027-01-01T04:00Z'), toFake: ['Date'] })
+  try {
+    create.mockImplementation(async (data) => ({ ...data, id: 'ride' }))
+    const run = { title: 'Evening run', type: 'Run', duration_seconds: 1800, tss: 25 }
+    await tools.create_manual_workout.execute!({ ...run, date: '12-31' }, {} as any)
+    expect(create.mock.calls[0]![0].date).toEqual(new Date('2026-12-31T19:00Z'))
+    const result = await tools.create_manual_workout.execute!(
+      { ...run, date: '2026-02-30T12:00:00Z' },
+      {} as any
+    )
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(create).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
