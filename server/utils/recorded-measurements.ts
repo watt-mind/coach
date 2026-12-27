@@ -1,28 +1,32 @@
-import { formatDateUTC, formatUserDate } from './date'
+import { formatDateUTC, formatUserDate, getUserLocalDate } from './date'
 
-// A wellness record names a day at UTC midnight, which starts up to 14 hours early east of UTC.
-const WELLNESS_DAY_LEAD_MS = 14 * 60 * 60 * 1000
 const CLOCK_SKEW_MS = 5 * 60 * 1000
 
-/** Leaves out measurements dated ahead: they are not the current value until their time. */
-export function recordedByNow(now: Date = new Date()) {
+/**
+ * Leaves out measurements dated ahead: they are not the current value until their time. A wellness
+ * record names a calendar day at UTC midnight, so it counts once the athlete reaches that day.
+ */
+export function recordedByNow(timezone: string, now: Date = new Date()) {
+  const tomorrow = new Date(getUserLocalDate(timezone, now).getTime() + 86_400_000)
   return {
     OR: [
-      { recordedAt: { lte: new Date(now.getTime() + CLOCK_SKEW_MS) } },
       {
-        sourceRefType: 'wellness',
-        recordedAt: { lte: new Date(now.getTime() + WELLNESS_DAY_LEAD_MS) }
-      }
+        OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }],
+        recordedAt: { lte: new Date(now.getTime() + CLOCK_SKEW_MS) }
+      },
+      { sourceRefType: 'wellness', recordedAt: { lt: tomorrow } }
     ]
   }
 }
 
 export function isRecordedByNow(
   entry: { recordedAt: Date; sourceRefType?: string | null },
+  timezone: string,
   now: Date = new Date()
 ) {
-  const lead = entry.sourceRefType === 'wellness' ? WELLNESS_DAY_LEAD_MS : CLOCK_SKEW_MS
-  return entry.recordedAt.getTime() <= now.getTime() + lead
+  return entry.sourceRefType === 'wellness'
+    ? formatDateUTC(entry.recordedAt) <= formatUserDate(now, timezone)
+    : entry.recordedAt.getTime() <= now.getTime() + CLOCK_SKEW_MS
 }
 
 type DatedMeasurement = { recordedAt: Date; sourceRefType?: string | null }

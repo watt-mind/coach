@@ -8,6 +8,7 @@ const ATHLETE_SOURCES = ['manual', 'manual_edit']
 export const PROVIDER_RAW_KEYS = [
   'withings',
   'withings_sleep',
+  'garminBodyComp',
   'recovery',
   'sleep',
   'sleepLog',

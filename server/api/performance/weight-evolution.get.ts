@@ -9,6 +9,7 @@ import {
   getUserLocalDate,
   getUserTimezone
 } from '../../utils/date'
+import { isLaterMeasurement } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import { bodyMetricResolver, normalizeSourceKey } from '../../utils/services/bodyMetricResolver'
 
@@ -139,12 +140,16 @@ export default defineEventHandler(async (event) => {
   const entryByDay = new Map<string, (typeof entries)[number]>()
   for (const entry of entries) {
     if (entry.isDeleted || entry.isDuplicate || entry.value <= 0) continue
-    if (entry.recordedAt.getTime() > latestRecordedAt) continue
-
+    // A wellness day ahead of the athlete's today has not started for them.
     const day = entryDay(entry)
-    if (day < toDayKey(startDate)) continue
+    if (day < toDayKey(startDate) || day > toDayKey(endDate)) continue
     const chosen = entryByDay.get(day)
-    if (!chosen || (!isPreferred(chosen.source) && isPreferred(entry.source))) {
+    const isBetter =
+      !chosen ||
+      (isPreferred(entry.source) === isPreferred(chosen.source)
+        ? isLaterMeasurement(entry, chosen, timezone)
+        : isPreferred(entry.source))
+    if (isBetter) {
       entryByDay.set(day, entry)
     }
   }

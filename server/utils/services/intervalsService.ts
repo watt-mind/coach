@@ -700,7 +700,7 @@ async function upsertIntervalsWellnessSnapshot(
   if (
     isRecent &&
     normalizedWellness.weight &&
-    (!context.latestWeight || wellnessDate > context.latestWeight.date)
+    (!context.latestWeight || wellnessDate >= context.latestWeight.date)
   ) {
     context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }

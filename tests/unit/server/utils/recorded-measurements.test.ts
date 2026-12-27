@@ -67,11 +67,18 @@ describe('measurements dated ahead', () => {
     expect(result.value).toBe(71)
   })
 
+  it('does not count a wellness day the athlete has not reached', () => {
+    const day = { recordedAt: new Date('2026-12-27T00:00:00Z'), sourceRefType: 'wellness' }
+
+    expect(isRecordedByNow(day, 'Pacific/Honolulu', new Date('2026-12-27T01:00:00Z'))).toBe(false)
+    expect(isRecordedByNow(day, 'Pacific/Honolulu', new Date('2026-12-27T10:00:00Z'))).toBe(true)
+  })
+
   it('counts the wellness day that has already started east of UTC', () => {
     const day = { recordedAt: new Date('2026-12-27T00:00:00Z'), sourceRefType: 'wellness' }
 
-    expect(isRecordedByNow(day, now)).toBe(true)
-    expect(isRecordedByNow({ ...day, sourceRefType: null }, now)).toBe(false)
+    expect(isRecordedByNow(day, 'Pacific/Auckland', now)).toBe(true)
+    expect(isRecordedByNow({ ...day, sourceRefType: null }, 'Pacific/Auckland', now)).toBe(false)
   })
 })
 

@@ -66,6 +66,7 @@ export const bodyMeasurementRepository = {
     metricKey: string,
     where: Prisma.BodyMeasurementEntryWhereInput = {}
   ) {
+    const timezone = await getUserTimezone(userId)
     const findLatest = (kind: Prisma.BodyMeasurementEntryWhereInput = {}) =>
       prisma.bodyMeasurementEntry.findFirst({
         where: {
@@ -73,7 +74,7 @@ export const bodyMeasurementRepository = {
           metricKey,
           isDeleted: false,
           ...where,
-          ...recordedByNow(),
+          ...recordedByNow(timezone),
           AND: [kind]
         },
         orderBy: { recordedAt: 'desc' }
@@ -88,7 +89,7 @@ export const bodyMeasurementRepository = {
         : { sourceRefType: 'wellness' }
     )
     if (!rival) return latest
-    return isLaterMeasurement(rival, latest, await getUserTimezone(userId)) ? rival : latest
+    return isLaterMeasurement(rival, latest, timezone) ? rival : latest
   },
 
   async getLatestByMetricKeys(userId: string, metricKeys: string[]) {
@@ -98,7 +99,7 @@ export const bodyMeasurementRepository = {
         userId,
         metricKey: { in: metricKeys },
         isDeleted: false,
-        ...recordedByNow()
+        ...recordedByNow(await getUserTimezone(userId))
       },
       distinct: ['metricKey'],
       orderBy: [{ metricKey: 'asc' }, { recordedAt: 'desc' }]

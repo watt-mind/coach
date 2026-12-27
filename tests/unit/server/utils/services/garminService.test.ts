@@ -897,6 +897,7 @@ describe('GarminService.processBodyComp measurements', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     const { bodyMeasurementService } =
       await import('../../../../../server/utils/services/bodyMeasurementService')
+    vi.spyOn(wellnessRepository, 'getByDate').mockResolvedValue(null)
     vi.spyOn(wellnessRepository, 'upsert').mockResolvedValue({
       record: { id: 'wellness-1', date: new Date('2026-03-10'), weight: 70, bodyFat: 18 } as any,
       isNew: false,
@@ -913,6 +914,35 @@ describe('GarminService.processBodyComp measurements', () => {
       expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
       'garmin'
     )
+  })
+})
+
+describe('GarminService.processBodyComp order', () => {
+  it('keeps the later weigh-in of a day when an earlier one arrives afterwards', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    const { bodyMeasurementService } =
+      await import('../../../../../server/utils/services/bodyMeasurementService')
+    let stored: any = null
+    vi.spyOn(wellnessRepository, 'getByDate').mockImplementation(async () => stored)
+    const upsert = vi
+      .spyOn(wellnessRepository, 'upsert')
+      .mockImplementation(async (_userId, date, data: any) => {
+        stored = { id: 'wellness-1', date, ...data }
+        return { record: stored, isNew: false, isChanged: true }
+      })
+    vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
+    upsert.mockClear()
+
+    const evening = { measurementTimeInSeconds: 1773165600, weightInGrams: 72000 }
+    const morning = { measurementTimeInSeconds: 1773126000, weightInGrams: 70000 }
+    await GarminService.processBodyComp('user-1', [evening])
+    await GarminService.processBodyComp('user-1', [morning])
+    expect(upsert).toHaveBeenCalledTimes(1)
+
+    // A value only the earlier one has is still news
+    await GarminService.processBodyComp('user-1', [{ ...morning, bodyFatInPercent: 19 }])
+    expect(upsert.mock.calls[1]![2]).toMatchObject({ weight: null, bodyFat: 19 })
   })
 })
 
