@@ -843,7 +843,16 @@
 
     const slug = name.replace(/[^\p{L}\p{M}\p{N}]+/gu, '_').replace(/^_+|_+$/g, '')
 
-    return slug ? `custom:${slug}` : 'custom'
+    const base = slug ? `custom:${slug}` : 'custom'
+
+    // "Arm-L" and "Arm L" give the same key, which belongs to the name that had it first
+    const belongsToOther = (key: string) => {
+      const owner = latestMetricEntries.value[key]?.displayName
+      return Boolean(owner) && normalize(owner) !== name
+    }
+    let key = base
+    for (let n = 2; belongsToOther(key); n++) key = `${base}_${n}`
+    return key
   }
 
   function getMetricSourceOptions(metricKey: string) {

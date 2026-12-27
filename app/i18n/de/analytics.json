@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Reihenfolge der Tabs konnte nicht gespeichert werden",
   "hub_toast_save_failed": "Dashboard konnte nicht gespeichert werden",
   "hub_toast_save_failed_description": "Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.",
+  "hub_toast_changed_elsewhere": "Deine letzte Änderung an den Diagrammen wurde nicht gespeichert",
+  "hub_toast_changed_elsewhere_description": "Dieses Dashboard wurde in einem anderen Fenster oder auf einem anderen Gerät geändert. Du siehst jetzt die neuere Version. Bitte nimm deine Änderung noch einmal vor.",
   "hub_toast_created": "Dashboard erstellt",
   "hub_toast_create_failed": "Dashboard konnte nicht erstellt werden",
   "hub_toast_widget_added": "Widget zum Dashboard hinzugefügt",

@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Nem sikerült menteni a fülek sorrendjét",
   "hub_toast_save_failed": "Nem sikerült menteni az irányítópultot",
   "hub_toast_save_failed_description": "A módosításaidat nem sikerült menteni. Próbáld újra.",
+  "hub_toast_changed_elsewhere": "A diagramok utolsó módosítását nem mentettük",
+  "hub_toast_changed_elsewhere_description": "Ezt az irányítópultot egy másik ablakban vagy eszközön módosították. Most az újabb változatot látod, kérjük, végezd el újra a módosítást.",
   "hub_toast_created": "Irányítópult létrehozva",
   "hub_toast_create_failed": "Nem sikerült létrehozni az irányítópultot",
   "hub_toast_widget_added": "Widget hozzáadva az irányítópulthoz",

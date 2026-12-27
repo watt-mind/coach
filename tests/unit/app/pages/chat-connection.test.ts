@@ -407,3 +407,29 @@ it('lists a new chat once when a refresh already brought it', async () => {
   await opened
   expect(vm.rooms.filter((entry: any) => entry.roomId === 'new')).toHaveLength(1)
 })
+
+it('moves the room of the latest message to the top with that message as its preview', async () => {
+  rooms = [
+    { ...room('new', HOUR), lastMessage: { content: 'Newer chat' } },
+    { ...room('old', 5 * HOUR), lastMessage: { content: 'Old answer' } }
+  ]
+  const old = { id: 'm1', senderId: 'ai_agent', content: 'Old answer' }
+  history.old = [{ ...old, createdAt: new Date(Date.now() - 5 * HOUR).toISOString() }]
+  const { vm } = await openPage({ room: 'old' })
+  expect(vm.currentRoomId).toBe('old')
+  expect(vm.rooms.map((entry: any) => entry.roomId)).toEqual(['new', 'old'])
+
+  const createdAt = new Date().toISOString()
+  history.old = [
+    ...history.old!,
+    { id: 'm2', senderId: 'athlete', content: 'And today?', createdAt },
+    { id: 'm3', senderId: 'ai_agent', content: '', createdAt }
+  ]
+  await vm.loadMessages('old', { silent: true })
+  expect(vm.rooms.map((entry: any) => entry.roomId)).toEqual(['old', 'new'])
+  expect(vm.rooms[0].lastMessage.content).toBe('And today?')
+
+  history.old[2].content = 'Rest today.'
+  await vm.loadMessages('old', { silent: true })
+  expect(vm.rooms[0].lastMessage.content).toBe('Rest today.')
+})

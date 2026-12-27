@@ -181,6 +181,7 @@ export default defineEventHandler(async (event) => {
             sleepScore: true,
             readiness: true,
             recoveryScore: true,
+            spO2: true,
             weight: true,
             systolic: true,
             diastolic: true,

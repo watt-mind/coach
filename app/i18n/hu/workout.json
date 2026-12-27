@@ -136,6 +136,8 @@
   "controls_share": "Megosztás",
   "compare_dock_title": "Edzés-összehasonlítás",
   "compare_selected_count": "{count, plural, other {# edzés kijelölve}}",
+  "compare_limit_title": "Az összehasonlítás megtelt",
+  "compare_limit_desc": "Legfeljebb {count} edzést hasonlíthatsz össze. Távolíts el néhányat, hogy másokat adhass hozzá.",
   "compare_selected": "Kiválasztott edzések",
   "compare_stream": "Adatsor-összehasonlítás",
   "compare_stream_desc": "A kiválasztott edzések teljesítmény-, pulzus-, pedálfordulat- és más adatsorai egymáshoz igazítva.",

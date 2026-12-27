@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "タブの並び順を保存できませんでした",
   "hub_toast_save_failed": "ダッシュボードを保存できませんでした",
   "hub_toast_save_failed_description": "変更を保存できませんでした。もう一度お試しください。",
+  "hub_toast_changed_elsewhere": "チャートの最後の変更は保存されませんでした",
+  "hub_toast_changed_elsewhere_description": "このダッシュボードは別のウィンドウまたは別のデバイスで変更されました。現在は新しい内容が表示されています。もう一度変更してください。",
   "hub_toast_created": "ダッシュボードを作成しました",
   "hub_toast_create_failed": "ダッシュボードを作成できませんでした",
   "hub_toast_widget_added": "ウィジェットをダッシュボードに追加しました",

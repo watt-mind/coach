@@ -136,6 +136,8 @@
   "controls_share": "Condividi",
   "compare_dock_title": "Confronto allenamenti",
   "compare_selected_count": "{count, plural, one {# allenamento selezionato} other {# allenamenti selezionati}}",
+  "compare_limit_title": "Il confronto è pieno",
+  "compare_limit_desc": "Puoi confrontare fino a {count} allenamenti. Rimuovine alcuni per aggiungerne altri.",
   "compare_selected": "Allenamenti selezionati",
   "compare_stream": "Confronto dei flussi",
   "compare_stream_desc": "Allinea potenza, FC, cadenza e altri flussi degli allenamenti scelti.",

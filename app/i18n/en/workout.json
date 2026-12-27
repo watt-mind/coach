@@ -136,6 +136,8 @@
   "controls_share": "Share",
   "compare_dock_title": "Workout compare",
   "compare_selected_count": "{count, plural, one {# workout selected} other {# workouts selected}}",
+  "compare_limit_title": "Comparison is full",
+  "compare_limit_desc": "You can compare up to {count} workouts. Remove some to add others.",
   "compare_selected": "Selected workouts",
   "compare_stream": "Stream comparison",
   "compare_stream_desc": "Align power, heart rate, cadence, or other streams across the selected workouts.",

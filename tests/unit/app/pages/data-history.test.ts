@@ -1,7 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { afterEach, expect, it, vi } from 'vitest'
 import DataPage from '../../../../app/pages/data.vue'
 
@@ -20,6 +20,7 @@ mockNuxtImport('useUserRunsState', () => () => ({
     mocks.onCompleted.set(task, callback),
   onTaskFailed: () => {}
 }))
+mockNuxtImport('useFormat', () => () => ({ timezone: ref('America/Los_Angeles') }))
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -102,5 +103,72 @@ it('says that nothing started, and reloads the list when an analysis ends (CW-15
   await mocks.onCompleted.get('analyze-workout')!({ id: 'run-1' })
   expect(reloads()).toBe(before + 1)
   expect(page.analyzingWorkouts).toBe(false)
+  wrapper.unmount()
+})
+
+it('shows the days, states and pages the athlete has', async () => {
+  let workoutCount = 16
+  let nutritionTotal = 15
+  const days = [
+    { id: 'oxygen', date: '2026-01-05T00:00:00.000Z', hrv: null, spO2: 97 },
+    { id: 'mood', date: '2026-01-04T00:00:00.000Z', hrv: null, spO2: null, mood: 3 }
+  ]
+  const fetch = vi.fn(async (url: string, options?: any): Promise<any> => {
+    if (url === '/api/wellness') return days
+    if (url === '/api/nutrition') {
+      const { offset = 0 } = options.query
+      return { total: nutritionTotal, nutrition: offset < nutritionTotal ? [{ id: 'n' }] : [] }
+    }
+    if (url === '/api/workouts/count') return { count: workoutCount }
+    if (url === '/api/workouts') {
+      return options.query.offset < workoutCount
+        ? [{ id: 'w', title: 'Evening ride', date: '2026-01-06T04:00:00.000Z', durationSec: 60 }]
+        : []
+    }
+    if (url === '/api/planned-workouts') {
+      return [{ id: 'p', title: 'Run', date: '2026-01-05', completionStatus: 'SKIPPED' }]
+    }
+    return []
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(DataPage, {
+    shallow: true,
+    global: {
+      stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } }
+    }
+  })
+  await flushPromises()
+  const page = wrapper.vm as any
+
+  // Only an oxygen reading: counted and listed. Nothing for the table: neither
+  expect(page.dataSummary.wellness).toBe(1)
+  expect(page.fitnessData.map((day: any) => day.id)).toEqual(['oxygen'])
+
+  const rowOf = (title: string) =>
+    wrapper
+      .findAll('tr')
+      .find((row) => row.text().includes(title))!
+      .text()
+  // 20:00 on 5 January in Los Angeles
+  expect(rowOf('Evening ride')).toContain('Jan 5, 2026')
+  expect(rowOf('Run')).toMatch(/skipped/i)
+
+  // The last row of page two was deleted elsewhere
+  workoutCount = 15
+  page.workoutsPage = 2
+  await page.fetchRecentWorkouts()
+  expect(page.workoutsPage).toBe(1)
+  expect(page.recentWorkouts).toHaveLength(1)
+
+  nutritionTotal = 14
+  page.nutritionPage = 2
+  await page.fetchNutritionData()
+  expect(page.nutritionPage).toBe(1)
+  expect(page.nutritionData).toHaveLength(1)
+
+  page.plannedWorkoutsPage = 2
+  await page.fetchPlannedWorkouts()
+  expect(page.plannedWorkoutsPage).toBe(1)
+  expect(page.plannedWorkouts).toHaveLength(1)
   wrapper.unmount()
 })
