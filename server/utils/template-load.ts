@@ -178,6 +178,18 @@ export async function isHandSetLoad(
 ) {
   if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
   const targetings = await targetingsFor(userIds, workoutType)
+  const snapshot = (structure as any)?.zoneProfileSnapshot
+  if (snapshot) {
+    const { refs } = resolveSportLoadTargeting({
+      ftp: snapshot.power?.thresholdWatts,
+      lthr: snapshot.heartRate?.thresholdBpm,
+      thresholdPace: snapshot.pace?.thresholdMps,
+      powerZones: snapshot.power?.ranges,
+      hrZones: snapshot.heartRate?.ranges,
+      paceZones: snapshot.pace?.ranges
+    })
+    targetings.push({ ...targetings[0]!, refs })
+  }
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 

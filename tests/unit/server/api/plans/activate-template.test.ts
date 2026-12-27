@@ -287,6 +287,36 @@ describe('activating a template', () => {
     )
   })
 
+  it('uses the generic estimate when only the original threshold is recorded', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../../server/utils/repositories/sportSettingsRepository')
+    await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+      async () => null as any,
+      async () => {
+        const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+          await import('../../../../../shared/structured-workout-contract')
+        const source = adaptStructuredWorkout(
+          { steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }] },
+          { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ ftp: 250 }) }
+        )
+        template([
+          {
+            dayIndex: 0,
+            title: 'Steady',
+            type: 'Ride',
+            tss: 64,
+            workIntensity: null,
+            durationSec: 3600,
+            structuredWorkout: source
+          }
+        ])
+        await activate(event)
+        const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+        expect(saved.tss).toBe(56)
+      }
+    )
+  })
+
   it('uses the athlete’s FTP for the estimated load of an imported template', async () => {
     const ride = {
       dayIndex: 0,
