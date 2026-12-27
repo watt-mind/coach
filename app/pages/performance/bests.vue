@@ -26,14 +26,14 @@
         <UiPageSkeleton v-if="pending" />
 
         <ProfileTrophyCase
-          v-else-if="data"
+          v-else-if="data && !backfillFailed"
           :personal-bests="data.personalBests || []"
           :pending-backfill="Boolean(data.personalBestsPending)"
         />
 
         <div v-else class="text-center py-24">
           <p class="text-muted">{{ t('bests_load_failed') }}</p>
-          <UButton color="neutral" variant="outline" class="mt-4" @click="() => refresh()">{{
+          <UButton color="neutral" variant="outline" class="mt-4" @click="() => retry()">{{
             t('bests_retry')
           }}</UButton>
         </div>
@@ -68,6 +68,20 @@
     requestFetch('/api/scores/athlete-profile')
   )) as any
 
-  const { onTaskCompleted } = useUserRunsState()
-  onTaskCompleted('rebuild-personal-bests', () => refresh())
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const rebuildFailed = ref(false)
+  // Without any record to show, a failed rebuild leaves nothing to wait for.
+  const backfillFailed = computed(
+    () =>
+      !data.value?.personalBests?.length &&
+      (rebuildFailed.value || Boolean(data.value?.personalBestsFailed))
+  )
+  function retry() {
+    rebuildFailed.value = false
+    return refresh()
+  }
+  onTaskCompleted('rebuild-personal-bests', () => retry())
+  onTaskFailed('rebuild-personal-bests', () => {
+    rebuildFailed.value = true
+  })
 </script>

@@ -124,6 +124,24 @@ describe('athlete profile generation retry (CW-1052)', () => {
     expect(statuses()).toEqual(['PROCESSING', 'COMPLETED'])
   })
 
+  it('asks for no recovery score without recovery readings or check-ins', async () => {
+    const answer = { athlete_scores: { recovery_capacity: 7 } }
+    const asked = () => mocks.generate.mock.lastCall![1].properties.athlete_scores.required
+    const saved = () => mocks.userUpdate.mock.lastCall![0].data.recoveryCapacityScore
+
+    mocks.generate.mockResolvedValue(answer)
+    await run()
+    expect(asked()).not.toContain('recovery_capacity')
+    expect(saved()).toBeNull()
+
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+      { date: new Date(), hrv: 60 }
+    ] as any)
+    await run()
+    expect(asked()).toContain('recovery_capacity')
+    expect(saved()).toBe(7)
+  })
+
   it('tells the AI the name of the athlete (CW-764)', async () => {
     mocks.generate.mockResolvedValueOnce({ athlete_scores: {} })
 

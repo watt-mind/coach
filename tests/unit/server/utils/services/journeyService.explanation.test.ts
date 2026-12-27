@@ -72,6 +72,14 @@ describe('the explanation of a wellness event', () => {
     getTimedIntake.mockRestore()
   })
 
+  it('does not look at hidden duplicates', async () => {
+    await journeyService.explainEvent('user-1', dizzy)
+
+    expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where).toMatchObject({
+      isDuplicate: false
+    })
+  })
+
   it('stays when neither the time nor the kind changes', async () => {
     await expect(reexplainedFields('user-1', dizzy, { ...dizzy })).resolves.toBeNull()
     expect(metabolicService.getDailyTimeline).not.toHaveBeenCalled()

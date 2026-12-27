@@ -133,6 +133,7 @@ export default defineEventHandler(async (event) => {
   if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(user.id)).value
 
   let personalBestsPending = false
+  let personalBestsFailed = false
   // A legacy worker can advance the shared timestamp during rollout or rollback.
   const outdatedRuns =
     user.runningRecordsV1At?.getTime() !== user.personalBestsBackfilledAt?.getTime() &&
@@ -148,7 +149,6 @@ export default defineEventHandler(async (event) => {
         select: { id: true }
       })
       if (hasStreamedWorkout) {
-        personalBestsPending = true
         await dispatchTask(
           'rebuild-personal-bests',
           { userId: user.id, mode: 'backfill' },
@@ -162,8 +162,11 @@ export default defineEventHandler(async (event) => {
             idempotencyKeyTTL: '10m'
           }
         )
+        // Only a queued rebuild sends the completion that the page waits for.
+        personalBestsPending = true
       }
     } catch (error) {
+      personalBestsFailed = true
       console.warn('Failed to enqueue personal bests backfill during athlete profile load', {
         userId: user.id,
         error
@@ -198,6 +201,7 @@ export default defineEventHandler(async (event) => {
     },
     personalBests: withSportRecordTypes(user.personalBests),
     personalBestsPending,
+    personalBestsFailed,
     scores: {
       currentFitness: user.currentFitnessScore,
       currentFitnessExplanation: user.currentFitnessExplanation,
