@@ -264,6 +264,7 @@
   "planned_duration_range": "Die Dauer eines geplanten Workouts muss zwischen 0 und 24 Stunden liegen.",
   "recovery_event_future_day": "Ein Erholungsereignis kann nicht für einen Tag in der Zukunft eingetragen werden.",
   "lthr_above_max_hr": "Die Schwellenherzfrequenz darf nicht höher als die maximale Herzfrequenz sein.",
+  "zone_limits_impossible": "Jede Zone braucht eine Unter- und eine Obergrenze, in aufsteigender Reihenfolge und ohne Überschneidungen.",
   "threshold_pace_impossible": "Diese Schwellenpace kann für diese Sportart nicht stimmen. Prüfe die Pace und ihre Einheit.",
   "goal_weekly_workouts_too_high": "Eine Woche kann höchstens 50 Workouts haben.",
   "weekly_load_range": "Die wöchentliche Trainingsbelastung muss zwischen 0 und 10.000 liegen.",

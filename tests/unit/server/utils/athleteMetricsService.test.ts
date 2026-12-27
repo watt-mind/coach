@@ -695,6 +695,26 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
     expect(stored.powerZones).toEqual(buildPowerZonesFromFtp(300))
   })
 
+  it('leaves emptied zones empty until their threshold changes', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185,
+      powerZones: [],
+      hrZones: [],
+      zoneConfiguration: { clearedZones: { powerZones: {}, hrZones: {} } }
+    } as any)
+
+    expect(await writtenZoneKeys({})).toEqual([])
+    updateSportSettingsMock.mockClear()
+    expect(await writtenZoneKeys({ ftp: 250 })).toEqual([])
+    updateSportSettingsMock.mockClear()
+    expect(await writtenZoneKeys({ ftp: 260 })).toEqual(['powerZones'])
+  })
+
   it('fills the empty zones of a new Default profile', async () => {
     const { sportSettingsRepository } =
       await import('../../../../server/utils/repositories/sportSettingsRepository')

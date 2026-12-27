@@ -183,13 +183,27 @@ export const athleteMetricsService = {
     const defaultProfile = await sportSettingsRepository.getDefault(userId)
     if (defaultProfile) {
       const defaultUpdateData = withZones(defaultProfile)
+      // Zones that were emptied stay so until their threshold changes
+      const isEmptied = (zones: 'powerZones' | 'hrZones', ...thresholds: string[]) =>
+        !!(defaultProfile.zoneConfiguration as any)?.clearedZones?.[zones] &&
+        thresholds.every(
+          (key) =>
+            defaultUpdateData[key] === undefined ||
+            defaultUpdateData[key] === (defaultProfile as any)[key]
+        )
       // A new Default profile starts without zones
-      if (!defaultProfile.powerZones?.length && !defaultUpdateData.powerZones?.length && ftp) {
+      if (
+        !defaultProfile.powerZones?.length &&
+        !defaultUpdateData.powerZones?.length &&
+        !isEmptied('powerZones', 'ftp') &&
+        ftp
+      ) {
         defaultUpdateData.powerZones = calculatePowerZones(ftp)
       }
       if (
         !defaultProfile.hrZones?.length &&
         !defaultUpdateData.hrZones?.length &&
+        !isEmptied('hrZones', 'lthr', 'maxHr') &&
         (maxHr || lthr)
       ) {
         defaultUpdateData.hrZones = calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr)

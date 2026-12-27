@@ -1445,3 +1445,53 @@ describe('IntervalsService syncProfile', () => {
     update.mockRestore()
   })
 })
+
+describe('IntervalsService import with missing sport zones', () => {
+  const zones = [{ name: 'Z1', min: 0, max: 3 }]
+  const run = { source: 'intervals', externalId: 'run', types: ['Run'], thresholdPace: 3.5 }
+  const provider = {
+    ftp: 230,
+    sportSettings: [
+      { source: 'intervals', externalId: 'ride', types: ['Ride'], ftp: 230, powerZones: zones },
+      { ...run, maxHr: 180, paceZones: zones }
+    ]
+  }
+
+  async function importPlannedRun(stored: any[]) {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ settings: null } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue(provider as any)
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([
+      { id: 1, name: 'Easy', type: 'Run', category: 'WORKOUT' }
+    ] as any)
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({ externalId: '1' } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(stored[0] ?? null)
+    Object.assign(sportSettingsRepository, {
+      getByUserId: vi.fn(async () => stored),
+      upsertSettings: vi.fn(async () => [])
+    })
+    await IntervalsService.syncPlannedWorkouts('user-1', new Date(), new Date()).catch(() => {})
+    return vi.mocked(sportSettingsRepository.upsertSettings).mock.calls
+  }
+
+  it('stores only the sport that is missing', async () => {
+    const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
+    const calls = await importPlannedRun([])
+    expect(calls).toEqual([['user-1', [{ ...run, maxHr: 180, paceZones: zones }]]])
+    expect(update).not.toHaveBeenCalled()
+    update.mockRestore()
+  })
+
+  it('fills only what the stored profile lacks', async () => {
+    const calls = await importPlannedRun([{ ...run, id: 's1', maxHr: 190, paceZones: [] }])
+    expect(calls).toEqual([['user-1', [{ id: 's1', paceZones: zones }]]])
+  })
+
+  it('leaves out zones that belong to another threshold', async () => {
+    const calls = await importPlannedRun([
+      { ...run, id: 's1', maxHr: 190, thresholdPace: 4, paceZones: [] }
+    ])
+    expect(calls).toEqual([])
+  })
+})

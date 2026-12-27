@@ -2070,6 +2070,35 @@
     editForm.value = {}
   }
 
+  // The last form that was closed by saving, for when the page does not save it after all
+  let submitted:
+    | { mode: 'edit'; profile: any; form: any; opened: any; pace: string }
+    | { mode: 'add'; form: any; pace: string }
+    | null = null
+
+  function reopenDraft() {
+    const draft = submitted
+    if (!draft) return
+    if (draft.mode === 'add') {
+      addForm.value = draft.form
+      addThresholdPaceInput.value = draft.pace
+      showAddModal.value = true
+      return
+    }
+    const index = accordionItems.value.findIndex(
+      ({ content }) =>
+        (content.id && content.id === draft.profile.id) ||
+        (content.externalId && content.externalId === draft.profile.externalId)
+    )
+    if (index < 0) return
+    editingIndex.value = index
+    editForm.value = draft.form
+    openedForm = draft.opened
+    editThresholdPaceInput.value = draft.pace
+  }
+
+  defineExpose({ reopenDraft })
+
   function saveEdit(index: number) {
     const item = accordionItems.value[index]
     if (!item) return
@@ -2098,6 +2127,13 @@
       return s
     })
 
+    submitted = {
+      mode: 'edit',
+      profile: modifiedItem,
+      form: editForm.value,
+      opened: openedForm,
+      pace: editThresholdPaceInput.value
+    }
     emit('update:settings', newSettings)
     cancelEdit()
   }
@@ -2119,6 +2155,7 @@
           (!s.id || s.id !== itemToDelete.id) &&
           (!s.externalId || s.externalId !== itemToDelete.externalId)
       )
+      submitted = null
       emit('update:settings', newSettings, itemToDelete.id)
     }
   }
@@ -2478,6 +2515,7 @@
     }
 
     const newSettings = [...props.settings, newSport]
+    submitted = { mode: 'add', form: addForm.value, pace: addThresholdPaceInput.value }
     emit('update:settings', newSettings)
 
     // Reset
@@ -2572,6 +2610,11 @@
 
     if (changed === 'loadPreference') {
       form.targetPolicy.primaryMetric = derivePrimaryMetric(form.loadPreference)
+      // The server takes the stored order over the preference, so the order changes with it
+      const chosen = String(form.loadPreference).split('_').map(derivePrimaryMetric)
+      form.targetPolicy.fallbackOrder = [
+        ...new Set([...chosen, 'heartRate', 'pace', 'power', 'rpe'])
+      ]
       return
     }
 
@@ -2790,6 +2833,7 @@
       return
     }
 
+    submitted = null
     emit('update:settings', newSettings)
     showWorkoutDetectModal.value = false
     toast.add({
@@ -2860,7 +2904,8 @@
       // Parent handleAutodetect expects 'updatedProfile' object.
 
       // We emit 'autodetect' event which parent listens to
-      emit('autodetect', pendingDetectedProfile.value)
+      // Only the sports: the confirmation shows nothing else of what was detected
+      emit('autodetect', { sportSettings: pendingDetectedProfile.value.sportSettings })
     }
 
     showConfirmModal.value = false
