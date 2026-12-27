@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { NOT_TEMPLATE_WHERE } from '../../../../../server/utils/planned-sessions'
 import { plannedWorkoutRepository } from '../../../../../server/utils/repositories/plannedWorkoutRepository'
 import { prisma } from '../../../../../server/utils/db'
 
@@ -124,7 +125,8 @@ describe('plannedWorkoutRepository', () => {
       expect(prisma.plannedWorkout.findMany).toHaveBeenCalledWith({
         where: {
           userId,
-          date: { gte: undefined }
+          date: { gte: undefined },
+          AND: [NOT_TEMPLATE_WHERE]
         },
         orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
         take: undefined,
@@ -148,10 +150,21 @@ describe('plannedWorkoutRepository', () => {
             date: {
               gte: start,
               lte: end
-            }
+            },
+            AND: [NOT_TEMPLATE_WHERE]
           }
         })
       )
+    })
+
+    it('leaves out template workouts next to the filters of the caller', async () => {
+      const search = { OR: [{ title: 'a' }], AND: { type: 'Ride' } }
+      await plannedWorkoutRepository.list(userId, { where: search })
+
+      expect(vi.mocked(prisma.plannedWorkout.findMany).mock.lastCall![0]!.where).toMatchObject({
+        OR: search.OR,
+        AND: [NOT_TEMPLATE_WHERE, search.AND]
+      })
     })
 
     it('should filter independent workouts', async () => {

@@ -6,6 +6,7 @@ import {
   getReadableLibraryOwnerIds,
   parseLibraryScope
 } from '../../../utils/library-access'
+import { containsText } from '../../../../shared/text-filter'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -25,10 +26,10 @@ export default defineEventHandler(async (event) => {
       ...(q
         ? {
             OR: [
-              { title: { contains: q, mode: 'insensitive' } },
+              { title: containsText(q) },
               { aliases: { has: q } },
-              { notes: { contains: q, mode: 'insensitive' } },
-              { movementPattern: { contains: q, mode: 'insensitive' } }
+              { notes: containsText(q) },
+              { movementPattern: containsText(q) }
             ]
           }
         : {})

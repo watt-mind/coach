@@ -583,7 +583,7 @@
                 "
               >
                 <span v-if="analyzingWorkouts">{{ tr('data_analyzing', 'Analyzing...') }}</span>
-                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze next 10') }}</span>
               </UButton>
             </div>
           </div>
@@ -782,7 +782,7 @@
                 "
               >
                 <span v-if="analyzingNutrition">{{ tr('data_analyzing', 'Analyzing...') }}</span>
-                <span v-else>{{ tr('data_analyze_last', 'Analyze Last 10') }}</span>
+                <span v-else>{{ tr('data_analyze_last', 'Analyze next 10') }}</span>
               </UButton>
             </div>
           </div>
@@ -977,6 +977,7 @@
 
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
+  import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import { eventTypeLabel } from '~/utils/event-labels'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -1034,8 +1035,6 @@
   const hasNutritionSource = computed(() => hasSource(['yazio', 'fitbit'], 'nutrition:write'))
 
   const loading = ref(true)
-  const analyzingWorkouts = ref(false)
-  const analyzingNutrition = ref(false)
 
   const dataSummary = ref({
     workouts: 0,
@@ -1330,13 +1329,36 @@
     return `${baseClass} bg-error/10 text-error`
   }
 
+  function announceAnalyses({ failure }: { failure?: { error?: any } }) {
+    if (!failure) return
+    toast.add({
+      title: tr('data_analysis_failed_title', 'Analysis Failed'),
+      description: failure.error?.message,
+      color: 'error',
+      icon: 'i-ph-warning-circle-bold'
+    })
+  }
+
+  const { isRunning: analyzingWorkouts, start: startWorkoutsAnalyses } = useAnalysisBatch(
+    'analyze-workout',
+    { refresh: fetchRecentWorkouts, announce: announceAnalyses }
+  )
+  const { isRunning: analyzingNutrition, start: startNutritionAnalyses } = useAnalysisBatch(
+    'analyze-nutrition',
+    { refresh: fetchNutritionData, announce: announceAnalyses }
+  )
+
   // Analyze all workouts
   async function analyzeAllWorkouts() {
-    analyzingWorkouts.value = true
     try {
-      const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
-        method: 'POST'
-      })
+      const response = await startWorkoutsAnalyses(() =>
+        $fetch<any, string & {}>('/api/workouts/analyze-all', { method: 'POST' })
+      )
+      if (!response.triggered) {
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
 
       toast.add({
         title: tr('data_analysis_started', 'Analysis Started'),
@@ -1345,10 +1367,7 @@
         icon: 'i-ph-check-circle-bold'
       })
 
-      // Refresh the workouts list after a short delay
-      setTimeout(async () => {
-        await fetchRecentWorkouts()
-      }, 2000)
+      await fetchRecentWorkouts()
     } catch (error: any) {
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
@@ -1357,18 +1376,20 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      analyzingWorkouts.value = false
     }
   }
 
   // Analyze all nutrition records
   async function analyzeAllNutrition() {
-    analyzingNutrition.value = true
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition/analyze-all', {
-        method: 'POST'
-      })
+      const response = await startNutritionAnalyses(() =>
+        $fetch<any, string & {}>('/api/nutrition/analyze-all', { method: 'POST' })
+      )
+      if (!response.triggered) {
+        const { key, color, icon } = analyzeAllIdleToast(response)
+        toast.add({ title: tWorkout.value(key), color, icon })
+        return
+      }
 
       toast.add({
         title: tr('data_analysis_started', 'Analysis Started'),
@@ -1377,10 +1398,7 @@
         icon: 'i-ph-check-circle-bold'
       })
 
-      // Refresh the nutrition list after a short delay
-      setTimeout(async () => {
-        await fetchNutritionData()
-      }, 2000)
+      await fetchNutritionData()
     } catch (error: any) {
       toast.add({
         title: tr('data_analysis_failed_title', 'Analysis Failed'),
@@ -1389,8 +1407,6 @@
         color: 'error',
         icon: 'i-ph-warning-circle-bold'
       })
-    } finally {
-      analyzingNutrition.value = false
     }
   }
 

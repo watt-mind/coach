@@ -35,6 +35,7 @@
             <UButton
               :aria-label="t('index_analyze_last_10')"
               :loading="analyzingWorkouts"
+              :disabled="loading"
               color="neutral"
               variant="outline"
               size="sm"
@@ -600,7 +601,6 @@
   const theme = useTheme()
   const userStore = useUserStore()
   const loading = ref(true)
-  const analyzingWorkouts = ref(false)
   const allWorkouts = ref<any[]>([])
   const currentPage = ref(1)
   const itemsPerPage = 20
@@ -651,20 +651,32 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Listeners
-  onTaskCompleted('analyze-workout', async (run) => {
-    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
-    analyzingWorkouts.value = false
-    if (run.resultUnknown) return
-    toast.add({
-      title: t.value('index_analysis_complete'),
-      description: t.value('index_analysis_updated'),
-      color: 'success',
-      icon: 'i-ph-check-circle-bold'
-    })
-  })
+  const { isRunning: analyzingWorkouts, start: startAnalyses } = useAnalysisBatch(
+    'analyze-workout',
+    {
+      refresh: () => Promise.all([fetchWorkouts(), refreshWorkoutTrends()]),
+      announce({ completed, failure }) {
+        if (completed) {
+          toast.add({
+            title: t.value('index_analysis_complete'),
+            description: t.value('index_analysis_updated'),
+            color: 'success',
+            icon: 'i-ph-check-circle-bold'
+          })
+        }
+        if (failure) {
+          toast.add({
+            title: t.value('analyzing_failed_title'),
+            description: failure.error?.message || t.value('index_analysis_failed_desc'),
+            color: 'error',
+            icon: 'i-ph-warning-circle-bold'
+          })
+        }
+      }
+    }
+  )
 
   useScoreExplanationResults({
     async refresh() {
@@ -689,16 +701,6 @@
     }
   })
 
-  onTaskFailed('analyze-workout', async (run) => {
-    analyzingWorkouts.value = false
-    toast.add({
-      title: t.value('analyzing_failed_title'),
-      description: run.error?.message || t.value('index_analysis_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
   // Filters
   const filterType = ref<string | undefined>(undefined)
   const filterAnalysis = ref<string | undefined>(undefined)
@@ -718,7 +720,9 @@
     ...workoutTypeOptions.value.filter(
       ({ value }) =>
         !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
-        allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value)
+        // The chosen one stays, also when no activity with the chosen tags has it
+        (value === filterType.value ||
+          allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value))
     ),
     { label: t.value('index_other'), value: 'Other' }
   ])
@@ -1049,6 +1053,8 @@
     return workouts
   })
 
+  useClampedPage(currentPage, () => filteredWorkouts.value.length, itemsPerPage)
+
   const paginatedWorkouts = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
     const end = start + itemsPerPage
@@ -1061,19 +1067,21 @@
   }
 
   async function analyzeAllWorkouts() {
-    analyzingWorkouts.value = true
+    const isFiltered =
+      filterType.value ||
+      filterAnalysis.value ||
+      filterSource.value ||
+      selectedWorkoutTags.value.length > 0
+    const body = isFiltered ? { workoutIds: filteredWorkouts.value.map(({ id }) => id) } : undefined
     try {
-      const response: any = await $fetch<any, string & {}>('/api/workouts/analyze-all', {
-        method: 'POST'
-      })
-      // No job means no completion event to end the spinner.
+      const response = await startAnalyses(() =>
+        $fetch<any, string & {}>('/api/workouts/analyze-all', { method: 'POST', body })
+      )
       if (!response.triggered) {
-        analyzingWorkouts.value = false
         const { key, color, icon } = analyzeAllIdleToast(response)
         toast.add({ title: t.value(key), color, icon })
         return
       }
-      refreshRuns()
 
       toast.add({
         title: t.value('analyzing_started_title'),
@@ -1082,7 +1090,6 @@
         icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
-      analyzingWorkouts.value = false
       toast.add({
         title: t.value('analyzing_failed_title'),
         description: errorText(error) || t.value('index_start_failed'),
@@ -1923,6 +1930,7 @@
       {
         label: t.value('index_analyze_last_10'),
         icon: 'i-ph-sparkle-bold',
+        disabled: loading.value,
         onSelect: () => {
           void analyzeAllWorkouts()
         }

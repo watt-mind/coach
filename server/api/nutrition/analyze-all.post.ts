@@ -1,3 +1,4 @@
+import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
@@ -7,11 +8,25 @@ import { isAnalysisInProgress } from '../../../shared/analysis-status'
 
 const MAX_MANUAL_NUTRITION_ANALYSES = 10
 
+/** Without a body, the whole history counts. */
+const bodySchema = z.object({ nutritionIds: z.array(z.string()).optional() }).nullish()
+
 defineRouteMeta({
   openAPI: {
     tags: ['Nutrition'],
     summary: 'Analyze all nutrition',
-    description: 'Triggers AI analysis for up to 10 pending nutrition records per request.',
+    description:
+      'Triggers AI analysis for up to 10 pending nutrition records per request. With `nutritionIds`, only those are considered.',
+    requestBody: {
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: { nutritionIds: { type: 'array', items: { type: 'string' } } }
+          }
+        }
+      }
+    },
     responses: {
       200: {
         description: 'Success',
@@ -39,6 +54,8 @@ export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['nutrition:write'])
 
   const userId = user.id
+  const body = await readValidatedBody(event, (value) => bodySchema.parse(value))
+  const chosen = body?.nutritionIds && new Set(body.nutritionIds)
 
   try {
     const timezone = await getUserTimezone(userId)
@@ -46,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
     // Find all nutrition records that need analysis
     let nutritionToAnalyze = (await nutritionRepository.getPendingAnalysis(userId, today)).filter(
-      (n) => !isAnalysisInProgress(n.aiAnalysisStatus, n.updatedAt)
+      (n) => !isAnalysisInProgress(n.aiAnalysisStatus, n.updatedAt) && (!chosen || chosen.has(n.id))
     )
     const totalPending = nutritionToAnalyze.length
 

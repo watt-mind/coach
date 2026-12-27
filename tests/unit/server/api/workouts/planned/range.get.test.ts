@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { NOT_COMPLETED } from '../../../../../../server/utils/plan-logic'
+import { NOT_NOTE_WHERE } from '../../../../../../server/utils/planned-sessions'
 import { plannedWorkoutRepository } from '../../../../../../server/utils/repositories/plannedWorkoutRepository'
 
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
@@ -16,11 +17,11 @@ const getRange = async () => {
   return handler({ path: '/?start=2026-06-01&end=2026-06-07' })
 }
 
-it('offers neither completed nor skipped workouts, like the watch feed', async () => {
+it('offers neither completed nor skipped workouts nor notes', async () => {
   await getRange()
 
   expect(vi.mocked(plannedWorkoutRepository.list).mock.calls[0]![1]!.where).toEqual({
-    AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }]
+    AND: [NOT_COMPLETED, { completionStatus: { not: 'SKIPPED' } }, NOT_NOTE_WHERE]
   })
 })
 

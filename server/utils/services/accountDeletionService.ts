@@ -17,6 +17,7 @@ import {
   PERSONAL_EMAIL_IDEMPOTENCY_KEY,
   REDACTED_EMAIL_DELIVERY
 } from '../email-delivery-redaction'
+import { escapeLike } from '../../../shared/text-filter'
 
 const REDACTED_CHAT_MESSAGE = {
   content: '',
@@ -387,9 +388,8 @@ export async function runDeleteUserAccount(payload: {
     await deleteAllChatFiles(userId)
 
     // Invitations can have been sent to the address before the account existed.
-    // The match without case is a LIKE pattern in Postgres, so its wildcards are escaped.
     const toEmail = {
-      equals: user.email.replace(/[\\%_]/g, '\\$&'),
+      equals: escapeLike(user.email),
       mode: 'insensitive' as const
     }
     const deliveries = { OR: [{ userId }, { userId: null, toEmail }] }

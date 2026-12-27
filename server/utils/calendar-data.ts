@@ -7,6 +7,7 @@ import { parseSportRecordType, withSportRecordTypes } from '../../shared/persona
 import { getTssLoad, hasEditedTss } from '../../shared/training-load'
 import { formatPromptPace } from './ai-prompt-format'
 import { prisma } from './db'
+import { NOT_TEMPLATE_WHERE } from './planned-sessions'
 import { withoutClearedMetrics } from './cleared-legacy-metrics'
 import {
   getUserLocalDate,
@@ -260,7 +261,8 @@ export async function getCalendarDataForUser(
         date: {
           gte: calendarStart,
           lte: calendarEnd
-        }
+        },
+        ...NOT_TEMPLATE_WHERE
       },
       orderBy: { date: 'asc' },
       select: {
