@@ -1,3 +1,4 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
@@ -11,6 +12,7 @@ import {
 } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
+  processQueuedRemovals,
   queueMovedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 import { z } from 'zod/v3'
@@ -58,6 +60,7 @@ export default defineEventHandler(async (event) => {
 
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
+  let queuedRemovals = 0
   const leftOut: string[] = []
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
@@ -128,6 +131,7 @@ export default defineEventHandler(async (event) => {
     }
 
     await relinkPlanWorkouts(tx, planId!, linkedIds)
+    queuedRemovals = await clearDaysTakenOver(tx, user.id, planId!, today)
 
     // An import must not remove or move back these workouts before Intervals has the new dates.
     return markMovedPlannedWorkouts(tx, user.id, { id: { in: movedIds } })
@@ -135,6 +139,7 @@ export default defineEventHandler(async (event) => {
 
   await refreshFueling()
 
+  await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
   return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }

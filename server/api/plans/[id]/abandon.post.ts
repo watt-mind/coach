@@ -1,11 +1,12 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
-import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import {
   clearFuturePlanWorkouts,
   processQueuedRemovals
 } from '../../../utils/planned-workout-service'
+import { clearEndedPlans } from '../../../utils/plans/replaced-plans'
 import { lockUser } from '../../../utils/user-lock'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 import {
@@ -46,6 +47,10 @@ export default defineEventHandler(async (event) => {
   const result = await prisma.$transaction(
     async (tx) => {
       await lockUser(tx, userId)
+      const active = await tx.trainingPlan.findFirst({
+        where: { id: planId, userId, status: 'ACTIVE', isTemplate: false },
+        select: { startDate: true }
+      })
       // 2. Mark as ABANDONED
       const { count } = await tx.trainingPlan.updateMany({
         where: { id: planId, userId, ...(draftOnly ? { status: 'DRAFT' } : {}) },
@@ -54,7 +59,16 @@ export default defineEventHandler(async (event) => {
       if (count === 0) return null
 
       // 3. Handle future planned workouts
-      return clearFuturePlanWorkouts(tx, userId, planId, today)
+      const cleared = await clearFuturePlanWorkouts(tx, userId, planId, today)
+      if (!active) return cleared
+
+      // Nor does it replace the sessions of an earlier plan any more that waited for its own.
+      const start = active.startDate && new Date(formatDateUTC(active.startDate))
+      const left = await clearEndedPlans(tx, userId, {
+        from: start && start > today ? start : today
+      })
+      removedDates.push(...left.dates)
+      return { ...cleared, queuedRemovals: cleared.queuedRemovals + left.queuedRemovals }
     },
     { maxWait: 10_000, timeout: 60_000 }
   )

@@ -1,3 +1,4 @@
+import { clearDaysTakenOver } from '../../../../utils/plans/replaced-plans'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
@@ -241,6 +242,9 @@ export default defineEventHandler(async (event) => {
       },
       tx
     )
+    if (finalDuration !== block.durationWeeks) {
+      queuedRemovals += await clearDaysTakenOver(tx, user.id, planId!, today)
+    }
 
     return updatedBlock
   }, USER_LOCK_TRANSACTION)

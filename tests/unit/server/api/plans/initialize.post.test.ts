@@ -253,6 +253,17 @@ describe('POST /api/plans/initialize prompt (CW-1428)', () => {
   })
 
   it.each([
+    ['EVENT', '- Goal: 2027-03-01'],
+    ['CONSISTENCY', 'No specific events linked']
+  ])(
+    'names a race day without a record for no goal but an event goal: %s (CW-1516)',
+    async (type, text) => {
+      const targetDate = new Date('2027-03-01T00:00:00Z')
+      expect(await promptFor({ type, targetDate })).toContain(text)
+    }
+  )
+
+  it.each([
     [2, '1:1'],
     [3, '2:1'],
     [4, '3:1'],

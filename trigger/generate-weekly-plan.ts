@@ -69,7 +69,7 @@ import {
 import { describeGoalTarget } from '../server/utils/goal-target'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { buildWorkoutCleanupQuery } from '../server/utils/plans/cleanup'
-import { filterGoalsForContext } from '../server/utils/goal-context'
+import { filterGoalsForContext, goalRaceDate } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { raceTypesOfGoal } from '../shared/race-types'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
@@ -1023,7 +1023,8 @@ CURRENT GOALS:
 ${activeGoals
   .map((g) => {
     const daysToTarget = g.targetDate ? daysUntil(g.targetDate) : null
-    const daysToEvent = g.eventDate ? daysUntil(g.eventDate) : null
+    const raceDate = goalRaceDate(g)
+    const daysToEvent = raceDate ? daysUntil(raceDate) : null
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += `\n  ${g.description}`
@@ -1032,7 +1033,7 @@ ${activeGoals
     if (daysToTarget !== null)
       goalInfo += `\n  Timeline: ${daysToTarget} days remaining${countdownStart}`
     if (daysToEvent !== null)
-      goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(g.eventDate!, timezone)} (${daysToEvent} days${countdownStart})`
+      goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(raceDate!, timezone)} (${daysToEvent} days${countdownStart})`
     goalInfo += describeGoalRaces(g, '\n  ', timezone)
     const goalContext = goalContextText(g).replace(/ ?Phase Preference: BASE\./, '')
     if (goalContext) goalInfo += `\n  Context: ${goalContext}`
@@ -1389,7 +1390,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
 
   // Weeks that are short on purpose have no smallest load.
   const daysToRace = activeGoals
-    .flatMap((goal) => [goal.eventDate, ...(goal.events ?? []).map((race) => race.date)])
+    .flatMap((goal) => [goalRaceDate(goal), ...(goal.events ?? []).map((race) => race.date)])
     .flatMap((date) =>
       date ? [calendarDaysBetween(formatDateUTC(calendarEnd), formatStoredDay(date, timezone))] : []
     )

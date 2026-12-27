@@ -69,20 +69,20 @@ export async function findDaysToClear(
   return [...ranges, { from: next }]
 }
 
-/** Clears the ended plans from these days, when a block of the plan that replaces them is saved. */
+/** Clears the ended plans from these days, for example when a block of the new plan is saved. */
 export async function clearEndedPlans(
   tx: Prisma.TransactionClient,
   userId: string,
-  { from, to }: Required<DayRange>,
-  keptWorkoutIds: string[]
+  { from, to }: DayRange,
+  keptWorkoutIds: string[] = []
 ): Promise<{ dates: Date[]; queuedRemovals: number }> {
-  const planIds = from > to ? [] : await findEndedPlans(tx, userId, from)
+  const planIds = to && from > to ? [] : await findEndedPlans(tx, userId, from)
   if (planIds.length === 0) return { dates: [], queuedRemovals: 0 }
 
   const ofEndedPlans = {
     userId,
     trainingWeek: { block: { trainingPlanId: { in: planIds } } },
-    date: { gte: from, lte: to }
+    date: { gte: from, ...(to && { lte: to }) }
   } satisfies Prisma.PlannedWorkoutWhereInput
   if (keptWorkoutIds.length > 0) {
     await tx.plannedWorkout.updateMany({
@@ -99,4 +99,28 @@ export async function clearEndedPlans(
     queuedRemovals += (await clearFuturePlanWorkouts(tx, userId, planId, from, to)).queuedRemovals
   }
   return { dates: sessions.map(({ date }) => date), queuedRemovals }
+}
+
+/**
+ * Clears what is left of replaced plans after a change of the timeline: a block with its sessions can
+ * now lie on days that were still waiting for another block. Returns the number of queued removals,
+ * to pass to `processQueuedRemovals` after the commit. `trackPlanFueling` covers the cleared days.
+ */
+export async function clearDaysTakenOver(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  planId: string,
+  today: Date
+): Promise<number> {
+  const plan = await tx.trainingPlan.findFirst({
+    where: { id: planId, userId, status: 'ACTIVE', isTemplate: false },
+    select: { startDate: true }
+  })
+  if (!plan) return 0
+  const start = plan.startDate ? utcDay(plan.startDate) : today
+  let queuedRemovals = 0
+  for (const days of await findDaysToClear(tx, planId, start > today ? start : today)) {
+    queuedRemovals += (await clearEndedPlans(tx, userId, days)).queuedRemovals
+  }
+  return queuedRemovals
 }
