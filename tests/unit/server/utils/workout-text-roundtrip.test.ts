@@ -1106,17 +1106,21 @@ it('keeps watts in the editor when effort is primary', () => {
   expect(editorText('Ride', stored, sport, true)).toBe('- 3m 200w RPE 8')
 })
 
-function storedSteps(type: string) {
+function storedSteps(type: string, sport: any) {
   const power = !['Swim', 'Strength'].includes(type)
   const pace = !['Ride', 'Strength'].includes(type)
   const hr = type !== 'Strength'
-  const step = (targets: object, type = 'Active') => ({ type, durationSeconds: 180, ...targets })
+  const order = resolveWorkoutTargeting(sport).targetPolicy.fallbackOrder
+  const step = (targets: object, type = 'Active') => ({
+    type, durationSeconds: 180, ...targets,
+    primaryTarget: order.find((key) => key in targets)
+  })
   const share = { value: 0.8, units: 'Pace' }
   const pulse = { value: 0.75, units: 'LTHR' }
   const range = { start: 0.7, end: 0.9 }
   return [
     step(
-      pace ? { pace: share } : power ? { power: { range, units: '%', ramp: true } } : { rpe: 3 },
+      pace ? { pace: { range, units: 'Pace', ramp: true } } : power ? { power: { range, units: '%', ramp: true } } : { rpe: 3 },
       'Warmup'
     ),
     step({ rpe: 7 }),
@@ -1151,7 +1155,11 @@ function storedSteps(type: string) {
           step({ pace: { range, units: 'Pace', ramp: true } }),
           step({ pace: share, heartRate: pulse }),
           step({ pace: share, rpe: 6 }),
-          ...(power ? [step({ power: { value: 0, units: '%' }, pace: share })] : [])
+          ...(power ? [
+            step({ power: { value: 0, units: '%' }, pace: share }),
+            step({ power: { value: 0.75, units: '%' }, pace: share }),
+            step({ power: { value: 0.75, units: '%' }, pace: { value: 4, units: 'm/s' } })
+          ] : [])
         ]
       : []),
     {
@@ -1191,6 +1199,7 @@ function targetShape(steps: any[]): any[] {
       : {
           type: step.type,
           duration: step.durationSeconds,
+          primaryTarget: step.primaryTarget,
           power: target(step.power),
           heartRate: target(step.heartRate),
           pace: target(step.pace),
@@ -1201,7 +1210,7 @@ function targetShape(steps: any[]): any[] {
   )
 }
 
-it.each(['Ride', 'Run', 'Swim', 'Strength', 'Rowing'])(
+it.each(['Ride', 'Run', 'Walk', 'Swim', 'Strength', 'Rowing'])(
   'keeps stored %s targets through three editor saves under each policy',
   (type) => {
     const formats = {
@@ -1225,12 +1234,13 @@ it.each(['Ride', 'Run', 'Swim', 'Strength', 'Rowing'])(
               targetFormatPolicy
             }
             let structure = adaptStructuredWorkout(
-              { steps: storedSteps(type) },
+              { steps: storedSteps(type, sport) },
               {
                 source: 'TEMPLATE',
                 zoneProfileSnapshot: createZoneProfileSnapshot(sport)
               }
             )!
+            const published = editorText(type, structure, sport)
             const targets = targetShape(structure.steps)
             let text = editorText(type, structure, sport, true)
             for (let pass = 1; pass <= 3; pass++) {
@@ -1238,6 +1248,7 @@ it.each(['Ride', 'Run', 'Swim', 'Strength', 'Rowing'])(
               const next = editorText(type, saved.structure, sport, true)
               const context = JSON.stringify({ targetPolicy, mode, pass }) + '\n' + text
               expect(targetShape(saved.structure.steps), context).toEqual(targets)
+              expect(editorText(type, saved.structure, sport), context).toBe(published)
               if (pass > 1) {
                 expect(next, context).toBe(text)
                 expect(saved.structure.steps, context).toEqual(structure.steps)
@@ -1280,9 +1291,9 @@ it.each(['insert', 'delete'])('keeps units and zones after an earlier %s', (edit
   const sport = { ...settings, targetFormatPolicy: FORMATS.zones }
   const steps = [
     { type: 'Active', durationSeconds: 180, rpe: 4 },
-    { type: 'Active', durationSeconds: 180, power: { value: 203, units: 'w' } },
-    { type: 'Active', durationSeconds: 180, heartRate: { value: 2, units: 'hr_zone' } },
-    { type: 'Active', durationSeconds: 180, pace: { value: 2, units: 'pace_zone' } }
+    { type: 'Active', primaryTarget: 'power', durationSeconds: 180, power: { value: 203, units: 'w' } },
+    { type: 'Active', primaryTarget: 'heartRate', durationSeconds: 180, heartRate: { value: 2, units: 'hr_zone' } },
+    { type: 'Active', primaryTarget: 'pace', durationSeconds: 180, pace: { value: 2, units: 'pace_zone' } }
   ]
   const original = adaptStructuredWorkout({ steps }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(sport) })!
   const lines = editorText('Run', original, sport, true).split('\n')

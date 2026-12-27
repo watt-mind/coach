@@ -480,10 +480,13 @@ export function normalizeStructuredWorkoutForPersistence(
   const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
   const previousTargets = new Set<string>()
+  const uncuedEfforts = new Set<string>()
+  const effortKey = (step: any) => JSON.stringify([step.rpe, step.durationSeconds, step.distance, step.name || '', Boolean(step.power), Boolean(step.heartRate), Boolean(step.pace)])
   for (const { step } of listRepeatedLeafSteps({ steps: previousSteps })) {
     for (const metric of ['power', 'heartRate'] as const) {
       if (step[metric]) previousTargets.add(metric + paceKey(step[metric]))
     }
+    if (step.rpe && !step.rpeCue) uncuedEfforts.add(effortKey(step))
     if (step.pace) previousTargets.add('pace')
     if (step.cadence || step.cadenceRange) previousTargets.add('cadence')
   }
@@ -496,6 +499,7 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
+    if (step.rpeCue && uncuedEfforts.has(effortKey(step))) delete step.rpeCue
     const typedMetrics = manualEdit
       ? (targetPolicy.fallbackOrder as StepMetric[]).filter((metric) =>
           hasMetricTarget(step, metric)
