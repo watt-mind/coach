@@ -255,7 +255,12 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       { id: 'legacy', date: new Date('2026-03-26'), dayIndex: null },
       { id: 'finished', date: new Date('2026-03-23'), dayIndex: 0, completed: true },
       { id: 'checked', date: new Date('2026-03-23'), dayIndex: 0, completionStatus: 'COMPLETED' },
-      { id: 'linked', date: new Date('2026-03-23'), dayIndex: 0, _count: { completedWorkouts: 1 } },
+      {
+        id: 'linked',
+        date: new Date('2026-03-23'),
+        dayIndex: 0,
+        completedWorkouts: [{ id: 'ride' }]
+      },
       { id: 'move', date: new Date('2026-03-23'), dayIndex: null }
     ]
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
@@ -286,6 +291,27 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     expect.soft(data('finished')?.date).toBeUndefined()
     expect.soft(data('checked')?.date).toBeUndefined()
     expect.soft(data('linked')?.date).toBeUndefined()
+    for (const [query] of vi.mocked(prisma.trainingPlan.findFirst).mock.calls) {
+      expect(query?.include).toMatchObject({
+        blocks: {
+          include: {
+            weeks: {
+              include: {
+                workouts: {
+                  include: {
+                    completedWorkouts: {
+                      where: { isDuplicate: false },
+                      select: { id: true },
+                      take: 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      })
+    }
     expect.soft(data('finished')?.dayIndex).not.toBe(3)
     expect.soft(data('finished')?.title).toBe(week.workouts[0]!.title)
     expect.soft(data('move')?.date).toEqual(new Date('2026-03-26'))
@@ -1228,9 +1254,20 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     })
   })
 
+  it('makes the same scheduling decisions as filtered counts', async () => {
+    const { isCompletedInPlan } =
+      await import('../../../../../../server/utils/plans/architect-save')
+    for (const copies of [[], [true], [true, false], [false, false]]) {
+      const count = copies.filter((duplicate) => !duplicate).length
+      expect(isCompletedInPlan({ completedWorkouts: copies.filter((d) => !d).slice(0, 1) })).toBe(
+        count > 0
+      )
+    }
+  })
+
   it('leaves a workout on its day that was completed while the save waited (CW-1446)', async () => {
     const completed = structuredClone(plan)
-    completed.blocks[0].weeks[1].workouts[0]._count = { completedWorkouts: 1 }
+    completed.blocks[0].weeks[1].workouts[0].completedWorkouts = [{ id: 'ride' }]
     vi.mocked(prisma.trainingPlan.findFirst)
       .mockResolvedValueOnce(plan)
       .mockResolvedValueOnce(completed)

@@ -48,7 +48,10 @@ import {
   processQueuedRemovals
 } from '../../../../utils/planned-workout-service'
 import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
-import { deletePlannedWorkoutsAndQueueRemovals } from '../../../../utils/published-event-removal'
+import {
+  COMPLETION_FIELDS,
+  deletePlannedWorkoutsAndQueueRemovals
+} from '../../../../utils/published-event-removal'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
@@ -169,7 +172,7 @@ export default defineEventHandler(async (event) => {
               include: {
                 workouts: {
                   include: {
-                    _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+                    completedWorkouts: COMPLETION_FIELDS.completedWorkouts
                   }
                 }
               }
