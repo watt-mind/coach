@@ -133,9 +133,6 @@ export async function calculateZoneDistribution(
 ): Promise<{ hr?: ZoneDistribution; power?: ZoneDistribution }> {
   if (workoutIds.length === 0) return {}
 
-  const defaultProfile = await sportSettingsRepository.getDefault(userId)
-  let zoneProfile = defaultProfile
-
   const workouts = await prismaClient.workout.findMany({
     where: { id: { in: workoutIds } },
     select: {
@@ -144,6 +141,15 @@ export async function calculateZoneDistribution(
     }
   })
 
+  return zonesForWorkouts(workoutIds, workouts, userId, prismaClient)
+}
+
+async function zonesForWorkouts(
+  workoutIds: string[],
+  workouts: { type: string | null }[],
+  userId: string,
+  prismaClient: typeof prisma
+) {
   const uniqueTypes = Array.from(
     new Set(
       workouts
@@ -153,9 +159,10 @@ export async function calculateZoneDistribution(
   )
 
   // Use sport-specific zones only when the whole selection is clearly one activity type.
-  if (uniqueTypes.length === 1) {
-    zoneProfile = await sportSettingsRepository.getForActivityType(userId, uniqueTypes[0]!)
-  }
+  const zoneProfile =
+    uniqueTypes.length === 1
+      ? await sportSettingsRepository.getForActivityType(userId, uniqueTypes[0]!)
+      : await sportSettingsRepository.getDefault(userId)
 
   let hrZones: Zone[] = []
   let powerZones: Zone[] = []
@@ -622,7 +629,9 @@ export async function generateTrainingContext(
   let powerZoneDistribution: ZoneDistribution | undefined
   if (includeZones) {
     const workoutIds = workouts.map((w) => w.id)
-    const zones = await calculateZoneDistribution(workoutIds, userId, prismaClient)
+    const zones = workouts.length
+      ? await zonesForWorkouts(workoutIds, workouts, userId, prismaClient)
+      : {}
     hrZoneDistribution = zones.hr
     powerZoneDistribution = zones.power
   }

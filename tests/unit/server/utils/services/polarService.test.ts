@@ -48,7 +48,12 @@ vi.mock('../../../../../server/utils/polar', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { getByExternalId: vi.fn(), create: vi.fn(), upsert: vi.fn() }
+  workoutRepository: {
+    getForUser: vi.fn(),
+    getByExternalId: vi.fn(),
+    create: vi.fn(),
+    upsert: vi.fn()
+  }
 }))
 
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
@@ -281,6 +286,7 @@ describe('polarService.syncSleep', () => {
 describe('polarService.syncExercises', () => {
   beforeEach(() => {
     vi.mocked(listPolarExercises).mockResolvedValue([{ id: 'a' }, { id: 'b' }] as any)
+    vi.mocked(workoutRepository.getForUser).mockReset().mockResolvedValue([])
     vi.mocked(workoutRepository.getByExternalId).mockReset().mockResolvedValue(null)
     vi.mocked(workoutRepository.create).mockReset()
   })
@@ -295,17 +301,38 @@ describe('polarService.syncExercises', () => {
     expect(calculateWorkoutStress).toHaveBeenCalledWith('workout-1', 'user-1')
   })
 
+  it('checks one batch of unchanged summaries and reads repeated IDs again after processing them', async () => {
+    const exercises = Array.from({ length: 30 }, (_, i) => ({ id: String(i) }))
+    vi.mocked(listPolarExercises).mockResolvedValue([...exercises, exercises[0]] as any)
+    vi.mocked(workoutRepository.getByExternalId).mockImplementation(
+      async (_, __, id) => ({ rawJson: { id } }) as any
+    )
+    vi.mocked(workoutRepository.getForUser).mockImplementation(async (_, options) => {
+      expect(options?.where?.source).toBe('polar')
+      expect(options?.includeDuplicates).toBe(true)
+      return (options?.where?.externalId as any).in.map((id: string) => ({
+        externalId: id,
+        rawJson: { id }
+      }))
+    })
+    await expect(polarService.syncExercises(baseIntegration as any)).resolves.toBe(0)
+    expect(workoutRepository.getByExternalId).not.toHaveBeenCalled()
+    expect(workoutRepository.getForUser).toHaveBeenCalledTimes(2)
+  })
+
   it('updates only changed summaries through the edit-preserving upsert', async () => {
     const changed = { id: 'a', calories: 200 }
     vi.mocked(listPolarExercises).mockResolvedValue([changed, { id: 'b', calories: 300 }] as any)
-    vi.mocked(workoutRepository.getByExternalId)
-      .mockResolvedValueOnce({ id: 'wa', rawJson: { id: 'a', calories: 100 } } as any)
-      .mockResolvedValueOnce({
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { externalId: 'a', id: 'wa', rawJson: { id: 'a', calories: 100 } },
+      {
+        externalId: 'b',
         id: 'wb',
         calories: 42,
         manuallyEditedFields: ['calories'],
         rawJson: { calories: 300, id: 'b' }
-      } as any)
+      }
+    ] as any)
     vi.mocked(workoutRepository.upsert).mockResolvedValueOnce({
       record: { id: 'wa' },
       isNew: false

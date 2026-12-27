@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import tokens from '#shared/colors/tokens.json'
+import * as overlays from '~/composables/useAnalyticsOverlays'
 import BaseWidget from '~/components/analytics/BaseWidget.vue'
 import { setDarkChartColors } from '~/utils/chart-colors'
 
@@ -22,6 +23,46 @@ enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
 describe('custom chart', () => {
+  it('aligns a decade of daily trend points in one pass, keeping missing dates empty', async () => {
+    const data = Array.from({ length: 3650 }, (_, i) => (i === 20 ? null : i))
+    const labels = data.map((_, i) => String(i))
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({ labels, datasets: [{ label: 'Form', data }] })
+    )
+    const original = overlays.useAnalyticsOverlays()
+    let reads = 0
+    using spy = vi.spyOn(overlays, 'useAnalyticsOverlays').mockReturnValue({
+      ...original,
+      calculateRegression(points) {
+        return original.calculateRegression(points).map((point) => ({
+          get x() {
+            reads++
+            return point.x
+          },
+          y: point.y
+        }))
+      }
+    })
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          name: 'Form',
+          type: 'line',
+          metrics: [{ field: 'tsb' }],
+          settings: { showRegression: true }
+        }
+      }
+    })
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').datasets[1].data).toEqual(
+      data
+    )
+    expect(spy).toHaveBeenCalled()
+    expect(reads).toBeLessThanOrEqual(labels.length * 2)
+  })
+
   it('takes the colours of the new mode without asking the server again', async () => {
     const fetch = vi.fn().mockResolvedValue({
       labels: ['Mon', 'Tue'],

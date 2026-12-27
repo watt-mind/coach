@@ -328,6 +328,12 @@
     // Skip the last lap if it's just the end point (already has a marker)
     const lapsToProcess = lapSplits.value.slice(0, -1)
 
+    // A later lap cannot end at an earlier sample on a sorted clock. Keep the
+    // original search for recordings where the clock resets.
+    const ordered = timeStream.every(
+      (time: number, i: number) => Number.isFinite(time) && (!i || time >= timeStream[i - 1])
+    )
+    let previousIndex = 0
     lapsToProcess.forEach((split, index) => {
       const cumulativeTime = endTimes[index]!
 
@@ -335,7 +341,8 @@
       let closestIdx = 0
       let minDiff = Infinity
 
-      for (let i = 0; i < timeStream.length; i++) {
+      const start = ordered && index && cumulativeTime >= endTimes[index - 1]! ? previousIndex : 0
+      for (let i = start; i < timeStream.length; i++) {
         const diff = Math.abs(timeStream[i] - cumulativeTime)
         if (diff < minDiff) {
           minDiff = diff
@@ -344,6 +351,8 @@
           break
         }
       }
+
+      previousIndex = closestIdx
 
       // Use raw latLngs to maintain index alignment
       const position = latLngs.value[closestIdx]

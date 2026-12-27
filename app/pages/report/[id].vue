@@ -893,6 +893,7 @@
 
 <script setup lang="ts">
   import { formatStressScore } from '~~/shared/training-load'
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { formatDistance as formatDist } from '~/utils/metrics'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
@@ -943,13 +944,13 @@
   const isUnfinished = computed(() =>
     ['QUEUED', 'PENDING', 'PROCESSING'].includes(report.value?.status)
   )
-  let pollInterval: ReturnType<typeof setInterval> | undefined
+  const polling = useVisiblePolling()
 
   async function pollReport() {
     const id = reportId.value
     try {
       // Not the refresh above: when that fails, the report disappears from the page
-      const latest = await requestFetch(`/api/reports/${id}`)
+      const latest = await requestFetch(`/api/reports/${id}`, { timeout: 15_000, retry: 0 })
       if (id === reportId.value) report.value = latest
     } catch (error) {
       console.error('Failed to check the report, trying again:', error)
@@ -960,14 +961,12 @@
     watch(
       isUnfinished,
       (unfinished) => {
-        clearInterval(pollInterval)
-        if (unfinished) pollInterval = setInterval(pollReport, 3000)
+        if (unfinished) polling.start(pollReport, 3000)
+        else polling.stop()
       },
       { immediate: true }
     )
   })
-
-  onUnmounted(() => clearInterval(pollInterval))
 
   definePageMeta({
     middleware: 'auth'

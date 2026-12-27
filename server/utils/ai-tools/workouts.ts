@@ -46,8 +46,7 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { analyzePacingStrategy } from '../pacing'
 import {
   buildWorkoutAnalysisFactsV2,
-  getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis,
+  resolveActualIntervals,
   resolveIntervalRefs
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
@@ -195,17 +194,28 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   }
 }
 
-async function withCurrentZoneTimes(userId: string, workout: Record<string, any>) {
+type LoadSettings = () => ReturnType<typeof sportSettingsRepository.getForActivityType>
+
+function settingsForWorkout(userId: string, type: string): LoadSettings {
+  let profile: Awaited<ReturnType<LoadSettings>> | undefined
+  return async () => {
+    if (profile === undefined)
+      profile = await sportSettingsRepository.getForActivityType(userId, type)
+    return profile
+  }
+}
+
+async function withCurrentZoneTimes(loadSettings: LoadSettings, workout: Record<string, any>) {
   const stream = workout.streams
   if (!stream?.heartrate?.length && !stream?.watts?.length) return workout
 
-  const settings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
+  const settings = await loadSettings()
   return { ...workout, streams: { ...stream, ...currentZoneTimes(stream, settings) } }
 }
 
 // The stored pacing verdict is from the import, when it was not known yet whether the splits of this
 // session can be compared. The workout page decides that when it is opened, so chat does too.
-async function withCurrentPacing(userId: string, workout: Record<string, any>) {
+async function withCurrentPacing(loadSettings: LoadSettings, workout: Record<string, any>) {
   const lapSplits = workout.streams?.lapSplits
   if (!Array.isArray(lapSplits) || lapSplits.length === 0) return workout
 
@@ -213,7 +223,7 @@ async function withCurrentPacing(userId: string, workout: Record<string, any>) {
   try {
     facts = buildWorkoutAnalysisFactsV2({
       workout: workout as any,
-      sportSettings: await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+      sportSettings: await loadSettings(),
       plannedWorkout: workout.plannedWorkout
     })
   } catch (error) {
@@ -229,14 +239,15 @@ function roundMeasured(value: number | null, decimals = 0) {
 }
 
 // The same interval set the workout analysis uses, so chat and analysis agree on each rep
-async function resolveDetailIntervals(userId: string, workout: Record<string, any>) {
+async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Record<string, any>) {
   try {
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      userId,
-      workout.type || ''
-    )
+    const sportSettings = await loadSettings()
     const refs = resolveIntervalRefs(workout, sportSettings)
-    const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
+    const { intervals: actual, source } = resolveActualIntervals(
+      workout,
+      workout.plannedWorkout,
+      refs
+    )
     let workRep = 0
 
     return {
@@ -255,9 +266,7 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
         avgSpeed: roundMeasured(interval.avgSpeed, 2),
         intensityFactor: interval.intensity === null ? null : Number(interval.intensity.toFixed(2))
       })),
-      intervalsSource: actual.length
-        ? getActualIntervalsSourceForAnalysis(workout, workout.plannedWorkout, refs)
-        : ('none' as const)
+      intervalsSource: source
     }
   } catch (error) {
     console.error('get_workout_details interval resolution failed', error)
@@ -492,13 +501,17 @@ export const workoutTools = (
 
         const { workout: withPlan } = await withPlanOfLeg(workoutRecord, { explained: true })
         const workout = await attachStreamToWorkout(withPlan)
+        const loadSettings = settingsForWorkout(userId, workout.type || '')
 
         return {
           ...toCompletedDetails(
-            await withCurrentPacing(userId, await withCurrentZoneTimes(userId, workout)),
+            await withCurrentPacing(
+              loadSettings,
+              await withCurrentZoneTimes(loadSettings, workout)
+            ),
             timezone
           ),
-          ...(await resolveDetailIntervals(userId, workout))
+          ...(await resolveDetailIntervals(loadSettings, workout))
         }
       } catch (error: any) {
         console.error('get_workout_details primary fetch failed', {
@@ -545,7 +558,7 @@ export const workoutTools = (
           // path had already failed. Same repository the primary path uses, so
           // both paths see the same generations of stream data.
           const withStreams = await withCurrentPacing(
-            userId,
+            settingsForWorkout(userId, fallbackWorkout.type || ''),
             await attachStreamToWorkout(fallbackWorkout)
           )
           // The degraded select has no provider laps, so no interval set is claimed here

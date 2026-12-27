@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as detection from '../interval-detection'
 import {
   ANALYSIS_SCORE_MAX,
   ANALYSIS_SCORE_MIN,
@@ -1243,6 +1244,20 @@ describe('interval segmentation provenance (CW-391)', () => {
     )
     return { workoutData, facts, prompt }
   }
+
+  it('detects the intervals and their source together for the prompt', () => {
+    const detect = vi.spyOn(detection, 'detectIntervals')
+    try {
+      const data = buildWorkoutAnalysisData(DISAGREEING_WORKOUT, {
+        plannedWorkout: DISAGREEING_PLAN,
+        sportSettings: SEGMENTATION_SPORT_SETTINGS
+      })
+      expect(data.interval_segmentation_source).toBe('detected')
+      expect(detect).toHaveBeenCalledTimes(1)
+    } finally {
+      detect.mockRestore()
+    }
+  })
 
   it('is the fixture the whole ticket is about: laps and detection disagree', () => {
     // Guard the guard. If a future arbitration change makes the provider lap

@@ -337,6 +337,37 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
   })
 
+  it('produces the same prompt without transferring provider telemetry and edit histories', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 0, i + 1)),
+      recoveryScore: i,
+      hrv: 20 + i,
+      hrvSdnn: 30 + i,
+      sleepHours: i % 2 ? 7 : null,
+      sleepSecs: 22800,
+      aiAnalysisJson: { status: 'good', executive_summary: 'Recovered' },
+      rawJson: { samples: Array(1440).fill(100) },
+      history: [{ changes: { sleepHours: 7 } }]
+    }))
+    const read = vi.mocked(wellnessRepository.getForUser)
+    read.mockResolvedValueOnce(rows as any)
+    await run()
+    const original = mocks.generate.mock.calls[0]![0]
+    let bytes = 0
+    read.mockImplementationOnce(async (_, options) => {
+      const result = rows.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).filter(([key]) => !options?.select || (options.select as any)[key])
+        )
+      )
+      bytes = JSON.stringify(result).length
+      return result as any
+    })
+    await run()
+    expect(mocks.generate.mock.calls[1]![0]).toBe(original)
+    expect(bytes).toBeLessThan(JSON.stringify(rows).length / 10)
+  })
+
   it('averages only measured recovery scores', async () => {
     vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
       { recoveryScore: 90 },

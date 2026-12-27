@@ -599,7 +599,16 @@ export async function runGenerateAthleteProfile(
         startDate: firstWellnessDay,
         endDate: today,
         limit: 30,
-        orderBy: { date: 'desc' }
+        orderBy: { date: 'desc' },
+        select: {
+          date: true,
+          recoveryScore: true,
+          hrv: true,
+          hrvSdnn: true,
+          sleepHours: true,
+          sleepSecs: true,
+          aiAnalysisJson: true
+        }
       }),
       nutritionRepository.getForUser(userId, {
         startDate: sevenDaysAgo,

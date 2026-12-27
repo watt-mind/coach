@@ -18,6 +18,7 @@ import {
   isIntegrationProviderError
 } from '../integration-errors'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { withProviderSnapshots } from '../repositories/providerSnapshots'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -113,13 +114,11 @@ export const polarService = {
     const exercises = await listPolarExercises(integration)
     let count = 0
 
-    for (const exercise of exercises) {
-      // Check if exists
-      const existing = await workoutRepository.getByExternalId(
-        integration.userId,
-        'polar',
-        exercise.id
-      )
+    for await (const { item: exercise, existing } of withProviderSnapshots(
+      integration.userId,
+      'polar',
+      exercises
+    )) {
       if (existing && isDeepStrictEqual(existing.rawJson, exercise)) continue
 
       const normalized = normalizePolarExercise(exercise, integration.userId)

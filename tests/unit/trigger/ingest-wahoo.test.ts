@@ -341,6 +341,36 @@ describe('Wahoo FIT ownership', () => {
     expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
   })
 
+  it('checks one duration window immediately before importing a Wahoo workout', async () => {
+    await expect((ingestWahooTask as any).run(payload)).resolves.toMatchObject({
+      skipped: 0,
+      counts: { workouts: 1, fitFiles: 1 }
+    })
+    const reads = vi
+      .mocked(prisma.workout.findMany)
+      .mock.calls.filter(([args]) => args?.where?.source === 'intervals')
+    expect(reads).toHaveLength(1)
+    expect(reads[0]![0]?.where).toEqual({
+      userId: payload.userId,
+      source: 'intervals',
+      date: { gte: new Date('2025-12-31T23:55:00Z'), lte: new Date('2026-01-01T00:05:00Z') },
+      durationSec: { gte: 1740, lte: 1860 }
+    })
+  })
+
+  it('skips the summary and file if an Intervals copy is present at import', async () => {
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+      where.source === 'intervals' && where.date
+        ? [{ id: 'new', type: 'Ride', date: new Date(workout.starts), durationSec: 1800 }]
+        : []) as any)
+    await expect((ingestWahooTask as any).run(payload)).resolves.toMatchObject({
+      skipped: 1,
+      counts: { workouts: 0, fitFiles: 0 }
+    })
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
   it('leaves measurements from a linked file intact when the summary is repeated', async () => {
     vi.mocked(prisma.workout.findUnique).mockResolvedValue({
       id: 'summary-b',
