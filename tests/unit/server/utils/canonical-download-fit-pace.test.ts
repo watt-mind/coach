@@ -129,3 +129,15 @@ describe('FIT download targets', () => {
     expect(download).toThrow('list of exercises')
   })
 })
+
+it('writes UTF-8 workout and step names without splitting an emoji at the byte limit', async () => {
+  const file = WorkoutConverter.toFIT({
+    title: 'Vélo 🚴',
+    description: '',
+    type: 'Ride',
+    steps: [{ name: 'Échauffement🚴', type: 'Warmup', durationSeconds: 30 }]
+  })
+  const decoded = await new FitParser({ force: false }).parseAsync(Buffer.from(file))
+  expect(decoded.workout?.wkt_name).toBe('Vélo 🚴')
+  expect(decoded.workout_step?.wkt_step_name).toBe('Échauffement')
+})

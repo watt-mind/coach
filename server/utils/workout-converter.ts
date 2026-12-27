@@ -340,6 +340,12 @@ const OTHER_FIT_SPORTS = [
   [/yoga|pilates|crossfit|hyrox|hiit/i, 'training']
 ] as const
 
+// FitWriter writes one byte per character. Fit up to 15 complete UTF-8 bytes before the NUL.
+function fitName(name: string) {
+  const bytes = Buffer.alloc(15)
+  return bytes.toString('latin1', 0, bytes.write(name))
+}
+
 function fitSport(type: string | undefined) {
   const sport = normalizeWorkoutSport(type)
   if (sport === 'run') {
@@ -629,7 +635,7 @@ export const WorkoutConverter = {
 
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
-      wkt_name: workout.title.substring(0, 15), // Max chars often limited
+      wkt_name: fitName(workout.title),
       sport: fitSport(workout.type),
       sub_sport: 'generic',
       num_valid_steps: steps.length
@@ -701,7 +707,7 @@ export const WorkoutConverter = {
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
-        wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
+        wkt_step_name: step.name ? fitName(step.name) : undefined,
         duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
         duration_value:
