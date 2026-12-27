@@ -6,6 +6,8 @@ import { paceToMps } from '../../../shared/pace-units'
 describe('paceToMps', () => {
   it.each([
     [4, 'm/s', 4],
+    ['1,5', 'min/100yd', 1.016],
+    ['4,5', 'min/km', 3.704],
     [240, 'm/min', 4],
     [5, '/km', 3.333],
     [5, 'min/km', 3.333],
@@ -21,7 +23,7 @@ describe('paceToMps', () => {
     [100, 's/100 m', 1],
     [100, '/100yd', 0.914],
     [1.75, '/500m', 4.762]
-  ])('%d %s is %d m/s', (value, unit, speed) => {
+  ])('%s %s is %d m/s', (value, unit, speed) => {
     expect(paceToMps(value, unit)).toBeCloseTo(speed, 3)
   })
 

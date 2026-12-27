@@ -47,7 +47,7 @@ const FASTEST_MPS = 25
  * `/km`.
  */
 export function paceToMps(value: unknown, unit: unknown): number | null {
-  const pace = Number(value)
+  const pace = Number(typeof value === 'string' ? value.replace(',', '.') : value)
   if (!Number.isFinite(pace) || pace <= 0) return null
   const factor = speedFactor(unit)
   if (factor) return pace * factor
