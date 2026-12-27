@@ -1251,3 +1251,15 @@ it.each(['Ride', 'Run', 'Swim', 'Strength', 'Rowing'])(
     }
   }
 )
+
+it.each(['Run', 'Walk', 'Rowing'])('keeps power alongside a clock pace on a %s', (type) => {
+  const stored = adaptStructuredWorkout({ steps: [{
+    type: 'Active', durationSeconds: 600, power: { value: 0.75, units: '%' }, pace: { value: 3.5, units: 'm/s' }
+  }] }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) })!
+  const text = editorText(type, stored, settings, true)
+  const saved = save(type, text, settings, stored)
+  expect(saved.structure.steps[0]).toMatchObject({
+    power: { value: 0.75, units: '%' }, pace: { kind: 'absolute' }, primaryTarget: 'pace'
+  })
+  expect(editorText(type, saved.structure, settings)).toBe(type === 'Rowing' ? '- 10m 2:23/500m Pace' : '- 10m 4:46/km Pace')
+})
