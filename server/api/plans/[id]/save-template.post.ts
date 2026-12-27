@@ -159,6 +159,7 @@ export default defineEventHandler(async (event) => {
               date: new Date(dayIndex * 24 * 60 * 60 * 1000), // Keep for legacy compatibility
               dayIndex,
               weekIndex: globalWeekCounter,
+              startTime: workout.startTime,
               title: workout.title,
               description: workout.description,
               type: workout.type,

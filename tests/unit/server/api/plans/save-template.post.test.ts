@@ -52,6 +52,7 @@ describe('POST /api/plans/:id/save-template', () => {
               weekNumber: 1,
               workouts: [
                 workout('targets', {
+                  startTime: '18:30',
                   durationSec: 3600,
                   tss: 50,
                   distanceMeters: 25000,
@@ -77,6 +78,7 @@ describe('POST /api/plans/:id/save-template', () => {
 
     const [targets, zero, structured] = create.mock.calls.map((call) => call[0].data)
     expect(targets).toMatchObject({
+      startTime: '18:30',
       durationSec: 3600,
       tss: 50,
       distanceMeters: 25000,

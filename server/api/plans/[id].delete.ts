@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { publishActivityEvent } from '../../utils/activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { getActingCoachId } from '../../utils/library-access'
 import { trainingPlanRepository } from '../../utils/repositories/trainingPlanRepository'
@@ -77,6 +78,11 @@ export default defineEventHandler(async (event) => {
     await tx.trainingPlan.delete({ where: { id, userId } })
     return queued
   }, USER_LOCK_TRANSACTION)
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await processQueuedRemovals(queuedRemovals)
 
   await refreshStoredFuelingPlans(userId, removedDates, 'PlanDelete')

@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
@@ -70,6 +71,11 @@ export default defineEventHandler(async (event) => {
       where: { ...where, id: { in: idsToDelete } }
     })
     localDeleteCount = localDeleteResult.count
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
   }
 
   return {

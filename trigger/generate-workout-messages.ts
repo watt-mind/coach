@@ -12,6 +12,8 @@ import { prisma } from '../server/utils/db'
 import { userReportsQueue } from './queues'
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
+import { requeuePendingPublication } from '../server/utils/planned-workout-manual-structure-edit'
+import { isPlannedWorkoutSyncEnabled } from '../server/utils/planned-workout-service'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { withIndoorFtp } from '../shared/indoor-ftp'
 import { computeStructuredWorkoutDurationSec } from '../server/utils/structured-workout-persistence'
@@ -156,26 +158,28 @@ export const generateWorkoutMessagesTask = task({
       source: 'MANUAL_EDIT',
       structure: updatedStructure,
       zoneProfileSnapshot: structure.zoneProfileSnapshot,
-      syncStatus: workout.syncStatus,
       allowDiagnostics: true,
+      // The athlete may have changed the numbers of the session while the model was working.
+      messagesOnly: true,
       refs: {
         ftp: Number(sportSettings?.ftp || 0),
         lthr: Number(sportSettings?.lthr || 0),
         maxHr: Number(sportSettings?.maxHr || 0),
         thresholdPace: Number(sportSettings?.thresholdPace || 0)
       },
-      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-      preservePlannedDuration: workout.durationSec,
-      // Messages change nothing about the session. Its numbers may be set by hand or come from older
-      // thresholds, and new ones would discard the comparison with the activity.
-      extra: Object.fromEntries(
-        (['tss', 'workIntensity', 'distanceMeters'] as const).flatMap((field) =>
-          workout[field] != null ? [[field, workout[field]]] : []
-        )
-      )
+      fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
     })
     // A new attempt writes messages for the changed steps.
     if (write.stale) throw new Error('The workout changed while its messages were generated')
+
+    // The queue drops a publication of an older revision, such as a move that still waits there.
+    if (
+      write.workout &&
+      !['LOCAL_ONLY', 'SYNCED'].includes(write.previousSyncStatus ?? '') &&
+      (await isPlannedWorkoutSyncEnabled(workout.userId))
+    ) {
+      await requeuePendingPublication(workout.userId, plannedWorkoutId, write.workout)
+    }
 
     const updatedWorkout = await prisma.plannedWorkout.findUnique({
       where: { id: plannedWorkoutId }

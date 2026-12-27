@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Prisma } from '@prisma/client'
 import { restartStructureGeneration } from '../../../../server/utils/planned-workout-structure-trigger'
 import { prisma } from '../../../../server/utils/db'
+import { publishActivityEvent } from '../../../../server/utils/activity-realtime'
 import { syncPlannedWorkoutToIntervals } from '../../../../server/utils/intervals-sync'
 import {
   createPlannedWorkoutForUser,
@@ -51,6 +52,8 @@ vi.mock('../../../../server/utils/planned-workout-structure-trigger', async (imp
   ...(await importActual<object>()),
   restartStructureGeneration: vi.fn()
 }))
+
+vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
@@ -1136,6 +1139,11 @@ describe('movePlannedWorkoutForUser swap (CW-1272)', () => {
       [{ where: { id: 'w2' }, data: { date: monday } }],
       [{ where: { id: 'w1' }, data: { date: tuesday } }]
     ])
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith('user-1', {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
   })
 
   it('puts a workout into the week it is moved to', async () => {

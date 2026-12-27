@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateWorkoutMessagesTask } from '../../../trigger/generate-workout-messages'
 
-const { generate, write } = vi.hoisted(() => ({ generate: vi.fn(), write: vi.fn() }))
+const { generate, write, requeue, isSyncEnabled } = vi.hoisted(() => ({
+  generate: vi.fn(),
+  write: vi.fn(),
+  requeue: vi.fn(),
+  isSyncEnabled: vi.fn()
+}))
 
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userReportsQueue: {} }))
@@ -39,6 +44,12 @@ vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
 vi.mock('../../../server/utils/canonical-planned-workout-write', () => ({
   writeCanonicalPlannedWorkoutStructure: write
 }))
+vi.mock('../../../server/utils/planned-workout-manual-structure-edit', () => ({
+  requeuePendingPublication: requeue
+}))
+vi.mock('../../../server/utils/planned-workout-service', () => ({
+  isPlannedWorkoutSyncEnabled: isSyncEnabled
+}))
 
 const run = () => (generateWorkoutMessagesTask as any).run({ plannedWorkoutId: 'p1', tone: '' })
 
@@ -46,6 +57,7 @@ describe('generate workout messages', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     write.mockResolvedValue({ stale: false })
+    isSyncEnabled.mockResolvedValue(true)
   })
 
   it.each([
@@ -67,14 +79,33 @@ describe('generate workout messages', () => {
     expect(write.mock.calls[0]![0].structure.messages).toEqual([usable])
   })
 
-  it('keeps the numbers of the session, so that its comparison with the activity stays', async () => {
+  it('writes none of the numbers that it read before the model answered', async () => {
     generate.mockResolvedValue({ messages: [{ timestamp: 10, text: 'Go' }] })
 
     await run()
-    expect(write.mock.calls[0]![0].extra).toEqual({
-      tss: 55,
-      workIntensity: 0.72,
-      distanceMeters: 30000
-    })
+    const options = write.mock.calls[0]![0]
+    expect(options.messagesOnly).toBe(true)
+    expect(options).not.toHaveProperty('extra')
+    expect(options).not.toHaveProperty('syncStatus')
   })
+
+  it.each([
+    ['PENDING', true, 1],
+    ['FAILED', true, 1],
+    ['PENDING', false, 0],
+    ['SYNCED', true, 0],
+    ['LOCAL_ONLY', true, 0]
+  ])(
+    'queues the new revision of a waiting publication (%s, sync enabled: %s)',
+    async (previousSyncStatus, enabled, times) => {
+      const saved = { externalId: '101', structureRevision: 6 }
+      isSyncEnabled.mockResolvedValue(enabled)
+      write.mockResolvedValue({ stale: false, workout: saved, previousSyncStatus })
+      generate.mockResolvedValue({ messages: [{ timestamp: 10, text: 'Go' }] })
+
+      await run()
+      expect(requeue).toHaveBeenCalledTimes(times)
+      if (times) expect(requeue).toHaveBeenCalledWith('u1', 'p1', saved)
+    }
+  )
 })

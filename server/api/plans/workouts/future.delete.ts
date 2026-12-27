@@ -1,4 +1,5 @@
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
@@ -163,6 +164,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await refreshStoredFuelingPlans(userId, removedDates, 'PlanFutureDelete')
 
   return {
