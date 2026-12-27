@@ -249,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+  import { parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
 
   import type { RecoveryContextItem } from '~/types/recovery-context'
@@ -473,18 +474,13 @@
     )
   }
 
-  function fromLocalDateTimeValue(value: string): Date {
-    const [day, time] = value.split('T')
-    return getUserDateFromLocal(day!, time)
-  }
-
   // A wall clock time can stand for two instants, so an untouched field keeps the one it had
   let openedTime = { value: '', instant: '' }
 
   function timestampToSave() {
-    return journeyForm.timestamp === openedTime.value
-      ? openedTime.instant
-      : fromLocalDateTimeValue(journeyForm.timestamp).toISOString()
+    if (journeyForm.timestamp === openedTime.value) return openedTime.instant
+    const instant = parseLocalClockTime(journeyForm.timestamp, timezone.value)
+    return isNaN(instant.getTime()) ? null : instant.toISOString()
   }
 
   function setTimestamp(value: string | Date) {
@@ -587,23 +583,22 @@
     saving.value = true
 
     try {
-      if (createMode.value || isJourneyEvent.value) {
-        if (!journeyForm.timestamp || isNaN(new Date(journeyForm.timestamp).getTime())) {
-          toast.add({
-            title: t.value('recovery_context_invalid_time_title'),
-            description: t.value('recovery_context_invalid_time_description'),
-            color: 'error'
-          })
-          saving.value = false
-          return
-        }
+      const needsTime = createMode.value || isJourneyEvent.value
+      const timestamp = needsTime ? timestampToSave() : null
+      if (needsTime && !timestamp) {
+        toast.add({
+          title: t.value('recovery_context_invalid_time_title'),
+          description: t.value('recovery_context_invalid_time_description'),
+          color: 'error'
+        })
+        return
       }
 
       if (createMode.value) {
         await $fetch<any, string & {}>('/api/recovery-context/journey', {
           method: 'POST',
           body: {
-            timestamp: timestampToSave(),
+            timestamp,
             eventType: journeyForm.eventType,
             category: journeyForm.category,
             severity: Number(journeyForm.severity),
@@ -616,7 +611,7 @@
           {
             method: 'PATCH',
             body: {
-              timestamp: timestampToSave(),
+              timestamp,
               eventType: journeyForm.eventType,
               category: journeyForm.category,
               severity: Number(journeyForm.severity),

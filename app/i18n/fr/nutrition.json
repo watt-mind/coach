@@ -313,6 +313,7 @@
   "field_carbs_g": "Glucides (g)",
   "field_protein_g": "Protéines (g)",
   "field_fat_g": "Lipides (g)",
+  "invalid_local_time": "Cette heure n’existe pas ce jour-là. Choisissez une autre heure.",
   "field_time": "Heure (facultatif)",
   "save_changes": "Enregistrer les modifications",
   "add_item": "Ajouter",

@@ -205,6 +205,7 @@
 </template>
 
 <script setup lang="ts">
+  import { parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
   import { allowsGels, fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
@@ -425,15 +426,16 @@
   }
 
   function getItemTime(item: any) {
-    const { getUserDateFromLocal, timezone } = useFormat()
+    const { formatDate, timezone } = useFormat()
     const timeVal = item.logged_at || item.date || item._heuristic_time
     if (!timeVal) return null
 
     let date: Date
     if (typeof timeVal === 'string' && /^\d{2}:\d{2}$/.test(timeVal)) {
-      // Use the nutrition date from context if available, otherwise fallback to today
-      const dateStr = (item.date || new Date().toISOString()).split('T')[0]
-      date = getUserDateFromLocal(dateStr, `${timeVal}:00`)
+      const day = item.date?.split('T')[0] || formatDate(start.value, 'yyyy-MM-dd')
+      date = parseLocalClockTime(`${day}T${timeVal}`, timezone.value)
+    } else if (typeof timeVal === 'string' && /^\d{4}-\d{2}-\d{2}[ T][\d:.]+$/.test(timeVal)) {
+      date = parseLocalClockTime(timeVal.replace(' ', 'T'), timezone.value)
     } else {
       date = parseItemTime(timeVal, timezone.value)
     }

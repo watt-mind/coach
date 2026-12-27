@@ -313,6 +313,7 @@
   "field_carbs_g": "炭水化物 (g)",
   "field_protein_g": "タンパク質 (g)",
   "field_fat_g": "脂質 (g)",
+  "invalid_local_time": "この日には指定した時刻が存在しません。別の時刻を選んでください。",
   "field_time": "時刻（任意）",
   "save_changes": "変更を保存",
   "add_item": "項目を追加",

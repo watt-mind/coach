@@ -313,6 +313,7 @@
   "field_carbs_g": "Szénhidrát (g)",
   "field_protein_g": "Fehérje (g)",
   "field_fat_g": "Zsír (g)",
+  "invalid_local_time": "Ezen a napon ez az időpont nem létezik. Válassz másik időpontot.",
   "field_time": "Időpont (nem kötelező)",
   "save_changes": "Módosítások mentése",
   "add_item": "Tétel hozzáadása",
