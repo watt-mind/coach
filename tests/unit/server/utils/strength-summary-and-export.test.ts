@@ -224,6 +224,9 @@ it.each([
 })
 
 it.each([
+  ['distance_meters', '100 yards', 61],
+  ['distance_meters', '100 feet', 20],
+  ['distance_meters', '100 yds', 61],
   ['distance_km', '0,5', 333],
   ['distance_km', '500 m', 333],
   ['distance_meters', '150', 100],

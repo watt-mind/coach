@@ -62,7 +62,9 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   const distanceToMeters = (value: any, prescriptionMode: any): number | null => {
     // A comma can be the decimal sign, as in the export.
     const text = String(value || '').replace(/,/g, '.')
-    const match = text.match(/(\d+(?:\.\d+)?)(?:\s*(km|miles?|mi|meters?|m|ft|yd)(?![a-z]))?/i)
+    const match = text.match(
+      /(\d+(?:\.\d+)?)(?:\s*(km|miles?|mi|met(?:er|re)s?|m|ft|feet|foot|yds?|yards?)(?![a-z]))?/i
+    )
     const n = match ? Number(match[1]) : NaN
     if (!Number.isFinite(n) || n <= 0) return null
     // A unit written with the value counts, as in the export.
@@ -75,7 +77,9 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
           ? 'distance_miles'
           : unit.startsWith('m')
             ? 'distance_meters'
-            : `distance_${unit}`
+            : unit.startsWith('f')
+              ? 'distance_ft'
+              : 'distance_yd'
     if (mode === 'distance_meters') return n
     if (mode === 'distance_km') return n * 1000
     if (mode === 'distance_ft') return n * 0.3048
