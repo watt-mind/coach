@@ -22,9 +22,12 @@ if [ "$(basename "$0")" = curl ]; then
   health "$color"
   exit
 fi
+# Like Compose: quotes settings in its messages, and stops when it can't write.
+echo 'variable "pa55word" is not set' >&2 || exit 255
 echo "$*" >>calls
 case "$*" in
   *'smoke.ts --local') color=\${4#app-}; [ "$(setting "\${color^^}_TAG")" != "$BROKEN_PAGE" ] ;;
+  *'test -f'*) echo yes ;;
   *'node -e'*) health "\${4#app-}" ;;
   *'port proxy 3000') echo 127.0.0.1:1 ;;
   *'up -d'*worker) [ "$(setting WORKER_TAG)" = "$BROKEN_WORKER" ] || setting WORKER_TAG | sed 's/sha-//' >worker ;;
@@ -46,15 +49,16 @@ describe('a blue-green release on the Compose host', () => {
     }
     writeFileSync(
       path.join(stack, '.env'),
-      `SECRET=x\nBLUE_TAG=${OLD}\nGREEN_TAG=${OLD}\nWORKER_TAG=${OLD}\n`
+      `SECRET=x\nBLUE_TAG=${OLD}\nGREEN_TAG=${OLD}\nWORKER_TAG=${OLD}`
     )
     writeFileSync(path.join(stack, 'proxy/active.yml'), '- url: http://coach-watts-dev-blue:3000\n')
     writeFileSync(path.join(stack, 'worker'), OLD.replace('sha-', ''))
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-  function run(command: string, faults: Record<string, string> = {}) {
-    const { status, stdout, stderr } = spawnSync('bash', [script, 'dev'], {
+  function run(command: string, faults: Record<string, string> = {}, listener = 'cat') {
+    const line = `bash "$0" dev 2>&1 | ${listener}; exit "\${PIPESTATUS[0]}"`
+    const { status, stdout } = spawnSync('bash', ['-c', line, script], {
       encoding: 'utf8',
       env: {
         PATH: `${root}/bin:${process.env.PATH}`,
@@ -65,13 +69,15 @@ describe('a blue-green release on the Compose host', () => {
         WATCH_SECONDS: '0',
         DRAIN_SECONDS: '0',
         POLL_SECONDS: '0',
+        SWITCH_SECONDS: '5',
+        HEARTBEAT_SECONDS: '0',
         ...faults
       }
     })
     const read = (file: string) => readFileSync(path.join(stack, file), 'utf8')
     return {
       status,
-      output: stdout + stderr,
+      output: stdout,
       active: /dev-(blue|green)/.exec(read('proxy/active.yml'))![1],
       env: Object.fromEntries(
         read('.env')
@@ -115,10 +121,33 @@ describe('a blue-green release on the Compose host', () => {
     expect(output).toContain('Visitors get the previous version again')
     expect(active).toBe('blue')
     expect(env).toMatchObject({ WORKER_TAG: OLD, COMPOSE_PROFILES: 'blue' })
-    expect(env.PREVIOUS_TAG).toBeUndefined()
+    expect(env.PREVIOUS_TAG).toBe('')
     expect(calls).toContain('stop app-green')
     expect(calls).not.toContain('stop app-blue')
   })
+
+  it('leaves the route alone when it cannot be written', () => {
+    mkdirSync(path.join(stack, 'proxy/active.yml.new'))
+    const { status, output, active, env } = run(`release ${NEW}`)
+    expect(status).toBe(1)
+    expect(output).toContain('It is not confirmed that visitors are back on blue')
+    expect(active).toBe('blue')
+    expect(env.WORKER_TAG).toBe(OLD)
+  })
+
+  it('finishes when the connection is lost', () => {
+    const { active, env, calls } = run(`release ${NEW}`, {}, 'true')
+    expect(active).toBe('green')
+    expect(env.WORKER_TAG).toBe(NEW)
+    expect(calls).toContain('stop app-blue')
+  })
+
+  it.each([`release ${NEW}`, 'status'])(
+    'keeps messages of Compose out of the log of "%s"',
+    (command) => {
+      expect(run(command, { BROKEN_START: NEW }).output).not.toContain('pa55word')
+    }
+  )
 
   it('rolls back to the version before, and forward again', () => {
     run(`release ${NEW}`)

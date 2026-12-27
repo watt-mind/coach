@@ -147,7 +147,9 @@ Run the workflow **Build and Deploy** on the branch with the action `rollback`. 
 
 A rollback waits for a release that is already running, and newer pushes cannot cancel it. It does not wait for a push that is still in CI or building, and it does not stop later ones: **the next release puts the newest code back**. Cancel a run that is still building, and revert the faulty change before you merge anything else.
 
-A rollback does not undo migrations.
+A second rollback goes forward again, to the version that the first one left. Compose's own messages are not in the public log of the workflow, but in `.deploy.log` in the stack's folder on the server.
+
+A rollback does not undo migrations. If a migration **fails**, Prisma refuses to run any version until that is resolved: the active copy keeps serving, but would not start again after a restart. Fix it at once with `prisma migrate resolve`, see the [Prisma guide](https://www.prisma.io/docs/orm/prisma-migrate/workflows/patching-and-hotfixing).
 
 ### Rebuilding without the cache
 
@@ -188,13 +190,15 @@ For a short time the previous version runs on the new schema, and after a rollba
 The proxy gets its own port and name, so the current app keeps serving until everything is checked.
 
 1. Copy `docker-compose.yml` and `.env` to a safe place.
-2. In `.env`, set `BLUE_TAG`, `GREEN_TAG` and `WORKER_TAG` to the current `IMAGE_TAG`, set `PREVIOUS_TAG` to the content of `.previous-tag`, and add `COMPOSE_PROFILES=blue`. Write `proxy/active.yml` for blue, as `route_to` in `deploy.sh` does.
+2. In `.env`, set `BLUE_TAG`, `GREEN_TAG` and `WORKER_TAG` to the current `IMAGE_TAG`, set `PREVIOUS_TAG` to the content of `.previous-tag` (leave it empty without that file), and add `COMPOSE_PROFILES=blue`. The tags must have the form `sha-<full commit>`, not a name like `develop`. Write `proxy/active.yml` for blue, as `route_to` in `deploy.sh` does.
 3. In `docker-compose.yml`, replace `app` with `proxy`, `app-blue` and `app-green` from the template, and let the worker use `WORKER_TAG`. Compare the result of `docker compose config` with the one from before: the settings must be the same.
 4. Start both: `docker compose up -d --no-deps app-blue proxy`. The old container keeps running. Leave out `--remove-orphans`.
 5. Check `curl http://127.0.0.1:<proxy port>/api/health?deep=1`.
 6. Point the tunnel (production) or the tailnet proxy (testing) at the new proxy. Both read that without a restart.
 7. Install the new `deploy.sh`, and check it with the workflow action `status`.
 8. Stop and remove the old container after a minute without requests.
+
+To undo it before step 8, point the tunnel or the tailnet proxy at the old address again, and restore the two files and the old script.
 
 ### Changing settings
 

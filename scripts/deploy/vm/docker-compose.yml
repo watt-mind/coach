@@ -80,6 +80,8 @@ services:
     image: ghcr.io/watt-mind/coach:${WORKER_TAG:?}
     command: [npx, tsx, cli/worker/index.ts, start]
     restart: unless-stopped
+    # It finishes the running jobs before it stops.
+    stop_grace_period: 2m
     networks: [default, apps]
 
 networks:

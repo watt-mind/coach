@@ -197,16 +197,17 @@ jobs:
           exit "${status}"
 
       - name: Log in to GitHub Container Registry
-        if: steps.vm.outputs.commit != ''
+        if: ${{ !cancelled() && steps.vm.outputs.commit != '' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Named tags survive the weekly image clean-up.
+      # Named tags survive the weekly image clean-up. Also after a lost connection: once the host
+      # names the commit, visitors have it.
       - name: Tag the active and the previous image
-        if: steps.vm.outputs.commit != ''
+        if: ${{ !cancelled() && steps.vm.outputs.commit != '' }}
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           BRANCH_TAG: ${{ github.ref_name }}
