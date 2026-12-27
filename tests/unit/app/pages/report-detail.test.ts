@@ -14,6 +14,7 @@ mockNuxtImport('useAsyncData', () => () => ({
     type: 'TEMPLATE',
     template: { name: 'Fuel for climbing' },
     analysisJson: {
+      metrics_summary: { total_tss: 0 },
       nutrition_summary: { avg_protein: 125, avg_fiber: 0, calories_vs_goal_pct: 95 }
     }
   }),
@@ -25,6 +26,9 @@ const mount = () =>
     shallow: true,
     global: { stubs: { UDashboardPanel: slots, UCard: slots, UButton: slots } }
   })
+it('shows a calculated zero total', async () => {
+  expect((await mount()).text()).toContain('0Total TSS')
+})
 it('titles a template report with the template name', async () => {
   expect((await mount()).get('h1').text()).toBe('Fuel for climbing')
 })

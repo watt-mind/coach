@@ -617,7 +617,10 @@
                   </div>
                 </div>
 
-                <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
+                <div
+                  v-if="report.analysisJson.metrics_summary.total_tss != null"
+                  class="text-center"
+                >
                   <div class="text-2xl font-semibold text-primary">
                     {{ formatNumber(report.analysisJson.metrics_summary.total_tss) }}
                   </div>
