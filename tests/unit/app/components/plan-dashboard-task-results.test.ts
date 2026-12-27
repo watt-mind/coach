@@ -383,6 +383,32 @@ describe('generating a whole week and late answers', () => {
     )
   })
 
+  it('ends the batch when a run of another task replaced the generation', async () => {
+    const answer = {
+      workout: { structuredWorkout: null as any },
+      structureGenerationInFlight: true
+    }
+    const request = vi.fn(async (url: string) => (url.endsWith('/planned/adjusted') ? answer : []))
+    const { vm } = await open([week('a', [session('adjusted')])], request)
+    await vm.generateAllStructureForWeek()
+
+    vi.useFakeTimers()
+    try {
+      await completed.get('generate-structured-workout')!(
+        run('adjusted', { output: { success: false, stale: true } })
+      )
+      expect(vm.generatingAllStructures).toBe(true)
+      Object.assign(answer, {
+        workout: { structuredWorkout: { steps: [{}] } },
+        structureGenerationInFlight: false
+      })
+      await vi.advanceTimersByTimeAsync(15000)
+      expect(vm.generatingAllStructures).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('stops at the quota, also when another request of its group failed first', async () => {
     const request = vi.fn(async (url: string) => {
       if (url.includes('/one/')) throw Object.assign(new Error('gone'), { statusCode: 404 })

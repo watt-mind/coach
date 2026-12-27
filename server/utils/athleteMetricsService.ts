@@ -365,6 +365,7 @@ export const athleteMetricsService = {
    */
   async applySportThresholdChanges(userId: string, stored: any[], submitted: any[]) {
     let defaultFtp: number | undefined
+    let indoorFtpChanged = false
 
     for (const setting of submitted) {
       const previous = stored.find((profile) =>
@@ -374,6 +375,12 @@ export const athleteMetricsService = {
             profile.externalId === setting.externalId &&
             profile.source === setting.source
       )
+      if (
+        setting.indoorFtp !== undefined &&
+        (setting.indoorFtp || null) !== (previous?.indoorFtp || null)
+      ) {
+        indoorFtpChanged = true
+      }
       const changed: Record<string, number | null> = {}
       for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
         const value = setting[key]
@@ -410,10 +417,9 @@ export const athleteMetricsService = {
       }
     }
 
-    if (defaultFtp) {
-      await this.syncGoalProgress(userId, { ftp: defaultFtp })
-      await this.updateFuelingPlans(userId, true)
-    }
+    if (defaultFtp) await this.syncGoalProgress(userId, { ftp: defaultFtp })
+    // Indoor rides are fueled with the indoor FTP
+    if (defaultFtp || indoorFtpChanged) await this.updateFuelingPlans(userId, true)
   },
 
   /**

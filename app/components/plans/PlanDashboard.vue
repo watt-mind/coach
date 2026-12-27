@@ -682,6 +682,10 @@
     }
   }
 
+  const BATCH_RECHECK_MS = 15000
+  const batchRechecks = new Set<ReturnType<typeof setTimeout>>()
+  onScopeDispose(() => batchRechecks.forEach((timer) => clearTimeout(timer)))
+
   /** Settles a workout of the batch by its saved steps, unless another run still works on them. */
   async function checkBatchStructureWorkout(workoutId: string | null) {
     if (!workoutId || !pendingBatchStructureWorkoutIds.value.has(workoutId)) return
@@ -689,8 +693,15 @@
       const { workout, structureGenerationInFlight } = await $fetch<any, string & {}>(
         `/api/workouts/planned/${workoutId}`
       )
-      // The end of that run settles it.
-      if (structureGenerationInFlight) return
+      if (structureGenerationInFlight) {
+        // Its end can go unnoticed here: an adjustment is another task, and a lost run never ends.
+        const timer = setTimeout(() => {
+          batchRechecks.delete(timer)
+          void checkBatchStructureWorkout(workoutId)
+        }, BATCH_RECHECK_MS)
+        batchRechecks.add(timer)
+        return
+      }
       finishBatchStructureWorkout(workoutId, !!workout?.structuredWorkout)
     } catch (error) {
       console.error('[Dashboard] Failed to check the generated steps', error)

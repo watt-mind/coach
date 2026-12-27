@@ -871,6 +871,23 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     })
   })
 
+  it.each([
+    ['refreshes the fueling plans after a change of', 250, 1],
+    ['keeps the fueling plans without a change of', 240, 0]
+  ])('%s the indoor FTP', async (_name, indoorFtp, times) => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    const ride = { id: 'ride', name: 'Ride', isDefault: false, ftp: 260, indoorFtp: 240 }
+
+    await athleteMetricsService.applySportThresholdChanges(
+      'user-1',
+      [...stored, ride],
+      [{ ...ride, indoorFtp }]
+    )
+
+    expect(refresh).toHaveBeenCalledTimes(times)
+    refresh.mockRestore()
+  })
+
   it('moves goal progress with the FTP of the Default profile', async () => {
     await athleteMetricsService.applySportThresholdChanges('user-1', stored, [
       { ...stored[0], ftp: 250 }

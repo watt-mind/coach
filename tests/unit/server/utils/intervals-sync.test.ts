@@ -587,6 +587,10 @@ describe('intervals-sync helpers', () => {
     expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls.map((call) => call[1])).toEqual(
       newer ? [] : [expect.objectContaining({ title: 'Edited' })]
     )
+    // An update of a workout without an event publishes nothing, so it cannot stand in for this one
+    expect(prisma.syncQueue.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({ operation: 'CREATE' })
+    })
   })
 
   it('processes DELETE after the local workout is gone, regardless of old structure revision', async () => {
