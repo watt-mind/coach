@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 import { trackStartedRun } from '~/composables/useUserRuns'
+import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
 interface IntegrationStatus {
   provider: string
@@ -37,23 +38,20 @@ export const useIntegrationStore = defineStore('integration', () => {
     await fetchStatus()
   })
 
-  onTaskFailed('ingest-all', async (run) => {
-    syncingData.value = false
-    await fetchStatus()
-    toast.add({
-      title: t('task_graph_toast_sync_failed_title'),
-      description: run.error?.message || t('store_sync_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
-
   onTaskFailed(
     'ingest-all',
-    () => {
+    async (run) => {
       syncingData.value = false
+      if (run.status === 'CANCELED') return
+      await fetchStatus()
+      toast.add({
+        title: t('task_graph_toast_sync_failed_title'),
+        description: run.error?.message || t('store_sync_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     },
-    { statuses: ['CANCELED'] }
+    { statuses: GENERATION_FAILURE_STATUSES }
   )
 
   const intervalsConnected = computed(

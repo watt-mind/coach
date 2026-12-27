@@ -792,6 +792,7 @@
     isRunForOtherWellness
   } from '~/utils/wellness'
   import { isAnalysisProcessing } from '#shared/analysis-status'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError, errorText } = useServerMessage()
 
@@ -938,13 +939,17 @@
     })
   })
 
-  onTaskFailed('analyze-wellness', async (run) => {
-    if (isRunForOtherWellness(run, wellnessData.value?.id)) return
-    if (props.date) {
-      await fetchWellnessData(props.date, { background: true })
-    }
-    analyzingWellness.value = false
-  })
+  onTaskFailed(
+    'analyze-wellness',
+    async (run) => {
+      if (isRunForOtherWellness(run, wellnessData.value?.id)) return
+      if (props.date) {
+        await fetchWellnessData(props.date, { background: true })
+      }
+      analyzingWellness.value = false
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   let latestFetch = 0
   let finishedSaves = 0

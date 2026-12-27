@@ -9,6 +9,7 @@ import {
   mergeDashboardSettings
 } from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
+import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 import {
   isTrialActive as isUserTrialActive,
   keepsAccessAfterTrial,
@@ -492,21 +493,18 @@ export const useUserStore = defineStore('user', () => {
 
   onTaskFailed(
     'generate-athlete-profile',
-    () => {
+    async (run) => {
       generating.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t('daily_checkin_generation_failed'),
+        description: run.error?.message || t('store_profile_failed_desc'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     },
-    { statuses: ['CANCELED'] }
+    { statuses: GENERATION_FAILURE_STATUSES }
   )
-
-  onTaskFailed('generate-athlete-profile', async (run) => {
-    generating.value = false
-    toast.add({
-      title: t('daily_checkin_generation_failed'),
-      description: run.error?.message || t('store_profile_failed_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
 
   return {
     user,

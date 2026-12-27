@@ -326,6 +326,23 @@ describe('plan proposals (CW-1384)', () => {
     ])
   })
 
+  it.each([
+    ['COACH_WATTS', {}],
+    ['USER', { title: 'My own session' }],
+    ['USER', { description: 'Easy on the hills' }]
+  ])('leaves the session as %s’s when undoing after the edit %j', async (managedBy, edit) => {
+    for (const structuredWorkout of [steps, undefined]) {
+      const userId = await athlete(`owner-${structuredWorkout ? 'steps' : 'plain'}`)
+      const session = await planned(userId, '2026-06-13', { structuredWorkout })
+      await sick(userId)
+      await tick()
+      await answer(userId, 'accept')
+      await prisma.plannedWorkout.update({ where: { id: session.id }, data: edit })
+      await answer(userId, 'undo')
+      expect(await workouts(userId)).toMatchObject([{ durationSec: 5400, managedBy }])
+    }
+  })
+
   it('undoes a shorter session for which steps were generated since', async () => {
     const userId = await athlete('generated')
     const session = await planned(userId, '2026-06-13', { structuredWorkout: undefined })

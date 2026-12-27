@@ -3,7 +3,8 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PlanDashboard from '../../../../app/components/plans/PlanDashboard.vue'
 
-const { toastAdd, completed, failed } = vi.hoisted(() => ({
+const { toastAdd, completed, failed, failureStatuses } = vi.hoisted(() => ({
+  failureStatuses: new Map<string, string[] | undefined>(),
   toastAdd: vi.fn(),
   completed: new Map<string, (run: any) => Promise<void>>(),
   failed: new Map<string, (run: any) => Promise<void>>()
@@ -23,7 +24,10 @@ mockNuxtImport('useToast', () => () => ({ add: toastAdd }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
   onTaskCompleted: (id: string, callback: any) => completed.set(id, callback),
-  onTaskFailed: (id: string, callback: any) => failed.set(id, callback)
+  onTaskFailed: (id: string, callback: any, options?: { statuses?: string[] }) => {
+    failed.set(id, callback)
+    failureStatuses.set(id, options?.statuses)
+  }
 }))
 
 describe('PlanDashboard generation results', () => {
@@ -71,6 +75,15 @@ describe('PlanDashboard generation results', () => {
       expect.objectContaining({ title: 'Adaptation failed', description: 'Workouts were kept.' })
     )
   })
+
+  it.each(['generate-training-block', 'adapt-training-plan', 'generate-weekly-plan'])(
+    'hears of a cancelled %s run, without reporting a failure',
+    async (task) => {
+      expect(failureStatuses.get(task)).toEqual(expect.arrayContaining(['CANCELED', 'TIMED_OUT']))
+      await failed.get(task)!({ status: 'CANCELED' })
+      expect(toastAdd).not.toHaveBeenCalled()
+    }
+  )
 
   it('does not report an updated plan when weekly generation saved nothing', async () => {
     await completed.get('generate-weekly-plan')!({
@@ -359,7 +372,9 @@ describe('generating a whole week and late answers', () => {
           session('ride'),
           session('rest', { type: 'Rest' }),
           session('walk', { type: 'Active Recovery' }),
-          session('skipped', { completionStatus: 'SKIPPED' })
+          session('skipped', { completionStatus: 'SKIPPED' }),
+          session('done', { completed: true }),
+          session('linked', { completionStatus: 'COMPLETED' })
         ])
       ],
       request
