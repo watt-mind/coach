@@ -168,4 +168,19 @@ describe('FitnessWellnessEditModal', () => {
     const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
     expect(shown).toContain('41.2')
   })
+  it('saves decimal commas in measurements and sleep hours', async () => {
+    const { wrapper, save } = await open()
+    await wrapper.get('input[name="weight"]').setValue('72,5')
+    await wrapper.get('input[name="sleepHours"]').setValue('7,5')
+    expect(await save()).toEqual({ weight: 72.5, sleepHours: 7.5, sleepSecs: 27000 })
+  })
+
+  it('keeps an invalid entry from clearing a stored measurement', async () => {
+    const { wrapper, fetchMock } = await open()
+    await wrapper.get('input[name="weight"]').setValue('72,,5')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('validation_number'))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })
