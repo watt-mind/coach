@@ -120,3 +120,30 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     })
   })
 })
+
+it('reads each workout date once when filling the entire squad week', async () => {
+  vi.useFakeTimers({ now: new Date('2026-06-10T15:00:00.000Z'), toFake: ['Date'] })
+  try {
+    getUserTimezone.mockResolvedValue('UTC')
+    const roster = Array.from({ length: 60 }, (_, i) => ({ athlete: { id: String(i) } }))
+    getAthletesForCoach.mockResolvedValue(roster)
+    getPendingRequests.mockResolvedValue([])
+    plannedFindMany.mockResolvedValue([])
+    getForUsers.mockResolvedValue([])
+    const date = vi.fn(() => new Date('2026-06-10T12:00Z'))
+    workoutFindMany.mockResolvedValue(
+      roster.map(({ athlete }) => ({
+        userId: athlete.id,
+        get date() {
+          return date()
+        }
+      }))
+    )
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const result = await handler({ context: {} } as any)
+    expect(result.athletes.every((a) => a.compliance[2]!.workouts.length === 1)).toBe(true)
+    expect(date).toHaveBeenCalledTimes(roster.length)
+  } finally {
+    vi.useRealTimers()
+  }
+})

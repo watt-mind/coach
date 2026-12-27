@@ -92,21 +92,23 @@ export default defineEventHandler(async (event) => {
     })
   ])
 
+  const workoutsByAthlete = Map.groupBy(allWorkouts, (w) => w.userId)
+  const plansByAthlete = Map.groupBy(allPlanned, (p) => p.userId)
+  const dayKeys = days.map((day) => format(day, 'yyyy-MM-dd'))
   const athletesWithCompliance = athleteRelationships.map((rel) => {
     const athlete = rel.athlete
     const athleteTimezone = athlete.timezone || 'UTC'
     const todayKey = formatDateUTC(getUserLocalDate(athleteTimezone, now))
 
-    const complianceDays = days.map((day) => {
-      const dayKey = format(day, 'yyyy-MM-dd')
-      const dayWorkouts = allWorkouts.filter(
-        (w) =>
-          w.userId === athlete.id &&
-          getTimestampDateKey(new Date(w.date), athleteTimezone) === dayKey
-      )
-      const dayPlanned = allPlanned.filter(
-        (p) => p.userId === athlete.id && formatDateUTC(new Date(p.date)) === dayKey
-      )
+    const workoutsByDay = Map.groupBy(workoutsByAthlete.get(athlete.id) ?? [], (w) =>
+      getTimestampDateKey(w.date, athleteTimezone)
+    )
+    const plannedByDay = Map.groupBy(plansByAthlete.get(athlete.id) ?? [], (p) =>
+      formatDateUTC(p.date)
+    )
+    const complianceDays = dayKeys.map((dayKey) => {
+      const dayWorkouts = workoutsByDay.get(dayKey) ?? []
+      const dayPlanned = plannedByDay.get(dayKey) ?? []
 
       let status = 'empty'
       if (dayPlanned.length > 0) {
