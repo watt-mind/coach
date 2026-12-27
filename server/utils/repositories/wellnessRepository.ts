@@ -231,6 +231,15 @@ function mergeWellness(
 }
 
 export const wellnessRepository = {
+  async getRecentRawReadiness(userId: string) {
+    return prisma.$queryRaw<{ readiness: unknown }[]>`
+      SELECT "rawJson"->'readiness' AS "readiness"
+      FROM "Wellness"
+      WHERE "userId" = ${userId}
+      ORDER BY "date" DESC LIMIT 30
+    `
+  },
+
   /**
    * Get wellness entries for a user
    */
