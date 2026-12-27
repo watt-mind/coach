@@ -157,3 +157,15 @@ it.each([
 it('counts individual yoghurt portions', () => {
   expect(parseQuantity('2 200g yoghurts')).toEqual({ amount: 400, unit: 'g' })
 })
+
+it.each([
+  ['вода 1.500 мл', 1500],
+  ['agua 1.500 mililitros', 1500],
+  ['水 1,500 ミリリットル', 1500],
+  ['agua, 50 centilitros', 500],
+  ['вода 1,5 литра', 1500],
+  ['вода 2 литров', 2000],
+  ['вода 1.500 миллилитров', 1500]
+] as const)('uses the same volume names throughout %s', (text, ml) => {
+  expect(extractFluidIntakeMl(text)).toBe(ml)
+})

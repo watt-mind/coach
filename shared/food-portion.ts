@@ -21,7 +21,8 @@ export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\
 export const AMOUNT_START = String.raw`(?<![\p{L}\p{N}/⁄])(?<!\p{N}[.,])`
 
 // Units in which a thousands separator is common in localized free text.
-const SMALL_UNITS = /^(ml|milliliters?|millilitres?|g|gr|grams?|mg|kcal)$/i
+const isSmallUnit = (unit: string) =>
+  volumeOfUnit(unit)?.ml === 1 || /^(g|gr|grams?|mg|kcal)$/i.test(unit.trim())
 
 export function parseAmount(text: string, unit = ''): number | null {
   const value = text.trim()
@@ -47,7 +48,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   }
 
   const grouped = /^[1-9]\d{0,2}([.,]\d{3})+$/.test(digits)
-  if (separators.length > 1 || (grouped && SMALL_UNITS.test(unit.trim()))) {
+  if (separators.length > 1 || (grouped && isSmallUnit(unit.trim()))) {
     return grouped ? Number(digits.replace(/[.,]/g, '')) : null
   }
   return Number(digits.replace(',', '.'))
@@ -65,10 +66,10 @@ export interface Volume {
 
 const VOLUME_SPELLINGS: [string, Volume][] = [
   [
-    'ml|millilit(?:er|re)s?|mililitros?|millilitr[oi]|ミリリットル|毫升|мл',
+    'ml|millilit(?:er|re)s?|mililitros?|millilitr[oi]|ミリリットル|毫升|мл|миллилитр(?:а|ов)?',
     { ml: 1, onlyForDrinks: false }
   ],
-  ['l|lit(?:er|re|ro)s?|litri|リットル|升|л', { ml: 1000, onlyForDrinks: false }],
+  ['l|lit(?:er|re|ro)s?|litri|リットル|升|л|литр(?:а|ов)?', { ml: 1000, onlyForDrinks: false }],
   [String.raw`fl\.?\s?oz`, { ml: OUNCE_TO_ML, onlyForDrinks: false }],
   ['oz|ounces?', { ml: OUNCE_TO_ML, onlyForDrinks: true }],
   ['cl|centilit(?:er|re|ro)s?|centilitri', { ml: 10, onlyForDrinks: true }],
@@ -133,12 +134,12 @@ export function parseQuantity(
   const size = COUNTED_SIZE.exec(number!)
   if (size && !count && !times && unit!.includes(' ') && !volumeOfUnit(unit!)) {
     const [measure] = unit!.split(' ')
-    if (!SMALL_UNITS.test(measure!) && !volumeOfUnit(measure!)) return null
+    if (!isSmallUnit(measure!) && !volumeOfUnit(measure!)) return null
     return { amount: Number(size[1]) * Number(size[2]), unit: measure! }
   }
   // Generated quantity text uses a decimal point. A localized edit with one
   // separator and three trailing digits needs an explicit numeric amount.
-  const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && SMALL_UNITS.test(unit!)
+  const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && isSmallUnit(unit!)
   // A single portion of 100 kg, 100 litres or 100,000 kcal is implausible.
   // Milligrams can still be grouped at that size.
   const storedDecimal =
