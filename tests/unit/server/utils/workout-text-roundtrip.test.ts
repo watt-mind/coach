@@ -794,3 +794,11 @@ it('keeps the only swim pace instruction after a long Garmin step name', () => {
   expect(step.description).toContain('1:40/100m')
   expect(step.description.length).toBeLessThanOrEqual(512)
 })
+
+it('keeps multiline ride cues within one step in the editor', () => {
+  const cue = { type: 'Active', name: 'Climb 🚴\n- Stay seated', durationSeconds: 300 }
+  const text = editorText('Ride', { steps: [cue] }, settings, true)
+  const steps = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })
+  expect(steps).toHaveLength(1)
+  expect(steps[0]).toMatchObject({ name: 'Climb 🚴 - Stay seated', durationSeconds: 300 })
+})

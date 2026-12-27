@@ -1580,7 +1580,9 @@ export const WorkoutConverter = {
         }
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`
-        let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
+        let name = (step.name || (step.type === 'Rest' ? 'Rest' : ''))
+          .replace(/[\r\n]+/g, ' ')
+          .trim()
 
         let nameHasLength = false
         // At the start of a line, "8x 100m" would be read as a set, so the length goes there.
