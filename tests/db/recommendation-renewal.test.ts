@@ -3,7 +3,12 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { prisma } from '../../server/utils/db'
 import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
 import { logManualRecommendation } from '../../server/utils/recommendation-inputs'
-import { renewRecommendationAfterSync } from '../../server/utils/recommendation-renewal'
+import {
+  noteRunInputs,
+  renewIfChangedDuringRun,
+  renewRecommendationAfterSync,
+  type AutomaticRun
+} from '../../server/utils/recommendation-renewal'
 import { dispatchTask, isTaskRunningForUser } from '../../server/utils/task-dispatcher'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({
@@ -397,6 +402,70 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
       data: { stress: 9, lastSource: 'manual', history: [...history, entry] }
     })
     expect(await sync()).toBe('started')
+  })
+})
+
+describe('data that changes around a run (CW-1503)', () => {
+  const lastRun = () => vi.mocked(dispatchTask).mock.lastCall![1].run as AutomaticRun
+  /** The last started job, from reading the data until its advice is saved. */
+  const work = async (meanwhile: () => Promise<unknown> = async () => {}) => {
+    vi.setSystemTime(Date.now() + 60_000)
+    const run = lastRun()
+    await noteRunInputs(userId, run)
+    await meanwhile()
+    vi.setSystemTime(Date.now() + 60_000)
+    await advise()
+    return renewIfChangedDuringRun(userId, run, '2026-11-09')
+  }
+
+  it('leaves one entry for a run, whoever writes it first', async () => {
+    vi.mocked(dispatchTask).mockImplementationOnce(async (_task, { run }) => {
+      await noteRunInputs(userId, run)
+      return { id: 'job' }
+    })
+    await start(true)
+    await noteRunInputs(userId, lastRun())
+    const entries = await prisma.auditLog.findMany({ where: { userId } })
+    expect(entries.map(({ id }) => id)).toEqual([lastRun().id])
+  })
+
+  it('needs no renewal for what changed before the run read its data', async () => {
+    await start(true)
+    await setHrv(45)
+    expect(await work()).toBe(false)
+    expect(await sync()).toBe('current')
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('renews once for what changed while it worked', async () => {
+    await start(true)
+    expect(await work(() => setHrv(45))).toBe(true)
+    expect(vi.mocked(dispatchTask).mock.lastCall![1]).toMatchObject({
+      isRenewal: true,
+      source: 'AUTOMATIC',
+      emailForDay: '2026-11-09'
+    })
+    expect(await work()).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops at the daily limit when the data changes during every run', async () => {
+    await start(true)
+    const renewals: boolean[] = []
+    for (const hrv of [40, 50, 60, 70, 80]) renewals.push(await work(() => setHrv(hrv)))
+    expect(renewals).toEqual([true, true, true, false, false])
+    expect(await start(true)).toBe('limit-reached')
+  })
+
+  it('leaves it to the advice that the athlete asked for meanwhile', async () => {
+    await start(true)
+    expect(
+      await work(async () => {
+        await setHrv(45)
+        await ask()
+        await setHrv(50)
+      })
+    ).toBe(false)
   })
 })
 

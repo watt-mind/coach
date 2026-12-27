@@ -13,12 +13,12 @@ import { isWithinPreferredEmailTime } from '../server/utils/email-schedule'
 import {
   AUDIT_SOURCE,
   AUTO_RUN_ACTION,
-  findTodaysRecommendationRun,
-  recommendationInputs
+  findTodaysRecommendationRun
 } from '../server/utils/recommendation-inputs'
-import { renewRecommendationAfterSync } from '../server/utils/recommendation-renewal'
-import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
-import { dispatchTask } from '../server/utils/task-dispatcher'
+import {
+  renewRecommendationAfterSync,
+  startAutomaticRun
+} from '../server/utils/recommendation-renewal'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
@@ -221,12 +221,13 @@ export function remainingDelay(deadline: number, delay: number) {
 }
 
 /**
- * Whether a race that the advice was made for is gone or changed since. Such advice is not sent; a
- * new one is started instead, within the daily limit, and emails itself.
+ * Whether what the advice was made for has changed so much that it would mislead, such as by an
+ * illness. It is not sent then; a new one is started instead, within the daily limit, and emails
+ * itself.
  */
-async function hasOutdatedRace(athlete: DueAthlete) {
-  const { hasOldRace } = await findTodaysRecommendationRun(athlete.id, athlete.today)
-  if (!hasOldRace) return false
+async function hasMisleadingAdvice(athlete: DueAthlete) {
+  const { isMisleading } = await findTodaysRecommendationRun(athlete.id, athlete.today)
+  if (!isMisleading) return false
   if (athlete.aiAutoAnalyzeReadiness && allowsAutomaticAi(athlete)) {
     await renewRecommendationAfterSync(athlete.id, athlete.timezone || 'UTC', false, athlete.day)
   }
@@ -235,29 +236,23 @@ async function hasOutdatedRace(athlete: DueAthlete) {
 
 async function startRecommendation(
   { id: userId, today, day, deadline }: DueAthlete,
-  now: Date,
   scheduledDelay: number
 ) {
-  const inputs = await recommendationInputs(userId, today)
+  const { current, lastRunId, lastRunAt } = await findTodaysRecommendationRun(userId, today)
+  // Started by a sync or by the athlete after this job had read what is running.
+  if (lastRunAt && Date.now() - lastRunAt.getTime() < RUN_MAX_MS) return false
   const delay = remainingDelay(deadline, scheduledDelay)
   if (delay === null) return false
-  await dispatchTask(
-    'recommend-today-activity',
-    { userId, date: now, source: 'AUTOMATIC', emailForDay: day },
-    {
-      // Not the id of the sync: a sync later today still renews the recommendation.
-      id: `${AUDIT_SOURCE}:${userId}:${day}`,
-      concurrencyKey: userId,
-      tags: [`user:${userId}`],
-      ...(delay ? { delay } : {})
-    }
-  )
-  // Later runs of this job see it and do not start another one, also if this one fails.
-  await auditLogRepository.log({
+  // Later runs of this job see its source and do not start another one, also if this one fails.
+  await startAutomaticRun({
     userId,
-    action: AUTO_RUN_ACTION,
-    resourceType: 'ActivityRecommendation',
-    metadata: { date: now.toISOString(), day, source: AUDIT_SOURCE, ...inputs }
+    day,
+    lastRunId,
+    source: AUDIT_SOURCE,
+    inputs: current,
+    isRenewal: false,
+    emailForDay: day,
+    delay
   })
   return true
 }
@@ -323,7 +318,7 @@ export const dailyRecommendationEmailCron = task({
         kind: 'emailed' as const,
         run: async () => {
           const delay = remainingDelay(athlete.deadline, emailDelays[index]!)
-          if (delay === null || (await hasOutdatedRace(athlete))) return false
+          if (delay === null || (await hasMisleadingAdvice(athlete))) return false
           await queueDailyRecommendationEmail({
             userId: athlete.id,
             name: athlete.name,
@@ -342,7 +337,7 @@ export const dailyRecommendationEmailCron = task({
       ...starts.map((athlete, index) => ({
         userId: athlete.id,
         kind: 'started' as const,
-        run: () => startRecommendation(athlete, now, startDelays[index]!)
+        run: () => startRecommendation(athlete, startDelays[index]!)
       }))
     ]
 

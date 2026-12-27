@@ -47,6 +47,14 @@ const WELLNESS_SELECT = {
   history: true
 } as const
 
+/** The events logged on a day, in one order and spelling. */
+const loggedEvents = (tags: string | null) =>
+  (tags ?? '')
+    .split(',')
+    .map((tag) => tag.trim().toLowerCase())
+    .filter(Boolean)
+    .sort()
+
 /** What the advice reads of a day, without what a device keeps counting until the evening. */
 function wellnessInputs({
   rawJson,
@@ -74,11 +82,7 @@ function wellnessInputs({
       ? 'intervals'
       : lastSource
   // Left out without any, so that the hashes of earlier runs still match.
-  const events = (tags ?? '')
-    .split(',')
-    .map((tag) => tag.trim().toLowerCase())
-    .filter(Boolean)
-    .sort()
+  const events = loggedEvents(tags)
   return {
     ...day,
     ...(events.length > 0 && { tags: events }),
@@ -151,6 +155,8 @@ export type RecommendationInputs = {
   plan: PlanInputs
   /** Hash of each race of the next two weeks by ID */
   races: Record<string, string>
+  /** Hash of illness, injury and the like, which `inputs` covers too. Missing in older runs. */
+  health?: string
 }
 
 /**
@@ -341,7 +347,14 @@ async function readInputs(userId: string, today: Date) {
         }
       )
     },
-    races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)]))
+    races: Object.fromEntries(races.map(({ id, ...race }) => [id, hash(race)])),
+    health: hash([
+      wellness
+        .filter((day) => day.tags || isInjured(day.injury))
+        .map(({ date, tags, injury }) => ({ date, tags: loggedEvents(tags), injury })),
+      notes,
+      journey
+    ])
   }
   // As runs from before CW-1353 stored it: two hashes, with the days in UTC.
   const legacy = {
@@ -406,12 +419,42 @@ type RunMetadata = {
   plan?: PlanInputs
   /** Missing in runs from before CW-1451 */
   races?: Record<string, string>
+  health?: string
+}
+
+/** Whether a session that the advice was made for left today or became another one. */
+async function hasOldSession(
+  userId: string,
+  today: Date,
+  run: PlanInputs,
+  now: PlanInputs,
+  acceptances: RecommendationAcceptance[]
+) {
+  const isOther = Object.entries(run.today).some(([id, before]) => {
+    const after = now.today[id]
+    return (
+      after &&
+      !isSameSession(before, after) &&
+      !acceptances.some(
+        (accepted) => accepted.plannedWorkoutId === id && isSameSession(accepted.after, after)
+      )
+    )
+  })
+  if (isOther) return true
+  const missing = Object.keys(run.today).filter((id) => !now.today[id])
+  if (missing.length === 0) return false
+  // One that is done was still advised on rightly.
+  const done = await prisma.plannedWorkout.count({
+    where: { userId, id: { in: missing }, date: today, completionStatus: { not: 'SKIPPED' } }
+  })
+  return done < missing.length
 }
 
 /**
  * The last recommendation that was started today, whether it was made from the data that is still the
- * latest, and how often a sync renewed the first one. `hasOldRace` tells whether a race is gone or
- * changed that the last finished advice was made for, also when a newer run has not finished.
+ * latest, and how often a sync renewed the first one. `isMisleading` tells whether the last finished
+ * advice should no longer be sent, also when a newer run has not finished: a race or a session that it
+ * was made for is gone or changed, or an illness or injury was entered or removed since.
  */
 export async function findTodaysRecommendationRun(userId: string, today: Date) {
   const { current, legacy } = await readInputs(userId, today)
@@ -435,7 +478,14 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
   })
   const run = runs.at(-1)
   if (!run) {
-    return { current, lastRunId: null, isCurrent: false, hasOldRace: false, syncRenewals: 0 }
+    return {
+      current,
+      lastRunId: null,
+      lastRunAt: null,
+      isCurrent: false,
+      isMisleading: false,
+      syncRenewals: 0
+    }
   }
 
   const isRaceChanged = ({ races = current.races }: RunMetadata) =>
@@ -475,6 +525,19 @@ export async function findTodaysRecommendationRun(userId: string, today: Date) {
       .map(({ createdAt }) => createdAt.getTime())
   )
   const finishedRun = runs.filter(({ createdAt }) => createdAt.getTime() <= finishedAt).at(-1)
-  const hasOldRace = isRaceChanged(finishedRun ?? run)
-  return { current, lastRunId: run.id, isCurrent, hasOldRace, syncRenewals }
+  const advised = finishedRun ?? run
+  const isMisleading =
+    isRaceChanged(advised) ||
+    (!!advised.health && advised.health !== current.health) ||
+    (!!advised.plan &&
+      !hasUnknownChange &&
+      (await hasOldSession(userId, today, advised.plan, current.plan, acceptances)))
+  return {
+    current,
+    lastRunId: run.id,
+    lastRunAt: run.createdAt,
+    isCurrent,
+    isMisleading,
+    syncRenewals
+  }
 }
