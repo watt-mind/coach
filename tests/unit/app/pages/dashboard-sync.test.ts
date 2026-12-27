@@ -981,3 +981,28 @@ describe('Dashboard when setup status is unavailable', () => {
     expect(fetch.mock.calls.map(([url]) => url)).not.toContain(upcomingUrl)
   })
 })
+
+describe('Dashboard nutrition card', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the journal of today when only the nutrition settings fail', async () => {
+    setActivePinia(createPinia())
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/api/nutrition/2026-07-31') return { id: 'journal' }
+      if (url === '/api/integrations/status') return { integrations: [] }
+      throw new Error(`Unhandled fetch in test: ${url}`)
+    })
+    ;(fetchMock as any).raw = vi.fn().mockResolvedValue({ _data: null })
+    vi.stubGlobal('$fetch', fetchMock)
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-31T12:00:00Z') })
+
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    expect(wrapper.findComponent(FuelingCard).props('nutrition')).toEqual({ id: 'journal' })
+    wrapper.unmount()
+    vi.useRealTimers()
+  })
+})

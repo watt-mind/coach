@@ -30,13 +30,19 @@
       <UiStatCard
         flat
         :label="t('summary_weekly_tss')"
-        :value="formatNumber(currentWeekTss)"
+        :value="currentWeekTss === null ? '-' : formatNumber(currentWeekTss)"
         :loading="loadingPMC"
       >
-        <span class="text-muted">{{
+        <span v-if="avgWeeklyTss !== null" class="text-muted">{{
           t('summary_avg_tss_week', { tss: formatNumber(avgWeeklyTss) })
         }}</span>
       </UiStatCard>
+    </div>
+    <div v-if="pmcFailed" class="mt-3 flex flex-wrap items-center gap-2">
+      <p class="text-sm text-muted" role="alert">{{ tPerformance('pmc_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="$emit('retry')">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
     </div>
   </section>
 </template>
@@ -45,6 +51,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('fitness')
+  const { t: tPerformance } = useTranslate('performance')
 
   defineProps<{
     loadingFTP: boolean
@@ -52,9 +59,12 @@
     loadingPMC: boolean
     pmcData: any
     ctlChange: number
-    currentWeekTss: number
-    avgWeeklyTss: number
+    currentWeekTss: number | null
+    avgWeeklyTss: number | null
+    pmcFailed?: boolean
   }>()
+
+  defineEmits<{ retry: [] }>()
 
   const signed = (value: number) => `${value > 0 ? '+' : ''}${formatNumber(value, 1)}`
 </script>

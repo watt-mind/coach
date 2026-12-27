@@ -73,7 +73,18 @@
             <UiGarminCredit />
           </div>
 
+          <div
+            v-if="isPeriodIncomplete"
+            class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
+          >
+            <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
+            <UButton size="sm" color="neutral" variant="outline" @click="fetchWellness">
+              {{ $t({ key: 'retry', ns: 'common' }) }}
+            </UButton>
+          </div>
+
           <FitnessToday
+            v-if="!isPeriodIncomplete || allWellness.length"
             :wellness="allWellness"
             :loading="loading"
             :baseline-days="hrvSettings.baselineDays || 30"
@@ -82,7 +93,10 @@
           />
 
           <FitnessHrvRhrDualChart
-            v-if="loading || (periodWellness.length > 0 && hrvSettings.visible !== false)"
+            v-if="
+              !isPeriodIncomplete &&
+              (loading || (periodWellness.length > 0 && hrvSettings.visible !== false))
+            "
             :history="allWellness"
             :wellness-data="periodWellness"
             :wellness-events="wellnessEvents"
@@ -93,7 +107,7 @@
           />
 
           <FitnessTrendChart
-            v-if="showSleepChart"
+            v-if="showSleepChart && !isPeriodIncomplete"
             metric-key="sleep"
             :title="t('chart_label_sleep')"
             :summary="sleepSummary"
@@ -113,6 +127,8 @@
             :ctl-change="ctlChange"
             :current-week-tss="currentWeekTss"
             :avg-weekly-tss="avgWeeklyTss"
+            :pmc-failed="Boolean(pmcError) && !loadingPMC"
+            @retry="refreshPmc()"
           />
 
           <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
@@ -131,7 +147,7 @@
 
           <div class="space-y-3">
             <FitnessTrendChart
-              v-for="chart in foldedCharts"
+              v-for="chart in isPeriodIncomplete ? [] : foldedCharts"
               :key="chart.key"
               fold
               :metric-key="chart.key"
@@ -159,7 +175,7 @@
             </UiFold>
 
             <UiFold
-              v-if="loading || allWellness.length"
+              v-if="!isPeriodIncomplete && (loading || allWellness.length)"
               :title="t('records_title')"
               :summary="t('records_count', { count: tableWellness.length })"
               open="desktop"
@@ -408,15 +424,16 @@
     activeToday: activeRecoveryItems,
     refresh: refreshRecoveryContext
   } = useRecoveryContext(selectedPeriod)
+  const { localDay, dayKey } = useAthleteDay()
   const trainingLoadDisplayMode = computed(
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
   // Period-aware fetching for additional metrics (run in parallel)
   const [
-    { data: ftpData, pending: loadingFTP },
+    { data: ftpData, pending: loadingFTP, refresh: refreshFtp },
     { data: goalsData },
-    { data: pmcData, pending: loadingPMC }
+    { data: pmcData, pending: loadingPMC, error: pmcError, refresh: refreshPmc }
   ] = (await Promise.all([
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
@@ -447,10 +464,11 @@
   })
 
   // The last seven days, also when the chosen period is shorter
-  const currentWeekTss = computed(() => pmcData.value?.summary?.weeklyTSS ?? 0)
+  const currentWeekTss = computed<number | null>(() => pmcData.value?.summary?.weeklyTSS ?? null)
 
   const avgWeeklyTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
+    if (!pmcData.value) return null
+    if (!pmcData.value.data?.length) return 0
     const data = pmcData.value.data
     const totalTss = data.reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
     const numWeeks = data.length / 7
@@ -493,10 +511,10 @@
     { label: t.value('overview_poor_sleep'), value: 'poor' }
   ])
 
-  const { formatDateUTC, getUserLocalDate, timezone } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
 
   function getSelectedPeriodRange() {
-    const endDate = getUserLocalDate()
+    const endDate = new Date(localDay.value)
     let startDate: Date
 
     if (selectedPeriod.value === ALL_TIME) {
@@ -515,11 +533,22 @@
     return { startDate, endDate }
   }
 
+  const wellnessFailed = ref(false)
+  /** The first day of what is loaded, and null before anything is. */
+  const loadedFrom = ref<number | null>(null)
+  /** A longer period than the loaded one would be calculated from a part of its days. */
+  const isPeriodIncomplete = computed(
+    () =>
+      wellnessFailed.value &&
+      (loadedFrom.value === null || loadedFrom.value > +getSelectedPeriodRange().startDate)
+  )
+
   // Fetch wellness for the selected period (API accepts startDate/endDate)
   let latestRequest = 0
   async function fetchWellness() {
     const request = ++latestRequest
     loading.value = true
+    wellnessFailed.value = false
     // The signed-in cookie is not forwarded here on the server, so load in the browser.
     if (import.meta.server) return
     try {
@@ -539,9 +568,12 @@
         }
       })
 
-      if (request === latestRequest) allWellness.value = wellness
+      if (request !== latestRequest) return
+      allWellness.value = wellness
+      loadedFrom.value = selectedPeriod.value === ALL_TIME ? 0 : +baselineStart
     } catch (error) {
       if (request !== latestRequest) return
+      wellnessFailed.value = true
       console.error('Error fetching wellness:', error)
       toast.add({
         title: t.value('status_error_title'),
@@ -1432,6 +1464,14 @@
     },
     { immediate: true }
   )
+
+  // A page left open overnight
+  watch(dayKey, () => {
+    void fetchWellness()
+    void refreshFtp()
+    void refreshPmc()
+    void refreshRecoveryContext()
+  })
 
   function changePage(page: number) {
     currentPage.value = page

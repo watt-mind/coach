@@ -103,6 +103,15 @@ export function getStartOfDaysAgoUTC(
   }
 }
 
+/** A UTC calendar day `months` earlier; a day that the month lacks becomes its last one. */
+export function subtractCalendarMonths(day: Date, months: number): Date {
+  const result = new Date(day)
+  result.setUTCMonth(day.getUTCMonth() - months, 1)
+  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0))
+  result.setUTCDate(Math.min(day.getUTCDate(), lastDay.getUTCDate()))
+  return result
+}
+
 /**
  * Get the start of the current year in UTC for a specific timezone.
  */
