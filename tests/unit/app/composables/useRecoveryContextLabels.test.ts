@@ -43,3 +43,16 @@ it("keeps the athlete's own words", () => {
   ).toBe('Sore?: Yes • Tired')
   expect(label({ kind: 'journey_event', description: 'Knee' }).description).toBe('Knee')
 })
+
+it.each([
+  ['WELLNESS_CHECK', 'injury'],
+  ['SYMPTOM', 'soreness']
+])('labels a muscle pain entry as %s according to its stored type', (eventType, key) => {
+  const item = {
+    kind: 'journey_event',
+    category: 'MUSCLE_PAIN',
+    severity: 5,
+    metadata: { eventType }
+  }
+  expect(label(item).label).toBe(`[recovery_context_option_${key}_title] 5/10`)
+})

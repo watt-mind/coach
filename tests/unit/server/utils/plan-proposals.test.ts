@@ -8,7 +8,7 @@ const db = vi.hoisted(() => ({
   calendarNote: { findMany: vi.fn(async (): Promise<object[]> => []) },
   event: { findMany: vi.fn(async () => []) },
   wellness: { findMany: vi.fn(async () => []) },
-  athleteJourneyEvent: { findMany: vi.fn(async () => []) },
+  athleteJourneyEvent: { findMany: vi.fn(async (): Promise<object[]> => []) },
   $transaction: vi.fn()
 }))
 vi.mock('../../../../server/utils/db', () => ({ prisma: db }))
@@ -127,4 +127,20 @@ it('keeps this morning’s ride out of the previous seven and 28 days of trainin
     kind: 'LOW_WEEK',
     changes: [expect.objectContaining({ workoutId: '2', toSec: 2100 })]
   })
+})
+
+it('withdraws a catch-up after an injury but keeps it after ordinary muscle soreness', async () => {
+  vi.useFakeTimers().setSystemTime(day(0))
+  db.plannedWorkout.findMany.mockResolvedValue([session(-1)])
+  db.workout.findMany.mockResolvedValue([{ date: day(-5), tss: 40 }])
+  db.planProposal.findFirst.mockResolvedValue({
+    status: 'OPEN',
+    kind: 'MISSED',
+    changes: [{ action: 'MOVE', workoutId: '-1', date: '2026-06-09', to: '2026-06-10' }]
+  })
+  const logged = { timestamp: day(-1), category: 'MUSCLE_PAIN', severity: 5 }
+  db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'SYMPTOM' }])
+  expect(await getCurrentPlanProposal('u', 'UTC')).toMatchObject({ kind: 'MISSED' })
+  db.athleteJourneyEvent.findMany.mockResolvedValue([{ ...logged, eventType: 'WELLNESS_CHECK' }])
+  expect(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
 })

@@ -63,7 +63,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       category: z
         .nativeEnum(JourneyEventCategory)
         .describe(
-          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK.'
+          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK. Use MUSCLE_PAIN with WELLNESS_CHECK only for an explicitly reported injury. Use MUSCLE_PAIN with SYMPTOM for soreness.'
         ),
       severity: z
         .number()

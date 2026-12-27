@@ -343,6 +343,14 @@
       subtitle: t.value('recovery_context_option_injury_subtitle'),
       icon: 'i-ph-bandaids-bold',
       category: 'MUSCLE_PAIN',
+      eventType: 'WELLNESS_CHECK'
+    },
+    {
+      id: 'soreness',
+      title: t.value('recovery_context_option_soreness_title'),
+      subtitle: t.value('recovery_context_option_soreness_subtitle'),
+      icon: 'i-ph-pulse-bold',
+      category: 'MUSCLE_PAIN',
       eventType: 'SYMPTOM'
     },
     {

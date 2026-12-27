@@ -1,6 +1,6 @@
 import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError, isError } from 'h3'
-import { isIllnessEvent } from '../../shared/journey-events'
+import { isUnwellEvent } from '../../shared/journey-events'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import {
@@ -181,7 +181,7 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     unwellDays: new Set([
       ...wellness.filter(isUnwellDay).map(({ date }) => formatDateUTC(date)),
       ...logged
-        .filter(isIllnessEvent)
+        .filter(isUnwellEvent)
         .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone)),
       ...daysOf(begun.filter(({ category }) => category !== 'HOLIDAY'))
     ]),

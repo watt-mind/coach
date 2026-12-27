@@ -26,7 +26,7 @@ const open = async (props: Record<string, unknown>) => {
     await vm.handleSave()
     return fetchMock.mock.lastCall![1].body.timestamp
   }
-  return { vm, save }
+  return { vm, save, fetchMock }
 }
 
 describe('the time of a recovery event', () => {
@@ -38,6 +38,18 @@ describe('the time of a recovery event', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['injury', 'WELLNESS_CHECK'],
+    ['soreness', 'SYMPTOM']
+  ])('saves the explicit %s choice without relying on severity or text', async (id, eventType) => {
+    const { vm, save, fetchMock } = await open({ open: false, createMode: true })
+    const choice = vm.journeyEventOptions.find((option: { id: string }) => option.id === id)
+    expect(choice).toBeDefined()
+    vm.selectJourneyOption(choice)
+    await save()
+    expect(fetchMock.mock.lastCall![1].body).toMatchObject({ category: 'MUSCLE_PAIN', eventType })
   })
 
   it.each([

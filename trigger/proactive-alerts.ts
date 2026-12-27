@@ -1,6 +1,6 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import { isIllnessEvent } from '../shared/journey-events'
+import { isUnwellEvent } from '../shared/journey-events'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { getCalendarNoteDisplayEndDate } from '../server/utils/calendar-notes'
 import { coachNotice } from '../server/utils/coach-notices'
@@ -123,7 +123,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
         .filter((note) => (getCalendarNoteDisplayEndDate(note) ?? note.startDate) >= weekStart)
         .map(({ startDate }) => formatDateUTC(startDate)),
       ...journeyEvents
-        .filter(isIllnessEvent)
+        .filter(isUnwellEvent)
         .map(({ timestamp }) => getTimestampDateKey(timestamp, timezone))
     ])
   }

@@ -5,7 +5,8 @@ import type { RecoveryContextItem } from '~/types/recovery-context'
 /** The names of the choices in the form, by what was logged. */
 const JOURNEY_LABEL_KEYS: Record<string, string> = {
   ILLNESS: 'recovery_context_option_illness_title',
-  MUSCLE_PAIN: 'recovery_context_option_injury_title',
+  INJURY: 'recovery_context_option_injury_title',
+  MUSCLE_PAIN: 'recovery_context_option_soreness_title',
   FATIGUE: 'recovery_context_option_fatigue_title',
   SLEEP: 'recovery_context_option_sleep_title',
   MOOD: 'recovery_context_option_mood_title',
