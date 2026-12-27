@@ -11,11 +11,13 @@ vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
     updateAnalysis: async (_id: string, statuses: string[], data: any, where: any = {}) => {
       const matches = Object.entries(where).every(([key, value]: [string, any]) =>
-        value?.gt
-          ? db.row[key] > value.gt
-          : value?.gte
-            ? db.row[key] >= value.gte && db.row[key] <= value.lte
-            : db.row[key] === value
+        value?.is
+          ? db.row[key]?.updatedAt === value.is.updatedAt
+          : value?.gt
+            ? db.row[key] > value.gt
+            : value?.gte
+              ? db.row[key] >= value.gte && db.row[key] <= value.lte
+              : db.row[key] === value
       )
       if (!statuses.includes(db.row.aiAnalysisStatus) || !matches) return null
       return Object.assign(db.row, data)

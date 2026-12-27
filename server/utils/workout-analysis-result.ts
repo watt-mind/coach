@@ -133,6 +133,18 @@ export async function discardResultsWithoutRecording(
   await tx.planAdherence.deleteMany({ where: { workoutId: id } })
 }
 
+/** A workout as the run read it. */
+type WorkoutAsRead = Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
+  MeasuredWorkout &
+  Partial<
+    Pick<
+      Workout,
+      'averageHr' | 'tssEstimate' | 'source' | 'rawJson' | 'rpe' | 'feel' | 'sessionRpe'
+    >
+  >
+
+const MAX_SAVE_ATTEMPTS = 3
+
 /**
  * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
  * a note the model saw, a basic value or a measurement changed since, the answer is kept as OUTDATED:
@@ -142,22 +154,69 @@ export async function discardResultsWithoutRecording(
  * Returns null when a newer run owns the workout.
  */
 export async function saveWorkoutAnalysis(
-  workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
-    MeasuredWorkout &
-    Partial<
-      Pick<
-        Workout,
-        'averageHr' | 'tssEstimate' | 'source' | 'rawJson' | 'rpe' | 'feel' | 'sessionRpe'
-      >
-    >,
+  workout: WorkoutAsRead,
   readAt: Date,
   analysis: Prisma.WorkoutUpdateManyMutationInput,
   source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL',
   /** The linked plan as it was stored when the run read it. */
   readPlan?: PlannedWorkout | null
 ): Promise<'COMPLETED' | 'OUTDATED' | null> {
-  const { id, plannedWorkoutId, type, durationSec } = workout
+  const { id } = workout
   const where = source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+  const completed = { ...analysis, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }
+
+  let compared = await compareWithStored(workout, readPlan)
+  // The save fails when something was written after the comparison: only another one tells whether
+  // that contradicts the answer, and how.
+  for (let attempt = 1; compared.isCurrent && attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
+    const unchanged = { ...where, ...compared.unchanged }
+    if (
+      (await workoutRepository.updateAnalysis(
+        id,
+        ANALYSIS_RESULT_STATUSES,
+        completed,
+        unchanged
+      )) ||
+      // An older run that ended during this one marked its own answer as OUTDATED
+      (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
+        ...unchanged,
+        aiAnalyzedAt: { gt: readAt }
+      }))
+    ) {
+      return 'COMPLETED'
+    }
+    compared = await compareWithStored(workout, readPlan)
+  }
+
+  const statuses = [...ANALYSIS_RESULT_STATUSES, 'OUTDATED']
+  if (
+    source === 'AUTOMATIC' &&
+    !compared.isOnlyRevised &&
+    (await workoutRepository.updateAnalysis(
+      id,
+      statuses,
+      { aiAnalysisStatus: 'OUTDATED' },
+      { ...where, aiAnalysis: null }
+    ))
+  ) {
+    return 'OUTDATED'
+  }
+
+  const isKept = await workoutRepository.updateAnalysis(
+    id,
+    statuses,
+    { ...completed, aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
+    where
+  )
+  return isKept ? 'OUTDATED' : null
+}
+
+/**
+ * Compares a workout and its plan as a run read them with what is stored now. `unchanged` finds the
+ * workout only while the stored values are the compared ones.
+ */
+async function compareWithStored(workout: WorkoutAsRead, readPlan?: PlannedWorkout | null) {
+  const { id, plannedWorkoutId, type, durationSec } = workout
   const current = await prisma.workout.findUnique({
     where: { id },
     select: { notes: true, plannedWorkout: true, ...ANALYZED_SELECT }
@@ -178,7 +237,6 @@ export async function saveWorkoutAnalysis(
     (isPlanRevised || (current !== null && isRatedDifferently(read, current))) &&
     !isAnalyzedDifferently({ ...read, rpe: undefined, feel: undefined, sessionRpe: null }, current!)
   const unchanged = {
-    ...where,
     type,
     // A sync can write a slightly different time of the same activity
     durationSec: {
@@ -187,6 +245,10 @@ export async function saveWorkoutAnalysis(
     },
     // A first link or note that is saved while the model works contradicts nothing in its answer
     ...(plannedWorkoutId ? { plannedWorkoutId } : {}),
+    ...(readPlan &&
+      currentPlan?.id === readPlan.id && {
+        plannedWorkout: { is: { updatedAt: currentPlan.updatedAt } }
+      }),
     ...(noteText(workout.notes) && {
       notes: noteText(current?.notes) === noteText(workout.notes) ? current!.notes : workout.notes
     }),
@@ -203,40 +265,5 @@ export async function saveWorkoutAnalysis(
       trainingLoad: current.trainingLoad
     })
   }
-  const completed = { ...analysis, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }
-
-  if (
-    !isRemeasured &&
-    !isPlanRevised &&
-    ((await workoutRepository.updateAnalysis(id, ANALYSIS_RESULT_STATUSES, completed, unchanged)) ||
-      // An older run that ended during this one marked its own answer as OUTDATED
-      (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
-        ...unchanged,
-        aiAnalyzedAt: { gt: readAt }
-      })))
-  ) {
-    return 'COMPLETED'
-  }
-
-  const statuses = [...ANALYSIS_RESULT_STATUSES, 'OUTDATED']
-  if (
-    source === 'AUTOMATIC' &&
-    !isOnlyRevised &&
-    (await workoutRepository.updateAnalysis(
-      id,
-      statuses,
-      { aiAnalysisStatus: 'OUTDATED' },
-      { ...where, aiAnalysis: null }
-    ))
-  ) {
-    return 'OUTDATED'
-  }
-
-  const isKept = await workoutRepository.updateAnalysis(
-    id,
-    statuses,
-    { ...completed, aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
-    where
-  )
-  return isKept ? 'OUTDATED' : null
+  return { isCurrent: !isRemeasured && !isPlanRevised, isOnlyRevised, unchanged }
 }

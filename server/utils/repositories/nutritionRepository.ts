@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { prisma } from '../db'
-import { Prisma } from '@prisma/client'
+import { Prisma, type Nutrition } from '@prisma/client'
 import { INTAKE_FIELDS } from '../../../shared/nutrition-intake'
 import { isAnalysisInProgress } from '../../../shared/analysis-status'
+import { hasChangedTargets } from '../nutrition/analysis-targets'
 
 /** Sentinel returned by `updateWithVersionCheck` when the row changed since it was read. */
 export const CONCURRENT_UPDATE_CONFLICT = Symbol('CONCURRENT_UPDATE_CONFLICT')
@@ -44,17 +45,38 @@ function isSameIntake(next: unknown, prev: unknown) {
   return isDeepStrictEqual(withName(JSON.parse(JSON.stringify(next))), withName(prev))
 }
 
-/** Without the stored row every write of an intake field counts as a change. */
-const clearStaleAnalysis = <T extends object>(data: T, stored?: object) =>
-  INTAKE_FIELDS.some((field) => {
+/** What `markAnalysisOutdated` does, for a write that is guarded by the version of `stored`. */
+function outdatedAnalysis(stored: Partial<Nutrition>) {
+  if (stored.aiAnalysisStatus === 'COMPLETED' || stored.aiAnalysisStatus === 'PROCESSING') {
+    return { ...CLEARED_ANALYSIS, aiAnalysisStatus: 'OUTDATED' }
+  }
+  if (!stored.aiAnalyzedAt) return {}
+  const { aiAnalysisStatus: _status, ...cleared } = CLEARED_ANALYSIS
+  return cleared
+}
+
+/**
+ * Adds to a write what it does to the analysis of the day. Without the stored row every write of an
+ * intake field counts as a change, and new targets are not noticed.
+ */
+function clearStaleAnalysis<T extends object>(data: T, stored?: object) {
+  const isIntakeChanged = INTAKE_FIELDS.some((field) => {
     const next = (data as Record<string, unknown>)[field]
     return (
       next !== undefined &&
       !isSameIntake(next, (stored as Record<string, unknown> | undefined)?.[field])
     )
   })
-    ? { ...data, ...CLEARED_ANALYSIS }
+  if (isIntakeChanged) return { ...data, ...CLEARED_ANALYSIS }
+  if (!stored) return data
+
+  const written = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined)
+  )
+  return hasChangedTargets(stored, { ...stored, ...written })
+    ? { ...data, ...outdatedAnalysis(stored) }
     : data
+}
 
 export const nutritionRepository = {
   /**
@@ -262,7 +284,10 @@ export const nutritionRepository = {
     expectedUpdatedAt: Date,
     data: Prisma.NutritionUpdateInput,
     client?: Prisma.TransactionClient,
-    /** The row as it was read. With it, a write that leaves the intake as it is keeps the analysis. */
+    /**
+     * The row as it was read. With it, a write that leaves the intake as it is keeps the analysis,
+     * and one that changes the targets makes it outdated.
+     */
     stored?: object
   ) {
     const update = (tx: Prisma.TransactionClient) =>
@@ -337,15 +362,16 @@ export const nutritionRepository = {
 
   /**
    * Update the analysis of an entry whose analysis status is still one of `statuses`.
-   * Returns whether it was updated.
+   * `where` can hold what the analysis was made from. Returns whether it was updated.
    */
   async updateAnalysis(
     id: string,
     statuses: string[],
-    data: Prisma.NutritionUpdateManyMutationInput
+    data: Prisma.NutritionUpdateManyMutationInput,
+    where?: Prisma.NutritionWhereInput
   ): Promise<boolean> {
     const { count } = await prisma.nutrition.updateMany({
-      where: { id, aiAnalysisStatus: { in: statuses } },
+      where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data
     })
     return count > 0

@@ -157,6 +157,7 @@ vi.mock('../../../../../server/utils/db', () => {
   return { prisma }
 })
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
+  CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
   nutritionRepository: {
     getByDate: vi.fn(async (_userId: string, day: Date) =>
       structuredClone(
@@ -164,11 +165,11 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
       )
     ),
     getForUser: vi.fn(async () => (state.nutrition ? [structuredClone(state.nutrition)] : [])),
-    upsert: vi.fn(async (_userId: string, _date: Date, create: any) => {
+    saveWithVersionCheck: vi.fn(async (_user: string, date: Date, _read: any, data: any) => {
       const run = state.interfere
       state.interfere = null
       run?.()
-      state.nutrition = { id: 'n', ...structuredClone(create), updatedAt: new Date(1) }
+      state.nutrition = { id: 'n', date, ...structuredClone(data), updatedAt: new Date(1) }
     })
   }
 }))

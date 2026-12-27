@@ -86,6 +86,56 @@ describe('nutritionRepository', () => {
     })
   })
 
+  describe('analysis of a day with new goals', () => {
+    const date = new Date('2026-07-21')
+    const analyzed = {
+      id: 'n-1',
+      updatedAt: new Date('2026-07-21T08:00:00Z'),
+      calories: 1900,
+      caloriesGoal: 2000,
+      proteinGoal: 150.4,
+      aiAnalysisStatus: 'COMPLETED',
+      aiAnalyzedAt: new Date('2026-07-21T07:00:00Z')
+    }
+    const save = async (data: Prisma.NutritionUncheckedUpdateInput, stored = {}) => {
+      vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
+      const read = { ...analyzed, ...stored }
+      await nutritionRepository.saveWithVersionCheck(userId, date, read, data, 'yazio')
+      return vi.mocked(prisma.nutrition.update).mock.lastCall![0].data
+    }
+
+    it.each(['COMPLETED', 'PROCESSING'])('is outdated in the same write: %s', async (status) => {
+      await expect(
+        save({ calories: 1900, caloriesGoal: 2600 }, { aiAnalysisStatus: status })
+      ).resolves.toMatchObject({
+        caloriesGoal: 2600,
+        aiAnalysisStatus: 'OUTDATED',
+        aiAnalysis: null,
+        adherenceScore: null
+      })
+    })
+
+    it('leaves the status of a waiting analysis and clears the earlier one', async () => {
+      const data = await save({ caloriesGoal: 2600 }, { aiAnalysisStatus: 'PENDING' })
+      expect(data).toMatchObject({ aiAnalysis: null, adherenceScore: null })
+      expect(data).not.toHaveProperty('aiAnalysisStatus')
+    })
+
+    it('counts as not started when the food changed too', async () => {
+      await expect(save({ calories: 900, caloriesGoal: 2600 })).resolves.toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+    })
+
+    it.each([
+      ['the same goals', { caloriesGoal: 2000, proteinGoal: 150.4 }],
+      ['rounded goals', { caloriesGoal: 2000.7, proteinGoal: 150.6 }],
+      ['no goals', { caloriesGoal: undefined }]
+    ])('stays with %s', async (_name, goals) => {
+      expect(await save(goals)).not.toHaveProperty('aiAnalysis')
+    })
+  })
+
   it('keeps the analysis when an upload repeats the stored intake', async () => {
     vi.mocked(prisma.nutrition.update).mockResolvedValue({} as any)
     const stored = {
