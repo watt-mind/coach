@@ -70,6 +70,7 @@ vi.mock('../../../server/utils/db', () => {
   return {
     prisma: {
       plannedWorkout: { findMany: plannedFindMany },
+      event: { findMany: vi.fn(async () => []) },
       integration,
       $transaction: (run: any) => run({ $queryRaw: settingsRows, integration })
     }
@@ -91,6 +92,7 @@ vi.mock('../../../server/utils/services/metabolicService', () => ({
 
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone,
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
   getEndOfDayUTC: vi.fn(() => new Date('2026-01-31T23:59:59.000Z')),
   getUserLocalDate: vi.fn(() => new Date('2026-01-15T00:00:00.000Z'))
 }))
@@ -278,6 +280,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
   })
 
   it('refreshes the later days whose planned workouts changed (CW-1271)', async () => {
+    isNutritionTrackingEnabled.mockResolvedValue(true)
     const row = (id: string, day: string, durationSec = 3600) => ({
       id,
       date: new Date(`2026-01-${day}T00:00:00Z`),
@@ -295,13 +298,20 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     expect(refreshFuelingAfterImport).toHaveBeenCalledWith(
       PAYLOAD.userId,
       'IngestIntervals',
-      expect.any(Function)
+      expect.any(Function),
+      // Today is calculated once, at the end
+      { calculatedLater: new Date('2026-01-15T00:00:00Z') }
     )
+    expect(refreshStoredFuelingPlans.mock.calls[0]![3]).toEqual({
+      alreadyCalculated: new Date('2026-01-15T00:00:00Z')
+    })
+    expect(calculateFuelingPlanForDate).toHaveBeenCalledTimes(1)
     const [, dates] = refreshStoredFuelingPlans.mock.calls[0]!
     expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
   })
 
   it('refreshes them also when a later step of the sync fails', async () => {
+    isNutritionTrackingEnabled.mockResolvedValue(true)
     const row = (durationSec: number) => ({
       id: 'ride',
       date: new Date('2026-01-16T00:00:00Z'),
@@ -315,5 +325,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow('Intervals.icu is down')
 
     expect(refreshStoredFuelingPlans.mock.calls[0]![1]).toContainEqual(row(3600).date)
+    // Today too: the next attempt sees no change any more
+    expect(calculateFuelingPlanForDate).toHaveBeenCalledTimes(1)
   })
 })

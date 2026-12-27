@@ -11,7 +11,7 @@ import {
   removeReplacedPlannedWorkoutsFromIntervals,
   syncPlannedWorkoutToIntervals
 } from './intervals-sync'
-import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
+import { findEventToAdopt, getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 import { publishActivityEvent } from './activity-realtime'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { hasNoDuration } from './planned-workout-kind'
@@ -638,8 +638,21 @@ export async function markMovedPlannedWorkouts(
 ): Promise<string[]> {
   const workouts = await tx.plannedWorkout.findMany({
     where: { ...moved, userId },
-    select: { id: true, externalId: true, date: true }
+    select: {
+      id: true,
+      userId: true,
+      externalId: true,
+      date: true,
+      managedBy: true,
+      publishTargets: PUBLISHED_EVENT_TARGETS
+    }
   })
+  for (const workout of workouts) {
+    const externalId = await findEventToAdopt(tx, workout)
+    if (!externalId) continue
+    await tx.plannedWorkout.update({ where: { id: workout.id }, data: { externalId } })
+    workout.externalId = externalId
+  }
   const published = workouts.filter((w) => isIntervalsEventId(w.externalId))
   const publishedIds = published.map((w) => w.id)
   if (publishedIds.length === 0) return []
@@ -1007,7 +1020,13 @@ export async function updatePlannedWorkoutForUser(
   options.assertCurrent?.(existing)
 
   const forcedDate = body.date ? normalizePlannedWorkoutDate(body.date) : undefined
-  const isLocal = existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId)
+  const adoptedEventId = await findEventToAdopt(
+    prisma,
+    existing as Parameters<typeof findEventToAdopt>[1]
+  )
+  const isLocal =
+    !adoptedEventId &&
+    (existing.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(existing.externalId))
   const syncSettings = await getPlannedWorkoutSyncSettings(userId)
   const importPlannedWorkouts =
     syncSettings.importPlannedWorkouts &&
@@ -1054,6 +1073,7 @@ export async function updatePlannedWorkoutForUser(
 
   const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...structureEdit.fields,
+    ...(adoptedEventId && { externalId: adoptedEventId }),
     ...(forcedDate && { date: forcedDate }),
     ...(leftDate && reopenIfSkipped(existing)),
     ...(leftDate && (await trainingWeekAfterMove(prisma, existing, forcedDate!))),

@@ -16,6 +16,7 @@ import {
 } from './planned-workout-structure-sync'
 import { savePublishedEvent } from './canonical-planned-workout-write'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
+import { isHeldBySkip } from './published-event'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 
@@ -103,8 +104,8 @@ async function markPublished(sent: PlannedWorkout, event: any, publishedAt: Date
   return await mark(rest)
 }
 
-/** Leaves one publication of a workout in the queue, until its conflict is resolved. */
-async function queueBehindConflict(userId: string, workout: PlannedWorkout, operation: string) {
+/** Leaves one publication of a workout in the queue, until what it waits for has happened. */
+async function queueHeldPublication(userId: string, workout: PlannedWorkout, operation: string) {
   const { count } = await prisma.syncQueue.updateMany({
     where: {
       userId,
@@ -198,11 +199,19 @@ export async function syncPlannedWorkoutToIntervals(
         return { success: true, synced: false, message: 'The workout was deleted.' }
       }
       if (current.syncConflict) {
-        await queueBehindConflict(userId, current, operation)
+        await queueHeldPublication(userId, current, operation)
         return {
           success: true,
           synced: false,
           message: 'Saved locally. Resolve the sync conflict to publish it to Intervals.icu.'
+        }
+      }
+      if (isHeldBySkip(current)) {
+        await queueHeldPublication(userId, current, operation)
+        return {
+          success: true,
+          synced: false,
+          message: 'Saved locally. A skipped workout is not published to Intervals.icu.'
         }
       }
       workoutData = await buildLatestSyncPayload(userId, workoutData, current)
@@ -846,7 +855,7 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
       }
       // From here on it is about the version that is sent, also when that fails for good.
       if (isOutdated) queueItem = { ...queueItem, structureRevision: current.structureRevision }
-      if (current.syncConflict) {
+      if (current.syncConflict || isHeldBySkip(current)) {
         // Nothing was tried, so the item waits with its attempts until the athlete has decided.
         await prisma.syncQueue.updateMany({ where: claimWhere, data: { status: 'PENDING' } })
         return false

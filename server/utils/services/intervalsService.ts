@@ -66,6 +66,7 @@ import {
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterCalendarImport } from '../nutrition/calendar-import-fueling'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { persistIntervalsPlannedWorkoutImport } from '../canonical-planned-workout-write'
 import { requeuePendingPublication } from '../planned-workout-manual-structure-edit'
@@ -2251,6 +2252,9 @@ export const IntervalsService = {
     retry?: WebhookRetry
   ) {
     const handle = () => IntervalsService._handleWebhookEvent(userId, type, intervalEvent, retry)
+    if (type === 'CALENDAR_UPDATED') {
+      return refreshFuelingAfterCalendarImport(userId, 'IntervalsWebhook', handle)
+    }
     return type.startsWith('ACTIVITY_')
       ? refreshFuelingAfterImport(userId, 'IntervalsWebhook', handle)
       : handle()
