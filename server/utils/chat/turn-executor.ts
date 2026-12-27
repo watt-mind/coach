@@ -37,7 +37,8 @@ import {
   sanitizeCoreMessagesForToolApprovals
 } from '../../api/chat/sanitize-tool-approval'
 import { signChatMessages } from '../chat-files'
-import { denyCancelledApproval } from './approval-continuation'
+import { denyCancelledApproval, findPendingApproval } from './approval-continuation'
+import { pinApprovalTargets, refuseChangedTarget } from './approval-pins'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
@@ -1508,6 +1509,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         historyToolCalls.set(approvedContinuation.toolCallId, continuationCall)
         currentTurnToolCalls.set(approvedContinuation.toolCallId, continuationCall)
 
+        const { toolName, args } = approvedContinuation
+        const { targetHash } =
+          (await findPendingApproval(turn.roomId, approvedContinuation.toolCallId)) || {}
         const directResult = await tools[approvedContinuation.toolName].execute(
           approvedContinuation.args,
           {
@@ -1517,7 +1521,9 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               lineageId: turn.lineageId,
               roomId: turn.roomId,
               userId: turn.userId,
-              actorUserId
+              actorUserId,
+              refuseBeforeRun: () =>
+                refuseChangedTarget(turn.userId, { toolName, args, targetHash })
             }
           }
         )
@@ -2177,7 +2183,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               currentPhase = 'completed'
               const hasMeaningfulText =
                 typeof assistantText === 'string' && assistantText.trim().length > 0
-              const pendingApprovals = collectPendingApprovals(event.content)
+              const pendingApprovals = await pinApprovalTargets(
+                turn.userId,
+                collectPendingApprovals(event.content)
+              )
               const shouldFallbackForEmptyResponse =
                 !hasMeaningfulText && pendingApprovals.length === 0
 

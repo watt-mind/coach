@@ -76,6 +76,8 @@ export type ChatToolExecutionContext = {
   roomId: string
   userId: string
   actorUserId?: string
+  /** Returns the result of a refusal when an approved action may not run any more. */
+  refuseBeforeRun?: () => Promise<{ success: false; error: string } | null>
 }
 
 export function isActiveChatTurnStatus(status?: string | null): status is ChatTurnStatus {
@@ -112,6 +114,32 @@ export function hashToolArgs(value: unknown) {
 
 export function buildToolIdempotencyKey(lineageId: string, toolName: string, argsHash: string) {
   return `${lineageId}:${toolName}:${argsHash}`
+}
+
+/** Tools that save given values over the stored ones, so that running one again adds nothing. */
+export function isOverwritingChatTool(toolName: string, args: any) {
+  if (toolName === 'log_hydration_intake') return args?.mode === 'SET'
+  return (
+    toolName === 'lock_meal_to_plan' ||
+    toolName === 'patch_nutrition_items' ||
+    toolName === 'reschedule_planned_workout' ||
+    toolName === 'set_planned_workout_structure' ||
+    toolName.startsWith('update_')
+  )
+}
+
+/** Whether two calls can change the same record: they name the same day and the same ids. */
+export function haveSameTarget(
+  a: { toolName: string; args: any },
+  b: { toolName: string; args: any }
+) {
+  const shared = Object.keys(a.args || {}).filter(
+    (key) => (key === 'date' || key.endsWith('_id')) && b.args?.[key] !== undefined
+  )
+  return (
+    (shared.length > 0 || a.toolName === b.toolName) &&
+    shared.every((key) => a.args[key] === b.args[key])
+  )
 }
 
 export function isMutatingChatTool(toolName: string) {

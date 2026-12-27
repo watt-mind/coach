@@ -57,7 +57,7 @@ export const getToolsWithContext = (
     ...workoutTools(userId, timezone, settings, mcpContext),
     ...planningTools(userId, timezone, settings, mcpContext),
     ...libraryTools(userId, settings, executionContext?.actorUserId || userId),
-    ...recommendationTools(userId, timezone),
+    ...recommendationTools(userId, timezone, mcpContext),
     ...analysisTools(userId, timezone, settings),
     ...profileTools(userId, timezone, settings, mcpContext),
     ...supportTools(userId, chatRoomId, settings),

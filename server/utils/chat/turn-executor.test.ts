@@ -44,6 +44,7 @@ vi.mock('../task-dispatcher', () => ({
   dispatchTask: dispatchTaskMock
 }))
 
+const approvalPins = await import('./approval-pins')
 const {
   buildApprovedContinuationConfirmation,
   buildEmptyResponseFallbackFromToolResults,
@@ -1105,6 +1106,25 @@ describe('executeChatTurn approval continuation', () => {
 
     expect(executeToolMock).toHaveBeenCalledTimes(1)
     expect(streamTextMock).not.toHaveBeenCalled()
+  })
+
+  it('checks that the action still applies to what the athlete was shown', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    const approval = { ...pendingCall, targetHash: 'shown' }
+    const messages = await prismaMock.chatMessage.findMany()
+    messages[0].metadata.pendingApprovals = [approval]
+    const refusal = { success: false as const, error: 'Changed.' }
+    const refuse = vi.spyOn(approvalPins, 'refuseChangedTarget').mockResolvedValue(refusal)
+
+    await executeChatTurn('turn-2', 'run-1')
+
+    const { context } = executeToolMock.mock.calls[0]![1]
+    await expect(context.refuseBeforeRun()).resolves.toBe(refusal)
+    expect(refuse).toHaveBeenCalledWith('user-1', {
+      toolName: approval.toolName,
+      args: approval.args,
+      targetHash: 'shown'
+    })
   })
 
   it.each([

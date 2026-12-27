@@ -190,6 +190,12 @@ function findPendingApprovalInMetadata(metadata: Record<string, any>, approvalId
   return null
 }
 
+/** The prepared action as it was stored with the answer that asked for the approval. */
+export async function findPendingApproval(roomId: string, approvalId: string) {
+  const draft = await findPendingApprovalMessage(roomId, approvalId)
+  return draft ? findPendingApprovalInMetadata(draft.metadata as any, approvalId) : null
+}
+
 async function findPendingApprovalMessage(roomId: string, approvalId: string) {
   const assistantMessages = await prisma.chatMessage.findMany({
     where: {
