@@ -31,10 +31,11 @@ export const isWholeSession = (type?: string | null) =>
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
-  [/run|treadmill/, 'Run'],
+  [/run/, 'Run'],
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
+  [/treadmill/, 'Run'],
   [/row/, 'Rowing'],
   [/gym|weight|strength|resistance/, 'Strength']
 ]

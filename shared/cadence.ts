@@ -13,9 +13,7 @@ export function getWorkoutFamily(workoutType: string | null | undefined) {
   ) {
     return 'ride'
   }
-  if (['run', 'trailrun', 'virtualrun', 'treadmill'].some((token) => lower.includes(token))) {
-    return 'run'
-  }
+  if (sportFamily(workoutType) === 'Run') return 'run'
   if (['gym', 'weighttraining', 'strength', 'crossfit'].some((token) => lower.includes(token))) {
     return 'strength'
   }
@@ -33,7 +31,7 @@ export function getWorkoutFamily(workoutType: string | null | undefined) {
  * The canonical cadence convention for every AI prompt in this codebase:
  *
  * - running-family workouts are expressed in **steps per minute (`spm`)**;
- * - walks and hikes count steps without scaling;
+ * - walks and hikes use a lower cutoff for per-leg recordings;
  * - swims and rowing are expressed in strokes per minute, abbreviated `spm` too;
  * - everything else (cycling and friends) is expressed in **revolutions per
  *   minute (`rpm`)** and is never scaled.
@@ -49,6 +47,12 @@ export function isRunningCadenceFamily(workoutType: string | null | undefined): 
 }
 
 const CANONICAL_RUN_CADENCE_THRESHOLD = 120
+const WALK_CADENCE_THRESHOLD = 80
+
+function isWalking(type: string | null | undefined) {
+  const family = sportFamily(type)
+  return family === 'Walk' || family === 'Hike'
+}
 
 /** For an isolated value such as a prescribed target. */
 export function toCanonicalCadence(
@@ -74,15 +78,19 @@ type CadenceSummary = {
 
 /** Whether the summary values of an activity count one foot (2) or already both (1). */
 export function workoutCadenceScale(workout: CadenceSummary, value?: number | null): 1 | 2 {
-  if (!isRunningCadenceFamily(workout.type)) return 1
+  const walking = isWalking(workout.type)
+  if (!walking && !isRunningCadenceFamily(workout.type)) return 1
   // A maximum below the average: the average counts both feet, the maximum comes from the file.
   if (value && value === workout.maxCadence && value < (workout.averageCadence ?? 0)) return 2
-  const threshold =
-    workout.source === 'garmin' ? GARMIN_RUN_CADENCE_THRESHOLD : CANONICAL_RUN_CADENCE_THRESHOLD
+  const threshold = walking
+    ? WALK_CADENCE_THRESHOLD
+    : workout.source === 'garmin'
+      ? GARMIN_RUN_CADENCE_THRESHOLD
+      : CANONICAL_RUN_CADENCE_THRESHOLD
   const average = workout.averageCadence || 0
   const peak = workout.maxCadence || 0
   // A stride spike can cross 120. A peak in the running range indicates a walk/run in steps.
-  if (average > 0) return average < threshold && peak < 140 ? 2 : 1
+  if (average > 0) return average < threshold && peak < (walking ? 100 : 140) ? 2 : 1
   return peak > 0 && peak < threshold ? 2 : 1
 }
 
@@ -119,7 +127,9 @@ export function getCadenceStreamScale(
   values: unknown,
   workoutType: string | null | undefined
 ): 1 | 2 {
-  if (!Array.isArray(values) || !isRunningCadenceFamily(workoutType)) return 1
+  const walking = isWalking(workoutType)
+  if (!Array.isArray(values) || (!walking && !isRunningCadenceFamily(workoutType))) return 1
+  const threshold = walking ? WALK_CADENCE_THRESHOLD : CANONICAL_RUN_CADENCE_THRESHOLD
   // Compare the 95th percentile of moving samples with the threshold without sorting.
   let moving = 0
   let below = 0
@@ -127,7 +137,7 @@ export function getCadenceStreamScale(
     const value = Number(sample)
     if (!Number.isFinite(value) || value <= 0) continue
     moving++
-    if (value < CANONICAL_RUN_CADENCE_THRESHOLD) below++
+    if (value < threshold) below++
   }
   return moving > 0 && below * 100 >= moving * 95 ? 2 : 1
 }
