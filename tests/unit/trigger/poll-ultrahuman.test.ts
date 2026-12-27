@@ -104,7 +104,8 @@ describe('Ultrahuman hourly polling', () => {
           {
             userId: 'athlete',
             startDate: yesterday.toISOString(),
-            endDate: `${date}T00:00:00.000Z`
+            endDate: `${date}T00:00:00.000Z`,
+            automatic: true
           },
           { concurrencyKey: 'athlete', tags: ['user:athlete', 'auto-poll'] }
         )
