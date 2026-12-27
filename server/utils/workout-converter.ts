@@ -3,7 +3,11 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
-import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
+import {
+  isRunningCadenceFamily,
+  toCanonicalCadence,
+  workoutCadenceScale
+} from '../../shared/cadence'
 import { paceToMps } from '../../shared/pace-units'
 import {
   isHike,
@@ -713,8 +717,13 @@ export const WorkoutConverter = {
           Math.round(toCanonicalCadence(value, running)! / (running ? 2 : 1))
         const range = step.cadenceRange
         if (range) {
-          const start = fitCadence(range.start)
-          const end = fitCadence(range.end)
+          const scale = workoutCadenceScale({
+            type: workout.type,
+            averageCadence: (range.start + range.end) / 2,
+            maxCadence: Math.max(range.start, range.end)
+          })
+          const start = Math.round((range.start * scale) / (running ? 2 : 1))
+          const end = Math.round((range.end * scale) / (running ? 2 : 1))
           customTargetValueLow = Math.min(start, end)
           customTargetValueHigh = Math.max(start, end)
         } else {
