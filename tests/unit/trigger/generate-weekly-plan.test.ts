@@ -1134,7 +1134,11 @@ describe('generateWeeklyPlan task', () => {
         vi.mocked(prisma.event.findMany).mockImplementation((async ({ where }: any) =>
           where.externalId ? [{ externalId: '9001' }] : []) as any)
         onCalendar([
-          session('race', '2026-03-16', { externalId: '9000', category: 'RACE_A' }),
+          session('race', '2026-03-16', {
+            externalId: '9000',
+            category: 'RACE_A',
+            managedBy: 'USER'
+          }),
           session('imported-race', '2026-03-17', { externalId: '9001' }),
           session('ride', '2026-03-19', { externalId: '9002' })
         ])
@@ -1142,6 +1146,15 @@ describe('generateWeeklyPlan task', () => {
 
         expect(['race', 'imported-race', 'ride'].filter(deletes)).toEqual(['ride'])
         expect(createdDays()).toEqual(['2026-03-18'])
+      })
+
+      it('replaces a race that was copied from a plan template', async () => {
+        onCalendar([
+          session('copied', '2026-03-19', { externalId: 'plan_abc', category: 'RACE_A' })
+        ])
+        const { deletes } = await run(() => {})
+
+        expect(deletes('copied')).toBe(true)
       })
 
       it('takes nothing of the volume for a race that arrives meanwhile (CW-1479)', async () => {
@@ -1152,6 +1165,7 @@ describe('generateWeeklyPlan task', () => {
             session('race', '2026-03-22', {
               externalId: '9000',
               category: 'RACE_A',
+              managedBy: 'USER',
               durationSec: 400 * 60
             })
           )

@@ -153,7 +153,17 @@ class ChatTurnService {
 
       const where = { id: messageId, roomId }
       if (messageMetadata && !denial) {
-        await tx.chatMessage.updateMany({ where, data: { metadata: messageMetadata } })
+        const isApproval = messageMetadata.toolResponse?.[0]?.approved === true
+        await tx.chatMessage.updateMany({
+          where: {
+            ...where,
+            // A denial that another request saved since the lookup above stays.
+            ...(isApproval && {
+              metadata: { path: ['toolResponse', '0', 'approved'], equals: true }
+            })
+          },
+          data: { metadata: messageMetadata }
+        })
       }
       const messages = await this.buildStableRequestMessages(roomId, messageId, 25, tx)
       const turn = await this.insertTurn(tx, {

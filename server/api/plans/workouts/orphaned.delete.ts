@@ -46,7 +46,8 @@ export default defineEventHandler(async (event) => {
   // AND managedBy is COACH_WATTS
   // AND NOT a current/future standalone recommendation (trainingWeekId is NULL but it's today or later)
   // PlannedWorkout.date is a calendar date, so "today" is the athlete's local day.
-  const today = getUserLocalDate(await getUserTimezone(userId))
+  const timezone = await getUserTimezone(userId)
+  const today = getUserLocalDate(timezone)
 
   // Ending a plan leaves its races on the calendar without a week.
   const { isNoRace } = await loadRaceFilters(prisma, userId)
@@ -199,7 +200,8 @@ export default defineEventHandler(async (event) => {
       id: { in: [...orphans.keys()] },
       managedBy: 'COACH_WATTS',
       OR: [
-        { trainingWeekId: null },
+        // The athlete's day can have changed during the scan: today's recommendation stays.
+        { trainingWeekId: null, date: { not: getUserLocalDate(timezone) } },
         { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
       ],
       AND: [NOT_COMPLETED, isStillNoRace]

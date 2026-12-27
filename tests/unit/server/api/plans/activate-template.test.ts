@@ -191,6 +191,20 @@ describe('activating a template', () => {
     expect(plain).toMatchObject({ ...load, workIntensity: 0.7 })
   })
 
+  it('keeps a load of zero that was entered by hand', async () => {
+    const marked = { ...structuredWorkout, isLoadHandSet: true }
+    template([
+      { dayIndex: 0, title: 'Zero', type: 'Ride', tss: 0, structuredWorkout: marked },
+      { dayIndex: 1, title: 'No load', type: 'Ride', tss: 0, structuredWorkout }
+    ])
+
+    await activate(event)
+
+    const [zero, none] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(zero.tss).toBe(0)
+    expect(none.tss).toBeGreaterThan(0)
+  })
+
   it.each([
     ['their load', { durationSec: 5400, tss: 80 }, { volumeTargetMinutes: 90, tssTarget: 80 }],
     ['the usual volume', {}, { volumeTargetMinutes: 450, tssTarget: 375 }]

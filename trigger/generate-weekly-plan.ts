@@ -71,7 +71,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { raceTypesOfGoal } from '../shared/race-types'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { processQueuedRemovals } from '../server/utils/planned-workout-service'
-import { findRaceIds, RACE_CATEGORIES } from '../server/utils/planned-sessions'
+import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import {
   isPreviewOnlyPlan,
@@ -1604,9 +1604,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         userId,
         current.flatMap((w) => w.externalId ?? [])
       )
-      const races = current.filter(
-        (w) => raceIds.has(w.externalId) || RACE_CATEGORIES.includes(w.category ?? '')
-      )
+      const races = current.filter((w) => isAthleteRace(w, raceIds))
       // A kept workout can have moved to another day of the week meanwhile.
       const keptDays = daysOf([...current.filter(isKept), ...races])
       let newWorkouts = allowedWorkouts.filter(
