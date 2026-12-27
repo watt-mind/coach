@@ -57,7 +57,7 @@ async function drag({ wrapper, state }: any, index: number, share: number) {
 it.each([WorkoutChart, WorkoutRunChart])(
   'edits the steps with the thresholds that the chart and the exports use',
   async (component) => {
-    const wrapper = await mountSuspended(component, {
+    const wrapper = await mountSuspended(component as any, {
       props: {
         workout: {
           type: 'Ride',
