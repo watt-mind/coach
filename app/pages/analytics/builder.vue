@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { buildWidgetConfig } from '~/utils/analytics-builder'
 
   const { serverError } = useServerMessage()
 
@@ -93,16 +94,11 @@
     state.value.metrics.splice(index, 1)
   }
 
+  /** The config of the chart being edited, as it was saved. */
+  const savedConfig = shallowRef<Record<string, any> | null>(null)
+
   // Live preview config
-  const previewConfig = computed(() => {
-    return {
-      ...state.value,
-      timeRange: {
-        type: state.value.timeRange.value === 'ytd' ? 'ytd' : 'rolling',
-        value: state.value.timeRange.value
-      }
-    }
-  })
+  const previewConfig = computed(() => buildWidgetConfig(savedConfig.value, state.value))
 
   const saving = ref(false)
 
@@ -154,6 +150,7 @@
     (widget) => {
       if (!widget) return
       const config = (widget as any).config || {}
+      savedConfig.value = config
       state.value = {
         name: (widget as any).name || '',
         source: config.source || 'workouts',

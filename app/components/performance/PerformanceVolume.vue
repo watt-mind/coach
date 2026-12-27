@@ -45,6 +45,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
 
   interface ActivityHighlightsResponse {
@@ -67,7 +68,7 @@
       query: computed(() => ({
         days: props.period,
         sport: props.sport,
-        tags: props.tags?.join(',')
+        tags: joinTagQuery(props.tags)
       }))
     }
   )

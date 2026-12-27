@@ -1,3 +1,4 @@
+import { joinTagQuery } from '../../../../shared/tag-query'
 import { describe, expect, it } from 'vitest'
 import {
   mergeWorkoutTags,
@@ -41,5 +42,15 @@ describe('workout tags', () => {
       'race prep',
       'tempo'
     ])
+  })
+})
+
+describe('tags that hold a comma', () => {
+  it('stay one tag through the query parameter', () => {
+    const tags = ['race,wet', 'long']
+
+    expect(parseTagQueryParam(joinTagQuery(tags))).toEqual(['long', 'race,wet'])
+    expect(parseTagQueryParam('race,wet')).toEqual(['race', 'wet'])
+    expect(joinTagQuery([])).toBeUndefined()
   })
 })

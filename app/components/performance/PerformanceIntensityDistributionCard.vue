@@ -24,6 +24,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
   import WeeklyZoneChart, { type WeeklyZonesResponse } from '~/components/WeeklyZoneChart.vue'
 
@@ -46,7 +47,7 @@
     query: computed(() => ({
       weeks: period.value,
       sport: props.sport,
-      tags: props.tags?.join(',')
+      tags: joinTagQuery(props.tags)
     }))
   }) as { data: Ref<WeeklyZonesResponse | null>; pending: Ref<boolean> }
 

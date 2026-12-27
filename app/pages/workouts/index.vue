@@ -493,6 +493,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { addDays, dayKey, getPeriodWindow, weekStartMonday } from '~/utils/period-window'
   import { sportFamily } from '#shared/sport-family'
@@ -751,7 +752,7 @@
     useFetch('/api/scores/workout-trends', {
       query: computed(() => ({
         days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
-        tags: selectedWorkoutTags.value.join(',') || undefined
+        tags: joinTagQuery(selectedWorkoutTags.value)
       }))
     })
   ])) as any
@@ -774,7 +775,7 @@
   async function fetchWorkouts() {
     const fetchId = ++latestFetch
     loading.value = true
-    const tags = selectedWorkoutTags.value.join(',') || undefined
+    const tags = joinTagQuery(selectedWorkoutTags.value)
     try {
       // Page through the whole history so All Time totals are complete
       const workouts = await fetchAllPages<any>((offset, limit) =>
@@ -1329,14 +1330,16 @@
   }
 
   const dailyLoadSeries = computed(() => {
-    const startDate = addDays(localDay.value, -29)
+    // The 6 days before the chart, so that its first average covers 7 days too
+    const lead = 6
+    const startDate = addDays(localDay.value, -29 - lead)
 
     const labels: string[] = []
     const keys: string[] = []
     const values: number[] = []
     const indexByKey = new Map<string, number>()
 
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 30 + lead; i++) {
       const date = addDays(startDate, i)
       labels.push(formatMonthDay(date))
       const key = dayKey(date)
@@ -1353,17 +1356,20 @@
     })
 
     return {
-      labels,
-      keys,
-      values,
-      average: movingAverage(values, 7)
+      labels: labels.slice(lead),
+      keys: keys.slice(lead),
+      values: values.slice(lead),
+      average: movingAverage(values, 7).slice(lead)
     }
   })
 
-  const weeklySeries = computed(() => {
-    const startWeek = addDays(weekStartMonday(localDay.value), -7 * 7)
+  // Weeks before the chart, so that its first 4 week average covers 4 weeks too
+  const WEEKLY_LEAD = 3
 
-    const buckets = Array.from({ length: 8 }, (_, index) => {
+  const weeklyHistory = computed(() => {
+    const startWeek = addDays(weekStartMonday(localDay.value), -7 * (7 + WEEKLY_LEAD))
+
+    const buckets = Array.from({ length: 8 + WEEKLY_LEAD }, (_, index) => {
       const start = addDays(startWeek, index * 7)
       return {
         start,
@@ -1387,6 +1393,8 @@
 
     return buckets
   })
+
+  const weeklySeries = computed(() => weeklyHistory.value.slice(WEEKLY_LEAD))
 
   const trainingLoadData = computed(() => ({
     labels: dailyLoadSeries.value.labels,
@@ -1417,7 +1425,10 @@
   const weeklyVolumeData = computed(() => {
     const labels = weeklySeries.value.map((week) => week.label)
     const hours = weeklySeries.value.map((week) => week.volumeHours)
-    const avg = movingAverage(hours, 4)
+    const avg = movingAverage(
+      weeklyHistory.value.map((week) => week.volumeHours),
+      4
+    ).slice(WEEKLY_LEAD)
 
     return {
       labels,

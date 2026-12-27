@@ -138,6 +138,13 @@ export function resolveChartOverlays(config: AnalyticsPresetConfig): AnalyticsOv
     .map((overlay) => (isWeekly && WEEKLY_OVERLAYS[overlay.id]) || overlay)
 }
 
+/** The buckets of a chart. Some weekly presets were saved without saying so. */
+export function resolveChartGrouping(config: AnalyticsPresetConfig) {
+  const mode = config.presetOptions?.mode
+  const isWeekly = mode === 'peak-power-trend' || mode === 'time-above-threshold'
+  return config.grouping || (isWeekly ? 'weekly' : undefined)
+}
+
 /** The readiness chart used to be saved with the recovery score, also on dashboards. */
 export function resolveChartMetrics(config: AnalyticsPresetConfig) {
   if (config.id !== 'system-readiness-estimate') return config.metrics

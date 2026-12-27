@@ -1,3 +1,5 @@
+import { splitTagQuery } from '../../shared/tag-query'
+
 const ICU_TAG_PREFIX = 'icu:'
 
 function normalizeWhitespace(value: string) {
@@ -85,14 +87,14 @@ export function mergeWorkoutTags(
 export function parseTagQueryParam(value: unknown) {
   if (Array.isArray(value)) {
     return normalizeTagList(
-      value.flatMap((entry) => (typeof entry === 'string' ? entry.split(',') : [])),
+      value.flatMap((entry) => (typeof entry === 'string' ? splitTagQuery(entry) : [])),
       'mixed'
     )
   }
 
   if (typeof value !== 'string' || !value.trim()) return []
 
-  return normalizeTagList(value.split(','), 'mixed')
+  return normalizeTagList(splitTagQuery(value), 'mixed')
 }
 
 export function splitWorkoutTags(tags: string[] | null | undefined) {

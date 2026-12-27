@@ -62,7 +62,7 @@ describe('analytics query filters', () => {
       '"isDuplicate" = false AND (COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
         ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END))' +
         '::double precision > ?::double precision' +
-        ' AND ("averageHr")::double precision < ?::double precision' +
+        ' AND (NULLIF("averageHr", 0))::double precision < ?::double precision' +
         ' AND ("durationSec")::double precision = ?::double precision' +
         ' AND ("calories")::double precision IN (?::double precision,?::double precision)' +
         ' GROUP BY'

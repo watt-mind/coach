@@ -177,4 +177,20 @@ describe('GET /api/activity/highlights all time (CW-1431)', () => {
     expect(result.period.totalTSS).toBe(80)
     expect(result.period.days).toBeGreaterThan(3650)
   })
+
+  it('averages TSS over the workouts whose load is known', async () => {
+    const workout = (tss?: number) => ({ date: new Date('2026-12-22T10:00:00.000Z'), tss })
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      workout(60),
+      workout(90),
+      workout()
+    ] as any)
+    vi.mocked(workoutRepository.count).mockResolvedValue(0)
+
+    const handler = (await import('../../../../../server/api/activity/highlights.get')).default
+    const result = (await handler({} as any)) as any
+
+    expect(result.period.avgTSS).toBe(75)
+    expect(result.period.workoutCount).toBe(3)
+  })
 })

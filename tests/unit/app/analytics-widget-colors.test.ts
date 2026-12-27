@@ -18,6 +18,11 @@ vi.mock('~/composables/useFormat', () => ({
   useFormat: () => ({ getUserLocalDate: () => new Date('2026-06-15T00:00:00.000Z') })
 }))
 
+const realtime = vi.hoisted(() => ({ changed: [] as Array<() => void> }))
+vi.mock('~/composables/useActivityRealtime', () => ({
+  useActivityRealtime: (onRefresh: () => void) => realtime.changed.push(onRefresh)
+}))
+
 enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
@@ -387,4 +392,89 @@ it('keeps the new markers when an earlier overlay request finishes last', async 
   first.resolve([{ id: 'stale' }])
   await flushPromises()
   expect(markers()).toEqual([{ id: 'current' }])
+})
+
+const chartOf = async (config: Record<string, unknown>, datasets: object[]) => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ labels: ['a', 'b', 'c', 'd'], datasets }))
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config } })
+  await flushPromises()
+  return wrapper.findComponent({ name: 'ChartRenderer' }).props()
+}
+const series = (label: string, extra: object = {}) => ({ label, data: [1, 2, 3, 4], ...extra })
+const axes = (chart: any) => chart.data.datasets.map((set: any) => set.yAxisID)
+
+describe('axes of a combo chart', () => {
+  const rolling = {
+    availableOverlays: [{ id: 'r', label: '4W', type: 'rollingAverage', window: 4 }],
+    defaultOverlays: ['r']
+  }
+
+  it('keeps each average on the axis of its series', async () => {
+    const chart = await chartOf(
+      {
+        visualType: 'combo',
+        styling: { datasetTypes: ['bar', 'line'] },
+        units: { y: 'duration', y1: 'tss', datasets: ['duration', 'tss'] },
+        ...rolling
+      },
+      [series('Duration'), series('TSS')]
+    )
+
+    expect(axes(chart)).toEqual(['y', 'y1', 'y', 'y1'])
+  })
+
+  it.each([
+    [
+      ['W', 'bpm'],
+      ['y', 'y1']
+    ],
+    [
+      ['h', 'h'],
+      ['y', 'y']
+    ]
+  ])('draws two lines in %s on %s', async (datasets, expected) => {
+    const chart = await chartOf({ visualType: 'combo', units: { datasets } }, [
+      series('First', { type: 'line' }),
+      series('Second', { type: 'line' })
+    ])
+
+    expect(axes(chart)).toEqual(expected)
+  })
+
+  it('shows a count of durations as a number of sessions', async () => {
+    const chart = await chartOf(
+      { type: 'line', metrics: [{ field: 'durationSec', aggregation: 'count' }] },
+      [series('Duration')]
+    )
+
+    expect(chart.axisUnits!.y).toBe('sessions')
+    expect((chart.data as any).datasets[0].unit).toBe('sessions')
+  })
+})
+
+it('fetches once when a hidden tab is seen again after workouts changed', async () => {
+  const fetch = vi.fn().mockResolvedValue({ labels: ['a'], datasets: [series('TSS')] })
+  vi.stubGlobal('$fetch', fetch)
+  const visibility = vi.spyOn(document, 'visibilityState', 'get')
+  const show = (state: 'hidden' | 'visible') => {
+    visibility.mockReturnValue(state)
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  realtime.changed.length = 0
+  mount(BaseWidget, { shallow: true, props: { config: { type: 'bar' } } })
+  await flushPromises()
+
+  show('hidden')
+  realtime.changed.forEach((changed) => changed())
+  realtime.changed.forEach((changed) => changed())
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  show('visible')
+  await flushPromises()
+  show('hidden')
+  show('visible')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  visibility.mockRestore()
 })
