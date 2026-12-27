@@ -8,7 +8,6 @@ import {
   isOutOfTraining,
   summarizeTss
 } from '../../shared/training-load'
-import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { usesGeneralFtp } from '../../shared/workout-support-matrix'
 import { hasOwnFtp } from './workout-ftp'
 import { measuredPower } from '../../shared/power-gaps'
@@ -146,12 +145,11 @@ export function calculateTSS(workout: any): number {
  * else those of the thresholds, as in the charts. Without any of these they are unknown.
  */
 export function resolveWorkoutZones(
-  settings: any,
+  profile: any,
   user: any,
   defaultProfile: any,
   type?: string | null
 ): { hr: Zone[]; power: Zone[] } {
-  const profile = withIndoorFtp(settings, type, user?.ftp)
   const firstFilled = (...options: unknown[]) =>
     (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
   const generalPower = usesGeneralFtp(type)

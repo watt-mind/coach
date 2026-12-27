@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import {
   selectableSports,
   sportFamily,
@@ -195,10 +196,17 @@ it('retains the trail profile, filling only missing thresholds and compatible zo
   expect(mixed.paceZones).toBeUndefined()
 })
 
-it('uses the virtual ride indoor FTP and scales inherited cycling zones only once', () => {
-  const indoor = { id: 'trainer', types: ['VirtualRide'], indoorFtp: 240 }
-  const cycling = { id: 'bike', types: ['Ride'], ftp: 260, powerZones: [{ min: 130, max: 260 }] }
-  expect(getSportSettingsForActivity([indoor, cycling], 'VirtualRide')).toMatchObject({
+it('uses normal zones for recorded virtual rides and scales them only for planning', () => {
+  const indoor = {
+    id: 'trainer',
+    types: ['VirtualRide'],
+    ftp: 260,
+    indoorFtp: 240,
+    powerZones: [{ min: 130, max: 260 }]
+  }
+  const recorded = getSportSettingsForActivity([indoor], 'VirtualRide')
+  expect(recorded).toEqual(indoor)
+  expect(withIndoorFtp(recorded, 'VirtualRide')).toMatchObject({
     id: 'trainer',
     ftp: 240,
     powerZones: [{ min: 120, max: 240 }]
