@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   generateCoachAnalysis,
   generateStructuredAnalysis,
+  buildMetricsSummary,
   buildWorkoutSummary,
   buildConciseWorkoutSummary,
   loadFlatFileMock,
@@ -47,6 +48,14 @@ describe('Gemini Utility & Prompt Formatters', () => {
       plannedWorkout: { title: 'Tempo', tss: 60 }
     }
     expect(buildWorkoutSummary([missing], timezone)).not.toContain('Actual: 0, -60')
+  })
+
+  it('includes sleep stored in seconds in reports', () => {
+    const summary = buildMetricsSummary([
+      { date: new Date(athleteWeek.sunday), sleepHours: null, sleepSecs: 27000 }
+    ])
+    expect(summary).toContain('Sleep 7.5h')
+    expect(summary).not.toContain('undefined')
   })
 
   it('writes run cadence in steps per minute in buildWorkoutSummary', () => {

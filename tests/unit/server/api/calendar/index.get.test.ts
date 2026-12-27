@@ -644,6 +644,19 @@ describe('GET /api/calendar threshold milestones', () => {
     expect(startDate).toEqual(new Date('2026-07-16T00:00:00.000Z'))
   })
 
+  it('prefers sleep recorded in seconds over the secondary daily value', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { date, sleepHours: null, sleepSecs: 27000 }
+    ] as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([{ date, hoursSlept: 5 }] as any)
+    const { wellnessByDate } = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(wellnessByDate[athleteWeek.sunday].hoursSlept).toBe(7.5)
+  })
+
   async function springSunday() {
     const { timezone, ride, plans, sunday } = athleteWeek
     const date = new Date(sunday)

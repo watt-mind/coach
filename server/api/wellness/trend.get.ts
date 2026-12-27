@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
@@ -9,11 +10,6 @@ import {
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 const MAX_RANGE_DAYS = 3650
-
-const toSleepHours = (
-  sleepHours: number | null | undefined,
-  sleepSecs: number | null | undefined
-) => sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
 
 defineRouteMeta({
   openAPI: {

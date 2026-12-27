@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../shared/sleep-quality'
 import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
@@ -1344,34 +1345,35 @@ export function buildMetricsSummary(
       const parts = [`**${dateStr}**:`]
 
       // Recovery metrics
-      if (m.recoveryScore !== null) parts.push(`Recovery ${m.recoveryScore}%`)
-      if (m.hrv !== null) parts.push(`HRV (rMSSD) ${m.hrv}ms`)
-      if (m.hrvSdnn !== null && m.hrvSdnn !== undefined) parts.push(`HRV (SDNN) ${m.hrvSdnn}ms`)
-      if (m.restingHr !== null) parts.push(`Resting HR ${m.restingHr}bpm`)
+      if (m.recoveryScore != null) parts.push(`Recovery ${m.recoveryScore}%`)
+      if (m.hrv != null) parts.push(`HRV (rMSSD) ${m.hrv}ms`)
+      if (m.hrvSdnn != null) parts.push(`HRV (SDNN) ${m.hrvSdnn}ms`)
+      if (m.restingHr != null) parts.push(`Resting HR ${m.restingHr}bpm`)
 
       // Sleep metrics
-      if (m.sleepHours !== null) parts.push(`Sleep ${m.sleepHours.toFixed(1)}h`)
-      if (m.sleepScore !== null) parts.push(`Sleep Score ${m.sleepScore}%`)
+      const hours = toSleepHours(m.sleepHours, m.sleepSecs)
+      if (hours != null) parts.push(`Sleep ${hours.toFixed(1)}h`)
+      if (m.sleepScore != null) parts.push(`Sleep Score ${m.sleepScore}%`)
 
       // Additional metrics
-      if (m.spO2 !== null) parts.push(`SpO2 ${m.spO2}%`)
-      if (m.respiration !== null) parts.push(`Respiration ${m.respiration}br/min`)
-      if (m.readiness !== null) {
+      if (m.spO2 != null) parts.push(`SpO2 ${m.spO2}%`)
+      if (m.respiration != null) parts.push(`Respiration ${m.respiration}br/min`)
+      if (m.readiness != null) {
         parts.push(`Readiness ${formatReadiness(m.readiness, { ...m, readinessScale })}`)
       }
 
       // Subjective wellness
-      if (m.fatigue !== null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)
-      if (m.soreness !== null)
+      if (m.fatigue != null) parts.push(`Fatigue ${m.fatigue}/10 (${getFatigueLabel(m.fatigue)})`)
+      if (m.soreness != null)
         parts.push(`Soreness ${m.soreness}/10 (${getSorenessLabel(m.soreness)})`)
-      if (m.stress !== null)
+      if (m.stress != null)
         parts.push(`Stress ${normalizeStressScore(m.stress)}/10 (${getStressLabel(m.stress)})`)
-      if (m.mood !== null) parts.push(`Mood ${m.mood}/10 (${getMoodLabel(m.mood)})`)
-      if (m.motivation !== null)
+      if (m.mood != null) parts.push(`Mood ${m.mood}/10 (${getMoodLabel(m.mood)})`)
+      if (m.motivation != null)
         parts.push(`Motivation ${m.motivation}/10 (${getMotivationLabel(m.motivation)})`)
-      if (m.hydration !== null)
+      if (m.hydration != null)
         parts.push(`Hydration ${m.hydration} (${getHydrationLabel(m.hydration)})`)
-      if (m.injury !== null) parts.push(`Injury ${m.injury} (${getInjuryLabel(m.injury)})`)
+      if (m.injury != null) parts.push(`Injury ${m.injury} (${getInjuryLabel(m.injury)})`)
 
       return parts.join(', ')
     })

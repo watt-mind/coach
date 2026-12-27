@@ -1,4 +1,4 @@
-import { formatSleepQuality } from '../../../shared/sleep-quality'
+import { formatSleepQuality, toSleepHours } from '../../../shared/sleep-quality'
 import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
@@ -126,6 +126,7 @@ export default defineEventHandler(async (event) => {
           restingHr: true,
           sleepQuality: true,
           sleepHours: true,
+          sleepSecs: true,
           stress: true,
           fatigue: true,
           mood: true,
@@ -311,10 +312,11 @@ export default defineEventHandler(async (event) => {
       if (entry.sleepQuality) {
         description.push(`Sleep: ${formatSleepQuality(entry.sleepQuality)}`)
       }
-      if (entry.sleepHours) {
+      const hours = toSleepHours(entry.sleepHours, entry.sleepSecs)
+      if (hours != null) {
         details.push({
           label: 'Sleep',
-          value: `${entry.sleepHours.toFixed(1)}h`,
+          value: `${hours.toFixed(1)}h`,
           icon: 'i-ph-moon-bold',
           color: 'text-purple-500'
         })

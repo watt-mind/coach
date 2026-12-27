@@ -1,4 +1,4 @@
-import { sleepQualityPercent } from '../../shared/sleep-quality'
+import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getTssLoad } from '../../shared/training-load'
@@ -160,6 +160,7 @@ export async function getCalendarDataForUser(
         sleepQuality: true,
         sleepScore: true,
         sleepHours: true,
+        sleepSecs: true,
         recoveryScore: true,
         weight: true
       }
@@ -492,7 +493,7 @@ export async function getCalendarDataForUser(
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
       sleepScore: w.sleepScore ?? sleepQualityPercent(w.sleepQuality) ?? existing.sleepScore,
-      hoursSlept: w.sleepHours ?? existing.hoursSlept,
+      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       weight: w.weight ?? existing.weight
     })

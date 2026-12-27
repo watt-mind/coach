@@ -74,6 +74,14 @@ describe('GET /api/activity/recent', () => {
     }
   })
 
+  it('shows sleep recorded in seconds even without other readings', async () => {
+    wellnessRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'night', date: new Date('2026-03-12'), sleepSecs: 27000 }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items).toMatchObject([{ details: [{ label: 'Sleep', value: '7.5h' }] }])
+  })
+
   it('includes a noon entry before noon and ends the workout query at local midnight', async () => {
     vi.useFakeTimers({ now: new Date('2026-03-12T02:00:00Z'), toFake: ['Date'] })
     try {
