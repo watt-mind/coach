@@ -145,20 +145,23 @@
       return null
     }
     if (days.length === 0) return days
+    return [...days, ...unsavedRestDays(changed)]
+  }
 
-    const restDays = availability.value
+  function unsavedRestDays(changed: number[] = []) {
+    return availability.value
       .filter(
         ({ dayOfWeek }) =>
           !changed.includes(dayOfWeek) &&
           !props.initialAvailability.some((day) => day.dayOfWeek === dayOfWeek)
       )
       .map((day) => ({ ...day, ...restDayFlags, isNew: true }))
-    return [...days, ...restDays]
   }
 
   function save() {
     const days = getChangedDays()
-    if (days) emit('save', days)
+    // Saving the week also stores the rest days that it shows
+    if (days) emit('save', days.length ? days : unsavedRestDays())
   }
 
   defineExpose({ getChangedDays })

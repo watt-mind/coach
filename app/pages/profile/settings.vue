@@ -111,7 +111,10 @@
             </div>
           </template>
 
-          <ProfileMeasurementsSettings v-if="activeTab === 'measurements'" />
+          <ProfileMeasurementsSettings
+            v-if="activeTab === 'measurements'"
+            @changed="refreshEffectiveWeight"
+          />
 
           <ProfileNutritionSettings
             v-if="activeTab === 'nutrition'"
@@ -634,6 +637,15 @@
         color: 'error'
       })
     }
+  }
+
+  /** A measurement changes the weight in effect, which the other tabs calculate with. */
+  async function refreshEffectiveWeight() {
+    await refreshProfile()
+    const saved = (profileData.value as any)?.profile
+    if (!saved) return
+    const { weight, effectiveWeight, effectiveWeightSource } = saved
+    profile.value = { ...profile.value, weight, effectiveWeight, effectiveWeightSource }
   }
 
   const profileHydrated = ref(false)

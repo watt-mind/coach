@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
-import { recordedByNow } from '../recorded-measurements'
+import { getUserTimezone } from '../date'
+import { isLaterMeasurement, recordedByNow } from '../recorded-measurements'
 
 export const bodyMeasurementRepository = {
   async listForUser(
@@ -60,16 +61,34 @@ export const bodyMeasurementRepository = {
     })
   },
 
-  async getLatestForMetric(userId: string, metricKey: string) {
-    return prisma.bodyMeasurementEntry.findFirst({
-      where: {
-        userId,
-        metricKey,
-        isDeleted: false,
-        ...recordedByNow()
-      },
-      orderBy: { recordedAt: 'desc' }
-    })
+  async getLatestForMetric(
+    userId: string,
+    metricKey: string,
+    where: Prisma.BodyMeasurementEntryWhereInput = {}
+  ) {
+    const findLatest = (kind: Prisma.BodyMeasurementEntryWhereInput = {}) =>
+      prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey,
+          isDeleted: false,
+          ...where,
+          ...recordedByNow(),
+          AND: [kind]
+        },
+        orderBy: { recordedAt: 'desc' }
+      })
+
+    const latest = await findLatest()
+    if (!latest) return latest
+    // The newest timestamp is not always the newest day, so the other kind competes
+    const rival = await findLatest(
+      latest.sourceRefType === 'wellness'
+        ? { OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }] }
+        : { sourceRefType: 'wellness' }
+    )
+    if (!rival) return latest
+    return isLaterMeasurement(rival, latest, await getUserTimezone(userId)) ? rival : latest
   },
 
   async getLatestByMetricKeys(userId: string, metricKeys: string[]) {

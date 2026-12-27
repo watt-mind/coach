@@ -519,7 +519,10 @@ export async function buildAthleteContext(
       '\n\n## Current Goals\nNo active goals set. Consider creating goals to help focus training efforts.\n'
   }
 
-  const formattedTrainingContext = formatTrainingContextForPrompt(trainingContext)
+  const formattedTrainingContext = formatTrainingContextForPrompt(
+    trainingContext,
+    userProfile?.distanceUnits
+  )
 
   athleteContext += '\n\n' + formattedTrainingContext
 

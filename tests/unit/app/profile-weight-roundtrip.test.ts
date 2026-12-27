@@ -101,6 +101,18 @@ describe('pounds weight across Basic Settings save and remount', () => {
     expect(vm.localProfile.weight).toBe(154.3)
   })
 
+  it('saves a corrected weight whose number in pounds equals the old one in kilograms', async () => {
+    const form = await mountForm({ ...stored, weight: 154.3, weightUnits: 'Kilograms' })
+    const vm = form.vm as any
+
+    vm.localProfile.weight = 70
+    vm.localProfile.weightUnits = 'Pounds'
+    await nextTick()
+    vm.saveProfile()
+
+    expect(form.emitted('update:modelValue')).toEqual([[{ weight: 154.3, weightUnits: 'Pounds' }]])
+  })
+
   it('names an impossible weight, height and empty name, and saves once they are right', async () => {
     const form = await mountForm({ ...stored, name: 'Ana', height: 178, heightUnits: 'cm' })
     const vm = form.vm as any

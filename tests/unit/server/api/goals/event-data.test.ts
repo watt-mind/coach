@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -32,7 +32,13 @@ const details = { title: 'Race', date: '2026-05-01T00:00:00.000Z', distance: 42 
 const saved = { title: 'Race', date: new Date('2026-05-01'), distance: 42 }
 const imported = { ...details, source: 'intervals', externalId: '123' }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 beforeEach(() => {
+  // Before the day of the race, which is the deadline of its goal
+  vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z'), toFake: ['Date'] })
   vi.clearAllMocks()
   updateEventForUser.mockResolvedValue({ id: 'race' })
   prisma.goal.findUnique.mockResolvedValue({

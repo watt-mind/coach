@@ -1,3 +1,5 @@
+import { formatDateUTC, formatUserDate } from './date'
+
 // A wellness record names a day at UTC midnight, which starts up to 14 hours early east of UTC.
 const WELLNESS_DAY_LEAD_MS = 14 * 60 * 60 * 1000
 const CLOCK_SKEW_MS = 5 * 60 * 1000
@@ -21,4 +23,22 @@ export function isRecordedByNow(
 ) {
   const lead = entry.sourceRefType === 'wellness' ? WELLNESS_DAY_LEAD_MS : CLOCK_SKEW_MS
   return entry.recordedAt.getTime() <= now.getTime() + lead
+}
+
+type DatedMeasurement = { recordedAt: Date; sourceRefType?: string | null }
+
+/**
+ * Whether `a` is the newer measurement. A wellness record names a calendar day, so its timestamp
+ * does not compare with a time of day: the later day of the athlete wins, and within one day the
+ * measurement with a time.
+ */
+export function isLaterMeasurement(a: DatedMeasurement, b: DatedMeasurement, timezone: string) {
+  const day = (entry: DatedMeasurement) =>
+    entry.sourceRefType === 'wellness'
+      ? formatDateUTC(entry.recordedAt)
+      : formatUserDate(entry.recordedAt, timezone)
+  if (day(a) !== day(b)) return day(a) > day(b)
+  const isDayRecord = a.sourceRefType === 'wellness'
+  if (isDayRecord !== (b.sourceRefType === 'wellness')) return !isDayRecord
+  return a.recordedAt > b.recordedAt
 }
