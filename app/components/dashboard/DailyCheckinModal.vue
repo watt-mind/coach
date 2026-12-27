@@ -724,23 +724,16 @@
       const notes = userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value }
       // Answering keeps every stored question, so a removal saves the reduced list instead
       if (localQuestions.value.length < (checkin.value.questions?.length ?? 0)) {
-        const kept = new Set(localQuestions.value.map((q) => q.id))
-        const seenAnswers = Object.fromEntries(
-          checkin.value.questions
-            .filter((q: any) => !kept.has(q.id) && q.answer)
-            .map((q: any) => [q.id, q.answer])
-        )
         await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
           method: 'PATCH',
           body: {
+            expectedQuestions: checkin.value.questions,
             questions: localQuestions.value.map((q) => ({
               id: q.id,
               text: q.text,
               reasoning: q.reasoning ?? undefined,
-              // Only what changed here, so an answer saved on another device stays
-              answer: filteredAnswers[q.id] ?? null
+              answer: filteredAnswers[q.id] ?? q.answer ?? null
             })),
-            ...(Object.keys(seenAnswers).length ? { seenAnswers } : {}),
             ...notes
           }
         })

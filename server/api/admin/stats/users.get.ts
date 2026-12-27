@@ -9,7 +9,8 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   }
 
-  const thirtyDaysAgo = new Date()
+  const now = new Date()
+  const thirtyDaysAgo = new Date(now)
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
   const sevenDaysAgo = new Date()
   sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7)
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event) => {
   const activeUsersCountRaw = await prisma.$queryRaw<{ count: bigint }[]>`
     SELECT COUNT(DISTINCT "userId")::bigint as count
     FROM "Workout"
-    WHERE "date" >= ${thirtyDaysAgo}
+    WHERE "isDuplicate" = false AND "date" >= ${thirtyDaysAgo} AND "date" <= ${now}
   `
   const activeUsersCount = Number(activeUsersCountRaw[0]?.count || 0)
 
@@ -89,7 +90,7 @@ export default defineEventHandler(async (event) => {
   const activeUsersByDayRaw = await prisma.$queryRaw<{ date: string; count: bigint }[]>`
     SELECT DATE("date") as date, COUNT(DISTINCT "userId") as count
     FROM "Workout"
-    WHERE "date" >= ${thirtyDaysAgo}
+    WHERE "isDuplicate" = false AND "date" >= ${thirtyDaysAgo} AND "date" <= ${now}
     GROUP BY DATE("date")
     ORDER BY date ASC
   `

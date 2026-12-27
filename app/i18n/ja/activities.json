@@ -181,6 +181,7 @@
   "dedup_done": "重複の整理が完了しました",
   "dedup_duplicate": "重複",
   "dedup_found": "重複アクティビティが<b>{count}</b>組見つかりました。",
+  "dedup_check_before_merging": "統合前に確認してください",
   "dedup_group": "グループ",
   "dedup_intro": "活動履歴から重複ワークアウトを検索します。時刻、時間、メタデータから似たアクティビティを特定し、統合前に確認できます。",
   "dedup_keeping": "保持（最良版）",

@@ -16,7 +16,7 @@ import { workoutRepository } from './repositories/workoutRepository'
 import { getStartOfDaysAgoUTC, getUserLocalDate, getUserTimezone } from './date'
 import { allowsAutomaticAi } from './ai-consent'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../shared/garmin'
-import { isProviderActivelySyncing } from './integration-sync-guard'
+import { isProviderActivelySyncing, PROVIDER_INGEST_TASKS } from './integration-sync-guard'
 import { isTaskRunningForUser } from './task-dispatcher'
 import { sortGoalsByPriority } from './goal-priority'
 import {
@@ -244,13 +244,19 @@ export async function resolveOnboardingStatus(
       DATA_PROVIDERS.has(provider) && pendingStatuses.includes(syncStatus ?? '')
   )
   // A job that was lost leaves its status behind, and setup would wait for it forever.
-  const [isJobRunning, otherImportRunning] = activationComplete
-    ? [syncing.map(() => true), false]
+  const queuedCandidates = user.integrations.filter(
+    (i) => i.syncStatus === 'SUCCESS' && PROVIDER_INGEST_TASKS[i.provider]
+  )
+  const [isJobRunning, otherImportRunning, queued] = activationComplete
+    ? ([syncing.map(() => true), false, []] as const)
     : await Promise.all([
+        Promise.all(syncing.map(({ provider }) => isProviderActivelySyncing(userId, provider))),
+        isOtherImportRunning(userId),
         Promise.all(
-          syncing.map(({ provider }) => isProviderActivelySyncing(userId, provider, 'SYNCING'))
-        ),
-        isOtherImportRunning(userId)
+          queuedCandidates.map((i) =>
+            isTaskRunningForUser(PROVIDER_INGEST_TASKS[i.provider]!, userId).catch(() => false)
+          )
+        )
       ])
   const lost = syncing.filter((_, index) => !isJobRunning[index])
 
@@ -266,6 +272,7 @@ export async function resolveOnboardingStatus(
   const importingProviders = user.integrations
     .filter(
       (integration) =>
+        queued[queuedCandidates.indexOf(integration)] ||
         (syncing.includes(integration) && !lost.includes(integration)) ||
         (!activationComplete && isWaitingForGarmin(integration, workoutCount > 0))
     )

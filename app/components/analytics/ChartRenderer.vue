@@ -91,14 +91,13 @@
 
   const theme = useTheme()
   const { units: distanceUnits } = useDistanceUnits()
-  const localize = (value: number, unit: string) => {
-    const weightUnits = unit === 'kg' ? useUserStore().profile?.weightUnits : undefined
-    return localizeChartValue(value, unit, distanceUnits.value, weightUnits)
-  }
+  const user = useUserStore()
+  const displayValue = (raw: number, unit: string) =>
+    localizeChartValue(raw, unit, distanceUnits.value, user.profile?.weightUnits)
   // Internal names of values without a unit; the legend already names what is shown.
   const UNITLESS = ['load', 'score', 'duration', 'sessions']
   const axisTitle = (unit = '') =>
-    UNITLESS.includes(unit) ? '' : unit === 'tss' ? 'TSS' : localize(0, unit).unit
+    UNITLESS.includes(unit) ? '' : unit === 'tss' ? 'TSS' : displayValue(0, unit).unit
   const isZoomLoaded = ref(false)
   const chartRef = ref<any>(null)
   /** The zoom plugin reports a reset like a zoom by the athlete, who then would have picked a range. */
@@ -173,8 +172,9 @@
 
   function formatUnitValue(rawValue: number | null | undefined, unit = '') {
     if (rawValue === null || rawValue === undefined || Number.isNaN(rawValue)) return '—'
-    const { value, unit: shown } = localize(Number(rawValue), unit)
+    const { value, unit: shown } = displayValue(Number(rawValue), unit)
 
+    if (shown === 'lbs') return `${formatNumber(value, 1)} ${shown}`
     if (unit === 'duration') {
       if (Math.abs(value) >= 3600) return `${formatNumber(value / 3600, 1)} h`
       if (Math.abs(value) >= 60) return `${Math.round(value / 60)}m`
@@ -210,8 +210,9 @@
   function formatAxisTick(value: number | string, rawUnit = '', ticks: { value: number }[] = []) {
     const raw = Number(value)
     if (Number.isNaN(raw)) return String(value)
-    const { value: numeric, unit } = localize(raw, rawUnit)
+    const { value: numeric, unit } = displayValue(raw, rawUnit)
 
+    if (unit === 'lbs') return `${formatNumber(numeric, 1)} ${unit}`
     if (unit === 'duration') {
       if (Math.abs(numeric) >= 3600) return `${roundValue(numeric / 3600)} h`
       if (Math.abs(numeric) >= 60) return `${Math.round(numeric / 60)}m`

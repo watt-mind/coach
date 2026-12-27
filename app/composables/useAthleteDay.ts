@@ -2,16 +2,18 @@ import type { InjectionKey } from 'vue'
 
 const athleteDayKey: InjectionKey<ReturnType<typeof createAthleteDay>> = Symbol('athleteDay')
 
-function createAthleteDay() {
-  const user = useUserStore()
-  const { timezone: accountZone } = useFormat()
+export function useActingAsUserId() {
   const coaching = useCoachingStore()
   const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
     readonly: true
   })
-  const actingAs = computed(
-    () => impersonation.value?.impersonatedUserId || coaching.actingAsUserId
-  )
+  return computed(() => impersonation.value?.impersonatedUserId || coaching.actingAsUserId)
+}
+
+function createAthleteDay() {
+  const user = useUserStore()
+  const { timezone: accountZone } = useFormat()
+  const actingAs = useActingAsUserId()
   const timezone = computed<string>(() => {
     if (user.profile?.timezone) return user.profile.timezone
     if (actingAs.value) return 'UTC'

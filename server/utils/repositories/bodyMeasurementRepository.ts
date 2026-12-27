@@ -1,13 +1,19 @@
-import type { Prisma } from '@prisma/client'
+import { Prisma, type BodyMeasurementEntry } from '@prisma/client'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
-import { isLaterMeasurement, recordedByNow } from '../recorded-measurements'
+import {
+  buildSourceWhereFilter,
+  isLaterMeasurement,
+  measurementCutoffs,
+  recordedByNow
+} from '../recorded-measurements'
 
 export const bodyMeasurementRepository = {
   async listForUser(
     userId: string,
     options: {
       metricKey?: string
+      source?: string
       startDate?: Date
       endDate?: Date
       limit?: number
@@ -24,6 +30,7 @@ export const bodyMeasurementRepository = {
       where: {
         userId,
         metricKey: options.metricKey,
+        source: options.source ? buildSourceWhereFilter(options.source) : undefined,
         isDeleted: options.includeDeleted ? undefined : false,
         ...(options.cursorRecordedAt
           ? {
@@ -59,6 +66,28 @@ export const bodyMeasurementRepository = {
       skip: options.skip,
       orderBy: options.orderBy || [{ recordedAt: 'desc' }, { id: 'desc' }]
     })
+  },
+
+  async latestPerSource(
+    userId: string,
+    { metricKey, startDate, endDate }: { metricKey?: string; startDate?: Date; endDate?: Date }
+  ) {
+    const { instant, tomorrow } = measurementCutoffs(await getUserTimezone(userId))
+    const isDay = Prisma.sql`("sourceRefType" IS NOT DISTINCT FROM 'wellness')`
+    // The newest record of a day and the newest one with a time: only the athlete's day decides
+    // between them. Newest first, so that the first of several aliases of a source wins a tie.
+    return prisma.$queryRaw<BodyMeasurementEntry[]>(Prisma.sql`
+      SELECT * FROM (
+        SELECT DISTINCT ON ("metricKey", "source", ${isDay}) *
+        FROM "BodyMeasurementEntry"
+        WHERE "userId" = ${userId} AND NOT "isDeleted"
+          AND CASE WHEN ${isDay} THEN "recordedAt" < ${tomorrow} ELSE "recordedAt" <= ${instant} END
+          ${metricKey !== undefined ? Prisma.sql`AND "metricKey" = ${metricKey}` : Prisma.empty}
+          ${startDate ? Prisma.sql`AND "recordedAt" >= ${startDate}` : Prisma.empty}
+          ${endDate ? Prisma.sql`AND "recordedAt" <= ${endDate}` : Prisma.empty}
+        ORDER BY "metricKey", "source", ${isDay}, "recordedAt" DESC, id DESC
+      ) latest ORDER BY "metricKey", "recordedAt" DESC, id DESC
+    `)
   },
 
   async getLatestForMetric(

@@ -4,6 +4,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import { ref } from 'vue'
+import MeasurementsSettings from '../../../app/components/profile/MeasurementsSettings.vue'
 import NutritionSettings from '../../../app/components/profile/NutritionSettings.vue'
 import SportSettings from '../../../app/components/profile/SportSettings.vue'
 import SettingsPage from '../../../app/pages/profile/settings.vue'
@@ -41,6 +42,7 @@ async function openTab(tab: string) {
     global: {
       stubs: {
         UDashboardPanel: { template: '<div><slot name="body" /></div>' },
+        ProfileMeasurementsSettings: true,
         ProfileSportSettings: true,
         ProfileNutritionSettings: true,
         ProfileBasicSettings: true,
@@ -75,3 +77,14 @@ it('shows the nutrition pages as soon as tracking is turned on', async () => {
   expect(store.user!.nutritionTrackingEnabled).toBe(true)
   expect(store.profile.nutritionTrackingEnabled).toBe(true)
 }, 120_000)
+
+it('updates the effective weight without replacing an unfinished profile edit', async () => {
+  const page = await openTab('measurements')
+  const vm = page.vm as any
+  vm.profile.city = 'Draft'
+  vm.profileData.profile.effectiveWeight = 72
+  page.findComponent(MeasurementsSettings).vm.$emit('changed')
+  await flushPromises()
+  expect(vm.profile.effectiveWeight).toBe(72)
+  expect(vm.profile.city).toBe('Draft')
+}, 120000)

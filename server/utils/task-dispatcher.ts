@@ -13,6 +13,8 @@ export type TaskQueueDriver = 'trigger' | 'redis' | 'inline'
 
 export interface TaskDispatchOptions {
   id?: string
+  /** Share concurrent dispatches without retaining a completed job. */
+  activeKey?: string
   idempotencyKey?: string
   idempotencyKeyTTL?: string
   delay?: number | string
@@ -374,12 +376,18 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
     job = (await mainTaskQueue.getJob(String(job.id))) ?? job
   }
   // A job that waits for a slot of its user was picked up before, but has not started.
+  // An initial scheduled delay has no pickup time. Backoff consumes an attempt,
+  // while a worker that only moved the job aside for a slot consumes none.
+  const waitingForSlot =
+    state === 'delayed' &&
+    job.processedOn != null &&
+    (job.attemptsMade === 0 || job.data?.slotWaitAttempt === job.attemptsMade)
   const hasStarted = state === 'active' || Boolean(job.finishedOn)
   const startedAtMs = (hasStarted && job.processedOn) || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),
     taskIdentifier: job.name,
-    status: normalizeRedisStatus(state),
+    status: waitingForSlot ? 'QUEUED' : normalizeRedisStatus(state),
     startedAt: new Date(startedAtMs).toISOString(),
     ...(job.finishedOn ? { finishedAt: new Date(job.finishedOn).toISOString() } : {}),
     ...(job.returnvalue !== undefined ? { output: job.returnvalue } : {}),
@@ -388,6 +396,8 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
   }
 }
 
+const dispatching = new Map<string, Promise<{ id: string }>>()
+
 /** Dispatches a task through Trigger.dev, Redis/BullMQ, or the in-process registry. */
 export async function dispatchTask(
   taskIdentifier: string,
@@ -395,6 +405,20 @@ export async function dispatchTask(
   options?: TaskDispatchOptions
 ): Promise<{ id: string }> {
   const driver = getTaskDriver()
+
+  if (options?.activeKey && driver !== 'redis') {
+    const { activeKey, ...rest } = options
+    const key = taskIdentifier + ':' + activeKey
+    const pending = dispatching.get(key)
+    if (pending) return pending
+    const request = dispatchTask(taskIdentifier, payload, rest)
+    dispatching.set(key, request)
+    try {
+      return await request
+    } finally {
+      dispatching.delete(key)
+    }
+  }
 
   if (driver === 'trigger') {
     const triggerOptions = toTriggerOptions(options)
@@ -434,6 +458,10 @@ export async function dispatchTask(
       backoff: getRedisBackoff(definition)
     }
 
+    if (options?.activeKey) {
+      // BullMQ simple mode releases this key on completion or final failure.
+      jobOptions.deduplication = { id: buildRedisJobId(taskIdentifier, options.activeKey)! }
+    }
     if (options?.delay !== undefined) {
       jobOptions.delay = parseDelay(options.delay)
     }

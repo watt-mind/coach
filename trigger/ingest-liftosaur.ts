@@ -307,7 +307,8 @@ export const ingestLiftosaurTask = task({
           await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, saved, haveSetsChanged)
           loads.record(existing, saved)
 
-          if (!existing) newWorkouts++
+          if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)
+            newWorkouts++
           if (parsed.warnings.length > 0) {
             logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
               warningCount: parsed.warnings.length

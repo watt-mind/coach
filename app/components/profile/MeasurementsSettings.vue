@@ -296,7 +296,7 @@
           </template>
         </UTable>
 
-        <div v-if="hasMoreEntries" class="flex justify-center pt-4">
+        <div v-if="hasMoreEntries && !loading" class="flex justify-center pt-4">
           <UButton
             color="neutral"
             variant="outline"
@@ -421,11 +421,9 @@
     return translated === key ? fallback : translated
   }
 
-  // Anything that can change the weight and the other values in effect on the profile
-  const emit = defineEmits<{ changed: [] }>()
-
   const toast = useToast()
   const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
+  const emit = defineEmits<{ changed: [] }>()
   const userStore = useUserStore()
   const PAGE_SIZE = 250
 
@@ -629,54 +627,65 @@
     return options
   })
 
-  async function loadMeasurements(options: { reset?: boolean } = {}) {
-    const reset = options.reset ?? false
-    const query: Record<string, string | number> = {
-      limit: PAGE_SIZE
-    }
+  let historyRequest = 0
+  const loading = ref(true)
+  async function loadMeasurements(reset: boolean) {
+    if (!reset && (loading.value || loadingMore.value || !hasMoreEntries.value)) return
+    const request = ++historyRequest
+    loading.value = reset
+    loadingMore.value = !reset
+    try {
+      const query: Record<string, string | number> = {
+        limit: PAGE_SIZE
+      }
 
-    if (!reset && nextCursor.value) {
-      query.cursorRecordedAt = nextCursor.value.recordedAt
-      query.cursorId = nextCursor.value.id
-    }
+      if (historyMetricFilter.value !== 'all') query.historyMetricKey = historyMetricFilter.value
+      if (historySourceFilter.value !== 'all') query.historySource = historySourceFilter.value
+      if (!reset && nextCursor.value) {
+        query.includeLatest = 'false'
+        query.cursorRecordedAt = nextCursor.value.recordedAt
+        query.cursorId = nextCursor.value.id
+      }
 
-    const response = (await ($fetch as any)('/api/body-measurements', {
-      query
-    })) as {
-      items?: any[]
-      latestByMetric?: Record<string, any>
-      latestByMetricSource?: Record<string, Record<string, any>>
-      pageInfo?: {
-        hasMore?: boolean
-        nextCursor?: { recordedAt: string; id: string } | null
+      const response = (await ($fetch as any)('/api/body-measurements', {
+        query
+      })) as {
+        items?: any[]
+        latestByMetric?: Record<string, any>
+        latestByMetricSource?: Record<string, Record<string, any>>
+        pageInfo?: {
+          hasMore?: boolean
+          nextCursor?: { recordedAt: string; id: string } | null
+        }
+      }
+
+      if (request !== historyRequest) return
+      if (reset) {
+        latestMetricEntries.value = response.latestByMetric || {}
+        latestMetricSourceEntries.value = response.latestByMetricSource || {}
+      }
+      entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
+      hasMoreEntries.value = Boolean(response.pageInfo?.hasMore)
+      nextCursor.value = response.pageInfo?.nextCursor || null
+    } catch (error) {
+      if (request === historyRequest) throw error
+    } finally {
+      if (request === historyRequest) {
+        loading.value = false
+        loadingMore.value = false
       }
     }
-
-    latestMetricEntries.value = response.latestByMetric || {}
-    latestMetricSourceEntries.value = response.latestByMetricSource || {}
-    entries.value = reset ? response.items || [] : [...entries.value, ...(response.items || [])]
-    hasMoreEntries.value = Boolean(response.pageInfo?.hasMore)
-    nextCursor.value = response.pageInfo?.nextCursor || null
   }
 
-  async function refreshMeasurements() {
-    await loadMeasurements({ reset: true })
-  }
-
-  async function loadMoreMeasurements() {
-    if (!hasMoreEntries.value || loadingMore.value) return
-
-    loadingMore.value = true
-    try {
-      await loadMeasurements()
-    } finally {
-      loadingMore.value = false
-    }
-  }
+  const refreshMeasurements = () => loadMeasurements(true)
+  const loadMoreMeasurements = () => loadMeasurements(false)
 
   // In the browser only: a `$fetch` during the server render has no session cookie.
-  const loading = ref(true)
-  onMounted(async () => {
+  watch([historyMetricFilter, historySourceFilter], loadHistory)
+  onMounted(loadHistory)
+  async function loadHistory() {
+    hasMoreEntries.value = false
+    nextCursor.value = null
     try {
       await refreshMeasurements()
     } catch (error: any) {
@@ -688,10 +697,8 @@
           tr('measurements_toast_load_failed_desc', 'Could not load measurement history.'),
         color: 'error'
       })
-    } finally {
-      loading.value = false
     }
-  })
+  }
 
   function formatMetricName(entry: any) {
     const knownMetric = metricOptions.value.find((option) => option.value === entry.metricKey)
@@ -852,7 +859,7 @@
         preferredSources: nextPreferredSources
       }
     })
-    emit('changed')
+    if (metricKey === 'weight') emit('changed')
   }
 
   // An entry keeps its id while it is for the same metric and time, so that sending it again
@@ -932,8 +939,8 @@
       heightFt.value = null
       heightIn.value = null
       recordedAt.value = toDateTimeLocalInput(new Date())
+      if (selectedMetric.value === 'weight') emit('changed')
       await refreshMeasurements()
-      emit('changed')
 
       toast.add({
         title: t.value('measurements_toast_added_title'),
@@ -961,8 +968,8 @@
         }
       })
 
+      if (entry.metricKey === 'weight') emit('changed')
       await refreshMeasurements()
-      emit('changed')
       toast.add({
         title: t.value('measurements_toast_deleted_title'),
         description: t.value('measurements_toast_deleted_desc'),
@@ -1033,8 +1040,8 @@
         }
       })
 
+      if (editingEntry.value.metricKey === 'weight') emit('changed')
       await refreshMeasurements()
-      emit('changed')
       showEditModal.value = false
       toast.add({
         title: t.value('measurements_toast_updated_title'),

@@ -98,7 +98,10 @@ export const deduplicateWorkoutsTask = task({
 
       const since = compareAgainSince()
       const duplicateGroups = await groupByRecording(prisma, workouts, (all) =>
-        deduplicationService.findDuplicateGroups(all, { compareAgainSince: since })
+        deduplicationService.findDuplicateGroups(all, {
+          compareAgainSince: since,
+          automatic: !dryRun && !targetBestWorkoutIds && !reviewedGroups
+        })
       )
 
       logger.log(`Identified ${duplicateGroups.length} duplicate groups`)

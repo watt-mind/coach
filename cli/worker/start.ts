@@ -1211,6 +1211,11 @@ export async function processMainTaskJob(
     const fullQueueDelayMs = options.concurrencyKey ? FULL_USER_QUEUE_DELAY_MS : FULL_QUEUE_DELAY_MS
     const deferJob = token
       ? async (): Promise<never> => {
+          // After a failure, a delayed retry can be waiting for a slot or still in backoff.
+          // BullMQ increments attemptsMade on failure, so this marker expires with the attempt.
+          if (job.attemptsMade > 0 && job.data.slotWaitAttempt !== job.attemptsMade) {
+            await job.updateData({ ...job.data, slotWaitAttempt: job.attemptsMade })
+          }
           await job.moveToDelayed(Date.now() + fullQueueDelayMs, token)
           throw new DelayedError()
         }

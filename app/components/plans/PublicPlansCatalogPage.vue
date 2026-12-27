@@ -15,6 +15,9 @@
           <UButton size="lg" class="public-action mt-6" @click="() => refresh()">{{
             t('public_try_again')
           }}</UButton>
+          <UButton color="neutral" variant="ghost" @click="clearFilters">{{
+            t('public_reset')
+          }}</UButton>
         </div>
 
         <!-- Without a filter an empty list means that nothing is published, so filters are no use. -->
@@ -285,6 +288,10 @@
   const showFilters = ref(false)
   const field = { base: 'min-h-11 xl:min-h-9' }
 
+  function positiveInteger(value: unknown, max: number) {
+    const number = Number(value)
+    return Number.isInteger(number) && number > 0 && number <= max ? number : undefined
+  }
   const filters = reactive<{
     q: string
     sport?: PlanSport
@@ -302,8 +309,8 @@
     subtype: activeSubtypeLabel.value || undefined,
     skillLevel: (route.query.skillLevel as PlanSkillLevel) || undefined,
     language: (route.query.language as PlanLanguage) || undefined,
-    daysPerWeek: route.query.daysPerWeek ? Number(route.query.daysPerWeek) : undefined,
-    lengthWeeks: route.query.lengthWeeks ? Number(route.query.lengthWeeks) : undefined,
+    daysPerWeek: positiveInteger(route.query.daysPerWeek, 14),
+    lengthWeeks: positiveInteger(route.query.lengthWeeks, 52),
     weeklyVolumeBand: (route.query.weeklyVolumeBand as PlanVolumeBand) || undefined,
     accessState: (route.query.accessState as Exclude<PlanAccessState, 'PRIVATE'>) || undefined,
     sort: (route.query.sort as string) || DEFAULT_SORT
@@ -316,17 +323,6 @@
       filters.subtype = subtype || undefined
     },
     { immediate: true }
-  )
-
-  watch(
-    () => filters.sport,
-    (newSport) => {
-      if (!newSport) return
-      const nextSubtypeOptions = getSportSubtypeOptions(newSport)
-      if (filters.subtype && !nextSubtypeOptions.includes(filters.subtype)) {
-        filters.subtype = undefined
-      }
-    }
   )
 
   const subtypeOptions = computed(() => {
@@ -346,8 +342,8 @@
         subtype: filters.subtype,
         skillLevel: filters.skillLevel,
         language: filters.language,
-        daysPerWeek: filters.daysPerWeek,
-        lengthWeeks: filters.lengthWeeks,
+        daysPerWeek: positiveInteger(filters.daysPerWeek, 14),
+        lengthWeeks: positiveInteger(filters.lengthWeeks, 52),
         weeklyVolumeBand: filters.weeklyVolumeBand,
         accessState: filters.accessState,
         sort: filters.sort
@@ -389,8 +385,8 @@
         q: filters.q,
         skillLevel: filters.skillLevel,
         language: filters.language,
-        daysPerWeek: filters.daysPerWeek,
-        lengthWeeks: filters.lengthWeeks,
+        daysPerWeek: apiQuery.value.daysPerWeek,
+        lengthWeeks: apiQuery.value.lengthWeeks,
         weeklyVolumeBand: filters.weeklyVolumeBand,
         accessState: filters.accessState,
         sort: filters.sort === DEFAULT_SORT ? undefined : filters.sort
@@ -458,7 +454,10 @@
 
   function handleSportChange(value?: string) {
     filters.sport = (value as PlanSport) || undefined
-    if (!filters.sport) {
+    if (
+      !filters.sport ||
+      (filters.subtype && !getSportSubtypeOptions(filters.sport).includes(filters.subtype))
+    ) {
       filters.subtype = undefined
     }
 

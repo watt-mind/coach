@@ -1,3 +1,4 @@
+import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 
@@ -9,28 +10,6 @@ export default defineEventHandler(async (event) => {
 
   const userId = session.user.id
 
-  const activeMessages = await prisma.systemMessage.findMany({
-    where: {
-      isActive: true,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-      dismissals: {
-        none: {
-          userId: userId
-        }
-      }
-    },
-    orderBy: {
-      createdAt: 'desc'
-    },
-    take: 5 // Fetch a few candidates in case the latest is filtered out
-  })
-
-  // If no messages, return null early
-  if (activeMessages.length === 0) {
-    return { message: null }
-  }
-
-  // Fetch user details needed for filtering
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -44,39 +23,23 @@ export default defineEventHandler(async (event) => {
     return { message: null }
   }
 
-  const targetedGrowthTypes = new Set(['ADVERT', 'SHARE'])
-  let selectedMessage = null
-
-  const userAgeMs = new Date().getTime() - user.createdAt.getTime()
-
-  for (const msg of activeMessages) {
-    const minAgeMs = (msg.minUserAgeDays || 0) * 24 * 60 * 60 * 1000
-    const isTargetedGrowthType = targetedGrowthTypes.has(msg.type)
-
-    if (isTargetedGrowthType) {
-      if (user.subscriptionTier !== 'FREE') {
-        continue
-      }
-
-      if (userAgeMs < minAgeMs) {
-        continue
-      }
-
-      if (msg.type === 'SHARE' && user.shareRewardClaimedAt) {
-        continue
-      }
-
-      selectedMessage = msg
-      break
-    } else {
-      if (userAgeMs < minAgeMs) {
-        continue
-      }
-
-      selectedMessage = msg
-      break
-    }
-  }
-
+  const now = new Date()
+  const minAge = Math.floor((now.getTime() - user.createdAt.getTime()) / 86400000)
+  const excludedTypes =
+    user.subscriptionTier !== 'FREE'
+      ? ['ADVERT', 'SHARE']
+      : user.shareRewardClaimedAt
+        ? ['SHARE']
+        : []
+  const selectedMessage = await prisma.systemMessage.findFirst({
+    where: {
+      isActive: true,
+      minUserAgeDays: { lte: minAge },
+      type: { notIn: excludedTypes },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      dismissals: { none: { userId } }
+    },
+    orderBy: { createdAt: 'desc' }
+  })
   return { message: selectedMessage }
 })

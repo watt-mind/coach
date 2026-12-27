@@ -82,6 +82,7 @@ it("enters and shows measurement times in the athlete's timezone", async () => {
   await vm.saveMeasurement()
 
   const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(wrapper.emitted('changed')).toHaveLength(1)
   expect(post?.[1].body.recordedAt).toBe('2026-12-24T18:00:00.000Z')
   expect(vm.formatRecordedAt({ recordedAt: '2026-12-24T18:00:00.000Z' })).toBe('2026-12-25 07:00')
   // A wellness entry is a calendar day and does not move
@@ -166,5 +167,75 @@ it('tells the page after a saved measurement, so that the weight in effect is re
   await vm.saveMeasurement()
 
   expect(wrapper.emitted('changed')).toHaveLength(1)
+  wrapper.unmount()
+})
+
+it('starts a new history page when filtering for an older measurement', async () => {
+  const height = { metricKey: 'height', source: 'manual_edit', value: 180, unit: 'cm' }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({
+      items: [],
+      latestByMetric: { height },
+      pageInfo: { hasMore: true, nextCursor: { id: 'old', recordedAt: '2026-01-01' } }
+    })
+    .mockResolvedValue({ items: [height] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  await vi.waitFor(() => expect(vm.hasMoreEntries).toBe(true))
+  vm.historyMetricFilter = 'height'
+  vm.historySourceFilter = 'manual'
+  await vi.waitFor(() => expect(vm.filteredEntries).toEqual([height]))
+  expect(fetch.mock.calls.at(-1)?.[1].query).toEqual({
+    limit: 250,
+    historyMetricKey: 'height',
+    historySource: 'manual'
+  })
+  wrapper.unmount()
+})
+
+it('does not let Load more replace a refresh after editing a measurement', async () => {
+  const fresh = Promise.withResolvers<any>()
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({
+      items: [],
+      pageInfo: { hasMore: true, nextCursor: { id: 'old', recordedAt: '2026-03-01' } }
+    })
+    .mockReturnValueOnce(fresh.promise)
+    .mockResolvedValue({ items: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  const refresh = vm.refreshMeasurements()
+  await vm.loadMoreMeasurements()
+  fresh.resolve({ items: [{ id: 'fresh', metricKey: 'weight', source: 'manual' }] })
+  await refresh
+  expect(vm.entries[0]?.id).toBe('fresh')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  wrapper.unmount()
+})
+it('keeps loading until the latest filter request settles', async () => {
+  const older = Promise.withResolvers<any>(),
+    newer = Promise.withResolvers<any>()
+  vi.stubGlobal(
+    '$fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce({ items: [] })
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(newer.promise)
+  )
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  const first = vm.loadHistory(),
+    second = vm.loadHistory()
+  older.resolve({ items: [] })
+  await first
+  expect(vm.loading).toBe(true)
+  newer.resolve({ items: [] })
+  await second
+  expect(vm.loading).toBe(false)
   wrapper.unmount()
 })

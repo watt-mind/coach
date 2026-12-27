@@ -299,7 +299,7 @@
               class="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3"
             >
               <UCard
-                v-for="template in filteredTemplates"
+                v-for="template in visibleTemplates"
                 :key="template.id"
                 data-mouse-shortcut
                 class="group cursor-pointer transition-colors hover:ring-accented"
@@ -467,12 +467,12 @@
             </div>
 
             <div v-else class="space-y-6">
-              <section v-for="group in templateGroups" :key="group.key" class="space-y-3">
+              <section v-for="group in visibleGroups" :key="group.key" class="space-y-3">
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <h2 class="text-lg font-semibold text-highlighted">{{ group.label }}</h2>
                     <p class="text-xs text-muted">
-                      {{ tl('workouts_items', { count: group.items.length }) }}
+                      {{ tl('workouts_items', { count: group.total }) }}
                     </p>
                   </div>
                 </div>
@@ -589,6 +589,13 @@
                 </div>
               </section>
             </div>
+            <UPagination
+              v-if="templateCount > pageSize"
+              v-model:page="templatePage"
+              :total="templateCount"
+              :items-per-page="pageSize"
+              class="mt-4 flex justify-center"
+            />
           </div>
         </div>
       </div>
@@ -1087,6 +1094,35 @@
     ].filter((group) => group.items.length > 0)
   })
 
+  const pageSize = 24
+  const templatePage = ref(1)
+  const templateCount = computed(
+    () =>
+      filteredTemplates.value.length +
+      templateGroups.value.reduce((sum, g) => sum + g.items.length, 0)
+  )
+  watch([searchQuery, selectedType, selectedDuration, sortBy, selectedScope, librarySource], () => {
+    templatePage.value = 1
+  })
+  watch(templateCount, (count) => {
+    const lastPage = Math.max(1, Math.ceil(count / pageSize))
+    if (templatePage.value > lastPage) templatePage.value = lastPage
+  })
+  const pageOffset = computed(() => (templatePage.value - 1) * pageSize)
+  const visibleTemplates = computed(() =>
+    filteredTemplates.value.slice(pageOffset.value, pageOffset.value + pageSize)
+  )
+  const visibleGroups = computed(() => {
+    let offset = pageOffset.value
+    return templateGroups.value
+      .map((group) => {
+        const total = group.items.length
+        const items = group.items.slice(Math.max(0, offset), Math.max(0, offset + pageSize))
+        offset -= total
+        return { ...group, total, items }
+      })
+      .filter((group) => group.items.length)
+  })
   function createNewTemplate() {
     editingTemplate.value = null
     isEditorOpen.value = true

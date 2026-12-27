@@ -139,3 +139,18 @@ it('takes today after midnight in a form opened the evening before', async () =>
   wrapper.unmount()
   vi.useRealTimers()
 })
+
+it('reuses the manual entry id when the response was lost', async () => {
+  const { type, submit } = await open('2026-01-14')
+  await type('input[aria-required]', 'Ride')
+  await type('input[placeholder="60"]', '30')
+  const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  await submit()
+  await flushPromises()
+  await submit()
+  await flushPromises()
+  const ids = fetch.mock.calls.map(([, options]) => options.body.entryId)
+  expect(ids[0]).toBeTruthy()
+  expect(ids).toEqual([ids[0], ids[0]])
+})

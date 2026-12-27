@@ -129,33 +129,27 @@ describe('DailyCheckinModal notes', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
       method: 'PATCH',
-      body: { questions: [{ id: 'q', text: 'Rested?', answer: null }] }
-    })
-  })
-
-  it('says which answer it saw on a removed question', async () => {
-    const questions = [
-      { id: 'q', text: 'Rested?' },
-      { id: 'r', text: 'Sore?', answer: 'NO' }
-    ]
-    const { vm, fetchMock } = await openWith(
-      { ...checkin, status: 'COMPLETED', questions },
-      null,
-      2
-    )
-
-    vm.removeQuestion('r')
-    await vm.submit()
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
-      method: 'PATCH',
       body: {
-        questions: [{ id: 'q', text: 'Rested?', answer: null }],
-        seenAnswers: { r: 'NO' }
+        expectedQuestions: questions,
+        questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }]
       }
     })
   })
 
+  it('shows the saved questions and preserves the note after a removal conflict', async () => {
+    const { vm, fetchMock } = await openWith({ ...checkin, status: 'COMPLETED' })
+    vm.removeQuestion('q')
+    vm.userNotes = 'Draft'
+    const questions = [{ id: 'q', text: 'Rested?', answer: 'NO' }]
+    fetchMock.mockRejectedValueOnce({
+      statusCode: 409,
+      data: { data: { questions, status: 'COMPLETED' } }
+    })
+    await vm.submit()
+    expect(vm.localQuestions).toEqual(questions)
+    expect(vm.answers.q).toBe('NO')
+    expect(vm.userNotes).toBe('Draft')
+  })
   it('does not carry answers from a history entry over to today', async () => {
     const today = { ...checkin, status: 'COMPLETED', questions: [{ id: 'q', text: 'Rested?' }] }
     const { vm, sentBody } = await openWith(today)

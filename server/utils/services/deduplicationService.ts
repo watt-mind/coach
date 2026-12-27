@@ -41,6 +41,7 @@ export interface DuplicateGroup {
   toShow?: string[]
   /** Visible workouts that were only brought together when they were compared once more. */
   comparedAgain?: true
+  uncertain?: true
 }
 
 export type HiddenWorkoutIssue = 'cycle' | 'no_link' | 'foreign_link' | 'separate_recording'
@@ -383,6 +384,10 @@ function countsTwice(w1: any, w2: any, workouts: any[]): boolean {
   if (haveDistances) {
     return isClose(w1.distanceMeters, w2.distanceMeters, 20)
   }
+  return sameTitle(w1, w2)
+}
+
+function sameTitle(w1: any, w2: any) {
   const title = (w: any) => w.title?.trim().toLowerCase()
   return Boolean(title(w1)) && title(w1) === title(w2)
 }
@@ -423,6 +428,7 @@ export const DEDUPLICATE_WORKOUT_SELECT = {
   userId: true,
   source: true,
   externalId: true,
+  createdAt: true,
   date: true,
   title: true,
   type: true,
@@ -542,28 +548,102 @@ export async function findStoredPrimary(tx: any, workoutId: string): Promise<str
 
 type SeparationCheck = (w1: any, w2: any) => boolean
 
+/** Only a quick repeat of the same draft is strong evidence that the athlete saved it twice. */
+function repeatedManualSave(a: any, b: any) {
+  return (
+    a.title === b.title &&
+    a.type === b.type &&
+    +new Date(a.date) === +new Date(b.date) &&
+    a.durationSec === b.durationSec &&
+    a.distanceMeters === b.distanceMeters &&
+    Math.abs(+new Date(a.createdAt) - +new Date(b.createdAt)) <= 5 * 60_000
+  )
+}
+
 /**
  * Pairs of entries that the athlete logged by hand and that only look like copies: without a time,
  * every session of a day is stored at noon. So the same start says nothing, unless both are for one
- * plan. Entries for two different plans are never copies.
+ * plan or one was saved twice. Entries for two different plans are never copies.
  */
-function findSeparateLogs(workouts: any[]): Array<[any, any]> {
+function separateManualLogs(workouts: any[]): Array<[any, any]> {
   const logs = workouts
     .filter((w) => w.source === 'manual')
-    .map((workout) => ({ workout, start: new Date(workout.date).getTime() }))
-    .sort((a, b) => a.start - b.start)
+    .sort((a, b) => +new Date(a.date) - +new Date(b.date))
   const pairs: Array<[any, any]> = []
-  logs.forEach(({ workout: w1, start }, index) => {
-    for (let i = index + 1; logs[i] && logs[i]!.start - start <= MAX_COPY_START_GAP_MS; i++) {
-      const w2 = logs[i]!.workout
-      const havePlans = w1.plannedWorkoutId && w2.plannedWorkoutId
-      const areSeparate = havePlans
-        ? w1.plannedWorkoutId !== w2.plannedWorkoutId
-        : logs[i]!.start === start
-      if (areSeparate && deduplicationService.areDuplicates(w1, w2)) pairs.push([w1, w2])
+  for (const [i, first] of logs.entries()) {
+    for (let j = i + 1; j < logs.length; j++) {
+      const second = logs[j]
+      if (+new Date(second.date) - +new Date(first.date) > MAX_COPY_START_GAP_MS) break
+      const areSeparate =
+        first.plannedWorkoutId && second.plannedWorkoutId
+          ? first.plannedWorkoutId !== second.plannedWorkoutId
+          : +new Date(first.date) === +new Date(second.date) && !repeatedManualSave(first, second)
+      if (areSeparate && deduplicationService.areDuplicates(first, second))
+        pairs.push([first, second])
     }
-  })
+  }
   return pairs
+}
+
+// A synthetic noon start cannot decide between two rides. Reserve the strongest
+// pairs across the whole window before any recording can claim a weaker match.
+function assignManualLogs(logs: any[], recordings: any[], areSeparated: SeparationCheck) {
+  const assignments = new Map<string, any>()
+  if (!logs.length) return assignments
+  const start = (w: any) => +new Date(w.date)
+  const sorted = recordings.filter((w) => w.source !== 'manual').sort((a, b) => start(a) - start(b))
+  const pairs: Array<{ log: any; recording: any; plan: boolean; title: boolean; gap: number }> = []
+  let first = 0
+  for (const log of [...logs].sort((a, b) => start(a) - start(b))) {
+    while (first < sorted.length && start(sorted[first]) < start(log) - MAX_COPY_START_GAP_MS)
+      first++
+    for (let i = first; i < sorted.length; i++) {
+      const recording = sorted[i]
+      if (start(recording) > start(log) + MAX_COPY_START_GAP_MS) break
+      if (areSeparated(recording, log) || !deduplicationService.areDuplicates(recording, log))
+        continue
+      const gap = Math.abs(log.durationSec - recording.durationSec)
+      pairs.push({
+        log,
+        recording,
+        gap,
+        plan: Boolean(log.plannedWorkoutId && log.plannedWorkoutId === recording.plannedWorkoutId),
+        title: strictDurationMatch(log, recording) && sameTitle(log, recording)
+      })
+    }
+  }
+  pairs.sort(
+    (a, b) =>
+      Number(b.plan) - Number(a.plan) ||
+      Number(b.title) - Number(a.title) ||
+      a.gap - b.gap ||
+      Number(sameTitle(b.log, b.recording)) - Number(sameTitle(a.log, a.recording)) ||
+      a.log.id.localeCompare(b.log.id) ||
+      a.recording.id.localeCompare(b.recording.id)
+  )
+  const taken = new Set<string>()
+  for (const { recording, log } of pairs) {
+    if (assignments.has(log.id) || taken.has(recording.id)) continue
+    assignments.set(log.id, recording)
+    taken.add(recording.id)
+    // The same session from another source is no second one to assign a log to.
+    for (const copy of sorted) {
+      if (
+        copy.source !== recording.source &&
+        !areSeparated(recording, copy) &&
+        deduplicationService.areDuplicates(recording, copy)
+      )
+        taken.add(copy.id)
+    }
+  }
+  return assignments
+}
+
+function strictDurationMatch(a: any, b: any) {
+  return (
+    Math.abs(a.durationSec - b.durationSec) <=
+    Math.max(3 * 60, Math.max(a.durationSec, b.durationSec) * 0.05)
+  )
 }
 
 /**
@@ -574,7 +654,7 @@ function findSeparateLogs(workouts: any[]): Array<[any, any]> {
 function separationCheck(
   workouts: any[],
   workoutsById: Map<string, any>,
-  separateLogs = findSeparateLogs(workouts)
+  separateLogs = separateManualLogs(workouts)
 ): SeparationCheck {
   const separations = [
     ...workouts.flatMap((w) =>
@@ -678,24 +758,37 @@ export const deduplicationService = {
    */
   findDuplicateGroups(
     allWorkouts: any[],
-    { compareAgainSince }: { compareAgainSince?: Date } = {}
+    { compareAgainSince, automatic }: { compareAgainSince?: Date; automatic?: boolean } = {}
   ): DuplicateGroup[] {
     const groups: DuplicateGroup[] = []
     const processed = new Set<string>()
-    const separateLogs = findSeparateLogs(allWorkouts)
-    // These come last, so that the recordings of one session find each other before a log joins them,
-    // and first the log whose plan a recording has too.
+    const separateLogs = separateManualLogs(allWorkouts)
+    // Match recordings with each other before assigning competing manual logs.
     const logIds = new Set(separateLogs.flat().map((w) => w.id))
     const recordings = allWorkouts.filter((w) => !logIds.has(w.id))
-    const recordedPlanIds = new Set(recordings.map((w) => w.plannedWorkoutId))
-    const isRecorded = (log: any) => Number(recordedPlanIds.has(log.plannedWorkoutId))
-    const logs = allWorkouts
-      .filter((w) => logIds.has(w.id))
-      .sort((a, b) => isRecorded(b) - isRecorded(a))
+    const logs = allWorkouts.filter((w) => logIds.has(w.id))
+    const workoutsById = new Map(allWorkouts.map((w) => [w.id, w]))
+    const separateOnSync = separationCheck(allWorkouts, workoutsById, separateLogs)
+    const assignments = assignManualLogs(logs, recordings, separateOnSync)
+    // Only unmatched entries may be offered together for review. Keep different
+    // plans and explicit separations apart even when the athlete scans manually.
+    const areSeparated =
+      automatic === false && logs.length
+        ? separationCheck(
+            allWorkouts,
+            workoutsById,
+            separateLogs.filter(
+              ([a, b]) =>
+                (a.plannedWorkoutId && b.plannedWorkoutId) ||
+                assignments.has(a.id) ||
+                assignments.has(b.id)
+            )
+          )
+        : separateOnSync
+    const priority = new Map([...assignments.keys()].map((id, i) => [id, i]))
+    logs.sort((a, b) => (priority.get(a.id) ?? Infinity) - (priority.get(b.id) ?? Infinity))
     const workouts = [...recordings, ...logs]
-    const workoutsById = new Map(workouts.map((w) => [w.id, w]))
-    const areSeparated = separationCheck(workouts, workoutsById, separateLogs)
-    const areOfSeparateRecordings = this.separateRecordingsCheck(workouts)
+    const areOfSeparateRecordings = this.separateRecordingsCheck(workouts, assignments)
     const legs = this.assignFitLegs(workouts)
     const incomplete = this.findIncompleteGarminActivities(workouts, legs, areSeparated)
     const { wholeCopyIds, copiesByLeg, legsToShow } = this.findWholeCopies(
@@ -719,13 +812,15 @@ export const deduplicationService = {
 
         const workout = rows[i]
         const duplicates = [workout]
+        let uncertain = false
         processed.add(workout.id)
 
         for (let j = i + 1; j < rows.length; j++) {
           if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
-          if (processed.has(rows[j].id)) continue
-
           const other = rows[j]
+          if (processed.has(other.id)) continue
+          const assigned = assignments.get(other.id)
+          if (assigned && !duplicates.includes(assigned)) continue
 
           // Different legs of one file, or their copies, never share a group.
           const otherLeg = legs.get(other.id)
@@ -737,10 +832,12 @@ export const deduplicationService = {
           if (duplicates.some((member) => areSeparated(member, other))) continue
 
           if (
-            this.areDuplicates(workout, other) &&
+            this.areDuplicates(assigned ?? workout, other) &&
             !duplicates.some((member) => areOfSeparateRecordings(member, other)) &&
             mayJoin(duplicates, other)
           ) {
+            if (automatic === false && duplicates.some((member) => separateOnSync(member, other)))
+              uncertain = true
             duplicates.push(other)
             processed.add(other.id)
           }
@@ -821,6 +918,7 @@ export const deduplicationService = {
 
           if (!alreadyResolved) {
             groups.push({
+              ...(uncertain ? { uncertain: true } : {}),
               workouts: scoredWorkouts,
               bestWorkoutId: bestWorkout.id,
               toDelete,
@@ -1117,7 +1215,7 @@ export const deduplicationService = {
    * from another provider can resemble several of them and belongs to its best match only, so that
    * it does not bring them together.
    */
-  separateRecordingsCheck(workouts: any[]): SeparationCheck {
+  separateRecordingsCheck(workouts: any[], assignments = new Map<string, any>()): SeparationCheck {
     const startOf = (w: any) => new Date(w.date).getTime()
     const sorted = [...workouts].sort((a, b) => startOf(a) - startOf(b))
     const indexById = new Map(sorted.map((w, index) => [w.id, index]))
@@ -1137,10 +1235,13 @@ export const deduplicationService = {
         }
       }
       const recordings = new Map<string, any>()
+      // An assigned log has the copies of its recording: its own start may be made up.
+      const assigned = assignments.get(workout.id)
       for (const [source, nearby] of nearbyBySource) {
-        const best = this.findBestMatch(workout, nearby)
+        const best = this.findBestMatch(assigned ?? workout, nearby)
         if (best) recordings.set(source, best)
       }
+      if (assigned) recordings.set(assigned.source, assigned)
       recordings.set(workout.source, workout)
       recordingsById.set(workout.id, recordings)
       return recordings
@@ -1486,8 +1587,7 @@ export const deduplicationService = {
       (w1.title.toLowerCase().includes(w2.title.toLowerCase()) ||
         w2.title.toLowerCase().includes(w1.title.toLowerCase()))
 
-    const strictDurationMatch =
-      durationDiff <= Math.max(3 * 60, Math.max(w1.durationSec, w2.durationSec) * 0.05)
+    const durationMatches = strictDurationMatch(w1, w2)
 
     const typeSimilar = this.areTypesSimilar(w1.type, w2.type)
 
@@ -1496,8 +1596,8 @@ export const deduplicationService = {
 
     // For timezone-shift candidates, require stronger evidence than type alone.
     const isDuplicate = isTimezoneShiftCandidate
-      ? Boolean(titleSimilar || (typeSimilar && strictDurationMatch))
-      : Boolean(titleSimilar || typeSimilar || strictDurationMatch)
+      ? Boolean(titleSimilar || (typeSimilar && durationMatches))
+      : Boolean(titleSimilar || typeSimilar || durationMatches)
 
     if (isDuplicate && isDebugPair) {
       logger.log(`Detected duplicate workouts:`, {
@@ -1505,7 +1605,7 @@ export const deduplicationService = {
         w2: { id: w2.id, type: w2.type, source: w2.source, date: w2.date },
         titleSimilar,
         typeSimilar,
-        strictDurationMatch,
+        strictDurationMatch: durationMatches,
         isTimezoneShiftCandidate
       })
     }

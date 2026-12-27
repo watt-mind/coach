@@ -1,4 +1,9 @@
-import { convertElevation, LBS_TO_KG, usesImperialDistance } from '~/utils/metrics'
+import {
+  convertTemperature,
+  convertElevation,
+  LBS_TO_KG,
+  usesImperialDistance
+} from '~/utils/metrics'
 
 /**
  * Conversions between stored values (always metric) and what a miles user reads or types.
@@ -99,11 +104,11 @@ export function localizeChartValue(
   value: number,
   unit: string,
   units: Units,
-  weightUnits?: string | null
+  weightUnits?: Units
 ): { value: number; unit: string } {
-  if (unit === 'kg') {
+  if (unit === 'kg' && weightUnits === 'Pounds') {
     const weight = bodyWeightUnit(weightUnits)
-    return { value: value / weight.factor, unit: weight.label }
+    return { value: bodyValue(value, weight), unit: weight.label }
   }
   const imperial = usesImperialDistance(units)
   if (unit === 'elevation') {
@@ -120,12 +125,12 @@ export function localizeStream<T>(
   data: T,
   unit: string,
   units: Units,
-  temperatureUnits?: string | null
+  temperatureUnits?: Units
 ): { data: T; unit: string } {
   if (key === 'temp' && temperatureUnits === 'Fahrenheit') {
-    const fahrenheit = (point: unknown) =>
-      typeof point === 'number' ? round((point * 9) / 5 + 32, 1) : point
-    return { data: (Array.isArray(data) ? data.map(fahrenheit) : data) as T, unit: '°F' }
+    const convert = (point: unknown) =>
+      typeof point === 'number' ? round(convertTemperature(point, temperatureUnits), 1) : point
+    return { data: (Array.isArray(data) ? data.map(convert) : convert(data)) as T, unit: '°F' }
   }
   if (!usesImperialDistance(units) || (key !== 'altitude' && key !== 'distance')) {
     return { data, unit }

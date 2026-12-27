@@ -157,6 +157,35 @@ describe('POST /api/integrations/sync', () => {
     expect(tasks.trigger).not.toHaveBeenCalled()
   })
 
+  it('starts a new run for another range or an immediate retry after completion', async () => {
+    const handler = await getHandler()
+    const retained = new Map<string, string>()
+    let jobs = 0
+    vi.mocked(tasks.trigger).mockImplementation(async (_task, _payload, options: any) => {
+      const key = options?.idempotencyKey
+      if (key && retained.has(key)) return { id: retained.get(key) } as any
+      const id = 'run_' + ++jobs
+      if (key) retained.set(key, id)
+      return { id } as any
+    })
+    const sync = (days: number) => handler({ body: { provider: 'all', days } } as any)
+    const a = await sync(7),
+      b = await sync(30),
+      retry = await sync(30)
+    expect(a.jobId).not.toBe(b.jobId)
+    expect(b.jobId).not.toBe(retry.jobId)
+  })
+  it('shares concurrent dispatches only for the same range', async () => {
+    const handler = await getHandler()
+    const pending = Promise.withResolvers<any>()
+    vi.mocked(tasks.trigger).mockReturnValue(pending.promise)
+    const sync = (days: number) => handler({ body: { provider: 'all', days } } as any)
+    const requests = [sync(7), sync(7), sync(30)]
+    await vi.waitFor(() => expect(tasks.trigger).toHaveBeenCalledTimes(2))
+    pending.resolve({ id: 'job-1' })
+    await Promise.all(requests)
+    expect(tasks.trigger).toHaveBeenCalledTimes(2)
+  })
   it('starts sync-all after stale sync status is cleared', async () => {
     const handler = await getHandler()
 

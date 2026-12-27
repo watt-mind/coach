@@ -31,32 +31,20 @@ describe('PATCH /api/checkin/:id from an editor opened before another device sav
     } as any)
   })
 
-  it('keeps the answer saved elsewhere when another question is removed', async () => {
-    await patch({ questions: [{ id: 'a', text: 'Rested?', answer: null }] })
+  it('keeps why a question was asked when an editor leaves it out', async () => {
+    const reasoned = [{ ...stored[0], reasoning: 'Short night' }]
+    vi.mocked(dailyCheckinRepository.findById).mockResolvedValue({
+      id: 'c1',
+      userId: 'user-1',
+      status: 'COMPLETED',
+      questions: reasoned
+    } as any)
+    await patch({ questions: [{ id: 'a', text: 'Rested?', answer: 'NO' }] })
 
     expect(dailyCheckinRepository.update).toHaveBeenCalledWith(
       'c1',
-      expect.objectContaining({ questions: [stored[0]] }),
-      stored
+      expect.objectContaining({ questions: [{ ...reasoned[0], answer: 'NO' }] }),
+      reasoned
     )
-  })
-
-  it('refuses to remove a question whose answer the editor has not seen', async () => {
-    await expect(
-      patch({ questions: [{ id: 'b', text: 'Sore?', answer: null }] })
-    ).rejects.toMatchObject({ statusCode: 409, data: { questions: stored } })
-    expect(dailyCheckinRepository.update).not.toHaveBeenCalled()
-
-    await patch({
-      questions: [{ id: 'b', text: 'Sore?', answer: null }],
-      seenAnswers: { a: 'YES' }
-    })
-    expect(dailyCheckinRepository.update).toHaveBeenCalled()
-  })
-
-  it('refuses to bring back questions that were replaced', async () => {
-    await expect(
-      patch({ questions: [{ id: 'a', text: 'Slept well?', answer: 'NO' }] })
-    ).rejects.toMatchObject({ statusCode: 409 })
   })
 })

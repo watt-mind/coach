@@ -104,3 +104,14 @@ describe('workout map page', () => {
     expect(page.selectedSegmentSummary).toBeNull()
   })
 })
+
+it('uses Fahrenheit on the map temperature scale and readings', async () => {
+  const page = await mount(
+    { data: { id: 'w1', title: 'Ride' } },
+    { data: { time: [0, 1], latlng: route, temp: [0, 20] } }
+  )
+  page.userStore.profile = { temperatureUnits: 'Fahrenheit' }
+  await flushPromises()
+  expect(page.displayStreams.temp).toEqual([32, 68])
+  expect(page.getStreamMetadata('temp').unit).toBe('°F')
+})

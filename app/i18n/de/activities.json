@@ -181,6 +181,7 @@
   "dedup_done": "Bereinigung abgeschlossen",
   "dedup_duplicate": "Duplikat",
   "dedup_found": "{count, plural, one {<b>#</b> Gruppe doppelter Aktivitäten gefunden.} other {<b>#</b> Gruppen doppelter Aktivitäten gefunden.}}",
+  "dedup_check_before_merging": "Vor dem Zusammenführen prüfen",
   "dedup_group": "Gruppe",
   "dedup_intro": "Durchsuche deinen Aktivitätsverlauf nach doppelten Workouts. Wir erkennen ähnliche Aktivitäten anhand von Zeit, Dauer und Metadaten, und du prüfst sie vor dem Zusammenführen.",
   "dedup_keeping": "Behalten (beste Version)",

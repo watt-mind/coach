@@ -176,3 +176,10 @@ export const webhookQueue = createQueueProxy(getWebhookQueueInstance)
 export const pingQueue = createQueueProxy(getPingQueueInstance)
 export const streamsQueue = createQueueProxy(getStreamsQueueInstance)
 export const mainTaskQueue = createQueueProxy(getMainTaskQueueInstance)
+
+export const monitoredQueues = [
+  { name: 'Webhook Queue', queue: webhookQueue },
+  { name: 'Streams Queue', queue: streamsQueue },
+  { name: 'Ping Queue', queue: pingQueue },
+  { name: 'Main Task Queue', queue: mainTaskQueue }
+]

@@ -94,6 +94,20 @@ describe('processWahooWebhookEvent', () => {
       })
     })
 
+    it('requests the day of a late upload separately without saving the posted workout', async () => {
+      await processEvent(buildPayload())
+      await processEvent(
+        buildPayload({ workout_summary: { workout: { starts: '2025-11-09T15:00:00Z' } } })
+      )
+      expect(upsert).not.toHaveBeenCalled()
+      expect(add.mock.calls[1]![1].payload).toMatchObject({
+        startDate: '2025-11-09T00:00:00.000Z',
+        endDate: '2025-11-09T23:59:59.999Z'
+      })
+      expect(add.mock.calls[1]![2].deduplication.id).not.toBe(
+        add.mock.calls[0]![2].deduplication.id
+      )
+    })
     it('gives repeated events one key and starts the run when the key ends', async () => {
       await processEvent(buildPayload())
       vi.advanceTimersByTime(60_000)

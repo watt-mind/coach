@@ -20,7 +20,7 @@
   import DensityHeatmap from './DensityHeatmap.vue'
 
   const { errorText, serverText } = useServerMessage()
-  const { getUserLocalDate, timezone } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
   const withRecoveryLabels = useRecoveryContextLabels()
 
   interface WidgetDataset {
@@ -239,7 +239,7 @@
   }
 
   function resolveTimeRange() {
-    return resolveAnalyticsTimeRange(props.config.timeRange, getUserLocalDate())
+    return resolveAnalyticsTimeRange(props.config.timeRange, localDay.value)
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
@@ -675,7 +675,8 @@
   async function fetchData() {
     if (import.meta.server) return
 
-    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
+    const timeRange = resolveTimeRange()
+    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
     if (isShown && lastFetchedConfig.value === currentConfigStr) return
@@ -722,7 +723,6 @@
 
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
-      const timeRange = resolveTimeRange()
       const { _meta, instanceId, ...savedConfig } = props.config
       const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
@@ -816,6 +816,9 @@
     }
   }
 
+  watch(localDay, () => {
+    if (props.config.timeRange?.type !== 'fixed') void fetchData()
+  })
   watch(() => props.config, fetchData, { deep: true })
   // Series labels are built when the data arrives, so a new language needs a new build
   watch(

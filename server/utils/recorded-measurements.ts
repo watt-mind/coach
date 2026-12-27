@@ -3,17 +3,25 @@ import { formatDateUTC, formatUserDate, getUserLocalDate } from './date'
 const DAY_MS = 24 * 60 * 60 * 1000
 const CLOCK_SKEW_MS = 5 * 60 * 1000
 
+/** Until when measurements count: a wellness record names a day, so it counts from that day on. */
+export function measurementCutoffs(timezone: string, now: Date = new Date()) {
+  return {
+    instant: new Date(now.getTime() + CLOCK_SKEW_MS),
+    tomorrow: new Date(getUserLocalDate(timezone, now).getTime() + DAY_MS)
+  }
+}
+
 /**
  * Leaves out measurements dated ahead: they are not the current value until their time. A wellness
  * record names a calendar day at UTC midnight, so it counts once the athlete reaches that day.
  */
 export function recordedByNow(timezone: string, now: Date = new Date()) {
-  const tomorrow = new Date(getUserLocalDate(timezone, now).getTime() + DAY_MS)
+  const { instant, tomorrow } = measurementCutoffs(timezone, now)
   return {
     OR: [
       {
         OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }],
-        recordedAt: { lte: new Date(now.getTime() + CLOCK_SKEW_MS) }
+        recordedAt: { lte: instant }
       },
       { sourceRefType: 'wellness', recordedAt: { lt: tomorrow } }
     ]
@@ -50,4 +58,20 @@ export function isLaterMeasurement(a: DatedMeasurement, b: DatedMeasurement, tim
   const isDayRecord = a.sourceRefType === 'wellness'
   if (isDayRecord !== (b.sourceRefType === 'wellness')) return !isDayRecord
   return a.recordedAt > b.recordedAt
+}
+
+export function buildSourceWhereFilter(preferredSource: string) {
+  if (preferredSource === 'profile') {
+    return { in: ['profile', 'profile_manual', 'profile_locked'] }
+  }
+  if (preferredSource === 'manual') {
+    return { in: ['manual', 'manual_measurement', 'manual_edit'] }
+  }
+  if (preferredSource === 'oauth') {
+    return { startsWith: 'oauth:' }
+  }
+  if (preferredSource === 'unknown') {
+    return { in: ['unknown', ''] }
+  }
+  return preferredSource
 }

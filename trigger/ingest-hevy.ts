@@ -262,7 +262,13 @@ export const ingestHevyTask = task({
           )
           loads.record(existingWorkout, workout)
 
-          if (!existingWorkout) newWorkouts++
+          // An interrupted import may have committed the row before it saved the sets.
+          if (
+            !existingWorkout ||
+            !integration.lastSyncAt ||
+            existingWorkout.createdAt > integration.lastSyncAt
+          )
+            newWorkouts++
         }
 
         totalSynced += workouts.length

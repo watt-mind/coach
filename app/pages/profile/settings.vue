@@ -113,7 +113,7 @@
 
           <ProfileMeasurementsSettings
             v-if="activeTab === 'measurements'"
-            @changed="refreshEffectiveWeight"
+            @changed="refreshWeight"
           />
 
           <ProfileNutritionSettings
@@ -516,6 +516,18 @@
     }
   }
 
+  async function refreshWeight() {
+    await refreshProfile()
+    const saved = profileData.value?.profile
+    if (!saved) return
+    for (const target of [profile.value, userStore.profile]) {
+      if (!target) continue
+      target.weight = saved.weight
+      target.effectiveWeight = saved.effectiveWeight
+      target.effectiveWeightSource = saved.effectiveWeightSource
+    }
+  }
+
   async function handleNutritionSaved(nutritionTrackingEnabled: boolean) {
     // The sidebar and the nutrition pages go by the store
     for (const holder of [profile.value, userStore.user, userStore.profile]) {
@@ -640,14 +652,6 @@
   }
 
   /** A measurement changes the weight in effect, which the other tabs calculate with. */
-  async function refreshEffectiveWeight() {
-    await refreshProfile()
-    const saved = (profileData.value as any)?.profile
-    if (!saved) return
-    const { weight, effectiveWeight, effectiveWeightSource } = saved
-    profile.value = { ...profile.value, weight, effectiveWeight, effectiveWeightSource }
-  }
-
   const profileHydrated = ref(false)
 
   function applyServerProfile(pData: any) {

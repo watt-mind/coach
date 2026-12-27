@@ -44,6 +44,7 @@ vi.mock('../../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: { count: vi.fn(async () => 0) }
 }))
 vi.mock('../../../../server/utils/integration-sync-guard', () => ({
+  PROVIDER_INGEST_TASKS: { liftosaur: 'ingest-liftosaur', strava: 'ingest-strava' },
   isProviderActivelySyncing: vi.fn(async () => true)
 }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
@@ -108,6 +109,18 @@ describe('setup of a new athlete', () => {
     })
   })
 
+  it('follows the first provider while the worker is still queued', async () => {
+    withIntegration({ provider: 'liftosaur', syncStatus: 'SUCCESS' })
+    vi.mocked(isTaskRunningForUser).mockImplementation(async (task) => task === 'ingest-liftosaur')
+    try {
+      expect(await resolveOnboardingStatus('user-1')).toMatchObject({
+        isImporting: true,
+        importState: 'importing'
+      })
+    } finally {
+      vi.mocked(isTaskRunningForUser).mockResolvedValue(false)
+    }
+  })
   it('follows a running import, and reports one whose job was lost as failed', async () => {
     withIntegration({ provider: 'strava', syncStatus: 'SYNCING' })
     expect(await resolveOnboardingStatus('user-1')).toMatchObject({

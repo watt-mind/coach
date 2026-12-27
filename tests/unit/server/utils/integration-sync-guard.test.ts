@@ -17,7 +17,11 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  isTaskRunningForUser: isTaskRunningMock
+  isTaskRunningForUser: isTaskRunningMock,
+  listActiveTaskRuns: async (task: string, user: string) => {
+    const result = await isTaskRunningMock(task, user)
+    return result ? [{ status: result === true ? 'QUEUED' : result }] : []
+  }
 }))
 
 describe('integration-sync-guard', () => {
@@ -160,3 +164,47 @@ describe('integration-sync-guard', () => {
     )
   })
 })
+
+it('blocks a queued provider before worker startup and permits a lost job to be retried', async () => {
+  const { resolveProviderSyncBlock } =
+    await import('../../../../server/utils/integration-sync-guard')
+  const provider = { id: 'l', provider: 'liftosaur', syncStatus: 'SUCCESS' }
+  isTaskRunningMock.mockImplementation(async (task) => task === 'ingest-liftosaur')
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
+  isTaskRunningMock.mockResolvedValue(false)
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(false)
+})
+
+it('lets manual and batch sync proceed past delayed work unless the provider is syncing', async () => {
+  const { resolveProviderSyncBlock, resolveSyncAllBlock } =
+    await import('../../../../server/utils/integration-sync-guard')
+  const provider = { id: 'w', provider: 'withings', syncStatus: 'RATE_LIMITED' }
+  prismaMock.integration.findMany.mockResolvedValue([provider])
+  isTaskRunningMock.mockImplementation(async (task) =>
+    task === 'ingest-withings' ? 'DELAYED' : false
+  )
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(false)
+  expect((await resolveSyncAllBlock('u')).blocked).toBe(false)
+  provider.syncStatus = 'SYNCING'
+  expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
+  expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
+})
+
+it.each(['WAITING', 'DEQUEUED', 'REATTEMPTING', 'FROZEN'])(
+  'blocks manual and batch sync while a job is %s',
+  async (status) => {
+    const { resolveProviderSyncBlock, resolveSyncAllBlock } =
+      await import('../../../../server/utils/integration-sync-guard')
+    prismaMock.integration.updateMany.mockClear()
+    const provider = { id: 'w', provider: 'withings', syncStatus: 'SYNCING' }
+    prismaMock.integration.findMany.mockResolvedValue([provider])
+    isTaskRunningMock.mockImplementation(async (task) =>
+      task === 'ingest-withings' ? status : false
+    )
+    expect((await resolveProviderSyncBlock('u', provider)).blocked).toBe(true)
+    expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
+    expect(prismaMock.integration.updateMany).not.toHaveBeenCalled()
+    isTaskRunningMock.mockImplementation(async (task) => (task === 'ingest-all' ? status : false))
+    expect((await resolveSyncAllBlock('u')).blocked).toBe(true)
+  }
+)
