@@ -89,6 +89,21 @@ describe('ChatPlannedWorkoutCard', () => {
     return live
   }
 
+  it('pauses both refreshes in a hidden tab and catches up on return', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    await vi.advanceTimersByTimeAsync(0)
+    fetchMock.mockClear()
+    hidden.mockReturnValue(true)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect.soft(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockClear()
+    hidden.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
   it('starts no polling timer during server rendering (CW-1245)', async () => {
     const live = trackIntervals()
 

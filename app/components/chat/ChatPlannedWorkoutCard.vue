@@ -546,6 +546,7 @@
           clearRunPolling()
           return
         }
+        if (document.hidden) return
         await fetchRunStatus()
 
         if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
@@ -564,17 +565,24 @@
     }
 
     if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer) || isFollowingLostRun())) {
+      let missedRefresh = false
       workoutPollTimer = setInterval(async () => {
         if (!cardActive) {
           clearPolling()
           return
         }
-        if (checkStructureWaitTimeout()) {
+        if (document.hidden) {
+          missedRefresh = true
+          return
+        }
+        // Check for a structure delivered while hidden before reporting a timeout.
+        if (!missedRefresh && checkStructureWaitTimeout()) {
           pollError.value = t.value('planned_no_generation')
           clearPolling()
           return
         }
 
+        missedRefresh = false
         await fetchWorkout()
 
         if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
