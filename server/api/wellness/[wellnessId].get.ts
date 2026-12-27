@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
-import { normalizeStressScore, ownedWhoopSleep } from '../../utils/wellness'
+import { normalizeStressScore, ownedWhoopSleep, toSleepHours } from '../../utils/wellness'
 import { readinessPercent } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
@@ -47,11 +47,6 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(param)
-  const toSleepHours = (
-    sleepHours: number | null | undefined,
-    sleepSecs: number | null | undefined
-  ) => sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
-
   let wellnessData: any = null
   let targetDate: Date
 
