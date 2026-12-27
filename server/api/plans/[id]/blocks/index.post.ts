@@ -16,8 +16,8 @@ import {
   calculateWeekTargets,
   countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek,
-  rhythmWeeksBefore
+  isAddedWeekRecovery,
+  rhythmWeeks
 } from '../../../../utils/plans/week-targets'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
@@ -143,7 +143,8 @@ export default defineEventHandler(async (event) => {
       startDate
     )
 
-    const rhythmOffset = rhythmWeeksBefore(plan.blocks, targetOrder)
+    const before = rhythmWeeks(plan.blocks.filter((b) => b.order < targetOrder))
+    const [next] = rhythmWeeks(plan.blocks.filter((b) => b.order >= targetOrder))
 
     for (let i = 1; i <= durationWeeks; i++) {
       const weekStart = new Date(startDate)
@@ -152,7 +153,13 @@ export default defineEventHandler(async (event) => {
       const weekEnd = new Date(weekStart)
       weekEnd.setUTCDate(weekEnd.getUTCDate() + 6)
 
-      const isRecovery = isRecoveryWeek(rhythmOffset + i, recoveryRhythm, type)
+      const isRecovery = isAddedWeekRecovery({
+        before,
+        next: i === durationWeeks ? next : undefined,
+        recoveryRhythm,
+        blockType: type
+      })
+      before.push({ isRecovery, blockType: type })
       if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
       const targets = calculateWeekTargets({
         blockType: type,

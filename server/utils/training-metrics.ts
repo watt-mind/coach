@@ -203,13 +203,14 @@ export async function calculateZoneDistribution(
     })
   ])
 
-  const totals = () => ({ names: [] as string[], seconds: [] as number[] })
-  const hr = totals()
-  const power = totals()
+  // Kept apart by the number of zones: zone 5 of 5 is another effort than zone 5 of 7
+  type ZoneTotals = Map<number, { name: string; seconds: number }[]>
+  const hr: ZoneTotals = new Map()
+  const power: ZoneTotals = new Map()
 
   // Adds one workout's seconds to the totals, zone by zone
   const addZoneTimes = (
-    total: ReturnType<typeof totals>,
+    totals: ZoneTotals,
     zones: Zone[],
     time: unknown,
     readings: (number | null)[] | null | undefined,
@@ -225,10 +226,9 @@ export async function calculateZoneDistribution(
     }
     if (!seconds) return
 
-    zones.forEach((zone, i) => {
-      total.names[i] ??= zone.name
-      total.seconds[i] = (total.seconds[i] || 0) + (seconds[i] || 0)
-    })
+    const total = totals.get(zones.length) ?? zones.map(({ name }) => ({ name, seconds: 0 }))
+    totals.set(zones.length, total)
+    total.forEach((zone, i) => (zone.seconds += seconds[i] || 0))
   }
 
   for (const workoutId of workoutIds) {
@@ -255,18 +255,25 @@ export async function calculateZoneDistribution(
 
   const result: { hr?: ZoneDistribution; power?: ZoneDistribution } = {}
 
-  for (const [type, total] of [
+  for (const [type, totals] of [
     ['hr', hr],
     ['power', power]
   ] as const) {
-    const totalTime = total.seconds.reduce((sum, time) => sum + time, 0)
+    const used = [...totals].filter(([, zones]) => zones.some((zone) => zone.seconds > 0))
+    const zones = used.flatMap(([count, total]) =>
+      total.map(({ name, seconds }) => ({
+        name: used.length > 1 ? `${name} (of ${count} zones)` : name,
+        seconds
+      }))
+    )
+    const totalTime = zones.reduce((sum, zone) => sum + zone.seconds, 0)
     if (totalTime <= 0) continue
     result[type] = {
       type,
-      zones: total.names.map((name, index) => ({
+      zones: zones.map(({ name, seconds }) => ({
         name,
-        timeSeconds: total.seconds[index]!,
-        percentage: (total.seconds[index]! / totalTime) * 100
+        timeSeconds: seconds,
+        percentage: (seconds / totalTime) * 100
       })),
       totalTime
     }

@@ -3,6 +3,7 @@ import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
+  isAddedWeekRecovery,
   isRecoveryWeek,
   rhythmWeeksBefore,
   computeRampBaseMinutes,
@@ -254,6 +255,27 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
     ).toEqual([])
   })
 
+  it('counts a new rhythm from the last recovery week and not from the start of the plan', () => {
+    const build = {
+      type: 'BUILD',
+      order: 2,
+      durationWeeks: 4,
+      weeks: [5, 6, 7, 8].map((n) =>
+        week(n, { id: `w${n}`, weekNumber: n - 4, isRecovery: n === 8 })
+      )
+    }
+    // In week 6, with a recovery week in week 4
+    const changed = recalculateUpcomingWeeks({
+      blocks: [...blocks, build],
+      today: day(36),
+      recoveryRhythm: 3
+    })
+    expect(changed.map((w) => [w.id, w.isRecovery])).toEqual([
+      ['w7', true],
+      ['w8', false]
+    ])
+  })
+
   it('leaves targets alone when neither changes', () => {
     expect(recalculateUpcomingWeeks({ blocks, today })).toEqual([])
   })
@@ -299,5 +321,32 @@ describe('rhythmWeeksBefore', () => {
 
   it('starts the rhythm again after a taper', () => {
     expect(rhythmWeeksBefore(blocks, 4)).toBe(0)
+  })
+})
+
+describe('isAddedWeekRecovery', () => {
+  const weeks = (pattern: string, blockType = 'BASE') =>
+    [...pattern].map((w) => ({ isRecovery: w === 'R', blockType }))
+  const added = (before: ReturnType<typeof weeks>, next?: { isRecovery: boolean }) =>
+    isAddedWeekRecovery({
+      before,
+      next: next && { ...next, blockType: 'BUILD' },
+      recoveryRhythm: 4,
+      blockType: 'BUILD'
+    })
+
+  it('counts from the last stored recovery week', () => {
+    expect(added(weeks('LLLRLLL'))).toBe(true)
+    // The 8th week of the plan, right after a recovery week
+    expect(added(weeks('LLLLLLR'))).toBe(false)
+  })
+
+  it('starts again after a race', () => {
+    expect(added([...weeks('LLL'), ...weeks('LL', 'PEAK'), ...weeks('LL')])).toBe(false)
+  })
+
+  it('leaves the recovery to a stored week that follows', () => {
+    expect(added(weeks('LLL'), { isRecovery: true })).toBe(false)
+    expect(added(weeks('LLL'), { isRecovery: false })).toBe(true)
   })
 })

@@ -85,6 +85,15 @@ describe('a wellness day beside a measurement with a time', () => {
     expect(isLaterMeasurement(day('2026-01-02T00:00:00Z'), evening, 'Pacific/Honolulu')).toBe(true)
   })
 
+  it('does not look up the local day of measurements that are far apart', () => {
+    const format = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts')
+    const [old, recent] = [timed('2025-01-01T12:00:00Z'), timed('2026-01-02T12:00:00Z')]
+    expect(isLaterMeasurement(old, recent, 'Asia/Tokyo')).toBe(false)
+    expect(isLaterMeasurement(recent, old, 'Asia/Tokyo')).toBe(true)
+    expect(format).not.toHaveBeenCalled()
+    format.mockRestore()
+  })
+
   it('gives way to the measurement with a time of the same day', () => {
     // 08:00 on January 2 in Tokyo
     const morning = timed('2026-01-01T23:00:00Z')

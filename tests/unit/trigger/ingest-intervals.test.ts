@@ -181,7 +181,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const { runIngestIntervals } = await importTask()
 
     await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow()
-    const noted = { historySyncStart: PAYLOAD.startDate }
+    const noted = { historySyncStart: PAYLOAD.startDate, historySyncTries: 1 }
     expect(integrationUpdate.mock.calls[0]![0].data.settings).toEqual(noted)
 
     integrationFindUnique.mockResolvedValue({ ...INTEGRATION, settings: noted })

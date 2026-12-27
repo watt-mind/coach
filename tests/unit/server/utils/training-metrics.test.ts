@@ -192,6 +192,33 @@ describe('Training Metrics Utils', () => {
       expect(result.hr?.zones.map((zone) => zone.percentage)).toEqual([50, 50])
     })
 
+    it('keeps sports with another number of zones apart', async () => {
+      const five = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5 Anaerobic']
+      const seven = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a SuperThreshold', 'Z5b', 'Z5c']
+      const zones = (names: string[]) =>
+        names.map((name, i) => ({ name, min: i * 30 + (i && 1), max: (i + 1) * 30 }))
+      vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({} as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation((async (
+        _userId: string,
+        type: string
+      ) => ({ hrZones: zones(type === 'Run' ? five : seven) })) as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { id: 'w1', type: 'Run' },
+        { id: 'w2', type: 'Ride' }
+      ] as any)
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+        { workoutId: 'w1', heartrate: [140, 140] },
+        { workoutId: 'w2', heartrate: [140, 140] }
+      ] as any)
+
+      const { hr } = await calculateZoneDistribution(['w1', 'w2'], userId)
+
+      expect(hr?.zones.filter((z) => z.percentage > 0).map((z) => [z.name, z.percentage])).toEqual([
+        ['Z5 Anaerobic (of 5 zones)', 50],
+        ['Z5a SuperThreshold (of 7 zones)', 50]
+      ])
+    })
+
     it('gives no distribution without any zones or thresholds of the athlete', async () => {
       vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ hrZones: [] } as any)
       vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({

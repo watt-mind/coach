@@ -29,6 +29,10 @@ export function getFirstImportStart(provider: string, days: number, timezone: st
  * starts. Only the Intervals.icu import records it.
  */
 export const HISTORY_START_KEY = 'historySyncStart'
+/** How many runs have asked for that history, retries of a job included. */
+export const HISTORY_TRIES_KEY = 'historySyncTries'
+/** Three syncs of three attempts. A history that can never succeed must not fail every later sync. */
+const MAX_HISTORY_TRIES = 9
 /** Longer than any routine sync, shorter than the shortest history the athlete can ask for. */
 const HISTORY_SYNC_DAYS = 14
 
@@ -39,14 +43,18 @@ export function getPendingHistoryStart(settings: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-/** The settings with the history that this run has to bring in, or null when nothing changes. */
+const getHistoryTries = (settings: unknown) =>
+  Number((settings as Record<string, unknown> | null)?.[HISTORY_TRIES_KEY]) || 0
+
+/** The settings with the history that this run has to bring in, or null when it asks for less. */
 export function withPendingHistory(settings: unknown, start: Date, now = new Date()) {
   if (now.getTime() - start.getTime() <= HISTORY_SYNC_DAYS * DAY_MS) return null
   const pending = getPendingHistoryStart(settings)
-  if (pending && pending <= start) return null
+  if (pending && pending < start) return null
   return {
     ...(settings as Record<string, unknown> | null),
-    [HISTORY_START_KEY]: start.toISOString()
+    [HISTORY_START_KEY]: start.toISOString(),
+    [HISTORY_TRIES_KEY]: pending?.getTime() === start.getTime() ? getHistoryTries(settings) + 1 : 1
   }
 }
 
@@ -54,7 +62,11 @@ export function withPendingHistory(settings: unknown, start: Date, now = new Dat
 export function withoutPendingHistory(settings: unknown, start: Date) {
   const pending = getPendingHistoryStart(settings)
   if (!pending || pending < start) return null
-  const { [HISTORY_START_KEY]: _, ...rest } = settings as Record<string, unknown>
+  const {
+    [HISTORY_START_KEY]: _start,
+    [HISTORY_TRIES_KEY]: _tries,
+    ...rest
+  } = settings as Record<string, unknown>
   return rest
 }
 
@@ -76,7 +88,9 @@ export function getSyncStart(
   if (!days) return requested
 
   const history = getPendingHistoryStart(integration.settings)
-  if (history && history < requested) requested = history
+  if (history && history < requested && getHistoryTries(integration.settings) < MAX_HISTORY_TRIES) {
+    requested = history
+  }
 
   // Only Intervals.icu records its first import. The others have no `lastSyncAt` before it. Their
   // status says nothing: a later sync can fail too, for example on a rate limit, and asking for
