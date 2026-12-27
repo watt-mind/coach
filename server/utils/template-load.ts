@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   computeStructuredWorkoutMetrics,
-  hasRenderableStructure
+  hasRenderableStructure,
+  hasUnratedSteps
 } from './structured-workout-persistence'
 import {
   getTargetMidpoint,
@@ -149,7 +150,10 @@ function isCalculated(
   // A changed threshold need not reproduce the original intensity. A calculated load still
   // agrees with that stored intensity and the duration of the steps, to two decimal places.
   const duration = metrics[0]?.durationSec
-  const variesWithProfile = metrics.some(({ tss }) => tss !== metrics[0]?.tss)
+  // Neither does a scheduled workout whose author had a threshold that this athlete lacks.
+  const variesWithProfile =
+    metrics.some(({ tss }) => tss !== metrics[0]?.tss) ||
+    targetings.some((targeting) => hasUnratedSteps(structure, targeting))
   if (
     variesWithProfile &&
     duration &&

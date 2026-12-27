@@ -64,6 +64,99 @@ describe('distance of a time-based structure', () => {
     }
   )
 
+  describe('for an athlete without a threshold of the author', () => {
+    const watts = (value: number, durationSeconds = 3600) => ({
+      type: 'Active',
+      durationSeconds,
+      power: { value, units: 'w' }
+    })
+    const share = { type: 'Active', durationSeconds: 2400, power: { value: 0.8, units: '%' } }
+    const bpm = {
+      type: 'Active',
+      durationSeconds: 1200,
+      heartRate: { value: 150, units: 'bpm' }
+    }
+    const pace = (value: number) => ({
+      type: 'Active',
+      durationSeconds: 3600,
+      pace: { value, units: 'm/s' }
+    })
+    const save = async (
+      type: string,
+      before: any[],
+      after: any[],
+      stored: { tss: number; workIntensity: number },
+      options: any = {}
+    ) => {
+      const previous = {
+        type,
+        durationSec: 3600,
+        ...stored,
+        structuredWorkout: { steps: before, ...options.previous }
+      }
+      await write(previous, {
+        source: 'MANUAL_EDIT',
+        structure: { steps: after },
+        ...options.write
+      })
+      return vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data
+    }
+
+    it.each([
+      ['a changed target', 'Ride', [watts(200)], [watts(240)], 0.8],
+      [
+        'an added step',
+        'Ride',
+        [watts(200)],
+        [watts(200), { ...share, durationSeconds: 300 }],
+        0.8
+      ],
+      ['a new name', 'Ride', [share, bpm], [{ ...share, name: 'Steady' }, bpm], 0.83],
+      ['no change', 'Run', [pace(3.5)], [pace(3.4965)], 0.88]
+    ])('keeps a load set by hand after %s', async (_edit, type, before, after, workIntensity) => {
+      expect(await save(type, before, after, { tss: 137, workIntensity })).toMatchObject({
+        tss: 137
+      })
+    })
+
+    it.each([
+      ['a mostly rated session', 'Ride', [share, bpm], [share, bpm], 69, 0.83],
+      ['a pace in whole seconds', 'Run', [pace(3.5)], [pace(3.4965)], 77, 0.88],
+      ['watts in whole numbers', 'Ride', [watts(200.4)], [watts(200)], 64, 0.8]
+    ])(
+      'keeps the load of %s that did not change',
+      async (_c, type, before, after, tss, intensity) => {
+        expect(await save(type, before, after, { tss, workIntensity: intensity })).toMatchObject({
+          tss,
+          workIntensity: intensity
+        })
+      }
+    )
+
+    it('calculates a load again after a pace changed by a second per km', async () => {
+      const data = await save('Run', [pace(3.5)], [pace(3.4843)], { tss: 77, workIntensity: 0.88 })
+      expect(data.tss).toBe(56)
+    })
+
+    it('calculates a load again once the athlete has the threshold', async () => {
+      const snapshot = (thresholdWatts: number | null) => ({ power: { thresholdWatts } })
+      const data = await save(
+        'Ride',
+        [watts(200), bpm],
+        [watts(200), bpm],
+        { tss: 80, workIntensity: 0.78 },
+        {
+          previous: { zoneProfileSnapshot: snapshot(null) },
+          write: {
+            zoneProfileSnapshot: snapshot(200),
+            refs: { ftp: 200, lthr: 0, maxHr: 0, thresholdPace: 0 }
+          }
+        }
+      )
+      expect(data.tss).toBeGreaterThan(100)
+    })
+  })
+
   it('is inferred from the pace for a stored run', async () => {
     expect(await write({ type: 'Run' })).toBe(1800)
   })

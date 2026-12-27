@@ -750,6 +750,41 @@ export function collectStrengthExercises(structuredWorkout: any) {
   return structuredWorkout?.exercises || []
 }
 
+type RatingContext = {
+  refs: MetricRefs
+  fallbackOrder: StepMetric[]
+  workoutType?: string | null
+}
+
+/** A swim step with the pace that its split or CSS percentage says. */
+function withSwimPace(step: any, context: RatingContext) {
+  if (normalizeWorkoutSport(context.workoutType) !== 'swim') return step
+  const speed = hasSwimSplit(step)
+    ? swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
+    : null
+  const pace = speed
+    ? { value: speed, units: 'm/s' }
+    : cssPaceTarget(step, context.refs.thresholdPace)
+  return pace ? { ...step, pace } : step
+}
+
+/** Whether a step has targets, but none that these thresholds can rate. */
+function isUnratedStep(step: any, refs: MetricRefs) {
+  const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => step?.[metric])
+  return (
+    metrics.length > 0 &&
+    metrics.every((metric) => toIntensityFactorFromTarget(step[metric], metric, refs) === null)
+  )
+}
+
+/** Whether a workout has steps whose targets the thresholds can't rate, so its load is a guess. */
+export function hasUnratedSteps(structure: any, context: RatingContext) {
+  if (!Array.isArray(structure?.steps)) return false
+  return listRepeatedLeafSteps(structure).some(({ step }) =>
+    isUnratedStep(withSwimPace(step, context), context.refs)
+  )
+}
+
 export function computeStructuredWorkoutMetrics(
   storedWorkout: any,
   context: {
@@ -806,28 +841,11 @@ export function computeStructuredWorkoutMetrics(
         // A rest without a pace is taken as standing still.
         if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
-        const speed =
-          isSwim && hasSwimSplit(step)
-            ? swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
-            : null
-        const pace = speed
-          ? { value: speed, units: 'm/s' }
-          : isSwim && cssPaceTarget(step, context.refs.thresholdPace)
-        const ratedStep = pace ? { ...step, pace } : step
+        const ratedStep = withSwimPace(step, context)
         let refs = context.refs
-        if (sourceRating) {
-          const metrics = (['power', 'heartRate', 'pace'] as const).filter(
-            (metric) => ratedStep[metric]
-          )
-          if (
-            metrics.length &&
-            metrics.every(
-              (metric) => toIntensityFactorFromTarget(ratedStep[metric], metric, refs) === null
-            )
-          ) {
-            unrated += stepDuration * reps
-            refs = sourceRating.refs
-          }
+        if (sourceRating && isUnratedStep(ratedStep, refs)) {
+          unrated += stepDuration * reps
+          refs = sourceRating.refs
         }
         const intensity = selectStepIntensity(
           ratedStep,
