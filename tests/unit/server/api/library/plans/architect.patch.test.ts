@@ -858,6 +858,68 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
     }
   )
 
+  it('keeps the planned distance and intensity of a copy whose steps give none (CW-1505)', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockReturnValue({
+      data: { distanceMeters: null, workIntensity: undefined }
+    } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+
+    await save({
+      ...note,
+      id: 'temp-1',
+      type: 'Run',
+      category: 'Workout',
+      distanceMeters: 15000,
+      workIntensity: 0.65,
+      structuredWorkout: { steps: [{ name: 'Easy by heart rate' }] }
+    })
+
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.calls[0]![0].data).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
+
+  it.each([
+    ['Run', 'Ride', true],
+    ['Run', 'TrailRun', false],
+    ['Workout', 'Run', false]
+  ])(
+    'from %s to %s drops the distance of a stored workout: %s (CW-1505)',
+    async (from, type, drops) => {
+      const stored = { id: 'workout-1', type: from, distanceMeters: 15000, workIntensity: 0.65 }
+      const week = { id: 'week-1', workouts: [stored] }
+      vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+        ...plan,
+        blocks: [{ id: 'block-1', weeks: [week] }]
+      } as any)
+
+      await (
+        await getHandler()
+      )({
+        params: { id: 'plan-1' },
+        body: {
+          blocks: [
+            {
+              ...baseBlockPayload,
+              id: 'block-1',
+              weeks: [
+                {
+                  ...baseBlockPayload.weeks[0],
+                  id: 'week-1',
+                  workouts: [{ ...note, type, category: 'Workout', structuredWorkout: null }]
+                }
+              ]
+            }
+          ]
+        }
+      } as any)
+
+      const { distanceMeters, workIntensity } = updatedData()
+      expect([distanceMeters, workIntensity]).toEqual(drops ? [null, null] : [undefined, undefined])
+    }
+  )
+
   it('keeps the saved structure when the request omits it', async () => {
     const { structuredWorkout: _omitted, ...withoutStructure } = note
 

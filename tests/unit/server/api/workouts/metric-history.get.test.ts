@@ -1,10 +1,11 @@
 import { beforeAll, expect, it, vi } from 'vitest'
 
+const extrasMeta = vi.hoisted(() => new Map<string, any>())
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'athlete' } })
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findExtrasMetaByWorkoutIds: async () => new Map() }
+  workoutStreamRepository: { findExtrasMetaByWorkoutIds: async () => extrasMeta }
 }))
 
 let metricKey: string
@@ -158,6 +159,19 @@ it.each([
 ])('reads %s of %o as the workout page does', async (key, values, expected) => {
   metricKey = key
   historyOf({ ...workout, id: 'w-0', ...values })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points } = await (handler as any)({})
+  expect(points.map((point: any) => point.value)).toEqual(expected)
+})
+
+it.each([
+  ['Training Stress Score', []],
+  ['Total Ascent', [0]]
+])('reads a recorded 0 of %s as %o', async (key, expected) => {
+  metricKey = key
+  historyOf({ ...workout, id: 'w-0' })
+  extrasMeta.set('w-0', { sessionSummary: { trainingStressScore: 0, totalAscent: 0 } })
   const { default: handler } =
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points } = await (handler as any)({})

@@ -1,7 +1,11 @@
 import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
-import { getEffectiveTss, getStressScoreUnit } from '../../../../shared/training-load'
+import {
+  getEffectiveTss,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
@@ -43,7 +47,6 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   polarizationIndex: true,
   lrBalance: true,
   strainScore: true,
-  hrLoad: true,
   workAboveFtp: true,
   wBalDepletion: true,
   wPrime: true,
@@ -54,10 +57,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   rpe: true,
   sessionRpe: true,
   feel: true,
-  trimp: true,
   avgTemp: true,
-  trainingLoad: true,
-  tss: true,
+  ...WORKOUT_LOAD_SELECT,
   intensity: true,
   calories: true,
   kilojoules: true,
@@ -77,6 +78,8 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
 
   const field = SESSION_SUMMARY_FIELDS[key]
   const value = field ? sessionSummary[field] : null
+  // A device writes a load of 0 when it had nothing to work it out from
+  if (key === 'training stress score') return Number(value) || null
   // A recorded 0, such as no climbing, is a value
   return value === null || value === undefined ? null : Number(value)
 }

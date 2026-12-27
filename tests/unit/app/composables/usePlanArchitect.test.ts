@@ -602,6 +602,32 @@ describe('usePlanArchitect saving new items', () => {
     expect(confirm).toHaveBeenCalledTimes(2)
   })
 
+  it.each([
+    ['Workout', { type: 'Run' }, 15000],
+    ['Run', { type: 'Ride' }, null],
+    ['Run', { durationMinutes: 30 }, null]
+  ])(
+    'keeps the distance of a new %s changed to %o only when it fits (CW-1505)',
+    (type, edit, distance) => {
+      weeks()[0].workouts.push({
+        id: 'temp-copy',
+        dayIndex: 0,
+        title: 'Copy',
+        type,
+        durationSec: 3600,
+        distanceMeters: 15000,
+        structuredWorkout: { steps: [{ name: 'Easy', durationSeconds: 3600 }] }
+      })
+      const copy = () => weeks()[0].workouts.find((w: any) => w.id === 'temp-copy')
+
+      architect.openWorkoutEditor('week-1', 0, copy())
+      Object.assign(architect.editingWorkout.value, edit)
+      architect.applyWorkoutEditor()
+
+      expect(copy().distanceMeters).toBe(distance)
+    }
+  )
+
   it('tells a workout without a load from one with a load of zero (CW-1460)', async () => {
     weeks()[0].workouts.push(
       { id: 'none', dayIndex: 0, title: 'None', type: 'Ride', durationSec: 3600, tss: null },

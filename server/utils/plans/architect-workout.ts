@@ -4,6 +4,7 @@ import { buildTemplateStructureWriteData } from '../canonical-planned-workout-wr
 import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
 import { markHandSetLoad } from '../template-load'
+import { isMovedToOtherSport } from '../../../shared/workout-support-matrix'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 
 export type ArchitectWorkout = {
@@ -48,7 +49,14 @@ export function architectWorkoutWrite(
   if (!structuredWorkout) {
     // An explicit null clears the saved prescription; an omitted structure keeps it
     const clears = structuredWorkout === null && Boolean(stored?.structuredWorkout)
-    if (!clears) return { fields, structureChanged: false }
+    if (!clears) {
+      const isOtherSport =
+        stored && !stored.structuredWorkout && isMovedToOtherSport(stored.type, type)
+      return {
+        fields: isOtherSport ? { ...fields, distanceMeters: null, workIntensity: null } : fields,
+        structureChanged: false
+      }
+    }
     return {
       fields: {
         ...fields,

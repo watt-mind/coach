@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import {
   processStravaWebhookEvent,
@@ -115,6 +116,12 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   attachStreamsToWorkouts: vi.fn(async (rows: any[]) =>
     rows.map((r) => ({ ...r, streams: state.streams.has(r.id) ? { time: [0, 1] } : null }))
   )
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<
+    typeof import('../../../../../server/utils/nutrition/refresh-stored-fueling')
+  >()),
+  refreshCompletedDays: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -246,6 +253,21 @@ describe('Strava activity deletion duplicate promotion', () => {
     await remove()
     expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
     expect(row('survivor')).toMatchObject({ isDuplicate: true, duplicateOf: 'canonical' })
+  })
+
+  it('refreshes the fueling of the deleted day and of the copy that shows again (CW-1505)', async () => {
+    vi.mocked(refreshCompletedDays).mockClear()
+    const [day, copyDay] = [new Date('2026-03-02'), new Date('2026-03-01')]
+    row('primary').date = day
+    state.rows.push(copy('survivor', { date: copyDay }))
+    await remove()
+    expect(refreshCompletedDays).toHaveBeenCalledExactlyOnceWith(
+      'user',
+      [day, copyDay],
+      'StravaWebhook'
+    )
+    await remove()
+    expect(refreshCompletedDays).toHaveBeenCalledTimes(1)
   })
 
   it('deletes a sole copy and handles missing/replayed events', async () => {

@@ -10,7 +10,7 @@ const db = vi.hoisted(() => ({
     update: vi.fn(),
     create: vi.fn()
   },
-  integration: { findFirst: async () => null },
+  integration: { findFirst: async () => null, findMany: async () => [] },
   event: { findMany: async () => [] },
   workout: { findMany: async () => [] },
   wellness: { findMany: async () => [{ date: new Date('2099-12-23'), tags: 'Sick' }] },
