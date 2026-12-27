@@ -311,6 +311,27 @@ describe('planService.replanStructure', () => {
     expect(newWeeks.map((w) => w.volumeTargetMinutes)).toEqual([240, 264])
   })
 
+  it('does not add a recovery week next to a stored one', async () => {
+    seedPlan({ a: 3, b: 4 })
+    const recovery = () => db.weeks.filter((w) => w.isRecovery).map((w) => w.id)
+    const store = (ids: string[]) => {
+      for (const w of [...db.weeks, ...db.plan.blocks.flatMap((b: any) => b.weeks)]) {
+        w.isRecovery = ids.includes(w.id)
+      }
+    }
+
+    store(['b-w1'])
+    await replan(['a', 4], ['b', 4])
+    expect(recovery()).toEqual(['b-w1'])
+
+    db.blocks = []
+    db.weeks = []
+    seedPlan({ a: 3, b: 4 })
+    store(['b-w4'])
+    await replan(['a', 3], ['b', 5])
+    expect(recovery()).toEqual(['b-w4'])
+  })
+
   it('keeps the day of the event as the end of the plan', async () => {
     seedPlan({ a: 2 })
     const eventDay = day(10)
