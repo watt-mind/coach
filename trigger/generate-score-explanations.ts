@@ -516,6 +516,18 @@ export async function runGenerateScoreExplanations(
           })
         })
       )
+      // After the save: a language change meanwhile has expired only what was there before
+      if (metricsToSave.length > 0) {
+        await prisma.scoreTrendExplanation.updateMany({
+          where: {
+            userId,
+            type: taskItem.type,
+            period: taskItem.period,
+            user: { language: { not: user?.language ?? null } }
+          },
+          data: { expiresAt: now }
+        })
+      }
       results.generated += metricsToSave.length
       logger.log(`  ✅ ${taskItem.period}d ${label} Batch Complete`)
     } catch (error) {
