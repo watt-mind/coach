@@ -28,10 +28,10 @@ Coach Watts is built to process high-resolution training data. We recommend uplo
 
 ### Request Fields
 
-| Field      | Type       | Description                                                                                    |
-| :--------- | :--------- | :--------------------------------------------------------------------------------------------- |
-| `file`     | **Binary** | The `.fit` file to process.                                                                    |
-| `metadata` | **String** | (Optional) A JSON string containing any raw data you wish to preserve in our `rawJson` column. |
+| Field      | Type       | Description                                                                                                                                                  |
+| :--------- | :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`     | **Binary** | The `.fit` file to process.                                                                                                                                  |
+| `metadata` | **String** | (Optional) A JSON string containing any raw data you wish to preserve in our `rawJson` column. With several files, send one part per file in the same order. |
 
 ### Example (cURL)
 

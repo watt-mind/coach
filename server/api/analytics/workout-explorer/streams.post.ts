@@ -199,9 +199,10 @@ export default defineEventHandler(async (event) => {
       requiredSeries.add('heartrate')
     } else if (field === 'w_balance') {
       requiredSeries.add('watts')
-      requiredSeries.add('extrasMeta')
     }
   }
+  // Tells where the power meter was off, see `measuredPower`
+  if (requiredSeries.has('watts')) requiredSeries.add('extrasMeta')
 
   // Always load sport settings when power or HR fields are requested (needed for FTP/LTHR annotations)
   const needsSportSettings =
@@ -266,7 +267,10 @@ export default defineEventHandler(async (event) => {
 
   function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
-      let values = toStreamReadings((workout!.streams as any)[field], field)
+      let values = toStreamReadings(
+        field === 'watts' ? rawStreams.watts : (workout!.streams as any)[field],
+        field
+      )
       if (field === 'velocity') {
         // The velocity stream is persisted in m/s; the explorer charts km/h.
         values = values.map((v) => (v === null ? null : Number(metresPerSecondToKmh(v).toFixed(1))))

@@ -8,6 +8,7 @@ import { prisma } from './db'
  * - A file is linked to its workout exactly while the workout holds its data. The one exception is a
  *   file that an import is replacing: it stays linked until the new data is saved, so that a repeated
  *   run finds it again, and its `createdAt` says that it doesn't count anymore.
+ * - A file that holds no usable activity stays without a workout, with a `createdAt` that says so.
  *
  * Imports call this inside the import lock of the workout. Uploads don't hold the lock, so every
  * step here is a single conditional write.
@@ -15,6 +16,22 @@ import { prisma } from './db'
 
 /** Older than every acceptance. */
 const BEING_REPLACED = new Date(0)
+
+/** The import refused the file. Accepting it again replaces this. */
+const REJECTED = new Date(1)
+
+/** Whether the import found nothing to use in the file. */
+export function isRejectedFitFile(file: { workoutId: string | null; createdAt: Date }): boolean {
+  return !file.workoutId && file.createdAt.getTime() === REJECTED.getTime()
+}
+
+/** Keeps that a file can't be imported, unless it was accepted again since `acceptedUntil`. */
+export async function markFitFileRejected(id: string, acceptedUntil: Date): Promise<void> {
+  await prisma.fitFile.updateMany({
+    where: { id, workoutId: null, createdAt: { lte: acceptedUntil } },
+    data: { createdAt: REJECTED }
+  })
+}
 
 /** Whether the workout holds all the data of its linked file. */
 export function isCurrentFitFile(file: { createdAt: Date } | null | undefined): boolean {

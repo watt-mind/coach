@@ -46,14 +46,26 @@ export function withSessionStarts<T extends FitMessages>(fitData: T): T {
   }
 }
 
+/** Timestamps are whole seconds and durations are not. */
+const MAX_START_DIFFERENCE_MS = 2000
+
 function startCandidates(fitData: FitMessages, session: any, index: number, previous: any) {
   const lap = fitTime(fitData.laps?.[session.first_lap_index ?? (index === 0 ? 0 : -1)]?.start_time)
   const end = fitTime(session.timestamp)
   const elapsedSec = session.total_elapsed_time || session.total_timer_time
   const fromEnd = end !== null && elapsedSec ? end - elapsedSec * 1000 : null
   if (!previous) {
-    const firstRecord = fitData.records?.find((record) => fitTime(record?.timestamp) !== null)
-    return [fitTime(firstRecord?.timestamp), lap, fromEnd, end]
+    const firstRecord = fitTime(
+      fitData.records?.find((record) => fitTime(record?.timestamp) !== null)?.timestamp
+    )
+    // The first sample can come long after the start, as while the device looked for its sensors.
+    const isLapConfirmed =
+      lap !== null &&
+      fromEnd !== null &&
+      Boolean(session.total_elapsed_time) &&
+      Math.abs(lap - fromEnd) <= MAX_START_DIFFERENCE_MS &&
+      lap <= (firstRecord ?? Infinity)
+    return [isLapConfirmed ? lap : null, firstRecord, lap, fromEnd, end]
   }
 
   const previousStart = fitTime(previous.start_time)!
@@ -71,8 +83,8 @@ function startCandidates(fitData: FitMessages, session: any, index: number, prev
 export type Pause = { from: number; to: number }
 
 /**
- * When the timer stood still. The events of the timer tell it; without them the longest gaps between
- * the records are taken, up to the time that `timerSec` leaves unexplained.
+ * When the timer stood still. The events of the timer tell it; when they hold no pause, the longest
+ * gaps between the records are taken, up to the time that `timerSec` leaves unexplained.
  */
 export function findPauses(
   { records = [], events = [], sessions = [] }: FitMessages,
@@ -98,7 +110,8 @@ export function findPauses(
         stoppedAt = null
       }
     }
-    return pauses
+    // Many devices write only the stop at the end.
+    if (pauses.length > 0) return pauses
   }
 
   if (!timerSec) return []

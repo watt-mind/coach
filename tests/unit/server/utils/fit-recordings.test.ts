@@ -55,6 +55,51 @@ describe('a session that lacks values', () => {
     })
   })
 
+  it('starts where its first lap and its elapsed time say, before the first sample', () => {
+    const session = { sport: 'cycling', timestamp: at(1740), total_elapsed_time: 1800 }
+    const records = [record(60), record(1740)]
+    const startOf = (values: object, lapStart = -60) =>
+      withSessionStarts(
+        file({
+          sessions: [{ ...session, ...values }],
+          laps: [{ start_time: at(lapStart) }],
+          records
+        })
+      ).sessions[0].start_time
+    expect(startOf({})).toEqual(at(-60))
+    // One of them alone is no proof
+    expect(startOf({ total_elapsed_time: undefined, total_timer_time: 1800 })).toEqual(at(60))
+    expect(startOf({}, -600)).toEqual(at(60))
+  })
+
+  it('has the distance of the lengths of a pool swim without any other', () => {
+    const session = {
+      start_time: at(0),
+      sport: 'swimming',
+      total_elapsed_time: 1000,
+      pool_length: 25
+    }
+    const lengths = Array.from({ length: 50 }, (_, i) => ({
+      start_time: at(i * 20),
+      length_type: i % 5 === 4 ? 'idle' : 'active'
+    }))
+    expect(complete(file({ sessions: [session], lengths })).distanceMeters).toBe(1000)
+    expect(
+      complete(file({ sessions: [{ ...session, total_distance: 975 }], lengths })).distanceMeters
+    ).toBe(975)
+    // Only its own lengths in a file with two swims
+    const second = { ...session, start_time: at(500) }
+    const parts = splitFitSessions(
+      file({ sessions: [{ ...session, total_elapsed_time: 500 }, second], lengths })
+    )
+    expect(
+      parts.map(
+        ({ session, fitData }) =>
+          completeFitSession(session, fitData, extractFitStreams([]), null).total_distance
+      )
+    ).toEqual([500, 500])
+  })
+
   it('has the elapsed time without the pauses where the timer is missing', () => {
     const session = { start_time: at(0), sport: 'training', total_elapsed_time: 1800 }
     expect(complete(file({ sessions: [session] })).durationSec).toBe(1800)
@@ -158,7 +203,8 @@ describe('the active clock', () => {
 
   it.each([
     ['the events of the timer', { records, events: pause }, undefined],
-    ['the timer of the session', { records }, 600]
+    ['the timer of the session', { records }, 600],
+    ['the timer of the session next to a final stop', { records, events: pause.slice(3) }, 600]
   ])('leaves out a pause told by %s', (_name, data, timerSec) => {
     const active = toActiveTimes(streams.time, findPauses(data, timerSec))
     expect(active.at(-1)).toBe(600)
@@ -331,6 +377,52 @@ describe('running power in a developer field', () => {
   it('is the power of a file without native power', async () => {
     const { records } = await run('Watts', 7)
     expect(extractFitStreams(records).watts).toEqual([250, 251, 252])
+  })
+
+  it('is the power of the run in a file whose ride has native power', async () => {
+    const writer = new FitWriter()
+    const time = writer.time(at(0))
+    writer.writeMessage('file_id', { type: 'activity', time_created: time }, null, true)
+    writer.writeMessage('developer_data_id', { developer_data_index: 0 }, null, true)
+    writer.writeMessage(
+      'field_description',
+      {
+        developer_data_index: 0,
+        field_definition_number: 0,
+        fit_base_type_id: 'uint16',
+        field_name: 'Power',
+        units: 'W',
+        native_mesg_num: 'record',
+        native_field_num: 7
+      } as any,
+      null,
+      true
+    )
+    for (let i = 0; i < 20; i++) {
+      writer.writeMessage(
+        'record',
+        { timestamp: time + i, heart_rate: 120, ...(i < 10 && i !== 5 && { power: 200 }) },
+        [{ field_num: 0, value: 300 }] as any
+      )
+    }
+    for (const [i, sport] of (['cycling', 'running'] as const).entries()) {
+      const start_time = time + i * 10
+      writer.writeMessage(
+        'session',
+        { sport, start_time, timestamp: start_time + 10, total_elapsed_time: 10 },
+        null,
+        true
+      )
+    }
+    const view = writer.finish()
+    const parts = splitFitSessions(
+      await parseFitFile(Buffer.from(view.buffer, view.byteOffset, view.byteLength))
+    )
+    expect(parts.map(({ fitData }) => extractFitStreams(fitData.records).watts)).toEqual([
+      [200, 200, 200, 200, 200, 0, 200, 200, 200, 200],
+      Array(10).fill(300)
+    ])
+    expect(parts.map(({ fitData }) => fitData.hasDeveloperPower)).toEqual([false, true])
   })
 
   it.each<[string, PowerField, number[]]>([

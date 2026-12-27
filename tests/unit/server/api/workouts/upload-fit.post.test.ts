@@ -170,6 +170,58 @@ describe('POST /api/workouts/upload-fit for a stored session', () => {
   })
 })
 
+describe('POST /api/workouts/upload-fit with several files', () => {
+  const send = async (...metadata: object[]) => {
+    parts.mockResolvedValue([
+      { name: 'file', filename: 'a.fit', data: Buffer.from('a') },
+      { name: 'file', filename: 'b.fit', data: Buffer.from('b') },
+      ...metadata.map((part) => ({ name: 'metadata', data: Buffer.from(JSON.stringify(part)) }))
+    ])
+    const handler = (await import('../../../../../server/api/workouts/upload-fit.post')).default
+    return (await handler({ context: {} } as any)) as any
+  }
+  const health = (platformSessionId: string) => ({ source: 'healthkit', platformSessionId })
+  const sent = () =>
+    vi
+      .mocked(dispatchTask)
+      .mock.calls.map(([, { externalId, rawJson }]: any) => [externalId, rawJson])
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.create).mockResolvedValue({ id: 'f' } as any)
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'job-1' } as any)
+  })
+
+  it('gives each file its own metadata', async () => {
+    await expect(send(health('A'), health('B'))).resolves.toMatchObject({
+      results: { processed: 2 }
+    })
+    expect(sent()).toEqual([
+      ['health_healthkit_A', health('A')],
+      ['health_healthkit_B', health('B')]
+    ])
+  })
+
+  it('shares metadata that names no session', async () => {
+    await send({ app: 'x' })
+    expect(sent()).toEqual([
+      [undefined, { app: 'x' }],
+      [undefined, { app: 'x' }]
+    ])
+  })
+
+  it.each([
+    ['one session for both', [health('A')]],
+    ['the same session twice', [health('A'), health('A')]],
+    ['more parts than files', [{}, {}, {}]]
+  ])('refuses %s', async (_name, metadata) => {
+    await expect(send(...metadata)).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.fitFile.create).not.toHaveBeenCalled()
+  })
+})
+
 describe('POST /api/workouts/upload-fit for a file that was sent before', () => {
   const send = async (authType: string) => {
     parts.mockResolvedValue([{ name: 'file', filename: 'race.fit', data: Buffer.from('race') }])

@@ -144,6 +144,73 @@ async function holdsRecords(
   })
 }
 
+/** Two exports of one recording can correct one of these, but hardly all of them. */
+const RECORDED_CHANNELS = ['heartrate', 'watts', 'distance'] as const
+const MIN_AGREEING_SHARE = 0.9
+/** Fewer can agree by chance. */
+const MIN_SHARED_SAMPLES = 10
+
+const recordsStartOf = (records: any[]) => {
+  const first = records.find((record) => record.timestamp)?.timestamp
+  return first ? new Date(first).getTime() : null
+}
+
+/**
+ * Whether a file is another version of the recording that a workout holds: a longer, corrected or
+ * reduced one. The start and the filename don't tell, because a device whose clock was reset starts
+ * every recording at the same time. True when nothing can tell, as after an import that stopped
+ * halfway.
+ */
+export async function isSameRecording(
+  workout: { id: string; durationSec: number | null; distanceMeters: number | null },
+  { session, records }: { session: any; records: any[] }
+): Promise<boolean> {
+  const stored = await workoutStreamRepository.findByWorkoutIdOrThrow(workout.id)
+  const streams = extractFitStreams(records)
+  const isOther = (a: unknown, b: unknown) =>
+    Boolean(a && b) && Math.abs(Number(a) - Number(b)) > TOLERANCE
+  if (!stored?.time?.length || streams.time.length === 0) {
+    return !(
+      isOther(workout.durationSec, session.total_timer_time) &&
+      isOther(workout.distanceMeters, session.total_distance)
+    )
+  }
+
+  const meta = stored.extrasMeta as {
+    recordsStart?: string | null
+    sessionSummary?: { sport?: string | null } | null
+  } | null
+  const start = recordsStartOf(records)
+  const offsetSec =
+    meta?.recordsStart && start !== null
+      ? Math.round((Date.parse(meta.recordsStart) - start) / 1000)
+      : 0
+  const storedTimes = stored.time.map((time) => time + offsetSec)
+  const indexAt = new Map(storedTimes.map((time, i) => [time, i]))
+  const agrees = RECORDED_CHANNELS.some((channel) => {
+    let shared = 0
+    let agreeing = 0
+    streams[channel].forEach((value, i) => {
+      const kept = stored[channel]?.[indexAt.get(Math.trunc(streams.time[i]!)) ?? -1]
+      // Zero is also what a missing sample is stored as.
+      if (!value || !kept) return
+      shared++
+      if (Math.abs(value - kept) <= SAMPLE_TOLERANCES[channel]! + 1e-6) agreeing++
+    })
+    return shared >= MIN_SHARED_SAMPLES && agreeing >= shared * MIN_AGREEING_SHARE
+  })
+  if (agrees) return true
+
+  const sports = [meta?.sessionSummary?.sport, session.sport]
+  const isOtherSport =
+    sports.every((sport) => sport && sport !== 'generic') && sports[0] !== sports[1]
+  return (
+    !isOtherSport &&
+    Math.abs(storedTimes[0]! - streams.time[0]!) <= TOLERANCE &&
+    Math.abs(storedTimes.at(-1)! - streams.time.at(-1)!) <= TOLERANCE
+  )
+}
+
 /**
  * The workout that holds the same recording already, for a file that arrives without an id of its
  * own. Some apps send an activity again and again, each time under another name and with other
