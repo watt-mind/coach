@@ -894,6 +894,7 @@
   const toast = useToast()
   const { formatDuration } = useFormat()
   const { t } = useTranslate('common')
+  const { activityTypeLabel } = useEnumLabel()
   const { t: tl } = useTranslate('library')
   useHead(computed(() => ({ title: tl.value('workouts_title') })))
   const coachingStore = useCoachingStore()
@@ -1052,7 +1053,12 @@
         const sport = workoutTypes.value.find((option) =>
           matchesTemplateType(template.type, option.value)
         )
-        return matchesTemplateSearch(template, query, sport?.label ?? '')
+        return matchesTemplateSearch(
+          template,
+          query,
+          sport?.label ?? '',
+          activityTypeLabel(template.type)
+        )
       })
     }
 

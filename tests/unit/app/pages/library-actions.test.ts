@@ -30,7 +30,9 @@ vi.mock('@tolgee/vue', async () => {
           ? library.workouts_type_ride
           : namespace === 'common' && key === 'sport_run'
             ? common.sport_run
-            : key
+            : namespace === 'common' && key === 'sport_hike'
+              ? common.sport_hike
+              : key
       )
     })
   }
@@ -193,4 +195,12 @@ it('searches by the translated sport shown on plan drawer templates', async () =
   const vm = wrapper.vm as any
   vm.localSearch = 'Laufen'
   expect(vm.filteredTemplates.map((item: any) => item.id)).toEqual(['run'])
+})
+
+it('finds a sport outside the four library filters by its translated name', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = { coach: [], athlete: [{ id: 'walk', title: 'Alpen', type: 'Hike' }] }
+  vm.searchQuery = 'Wandern'
+  await flushPromises()
+  expect(vm.visibleGroups[0]?.items[0]?.id).toBe('walk')
 })
