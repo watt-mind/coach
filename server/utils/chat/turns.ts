@@ -122,6 +122,11 @@ export function isMutatingChatTool(toolName: string) {
     toolName === 'log_nutrition_meal' ||
     toolName === 'log_hydration_intake' ||
     toolName === 'lock_meal_to_plan' ||
+    toolName === 'complete_planned_meal' ||
+    toolName === 'swap_planned_meal' ||
+    toolName === 'remember_memory' ||
+    toolName === 'forget_memory' ||
+    toolName === 'dismiss_recommendation' ||
     toolName === 'generate_planned_workout_structure' ||
     toolName === 'adjust_planned_workout' ||
     toolName === 'set_planned_workout_structure' ||
