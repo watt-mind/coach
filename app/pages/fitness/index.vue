@@ -656,14 +656,24 @@
     return index === -1 ? dates.length : index
   }
 
+  function wellnessLabels(rows: { date: string }[]) {
+    const year = rows[0]?.date.slice(0, 4) !== rows.at(-1)?.date.slice(0, 4)
+    return rows.map(({ date }) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: year ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
+    )
+  }
+
   const recoveryTrendData = computed(() => {
     const history = chartWellness.value.filter((w) => w.recoveryScore != null)
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     const settings = chartSettings.value.recovery || defaultChartSettings.recovery
 
@@ -803,9 +813,7 @@
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     const dates = history.map((w) => w.date)
     const windows = trailingDayWindows(history, dates, 30)
@@ -997,9 +1005,7 @@
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
@@ -1019,9 +1025,7 @@
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
@@ -1041,9 +1045,7 @@
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     return {
       labels,
@@ -1063,9 +1065,7 @@
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     const weights = history.map((w) => {
       if (userStore.profile?.weightUnits === 'Pounds' && w.weight) {
@@ -1092,9 +1092,7 @@
       .filter((w) => w.systolic || w.diastolic)
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
 
-    const labels = recentWellness.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    )
+    const labels = wellnessLabels(recentWellness)
 
     const datasets: any[] = []
     const settings = chartSettings.value.bp || defaultChartSettings.bp || {}
