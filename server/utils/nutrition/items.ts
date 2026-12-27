@@ -1,5 +1,6 @@
 /** Edits to stored food items, shared by the items endpoint and the chat tools. */
 import {
+  comparableUnit,
   parseQuantity,
   portionFactor,
   portionOf,
@@ -90,14 +91,6 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
   return scaled
 }
 
-const unitName = (unit: string) =>
-  unit
-    .trim()
-    .toLowerCase()
-    .replace(/s$/, '')
-    .replace(/^(gr|gram)$/, 'g')
-    .replace(/^millilit(er|re)$/, 'ml')
-
 /** A weight or a volume, which cannot be a number of pieces. */
 const isMeasure = (unit: string) =>
   volumeOfUnit(unit.split(' ')[0]!) !== null ||
@@ -118,7 +111,7 @@ function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) 
     if (known === '' && !isMeasure(named.unit)) return edit
     // The stored spelling of the same unit, so that the values scale: "3 slices of bread"
     const isKnown = [named.unit, named.unit.split(' ')[0]!].some(
-      (unit) => known && unitName(known) === unitName(unit)
+      (unit) => known && comparableUnit(known) === comparableUnit(unit)
     )
     return { ...edit, unit: isKnown ? known : named.unit }
   }

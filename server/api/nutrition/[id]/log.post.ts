@@ -22,7 +22,8 @@ import { getIntraWorkoutFluidStatus } from '../../../utils/nutrition/intra-fluid
 import {
   normalizeFluidFields,
   recalculateNutritionTotals,
-  recalculateTotalsAfterItemChange
+  recalculateTotalsAfterItemChange,
+  holdsNutrients
 } from '../../../utils/nutrition/totals'
 import { pickUnstatedMealTime } from '../../../utils/nutrition/meal-pattern'
 
@@ -278,9 +279,11 @@ export default defineEventHandler(async (event) => {
           normalizeFluidFields({ ...item, water_ml: undefined }).fluidMl ||
           estimateDrinkMl(item)
       )
+      // A drink that is also food stays in the meal that the athlete named for it
+      const drinkMeal = isStated && holdsNutrients(item) ? item.mealType : undefined
       const hydrationItem = normalizeFluidFields({
         ...item,
-        mealType: undefined,
+        mealType: drinkMeal,
         id: crypto.randomUUID(),
         name: item.name || 'Water',
         water_ml: fluidMl,
@@ -290,7 +293,7 @@ export default defineEventHandler(async (event) => {
       })
       if (isUntimed) untimedDrinks.add(hydrationItem)
       itemsByDate[targetDateStr]!.items.push(hydrationItem)
-      itemsByDate[targetDateStr]!.mealTypes.add('snacks')
+      itemsByDate[targetDateStr]!.mealTypes.add(drinkMeal || 'snacks')
       if (fluidMl > 0) {
         itemsByDate[targetDateStr]!.hydrationMl += fluidMl
         // Progress is worked out up to the last drink of the entry

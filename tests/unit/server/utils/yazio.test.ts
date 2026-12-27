@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { applyItemEdit } from '../../../../server/utils/nutrition/items'
+import { recalculateTotalsAfterItemChange } from '../../../../server/utils/nutrition/totals'
 import {
   mergeYazioNutritionWithExisting,
   normalizeYazioData,
@@ -493,5 +495,116 @@ describe('corrections made in Yazio and here (CW-1391)', () => {
     expect(merge({ lunch: [item('09')] }).lunch).toEqual([
       expect.objectContaining(item('09', fromYazio))
     ])
+  })
+})
+
+describe('a Yazio sync of food without figures of its own', () => {
+  const summary = {
+    meals: { lunch: { nutrients: { 'energy.energy': 600, 'nutrient.carb': 80 } } }
+  }
+  const at = { date: '2026-04-03T12:00:00.000Z', daytime: 'lunch' }
+  const normalize = (items: any) =>
+    normalizeYazioData(
+      summary,
+      { products: [], simple_products: [], recipe_portions: [], ...items },
+      'user-1',
+      '2026-04-03'
+    )
+  const simple = {
+    simple_products: [{ ...at, id: 's1', name: 'Pasta', type: 'simple_product' }]
+  }
+  const unresolved = {
+    products: [{ ...at, id: 'p1', product_id: 'x', amount: 300, unresolved_product: true }]
+  }
+  const replace = (day: any) => {
+    const lunch = [
+      applyItemEdit(day.lunch[0], { name: 'Rice', calories: 500, carbs: 100 }, { replaced: true })
+    ]
+    return { ...day, lunch, ...recalculateTotalsAfterItemChange(day, { lunch }) }
+  }
+
+  it('keeps the meal of a simple product on the next sync', () => {
+    const stored = normalize(simple)
+
+    const merged = mergeYazioNutritionWithExisting(normalize(simple), stored)
+
+    expect(merged).toMatchObject({ calories: 600, carbs: 80 })
+  })
+
+  it.each([
+    ['simple product', simple],
+    ['product that could not be looked up', unresolved]
+  ])('counts food put in the place of a %s once, also after a sync', (_, items) => {
+    const replaced = replace(normalize(items))
+    expect(replaced.calories).toBe(500)
+
+    const merged = mergeYazioNutritionWithExisting(normalize(items), replaced)
+
+    expect(merged).toMatchObject({ calories: 500, carbs: 100 })
+  })
+
+  it('does not hold on to the figure of a day stored before items had a part of it', () => {
+    const stored = normalize(simple)
+    Object.assign(stored.lunch![0]!, { calories: 0, carbs: 0 })
+    const first = mergeYazioNutritionWithExisting(normalize(simple), stored)
+
+    const smaller = normalizeYazioData(
+      { meals: { lunch: { nutrients: { 'energy.energy': 400, 'nutrient.carb': 50 } } } },
+      { products: [], recipe_portions: [], ...(simple as any) },
+      'user-1',
+      '2026-04-03'
+    )
+
+    expect(mergeYazioNutritionWithExisting(smaller, first)).toMatchObject({
+      calories: 400,
+      carbs: 50
+    })
+  })
+})
+
+describe('a Yazio sync of a drink whose portion was corrected', () => {
+  const day = (amount: number) =>
+    normalizeYazioData(
+      {},
+      {
+        products: [
+          {
+            id: 'p1',
+            product_id: 'x',
+            date: '2026-04-03T12:00:00.000Z',
+            daytime: 'lunch',
+            amount,
+            product_name: 'Sports drink',
+            product_nutrients: { 'energy.energy': 0.4, 'nutrient.carb': 0.1 }
+          } as any
+        ],
+        simple_products: [],
+        recipe_portions: []
+      },
+      'user-1',
+      '2026-04-03'
+    )
+  const stored = () => {
+    const imported = day(300)
+    return { ...imported, lunch: [applyItemEdit(imported.lunch![0], { unit: 'ml' })] }
+  }
+
+  it('keeps the amount, the nutrients and the fluid of the correction together', () => {
+    const imported = stored()
+    const corrected = { ...imported, lunch: [applyItemEdit(imported.lunch[0]!, { amount: 150 })] }
+
+    const merged = mergeYazioNutritionWithExisting(day(300), corrected)
+
+    expect(merged.lunch![0]).toMatchObject({ amount: 150, carbs: 15, calories: 60, fluidMl: 150 })
+    expect(merged.carbs).toBe(15)
+    // And again, as the next sync sees what this one stored
+    expect(mergeYazioNutritionWithExisting(day(300), merged).carbs).toBe(15)
+  })
+
+  it('takes a portion that was changed in Yazio whole', () => {
+    const merged = mergeYazioNutritionWithExisting(day(500), stored())
+
+    expect(merged.lunch![0]).toMatchObject({ amount: 500, carbs: 50 })
+    expect((merged.lunch![0] as any).water_ml).not.toBe(300)
   })
 })
