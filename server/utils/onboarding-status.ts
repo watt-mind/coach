@@ -19,7 +19,11 @@ import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../shared/garmin'
 import { isProviderActivelySyncing } from './integration-sync-guard'
 import { isTaskRunningForUser } from './task-dispatcher'
 import { sortGoalsByPriority } from './goal-priority'
-import { getActiveOnboardingRestart, hasFirstValueViewedSinceRestart } from './onboarding-restart'
+import {
+  getActiveOnboardingRestart,
+  hasFirstValueViewedSinceRestart,
+  hasSetupDismissedSinceRestart
+} from './onboarding-restart'
 
 const DATA_PROVIDERS = new Set([
   'intervals',
@@ -201,7 +205,12 @@ export async function resolveOnboardingStatus(
     })
   ])
 
-  const activationComplete = await hasFirstValueViewedSinceRestart(userId, restartLog?.createdAt)
+  const [firstValueViewed, setupDismissed] = await Promise.all([
+    hasFirstValueViewedSinceRestart(userId, restartLog?.createdAt),
+    hasSetupDismissedSinceRestart(userId, restartLog?.createdAt)
+  ])
+  // Either one puts the setup away. Only a viewed insight counts as one.
+  const activationComplete = firstValueViewed || setupDismissed
 
   const accountProviders = user.accounts.map((account) => account.provider)
   const signupMethod = deriveSignupMethod(accountProviders)
@@ -217,7 +226,7 @@ export async function resolveOnboardingStatus(
     completedRecommendation ||
     reportCount > 0 ||
     (user.currentFitnessScore !== null && user.currentFitnessScore !== undefined) ||
-    activationComplete
+    firstValueViewed
   )
 
   const hasConsent = Boolean(user.termsAcceptedAt && user.healthConsentAcceptedAt)
@@ -274,7 +283,7 @@ export async function resolveOnboardingStatus(
     hasIntegration,
     hasUsableData,
     hasFirstInsight,
-    activationComplete,
+    activationComplete: firstValueViewed,
     importState
   })
 
@@ -329,7 +338,7 @@ export async function resolveOnboardingStatus(
     hasPrimaryGoal,
     hasActivePlan,
     hasFirstInsight,
-    activationComplete,
+    activationComplete: firstValueViewed,
     hasUsableData,
     hasIntegration,
     connectLater: options.connectLater ?? false

@@ -25,6 +25,40 @@ export function getFirstImportStart(provider: string, days: number, timezone: st
 }
 
 /**
+ * Kept in the settings of an integration while a long history import has not succeeded: where it
+ * starts. Only the Intervals.icu import records it.
+ */
+export const HISTORY_START_KEY = 'historySyncStart'
+/** Longer than any routine sync, shorter than the shortest history the athlete can ask for. */
+const HISTORY_SYNC_DAYS = 14
+
+export function getPendingHistoryStart(settings: unknown): Date | null {
+  const value = (settings as Record<string, unknown> | null)?.[HISTORY_START_KEY]
+  if (typeof value !== 'string') return null
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/** The settings with the history that this run has to bring in, or null when nothing changes. */
+export function withPendingHistory(settings: unknown, start: Date, now = new Date()) {
+  if (now.getTime() - start.getTime() <= HISTORY_SYNC_DAYS * DAY_MS) return null
+  const pending = getPendingHistoryStart(settings)
+  if (pending && pending <= start) return null
+  return {
+    ...(settings as Record<string, unknown> | null),
+    [HISTORY_START_KEY]: start.toISOString()
+  }
+}
+
+/** The settings without the pending history once a run from `start` covered it, else null. */
+export function withoutPendingHistory(settings: unknown, start: Date) {
+  const pending = getPendingHistoryStart(settings)
+  if (!pending || pending < start) return null
+  const { [HISTORY_START_KEY]: _, ...rest } = settings as Record<string, unknown>
+  return rest
+}
+
+/**
  * The start of a sync, moved back to the first import's while that has not succeeded. A retry or a
  * batch sync asks for a few days, and after it succeeds the older history is never asked for again.
  */
@@ -33,12 +67,16 @@ export function getSyncStart(
     provider: string
     initialSyncCompleted?: boolean | null
     lastSyncAt?: Date | null
+    settings?: unknown
   },
   requested: Date,
   timezone: string
 ): Date {
   const days = FIRST_IMPORT_DAYS[integration.provider]
   if (!days) return requested
+
+  const history = getPendingHistoryStart(integration.settings)
+  if (history && history < requested) requested = history
 
   // Only Intervals.icu records its first import. The others have no `lastSyncAt` before it. Their
   // status says nothing: a later sync can fail too, for example on a rate limit, and asking for

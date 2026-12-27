@@ -35,7 +35,7 @@ describe('restartOnboarding', () => {
     expect(auditLogDeleteMany).toHaveBeenCalledWith({
       where: {
         userId: 'user-1',
-        action: 'FIRST_VALUE_VIEWED'
+        action: { in: ['FIRST_VALUE_VIEWED', 'SETUP_DISMISSED'] }
       }
     })
     expect(auditLogCreate).toHaveBeenCalledWith(

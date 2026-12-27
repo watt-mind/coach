@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isHevyWorkoutInDateWindow } from '../../../../server/utils/hevy'
-import { getSyncStart } from '../../../../server/utils/sync-range'
+import {
+  getSyncStart,
+  withoutPendingHistory,
+  withPendingHistory
+} from '../../../../server/utils/sync-range'
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`)
 const requested = day('2026-03-23')
@@ -57,5 +61,31 @@ describe('getSyncStart', () => {
     expect(start({ provider: 'strava', lastSyncAt: null }, day('2025-01-01'))).toEqual(
       day('2025-01-01')
     )
+  })
+})
+
+describe('a long history import that failed', () => {
+  const integration = {
+    provider: 'intervals',
+    initialSyncCompleted: true,
+    settings: { historySyncStart: '2018-01-01T00:00:00.000Z' }
+  }
+  const recent = new Date('2026-01-01T00:00:00.000Z')
+
+  it('is asked for again by the next sync', () => {
+    expect(getSyncStart(integration, recent, 'UTC')).toEqual(new Date('2018-01-01T00:00:00.000Z'))
+  })
+
+  it('is noted for long ranges only and dropped once a run has covered it', () => {
+    const now = new Date('2026-01-08T00:00:00.000Z')
+    expect(withPendingHistory({}, recent, now)).toBeNull()
+    expect(withPendingHistory({ a: 1 }, new Date('2018-01-01T00:00:00.000Z'), now)).toEqual({
+      a: 1,
+      ...integration.settings
+    })
+    expect(withoutPendingHistory(integration.settings, recent)).toBeNull()
+    expect(
+      withoutPendingHistory(integration.settings, new Date('2018-01-01T00:00:00.000Z'))
+    ).toEqual({})
   })
 })

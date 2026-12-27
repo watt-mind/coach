@@ -134,7 +134,7 @@
                 @sync="handleSync"
                 @start-insight="handleStartInsight"
                 @complete="handleViewInsight"
-                @dismiss="handleCompleteSetup"
+                @dismiss="handleCompleteSetup('setup_dismissed')"
               />
 
               <!-- The answer: what to do today, and whether the athlete is ready for it. -->
@@ -771,8 +771,8 @@
     await deferConnection()
   }
 
-  async function handleCompleteSetup() {
-    await completeActivation('dashboard_insight')
+  async function handleCompleteSetup(valueType = 'dashboard_insight') {
+    await completeActivation(valueType)
     await Promise.all([
       recommendationStore.fetchTodayRecommendation(),
       activityStore.fetchRecentActivity(),

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
+import { HISTORY_START_KEY } from '../../utils/sync-range'
 
 defineRouteMeta({
   openAPI: {
@@ -76,8 +77,10 @@ export default defineEventHandler(async (event) => {
       where: { userId_provider: { userId: (session.user as any).id, provider } },
       select: { settings: true }
     })
-    const deleted = (current?.settings as Record<string, any> | null)?.[DELETED_SPORT_PROFILES_KEY]
-    if (deleted) settings = { ...settings, [DELETED_SPORT_PROFILES_KEY]: deleted }
+    for (const key of [DELETED_SPORT_PROFILES_KEY, HISTORY_START_KEY]) {
+      const kept = (current?.settings as Record<string, any> | null)?.[key]
+      if (kept) settings = { ...settings, [key]: kept }
+    }
   }
 
   const integration = await prisma.integration.update({

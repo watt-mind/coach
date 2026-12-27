@@ -129,7 +129,30 @@ describe('DailyCheckinModal notes', () => {
 
     expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
       method: 'PATCH',
-      body: { questions: [{ id: 'q', text: 'Rested?', answer: 'YES' }] }
+      body: { questions: [{ id: 'q', text: 'Rested?', answer: null }] }
+    })
+  })
+
+  it('says which answer it saw on a removed question', async () => {
+    const questions = [
+      { id: 'q', text: 'Rested?' },
+      { id: 'r', text: 'Sore?', answer: 'NO' }
+    ]
+    const { vm, fetchMock } = await openWith(
+      { ...checkin, status: 'COMPLETED', questions },
+      null,
+      2
+    )
+
+    vm.removeQuestion('r')
+    await vm.submit()
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/checkin/c1', {
+      method: 'PATCH',
+      body: {
+        questions: [{ id: 'q', text: 'Rested?', answer: null }],
+        seenAnswers: { r: 'NO' }
+      }
     })
   })
 
