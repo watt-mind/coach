@@ -795,14 +795,10 @@ export const WorkoutParser = {
       )
     }
 
-    // The serializer writes an effort where a step has nothing else.
-    const effortMatch =
-      !isSwim && !step.power && !step.heartRate && !step.pace
-        ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.]|\s*[-–])/i)
-        : null
+    const effortMatch = isSwim ? null : text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.]|\s*[-–])/i)
     if (effortMatch) {
       step.rpe = Number(effortMatch[1])
-      step.primaryTarget = 'rpe'
+      if (!step.power && !step.heartRate && !step.pace) step.primaryTarget = 'rpe'
       text = text.replace(effortMatch[0], '').trim()
     }
 

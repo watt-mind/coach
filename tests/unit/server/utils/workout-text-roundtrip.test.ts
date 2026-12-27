@@ -809,3 +809,18 @@ it('retains an explicit zero watt recovery through the editor', () => {
   const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })
   expect(step?.power).toEqual(rest.power)
 })
+
+it('retains the effort alongside a power prescription when reopening the editor', () => {
+  const cue = {
+    type: 'Active',
+    name: 'Under RPE 7',
+    durationSeconds: 300,
+    power: { value: 150, units: 'w' },
+    rpe: 5
+  }
+  const text = editorText('Ride', { steps: [cue] }, settings, true)
+  const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })
+  expect(step?.rpe).toBe(5)
+  expect(step?.name).toBe(cue.name)
+  expect(step?.power).toEqual(cue.power)
+})

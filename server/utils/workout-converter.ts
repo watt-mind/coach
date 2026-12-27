@@ -1569,7 +1569,7 @@ export const WorkoutConverter = {
         if (poolPace && !intensities.includes(poolPace)) intensities.push(poolPace)
 
         // The editor would lose an effort that the profile leaves out of the text.
-        const effort = isSwim && workout.exactTargets ? getRpeStr() : ''
+        const effort = workout.exactTargets ? getRpeStr() : ''
         if (effort && !intensities.includes(effort)) intensities.push(effort)
 
         // In the editor a bare power percentage must precede the labelled heart rate.
@@ -1643,7 +1643,10 @@ export const WorkoutConverter = {
         const lengthStr = nameHasLength ? '' : distanceStr || durationStr
         const isLengthFirst = isSetName || (isSwim && Boolean(distanceStr))
         if (workout.exactTargets && name) {
-          name = protectNameTargets(name, !intensityStr || nameHasLength || isLengthFirst || isSwim)
+          name = protectNameTargets(
+            name,
+            !intensityStr || nameHasLength || isLengthFirst || isSwim || /\brpe\b/i.test(name)
+          )
         }
         if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
