@@ -109,7 +109,7 @@ it('preserves a legacy running speed stored with the Pace unit', () => {
   ).toMatchObject({ distanceMeters: 2160, tss: 14 })
 })
 
-it.each(['% pace', '% threshold', '%threshold', 'pct', 'percent'])(
+it.each(['% pace', '% threshold', '%threshold', 'pct', 'percent', '% of threshold', '% CSS'])(
   'reads %s as a threshold share',
   (units) => {
     const pace = { value: 80, units }

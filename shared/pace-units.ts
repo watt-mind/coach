@@ -53,6 +53,8 @@ export function isRelativePaceUnit(unit: string) {
     'threshold_pace',
     'percentpace',
     '%threshold',
+    '%ofthreshold',
+    '%css',
     'pct',
     'percent'
   ].includes(unitText(unit))
