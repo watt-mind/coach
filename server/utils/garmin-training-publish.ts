@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { GarminSentWorkout, Integration } from '@prisma/client'
 import { serializeCanonicalForGarmin } from './canonical-workout-serializer'
+import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import {
   createGarminWorkout,
@@ -283,7 +284,7 @@ async function takeOutOfGarmin(integration: Integration, sent: GarminSentWorkout
 async function followWorkout(
   integration: Integration,
   sentId: string,
-  firstOpenDay: Date
+  today: Date
 ): Promise<'updated' | 'removed' | 'unchanged'> {
   const sent = await prisma.garminSentWorkout.findUnique({ where: { id: sentId } })
   if (!sent) return 'unchanged'
@@ -325,7 +326,7 @@ async function followWorkout(
     return 'removed'
   }
 
-  if (loaded.context.workout.date < firstOpenDay) {
+  if (loaded.context.workout.date < today) {
     // Moved to a day that is over, so the watch must not offer it on the old one.
     await removeFromGarmin(integration, sent)
     return 'removed'
@@ -392,7 +393,7 @@ async function adoptSentWorkouts(firstOpenDay: Date) {
  */
 export async function syncSentGarminWorkouts(now = new Date()) {
   const result = { updated: 0, removed: 0, failed: 0 }
-  // It can still be yesterday for the athlete.
+  // It can still be yesterday for some athletes.
   const firstOpenDay = new Date(now.getTime() - DAY_MS / 2)
   firstOpenDay.setUTCHours(0, 0, 0, 0)
   const oldestFollowed = new Date(now.getTime() - FOLLOWED_DAYS * DAY_MS)
@@ -410,7 +411,8 @@ export async function syncSentGarminWorkouts(now = new Date()) {
       select: { id: true, date: true, updatedAt: true, ...COMPLETION_FIELDS }
     }),
     prisma.integration.findMany({
-      where: { provider: 'garmin', userId: { in: sentWorkouts.map((sent) => sent.userId) } }
+      where: { provider: 'garmin', userId: { in: sentWorkouts.map((sent) => sent.userId) } },
+      include: { user: { select: { timezone: true } } }
     })
   ])
   const workoutById = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -424,8 +426,10 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     const integration = integrationByUser.get(sent.userId)
     if (!integration || failingAthletes.has(sent.userId)) continue
     if (isOtherGarminAccount(integration, sent)) continue
+    const { timezone } = integration.user
+    const today = timezone ? getUserLocalDate(timezone, now) : firstOpenDay
     const workout = workoutById.get(sent.plannedWorkoutId)
-    if (sent.date < firstOpenDay && (!workout || workout.date < firstOpenDay)) continue
+    if (sent.date < today && (!workout || workout.date < today)) continue
     if (workout) {
       if (isCompletedPlannedWorkout(workout)) continue
       const isSameDay =
@@ -440,7 +444,7 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     try {
       const outcome = await withGarminTrainingLock(
         sent.plannedWorkoutId,
-        () => followWorkout(integration, sent.id, firstOpenDay),
+        () => followWorkout(integration, sent.id, today),
         0
       )
       if (outcome !== 'unchanged') result[outcome]++

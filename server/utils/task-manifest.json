@@ -647,7 +647,11 @@
   },
   {
     "id": "process-sync-queue",
-    "maxDuration": 300
+    "maxDuration": 300,
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
   },
   {
     "id": "recommend-today-activity",

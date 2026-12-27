@@ -1,0 +1,131 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { prisma } from '../../server/utils/db'
+import {
+  deleteIntervalsPlannedWorkout,
+  updateIntervalsPlannedWorkout
+} from '../../server/utils/intervals'
+
+vi.mock('../../trigger/init', () => ({}))
+vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  task: (config: unknown) => config
+}))
+vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
+vi.mock('../../server/utils/planned-workout-publish-lock', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  withPlannedWorkoutPublishLock: (_id: string, run: () => Promise<unknown>) => run()
+}))
+vi.mock('../../server/utils/intervals', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  updateIntervalsPlannedWorkout: vi.fn(),
+  deleteIntervalsPlannedWorkout: vi.fn()
+}))
+
+const userId = 'sync-queue-user'
+const workoutId = 'sync-queue-workout'
+const update = vi.mocked(updateIntervalsPlannedWorkout)
+
+const run = async (payload = {}) => {
+  const { processSyncQueueTask } = await import('../../trigger/process-sync-queue')
+  await (processSyncQueueTask as any).run(payload)
+}
+const queued = (operation = 'UPDATE') =>
+  prisma.syncQueue.findFirstOrThrow({ where: { userId, operation } })
+const queue = (operation = 'UPDATE') =>
+  prisma.syncQueue.create({
+    data: {
+      userId,
+      entityType: 'planned_workout',
+      entityId: operation === 'DELETE' ? 'deleted-workout' : workoutId,
+      operation,
+      payload: { externalId: operation === 'DELETE' ? '456' : '123' }
+    }
+  })
+const setSync = (importPlannedWorkouts: boolean) =>
+  prisma.integration.updateMany({
+    where: { userId },
+    data: { settings: { importPlannedWorkouts } }
+  })
+const hoursPass = async (hours: number) => {
+  const { id, lastAttempt } = await queued()
+  await prisma.syncQueue.update({
+    where: { id },
+    data: { lastAttempt: new Date(lastAttempt!.getTime() - hours * 3_600_000) }
+  })
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  update.mockRejectedValue(new Error('Intervals API error: 503'))
+  await prisma.user.deleteMany({ where: { id: userId } })
+  await prisma.user.create({
+    data: {
+      id: userId,
+      email: 'sync-queue@example.test',
+      integrations: { create: { provider: 'intervals', accessToken: 'token' } },
+      plannedWorkouts: {
+        create: {
+          id: workoutId,
+          externalId: '123',
+          date: new Date('2026-12-22T00:00:00Z'),
+          title: 'Steady ride',
+          type: 'Ride',
+          syncStatus: 'PENDING'
+        }
+      }
+    }
+  })
+})
+
+afterAll(async () => {
+  await prisma.user.deleteMany({ where: { id: userId } })
+})
+
+describe('the Intervals.icu queue', () => {
+  it('spaces out three attempts', async () => {
+    await queue()
+    await run()
+    await run()
+    expect(update).toHaveBeenCalledTimes(1)
+    await hoursPass(1)
+    await run()
+    expect(update).toHaveBeenCalledTimes(2)
+    await hoursPass(1)
+    await run()
+    expect(update).toHaveBeenCalledTimes(2)
+    await hoursPass(6)
+    await run()
+    expect(await queued()).toMatchObject({ status: 'FAILED', attempts: 3 })
+  })
+
+  it('does not let an athlete who asks for a sync wait', async () => {
+    await queue()
+    await run()
+    update.mockResolvedValue({ id: 123 } as any)
+    await run({ retryUserId: 'someone-else' })
+    expect(await queued()).toMatchObject({ status: 'PENDING' })
+    await run({ retryUserId: userId })
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
+    expect(
+      await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: workoutId } })
+    ).toMatchObject({ syncStatus: 'SYNCED' })
+  })
+
+  it('sends only removals while the sync of planned workouts is off', async () => {
+    update.mockResolvedValue({ id: 123 } as any)
+    await queue()
+    await queue('DELETE')
+    await setSync(false)
+    await run()
+    expect(update).not.toHaveBeenCalled()
+    expect(await queued()).toMatchObject({ status: 'PENDING', attempts: 0, lastAttempt: null })
+    expect(deleteIntervalsPlannedWorkout).toHaveBeenCalledTimes(1)
+    expect(await queued('DELETE')).toMatchObject({ status: 'COMPLETED' })
+
+    await setSync(true)
+    await run()
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
+  })
+})

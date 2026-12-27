@@ -209,6 +209,59 @@ describe('intervals-sync helpers', () => {
     expect(vi.mocked(deleteIntervalsPlannedWorkout).mock.calls.map((c) => c[1])).toEqual(['101'])
   })
 
+  describe('while planned workouts are not synchronized', () => {
+    beforeEach(() => {
+      vi.mocked(prisma.integration.findFirst).mockResolvedValue({
+        id: 'integration-1',
+        settings: { importPlannedWorkouts: false }
+      } as any)
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(
+        storedWorkout({ externalId: '12345' })
+      )
+    })
+
+    it.each(['CREATE', 'UPDATE'])('leaves a queued %s waiting with its attempts', async (op) => {
+      const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+      const item = { id: 'q', status: 'PROCESSING', attempts: 1, lastAttempt: new Date() }
+      const change = { entityType: 'planned_workout', entityId: 'pw-1', operation: op }
+      await expect(
+        processSyncQueueItem({ ...item, ...change, userId: 'user-1', payload: {} })
+      ).resolves.toBe(false)
+      expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+      expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+      expect(vi.mocked(prisma.syncQueue.updateMany).mock.calls).toEqual([
+        [{ where: item, data: { status: 'PENDING' } }]
+      ])
+    })
+
+    it('sends no update right away either', async () => {
+      const { syncPlannedWorkoutToIntervals } =
+        await import('../../../../server/utils/intervals-sync')
+      const update = storedWorkout({ externalId: '12345' })
+      await expect(
+        syncPlannedWorkoutToIntervals('UPDATE', update, 'user-1')
+      ).resolves.toMatchObject({ success: true, synced: false })
+      expect(updateIntervalsPlannedWorkout).not.toHaveBeenCalled()
+      expect(prisma.syncQueue.create).not.toHaveBeenCalled()
+    })
+  })
+
+  it('tries a publication again when the workout could not be marked', async () => {
+    const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce(
+      storedWorkout({ externalId: '12345' })
+    )
+    vi.mocked(updateIntervalsPlannedWorkout).mockResolvedValueOnce({ id: 12345 } as any)
+    vi.mocked(prisma.plannedWorkout.updateMany).mockRejectedValueOnce(new Error('connection lost'))
+    const change = { entityType: 'planned_workout', entityId: 'pw-1', operation: 'UPDATE' }
+    await expect(
+      processSyncQueueItem({ id: 'q', attempts: 0, ...change, userId: 'user-1', payload: {} })
+    ).resolves.toBe(false)
+    expect(
+      vi.mocked(prisma.syncQueue.updateMany).mock.calls.map(([{ data }]) => data.status)
+    ).toEqual(['PENDING'])
+  })
+
   it('records an event as published only when it created the event', async () => {
     const { syncPlannedWorkoutToIntervals } =
       await import('../../../../server/utils/intervals-sync')

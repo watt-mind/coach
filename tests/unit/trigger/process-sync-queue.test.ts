@@ -217,6 +217,7 @@ describe('processSyncQueueTask', () => {
       syncQueueFindMany.mockResolvedValue(
         Array.from({ length: count }, (_, index) => ({
           id: `queue-${index}`,
+          userId: 'athlete-a',
           status: 'PENDING',
           attempts: 0,
           createdAt
@@ -240,10 +241,38 @@ describe('processSyncQueueTask', () => {
       })
     })
 
-    it('stops when nothing is left or nothing gets through', async () => {
+    it('stops when nothing is left', async () => {
       await (await load(49)).run({})
-      await (await load(50, true)).run({})
       expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('goes on to other athletes when the changes of one keep failing', async () => {
+      const task = await load(50, true)
+      await task.run({ retryUserId: 'athlete-a' })
+      expect(processSyncQueueItem).toHaveBeenCalledTimes(3)
+      const next = {
+        after: { createdAt: createdAt.toISOString(), id: 'queue-49' },
+        skipUserIds: ['athlete-a'],
+        retryUserId: 'athlete-a'
+      }
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', next)
+
+      await task.run(next)
+      expect(syncQueueFindMany.mock.lastCall![0].where.userId).toEqual({ notIn: ['athlete-a'] })
+    })
+
+    it('leaves the rest to the next run when its time is over', async () => {
+      vi.useFakeTimers()
+      const task = await load(3)
+      processSyncQueueItem.mockImplementation(async () => {
+        vi.advanceTimersByTime(5 * 60 * 1000)
+        return true
+      })
+      await task.run({})
+      expect(processSyncQueueItem).toHaveBeenCalledTimes(1)
+      expect(dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', {
+        after: { createdAt: createdAt.toISOString(), id: 'queue-0' }
+      })
     })
   })
 })

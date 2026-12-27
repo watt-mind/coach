@@ -2584,6 +2584,8 @@ export const IntervalsService = {
       }
 
       case 'ACTIVITY_DELETED': {
+        if (!integration.ingestWorkouts) break
+
         const deletedActivityId = intervalEvent.activity?.id || intervalEvent.id
         if (deletedActivityId) {
           await IntervalsService.deleteActivity(userId, deletedActivityId.toString())
@@ -2595,18 +2597,19 @@ export const IntervalsService = {
         const importPlannedWorkouts = intervalsSettings.importPlannedWorkouts !== false
         const changedEvents = Array.isArray(intervalEvent.events) ? intervalEvent.events : []
         const deletedEvents = intervalEvent.deleted_events || []
-        if (deletedEvents.length > 0) {
-          const deletedIds = getIntervalsDeletedEventIds(deletedEvents)
-          await IntervalsService.deletePlannedWorkouts(userId, deletedIds)
-        }
-
         if (!importPlannedWorkouts) {
-          if (changedEvents.length > 0) {
+          const skipped = changedEvents.length + deletedEvents.length
+          if (skipped > 0) {
             console.log(
-              `[Intervals Webhook] Skipping ${changedEvents.length} planned workout updates (import disabled)`
+              `[Intervals Webhook] Skipping ${skipped} planned workout changes (import disabled)`
             )
           }
           break
+        }
+
+        if (deletedEvents.length > 0) {
+          const deletedIds = getIntervalsDeletedEventIds(deletedEvents)
+          await IntervalsService.deletePlannedWorkouts(userId, deletedIds)
         }
 
         if (changedEvents.length > 0) {

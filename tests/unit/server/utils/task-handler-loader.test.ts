@@ -60,6 +60,7 @@ describe('Redis task parity', () => {
       'plan-proposals-cron': '15 * * * *',
       'poll-ultrahuman': '5 * * * *',
       'proactive-alerts-cron': '25 * * * *',
+      'process-sync-queue': '*/15 * * * *',
       'reconcile-expired-store-plans-cron': '40 */6 * * *',
       'recover-stale-email-deliveries-cron': '*/15 * * * *',
       'sync-garmin-workouts-cron': '*/15 * * * *',

@@ -132,6 +132,18 @@ describe('workouts sent to Garmin', () => {
     expect(await prisma.garminSentWorkout.count({ where: { userId } })).toBe(0)
   })
 
+  it.each([
+    ['Pacific/Auckland', { removed: 1, updated: 0 }],
+    ['America/Los_Angeles', { removed: 0, updated: 1 }]
+  ])('knows which day is over for an athlete in %s', async (timezone, expected) => {
+    await prisma.user.update({ where: { id: userId }, data: { timezone } })
+    await change({ date: day('2026-12-21') })
+    // Tuesday the 22nd, 08:00 in Auckland and Monday the 21st, 11:00 in Los Angeles.
+    await expect(syncSentGarminWorkouts(new Date('2026-12-21T19:00:00Z'))).resolves.toMatchObject(
+      expected
+    )
+  })
+
   it('leaves a completed workout alone', async () => {
     await change({ structuredWorkout: steps(250), completed: true })
     await syncSentGarminWorkouts(now)
