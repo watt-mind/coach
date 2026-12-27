@@ -25,7 +25,11 @@ import {
 } from './plan-proposal-rules'
 import { supersedeActiveStructureGenerationRuns } from './structure-generation-run'
 import { buildStructureEditFields } from './planned-workout-structure-sync'
-import { movePlannedWorkoutForUser, updatePlannedWorkoutForUser } from './planned-workout-service'
+import {
+  movePlannedWorkoutForUser,
+  resumeHeldPublications,
+  updatePlannedWorkoutForUser
+} from './planned-workout-service'
 import {
   isKeySession,
   isUnwellDay,
@@ -519,6 +523,7 @@ async function setSkipped(
     data: { completionStatus: skipped ? 'SKIPPED' : 'PENDING' }
   })
   if (count === 0) throw new OutdatedProposal()
+  if (!skipped) await resumeHeldPublications(userId, [workoutId])
 }
 
 /** A workout that was never published stays in Coach Watts only. */

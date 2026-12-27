@@ -1954,7 +1954,10 @@
       const message = errorText(e) || t.value('error_failed_to_load')
       // Deleted elsewhere: what is shown no longer exists
       const isGone = isRefresh && e?.statusCode === 404
-      if (isGone) workout.value = null
+      if (isGone) {
+        workout.value = null
+        loadedRouteId = null
+      }
       if (!isRefresh || isGone) error.value = message
       else if (!background) toast.add({ title: message, color: 'error' })
     } finally {
@@ -2409,7 +2412,8 @@
       })
 
       // Navigate back to activities/history
-      router.push('/activities')
+      // Awaited, so that the event about the deletion does not load the workout again
+      await router.push('/activities')
     } catch (e: any) {
       console.error('Failed to delete workout:', e)
       toast.add({

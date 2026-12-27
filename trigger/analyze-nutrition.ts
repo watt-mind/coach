@@ -572,6 +572,12 @@ export async function runAnalyzeNutrition(
     ) {
       logger.log('The day changed during the analysis; dropping the result', { nutritionId })
       await nutritionRepository.markAnalysisOutdated(nutritionId, ['PROCESSING'])
+      if (payload.source === 'AUTOMATIC') {
+        // Only this status lets the next import start the analysis that the day never got
+        await nutritionRepository.updateAnalysis(nutritionId, ['OUTDATED'], {
+          aiAnalysisStatus: 'NOT_STARTED'
+        })
+      }
       await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }
