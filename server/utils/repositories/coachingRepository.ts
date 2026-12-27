@@ -1,5 +1,5 @@
 import { createError } from 'h3'
-import { readinessPercent, type ReadinessOrigin } from '../../../shared/readiness'
+import { getReadinessScore, getReadinessStatus } from '../../../shared/readiness'
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
 import { notEndedEventWhere } from '../event-schedule'
@@ -25,32 +25,6 @@ import {
 
 const NOT_COMPLETED_WHERE: Prisma.PlannedWorkoutWhereInput = {
   OR: [{ completed: false }, { completed: null }]
-}
-
-function getReadinessScore(
-  wellness:
-    (ReadinessOrigin & { readiness?: number | null; recoveryScore?: number | null }) | undefined,
-  readinessScale: string | null | undefined
-) {
-  const { readiness, recoveryScore } = wellness ?? {}
-  if (typeof readiness === 'number' && Number.isFinite(readiness)) {
-    const percent = readinessPercent(readiness, { ...wellness, readinessScale })
-    return Math.max(0, Math.min(100, percent))
-  }
-
-  if (typeof recoveryScore === 'number' && Number.isFinite(recoveryScore)) {
-    return Math.max(0, Math.min(100, recoveryScore))
-  }
-
-  return null
-}
-
-function getReadinessStatus(score: number | null) {
-  if (score === null) return 'Unknown'
-  if (score >= 80) return 'High'
-  if (score >= 60) return 'Moderate'
-  if (score >= 40) return 'Strained'
-  return 'Low'
 }
 
 async function getCoachInviteWithCoachByCode(code: string) {

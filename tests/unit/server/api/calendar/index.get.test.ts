@@ -34,6 +34,7 @@ vi.mock('../../../../../server/utils/session', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    integration: { findUnique: async () => null },
     user: {
       findUnique: vi.fn()
     },
@@ -655,6 +656,24 @@ describe('GET /api/calendar threshold milestones', () => {
       await getHandler()
     )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
     expect(wellnessByDate[athleteWeek.sunday].hoursSlept).toBe(7.5)
+  })
+
+  it('uses the recorded readiness scale before falling back to recovery', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'reading', history }])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'reading', date, readiness: 8, recoveryScore: 81 }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(result.daySummaries[athleteWeek.sunday]).toMatchObject({
+      readinessScore: 8,
+      readinessStatus: 'low'
+    })
+    expect(result.wellnessByDate[athleteWeek.sunday].recoveryScore).toBe(81)
   })
 
   async function springSunday() {

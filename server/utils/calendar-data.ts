@@ -1,3 +1,5 @@
+import { getReadinessScore } from '../../shared/readiness'
+import { getReadinessHistories, getReadinessScale } from './readiness-scale'
 import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
@@ -157,6 +159,9 @@ export async function getCalendarDataForUser(
         date: true,
         hrv: true,
         restingHr: true,
+        id: true,
+        readiness: true,
+        lastSource: true,
         sleepQuality: true,
         sleepScore: true,
         sleepHours: true,
@@ -474,6 +479,13 @@ export async function getCalendarDataForUser(
     }
   }
 
+  const [histories, scale] = await Promise.all([
+    getReadinessHistories(wellness),
+    wellness.some((w) => w.readiness != null && w.readiness <= 10)
+      ? getReadinessScale(userId)
+      : null
+  ])
+  const readinessByDate = new Map<string, number | null>()
   const wellnessByDate = new Map<string, any>()
   for (const d of dailyMetrics) {
     const dateKey = d.date.toISOString().split('T')[0] ?? ''
@@ -489,6 +501,7 @@ export async function getCalendarDataForUser(
   for (const w of wellness) {
     const dateKey = w.date.toISOString().split('T')[0] ?? ''
     const existing = wellnessByDate.get(dateKey) || {}
+    readinessByDate.set(dateKey, getReadinessScore({ ...w, history: histories.get(w.id) }, scale))
     wellnessByDate.set(dateKey, {
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
@@ -833,16 +846,18 @@ export async function getCalendarDataForUser(
           a.type !== 'Rest' &&
           !a.isDoneElsewhere)
     )
+    const readinessScore =
+      readinessByDate.get(dateKey) ?? wellnessByDate.get(dateKey)?.recoveryScore ?? null
     daySummaries[dateKey] = {
-      readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,
+      readinessScore,
       readinessStatus:
-        wellnessByDate.get(dateKey)?.recoveryScore >= 80
-          ? 'high'
-          : wellnessByDate.get(dateKey)?.recoveryScore >= 60
-            ? 'moderate'
-            : wellnessByDate.get(dateKey)?.recoveryScore != null
-              ? 'low'
-              : 'unknown',
+        readinessScore == null
+          ? 'unknown'
+          : readinessScore >= 80
+            ? 'high'
+            : readinessScore >= 60
+              ? 'moderate'
+              : 'low',
       ...sessions,
       completedTss: completed.reduce((sum, item) => sum + getTssLoad(item), 0)
     }
