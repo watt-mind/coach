@@ -75,6 +75,8 @@ export function getEnergyModel(type?: string | null): EnergyModel {
 
 /** What has to be read of the sport profiles to know the FTP of a session. */
 export const FUELING_SPORT_SETTINGS_SELECT = {
+  id: true,
+  createdAt: true,
   isDefault: true,
   types: true,
   ftp: true,
