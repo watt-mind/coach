@@ -353,6 +353,36 @@ describe('generating a whole week and late answers', () => {
     )
   })
 
+  it('counts an overtaken run only once its steps are saved', async () => {
+    const saved: Record<string, object> = {
+      edited: { workout: { structuredWorkout: { steps: [{}] } } },
+      gone: { workout: { structuredWorkout: null } },
+      replaced: { workout: {}, structureGenerationInFlight: true }
+    }
+    const request = vi.fn(async (url: string) => saved[url.split('/planned/')[1] ?? ''] ?? [])
+    const ids = Object.keys(saved)
+    const { vm } = await open(
+      [
+        week(
+          'a',
+          ids.map((id) => session(id))
+        )
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    const complete = completed.get('generate-structured-workout')!
+    for (const id of ids) await complete(run(id, { output: { success: false, stale: true } }))
+
+    expect([...vm.pendingBatchStructureWorkoutIds]).toEqual(['replaced'])
+    toastAdd.mockClear()
+    await failed.get('generate-structured-workout')!(run('replaced', { status: 'CANCELED' }))
+    expect(vm.generatingAllStructures).toBe(false)
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Some workouts were not generated' })
+    )
+  })
+
   it('stops at the quota, also when another request of its group failed first', async () => {
     const request = vi.fn(async (url: string) => {
       if (url.includes('/one/')) throw Object.assign(new Error('gone'), { statusCode: 404 })

@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { checkQuota } from './quotas/engine'
 import { quotaUsageOperations } from './quotas/registry'
 import type { StructureRunSource } from './trigger-run-tags'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { STRUCTURE_GENERATION_RUN_STALE_AFTER_MS } from './workout-ai-timeouts'
 
 export type StructureGenerationMode = 'generate' | 'adjust'
@@ -109,11 +110,9 @@ export async function beginStructureGenerationRun(
   options: BeginStructureGenerationRunOptions
 ): Promise<BeginStructureGenerationRunResult | null> {
   return prisma.$transaction(async (tx) => {
-    if (options.reserveQuota) {
-      // Makes concurrent requests see each other's runs, without blocking inserts of rows that
-      // reference the user.
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${options.userId} FOR NO KEY UPDATE`
-    }
+    // Edits of the steps change the same workout and runs. For the quota, it also makes concurrent
+    // requests see each other's runs.
+    await lockUser(tx, options.userId)
 
     const workout = await tx.plannedWorkout.findFirst({
       where: { id: options.plannedWorkoutId, userId: options.userId },
@@ -168,7 +167,7 @@ export async function beginStructureGenerationRun(
       generationRevision: updated.generationRevision,
       idempotencyKey
     }
-  })
+  }, USER_LOCK_TRANSACTION)
 }
 
 export async function markStructureGenerationRunRunning(

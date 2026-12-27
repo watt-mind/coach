@@ -17,6 +17,12 @@ import {
   removePublishedEventsNow
 } from '../../../utils/published-event-removal'
 
+/** The events of a workout on Intervals.icu, also one that only its publish target knows. */
+const eventIdsOf = (workout: {
+  externalId: string
+  publishTargets: { externalId: string | null }[]
+}) => [workout.externalId, ...workout.publishTargets.map((target) => target.externalId)]
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
   if (!session?.user) {
@@ -56,10 +62,7 @@ export default defineEventHandler(async (event) => {
   const keptEventIds = new Set(
     futureWorkouts
       .filter((workout) => workout.managedBy === 'USER' || completedWorkouts.includes(workout))
-      .flatMap((workout) => [
-        workout.externalId,
-        ...workout.publishTargets.map((target) => target.externalId)
-      ])
+      .flatMap(eventIdsOf)
   )
 
   // 1. Delete LOCAL CoachWatts workouts
@@ -91,8 +94,6 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  const removedDates: Date[] = localWorkouts.map((workout) => workout.date)
-
   // 2. Remote Cleanup (Extended Range)
   // Fetch future events from Intervals to find and delete CoachWatts events
   // that might not be in our local DB (beyond sync horizon or synced incorrectly)
@@ -109,15 +110,27 @@ export default defineEventHandler(async (event) => {
       const remoteEvents = await fetchIntervalsPlannedWorkouts(integration, startDate, endDate)
 
       // Identify events created by CoachWatts via description tag
-      const cwEvents = remoteEvents.filter(
+      const taggedEvents = remoteEvents.filter(
         (e) => e.description?.includes('[CoachWatts]') && !keptEventIds.has(String(e.id))
       )
+      // An event can still have an old date there: whatever has a workout here is no leftover.
+      const taggedIds = { in: taggedEvents.map((e) => String(e.id)) }
+      const remaining = await prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          OR: [
+            { externalId: taggedIds },
+            { publishTargets: { some: { provider: 'intervals', externalId: taggedIds } } }
+          ]
+        },
+        select: { externalId: true, publishTargets: PUBLISHED_EVENT_TARGETS }
+      })
+      const usedIds = new Set(remaining.flatMap(eventIdsOf))
+      const cwEvents = taggedEvents.filter((e) => !usedIds.has(String(e.id)))
 
       if (cwEvents.length > 0) {
         console.log(`Found ${cwEvents.length} orphaned CoachWatts events on Intervals.icu`)
 
-        // Events that are neither removed nor queued: their local rows stay.
-        const failedEventIds = new Set<string>()
         await Promise.allSettled(
           cwEvents.map(async (e) => {
             try {
@@ -130,33 +143,10 @@ export default defineEventHandler(async (event) => {
                 pendingCount++
               } catch (queueError) {
                 console.error(`Failed to queue the removal of orphan ${e.id}`, queueError)
-                failedEventIds.add(String(e.id))
               }
             }
           })
         )
-
-        // Ensure they are gone locally too (in case they were mis-labeled in DB)
-        const externalIds = cwEvents
-          .map((e) => String(e.id))
-          .filter((id) => !failedEventIds.has(id))
-        removedDates.push(
-          ...cwEvents.flatMap((e) =>
-            e.start_date_local && !failedEventIds.has(String(e.id))
-              ? [new Date(`${e.start_date_local.slice(0, 10)}T00:00:00Z`)]
-              : []
-          )
-        )
-        if (externalIds.length > 0) {
-          await prisma.plannedWorkout.deleteMany({
-            where: {
-              userId,
-              externalId: { in: externalIds },
-              managedBy: 'COACH_WATTS',
-              ...NOT_COMPLETED
-            }
-          })
-        }
       }
     } catch (error) {
       console.error('Remote cleanup failed:', error)
@@ -169,7 +159,11 @@ export default defineEventHandler(async (event) => {
     entityType: 'bulk',
     reason: 'bulk_changed'
   })
-  await refreshStoredFuelingPlans(userId, removedDates, 'PlanFutureDelete')
+  await refreshStoredFuelingPlans(
+    userId,
+    localWorkouts.map((workout) => workout.date),
+    'PlanFutureDelete'
+  )
 
   return {
     success: true,

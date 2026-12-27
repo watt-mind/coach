@@ -744,6 +744,27 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
   }
 }
 
+/**
+ * Whether this is all that is left of the first publication of a workout. An edit queues its own
+ * only while it finds this one waiting, so skipping it could leave the workout unpublished. What is
+ * sent is the workout as it is saved now.
+ */
+async function isOnlyFirstPublication(queueItem: any, current: PlannedWorkout) {
+  if (queueItem.operation !== 'CREATE' || isIntervalsEventId(current.externalId)) return false
+  const newer = await prisma.syncQueue.count({
+    where: {
+      userId: queueItem.userId,
+      entityType: 'planned_workout',
+      entityId: current.id,
+      operation: { in: ['CREATE', 'UPDATE'] },
+      status: { in: ['PENDING', 'PROCESSING'] },
+      structureRevision: current.structureRevision,
+      id: { not: queueItem.id }
+    }
+  })
+  return newer === 0
+}
+
 async function runSyncQueueItem(queueItem: any): Promise<boolean> {
   const claimWhere = syncQueueClaim(queueItem)
   try {
@@ -757,16 +778,17 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
       currentWorkout = current
       // Never publish a deleted workout, or replay an old structured-workout payload after a
       // newer local edit.
-      if (
-        !current ||
-        (queuedStructureRevision !== null && current.structureRevision !== queuedStructureRevision)
-      ) {
+      const isOutdated =
+        queuedStructureRevision !== null && current?.structureRevision !== queuedStructureRevision
+      if (!current || (isOutdated && !(await isOnlyFirstPublication(queueItem, current)))) {
         const superseded = await prisma.syncQueue.updateMany({
           where: claimWhere,
           data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
         })
         return superseded.count > 0
       }
+      // From here on it is about the version that is sent, also when that fails for good.
+      if (isOutdated) queueItem = { ...queueItem, structureRevision: current.structureRevision }
       if (current.syncConflict) {
         // Nothing was tried, so the item waits with its attempts until the athlete has decided.
         await prisma.syncQueue.updateMany({ where: claimWhere, data: { status: 'PENDING' } })

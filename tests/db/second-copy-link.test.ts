@@ -1,6 +1,7 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { linkWorkoutToMatchingPlannedWorkout } from '../../server/utils/planned-workout-linking'
+import { lockUser } from '../../server/utils/user-lock'
 import { userRepository } from '../../server/utils/repositories/userRepository'
 
 const userId = 'second-copy-user'
@@ -102,6 +103,38 @@ describe('imports of one activity from two sources (CW-1392)', () => {
     expect(linked).toBe(3)
     const race = await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: 'race' } })
     expect(race).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
+  })
+
+  it('leaves the plan open when a leg is edited while the legs are matched (CW-1501)', async () => {
+    await prisma.plannedWorkout.create({
+      data: {
+        id: 'brick',
+        userId,
+        externalId: 'brick',
+        date: new Date('2026-11-22T00:00:00Z'),
+        title: 'Brick',
+        type: 'Brick'
+      }
+    })
+    const leg = (type: string, time: string) => ({
+      type,
+      date: new Date(`2026-11-22T${time}:00Z`),
+      durationSec: 1800
+    })
+    await importWorkout('leg-1', leg('Ride', '08:00'))
+    let imported!: Promise<string | null>
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      imported = importWorkout('leg-2', leg('Run', '08:32'))
+      await vi.waitFor(async () => {
+        const [row] = await prisma.$queryRaw<{ blocked: number }[]>`
+          SELECT count(*)::int AS blocked FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`
+        expect(row!.blocked).toBe(1)
+      })
+      await tx.workout.update({ where: { id: 'leg-1' }, data: { type: 'Yoga' } })
+    })
+    expect(await imported).toBeNull()
   })
 
   it.each([

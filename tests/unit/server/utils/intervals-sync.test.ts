@@ -560,6 +560,35 @@ describe('intervals-sync helpers', () => {
     expect(prisma.plannedWorkout.updateMany).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['publishes the saved version', 0],
+    ['leaves it to the newer publication', 1]
+  ])('of a first publication that an edit overtook, it %s', async (_name, newer) => {
+    const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
+    vi.mocked(createIntervalsPlannedWorkout).mockClear()
+    vi.mocked(createIntervalsPlannedWorkout).mockResolvedValue({ id: 101 } as any)
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(
+      storedWorkout({ externalId: 'ai_gen_1', structureRevision: 5, title: 'Edited' })
+    )
+    ;(prisma.syncQueue as any).count = vi.fn(async () => newer)
+
+    const result = await processSyncQueueItem({
+      id: 'queue-1',
+      userId: 'user-1',
+      entityType: 'planned_workout',
+      entityId: 'w1',
+      operation: 'CREATE',
+      structureRevision: 4,
+      attempts: 0,
+      payload: { id: 'w1', title: 'Old' }
+    })
+
+    expect(result).toBe(true)
+    expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls.map((call) => call[1])).toEqual(
+      newer ? [] : [expect.objectContaining({ title: 'Edited' })]
+    )
+  })
+
   it('processes DELETE after the local workout is gone, regardless of old structure revision', async () => {
     const { processSyncQueueItem } = await import('../../../../server/utils/intervals-sync')
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(null)

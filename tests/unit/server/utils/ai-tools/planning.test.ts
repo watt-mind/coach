@@ -30,6 +30,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     async $transaction(run: any) {
       return run(this)
     },
+    $queryRaw: async () => [],
     integration: { findFirst: async () => null },
     plannedWorkout: {
       count: vi.fn(async () => 12),

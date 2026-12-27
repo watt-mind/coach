@@ -4,12 +4,14 @@ const h = vi.hoisted(() => ({
   body: {} as Record<string, unknown>,
   workout: {} as Record<string, unknown>,
   update: vi.fn(),
+  lock: vi.fn(),
   link: vi.fn(),
   enqueue: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $transaction: async (run: any) => run(prisma),
     plannedWorkout: {
       findUnique: async () => h.workout,
       findFirst: async () => ({ id: 'q' }),
@@ -17,7 +19,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     workout: { findFirst: async () => h.workout }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
@@ -45,7 +48,10 @@ vi.mock('../../../../../server/utils/serializable-transaction', () => ({
       plannedWorkout: { findFirst: async () => ({ id: 'q' }) }
     })
 }))
-vi.mock('../../../../../server/utils/user-lock', () => ({ lockUser: vi.fn() }))
+vi.mock('../../../../../server/utils/user-lock', () => ({
+  lockUser: h.lock,
+  USER_LOCK_TRANSACTION: {}
+}))
 vi.mock('../../../../../server/utils/date', () => ({ getUserTimezone: async () => 'UTC' }))
 vi.mock('../../../../../server/utils/workout-analysis-result', () => ({
   markAnalysesOutdatedByPlan: vi.fn()
@@ -85,6 +91,19 @@ describe('guards of the plan week page', () => {
 
     h.workout = { userId: 'user-1', date: new Date('2026-03-22T00:00:00Z') }
     await expect(call(path)).resolves.toEqual({ success: true })
+  })
+
+  it('compares the day that the session has once it is locked', async () => {
+    h.body = { trainingWeekId: 'week-b' }
+    h.workout = { userId: 'user-1', date: new Date('2026-03-22T00:00:00Z') }
+    // A move to the next Monday commits while the request waits for its turn.
+    h.lock.mockImplementationOnce(async () => {
+      h.workout = { userId: 'user-1', date: new Date('2026-03-23T00:00:00Z') }
+    })
+    await expect(
+      call('../../../../../server/api/workouts/planned/[id]/link.post')
+    ).rejects.toMatchObject({ statusCode: 400 })
+    expect(h.update).not.toHaveBeenCalled()
   })
 
   it('does not replace a link that the sender did not know of', async () => {

@@ -346,9 +346,30 @@ describe('clear schedule endpoints', () => {
 
     expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual([222])
     expect(mocks.deleteMany.mock.calls.map((call) => call[0].where)).toEqual([
-      expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED }),
       expect.objectContaining({ managedBy: 'COACH_WATTS', ...NOT_COMPLETED })
     ])
+  })
+
+  it('leaves a workout moved to today whose event still has the old date', async () => {
+    mocks.deleteRemote.mockReset().mockResolvedValue(undefined)
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany
+      .mockResolvedValueOnce([]) // after today
+      .mockResolvedValueOnce([
+        published('moved', '111'),
+        published('target', 'ai_gen_1', { publishTargets: [{ externalId: '222' }] })
+      ])
+    mocks.fetchRemote.mockResolvedValue(
+      [111, 222, 333].map((id) => ({ id, description: '[CoachWatts]' }))
+    )
+
+    await (
+      await future()
+    )({} as any)
+
+    expect(mocks.deleteRemote.mock.calls.map((call) => call[1])).toEqual([333])
+    // Only the one for workouts after today.
+    expect(mocks.deleteMany).toHaveBeenCalledTimes(1)
   })
 
   it('never selects the workouts of saved plan templates', async () => {

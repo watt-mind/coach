@@ -682,6 +682,22 @@
     }
   }
 
+  /** Settles a workout of the batch by its saved steps, unless another run still works on them. */
+  async function checkBatchStructureWorkout(workoutId: string | null) {
+    if (!workoutId || !pendingBatchStructureWorkoutIds.value.has(workoutId)) return
+    try {
+      const { workout, structureGenerationInFlight } = await $fetch<any, string & {}>(
+        `/api/workouts/planned/${workoutId}`
+      )
+      // The end of that run settles it.
+      if (structureGenerationInFlight) return
+      finishBatchStructureWorkout(workoutId, !!workout?.structuredWorkout)
+    } catch (error) {
+      console.error('[Dashboard] Failed to check the generated steps', error)
+      finishBatchStructureWorkout(workoutId, false)
+    }
+  }
+
   function reportMissingFromBatch() {
     if (!batchMissing.size) return
     const total = batchNames.size
@@ -737,8 +753,12 @@
 
     const workoutId = plannedWorkoutIdFromRun(run)
     clearStructureSpinner(workoutId)
-    // A stale run was overtaken by a newer one, which brings the steps.
-    finishBatchStructureWorkout(workoutId, run.output?.success !== false || !!run.output.stale)
+    // A stale run was overtaken by a newer one or by an edit, and a result can be cleared.
+    if (run.output && !run.output.stale) {
+      finishBatchStructureWorkout(workoutId, run.output.success !== false)
+    } else {
+      await checkBatchStructureWorkout(workoutId)
+    }
   })
 
   onTaskFailed(

@@ -7,8 +7,10 @@ const h = vi.hoisted(() => ({
   sync: vi.fn()
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../../server/utils/db', () => {
+  const prisma: any = {
+    $queryRaw: async () => [],
+    $transaction: async (run: any) => run(prisma),
     trainingWeek: {
       findFirst: async ({ where }: any) =>
         h.weekOwners[where.id] && h.weekOwners[where.id] === where.block?.plan?.userId
@@ -27,7 +29,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       update: h.updateWorkout
     }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
