@@ -437,10 +437,10 @@ describe('plan proposals (CW-1384)', () => {
     const today = await planned(userId, '2026-06-10', ahead)
     const tomorrow = await planned(userId, '2026-06-11', { ...ahead, type: 'Run' })
     await tick()
-    expect((await current(userId))?.changes.map(({ workoutId }) => workoutId)).toEqual([
-      today.id,
-      tomorrow.id
-    ])
+    // Equally long sessions come in no fixed order
+    expect((await current(userId))?.changes.map(({ workoutId }) => workoutId).sort()).toEqual(
+      [today.id, tomorrow.id].sort()
+    )
 
     await workout(userId, '2026-06-10', { ...ahead, date: new Date('2026-06-10T06:00:00Z') })
 

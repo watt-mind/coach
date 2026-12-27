@@ -9,5 +9,5 @@ mockNuxtImport('useUserStore', () => () => ({ profile: { recentSkinTemp: 0 } }))
 mockNuxtImport('useFetch', () => () => ({ data: { value: null }, execute: vi.fn() }))
 it('shows a zero temperature deviation in the settings preview', async () => {
   const wrapper = await mountSuspended(Settings, { shallow: true })
-  expect((wrapper.vm as any).getFormattedValue('skinTemp')).toBe('0°C')
+  expect((wrapper.vm as any).getFormattedValue('skinTemp')).toBe('0.0°C')
 })

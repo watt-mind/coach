@@ -1,4 +1,4 @@
-import { expandSportTypes } from '../../../../../shared/sport-family'
+import { expandSportTypes, hasRunningPace } from '../../../../../shared/sport-family'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { attachStreamsToWorkouts } from '../../../../utils/repositories/workoutStreamRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../../../../utils/workout-ftp'
@@ -6,7 +6,6 @@ import { findPeakEfforts } from '../../../../utils/interval-detection'
 import { isPlausibleHeartRate } from '../../../../utils/stream-plausibility'
 import { getHrStats, getPlausibleHrPeak } from '../../../../utils/workout-analysis-facts'
 import { storedActivityTypes } from '../../../../../app/utils/activity-types'
-import { hasRunningPace } from '../../../../../shared/sport-family'
 
 const LOOKBACK_DAYS_DEFAULT = 56
 const LOOKBACK_DAYS_MAX = 180
