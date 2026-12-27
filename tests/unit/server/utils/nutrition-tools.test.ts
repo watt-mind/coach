@@ -1473,8 +1473,8 @@ describe('daily fueling status of a day without stored targets', () => {
     const result = await (tools.get_daily_fueling_status.execute as any)({ date: '2030-05-05' })
 
     expect(result.nutrition_summary).toEqual({
-      calories: { logged: 0, target: 2800 },
-      carbs: { logged: 0, target: 420 }
+      calories: { logged: null, target: 2800 },
+      carbs: { logged: null, target: 420 }
     })
   })
 })

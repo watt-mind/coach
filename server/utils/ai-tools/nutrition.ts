@@ -174,8 +174,8 @@ function summarizeIntake(
   return { total, average: Math.round(total / values.length) }
 }
 
-const roundedIntake = (day: any, field: 'protein' | 'carbs' | 'fat') => {
-  const value = knownIntake(day, field)
+const roundedIntake = (day: any, field: Parameters<typeof knownIntake>[1]) => {
+  const value = knownIntake(day ?? {}, field)
   return value === null ? null : Math.round(value)
 }
 
@@ -1286,11 +1286,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         },
         nutrition_summary: {
           calories: {
-            logged: Math.round(nutrition?.calories || 0),
+            logged: roundedIntake(nutrition, 'calories'),
             target: target(nutrition?.caloriesGoal ?? totals?.calories)
           },
           carbs: {
-            logged: Math.round(nutrition?.carbs || 0),
+            logged: roundedIntake(nutrition, 'carbs'),
             target: target(nutrition?.carbsGoal ?? totals?.carbs)
           }
         },
