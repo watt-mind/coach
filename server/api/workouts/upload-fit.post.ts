@@ -3,7 +3,11 @@ import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import crypto from 'crypto'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { acceptFitFileAgain, isCurrentFitFile } from '../../utils/fit-file-versions'
+import {
+  acceptFitFileAgain,
+  isCurrentFitFile,
+  isRejectedFitFile
+} from '../../utils/fit-file-versions'
 
 defineRouteMeta({
   openAPI: {
@@ -29,7 +33,8 @@ defineRouteMeta({
               },
               metadata: {
                 type: 'string',
-                description: 'Optional JSON string containing raw development data (rawJson)'
+                description:
+                  'Optional JSON string containing raw development data (rawJson). With several files, send one part per file in the order of the files. A single part without a platformSessionId counts for all of them.'
               },
               refreshExisting: {
                 type: 'string',
@@ -41,7 +46,7 @@ defineRouteMeta({
                 type: 'string',
                 enum: ['true', 'false'],
                 description:
-                  'With "true", only tells whether the same file is processed. Nothing is stored or queued.'
+                  'With "true", only tells whether the same file is processed: "stored", "queued", "failed" when it holds no usable activity, or "unknown". Nothing is stored or queued.'
               }
             }
           }
@@ -109,6 +114,31 @@ defineRouteMeta({
 export const MAX_FIT_FILES_PER_REQUEST = 100
 export const MAX_FIT_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_FIT_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
+
+/** The metadata of a file, and the id of the health platform session that it names. */
+function readMetadata(data: Buffer): { rawJson: any; stableExternalId?: string } {
+  let rawJson: any = null
+  try {
+    rawJson = JSON.parse(data.toString())
+  } catch (e) {
+    console.warn('Failed to parse metadata JSON', e)
+  }
+  const healthSource =
+    rawJson?.source === 'healthkit' || rawJson?.source === 'health_connect'
+      ? rawJson.source
+      : undefined
+  const platformSessionId =
+    typeof rawJson?.platformSessionId === 'string' && rawJson.platformSessionId.trim()
+      ? rawJson.platformSessionId.trim()
+      : undefined
+  return {
+    rawJson,
+    stableExternalId:
+      healthSource && platformSessionId
+        ? `health_${healthSource}_${platformSessionId}`.slice(0, 500)
+        : undefined
+  }
+}
 
 export default defineEventHandler(async (event) => {
   // Check authentication (supports Session, API Key, and OAuth Token)
@@ -185,35 +215,29 @@ export default defineEventHandler(async (event) => {
   }
 
   // Extract metadata if present
-  const metadataPart = body.find((part) => part.name === 'metadata')
+  const metadataParts = body.filter((part) => part.name === 'metadata')
   const nameParts = body
     .filter((part) => part.name === 'name')
     .map((part) => part.data.toString().trim())
     .filter(Boolean)
 
-  let rawJson: any = null
-  if (metadataPart) {
-    try {
-      rawJson = JSON.parse(metadataPart.data.toString())
-    } catch (e) {
-      console.warn('Failed to parse metadata JSON', e)
+  const metadata = metadataParts.map((part) => readMetadata(part.data))
+  if (fileParts.length > 1) {
+    const sessionIds = fileParts
+      .map((_, index) => (metadata.length === 1 ? metadata[0] : metadata[index])?.stableExternalId)
+      .filter(Boolean)
+    if (
+      (metadata.length > 1 && metadata.length !== fileParts.length) ||
+      new Set(sessionIds).size < sessionIds.length
+    ) {
+      throw createError({
+        statusCode: 400,
+        statusMessage: 'Send one metadata part per file, each with its own platformSessionId.'
+      })
     }
   }
 
   const oauthAppId = event.context.authType === 'oauth' ? event.context.oauthAppId : undefined
-  const healthSource =
-    rawJson?.source === 'healthkit' || rawJson?.source === 'health_connect'
-      ? rawJson.source
-      : undefined
-  const platformSessionId =
-    typeof rawJson?.platformSessionId === 'string' && rawJson.platformSessionId.trim()
-      ? rawJson.platformSessionId.trim()
-      : undefined
-  const stableExternalId =
-    healthSource && platformSessionId
-      ? `health_${healthSource}_${platformSessionId}`.slice(0, 500)
-      : undefined
-
   const hasFlag = (name: string) =>
     body.some((part) => part.name === name && part.data.toString().trim() === 'true')
   const refreshExisting = hasFlag('refreshExisting')
@@ -224,6 +248,8 @@ export default defineEventHandler(async (event) => {
     try {
       const activityName = nameParts[index] || nameParts[0] || undefined
       const filename = filePart.filename || 'upload.fit'
+      const { rawJson = null, stableExternalId } =
+        (metadata.length === 1 ? metadata[0] : metadata[index]) ?? {}
 
       const hash = crypto.createHash('sha256').update(filePart.data).digest('hex')
 
@@ -247,7 +273,7 @@ export default defineEventHandler(async (event) => {
       if (confirmOnly) {
         const file =
           processedFile && existingWorkout
-            ? { id: processedFile.id, workoutId: existingWorkout.id }
+            ? { ...processedFile, workoutId: existingWorkout.id }
             : await prisma.fitFile.findFirst({
                 where: {
                   userId: user.id,
@@ -255,9 +281,15 @@ export default defineEventHandler(async (event) => {
                   ...(existingWorkout ? { workoutId: null } : {})
                 },
                 orderBy: { workoutId: { sort: 'asc', nulls: 'last' } },
-                select: { id: true, workoutId: true }
+                select: { id: true, workoutId: true, createdAt: true }
               })
         const workoutId = file?.workoutId
+        if (file && isRejectedFitFile(file)) {
+          results.failed++
+          results.errors.push(`${filename}: The file contains no readable activity data.`)
+          results.items.push({ filename, state: 'failed', fitFileId: file.id })
+          continue
+        }
         results.items.push({
           filename,
           state: workoutId ? 'stored' : file ? 'queued' : 'unknown',

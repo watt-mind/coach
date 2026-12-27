@@ -105,8 +105,9 @@ export function parseFitFile(buffer: Buffer): Promise<FitData> {
         // memory in use after the caller has released the collections above.
         delete data.messages
         dropRecordsBeforeClock(data)
-        adoptDeveloperPower(data)
-        resolve(withSessionStarts(data))
+        const fitData = withSessionStarts(data as FitData)
+        adoptDeveloperPower(fitData)
+        resolve(fitData)
       }
     })
   })
@@ -139,11 +140,25 @@ const POWER_FIELD_NUMBER = 7
 
 /**
  * Foot pods write running power into a field of their own, which says that it stands for the native
- * power of a record. Only a file without native power takes it.
+ * power of a record. Only a file without native power takes it, or a session of a multisport file.
  */
 function adoptDeveloperPower(fitData: FitData) {
   const records = fitData.records ?? []
-  if (records.some((record) => record.power != null)) return
+  const sessions = fitData.sessions ?? []
+  if (!records.some((record) => record.power != null)) {
+    if (adoptPowerField(fitData, records)) fitData.hasDeveloperPower = true
+    return
+  }
+  if (sessions.length < 2 || sessions.some((session) => !session.start_time)) return
+  fitData.developerPowerSessions = sessions.filter((session) => {
+    const isInside = sessionRange(session, sessions)
+    const own = records.filter((record) => isInside(record.timestamp))
+    return !own.some((record) => record.power != null) && adoptPowerField(fitData, own)
+  })
+}
+
+/** False when no field of the file holds power for these records. */
+function adoptPowerField(fitData: FitData, records: any[]): boolean {
   const isReading = (value: unknown) => typeof value === 'number' && value >= 0 && value < 65535
   const field = (fitData.field_descriptions ?? []).find(
     (description: any) =>
@@ -152,12 +167,12 @@ function adoptDeveloperPower(fitData: FitData) {
       /^w(att(s)?)?$/i.test(String(description.units).trim()) &&
       records.some((record) => isReading(record[description.field_name]))
   )
-  if (!field) return
+  if (!field) return false
   for (const record of records) {
     const value = record[field.field_name]
     if (isReading(value)) record.power = Math.round(value)
   }
-  fitData.hasDeveloperPower = true
+  return true
 }
 
 interface FitStreams {
@@ -744,6 +759,12 @@ export function reconstructSessionFromRecords(records: any[], events: any[] = []
   }
 }
 
+/** A pool swim can be recorded as lengths only. The pool length is in meters, whatever its unit. */
+function poolDistance(session: any, lengths: any[] = []): number {
+  const swum = lengths.filter((length) => length.length_type === 'active').length
+  return (swum || session.num_active_lengths || 0) * (session.pool_length || 0)
+}
+
 /**
  * The session with the values that it does not state worked out from its records, one by one.
  * Calories and ascent stay open. Power is only filled in where the meter covers the workout.
@@ -765,7 +786,9 @@ export function completeFitSession(
       session.total_timer_time ||
       Math.max(0, (session.total_elapsed_time || 0) - pausedSec) ||
       measured?.total_timer_time,
-    total_distance: session.total_distance ?? (measured?.total_distance || undefined),
+    total_distance:
+      session.total_distance ??
+      (measured?.total_distance || poolDistance(session, fitData.lengths) || undefined),
     avg_heart_rate: session.avg_heart_rate || measured?.avg_heart_rate,
     max_heart_rate: session.max_heart_rate || measured?.max_heart_rate,
     avg_cadence: session.avg_cadence || measured?.avg_cadence,
@@ -789,6 +812,26 @@ export function completeFitSession(
 
 const timeOf = (value: unknown) => new Date(value as string).getTime()
 
+/** Tells whether a time belongs to this session of a file whose sessions all have a start. */
+function sessionRange(session: any, sessions: any[]): (value: unknown) => boolean {
+  const start = timeOf(session.start_time)
+  const nextStart = Math.min(
+    ...sessions.map((other) => timeOf(other.start_time)).filter((other) => other > start)
+  )
+  // Record timestamps are whole seconds, so a fractional duration can end just before one. The
+  // timer leaves out pauses, so it does not tell the end.
+  const statedEnd = fitTime(session.timestamp) ?? 0
+  const end = session.total_elapsed_time
+    ? start + Math.ceil(session.total_elapsed_time) * 1000
+    : statedEnd > start && statedEnd >= start + (session.total_timer_time ?? 0) * 1000
+      ? statedEnd
+      : Infinity
+  return (value) => {
+    const time = timeOf(value)
+    return time >= start && time <= end && time < nextStart
+  }
+}
+
 /**
  * One part per session that is an activity of its own, each holding only the messages of its
  * time range. Files with a single session are returned unchanged. None when a file has several and
@@ -807,27 +850,16 @@ export function splitFitSessions(file: FitData): { session: any; fitData: FitDat
 
   return activities.map((session) => {
     const start = timeOf(session.start_time)
-    const nextStart = Math.min(
-      ...sessions.map((other) => timeOf(other.start_time)).filter((other) => other > start)
-    )
-    // Record timestamps are whole seconds, so a fractional duration can end just before one. The
-    // timer leaves out pauses, so it does not tell the end.
-    const statedEnd = fitTime(session.timestamp) ?? 0
-    const end = session.total_elapsed_time
-      ? start + Math.ceil(session.total_elapsed_time) * 1000
-      : statedEnd > start && statedEnd >= start + (session.total_timer_time ?? 0) * 1000
-        ? statedEnd
-        : Infinity
-    const isInside = (value: unknown) => {
-      const time = timeOf(value)
-      return time >= start && time <= end && time < nextStart
-    }
+    const isInside = sessionRange(session, sessions)
 
     return {
       session,
       fitData: {
         ...fitData,
         sessions: [session],
+        hasDeveloperPower:
+          fitData.hasDeveloperPower || Boolean(fitData.developerPowerSessions?.includes(session)),
+        lengths: (fitData.lengths || []).filter((length: any) => isInside(length.start_time)),
         laps: (fitData.laps || []).filter((lap) => isInside(lap.start_time)),
         events: (fitData.events || []).filter((event) => isInside(event.timestamp)),
         records: rebaseRecords(
