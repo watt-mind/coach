@@ -74,6 +74,14 @@ describe('GET /api/activity/recent', () => {
     }
   })
 
+  it('hides sleep withdrawn by a provider', async () => {
+    wellnessRepositoryMock.getForUser.mockResolvedValue([
+      { id: 'night', date: new Date(), sleepHours: 0, sleepSecs: 0, hrv: 55 }
+    ])
+    const { items } = await (await getHandler())({} as any)
+    expect(items[0].details.map((d: any) => d.label)).not.toContain('Sleep')
+  })
+
   it('shows sleep recorded in seconds even without other readings', async () => {
     wellnessRepositoryMock.getForUser.mockResolvedValue([
       { id: 'night', date: new Date('2026-03-12'), sleepSecs: 27000 }

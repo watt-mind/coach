@@ -50,6 +50,12 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(buildWorkoutSummary([missing], timezone)).not.toContain('Actual: 0, -60')
   })
 
+  it('omits a retracted night from report inputs', () => {
+    expect(buildMetricsSummary([{ date: new Date(), sleepHours: 0, sleepSecs: 0 }])).not.toContain(
+      'Sleep'
+    )
+  })
+
   it('includes sleep stored in seconds in reports', () => {
     const summary = buildMetricsSummary([
       { date: new Date(athleteWeek.sunday), sleepHours: null, sleepSecs: 27000 }

@@ -164,7 +164,7 @@ export default defineEventHandler(async (event) => {
       date: dateKey,
       hrv: d.hrv,
       restingHr: d.restingHr,
-      hoursSlept: d.hoursSlept,
+      hoursSlept: toSleepHours(d.hoursSlept, null),
       sleepScore: d.sleepScore,
       recoveryScore: d.recoveryScore,
       spO2: d.spO2
@@ -191,7 +191,11 @@ export default defineEventHandler(async (event) => {
       date: dateKey,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
+      // Preserve the trend API's explicit hours when a positive seconds reading disagrees.
+      hoursSlept:
+        w.sleepSecs && w.sleepSecs > 0 && w.sleepHours != null
+          ? w.sleepHours
+          : (toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept),
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,

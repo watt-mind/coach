@@ -493,7 +493,7 @@ export async function getCalendarDataForUser(
       hrv: d.hrv,
       restingHr: d.restingHr,
       sleepScore: d.sleepScore,
-      hoursSlept: d.hoursSlept,
+      hoursSlept: toSleepHours(d.hoursSlept, null),
       recoveryScore: d.recoveryScore,
       weight: null
     })
