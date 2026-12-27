@@ -134,8 +134,23 @@ describe('ROUVY FIT enrichment identity', () => {
     }
   )
 
-  it('skips a FIT copy that arrived after the batch lookup', async () => {
-    prismaMock.workout.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+  it('checks a single window for FIT and Intervals copies before importing a ROUVY workout', async () => {
+    await expect(sync()).resolves.toMatchObject({ skipped: 0, counts: { workouts: 1 } })
+    expect(rows).toHaveLength(1)
+    expect(prismaMock.workout.findMany).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: {
+          userId: 'user-1',
+          source: { in: ['fit_file', 'intervals'] },
+          date: { gte: new Date('2026-03-10T07:55:00Z'), lte: new Date('2026-03-10T08:05:00Z') },
+          durationSec: { gte: 3540, lte: 3660 }
+        }
+      })
+    )
+  })
+
+  it('skips a FIT copy present at import', async () => {
+    prismaMock.workout.findMany.mockResolvedValueOnce([
       {
         id: 'new',
         source: 'fit_file',
@@ -146,6 +161,29 @@ describe('ROUVY FIT enrichment identity', () => {
     ])
     await expect(sync()).resolves.toMatchObject({ skipped: 1, counts: { workouts: 0 } })
     expect(rows).toHaveLength(0)
+  })
+
+  it('checks the next ride after the previous import lets a FIT copy arrive', async () => {
+    vi.mocked(fetchRouvyActivities).mockResolvedValueOnce([
+      { activityId: '789', startDateUTC: '2026-03-10T08:00:00Z', movingTimeSeconds: 3600 },
+      { activityId: '790', startDateUTC: '2026-03-10T10:00:00Z', movingTimeSeconds: 3600 }
+    ] as any)
+    prismaMock.workout.findMany.mockImplementation(async () =>
+      rows.length
+        ? [
+            {
+              id: 'new',
+              source: 'fit_file',
+              type: 'Ride',
+              date: new Date('2026-03-10T10:00:00Z'),
+              durationSec: 3600
+            }
+          ]
+        : []
+    )
+    await expect(sync()).resolves.toMatchObject({ skipped: 1, counts: { workouts: 1 } })
+    expect(prismaMock.workout.findMany).toHaveBeenCalledTimes(2)
+    expect(rows).toHaveLength(1)
   })
 
   it('keeps one workout across sync, enrichment and resync', async () => {

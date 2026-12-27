@@ -1,4 +1,4 @@
-import { withWorkoutOverlaps } from '../repositories/workoutOverlapRepository'
+import { withStravaOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
 import { pbDetectionService } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
@@ -152,12 +152,9 @@ export async function runIngestStrava(payload: {
     const queuedRepairWorkoutIds = new Set<string>()
 
     async function* unmatchedActivities() {
-      for await (const { item: activity, match, recheck } of withWorkoutOverlaps(
+      for await (const { item: activity, match, recheck } of withStravaOverlaps(
         userId,
         activities,
-        'intervals',
-        30,
-        (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time }),
         (workout, activity) =>
           !areConsecutiveSports(workout, {
             date: activity.start_date,

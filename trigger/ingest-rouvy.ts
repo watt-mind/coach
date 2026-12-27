@@ -2,7 +2,10 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchRouvyActivities, normalizeRouvyActivity } from '../server/utils/rouvy'
-import { withWorkoutOverlaps } from '../server/utils/repositories/workoutOverlapRepository'
+import {
+  findWorkoutOverlaps,
+  overlapWindow
+} from '../server/utils/repositories/workoutOverlapRepository'
 import { prisma } from '../server/utils/db'
 import { MEASURED_FIELDS } from '../server/utils/outdated-adherence'
 import {
@@ -132,20 +135,17 @@ export const ingestRouvyTask = task({
       let workoutsUpserted = 0
       let workoutsSkipped = 0
 
-      for await (const { item: activity, match, recheck } of withWorkoutOverlaps(
-        userId,
-        activities,
-        { in: ['fit_file', 'intervals'] },
-        60,
-        (item) => ({ date: new Date(item.startDateUTC), durationSec: item.movingTimeSeconds }),
-        (existing, activity) =>
-          !areConsecutiveSports(existing, {
-            date: new Date(activity.startDateUTC),
-            durationSec: activity.movingTimeSeconds,
-            type: 'VirtualRide'
-          })
-      )) {
-        const existingHighPriority = match ?? (await recheck())
+      for (const activity of activities) {
+        const date = new Date(activity.startDateUTC)
+        const durationSec = activity.movingTimeSeconds
+        const overlaps = await findWorkoutOverlaps(
+          userId,
+          { in: ['fit_file', 'intervals'] },
+          overlapWindow(date, durationSec, 60)
+        )
+        const existingHighPriority = overlaps.find(
+          (existing) => !areConsecutiveSports(existing, { date, durationSec, type: 'VirtualRide' })
+        )
 
         if (existingHighPriority) {
           logger.log(

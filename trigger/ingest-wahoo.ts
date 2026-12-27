@@ -3,7 +3,10 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchWahooWorkouts, normalizeWahooWorkout } from '../server/utils/wahoo'
 import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
-import { withWorkoutOverlaps } from '../server/utils/repositories/workoutOverlapRepository'
+import {
+  findWorkoutOverlaps,
+  overlapWindow
+} from '../server/utils/repositories/workoutOverlapRepository'
 import { prisma } from '../server/utils/db'
 import {
   integrationDisconnectedResult,
@@ -135,16 +138,12 @@ export const ingestWahooTask = task({
       let workoutsSkipped = 0
       let fitFilesTriggered = 0
 
-      for await (const { item: workout, match, recheck } of withWorkoutOverlaps(
-        userId,
-        workouts,
-        'intervals',
-        60,
-        (item) => ({ date: new Date(item.starts), durationSec: Math.round(item.minutes * 60) }),
-        (existing, workout) =>
-          !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
-      )) {
-        const existingFromIntervals = match ?? (await recheck())
+      for (const workout of workouts) {
+        const window = overlapWindow(new Date(workout.starts), Math.round(workout.minutes * 60), 60)
+        const overlaps = await findWorkoutOverlaps(userId, 'intervals', window)
+        const existingFromIntervals = overlaps.find(
+          (existing) => !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
+        )
 
         if (existingFromIntervals) {
           logger.log(
