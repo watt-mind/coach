@@ -11,6 +11,7 @@ import {
 } from './outdated-adherence'
 import { noteText, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
 import { getStressScore } from '../../shared/training-load'
+import { isEstimatedTSS } from './workout-edits'
 
 /**
  * Marks the analyses of activities that got another plan or lost theirs. A run that is still working
@@ -111,7 +112,7 @@ export async function discardResultsWithoutRecording(
 export async function saveWorkoutAnalysis(
   workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
     MeasuredWorkout &
-    Partial<Pick<Workout, 'averageHr'>>,
+    Partial<Pick<Workout, 'averageHr' | 'tssEstimate' | 'source' | 'rawJson'>>,
   readAt: Date,
   analysis: Prisma.WorkoutUpdateManyMutationInput,
   source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL'
@@ -122,7 +123,12 @@ export async function saveWorkoutAnalysis(
     where: { id },
     select: { notes: true, ...ANALYZED_SELECT }
   })
-  const isRemeasured = current !== null && isAnalyzedDifferently(workout, current)
+  // The streams can arrive during the run and replace a missing or estimated load. That is no
+  // correction: dropping the answer for it would pay for a second one.
+  const isLoadPreliminary =
+    !current?.trainingLoad && (workout.tss == null || isEstimatedTSS(workout))
+  const read = isLoadPreliminary ? { ...workout, tss: undefined } : workout
+  const isRemeasured = current !== null && isAnalyzedDifferently(read, current)
   const unchanged = {
     ...where,
     type,

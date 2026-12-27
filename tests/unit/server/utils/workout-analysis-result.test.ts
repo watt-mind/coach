@@ -90,6 +90,23 @@ describe('saving the answer of an analysis', () => {
     await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('COMPLETED')
   })
 
+  it.each([
+    ['no load', { tss: null }],
+    ['only our estimate', { tss: 40, tssEstimate: 40 }]
+  ])('keeps an automatic answer when the streams replace %s', async (_name, load) => {
+    Object.assign(read, load)
+    Object.assign(db.row, { tss: 65, aiAnalysis: null, isDuplicate: false })
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer, 'AUTOMATIC')).resolves.toBe('COMPLETED')
+  })
+
+  it('is outdated when the provider sends a load in place of our estimate', async () => {
+    Object.assign(read, { tss: 40, tssEstimate: 40 })
+    Object.assign(db.row, { tss: null, trainingLoad: 95 })
+
+    await expect(saveWorkoutAnalysis(read, readAt, answer)).resolves.toBe('OUTDATED')
+  })
+
   it('leaves a changed workout without analysis to the next automatic one', async () => {
     Object.assign(db.row, { type: 'Run', aiAnalysis: null, isDuplicate: false })
 

@@ -17,13 +17,12 @@ export const STRANDED_REPORT_WINDOW_MS = 7 * 24 * STALE_REPORT_MS
 /** Custom reports without a template have an allowance of their own. */
 const PLAIN_CUSTOM = { type: 'CUSTOM', templateId: null }
 
-/** Unfinished reports that hold a unit which is not part of the logged usage yet. */
-async function countReservedReports(
-  tx: Prisma.TransactionClient,
+const findUnfinishedReports = (
+  db: Pick<Prisma.TransactionClient, 'report'>,
   userId: string,
   operation: ReportQuotaOperation
-) {
-  const unfinished = await tx.report.findMany({
+) =>
+  db.report.findMany({
     where: {
       userId,
       status: { in: ['PENDING', 'PROCESSING'] },
@@ -34,14 +33,30 @@ async function countReservedReports(
     },
     select: { id: true, updatedAt: true }
   })
-  // A report that has been quiet for long holds its unit only while its run is still there.
-  const isQuiet = ({ updatedAt }: { updatedAt: Date }) =>
-    updatedAt.getTime() < Date.now() - STALE_REPORT_MS
-  const quietTags = unfinished.filter(isQuiet).map(({ id }) => `report:${id}`)
-  const waiting = quietTags.length ? await findActiveRunTags(userId, quietTags) : new Set<string>()
-  const active = unfinished.filter(
-    (report) => !isQuiet(report) || waiting.has(`report:${report.id}`)
+
+/**
+ * The reports that have been quiet for long and whose run is gone, so that they hold no unit. Asks
+ * the queue, which can take longer than a transaction may last: call it before that begins.
+ */
+async function findLostReports(userId: string, operation: ReportQuotaOperation) {
+  const quiet = (await findUnfinishedReports(prisma, userId, operation)).filter(
+    ({ updatedAt }) => updatedAt.getTime() < Date.now() - STALE_REPORT_MS
   )
+  if (quiet.length === 0) return new Set<string>()
+  const tags = quiet.map(({ id }) => `report:${id}`)
+  const waiting = await findActiveRunTags(userId, tags)
+  return new Set(quiet.map(({ id }) => id).filter((id) => !waiting.has(`report:${id}`)))
+}
+
+/** Unfinished reports that hold a unit which is not part of the logged usage yet. */
+async function countReservedReports(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  operation: ReportQuotaOperation,
+  lostIds: Set<string>
+) {
+  const unfinished = await findUnfinishedReports(tx, userId, operation)
+  const active = unfinished.filter(({ id }) => !lostIds.has(id))
   if (active.length === 0) return 0
 
   const ids = active.map((report) => report.id)
@@ -70,11 +85,13 @@ export async function createReportWithinAllowance(
   check: (options: QuotaCheckOptions) => Promise<unknown> = (options) =>
     checkQuota(data.userId, operation, options)
 ) {
+  const lostIds = await findLostReports(data.userId, operation)
   return prisma.$transaction(async (tx) => {
     // Makes concurrent requests see each other's reports, without blocking inserts of rows that
     // reference the user.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${data.userId} FOR NO KEY UPDATE`
-    await check({ client: tx, reserved: await countReservedReports(tx, data.userId, operation) })
+    const reserved = await countReservedReports(tx, data.userId, operation, lostIds)
+    await check({ client: tx, reserved })
     return tx.report.create({ data })
   })
 }
