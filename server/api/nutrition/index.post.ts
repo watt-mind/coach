@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { v5 as uuidv5 } from 'uuid'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import {
@@ -46,11 +46,8 @@ const foodItemSchema = z.object({
   quantity: z.string().optional()
 })
 
-/** The same ID each time the same content is sent, shaped as a UUID. */
-function contentId(content: unknown) {
-  const hex = createHash('sha256').update(JSON.stringify(content)).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
+/** The same ID each time the same content is sent. */
+const contentId = (content: unknown) => uuidv5(JSON.stringify(content), uuidv5.URL)
 
 const nutritionUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
