@@ -48,6 +48,19 @@ describe('POST /api/plans/:id/save-template', () => {
     )
   })
 
+  it('keeps plan notes and difficulty in a personal template', async () => {
+    const details = { coachNotes: 'Build\n& hold', athleteNotes: 'Easy 🚴', difficulty: 8 }
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [],
+      ...details
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(createPlan).toHaveBeenCalledWith({ data: expect.objectContaining(details) })
+  })
+
   it('marks a plain template workout as local even if its source was synced', async () => {
     const ride = workout('steady', { syncStatus: 'SYNCED', externalId: '123' })
     vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({

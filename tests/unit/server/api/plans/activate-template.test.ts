@@ -123,6 +123,13 @@ describe('activating a template', () => {
     template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }])
   })
 
+  it('keeps plan notes and difficulty when starting a personal template', async () => {
+    const details = { coachNotes: 'Build\n& hold', athleteNotes: 'Easy 🚴', difficulty: 8 }
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride' }], {}, { userId: 'user-1', ...details })
+    await activate(event)
+    expect(db.state.created[0]).toMatchObject(details)
+  })
+
   it('keeps the current plan when the template has no workouts', async () => {
     template([])
 

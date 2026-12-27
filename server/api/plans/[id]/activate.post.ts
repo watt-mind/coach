@@ -362,6 +362,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
       goalId: plan.goalId,
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
+      ...(plan.userId === userId && {
+        coachNotes: plan.coachNotes,
+        athleteNotes: plan.athleteNotes
+      }),
+      difficulty: plan.difficulty,
       strategy: plan.strategy,
       recoveryRhythm: plan.recoveryRhythm,
       activityTypes: toPrismaNullableJsonValue(activityTypes),
