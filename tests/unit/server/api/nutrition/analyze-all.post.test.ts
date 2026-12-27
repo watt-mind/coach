@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({
   body: undefined as unknown,
   findMany: vi.fn(),
   findUnique: vi.fn(),
-  claim: vi.fn()
+  claim: vi.fn(),
+  workouts: vi.fn()
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'athlete' })
@@ -26,7 +27,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: mocks.findMany,
       findUnique: mocks.findUnique,
       updateMany: mocks.claim
-    }
+    },
+    workout: { findMany: mocks.workouts }
   }
 }))
 
@@ -34,6 +36,8 @@ const day = (id: string, aiAnalysisStatus: string | null, ageMinutes = 0) => ({
   id,
   userId: 'athlete',
   aiAnalysisStatus,
+  date: new Date('2026-05-04T00:00:00Z'),
+  calories: 2000,
   updatedAt: new Date(Date.now() - ageMinutes * 60 * 1000)
 })
 
@@ -96,6 +100,34 @@ describe('POST /api/nutrition/analyze-all', () => {
     expect(mocks.dispatch.mock.calls.map((call) => call[1].nutritionId)).toEqual([
       'older',
       ...Array.from({ length: 9 }, (_, i) => `failed-${9 - i}`)
+    ])
+  })
+
+  it('leaves out empty days before it fills a batch (CW-1521)', async () => {
+    const empty = (id: string, date: string) => ({
+      ...day(id, null),
+      calories: null,
+      date: new Date(`${date}T00:00:00Z`)
+    })
+    const rows = [
+      ...Array.from({ length: 10 }, (_, i) => empty(`targets-${i}`, `2026-05-${20 + i}`)),
+      empty('training', '2026-05-12'),
+      empty('meal', '2026-05-11'),
+      { ...empty('note', '2026-05-10'), notes: 'Felt hungry' },
+      day('food', null)
+    ]
+    mocks.findMany.mockResolvedValueOnce(rows).mockResolvedValueOnce([
+      { id: 'targets-1', breakfast: [], lunch: null },
+      { id: 'meal', breakfast: [{ name: 'Tea' }] }
+    ])
+    mocks.workouts.mockResolvedValue([{ date: new Date('2026-05-12T18:00:00Z') }])
+
+    await expect(post()).resolves.toMatchObject({ total: 4, triggered: 4 })
+    expect(mocks.dispatch.mock.calls.map((call) => call[1].nutritionId)).toEqual([
+      'training',
+      'meal',
+      'note',
+      'food'
     ])
   })
 

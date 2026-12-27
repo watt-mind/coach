@@ -1,8 +1,8 @@
 import { ACTIVE_STATUSES, type TriggerRun } from '~/utils/user-runs-client'
 import { trackStartedRun } from '~/composables/useUserRuns'
 
-/** `unknown`: the run ended, but nobody can tell how, or it was cancelled. */
-type Outcome = 'completed' | 'failed' | 'unknown'
+/** `none`: the run was cancelled, had nothing to analyze, or ended without anybody knowing how. */
+type Outcome = 'completed' | 'failed' | 'none'
 
 /**
  * Follows the analyses that a bulk request starts. `isRunning` ends with the last of them, and only
@@ -51,16 +51,16 @@ export function useAnalysisBatch(
   }
 
   onTaskCompleted(taskIdentifier, (run) =>
-    onEnd(run.id, run.resultUnknown ? 'unknown' : 'completed', run)
+    onEnd(run.id, run.resultUnknown || run.output?.skipped ? 'none' : 'completed', run)
   )
   onTaskFailed(
     taskIdentifier,
-    (run) => onEnd(run.id, run.status === 'CANCELED' ? 'unknown' : 'failed', run),
+    (run) => onEnd(run.id, run.status === 'CANCELED' ? 'none' : 'failed', run),
     { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED'] }
   )
 
   function outcomeOf(run?: TriggerRun): Outcome {
-    if (!run || run.resultUnknown || run.status === 'CANCELED') return 'unknown'
+    if (!run || run.resultUnknown || run.status === 'CANCELED' || run.output?.skipped) return 'none'
     return run.status === 'COMPLETED' && run.output?.success !== false ? 'completed' : 'failed'
   }
 
