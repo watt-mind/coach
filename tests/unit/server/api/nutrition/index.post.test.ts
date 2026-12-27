@@ -495,6 +495,22 @@ describe('POST /api/nutrition meal bucketing', () => {
       expect(data.calories).toBe(1200)
     })
 
+    it('recognizes a retry that sends its own time of the same day (CW-1514)', async () => {
+      scalarDay()
+      vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+      await post({ date: '2026-07-21T08:00:00Z', requestId: 'total', calories: 1000 })
+      await post({ requestId: 'correction', calories: 1200 })
+      const data = await post({ date: '2026-07-21T08:00:30Z', requestId: 'total', calories: 1000 })
+      expect(data.calories).toBe(1200)
+    })
+
+    it('accepts a day whose app stored a list of the same name (CW-1514)', async () => {
+      scalarDay()
+      await post({ calories: 900, rawJson: { appliedUploads: [1, null] } })
+      const data = await post({ requestId: 'total', calories: 1000 })
+      expect(data.calories).toBe(1000)
+    })
+
     it('finds the day of the first request after a change of time zone (CW-1514)', async () => {
       const days = new Map<string, any>()
       vi.mocked(nutritionRepository.getByDate).mockImplementation(

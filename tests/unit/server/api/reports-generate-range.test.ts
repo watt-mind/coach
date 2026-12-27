@@ -7,7 +7,7 @@ const { create, findReport, dispatch, findFirstTemplate, findWorkouts, findNutri
     vi.stubGlobal('readBody', async (event: any) => event.body)
     vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
     return {
-      create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
+      create: vi.fn(async ({ data }: any) => ({ id: 'report-1', ...data })),
       findReport: vi.fn(async (_args: any): Promise<any> => null),
       dispatch: vi.fn(async (..._args: any[]) => ({ id: 'run-1' })),
       findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
@@ -112,6 +112,32 @@ describe('custom report of the last N days', () => {
     await expect(post('x')).rejects.toMatchObject({ statusCode: 400 })
     await post(null)
     expect(create.mock.calls[1]![0].data).not.toHaveProperty('id')
+  })
+
+  it('queues the job of a saved report that never got one, once (CW-1514)', async () => {
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const config = { dataType: 'workouts', timeframeType: 'days', days: 1 }
+    const requestId = '22222222-2222-4222-8222-222222222222'
+    const post = () => handler({ body: { type: 'CUSTOM', config, requestId } } as any)
+    dispatch.mockClear()
+    create.mockClear()
+    findReport.mockResolvedValue(null)
+    await post()
+    const report = create.mock.calls[0]![0].data
+    findReport.mockResolvedValue(report)
+
+    await expect(post()).resolves.toMatchObject({ success: true, reportId: report.id })
+
+    expect(create).toHaveBeenCalledTimes(1)
+    // The same key, so that the queue keeps one job when the first request did queue it
+    expect(dispatch).toHaveBeenCalledTimes(2)
+    expect(dispatch.mock.calls[1]).toEqual(dispatch.mock.calls[0])
+    expect(dispatch.mock.calls[1]).toEqual([
+      'generate-custom-report',
+      { userId: 'user-1', reportId: report.id, timezone: 'UTC', config },
+      expect.objectContaining({ idempotencyKey: `report:${report.id}` })
+    ])
+    findReport.mockResolvedValue(null)
   })
 
   it('reaches to the end of today, where a workout logged without a time may lie', async () => {

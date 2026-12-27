@@ -73,14 +73,22 @@ const MAX_APPLIED_UPLOADS = 2000
 /** Entries from before they had a time. */
 const MAX_UNTIMED_UPLOADS = 50
 
-/** The uploads with a request ID that this day already holds, as `key@minute` in base 36. */
+/**
+ * The uploads with a request ID that this day already holds, as `content.date@minute`: hashes of
+ * what was sent and of its date, and the time in base 36.
+ */
 export const appliedUploads = (rawJson: unknown): string[] => {
   const entries = (rawJson as Day | null | undefined)?.appliedUploads
-  return Array.isArray(entries) ? entries : []
+  // An app can have sent a field of this name in its own `rawJson`
+  return Array.isArray(entries) ? entries.filter((entry) => typeof entry === 'string') : []
 }
 
+/** `keys` can be of the content alone, or with the date. */
 export const hasAppliedUpload = (rawJson: unknown, keys: string[]) =>
-  appliedUploads(rawJson).some((entry) => keys.includes(entry.split('@')[0]!))
+  appliedUploads(rawJson).some((entry) => {
+    const key = entry.split('@')[0]!
+    return keys.includes(key) || keys.includes(key.split('.')[0]!)
+  })
 
 export const appliedUploadEntry = (key: string) =>
   `${key}@${Math.floor(Date.now() / 60_000).toString(36)}`

@@ -219,12 +219,14 @@ export default defineEventHandler(async (event) => {
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
   // With its content, so that a correction under the same ID still counts.
-  // The date as sent: the day it stands for changes with the athlete's time zone.
-  const uploadKey =
-    requestId && hashOf([source, requestId, date, items, totals]).digest('base64url').slice(0, 16)
+  const contentKey =
+    requestId && hashOf([source, requestId, items, totals]).digest('base64url').slice(0, 14)
+  // The date as sent finds it on another day: the day it stands for changes with the time zone. On
+  // the same day it doesn't count, because a retry can send its own time.
+  const uploadKey = contentKey && `${contentKey}.${hashOf(date).digest('base64url').slice(0, 5)}`
   // Days stored before have a key with the day.
-  const uploadKeys = uploadKey
-    ? [uploadKey, contentId([source, requestId, targetDate, items, totals])]
+  const uploadKeys = contentKey
+    ? [contentKey, contentId([source, requestId, targetDate, items, totals])]
     : []
 
   // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
