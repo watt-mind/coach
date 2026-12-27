@@ -4,7 +4,7 @@ import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { findThresholdTarget, isFromOtherSport } from './threshold-target'
-import { usesGeneralFtp } from './workout-ftp'
+import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
@@ -478,7 +478,7 @@ export const athleteMetricsService = {
         )
       }
       // Detections made such recommendations until CW-1406, and they can still be waiting.
-      if (metric === 'FTP' && !isOwnThreshold && !usesGeneralFtp(workout.type)) {
+      if (metric === 'FTP' && !canDetectFtp(workout.type, isOwnThreshold)) {
         throw new ThresholdConflictError(
           "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
         )

@@ -1,8 +1,11 @@
+import { adaptiveSport } from './adaptive-sports'
+import { isWholeSession } from './sport-family'
+
 /** Shared by the server and the pages: how stored cadence is read and labelled. */
 
 export function getWorkoutFamily(workoutType: string | null | undefined) {
   const lower = String(workoutType || '').toLowerCase()
-  if (/motor|horse/.test(lower)) return 'other'
+  if (/motor|horse/.test(lower) || adaptiveSport(lower) || isWholeSession(lower)) return 'other'
   if (
     ['ride', 'virtualride', 'ebike', 'bike', 'cycling', 'cycle', 'gravel', 'mtb'].some((token) =>
       lower.includes(token)

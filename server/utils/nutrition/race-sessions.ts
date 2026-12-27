@@ -1,7 +1,8 @@
+import { isPlannedNote } from '../../../shared/planned-note'
 import { eventDayCount } from '../../../shared/event-dates'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { raceSport } from '../../../shared/race-plan'
-import { sportFamily } from '../../../shared/sport-family'
+import { isWholeSession, sportFamily } from '../../../shared/sport-family'
 import {
   formatDateUTC,
   getEndOfLocalDateUTC,
@@ -29,10 +30,12 @@ function raceIntensity(hours: number) {
 
 function canBeSport({ type }: Session, kind: RaceKind, raceType?: string | null) {
   const name = (type || '').toLowerCase()
+  if (/^(workout|other|race|event|)$/.test(name)) return true
   const adaptive = adaptiveSport(name)
-  if (adaptive) return adaptive === adaptiveSport(raceType)
-  if (/^(workout|other|race|event|)$|triathlon|duathlon|multi/.test(name)) return true
-  if (adaptiveSport(raceType)) return false
+  const raceAdaptive = adaptiveSport(raceType)
+  if (adaptive || raceAdaptive) return adaptive === raceAdaptive
+  if (isWholeSession(name)) return kind === 'TRIATHLON'
+  if (/multi/.test(name)) return true
   const family = sportFamily(name)
   if (kind === 'RUN') return family === 'Run'
   if (kind === 'RIDE') return family === 'Ride'
@@ -141,6 +144,7 @@ export async function loadRaceSessions(
           date: true,
           type: true,
           durationSec: true,
+          category: true,
           startTime: true,
           completionStatus: true
         }
@@ -214,6 +218,7 @@ export async function loadRaceSessions(
       // The legs of a triathlon can be planned and recorded one by one
       const plans = planned.filter(
         (plan) =>
+          !isPlannedNote(plan) &&
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
           !otherRaces.some((other) => plan.externalId && plan.externalId === importedId(other)) &&

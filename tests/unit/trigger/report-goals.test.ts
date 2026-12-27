@@ -149,6 +149,15 @@ it('gives the weekly summary what became of the planned sessions', async () => {
   expect(scores.required).toContain('consistency')
 })
 
+it('does not grade consistency against a calendar note', async () => {
+  planned.mockResolvedValueOnce([
+    { type: 'Note', title: 'Remember shoes', date: new Date(), completedWorkouts: [] }
+  ])
+  const { prompt, scores } = await summary()
+  expect(prompt).toContain('No sessions were planned')
+  expect(scores.required).not.toContain('consistency')
+})
+
 it('counts the days to a goal from the day of the report', async () => {
   vi.useFakeTimers()
   // Requested on the deadline, run after midnight

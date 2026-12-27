@@ -60,7 +60,8 @@ vi.mock('../../../server/utils/integration-sync-status', () => ({
   integrationDisconnectedResult: vi.fn(),
   writeSyncStatus: mocks.writeSyncStatus
 }))
-vi.mock('../../../server/utils/outdated-adherence', () => ({
+vi.mock('../../../server/utils/outdated-adherence', async (original) => ({
+  ...(await original<typeof import('../../../server/utils/outdated-adherence')>()),
   discardAdherenceIfRemeasured: vi.fn(),
   discardAdherenceIfSetsChanged: mocks.discardSets,
   readRecordedSets: vi.fn()
@@ -147,6 +148,25 @@ describe('ingest-hevy', () => {
       update: { tss: 40 }
     })
     expect(mocks.fetchHevyWorkouts).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks for corrected sets on an analyzed workout without a plan', async () => {
+    const { readRecordedSets } = await import('../../../server/utils/outdated-adherence')
+    mocks.workoutUpsert.mockResolvedValueOnce({
+      id: 'analyzed',
+      aiAnalysisStatus: 'COMPLETED',
+      plannedWorkoutId: null,
+      date: new Date('2026-07-10T10:00:00Z')
+    })
+    mocks.workoutFindUnique.mockResolvedValueOnce({
+      id: 'analyzed',
+      aiAnalysisStatus: 'COMPLETED',
+      plannedWorkoutId: null,
+      date: new Date('2026-07-10T10:00:00Z')
+    })
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1, workouts: [makeWorkout(1)] })
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+    expect(readRecordedSets).toHaveBeenCalledWith('analyzed')
   })
 
   it('retains shared superset ids including zero and leaves standalone exercises ungrouped', async () => {

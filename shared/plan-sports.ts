@@ -1,4 +1,5 @@
 import { adaptiveSport } from './adaptive-sports'
+import { isWholeSession, raceSports } from './sport-family'
 import { namedWorkoutSport } from './workout-support-matrix'
 
 /** The sports that a training plan can be made of, by the names the generators use. */
@@ -50,7 +51,7 @@ export function planSportsOf(activityTypes: unknown): string[] | null {
   if (!Array.isArray(activityTypes)) return null
   const chosen = activityTypes.flatMap((type) => {
     if (typeof type !== 'string') return []
-    if (/triathlon/i.test(type)) return ['Ride', 'Run', 'Swim']
+    if (isWholeSession(type)) return raceSports(type) ?? ['Ride', 'Run', 'Swim']
     const sport = planSportOf(type) ?? (namedWorkoutSport(type) ? type : null)
     return sport ? [sport] : []
   })

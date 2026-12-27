@@ -341,9 +341,10 @@ export const workoutRepository = {
     id: string,
     statuses: string[],
     data: Prisma.WorkoutUpdateManyMutationInput,
-    where?: Prisma.WorkoutWhereInput
+    where?: Prisma.WorkoutWhereInput,
+    client: Prisma.TransactionClient = prisma
   ): Promise<boolean> {
-    const [updated] = await prisma.workout.updateManyAndReturn({
+    const [updated] = await client.workout.updateManyAndReturn({
       where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data,
       select: { userId: true }
@@ -368,14 +369,18 @@ export const workoutRepository = {
    */
   async markAnalysisOutdated(
     id: string,
-    statuses: string[] = ['COMPLETED', 'PROCESSING']
+    statuses: string[] = ['COMPLETED', 'PROCESSING'],
+    client: Prisma.TransactionClient = prisma
   ): Promise<boolean> {
-    const isOutdated = await this.updateAnalysis(id, statuses, {
-      aiAnalysisStatus: 'OUTDATED',
-      ...WITHOUT_ANALYSIS_SCORES
-    })
+    const isOutdated = await this.updateAnalysis(
+      id,
+      statuses,
+      { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
+      undefined,
+      client
+    )
     if (!isOutdated) {
-      await prisma.workout.updateMany({
+      await client.workout.updateMany({
         where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
         data: WITHOUT_ANALYSIS_SCORES
       })

@@ -3,6 +3,32 @@ import { sportProfileTypes } from './ski-types'
 
 export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
+const RACE_FORMAT = /triathlon|duathlon|aquathlon|aquabike|swim-?run/i
+
+export function raceFormat(type?: string | null) {
+  return type?.match(RACE_FORMAT)?.[0]?.toLowerCase().replace('-', '')
+}
+
+export function raceSports(type?: string | null): SportFamily[] | null {
+  switch (raceFormat(type)) {
+    case 'aquabike':
+      return ['Swim', 'Ride']
+    case 'aquathlon':
+    case 'swimrun':
+      return ['Swim', 'Run']
+    case 'duathlon':
+      return ['Run', 'Ride']
+    case 'triathlon':
+      return ['Swim', 'Ride', 'Run']
+    default:
+      return null
+  }
+}
+
+/** `Aquabike` and `Swimrun` would otherwise read as a ride and a run. */
+export const isWholeSession = (type?: string | null) =>
+  RACE_FORMAT.test(type || '') || /multi-?sport/i.test(type || '')
+
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
   [/run|treadmill/, 'Run'],
@@ -19,13 +45,13 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
  */
 export function sportFamily(type?: string | null): SportFamily | null {
   const key = (type || '').toLowerCase()
-  if (key.includes('motor') || adaptiveSport(key)) return null
+  if (key.includes('motor') || adaptiveSport(key) || isWholeSession(key)) return null
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
 }
 
 /** Whether the pace of an activity says something about running. */
 export function hasRunningPace(type?: string | null): boolean {
-  return /run/i.test(type || '') && !adaptiveSport(type)
+  return sportFamily(type) === 'Run'
 }
 
 /** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
@@ -62,6 +88,7 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const exact = listing((type) => exactTypes.includes(type))
   if (exact.length > 0) return exact
 
+  if (isWholeSession(activityType)) return []
   const adaptive = adaptiveSport(activityType)
   if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
 

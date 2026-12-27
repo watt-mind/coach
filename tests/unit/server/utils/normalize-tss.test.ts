@@ -128,6 +128,8 @@ describe('normalizeTSS estimate from the duration', () => {
 
   it.each([
     ['Ride', null, null, 36],
+    ['WeightTraining', null, null, 40],
+    ['Gym', null, null, 40],
     ['Hike', null, null, 16],
     ['Walking', null, null, 16],
     ['Hike', 95, null, 14],
@@ -441,6 +443,15 @@ describe('normalizeTSS power load', () => {
     expect(vi.mocked(prisma.workout.update).mock.calls.map(([call]) => call.where)).toEqual([
       expect.objectContaining({ id: 'w-1', tss: 36, durationSec: 7200 })
     ])
+  })
+
+  it('keeps the import rate after correcting the length of a Hevy session', async () => {
+    Object.assign(state, {
+      watts: null,
+      heartrate: [],
+      loads: { type: 'WeightTraining', source: 'hevy', durationSec: 5400, tss: 40, tssEstimate: 40 }
+    })
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(60)
   })
 
   it('works it out once more when the duration changed meanwhile', async () => {

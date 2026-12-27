@@ -8,6 +8,7 @@ import {
   discardAdherenceIfRemeasured,
   discardAdherenceIfSetsChanged,
   MEASURED_SELECT,
+  hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
@@ -192,6 +193,9 @@ export const ingestLiftosaurTask = task({
               createdAt: true,
               date: true,
               manuallyEditedFields: true,
+              plannedWorkoutId: true,
+              aiAnalysisStatus: true,
+              aiAnalyzedAt: true,
               rawJson: true,
               ...MEASURED_SELECT,
               ...EFFORT_SELECT,
@@ -203,7 +207,11 @@ export const ingestLiftosaurTask = task({
             }
           })
 
-          const storedSets = existing ? await readRecordedSets(existing.id) : null
+          const storedSets =
+            existing &&
+            (parsed.hasUnreadSets || existing.plannedWorkoutId || hasSetAnalysis(existing))
+              ? await readRecordedSets(existing.id)
+              : null
           // A text that can't be read in full must not replace the sets of one that could. Sets that
           // were incomplete already follow the new text, or later corrections would never arrive.
           const keepStoredSets =

@@ -12,6 +12,8 @@
  */
 
 import type { Prisma, Workout } from '@prisma/client'
+import { sportFamily } from '../../shared/sport-family'
+import { strengthSessionTss } from '../../shared/strength-load'
 import { prisma } from './db'
 import { saveCalculatedLoad } from './calculated-load'
 import {
@@ -106,6 +108,8 @@ function estimateTSSFromDuration(
     // We use HR Intensity as a proxy for IF
     return Math.round(durationHours * 100 * (estimatedIF * estimatedIF))
   }
+
+  if (sportFamily(type) === 'Strength') return strengthSessionTss(durationSeconds)
 
   // Fallback if no HR data: Assume moderate activity (IF ~0.6)
   // 0.6^2 = 0.36 -> 36 TSS/hr. Walks and hikes are easier, at about 0.4.

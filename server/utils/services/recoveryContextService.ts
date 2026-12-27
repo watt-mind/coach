@@ -75,6 +75,12 @@ const JOURNEY_KIND_META: Record<
     color: 'rgba(249, 115, 22, 0.18)',
     icon: 'i-ph-terminal-window-bold'
   },
+  INJURY: {
+    label: 'Injury',
+    shortLabel: 'Injury',
+    color: 'rgba(239, 68, 68, 0.18)',
+    icon: 'i-ph-bandaids-bold'
+  },
   MUSCLE_PAIN: {
     label: 'Muscle Pain',
     shortLabel: 'Muscle Pain',

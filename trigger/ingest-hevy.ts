@@ -8,6 +8,7 @@ import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
   discardAdherenceIfSetsChanged,
+  hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
@@ -231,10 +232,11 @@ export const ingestHevyTask = task({
           }
 
           const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-          // Only a workout with a plan has a comparison that new sets can outdate
-          const storedSets = existingWorkout?.plannedWorkoutId
-            ? await readRecordedSets(existingWorkout.id)
-            : null
+          // Only an analysis or a comparison with a plan can be outdated by new sets
+          const storedSets =
+            existingWorkout && (existingWorkout.plannedWorkoutId || hasSetAnalysis(existingWorkout))
+              ? await readRecordedSets(existingWorkout.id)
+              : null
 
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them

@@ -209,6 +209,9 @@ describe('Liftosaur resync with a set that can not be read', () => {
       endDate: '2026-03-03'
     })
 
+    if (!notation.includes('not-a-set')) {
+      expect(prisma.workoutExercise.findMany).not.toHaveBeenCalled()
+    }
     expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       tx.workout.upsert.mock.invocationCallOrder[0]!
     )

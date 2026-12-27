@@ -112,6 +112,13 @@ describe('load from power (CW-1396)', () => {
     expect((await normalizeTSS(await addWorkout('Ride'), userId)).tss).toBe(100)
   })
 
+  it('measures a past triathlon by the FTP of the rides around it', async () => {
+    const date = new Date(Date.UTC(2026, 5, 9, 8))
+    await addWorkout('Ride', { ftp: 300, date })
+    expect((await normalizeTSS(await addWorkout('Triathlon'), userId)).tss).toBe(100)
+    expect((await normalizeTSS(await addWorkout('Swimrun'), userId)).source).toBe('calculated_hr')
+  })
+
   it('takes the FTP of a run only from Intervals.icu', async () => {
     const synced = await addWorkout('Run', { source: 'intervals', ftp: 300 })
     expect((await normalizeTSS(synced, userId)).tss).toBe(100)
