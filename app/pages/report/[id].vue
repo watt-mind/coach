@@ -952,7 +952,7 @@
     const id = reportId.value
     try {
       // Not the refresh above: when that fails, the report disappears from the page
-      const latest = await requestFetch(`/api/reports/${id}`)
+      const latest = await requestFetch(`/api/reports/${id}`, { timeout: 15_000, retry: 0 })
       if (id === reportId.value) report.value = latest
     } catch (error) {
       console.error('Failed to check the report, trying again:', error)

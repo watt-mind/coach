@@ -59,3 +59,32 @@ it('waits for visibility and the previous report request before polling again', 
     hidden.mockRestore()
   }
 })
+
+it('times out a stalled request and resumes polling until the report finishes', async () => {
+  state.report = ref({ id: 'r1', type: 'CUSTOM', status: 'PROCESSING' })
+  request
+    .mockReset()
+    .mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          if (options?.timeout) {
+            const timer = setInterval(() => {
+              clearInterval(timer)
+              reject(new Error('timeout'))
+            }, options.timeout)
+          }
+        })
+    )
+    .mockResolvedValue({ ...state.report.value, status: 'COMPLETED' })
+  const wrapper = await mountSuspended(Report, { shallow: true })
+  try {
+    await vi.advanceTimersByTimeAsync(17_999)
+    expect(request).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(state.report.value.status).toBe('COMPLETED')
+    expect(request.mock.calls[0]![1]).toMatchObject({ timeout: 15_000, retry: 0 })
+  } finally {
+    wrapper.unmount()
+  }
+})
