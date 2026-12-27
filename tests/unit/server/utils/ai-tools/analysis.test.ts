@@ -73,6 +73,40 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    it('uses the adjusted dashboard form when the range ends today', async () => {
+      vi.useFakeTimers({ now: new Date('2026-03-09T05:30:00Z'), toFake: ['Date'] })
+      try {
+        const date = new Date('2026-03-08')
+        vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+        vi.mocked(calculatePMCForDateRange).mockResolvedValueOnce([
+          { date, ctl: 45, atl: 55, tsb: -10 }
+        ] as any)
+        vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+          day: date,
+          ctl: 42,
+          atl: 35,
+          tsb: 7
+        } as any)
+        const tool = analysisTools(
+          userId,
+          'America/Los_Angeles',
+          mockSettings
+        ).analyze_training_load
+        const result = await tool.execute!(
+          { start_date: '2026-03-08', end_date: '2026-03-10' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const today = { date: '2026-03-08', ctl: 42, atl: 35, tsb: 7 }
+        expect(result).toMatchObject({ metrics: { start: today, end: today } })
+        expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+          userId,
+          expect.objectContaining({ endDate: new Date('2026-03-09T06:59:59.999Z') })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('totals the whole of today, also workouts stored at noon that is still ahead', async () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
