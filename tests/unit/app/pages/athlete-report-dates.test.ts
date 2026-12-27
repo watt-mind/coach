@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { parseDate } from '@internationalized/date'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { ref } from 'vue'
 import { expect, it, vi } from 'vitest'
@@ -28,4 +29,13 @@ it('allows today in the athlete report picker when Auckland is already in Januar
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('includes reports in the repeated final hour in Santiago', async () => {
+  clock.timezone = 'America/Santiago'
+  const wrapper = await mountSuspended(Athlete, { shallow: true })
+  const state = (wrapper.vm as any).$.setupState
+  await state.handleDateChange(parseDate('2027-04-03'))
+  expect(state.queryParams.beforeDate).toBe('2027-04-04T03:59:59.999Z')
+  wrapper.unmount()
 })

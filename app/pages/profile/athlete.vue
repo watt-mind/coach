@@ -697,7 +697,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { fromZonedTime } from 'date-fns-tz'
+  import { getStartOfLocalDateUTC } from '#shared/local-day'
   import { type DateValue, parseDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 
@@ -735,10 +735,9 @@
 
     if (selectedDate.value) {
       // Find profile on or before the selected date, that day included
-      params.beforeDate = fromZonedTime(
-        `${selectedDate.value.toString()}T23:59:59.999`,
-        timezone.value
-      ).toISOString()
+      const tomorrow = selectedDate.value.add({ days: 1 }).toString()
+      const end = getStartOfLocalDateUTC(timezone.value, tomorrow).getTime() - 1
+      params.beforeDate = new Date(end).toISOString()
     }
 
     return params
