@@ -223,6 +223,12 @@ async function withCurrentPacing(userId: string, workout: Record<string, any>) {
   return { ...workout, streams: { ...workout.streams, pacingStrategy } }
 }
 
+// Absolute where the site address is known, so that a link also works outside the web chat
+function workoutPageUrl(workoutId: string) {
+  const site = (process.env.NUXT_PUBLIC_SITE_URL || '').replace(/\/+$/, '')
+  return `${site}/workouts/${workoutId}`
+}
+
 // A zero average is an unmeasured channel, not a figure to quote
 function roundMeasured(value: number | null, decimals = 0) {
   return value ? Number(value.toFixed(decimals)) : null
@@ -344,12 +350,16 @@ export const workoutTools = (
 
   search_workouts: tool({
     description:
-      'Search for specific workouts by title, date, or unique characteristics. Useful for finding a specific session the user is referring to.',
+      'Search for specific workouts by title, date, or unique characteristics. Useful for finding a specific session the user is referring to. Duplicate copies of a session are left out unless include_duplicates is set or the workout_id is given; they have `is_duplicate` and `duplicate_of`, the ID of the copy that counts.',
     inputSchema: z.object({
       workout_id: z.string().optional().describe('Specific workout ID if known'),
       title_search: z.string().optional().describe('Partial title match'),
       type: z.string().optional(),
       date: z.string().optional().describe('Specific date (YYYY-MM-DD)'),
+      include_duplicates: z
+        .boolean()
+        .optional()
+        .describe('Also list duplicate copies, for example to find which one to delete'),
       limit: z.number().int().positive().max(100).optional(),
       offset: z
         .number()
@@ -370,6 +380,7 @@ export const workoutTools = (
       type,
       date,
       relative_position,
+      include_duplicates,
       limit = relative_position ? 1 : 5,
       offset = 0
     }) => {
@@ -406,11 +417,15 @@ export const workoutTools = (
         return { error: "'next' needs a workout_id or a date to start from." }
       }
 
+      const includeDuplicates =
+        include_duplicates || Boolean(workout_id && !relative_position) || undefined
+
       const [workouts, total] = await Promise.all([
         workoutRepository.getForUser(userId, {
           limit,
           offset,
           where,
+          includeDuplicates,
           // The repository lists the newest first
           ...(isForward && { orderBy: [{ date: 'asc' }, { id: 'asc' }] as any }),
           select: {
@@ -421,10 +436,11 @@ export const workoutTools = (
             tags: true,
             durationSec: true,
             ...WORKOUT_LOAD_SELECT,
-            calories: true
+            calories: true,
+            ...(includeDuplicates && { source: true, isDuplicate: true, duplicateOf: true })
           }
         }),
-        workoutRepository.count(userId, { where })
+        workoutRepository.count(userId, { where, includeDuplicates })
       ])
 
       return {
@@ -439,7 +455,9 @@ export const workoutTools = (
           tags: w.tags,
           duration: w.durationSec,
           ...getStressScoreFields(w),
-          calories: w.calories
+          calories: w.calories,
+          ...(includeDuplicates && { source: w.source }),
+          ...(w.isDuplicate && { is_duplicate: true, duplicate_of: w.duplicateOf })
         }))
       }
     }
@@ -459,6 +477,9 @@ export const workoutTools = (
             date: true,
             source: true,
             rawJson: true,
+            isDuplicate: true,
+            duplicateOf: true,
+            duplicates: { select: { id: true, source: true, title: true } },
             // Thresholds that the sport settings don't have, as on the workout page
             user: { select: { ftp: true, lthr: true, maxHr: true } },
             plannedWorkout: {
@@ -498,7 +519,12 @@ export const workoutTools = (
             await withCurrentPacing(userId, await withCurrentZoneTimes(userId, workout)),
             timezone
           ),
-          ...(await resolveDetailIntervals(userId, workout))
+          ...(await resolveDetailIntervals(userId, workout)),
+          ...(workoutRecord.isDuplicate && {
+            is_duplicate: true,
+            duplicate_of: workoutRecord.duplicateOf
+          }),
+          ...(workoutRecord.duplicates?.length && { duplicates: workoutRecord.duplicates })
         }
       } catch (error: any) {
         console.error('get_workout_details primary fetch failed', {
@@ -715,8 +741,7 @@ export const workoutTools = (
           : isOutdated && !queueResult
             ? {
                 outdated: true,
-                message:
-                  'The workout was edited after this analysis, so it describes the old values. Say so, take the current numbers from get_workout_details, and offer a new analysis (analyze_activity).'
+                message: `The workout was edited after this analysis, so it describes the old values. Say so and take the current numbers from get_workout_details. A new analysis cannot be started from chat: link the athlete to the workout page to start one: ${workoutPageUrl(workout_id)}`
               }
             : {})
       }
@@ -923,8 +948,7 @@ export const workoutTools = (
           },
           ...(updatedWorkout.aiAnalysisStatus === 'OUTDATED' && {
             analysis_outdated: true,
-            analysis_note:
-              'The stored analysis describes the values before this change. Offer the athlete a new one (analyze_activity).'
+            analysis_note: `The stored analysis describes the values before this change. A new one cannot be started from chat: link the athlete to the workout page to start it: ${workoutPageUrl(workout_id)}`
           })
         }
       } catch (e: any) {
@@ -964,15 +988,14 @@ export const workoutTools = (
         })
       }
 
-      const nextTags = mergeWorkoutTags((workout.tags as string[]) || [], {
-        addLocalTags: add_tags,
-        removeTags: remove_tags,
-        setLocalTags: clear_local ? [] : set_local_tags
-      })
-
-      const updatedWorkout = await workoutRepository.update(workout_id, {
-        tags: nextTags
-      })
+      // Merged with the stored tags under the lock: the workout page can have changed them since.
+      const updatedWorkout = await editWorkout(userId, workout, {}, {}, (stored) => ({
+        tags: mergeWorkoutTags((stored.tags as string[]) || [], {
+          addLocalTags: add_tags,
+          removeTags: remove_tags,
+          setLocalTags: clear_local ? [] : set_local_tags
+        })
+      }))
 
       return {
         success: true,
@@ -1101,7 +1124,7 @@ export const workoutTools = (
 
   get_workout_streams: tool({
     description:
-      'Get raw stream data (heart rate, power, cadence) for a workout. Use sparingly for deep analysis.',
+      'Sampled stream data (heart rate, power, cadence) is not available here: this only returns a link to the workout page, which has the graphs. Use get_workout_details for summary metrics and intervals.',
     inputSchema: z.object({
       workout_id: z.string(),
       include_streams: z
@@ -1110,10 +1133,9 @@ export const workoutTools = (
         .describe('List of streams: "watts", "heartrate", "cadence"'),
       sample_rate: z.number().optional().describe('Sample every N seconds (default 1)')
     }),
-    execute: async () => {
+    execute: async ({ workout_id }) => {
       return {
-        message:
-          'Stream access restricted for performance. Use get_workout_details for summary metrics.'
+        message: `Sampled stream data is not available here. Use get_workout_details for summary metrics and intervals, and link the athlete to the workout page for the graphs: ${workoutPageUrl(workout_id)}`
       }
     }
   })

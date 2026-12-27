@@ -24,7 +24,7 @@ import {
   getCurrentFitnessSummary,
   getInitialPMCValues
 } from '../../utils/training-stress'
-import { estimateTssFromWorkoutType, plannedTss } from '../planned-tss'
+import { plannedTss } from '../planned-tss'
 import type { AiSettings } from '../ai-user-settings'
 import { NOT_COMPLETED } from '../plan-logic'
 import { createReportWithinAllowance } from '../quotas/report-allowance'
@@ -213,11 +213,11 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       const givenWorkloads = (planned_workouts || [])
         .map((workout) => ({
           date: new Date(`${workout.date}T00:00:00Z`),
-          tss:
-            workout.tss ??
-            (workout.duration_minutes
-              ? estimateTssFromWorkoutType(workout.duration_minutes, workout.type)
-              : 0)
+          tss: plannedTss({
+            tss: workout.tss,
+            type: workout.type,
+            durationSec: (workout.duration_minutes ?? 0) * 60
+          })
         }))
         .filter((workout) => workout.date >= todayDate && workout.date <= endDate)
 

@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
+    fitFile: { deleteMany: vi.fn() },
     $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn()
@@ -85,6 +86,7 @@ describe('workoutRepository', () => {
       expect(prisma.workout.delete).toHaveBeenCalledWith({
         where: { id: workoutId, userId }
       })
+      expect(prisma.fitFile.deleteMany).toHaveBeenCalledWith({ where: { workoutId, userId } })
     })
   })
 

@@ -537,6 +537,8 @@ export const workoutRepository = {
           (await promoteBestDuplicate(tx, workout, (promoted) => {
             promotedId = promoted
           }))
+        // The record of an uploaded file would otherwise outlive it and block a new upload.
+        await tx.fitFile.deleteMany({ where: { workoutId: id, userId } })
         const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
         const deleted = await tx.workout.delete({
           where: { id, userId }
