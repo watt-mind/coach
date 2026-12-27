@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
-import { findThresholdTarget, isFromOtherSport } from '../threshold-target'
+import { findThresholdTarget, isFromOtherSport, readStoredThreshold } from '../threshold-target'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
@@ -1191,13 +1191,7 @@ export const thresholdDetectionService = {
     detectedType?: string | null
   ) {
     const prisma = prismaOverride || globalPrisma
-    const { title, description } = thresholdCopy(
-      metric,
-      oldValue,
-      newValue,
-      sportName,
-      distanceUnits
-    )
+    let comparedValue = oldValue
     const unit = metric === 'FTP' ? 'W' : metric === 'THRESHOLD_PACE' ? 's/km' : ' bpm'
 
     const pendingPeaks =
@@ -1212,7 +1206,36 @@ export const thresholdDetectionService = {
         if (!source) return false
         if (detectedType !== undefined && source.type && source.type !== detectedType) return false
         if (await isRetagged(tx, userId, metric, target, source.type)) return false
-        const history = { oldValue, newValue, ...target, workoutType: source.type, workoutDate }
+
+        // The athlete's value can have changed since the detection read it, so compare again.
+        const current = readStoredThreshold(
+          metric,
+          await findThresholdTarget(userId, metric, target, tx),
+          await tx.user.findUnique({
+            where: { id: userId },
+            select: { ftp: true, lthr: true, maxHr: true }
+          })
+        )
+        if (current !== null) {
+          const isImprovement =
+            metric === 'THRESHOLD_PACE' ? newValue < current - 2 : newValue > current
+          if (!isImprovement) return false
+          comparedValue = current
+        }
+        const { title, description } = thresholdCopy(
+          metric,
+          comparedValue,
+          newValue,
+          sportName,
+          distanceUnits
+        )
+        const history = {
+          oldValue: comparedValue,
+          newValue,
+          ...target,
+          workoutType: source.type,
+          workoutDate
+        }
 
         // Always log to history table for permanent record
         await deleteDetectedMetrics(tx, userId, workoutId, [metric])
@@ -1221,7 +1244,7 @@ export const thresholdDetectionService = {
             userId,
             type: metric,
             value: newValue,
-            oldValue,
+            oldValue: comparedValue,
             workoutId,
             source: 'AUTOMATIC',
             date: workoutDate,
@@ -1281,14 +1304,14 @@ export const thresholdDetectionService = {
               ))
             )
               continue
-            if (recorded.oldValue !== oldValue) {
+            if (recorded.oldValue !== comparedValue) {
               // Completing it checks the old value, so it has to follow the athlete's setting.
               await tx.recommendation.updateMany({
                 where: { id: pending.id },
                 data: {
-                  description: describeMaxHr(recorded.newValue, oldValue),
+                  description: describeMaxHr(recorded.newValue, comparedValue),
                   generatedAt: new Date(),
-                  history: { ...recorded, oldValue }
+                  history: { ...recorded, oldValue: comparedValue }
                 }
               })
             }
@@ -1303,19 +1326,19 @@ export const thresholdDetectionService = {
             if (!(await isNewerAndStronger(tx, userId, metric, recorded, newValue, workoutDate))) {
               continue
             }
-            if (recorded.oldValue !== oldValue) {
+            if (recorded.oldValue !== comparedValue) {
               await tx.recommendation.updateMany({
                 where: { id: pending.id },
                 data: {
                   description: thresholdCopy(
                     metric,
-                    oldValue,
+                    comparedValue,
                     recorded.newValue,
                     sportName,
                     distanceUnits
                   ).description,
                   generatedAt: new Date(),
-                  history: { ...recorded, oldValue }
+                  history: { ...recorded, oldValue: comparedValue }
                 }
               })
             }
@@ -1366,7 +1389,7 @@ export const thresholdDetectionService = {
           userId,
           workoutId,
           metric,
-          oldValue,
+          oldValue: comparedValue,
           newValue,
           unit,
           peakValue,

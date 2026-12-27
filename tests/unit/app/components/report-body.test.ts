@@ -27,3 +27,13 @@ it('shows distances to a visitor in the units of the athlete', async () => {
   })
   expect(wrapper.text()).toMatch(/100(\.0+)? mi/)
 })
+
+it('shows recorded zeros', async () => {
+  const slot = defineComponent({ template: '<div><slot name="header"/><slot/></div>' })
+  const wrapper = await mountSuspended(ReportBody, {
+    props: { analysis: { metrics_summary: { total_tss: 0, avg_fat_g: 0 } } },
+    global: { stubs: { UCard: slot } }
+  })
+  expect(wrapper.text()).toContain('Total TSS')
+  expect(wrapper.text()).toContain('0 g')
+})

@@ -750,6 +750,9 @@
     })
   ])) as any
 
+  // The scores cover the athlete's last days, so a new day brings other ones.
+  watch(localDay, () => refreshWorkoutTrends())
+
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
       label: `${tag.value} (${tag.count})`,

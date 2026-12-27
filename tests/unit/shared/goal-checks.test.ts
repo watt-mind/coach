@@ -37,3 +37,9 @@ describe('a saved goal that gets another metric', () => {
     expect(findGoalErrors({ targetValue: 20_000 }, '2026-12-26', old)).toEqual({})
   })
 })
+
+it('reads a cleared metric as cleared, not as the saved one', () => {
+  const stored = { type: 'PERFORMANCE', metric: 'FTP', title: 'Goal', targetValue: 400 }
+  const change = { type: 'BODY_COMPOSITION', metric: null }
+  expect(findGoalErrors(change, '2026-12-26', stored)).toEqual({ targetValue: 'weight' })
+})

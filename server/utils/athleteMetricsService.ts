@@ -3,7 +3,12 @@ import { prisma } from './db'
 import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { findThresholdTarget, isFromOtherSport } from './threshold-target'
+import {
+  findThresholdTarget,
+  isFromOtherSport,
+  readStoredThreshold,
+  THRESHOLD_FIELDS
+} from './threshold-target'
 import { usesGeneralFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
@@ -17,13 +22,6 @@ import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refr
 
 /** A threshold recommendation that must not be applied; the message is for the athlete. */
 export class ThresholdConflictError extends Error {}
-
-const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> = {
-  FTP: 'ftp',
-  LTHR: 'lthr',
-  MAX_HR: 'maxHr',
-  THRESHOLD_PACE: 'thresholdPace'
-}
 
 export const athleteMetricsService = {
   /**
@@ -495,9 +493,9 @@ export const athleteMetricsService = {
     // The value the detection compared with, in the unit of the recommendation.
     const field = THRESHOLD_FIELDS[metric]!
     const isPace = field === 'thresholdPace'
-    const general = isPace ? null : user[field]
-    const stored = (sportProfile ?? defaultProfile)?.[field] || (isOwnThreshold ? null : general)
-    const current = stored ? (isPace ? 1000 / stored : stored) : null
+    const general = field === 'thresholdPace' ? null : user[field]
+    const current = readStoredThreshold(metric, target, user)
+
     const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5
 
     // The general values also hold for other sports, so one sport can only raise them.

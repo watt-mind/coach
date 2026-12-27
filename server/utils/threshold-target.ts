@@ -4,6 +4,26 @@ import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { hasOwnFtp } from './workout-ftp'
 import { hasRunningPace, sportProfileMatches } from '../../shared/sport-family'
 
+export const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> = {
+  FTP: 'ftp',
+  LTHR: 'lthr',
+  MAX_HR: 'maxHr',
+  THRESHOLD_PACE: 'thresholdPace'
+}
+
+/** The athlete's present value for a target, in the unit of the recommendation (s/km for pace). */
+export function readStoredThreshold(
+  metric: string,
+  { defaultProfile, sportProfile, isOwnThreshold }: Awaited<ReturnType<typeof findThresholdTarget>>,
+  user: { ftp?: number | null; lthr?: number | null; maxHr?: number | null } | null | undefined
+): number | null {
+  const field = THRESHOLD_FIELDS[metric]!
+  const isPace = field === 'thresholdPace'
+  const general = isPace || isOwnThreshold ? null : user?.[field]
+  const stored = (sportProfile ?? defaultProfile)?.[field] || general
+  return stored ? (isPace ? 1000 / stored : stored) : null
+}
+
 /**
  * The profile a threshold recommendation is about, whether it leaves the general values, and
  * whether that profile was deleted since.

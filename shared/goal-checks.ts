@@ -53,7 +53,8 @@ export function findGoalErrors(
   }
 
   const type = goal.type ?? stored?.type
-  const metric = goal.metric ?? stored?.metric
+  // A cleared metric is not an omitted one.
+  const metric = goal.metric === undefined ? stored?.metric : goal.metric
   const isWeight = getGoalLiveMetric({ type, metric, title: goal.title }) === 'weight'
   const weeklyMetric = getWeeklyMetric({ type, metric })
   const weekly = weeklyMetric && WEEKLY_LIMITS[weeklyMetric]

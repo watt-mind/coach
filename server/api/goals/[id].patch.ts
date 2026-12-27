@@ -2,7 +2,7 @@ import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
-import { updateEventForUser } from '../../utils/event-service'
+import { updateEventForUser, updateEventInTransaction } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { loadGoalProfile } from '../../utils/goal-live-values'
 import {
@@ -299,6 +299,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // A change of the goal's own race, saved together with the goal under its lock
+  let linkedRaceChange: { eventId: string; change: Record<string, unknown> } | undefined
   if (eventData) {
     const { externalId, source, title, date, ...details } = eventData
     if (externalId && source && date) {
@@ -363,11 +365,9 @@ export default defineEventHandler(async (event) => {
         })
       }
       if (targetId) {
-        await updateEventForUser(userId, targetId, {
-          ...details,
-          title,
-          date: new Date(date)
-        })
+        const change = { ...details, title, date: new Date(date) }
+        if (requestedEventIds) await updateEventForUser(userId, targetId, change)
+        else linkedRaceChange = { eventId: targetId, change }
       } else {
         const eventRecord = await prisma.event.create({
           data: {
@@ -411,9 +411,23 @@ export default defineEventHandler(async (event) => {
   try {
     let publishRace: (() => Promise<unknown>) | undefined
     const goal =
-      data.events || raceType
+      data.events || raceType || linkedRaceChange
         ? await prisma.$transaction(async (tx) => {
             await lockUser(tx, userId)
+            if (linkedRaceChange) {
+              // Another request may have relinked the goal since it was read.
+              const current = await tx.goal.findUnique({
+                where: { id },
+                select: { events: { where: { userId }, select: { id: true } } }
+              })
+              const { eventId: raceId, change } = linkedRaceChange
+              if (!current?.events.some((race) => race.id === raceId)) {
+                const message =
+                  'The race of this goal has changed since you opened it. Reload the page and try again.'
+                throw createError({ statusCode: 409, statusMessage: 'Conflict', message })
+              }
+              publishRace = await updateEventInTransaction(tx, userId, raceId, change)
+            }
             if (raceType) {
               let raceIds = nextEventIds
               if (!requestedEventIds) {
