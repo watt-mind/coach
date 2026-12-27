@@ -57,6 +57,7 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
+    markAnalysisOutdatedIfRemeasured: vi.fn(),
     upsert: vi.fn(
       async (userId: string, source: string, externalId: string, data: any, update: any) => {
         const existing = rows.find(

@@ -1,5 +1,6 @@
 import { getRouterParam } from 'h3'
 import { runSerializable } from '../../utils/serializable-transaction'
+import { lockUser } from '../../utils/user-lock'
 import { requireAuth } from '../../utils/auth-guard'
 
 defineRouteMeta({
@@ -50,6 +51,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     return await runSerializable(async (tx) => {
+      await lockUser(tx, user.id)
       const goal = await tx.goal.findUnique({
         where: { id },
         include: { trainingPlans: { select: { status: true, isTemplate: true } } }

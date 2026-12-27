@@ -175,7 +175,11 @@ describe('Liftosaur resync with a set that can not be read', () => {
     const tx = {
       $queryRaw: vi.fn(),
       workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
-      workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
+      workoutExercise: {
+        findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }]),
+        deleteMany: vi.fn(),
+        create: vi.fn(async () => ({ id: 'we' }))
+      },
       exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
       workoutSet: { createMany: vi.fn() }
     }

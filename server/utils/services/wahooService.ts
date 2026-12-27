@@ -2,6 +2,7 @@ import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adher
 import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
+import { workoutRepository } from '../repositories/workoutRepository'
 import { shouldIngestActivities } from '../integration-settings'
 import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { secretsMatch } from '../secret-compare'
@@ -107,7 +108,13 @@ export async function processWahooWebhookEvent(payload: any) {
           externalId: normalized.externalId
         }
       },
-      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+      select: {
+        type: true,
+        averageHr: true,
+        manuallyEditedFields: true,
+        ...MEASURED_SELECT,
+        ...EFFORT_SELECT
+      }
     })
 
     const update = await buildWahooSummaryUpdate(
@@ -129,6 +136,7 @@ export async function processWahooWebhookEvent(payload: any) {
         update: keepManualEdits(update, existing)
       })
       await discardAdherenceIfRemeasured(existing, workout)
+      await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, workout)
 
       try {
         await calculateWorkoutStress(workout.id, integration.userId)

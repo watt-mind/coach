@@ -839,5 +839,9 @@ export async function resetPlanWithoutActivities(
       where: { id: plannedWorkoutId },
       data: { completed: false, completionStatus: 'PENDING' }
     })
+    return
   }
+  // A serializable link that waits for the athlete lock counts from an older snapshot and could
+  // still see the activity that is gone. Writing the plan makes it start again.
+  await tx.$queryRaw`UPDATE "PlannedWorkout" SET "completed" = "completed" WHERE "id" = ${plannedWorkoutId}`
 }

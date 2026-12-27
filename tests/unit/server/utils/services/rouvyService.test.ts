@@ -27,6 +27,7 @@ const {
     }
   },
   workoutRepositoryMock: {
+    markAnalysisOutdatedIfRemeasured: vi.fn(),
     update: vi.fn()
   },
   workoutStreamRepositoryMock: {

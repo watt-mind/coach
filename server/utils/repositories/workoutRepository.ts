@@ -390,9 +390,10 @@ export const workoutRepository = {
    */
   async markAnalysisOutdatedIfRemeasured(
     before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
-    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>,
+    haveSetsChanged = false
   ) {
-    if (!before || !isAnalyzedDifferently(before, after)) return
+    if (!before || (!haveSetsChanged && !isAnalyzedDifferently(before, after))) return
     try {
       await this.markAnalysisOutdated(after.id, ['COMPLETED'])
     } catch (error) {
