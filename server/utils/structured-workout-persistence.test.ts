@@ -718,6 +718,19 @@ it('estimates the distance of timed swim steps at the entered pace', () => {
   ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
 })
 
+it('rates the swim by the written split used for its duration', () => {
+  const steps = [
+    { distance: 100, reps: 10, targetSplit: '1:40/100m', pace: { value: 0.8, units: 'Pace' } }
+  ]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 1 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 1000, distanceMeters: 1000, tss: 28 })
+})
+
 it('rounds a set of timed yard swims only after adding up the lengths', () => {
   const steps = [{ reps: 10, durationSeconds: 90, pace: { value: 90, units: 's/100yd' } }]
   const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }

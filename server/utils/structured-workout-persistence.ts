@@ -689,9 +689,13 @@ export function computeStructuredWorkoutMetrics(
         // A rest without a pace is taken as standing still.
         if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
-        const pace = isSwim
-          ? splitPaceTarget(step) || cssPaceTarget(step, context.refs.thresholdPace)
-          : null
+        const speed =
+          isSwim && step?.targetSplit
+            ? swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
+            : null
+        const pace = speed
+          ? { value: speed, units: 'm/s' }
+          : isSwim && cssPaceTarget(step, context.refs.thresholdPace)
         const intensity = selectStepIntensity(
           pace ? { ...step, pace } : step,
           context.refs,
