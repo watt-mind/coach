@@ -77,7 +77,7 @@
   )
   const planStart = computed(() => {
     const start = props.plan.startDate || blocks.value[0]?.startDate
-    return start ? Math.floor(new Date(start).getTime() / DAY) * DAY : null
+    return start ? Date.parse(formatStoredDay(start, timezone.value, 'yyyy-MM-dd')) : null
   })
 
   /** Where a date lies on the strip, in percent, or null when it is outside the plan. */

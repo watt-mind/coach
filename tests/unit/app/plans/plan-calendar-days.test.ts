@@ -92,3 +92,18 @@ it('stops showing week one on the first day after a one-week plan', async () => 
   expect(state.currentWeek).toBeNull()
   expect(state.todayPosition).toBeNull()
 })
+
+it('keeps the final day when a plan begins at Auckland midnight', async () => {
+  const previous = clock.timezone
+  clock.timezone = 'Pacific/Auckland'
+  try {
+    const state = await strip('2027-01-03', {
+      startDate: '2026-12-27T11:00:00Z',
+      blocks: [{ id: 'a', type: 'BASE', durationWeeks: 1 }]
+    })
+    expect(state.currentWeek).toBe(1)
+    expect(state.todayPosition).toBeCloseTo((6 / 7) * 100)
+  } finally {
+    clock.timezone = previous
+  }
+})
