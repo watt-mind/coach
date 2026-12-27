@@ -108,7 +108,7 @@ it('keeps the drink when its volume changed after the deletion request', async (
 it.each([
   ['[Sport] Banana', 'the banana'],
   ['Piña  colada', '  piña COLADA '],
-  ['Banana', 'ripe banana']
+  ['[Sport] Ripe banana', 'the ripe banana']
 ])('matches %s by ID despite presentation differences', async (name, item_name) => {
   read.mockResolvedValueOnce({ id: 'day', breakfast: [{ ...oats, name }] })
   await tools.delete_nutrition_item.execute!(
@@ -117,15 +117,57 @@ it.each([
   )
   expect(save).toHaveBeenCalledTimes(1)
 })
-it.each([473, 0, 500, 450])(
-  'accepts a drink estimate of %i for a 500 ml bottle',
-  async (volume_ml) => {
-    read.mockResolvedValueOnce({
-      id: 'day',
-      waterMl: 500,
-      snacks: [{ id: 'bottle', entryType: 'HYDRATION', water_ml: 500 }]
-    })
-    await tools.delete_hydration.execute!({ date, item_id: 'bottle', volume_ml }, {} as any)
-    expect(save).toHaveBeenCalledTimes(1)
-  }
-)
+it.each([
+  ['Banana', 'ripe banana'],
+  ['Milk chocolate', 'Milk'],
+  ['Rice cake', 'Rice'],
+  ['Veggie burger', 'Egg'],
+  ['Steak', 'Tea']
+])('keeps %s when the approved name was %s', async (name, item_name) => {
+  read.mockResolvedValueOnce({ id: 'day', breakfast: [{ ...oats, name }] })
+  const result = await tools.delete_nutrition_item.execute!(
+    { ...breakfast, item_id: 'oats', item_name },
+    {} as any
+  )
+  expect(isWriteRefusal(result)).toBe(true)
+  expect(result).toMatchObject({ message: expect.stringContaining(name) })
+  expect(save).not.toHaveBeenCalled()
+})
+
+it.each([0, 495, 500, 504])('accepts %i ml for an identified 500 ml bottle', async (volume_ml) => {
+  read.mockResolvedValueOnce({
+    id: 'day',
+    waterMl: 500,
+    snacks: [{ id: 'bottle', entryType: 'HYDRATION', water_ml: 500 }]
+  })
+  await tools.delete_hydration.execute!({ date, item_id: 'bottle', volume_ml }, {} as any)
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  [500, 473],
+  [500, 450],
+  [500, 505],
+  [550, 500]
+])('keeps a %i ml drink after approval for %i ml', async (stored, volume_ml) => {
+  read.mockResolvedValueOnce({
+    id: 'day',
+    waterMl: stored,
+    snacks: [{ id: 'bottle', name: 'Water', entryType: 'HYDRATION', water_ml: stored }]
+  })
+  const result = await tools.delete_hydration.execute!(
+    { date, item_id: 'bottle', volume_ml },
+    {} as any
+  )
+  expect(isWriteRefusal(result)).toBe(true)
+  expect(result).toMatchObject({ message: expect.stringContaining(String(stored) + ' ml') })
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('rejects negative volume before looking up an identified drink', async () => {
+  const args = { date, item_id: 'bottle', volume_ml: -1 }
+  const result = await tools.delete_hydration.execute!(args, {} as any)
+  expect(result).toMatchObject({ success: false, message: expect.stringContaining('volume_ml') })
+  expect(read).not.toHaveBeenCalled()
+  expect((tools.delete_hydration.inputSchema as any).safeParse(args).success).toBe(false)
+})

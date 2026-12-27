@@ -43,6 +43,7 @@
   "chat_tool_done_named": "Hecho: {tool} ({name}).",
   "chat_tool_started": "Iniciado: {tool}. El resultado llegará en breve.",
   "chat_entry_changed": "La entrada ahora es {entry}. No se eliminó nada. Llama a get_nutrition_log y confirma la entrada.",
+  "chat_drink_volume_invalid": "Usa un valor positivo para volume_ml o indica solo item_id. No se eliminó nada.",
   "chat_observed_time": "Indica la hora original en current_time_of_day o \"\" si no hay hora. Nada cambió.",
   "chat_fixed_workout_date": "Usa primero resolve_temporal_reference y pasa YYYY-MM-DD para un entrenamiento realizado.",
   "chat_workout_changed": "El entrenamiento cambió. No se guardó nada. Vuelve a leer el entrenamiento y pregunta al deportista antes de reintentar.",

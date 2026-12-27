@@ -43,6 +43,7 @@
   "chat_tool_done_named": "Kész: {tool} ({name}).",
   "chat_tool_started": "Elindult: {tool}. Az eredmény hamarosan megérkezik.",
   "chat_entry_changed": "A bejegyzés most {entry}. Semmi sem lett törölve. Hívd meg a get_nutrition_log eszközt, és erősítsd meg a bejegyzést.",
+  "chat_drink_volume_invalid": "Adj meg pozitív volume_ml értéket vagy csak az item_id azonosítót. Semmi sem lett törölve.",
   "chat_observed_time": "A current_time_of_day értéke az eredeti kezdés vagy időpont hiányában \"\" legyen. Semmi sem változott.",
   "chat_fixed_workout_date": "Először használd a resolve_temporal_reference eszközt, majd add meg az elvégzett edzés dátumát YYYY-MM-DD formátumban.",
   "chat_workout_changed": "Az edzés megváltozott. Semmi sem lett mentve. Olvasd be újra az edzést, és kérdezd meg a sportolót, mielőtt újra próbálkozol.",

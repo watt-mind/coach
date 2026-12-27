@@ -621,9 +621,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       item_id: z.string().optional().describe('Unique ID of the hydration entry to remove'),
       volume_ml: z
         .number()
+        .finite()
+        .min(0)
         .optional()
         .describe(
-          'With ID, allow ±10% of stored ml or 0 to omit. Without ID, match positive ml. Omit both to clear the day.'
+          'With ID, match to the nearest 10 ml or use 0 to omit. Without ID, match positive ml. Omit both to clear the day.'
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
@@ -637,11 +639,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           )
         )
       }
-      if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
+      if (
+        volume_ml !== undefined &&
+        (!Number.isFinite(volume_ml) || volume_ml < 0 || (!item_id && volume_ml === 0))
+      ) {
         return refuseWrite(
-          refused(
-            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
-          )
+          refused('Use a positive volume_ml or pass only item_id. Nothing was deleted.')
         )
       }
 
@@ -683,7 +686,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           if (
             volume_ml !== undefined &&
             volume_ml !== 0 &&
-            Math.abs(stored - volume_ml) > stored * 0.1
+            Math.round(stored / 10) !== Math.round(volume_ml / 10)
           )
             return changedEntry(`${targets[0].name || item_id} ${stored} ml`)
         } else if (volume_ml) {
@@ -749,7 +752,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .string()
         .optional()
         .describe(
-          'With ID, either name may contain the other after NFKC, case, space, [slot] and article normalization. Without ID, use a unique case-insensitive name.'
+          'With ID, names must match after normalizing Unicode, case, spaces, [slot] and leading articles. Without ID, use a unique case-insensitive name.'
         ),
       item_id: z
         .string()
@@ -796,10 +799,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             return { data: changes }
           }
           const target = currentItems.find((item) => item.id === item_id)
-          const expected = foodName(item_name || '')
-          const actual = foodName(itemLabel(target))
-          if (expected && actual && !expected.includes(actual) && !actual.includes(expected))
-            return changedEntry(itemLabel(target))
+          const storedName = itemLabel(target)
+          if (item_name?.trim() && foodName(item_name) !== foodName(storedName))
+            return changedEntry(storedName || item_id)
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {

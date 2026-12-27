@@ -53,6 +53,7 @@ export const SERVER_MESSAGES = {
   chat_tool_started: 'Started: {tool}. The result will follow shortly.',
   chat_entry_changed:
     'This entry is now {entry}. Nothing was deleted. Call get_nutrition_log and confirm the entry.',
+  chat_drink_volume_invalid: 'Use a positive volume_ml or pass only item_id. Nothing was deleted.',
   chat_observed_time:
     'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.',
   chat_fixed_workout_date:

@@ -43,6 +43,7 @@
   "chat_tool_done_named": "完了：{tool}（{name}）",
   "chat_tool_started": "開始しました：{tool}。結果はまもなく届きます。",
   "chat_entry_changed": "現在の記録は{entry}です。何も削除されていません。get_nutrition_log を呼び出して記録を確認してください。",
+  "chat_drink_volume_invalid": "volume_ml に正の値を指定するか、item_id のみを指定してください。何も削除されていません。",
   "chat_observed_time": "current_time_of_day に元の開始時刻を指定し、時刻がなければ \"\" にしてください。変更はありません。",
   "chat_fixed_workout_date": "完了したワークアウトには、先に resolve_temporal_reference を使い、YYYY-MM-DD を指定してください。",
   "chat_workout_changed": "ワークアウトが変更されました。何も保存されていません。再度読み込み、再試行の前にアスリートに確認してください。",
