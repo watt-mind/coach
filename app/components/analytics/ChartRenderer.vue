@@ -335,7 +335,9 @@
 
               // Horizontal bars have their value on x and the position of the category on y.
               const value = isHorizontal ? context.parsed?.x : context.parsed?.y
-              const axisUnit = isHorizontal ? props.axisUnits.x : props.axisUnits.y
+              const axisUnit = isHorizontal
+                ? props.axisUnits.x
+                : (context.dataset.yAxisID === 'y1' && props.axisUnits.y1) || props.axisUnits.y
               return `${context.dataset.label}: ${formatUnitValue(value, datasetUnit || axisUnit)}`
             }
           }

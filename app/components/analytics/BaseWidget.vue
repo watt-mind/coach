@@ -1,9 +1,12 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors, chartLineColor, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility } from '@vueuse/core'
+  import { useActivityRealtime } from '~/composables/useActivityRealtime'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import {
+    resolveChartGrouping,
     resolveChartMetrics,
     resolveChartOverlays,
     type AnalyticsOverlayType
@@ -183,13 +186,16 @@
 
   const activeOverlays = computed(() => resolveChartOverlays(props.config))
 
+  /** A count has no unit of the counted field: 3 sessions, not 3 seconds. */
+  function unitOfMetric(index: number) {
+    const metric = props.config.metrics?.[index]
+    if (!metric?.field) return ''
+    return metric.aggregation === 'count' ? 'sessions' : metricUnits[metric.field] || ''
+  }
+
   const axisUnits = computed(() => {
-    const primaryMetricUnit = props.config.metrics?.[0]?.field
-      ? metricUnits[props.config.metrics[0].field] || ''
-      : ''
-    const secondaryMetricUnit = props.config.metrics?.[1]?.field
-      ? metricUnits[props.config.metrics[1].field] || ''
-      : ''
+    const primaryMetricUnit = unitOfMetric(0)
+    const secondaryMetricUnit = unitOfMetric(1)
 
     const isScatter = visualType.value === 'scatter' && !props.config.analysis?.alignment
 
@@ -206,13 +212,14 @@
     }
   })
 
+  const scaleOf = (unit: string) => (unit === 'tss' ? 'load' : unit)
+
   /** Workouts compared by two metrics that do not share a scale, such as watts and TSS. */
   const splitsMetrics = computed(() => {
     if (!['bar', 'line'].includes(visualType.value)) return false
     if (props.config.comparison?.mode !== 'summary' || props.config.metrics?.length !== 2) {
       return false
     }
-    const scaleOf = (unit: string) => (unit === 'tss' ? 'load' : unit)
     return scaleOf(axisUnits.value.y) !== scaleOf(axisUnits.value.y1)
   })
 
@@ -232,10 +239,14 @@
       return chartUnitForField(props.config.units.datasets[index], datasetField(index))
     }
 
-    const metricField = props.config.metrics?.[index]?.field
-    if (metricField) return metricUnits[metricField] || ''
+    return unitOfMetric(index)
+  }
 
-    return ''
+  /** A line of a combo chart needs the second axis only for another unit than the first series. */
+  function comboLineAxis(index: number) {
+    const unit = resolveDatasetUnit(index)
+    const first = resolveDatasetUnit(0)
+    return unit && first && scaleOf(unit) === scaleOf(first) ? 'y' : 'y1'
   }
 
   function resolveTimeRange() {
@@ -390,10 +401,11 @@
       fill: ds.fill ?? false,
       yAxisID:
         ds.yAxisID ||
-        ((visualType.value === 'combo' && datasetType === 'line') ||
-        (splitsMetrics.value && index === 1 && !ds.overlayMeta)
-          ? 'y1'
-          : 'y'),
+        (visualType.value === 'combo' && datasetType === 'line'
+          ? comboLineAxis(index)
+          : splitsMetrics.value && index === 1 && !ds.overlayMeta
+            ? 'y1'
+            : 'y'),
       pointRadius:
         ds.pointRadius ??
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),
@@ -425,6 +437,7 @@
           {
             label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
+            yAxisID: primaryDatasets[0].yAxisID,
             color: 'transparent',
             backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
@@ -442,6 +455,7 @@
           {
             label: t.value('chart_baseline_band'),
             data: band.lower,
+            yAxisID: primaryDatasets[0].yAxisID,
             color: 'transparent',
             backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
@@ -471,6 +485,7 @@
             {
               label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
+              yAxisID: dataset.yAxisID,
               color:
                 seriesColors.value[(overlayIndex + datasetIndex + 4) % seriesColors.value.length],
               type: 'line',
@@ -491,6 +506,7 @@
             {
               ...dataset,
               label: t.value('chart_prior', { series: seriesText(dataset.label) }),
+              yAxisID: normalizedDatasets[index]?.yAxisID,
               type: 'line',
               pointRadius: 0,
               color: theme.colors.value.chartMuted,
@@ -522,6 +538,7 @@
             {
               label: t.value('chart_squad_average'),
               data: average,
+              yAxisID: primaryDatasets[0]?.yAxisID,
               type: 'line',
               pointRadius: 0,
               color: chartLineColor('amber'),
@@ -546,6 +563,7 @@
           {
             label: t.value('chart_difference'),
             data: delta,
+            yAxisID: primaryDatasets[0]?.yAxisID,
             type: 'bar',
             backgroundColor: chartAlpha('gray', 0.4),
             borderColor: chartColors.gray,
@@ -576,6 +594,7 @@
               {
                 label: t.value('chart_trendline', { series: dataset.label }),
                 data: regression,
+                yAxisID: dataset.yAxisID,
                 type: 'line',
                 pointRadius: 0,
                 showLine: true,
@@ -604,6 +623,7 @@
             {
               label: t.value('chart_trend', { series: dataset.label }),
               data: labelsFromRegression(response.labels || [], regression),
+              yAxisID: dataset.yAxisID,
               type: 'line',
               pointRadius: 0,
               borderColor: dataset.borderColor,
@@ -672,14 +692,14 @@
     return chart
   }
 
-  async function fetchData() {
+  async function fetchData(force = false) {
     if (import.meta.server) return
 
     const timeRange = resolveTimeRange()
     const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
-    if (isShown && lastFetchedConfig.value === currentConfigStr) return
+    if (!force && isShown && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -729,7 +749,7 @@
       if (requestId !== activeRequestId.value) return
 
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
-        ? resolvePreviousTimeRange(timeRange, props.config.grouping)
+        ? resolvePreviousTimeRange(timeRange, resolveChartGrouping(props.config))
         : null
       const previousResponse =
         previousRange && !isHeatmap.value
@@ -780,7 +800,7 @@
             dataset.data,
             { labels, startDate: previousRange.startDate },
             { labels: response.labels, startDate: timeRange.startDate },
-            props.config.grouping
+            resolveChartGrouping(props.config)
           )
         }))
       }
@@ -819,7 +839,25 @@
   watch(localDay, () => {
     if (props.config.timeRange?.type !== 'fixed') void fetchData()
   })
-  watch(() => props.config, fetchData, { deep: true })
+  watch(
+    () => props.config,
+    () => fetchData(),
+    { deep: true }
+  )
+
+  // Workouts deleted or changed elsewhere: fetch again, a hidden tab only once it is seen again
+  const visibility = useDocumentVisibility()
+  let isStale = false
+  function refreshIfStale() {
+    if (!isStale || visibility.value !== 'visible') return
+    isStale = false
+    void fetchData(true)
+  }
+  useActivityRealtime(() => {
+    isStale = true
+    refreshIfStale()
+  })
+  watch(visibility, refreshIfStale)
   // Series labels are built when the data arrives, so a new language needs a new build
   watch(
     () => t.value('chart_squad_average'),
@@ -833,7 +871,7 @@
     () => chartColors.blue,
     () => redraw?.()
   )
-  onMounted(fetchData)
+  onMounted(() => fetchData())
 </script>
 
 <template>
