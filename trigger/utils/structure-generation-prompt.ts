@@ -285,6 +285,7 @@ export function buildLegacyStructureInstructions(params: {
 export function buildSportSpecificInstructions(params: {
   workoutType: string
   targetFormatPolicy: TargetFormatPolicy
+  primaryMetric?: TargetPolicy['primaryMetric']
   steadyTargetStyleRule: string
 }): string {
   const family = sportFamily(params.workoutType)
@@ -292,10 +293,13 @@ export function buildSportSpecificInstructions(params: {
   const runPaceUnitInstruction = buildRunPaceUnitInstruction(params.targetFormatPolicy)
 
   if (family === 'Ride') {
+    const targets =
+      params.primaryMetric === 'heartRate'
+        ? 'Use heart rate targets for work and recovery. Do not require a power meter.'
+        : 'Use % FTP for power (0.95 = 95%), power.units="%". Use power ramps (start/end) for warmup/cooldown when appropriate.'
     return `FOR CYCLING:
-- Use % FTP for power (0.95 = 95%), power.units="%".
+- ${targets}
 - Include cadence (RPM) on every step; vary cadence on focus steps.
-- Use power ramps (start/end) for warmup/cooldown when appropriate.
 - Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work intervals.
 - Avoid repeated identical 20+ minute blocks unless repeats are requested.`
   }

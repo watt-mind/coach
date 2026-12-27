@@ -935,6 +935,7 @@ export async function runAdjustStructuredWorkout(
     const sportSpecificInstructions = buildSportSpecificInstructions({
       workoutType: workout.type || '',
       targetFormatPolicy,
+      primaryMetric: targetPolicy.primaryMetric,
       steadyTargetStyleRule
     })
     const durationMinutes = Math.round((workout.durationSec || 3600) / 60)

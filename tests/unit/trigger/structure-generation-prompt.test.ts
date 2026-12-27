@@ -312,3 +312,13 @@ it.each([
   })
   expect(zones).toContain(pace)
 })
+
+it('does not require power ramps on a heart rate only ride', () => {
+  const options = {
+    workoutType: 'Ride',
+    primaryMetric: 'heartRate' as const,
+    targetFormatPolicy: normalizeTargetFormatPolicy(null),
+    steadyTargetStyleRule: ''
+  }
+  expect(buildSportSpecificInstructions(options)).not.toMatch(/FTP|power ramps/i)
+})
