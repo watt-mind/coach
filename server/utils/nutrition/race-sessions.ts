@@ -1,3 +1,4 @@
+import { isPlannedNote } from '../../../shared/planned-note'
 import { eventDayCount } from '../../../shared/event-dates'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { raceSport } from '../../../shared/race-plan'
@@ -139,6 +140,7 @@ export async function loadRaceSessions(
           date: true,
           type: true,
           durationSec: true,
+          category: true,
           completionStatus: true
         }
       }),
@@ -177,6 +179,7 @@ export async function loadRaceSessions(
       // The legs of a triathlon can be planned and recorded one by one
       const plans = planned.filter(
         (plan) =>
+          !isPlannedNote(plan) &&
           plan.completionStatus !== 'SKIPPED' &&
           formatDateUTC(plan.date) === dateKey &&
           !otherRaces.some((other) => plan.externalId && plan.externalId === importedId(other)) &&

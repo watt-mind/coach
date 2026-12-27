@@ -80,6 +80,7 @@ describe('loadRaceSessions', () => {
   it.each([
     ['a warm-up', { type: 'Run', durationSec: 1200 }],
     ['another sport', { type: 'Ride', durationSec: 4 * HOUR }],
+    ['a coach note', {type:'Run', category:'Note', durationSec:null}],
     ['a rest day', { type: 'Rest', durationSec: null }],
     ['a skipped session', { type: 'Run', durationSec: 4 * HOUR, completionStatus: 'SKIPPED' }]
   ])('keeps a race next to %s', async (_name, plan) => {
