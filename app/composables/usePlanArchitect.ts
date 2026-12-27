@@ -566,7 +566,7 @@ export function usePlanArchitect(planId: string) {
       tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? null : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
       workIntensity: isNote ? null : source.workIntensity,
-      structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
+      structuredWorkout: isNote ? null : clonePlain(source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
       libraryTemplateId: source.id as string | undefined
     }
