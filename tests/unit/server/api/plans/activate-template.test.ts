@@ -251,6 +251,42 @@ describe('activating a template', () => {
     })
   })
 
+  it.each([
+    ['coach', 200],
+    ['coach', 280],
+    ['user-1', 280]
+  ] as const)('keeps the manual load from %s at FTP %i', async (owner, ftp) => {
+    const { sportSettingsRepository } =
+      await import('../../../../../server/utils/repositories/sportSettingsRepository')
+    await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
+      async (id) => ({ ftp: id === 'coach' ? 250 : ftp }) as any,
+      async () => {
+        template(
+          [
+            {
+              title: 'Steady',
+              dayIndex: 0,
+              type: 'Ride',
+              durationSec: 3600,
+              tss: 85,
+              workIntensity: 0.8,
+              structuredWorkout: {
+                steps: [
+                  { type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }
+                ]
+              }
+            }
+          ],
+          {},
+          { userId: owner }
+        )
+        await activate(event)
+        const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+        expect(saved.tss).toBe(85)
+      }
+    )
+  })
+
   it('uses the athlete’s FTP for the estimated load of an imported template', async () => {
     const ride = {
       dayIndex: 0,

@@ -18,8 +18,7 @@ import {
   buildTemplateStructureWriteData,
   scheduledStructure
 } from '../../../utils/canonical-planned-workout-write'
-import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
-import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
+import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
@@ -257,12 +256,26 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
   // 2. Handle Template vs Draft
   if (plan.isTemplate) {
+    const handSetLoads = new Set<object>()
     const settingsByType = new Map<string, any>()
     for (const block of plan.blocks) {
       const blockWeeks = 'weeks' in block && Array.isArray(block.weeks) ? block.weeks : []
       for (const week of blockWeeks) {
         for (const workout of week.workouts) {
           const type = workout.type || 'Ride'
+          if (
+            workout.structuredWorkout &&
+            (await isHandSetLoad(
+              workout.tss,
+              workout.workIntensity,
+              workout.structuredWorkout,
+              type,
+              [plan.userId, userId],
+              workout.durationSec
+            ))
+          ) {
+            handSetLoads.add(workout)
+          }
           if (!settingsByType.has(type)) {
             settingsByType.set(type, await sportSettingsRepository.getForActivityType(userId, type))
           }
@@ -290,11 +303,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
-      const targeting = {
-        ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
-        workoutType: workout.type
-      }
-      const load = findEditedSessionLoad(workout, data.structuredWorkout, targeting, 'keep')
+      const load = handSetLoads.has(workout) ? workout.tss : null
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,

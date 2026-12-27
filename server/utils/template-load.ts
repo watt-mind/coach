@@ -142,6 +142,18 @@ function isCalculated(
     ].flat()
   )
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
+  // A changed threshold need not reproduce the original intensity. A calculated load still
+  // agrees with that stored intensity and the duration of the steps, to two decimal places.
+  const duration = metrics[0]?.durationSec
+  const variesWithProfile = metrics.some(({ tss }) => tss !== metrics[0]?.tss)
+  if (
+    variesWithProfile &&
+    duration &&
+    intensity &&
+    Math.abs(Math.sqrt((36 * load) / duration) - intensity) > 0.011
+  ) {
+    return false
+  }
   // Steps without targets have no intensity that could contradict the stored one.
   const known = metrics.flatMap(({ workIntensity }) => workIntensity ?? [])
   return (
