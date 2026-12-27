@@ -306,6 +306,7 @@
   const { getUserLocalDate } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
   const monthName = (monthsAgo: number) => {
+    if (!data.value) return ''
     const date = getUserLocalDate()
     date.setUTCMonth(date.getUTCMonth() - monthsAgo, 1)
     return formatLocalizedDate(date, { month: 'long', timeZone: 'UTC' })

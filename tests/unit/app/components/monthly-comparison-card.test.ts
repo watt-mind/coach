@@ -68,3 +68,19 @@ it('stops the comparison line on the last day of February', async () => {
   expect(last.data.slice(27)).toEqual([50, null, null, null])
   wrapper.unmount()
 })
+
+it('renames both months when the dashboard refreshes in January', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-31T12:00Z'), toFake: ['Date'] })
+  try {
+    const wrapper = await mountSuspended(MonthlyComparisonCard)
+    const state = (wrapper.vm as any).$.setupState
+    expect(state.currentMonthName).toBe('December')
+    vi.setSystemTime(new Date('2027-01-01T12:00Z'))
+    state.data = { ...state.data, todayDay: 1 }
+    expect(state.currentMonthName).toBe('January')
+    expect(state.lastMonthName).toBe('December')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
