@@ -824,3 +824,15 @@ it('retains the effort alongside a power prescription when reopening the editor'
   expect(step?.name).toBe(cue.name)
   expect(step?.power).toEqual(cue.power)
 })
+
+it.each(['Ride', 'Run'])('keeps the typed effort in a published %s cue', (type) => {
+  const cue = '- Hard RPE 8 5m 110%'
+  const first = save(type, cue, settings)
+  const written = editorText(type, first.structure, settings)
+  expect(written).toBe(cue)
+  const edit = editorText(type, first.structure, settings, true)
+  const second = save(type, edit, settings, first.structure)
+  expect(editorText(type, second.structure, settings)).toBe(cue)
+  expect(first.structure.steps[0].rpe).toBe(8)
+  expect(second.structure.steps[0].rpe).toBe(8)
+})

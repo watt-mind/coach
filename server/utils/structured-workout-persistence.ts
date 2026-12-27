@@ -521,9 +521,11 @@ export function normalizeStructuredWorkoutForPersistence(
     // What the athlete entered without a target stays without one.
     const isOpen = Boolean(manualEdit) && !TARGET_METRICS.some((metric) => step[metric])
     if (isRun && !isOpen) {
+      const typedEffort = manualEdit && step.rpe
       applyRunTargetPolicyToStep(step, context.targetPolicy, {
         keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
       })
+      if (typedEffort) step.rpe = typedEffort
     } else if (
       !isRun &&
       // Other sports keep the targets they have, except those left behind by a switch of metric.

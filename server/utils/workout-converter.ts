@@ -1648,6 +1648,16 @@ export const WorkoutConverter = {
             !intensityStr || nameHasLength || isLengthFirst || isSwim || /\brpe\b/i.test(name)
           )
         }
+        const cue = getRpeStr()
+        if (
+          !isSwim &&
+          !workout.exactTargets &&
+          cue &&
+          !intensities.includes(cue) &&
+          !name.toUpperCase().includes(cue)
+        ) {
+          name = [name, cue].filter(Boolean).join(' ')
+        }
         if (isLengthFirst && lengthStr) line += ` ${lengthStr}`
         if (name) line += ` ${name}`
         if (lengthStr && !isLengthFirst) line += ` ${lengthStr}`
