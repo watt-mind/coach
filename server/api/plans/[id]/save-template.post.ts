@@ -7,6 +7,7 @@ import { buildTemplateStructureWriteData } from '../../../utils/canonical-planne
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
 import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
+import { hasUnratedSteps } from '../../../utils/structured-workout-persistence'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { weekFocus } from '../../../../app/utils/week-focus'
 
@@ -25,6 +26,18 @@ function copyStructure(workout: any, sportSettings: any) {
   const targeting = {
     ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
     workoutType: workout.type
+  }
+  // These steps keep the rating of the author whose thresholds this athlete lacks.
+  if (workout.tss && hasUnratedSteps(workout.structuredWorkout, targeting)) {
+    const { loadRating } = workout.structuredWorkout
+    return {
+      ...data,
+      tss: workout.tss,
+      workIntensity: workout.workIntensity ?? data.workIntensity,
+      ...(loadRating && {
+        structuredWorkout: { ...(data.structuredWorkout as object), loadRating }
+      })
+    }
   }
   const load = findEditedSessionLoad(workout, data.structuredWorkout, targeting, 'keep')
   // Steps without a load of their own do not replace a planned one.

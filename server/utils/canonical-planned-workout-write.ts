@@ -27,7 +27,9 @@ import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
 import { findEditedSessionLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
 import { markImportedLengths, prescribedStepLength } from '../../shared/planned-step-distance'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 import { isAbsolutePaceUnit } from '../../shared/pace-units'
+import { sportFamily } from '../../shared/sport-family'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
@@ -121,6 +123,12 @@ export function buildCanonicalPlannedWorkoutWriteData(options: CanonicalWriteOpt
     throw createError({ statusCode: 422, message: issues[0]!.message, data: { issues } })
   }
   const metrics = computeMetrics(canonical, options)
+  if (options.source !== 'INTERVALS_IMPORT') {
+    const { ftp, lthr, maxHr, thresholdPace } = metricsContext(options).refs
+    Object.assign(canonical, {
+      loadRating: { tss: metrics.tss, refs: { ftp, lthr, maxHr, thresholdPace } }
+    })
+  }
   const editSource = mapEditSource(options.source)
   const data: Record<string, unknown> = {
     ...buildStructureEditFields(canonical, editSource),
@@ -194,32 +202,43 @@ export function sourceRating(source: any) {
 
 const RATED_METRICS = ['power', 'heartRate', 'pace'] as const
 
-function ratedSteps(structure: any) {
+type SessionContext = { workoutType?: string | null; refs: LoadRefs }
+
+function ratedSteps(structure: any, { workoutType, refs }: SessionContext) {
   if (!Array.isArray(structure?.steps)) return null
-  return listRepeatedLeafSteps(structure).map(({ step, reps }) => ({
-    step,
-    length: {
-      reps,
-      duration: step.durationSeconds ?? step.duration,
-      distance: step.distance,
-      rpe: step.rpe
+  // The editor writes the rest of a swim as a step of its own.
+  const steps = expandWallRests(structure.steps, { thresholdPace: refs.thresholdPace })
+  return listRepeatedLeafSteps({ steps }).map(({ step, reps }) => {
+    const hasTarget = RATED_METRICS.some((metric) => step[metric]) || step.rpe != null
+    const { type, value } = prescribedStepLength(step, workoutType)
+    return {
+      step,
+      seconds: type === 'time' ? value : 0,
+      length: {
+        reps,
+        distance: type === 'distance' ? value : null,
+        rpe: step.rpe ?? null,
+        cssPercent: step.cssPercent ?? null,
+        split: step.targetSplit ?? null,
+        // Without a target the type gives the intensity.
+        type: hasTarget ? null : (step.type ?? null)
+      }
     }
-  }))
+  })
 }
 
 /** Whether two values are the same once written: whole watts, beats, percent and seconds of pace. */
-function isSameWritten(a: unknown, b: unknown, isSpeed: boolean) {
+function isSameWritten(a: unknown, b: unknown, isSpeed: boolean, meters: number) {
   if (typeof a !== 'number' || typeof b !== 'number') return (a ?? null) === (b ?? null)
   if (a === b) return true
   if (isSpeed) {
-    // Runs are written in seconds per km, swims per 100 m.
-    const meters = Math.max(a, b) > 2 ? 1000 : 100
+    // Written in whole seconds per km, per 500 m for a rower and per 100 m in a pool.
     return a > 0 && b > 0 && Math.abs(meters / a - meters / b) <= 0.51
   }
   return Math.abs(a - b) <= (Math.max(a, b) > 3 ? 0.51 : 0.0051)
 }
 
-function isSameTarget(before: any, after: any) {
+function isSameTarget(before: any, after: any, meters: number) {
   if (!before || !after) return !before && !after
   const units = (target: any) => String(target.units ?? '').toLowerCase()
   if (units(before) !== units(after)) return false
@@ -229,33 +248,45 @@ function isSameTarget(before: any, after: any) {
   const start = (target: any) => target.range?.start ?? target.value
   const end = (target: any) => target.range?.end ?? target.value
   return (
-    isSameWritten(start(before), start(after), isSpeed) &&
-    isSameWritten(end(before), end(after), isSpeed)
+    isSameWritten(start(before), start(after), isSpeed, meters) &&
+    isSameWritten(end(before), end(after), isSpeed, meters)
   )
 }
 
 /** Whether an edit left everything that the load depends on, apart from rounding in the text. */
-function hasSameRatedSteps(before: unknown, after: unknown) {
-  const [old, now] = [ratedSteps(before), ratedSteps(after)]
+function hasSameRatedSteps(before: unknown, after: unknown, context: SessionContext) {
+  const sport = sportFamily(context.workoutType)
+  const paceMeters = sport === 'Swim' ? 100 : sport === 'Rowing' ? 500 : 1000
+  const [old, now] = [ratedSteps(before, context), ratedSteps(after, context)]
   return (
     old !== null &&
     old.length === now?.length &&
     old.every(
-      ({ step, length }, index) =>
+      ({ step, length, seconds }, index) =>
         isDeepStrictEqual(length, now[index]!.length) &&
-        RATED_METRICS.every((metric) => isSameTarget(step[metric], now[index]!.step[metric]))
+        // The rest up to a send-off depends on the time of the swim, which is rounded.
+        Math.abs(seconds - now[index]!.seconds) <= (step.type === 'Rest' ? 1 : 0) &&
+        RATED_METRICS.every((metric) =>
+          isSameTarget(step[metric], now[index]!.step[metric], paceMeters)
+        )
     )
   )
 }
 
-function hasSameThresholds(before: any, after: ZoneProfileSnapshot | undefined) {
-  if (!before || !after) return true
-  const thresholds = (snapshot: any) => [
-    snapshot.power?.thresholdWatts || null,
-    snapshot.heartRate?.thresholdBpm || null,
-    snapshot.pace?.thresholdMps || null
-  ]
-  return isDeepStrictEqual(thresholds(before), thresholds(after))
+/** Whether the athlete still has the thresholds that the stored load was calculated with. */
+function hasSameThresholds(structure: any, refs: LoadRefs) {
+  const snapshot = structure?.zoneProfileSnapshot
+  const rated =
+    structure?.loadRating?.refs ??
+    (snapshot && {
+      ftp: snapshot.power?.thresholdWatts,
+      lthr: snapshot.heartRate?.thresholdBpm,
+      thresholdPace: snapshot.pace?.thresholdMps
+    })
+  if (!rated) return true
+  return (['ftp', 'lthr', 'thresholdPace'] as const).every(
+    (field) => (rated[field] || 0) === (refs[field] || 0)
+  )
 }
 
 /** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
@@ -1146,14 +1177,6 @@ export async function writeCanonicalPlannedWorkoutStructure(
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
-  if (
-    options.source === 'MANUAL_EDIT' &&
-    previous?.tss &&
-    options.handSetLoad !== 'recalculate' &&
-    hasSameRatedSteps(previous.structuredWorkout, options.structure)
-  ) {
-    options.sourceRating = sourceRating(previous)
-  }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   const loadMode = options.handSetLoad ?? 'keep'
@@ -1163,6 +1186,9 @@ export async function writeCanonicalPlannedWorkoutStructure(
     }
     // Left out when nothing was published, as a first publication may just be under way.
     data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
+    const { loadRating: _new, ...structure } = canonical as Record<string, unknown>
+    const { loadRating } = (previous?.structuredWorkout ?? {}) as Record<string, unknown>
+    data.structuredWorkout = loadRating ? { ...structure, loadRating } : structure
     if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
       data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
     }
@@ -1172,19 +1198,21 @@ export async function writeCanonicalPlannedWorkoutStructure(
     options.extra?.tss === undefined
   ) {
     const context = metricsContext(options)
-    // The thresholds that rated these steps may be the author's and no longer known.
+    // The author's thresholds that rated these steps are no longer known.
     const keepsRating =
-      options.sourceRating &&
-      hasUnratedSteps(previous?.structuredWorkout, context) &&
-      hasSameThresholds(
-        (previous?.structuredWorkout as any)?.zoneProfileSnapshot,
-        options.zoneProfileSnapshot
-      )
+      previous?.tss &&
+      hasUnratedSteps(previous.structuredWorkout, context) &&
+      hasSameThresholds(previous.structuredWorkout, context.refs) &&
+      hasSameRatedSteps(previous.structuredWorkout, canonical, context)
     const load = keepsRating
-      ? previous!.tss!
+      ? previous.tss
       : findEditedSessionLoad(previous, canonical, context, loadMode)
     if (load !== null) data.tss = load
-    if (keepsRating && previous!.workIntensity) data.workIntensity = previous!.workIntensity
+    if (keepsRating) {
+      const { loadRating } = previous.structuredWorkout as any
+      if (loadRating) data.structuredWorkout = { ...canonical, loadRating }
+      if (previous.workIntensity) data.workIntensity = previous.workIntensity
+    }
     // Only the mark tells that a zero was chosen, also at the next edit.
     if (load === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
   }

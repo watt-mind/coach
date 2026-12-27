@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import {
   buildCanonicalPlannedWorkoutWriteData,
+  buildTemplateStructureWriteData,
+  scheduledStructure,
+  sourceRating,
   writeCanonicalPlannedWorkoutStructure
 } from '../../../../server/utils/canonical-planned-workout-write'
 
@@ -65,6 +68,7 @@ describe('distance of a time-based structure', () => {
   )
 
   describe('for an athlete without a threshold of the author', () => {
+    const none = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
     const watts = (value: number, durationSeconds = 3600) => ({
       type: 'Active',
       durationSeconds,
@@ -114,7 +118,10 @@ describe('distance of a time-based structure', () => {
       ['a new name', 'Ride', [share, bpm], [{ ...share, name: 'Steady' }, bpm], 0.83],
       ['no change', 'Run', [pace(3.5)], [pace(3.4965)], 0.88]
     ])('keeps a load set by hand after %s', async (_edit, type, before, after, workIntensity) => {
-      expect(await save(type, before, after, { tss: 137, workIntensity })).toMatchObject({
+      const previous = { loadRating: { tss: 64, refs: none } }
+      expect(
+        await save(type, before, after, { tss: 137, workIntensity }, { previous })
+      ).toMatchObject({
         tss: 137
       })
     })
@@ -133,10 +140,94 @@ describe('distance of a time-based structure', () => {
       }
     )
 
+    const swim = (reps: number) => ({
+      reps,
+      steps: [
+        { type: 'Active', distance: 100, pace: { value: 1.3, units: 'm/s' } },
+        { type: 'Rest', durationSeconds: 15 }
+      ]
+    })
+    it.each([
+      ['a shorter swim by distance', 'Swim', [swim(20)], [swim(5)], 42, 0.86],
+      ['a ride near the default intensity', 'Ride', [watts(152, 7200)], [watts(152)], 116, 0.76],
+      [
+        'an open step made a cooldown',
+        'Run',
+        [pace(3.5), { type: 'Active', durationSeconds: 2400 }],
+        [pace(3.5), { type: 'Cooldown', durationSeconds: 2400 }],
+        99,
+        0.77
+      ]
+    ])('calculates a load again after %s', async (_edit, type, before, after, tss, intensity) => {
+      const stored = { tss, workIntensity: intensity }
+      const data = await save(type, before, after, stored, {
+        previous: { loadRating: { tss, refs: none } }
+      })
+      expect(data.tss).toBeLessThan(tss)
+      expect((data.structuredWorkout as any).loadRating.tss).toBe(data.tss)
+    })
+
+    it('keeps the load of a swim whose send-off the editor wrote as a rest', async () => {
+      const step = { type: 'Active', distance: 100, pace: { value: 1.25, units: 'm/s' } }
+      const rest = { type: 'Rest', durationSeconds: 40 }
+      const data = await save(
+        'Swim',
+        [{ reps: 10, steps: [{ ...step, sendoffSeconds: 120 }] }],
+        [{ reps: 10, steps: [step, rest] }],
+        { tss: 21, workIntensity: 0.79 },
+        { previous: { loadRating: { tss: 21, refs: none } } }
+      )
+      expect(data).toMatchObject({ tss: 21, workIntensity: 0.79 })
+    })
+
     it('calculates a load again after a pace changed by a second per km', async () => {
       const data = await save('Run', [pace(3.5)], [pace(3.4843)], { tss: 77, workIntensity: 0.88 })
       expect(data.tss).toBe(56)
     })
+
+    it('calculates a load again for a new threshold although the caller has the old zones', async () => {
+      const zoneProfileSnapshot = { power: { thresholdWatts: 250 } }
+      const previous = {
+        zoneProfileSnapshot,
+        loadRating: { tss: 93, refs: { ...none, ftp: 250 } }
+      }
+      const data = await save(
+        'Ride',
+        [watts(200, 2400), bpm],
+        [watts(200, 2400), bpm],
+        { tss: 93, workIntensity: 0.96 },
+        { previous, write: { zoneProfileSnapshot, refs: { ...none, ftp: 300 } } }
+      )
+      expect(data.tss).toBeLessThan(60)
+    })
+
+    it.each([
+      ['Run', 10_000, 4, 63],
+      ['Swim', 1000, 1.25, 20],
+      ['Rowing', 5000, 4.2, 30],
+      ['Walk', 5000, 1.8, 69]
+    ])(
+      'rates a %s by distance at a share of an unknown threshold pace as the author did',
+      (workoutType, distance, thresholdPace, tss) => {
+        const steps = [{ type: 'Active', distance, pace: { value: 0.9, units: 'Pace' } }]
+        const settings = { thresholdPace }
+        const author = buildTemplateStructureWriteData({
+          structure: { steps },
+          sportSettings: settings,
+          workoutType
+        }).data
+        expect(Math.abs(Number(author.tss) - tss)).toBeLessThanOrEqual(1)
+        const { data } = buildTemplateStructureWriteData({
+          structure: scheduledStructure(author.structuredWorkout, {}),
+          sourceRating: sourceRating(author),
+          sportSettings: {},
+          workoutType
+        })
+        expect(data.tss).toBe(author.tss)
+        expect(data.workIntensity).toBe(author.workIntensity)
+        expect(data.durationSec).toBe(author.durationSec)
+      }
+    )
 
     it('calculates a load again once the athlete has the threshold', async () => {
       const snapshot = (thresholdWatts: number | null) => ({ power: { thresholdWatts } })

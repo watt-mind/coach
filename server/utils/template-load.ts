@@ -22,7 +22,11 @@ import { resolveSportLoadTargeting } from './sport-load-targeting'
  */
 export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   if (!structure || typeof structure !== 'object') return structure
-  const { isLoadHandSet: _previous, ...rest } = structure as Record<string, unknown>
+  const {
+    isLoadHandSet: _previous,
+    loadRating: _rating,
+    ...rest
+  } = structure as Record<string, unknown>
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
 }
 
@@ -138,6 +142,9 @@ function isCalculated(
   sessionDurationSec?: number | null
 ) {
   if ((structure as any)?.isLoadHandSet) return false
+  // A planned workout says what was last calculated for it.
+  const rated = (structure as any)?.loadRating?.tss
+  if (typeof rated === 'number' && Math.abs(rated - load) < 0.5) return true
   // The load of a strength session used to be that of its sets, whatever its length.
   const metrics = targetings.flatMap((targeting) =>
     [
@@ -149,17 +156,16 @@ function isCalculated(
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
   // A changed threshold need not reproduce the original intensity. A calculated load still
   // agrees with that stored intensity and the duration of the steps, to two decimal places.
-  const duration = metrics[0]?.durationSec
-  // Neither does a scheduled workout whose author had a threshold that this athlete lacks.
-  const variesWithProfile =
-    metrics.some(({ tss }) => tss !== metrics[0]?.tss) ||
-    targetings.some((targeting) => hasUnratedSteps(structure, targeting))
-  if (
-    variesWithProfile &&
-    duration &&
-    intensity &&
-    Math.abs(Math.sqrt((36 * load) / duration) - intensity) > 0.011
-  ) {
+  // The duration of steps by distance depends on the thresholds as well.
+  const durations = [sessionDurationSec, metrics[0]?.durationSec].filter(Number) as number[]
+  const variesWithProfile = metrics.some(({ tss }) => tss !== metrics[0]?.tss)
+  if (variesWithProfile && durations.length && intensity) {
+    return durations.some(
+      (duration) => Math.abs(Math.sqrt((36 * load) / duration) - intensity) <= 0.011
+    )
+  }
+  // Beside a rating, steps that these thresholds can't rate would match a default by chance.
+  if (typeof rated === 'number' && targetings.some((entry) => hasUnratedSteps(structure, entry))) {
     return false
   }
   // Steps without targets have no intensity that could contradict the stored one.

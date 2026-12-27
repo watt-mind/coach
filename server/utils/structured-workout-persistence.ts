@@ -770,12 +770,25 @@ function withSwimPace(step: any, context: RatingContext) {
   return pace ? { ...step, pace } : step
 }
 
-/** Whether a step has targets, but none that these thresholds can rate. */
-function isUnratedStep(step: any, refs: Thresholds) {
+/**
+ * Whether a step has targets, but none that these thresholds can rate. A distance at a share of an
+ * unknown threshold pace has an intensity, but no time to rate it by.
+ */
+function isUnratedStep(step: any, context: RatingContext) {
   const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => step?.[metric])
+  if (!metrics.length) return false
+  if (
+    metrics.every(
+      (metric) => toIntensityFactorFromTarget(step[metric], metric, context.refs) === null
+    )
+  ) {
+    return true
+  }
   return (
-    metrics.length > 0 &&
-    metrics.every((metric) => toIntensityFactorFromTarget(step[metric], metric, refs) === null)
+    Boolean(step.pace) &&
+    prescribedStepLength(step, context.workoutType).type === 'distance' &&
+    !plannedStepDurationSeconds(step) &&
+    targetDistanceStepSeconds(step, context) === null
   )
 }
 
@@ -783,7 +796,7 @@ function isUnratedStep(step: any, refs: Thresholds) {
 export function hasUnratedSteps(structure: any, context: RatingContext) {
   if (!Array.isArray(structure?.steps)) return false
   return listRepeatedLeafSteps(structure).some(({ step }) =>
-    isUnratedStep(withSwimPace(step, context), context.refs)
+    isUnratedStep(withSwimPace(step, context), context)
   )
 }
 
@@ -845,9 +858,10 @@ export function computeStructuredWorkoutMetrics(
 
         const ratedStep = withSwimPace(step, context)
         let refs = context.refs
-        if (sourceRating && isUnratedStep(ratedStep, refs)) {
-          unrated += stepDuration * reps
+        if (sourceRating && isUnratedStep(ratedStep, context)) {
           refs = sourceRating.refs
+          stepDuration = estimateStepDurationSeconds(step, { ...context, refs })
+          unrated += stepDuration * reps
         }
         const intensity = selectStepIntensity(
           ratedStep,
