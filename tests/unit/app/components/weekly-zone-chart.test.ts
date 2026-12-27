@@ -6,18 +6,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WeeklyZoneChart from '../../../../app/components/WeeklyZoneChart.vue'
 
-const state = vi.hoisted(() => ({ power: 0, hr: 0, hrLabels: ['Z1'], powerLabels: ['Z1'] }))
-
-mockNuxtImport('useFetch', () => () => ({
-  data: ref({
-    weeks: [
-      { weekStart: '2026-12-14', powerZones: [state.power], hrZones: [state.hr], totalDuration: 1 }
-    ],
-    zoneLabels: { power: state.powerLabels, hr: state.hrLabels }
-  }),
-  pending: ref(false),
-  refresh: vi.fn()
+const state = vi.hoisted(() => ({
+  calls: 0,
+  power: 0,
+  hr: 0,
+  hrLabels: ['Z1'],
+  powerLabels: ['Z1']
 }))
+
+mockNuxtImport('useFetch', () => () => {
+  state.calls++
+  return {
+    data: ref({
+      weeks: [
+        {
+          weekStart: '2026-12-14',
+          powerZones: state.powerLabels.map((_, i) =>
+            i === state.powerLabels.length - 1 ? state.power : 0
+          ),
+          hrZones: [state.hr],
+          totalDuration: 1
+        }
+      ],
+      zoneLabels: { power: state.powerLabels, hr: state.hrLabels }
+    }),
+    pending: ref(false),
+    refresh: vi.fn()
+  }
+})
 vi.mock('vue-chartjs', () => ({
   Bar: defineComponent({ name: 'Bar', props: ['data'], template: '<canvas />' })
 }))
@@ -82,4 +98,56 @@ describe('weekly zone chart without data (CW-595)', () => {
 
     expect(wrapper.text()).toContain('[zone_chart_no_power]')
   })
+})
+
+it('renders parent data without fetching its own copy', async () => {
+  const calls = state.calls
+  const wrapper = await mountSuspended(WeeklyZoneChart, {
+    props: {
+      source: {
+        data: {
+          weeks: [{ weekStart: '2026-12-14', powerZones: [3], hrZones: [1], totalDuration: 3 }],
+          zoneLabels: { power: ['Z1'], hr: ['Z1'] }
+        },
+        pending: false
+      }
+    }
+  })
+  expect(state.calls).toBe(calls)
+  expect(wrapper.findComponent({ name: 'Bar' }).props('data').datasets[0].data).toEqual([3])
+})
+
+describe('weekly zone chart with nine zones', () => {
+  it('draws the ninth zone too', async () => {
+    state.power = 1
+    state.powerLabels = Array.from({ length: 9 }, (_, i) => `Z${i + 1}`)
+    const wrapper = await mount()
+
+    const { datasets } = wrapper.findComponent({ name: 'Bar' }).props('data')
+    expect(datasets.at(-1)).toMatchObject({ label: 'Z9', data: [1] })
+    expect(datasets.at(-1).backgroundColor).toBeTruthy()
+  })
+})
+
+it('distinguishes weeks of different years in the all-time chart', async () => {
+  const weeks = ['2026-12-28', '2027-01-04'].map((weekStart) => ({
+    weekStart,
+    powerZones: [1],
+    hrZones: [0],
+    totalDuration: 1
+  }))
+  const wrapper = await mountSuspended(WeeklyZoneChart, {
+    props: {
+      source: { data: { weeks, zoneLabels: { power: ['Z1'], hr: [] } }, pending: false }
+    }
+  })
+  expect(wrapper.findComponent({ name: 'Bar' }).props('data').labels).toEqual([
+    'Dec 28, 2026',
+    'Jan 4, 2027'
+  ])
+})
+
+it('keeps long week labels horizontal on narrow screens', async () => {
+  const wrapper = await mount()
+  expect((wrapper.vm as any).chartOptions.scales.x.ticks.maxRotation).toBe(0)
 })

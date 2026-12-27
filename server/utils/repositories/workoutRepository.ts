@@ -1,12 +1,15 @@
 import { prisma } from '../db'
-import type { Prisma } from '@prisma/client'
+import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
+import type { Prisma, Workout } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
-import { resetPlanWithoutActivities } from '../planned-workout-linking'
+import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { discardAdherenceIfRemeasured } from '../outdated-adherence'
+import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { lockImportedWorkout } from '../lock-imported-workout'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -232,12 +235,31 @@ export const workoutRepository = {
   },
 
   /**
-   * Create a new workout
+   * Create a new workout. `completePlanned` also marks its planned workout as done, so that
+   * neither is saved without the other. Nothing is saved when `checkPlan`, by default the check for
+   * the same day, throws for the plan as it is stored at that moment.
    */
-  async create(data: Prisma.WorkoutUncheckedCreateInput) {
-    const created = await prisma.workout.create({
-      data
-    })
+  async create(
+    data: Prisma.WorkoutUncheckedCreateInput,
+    {
+      completePlanned = false,
+      checkPlan
+    }: { completePlanned?: boolean; checkPlan?: (plan: { date: Date }) => void } = {}
+  ) {
+    const plannedWorkoutId = completePlanned ? data.plannedWorkoutId : null
+    const created = plannedWorkoutId
+      ? await prisma.$transaction(async (tx) => {
+          const workout = await tx.workout.create({ data })
+          const plan = await tx.plannedWorkout.update({
+            where: { id: plannedWorkoutId, userId: data.userId },
+            data: { completed: true, completionStatus: 'COMPLETED' },
+            select: { date: true, user: { select: { timezone: true } } }
+          })
+          if (checkPlan) checkPlan(plan)
+          else assertSameDayAsPlan(workout, plan, plan.user.timezone || 'UTC')
+          return workout
+        })
+      : await prisma.workout.create({ data })
 
     try {
       await queueWorkoutInsightEmail({
@@ -264,11 +286,24 @@ export const workoutRepository = {
   /**
    * Update a workout by ID
    */
-  async update(id: string, data: Prisma.WorkoutUpdateInput) {
-    const updated = await prisma.workout.update({
-      where: { id },
-      data
-    })
+  async update(
+    id: string,
+    data: Prisma.WorkoutUpdateInput,
+    /** Throws P2025, without saving anything, when the workout does not match it. */
+    condition?: Omit<Prisma.WorkoutWhereUniqueInput, 'id'>,
+    /** Runs in the same transaction as the update. */
+    afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
+  ) {
+    const args = { where: { ...condition, id }, data }
+    const updated = afterUpdate
+      ? await prisma.$transaction(async (tx) => {
+          const owner = await tx.workout.findUnique({ where: { id }, select: { userId: true } })
+          if (owner) await lockUser(tx, owner.userId)
+          const saved = await tx.workout.update(args)
+          await afterUpdate(saved, tx)
+          return saved
+        }, USER_LOCK_TRANSACTION)
+      : await prisma.workout.update(args)
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -277,6 +312,36 @@ export const workoutRepository = {
       reason: 'updated'
     })
 
+    return updated
+  },
+
+  /**
+   * Update a workout with values of an import. `build` gets the workout as it is stored. A
+   * correction of the athlete is saved before that or has to wait, so that the import cannot
+   * overwrite it. What the update outdates is marked.
+   */
+  async updateFromImport(
+    id: string,
+    build: (stored: Workout) => Prisma.WorkoutUpdateInput
+  ): Promise<Workout> {
+    const updated = await prisma.$transaction(async (tx) => {
+      const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
+      await lockUser(tx, owner.userId)
+      await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${id} FOR NO KEY UPDATE`
+      const stored = await tx.workout.findUniqueOrThrow({ where: { id } })
+      const data = keepManualEdits(build(stored), stored)
+      const updated = await tx.workout.update({ where: { id }, data })
+      await discardAdherenceIfRemeasured(stored, updated, tx)
+      await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
+      return updated
+    }, USER_LOCK_TRANSACTION)
+
+    await publishActivityEvent(updated.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
     return updated
   },
 
@@ -307,14 +372,17 @@ export const workoutRepository = {
     id: string,
     statuses: string[],
     data: Prisma.WorkoutUpdateManyMutationInput,
-    where?: Prisma.WorkoutWhereInput
+    where?: Prisma.WorkoutWhereInput,
+    /** The caller announces the change after its transaction. */
+    tx?: Prisma.TransactionClient
   ): Promise<boolean> {
-    const [updated] = await prisma.workout.updateManyAndReturn({
+    const [updated] = await (tx ?? prisma).workout.updateManyAndReturn({
       where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data,
       select: { userId: true }
     })
     if (!updated) return false
+    if (tx) return true
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -327,62 +395,103 @@ export const workoutRepository = {
 
   /**
    * The workout changed in a way its analysis describes. The text stays readable, its scores no
-   * longer count (see `isAnalysisOutdated`), and a run still working from the old version cannot
-   * save its result. Returns whether the status is OUTDATED now: an attempt that waits or failed
-   * keeps its own.
+   * longer count (see `isAnalysisOutdated`), and a run still working from the old version stores
+   * its result as OUTDATED. Returns whether the status is OUTDATED now: an attempt that waits or failed
+   * keeps its own. Without PROCESSING in `statuses`, a run that notices the change by itself when it
+   * saves stays visible as running, so that nobody starts a second one beside it.
    */
-  async markAnalysisOutdated(id: string): Promise<boolean> {
-    const withoutScores = {
-      overallScore: null,
-      technicalScore: null,
-      effortScore: null,
-      pacingScore: null,
-      executionScore: null,
-      overallQualityExplanation: null,
-      technicalExecutionExplanation: null,
-      effortManagementExplanation: null,
-      pacingStrategyExplanation: null,
-      executionConsistencyExplanation: null
-    }
-    const isOutdated = await this.updateAnalysis(id, ['COMPLETED', 'PROCESSING'], {
-      aiAnalysisStatus: 'OUTDATED',
-      ...withoutScores
-    })
+  async markAnalysisOutdated(
+    id: string,
+    statuses: string[] = ['COMPLETED', 'PROCESSING'],
+    tx?: Prisma.TransactionClient
+  ): Promise<boolean> {
+    const isOutdated = await this.updateAnalysis(
+      id,
+      statuses,
+      { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
+      undefined,
+      tx
+    )
     if (!isOutdated) {
-      await prisma.workout.updateMany({
+      await (tx ?? prisma).workout.updateMany({
         where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
-        data: withoutScores
+        data: WITHOUT_ANALYSIS_SCORES
       })
     }
     return isOutdated
   },
 
   /**
+   * After an import: marks the analysis when the provider corrected what it describes. In the
+   * transaction that saves the workout, as a repeated import would no longer see the change. A run
+   * that is still working is left alone: without a result yet, marking it would make the next sync
+   * pay for a second automatic analysis. It compares the measurements itself when it saves.
+   */
+  async markAnalysisOutdatedIfRemeasured(
+    before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>,
+    tx: Prisma.TransactionClient
+  ): Promise<boolean> {
+    if (!before || !isAnalyzedDifferently(before, after)) return false
+    return this.markAnalysisOutdated(after.id, ['COMPLETED'], tx)
+  },
+
+  /** Tells open pages about a change that was saved in a transaction, which announces nothing. */
+  async announceUpdate({ id, userId }: Pick<Workout, 'id' | 'userId'>) {
+    try {
+      await publishActivityEvent(userId, {
+        scope: 'calendar',
+        entityType: 'workout',
+        entityId: id,
+        reason: 'updated'
+      })
+    } catch (error) {
+      console.error('[WorkoutRepository] Failed to announce an updated workout', {
+        workoutId: id,
+        error
+      })
+    }
+  },
+
+  /**
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)
+   * `updateData` can be built from the workout as it is stored under the locks.
    */
   async upsert(
     userId: string,
     source: string,
     externalId: string,
     createData: Prisma.WorkoutUncheckedCreateInput,
-    updateData: Prisma.WorkoutUncheckedUpdateInput
+    updateData:
+      Prisma.WorkoutUncheckedUpdateInput | ((stored: Workout) => Prisma.WorkoutUncheckedUpdateInput)
   ) {
-    const existing = await this.getByExternalId(userId, source, externalId)
-
-    const record = await prisma.workout.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source,
-          externalId
-        }
-      },
-      create: createData,
-      update: keepManualEdits(updateData, existing)
-    })
-    await discardAdherenceIfRemeasured(existing, record)
+    const { existing, record } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      // Read under the locks: a correction can have been saved since the import started
+      const existing = await lockImportedWorkout(tx, userId, source, externalId)
+      const update =
+        typeof updateData !== 'function'
+          ? updateData
+          : existing
+            ? updateData(existing)
+            : (createData as Prisma.WorkoutUncheckedUpdateInput)
+      const record = await tx.workout.upsert({
+        where: {
+          userId_source_externalId: {
+            userId,
+            source,
+            externalId
+          }
+        },
+        create: createData,
+        update: keepManualEdits(update, existing)
+      })
+      await discardAdherenceIfRemeasured(existing, record, tx)
+      await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
+      return { existing, record }
+    }, USER_LOCK_TRANSACTION)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {
@@ -437,17 +546,33 @@ export const workoutRepository = {
    * recalculates the training load from `recalculateFrom`.
    */
   async delete(id: string, userId: string) {
-    const { deleted, pbTypes, recalculateFrom } = await prisma.$transaction(async (tx) => {
-      const workout = await tx.workout.findFirst({ where: { id, userId } })
-      const recalculateFrom = workout && (await promoteBestDuplicate(tx, workout))
-      const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
-      const deleted = await tx.workout.delete({
-        where: { id, userId }
-      })
-      await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
-      return { deleted, pbTypes, recalculateFrom }
-    })
-    await pbDetectionService.rebuildPBs(userId, pbTypes)
+    let promotedId: string | undefined
+    let promotedDate: Date | undefined
+    const { deleted, pbTypes, recalculateFrom, clearedMarker } = await prisma.$transaction(
+      async (tx) => {
+        const workout = await tx.workout.findFirst({ where: { id, userId } })
+        const recalculateFrom =
+          workout &&
+          (await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
+            promotedId = promoted
+            promotedDate = shownOn
+          }))
+        // The record of an uploaded file would otherwise outlive it and block a new upload.
+        await tx.fitFile.deleteMany({ where: { workoutId: id, userId } })
+        const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
+        const deleted = await tx.workout.delete({
+          where: { id, userId }
+        })
+        await resetPlanWithoutActivities(tx, deleted.plannedWorkoutId)
+        const clearedMarker =
+          pbTypes.length > 0 || promotedId
+            ? await pbDetectionService.clearBackfillMarker(userId, tx)
+            : undefined
+        return { deleted, pbTypes, recalculateFrom, clearedMarker }
+      },
+      USER_LOCK_TRANSACTION
+    )
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',
@@ -456,6 +581,6 @@ export const workoutRepository = {
       reason: 'deleted'
     })
 
-    return { ...deleted, recalculateFrom }
+    return { ...deleted, recalculateFrom, promotedDate }
   }
 }

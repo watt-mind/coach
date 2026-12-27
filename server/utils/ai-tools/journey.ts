@@ -1,7 +1,17 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
-import { journeyService, refreshFuelingAfterSymptom } from '../services/journeyService'
+import {
+  journeyService,
+  reexplainedFields,
+  refreshFuelingAfterSymptom
+} from '../services/journeyService'
+import {
+  JOURNEY_EVENT_EDIT_ATTEMPTS,
+  updateJourneyEventAsRead
+} from '../services/journey-event-edit'
 import { prisma } from '../db'
+import { journeyEventKind } from '../../../shared/journey-events'
 import {
   getUserTimezone,
   getUserLocalDate,
@@ -9,6 +19,7 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
+import { FUTURE_RECOVERY_EVENT_ERROR, isFutureRecoveryEvent } from '../recovery-event-day'
 import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
 
@@ -25,9 +36,12 @@ function parseEventTime(value: string, timezone: string, day: Date) {
   )
 }
 
-const invalidEventTime = (value: string) => ({
-  error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
-})
+const invalidEventTime = (value: string) =>
+  refuseWrite({
+    error: `"${value}" is not a time. Nothing was saved. Use an ISO timestamp or HH:mm.`
+  })
+
+const futureEvent = { error: `${FUTURE_RECOVERY_EVENT_ERROR} Nothing was saved.` }
 
 /** A retried or repeated call for an event without a time arrives within this. */
 const UNTIMED_REPEAT_WINDOW_MS = 10 * 60 * 1000
@@ -43,11 +57,13 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         .describe('ISO timestamp or time string (HH:mm) of the event. Defaults to now.'),
       event_type: z
         .nativeEnum(JourneyEventType)
-        .describe('The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE)'),
+        .describe(
+          'The type of event (SYMPTOM, WELLNESS_CHECK, RECOVERY_NOTE). With the category FATIGUE it decides the meaning: WELLNESS_CHECK is an illness (cold, fever, flu), SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
+        ),
       category: z
         .nativeEnum(JourneyEventCategory)
         .describe(
-          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.)'
+          'The category of the feeling (GI_DISTRESS, MUSCLE_PAIN, FATIGUE, SLEEP, MOOD, etc.). Illness is FATIGUE with the event type WELLNESS_CHECK. Use MUSCLE_PAIN with WELLNESS_CHECK only for an explicitly reported injury. Use MUSCLE_PAIN with SYMPTOM for soreness.'
         ),
       severity: z
         .number()
@@ -61,6 +77,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone))
         : new Date()
       if (!eventTime) return invalidEventTime(timestamp!)
+      if (isFutureRecoveryEvent(eventTime, timezone)) return futureEvent
 
       const result = await journeyService.recordEvent({
         userId,
@@ -73,11 +90,12 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       return {
-        message: `Successfully logged ${category.toLowerCase()} event.`,
+        message: `Successfully logged ${journeyEventKind({ category, eventType: event_type }).toLowerCase()} event.`,
         event: {
           id: result.event.id,
           timestamp: result.event.timestamp,
           category: result.event.category,
+          kind: journeyEventKind(result.event),
           severity: result.event.severity
         },
         analysis: result.rca,
@@ -125,6 +143,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         events: events.map((e) => ({
           id: e.id,
           timestamp: e.timestamp,
+          kind: journeyEventKind(e),
           event_type: e.eventType,
           category: e.category,
           severity: e.severity,
@@ -141,46 +160,72 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
     inputSchema: z.object({
       id: z.string().describe('The UUID of the event to update'),
       category: z.nativeEnum(JourneyEventCategory).optional(),
+      event_type: z
+        .nativeEnum(JourneyEventType)
+        .optional()
+        .describe(
+          'With the category FATIGUE: WELLNESS_CHECK is an illness, SYMPTOM is tiredness, RECOVERY_NOTE is a general note. With MUSCLE_PAIN: WELLNESS_CHECK is an explicitly reported injury, SYMPTOM is soreness. A new category without an event type is saved as SYMPTOM.'
+        ),
       severity: z.number().min(1).max(10).optional(),
       description: z.string().optional(),
       timestamp: z.string().optional().describe('ISO timestamp or time string (HH:mm)')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ id, category, severity, description, timestamp }) => {
-      const existing = await prisma.athleteJourneyEvent.findUnique({
-        where: { id, userId }
-      })
+    execute: async ({ id, category, event_type, severity, description, timestamp }) => {
+      for (let attempt = 0; attempt < JOURNEY_EVENT_EDIT_ATTEMPTS; attempt += 1) {
+        const existing = await prisma.athleteJourneyEvent.findUnique({
+          where: { id, userId }
+        })
 
-      if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
-      }
+        if (!existing) {
+          return refuseWrite({ error: 'Event not found or unauthorized.' })
+        }
 
-      // A bare time keeps the event's local calendar day.
-      const eventTime = timestamp
-        ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
-        : existing.timestamp
-      if (!eventTime) return invalidEventTime(timestamp!)
+        // A bare time keeps the event's local calendar day.
+        const eventTime = timestamp
+          ? parseEventTime(timestamp, timezone, getUserLocalDate(timezone, existing.timestamp))
+          : existing.timestamp
+        if (!eventTime) return invalidEventTime(timestamp!)
+        if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
-      const updated = await prisma.athleteJourneyEvent.update({
-        where: { id },
-        data: {
+        // What the old type said about the old category, an illness say, is not true of the new one.
+        const isNewCategory = category !== undefined && category !== existing.category
+        const eventType = event_type ?? (isNewCategory ? 'SYMPTOM' : undefined)
+
+        const explained = await reexplainedFields(userId, existing, {
+          timestamp: eventTime,
+          category: category ?? existing.category,
+          eventType: eventType ?? existing.eventType
+        })
+
+        const updated = await updateJourneyEventAsRead(existing, {
           category: category ?? undefined,
+          eventType,
           severity: severity ?? undefined,
           description: description ?? undefined,
-          timestamp: eventTime
-        }
-      })
-      await refreshFuelingAfterSymptom(userId, [existing, updated])
+          ...(timestamp ? { timestamp: eventTime } : {}),
+          ...explained?.data
+        })
+        if (!updated) continue
+        await refreshFuelingAfterSymptom(userId, [existing, updated])
 
-      return {
-        message: 'Successfully updated wellness event.',
-        event: {
-          id: updated.id,
-          category: updated.category,
-          severity: updated.severity,
-          timestamp: updated.timestamp
+        return {
+          message: 'Successfully updated wellness event.',
+          event: {
+            id: updated.id,
+            category: updated.category,
+            kind: journeyEventKind(updated),
+            severity: updated.severity,
+            timestamp: updated.timestamp
+          },
+          ...(explained && { analysis: explained.analysis, remediation: explained.remediation })
         }
       }
+
+      return refuseWrite({
+        error:
+          'This event was changed in the meantime. Nothing was saved. Read it again, then make the change.'
+      })
     }
   }),
 
@@ -197,7 +242,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       })
 
       if (!existing) {
-        return { error: 'Event not found or unauthorized.' }
+        return refuseWrite({ error: 'Event not found or unauthorized.' })
       }
 
       await prisma.athleteJourneyEvent.delete({

@@ -8,7 +8,7 @@ import {
   calculateQuadrantAnalysis,
   type StabilityInterval
 } from '../../../../server/utils/performance-metrics'
-import type { Interval } from '../../../../server/utils/interval-detection'
+import { detectSurgesAndFades, type Interval } from '../../../../server/utils/interval-detection'
 
 describe('Performance Metrics Utils', () => {
   describe('calculateFatigueSensitivity', () => {
@@ -212,7 +212,92 @@ describe('Performance Metrics Utils', () => {
       // W' = 20000 - 82 = 19918 (approx)
 
       const result = calculateWPrimeBalance(powerStream, timeStream, ftp, wPrime)
-      expect(result.wPrimeBalance[1]).toBeGreaterThan(result.wPrimeBalance[0])
+      expect(result.wPrimeBalance[1]).toBeGreaterThan(result.wPrimeBalance[0]!)
+    })
+  })
+
+  describe('recording rate and pauses', () => {
+    const every = (step: number, seconds: number) =>
+      Array.from({ length: seconds / step + 1 }, (_, i) => i * step)
+
+    it('counts a pause as rest in the anaerobic reserve', () => {
+      const result = calculateWPrimeBalance([200, 200, 350, 350], [0, 1, 301, 302], 250, 20000)
+      expect(result).toMatchObject({ capacity: 20000, minWPrimeBalance: 19800, maxDepletion: 200 })
+
+      const rested = calculateWPrimeBalance([350, 350, 250], [0, 1, 1001], 250, 20000)
+      expect(rested.wPrimeBalance.at(-1)).toBeGreaterThan(19900)
+    })
+
+    it('has no depletion below FTP', () => {
+      const time = every(1, 600)
+      const watts = time.map(() => 150)
+      expect(calculateWPrimeBalance(watts, time, 250, 18000).maxDepletion).toBe(0)
+    })
+
+    it.each([1, 10])('measures efficiency the same when recorded every %i s', (step) => {
+      const time = every(step, 4500)
+      const watts = time.map(() => 200)
+      const hr = time.map((t) => 120 + t / 150)
+
+      expect(calculateFatigueSensitivity(watts, hr, time)!.decay).toBeCloseTo(16.6, 0)
+      const ef = calculateEfficiencyFactorDecay(watts, hr, time)!
+      expect(ef.totalDecay).toBeCloseTo(11, 0)
+      // Five minutes around the middle, not 50
+      expect(ef.efStream[Math.floor(time.length / 2)]).toBeCloseTo(200 / 135, 2)
+    })
+
+    it('weights the pedaling quadrants by time', () => {
+      const time = [...every(1, 99), ...every(5, 495).map((t) => t + 104)]
+      const watts = time.map((_, i) => (i < 100 ? 300 : 100))
+      const { distribution } = calculateQuadrantAnalysis(
+        watts,
+        time.map(() => 100),
+        200,
+        90,
+        time
+      )!
+      // 100 of 600 seconds, although it is half of the samples
+      expect(distribution.q1).toBeGreaterThan(16)
+      expect(distribution.q1).toBeLessThan(18)
+      expect(distribution.q1 + distribution.q4).toBeCloseTo(100)
+    })
+
+    it('leaves the time without a power reading out of the quadrants', () => {
+      const result = calculateQuadrantAnalysis([null, null, 300], [90, 90, 90], 200)
+      expect(result!.seconds).toEqual({ q1: 1, q2: 0, q3: 0, q4: 0 })
+    })
+  })
+
+  describe('detectSurgesAndFades', () => {
+    it('does not take a pause for a surge', () => {
+      expect(detectSurgesAndFades([0, 1, 2, 302, 303], [100, 320, 320, 100, 100], 250)).toEqual([])
+    })
+
+    it('leaves the sample that ends the surge out', () => {
+      const time = Array.from({ length: 100 }, (_, i) => i)
+      const watts = time.map((t) => (t >= 10 && t < 25 ? 320 : 100))
+      expect(detectSurgesAndFades(time, watts, 250)).toEqual([
+        { start_time: 10, duration: 15, avg_power: 320, max_power: 320, cost_avg_power: 100 }
+      ])
+    })
+
+    it('averages the 60 seconds after a surge at any recording rate', () => {
+      const time = Array.from({ length: 80 }, (_, i) => i * 5)
+      const watts = time.map((t) => (t > 0 && t <= 20 ? 320 : t <= 80 ? 100 : 200))
+      expect(detectSurgesAndFades(time, watts, 250)[0]).toMatchObject({
+        duration: 20,
+        cost_avg_power: 100
+      })
+    })
+
+    it('has no recovery power when the recording ends or pauses', () => {
+      const surge = Array<number>(20).fill(320)
+      const time = Array.from({ length: 100 }, (_, i) => i)
+      expect(detectSurgesAndFades(time.slice(0, 20), surge, 250)[0]!.cost_avg_power).toBeNull()
+
+      const paused = time.map((t) => (t < 40 ? t : t + 300))
+      const watts = [...surge, ...Array<number>(80).fill(100)]
+      expect(detectSurgesAndFades(paused, watts, 250)[0]!.cost_avg_power).toBeNull()
     })
   })
 

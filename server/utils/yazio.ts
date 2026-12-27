@@ -1,4 +1,5 @@
 import { Yazio } from 'yazio'
+import { scaleNutrient } from '../../shared/food-portion'
 import type { Integration } from '@prisma/client'
 import { prisma } from './db'
 import {
@@ -8,6 +9,12 @@ import {
 } from './credential-encryption'
 import { getProfileForItem } from './nutrition-domain/absorption'
 import {
+  isImportReplaced,
+  keepIndependentTotals,
+  withoutReplacedFoods
+} from './nutrition/synced-day'
+import {
+  hasAssumedWater,
   isHydrationLikeItem,
   mergeSyncedWaterMl,
   recalculateNutritionTotals
@@ -65,6 +72,7 @@ export interface YazioRecipePortion {
   serving?: string | null
   amount?: number | null
   serving_quantity?: number | null
+  portion_count?: number | null
   nutrients?: Record<string, number> | null
   recipe?: {
     name?: string
@@ -107,7 +115,7 @@ function hasOwn<T extends string>(value: unknown, key: T): value is Record<T, un
 }
 
 function isLikelyYazioItem(item: any, incomingIdentities: Set<string>): boolean {
-  if (!item || typeof item !== 'object') return false
+  if (!item || typeof item !== 'object' || isImportReplaced(item)) return false
   if (item.source === 'yazio') return true
 
   const identity = getYazioIdentity(item)
@@ -221,18 +229,10 @@ function getMealSummaryMacros(summaryMeals: any, mealTime: MealGroupKey): MacroT
   return extractMacroFields(summaryMeals?.[mealSummaryKey]?.nutrients || null)
 }
 
+/** The number of portions eaten, which can be a fraction of one. */
 function getRecipePortionWeight(item: YazioRecipePortion): number {
-  const portionCount =
-    typeof (item as any).portion_count === 'number' && Number.isFinite((item as any).portion_count)
-      ? (item as any).portion_count
-      : 0
-  const amount = typeof item.amount === 'number' && Number.isFinite(item.amount) ? item.amount : 0
-  const servingQuantity =
-    typeof item.serving_quantity === 'number' && Number.isFinite(item.serving_quantity)
-      ? item.serving_quantity
-      : 0
-
-  return Math.max(portionCount, amount, servingQuantity, 1)
+  const counts = [item.portion_count, item.amount, item.serving_quantity]
+  return counts.find((count): count is number => Number.isFinite(count) && Number(count) > 0) ?? 1
 }
 
 /** Throws an error that can be shown to the athlete when the password cannot be decrypted. */
@@ -292,10 +292,16 @@ export async function fetchYazioProductDetails(
 }
 
 export function mergeYazioNutritionWithExisting(
-  incomingNutrition: any,
+  syncedNutrition: any,
   existingNutrition: any | null
 ) {
-  if (!existingNutrition) return incomingNutrition
+  if (!existingNutrition) return syncedNutrition
+
+  const incomingNutrition = withoutReplacedFoods(
+    syncedNutrition,
+    existingNutrition,
+    getYazioIdentity
+  )
 
   const incomingIdentities = new Set<string>()
   for (const mealKey of MEAL_KEYS) {
@@ -304,6 +310,14 @@ export function mergeYazioNutritionWithExisting(
       if (identity) incomingIdentities.add(identity)
     }
   }
+
+  const lastSync = lastYazioImport(existingNutrition.rawJson)
+  const lastItemByIdentity = new Map<string, any>(
+    MEAL_KEYS.flatMap((mealKey) => asItemArray(lastSync?.[mealKey])).flatMap((item) => {
+      const identity = getYazioIdentity(item)
+      return identity ? [[identity, item] as const] : []
+    })
+  )
 
   const existingYazioByIdentity = new Map<string, any>()
   const existingMealByIdentity = new Map<string, MealGroupKey>()
@@ -351,32 +365,67 @@ export function mergeYazioNutritionWithExisting(
         typeof incomingItem.logged_at === 'string' && incomingItem.logged_at.length > 0
           ? incomingItem.logged_at
           : null
+      // Items stored before the marks existed do not tell who changed them. Taking a difference as
+      // the athlete's own correction can miss one made in Yazio, but never undoes one made here.
       const preserveManualLoggedAt =
-        !!existingLoggedAt && !!incomingLoggedAt && existingLoggedAt !== incomingLoggedAt
+        !!existingLoggedAt &&
+        !!incomingLoggedAt &&
+        existingLoggedAt !== incomingLoggedAt &&
+        existing.yazioTimeDerived !== true
 
       const existingWaterMl = toFiniteNumber(existing.water_ml)
       const incomingWaterMl = toFiniteNumber(incomingItem.water_ml)
       const existingFluidMl = toFiniteNumber(existing.fluidMl)
       const incomingFluidMl = toFiniteNumber(incomingItem.fluidMl)
-      const preserveFluidOverride =
+      const isDrink =
         existing.entryType === 'HYDRATION' ||
         isFluidLikeUnit(existing.unit) ||
         (existingWaterMl ?? 0) > 0 ||
         (existingFluidMl ?? 0) > 0 ||
         (toFiniteNumber(existing.hydrationContributionMl) ?? 0) > 0
 
+      // Amount, nutrients and fluid are one measurement: all of them are the athlete's or Yazio's
+      const lastItem = identity ? lastItemByIdentity.get(identity) : null
+      const before = toFiniteNumber((lastItem ?? incomingItem).amount)
+      const isCorrected = before !== null && toFiniteNumber(existing.amount) !== before
+      const changedInYazio =
+        !isCorrected && !!lastItem && toFiniteNumber(incomingItem.amount) !== before
+      const preserveFluidOverride = isDrink && !changedInYazio
+      // A portion of solid food can be corrected too. Without an amount there is none to keep.
+      const preservePortion =
+        preserveFluidOverride || (isCorrected && (toFiniteNumber(existing.amount) ?? 0) > 0)
+
       const mergedItem: any = {
         ...incomingItem,
         id: existing.id || incomingItem.id,
-        ...(preserveManualLoggedAt ? { logged_at: existingLoggedAt } : {}),
-        ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {})
+        ...(preserveManualLoggedAt || existing.yazioTimeDerived === false
+          ? { logged_at: existing.logged_at, yazioTimeDerived: false }
+          : {}),
+        ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {}),
+        ...(existing.mealChosen ? { mealChosen: true } : {})
       }
 
-      if (preserveFluidOverride) {
+      if (preservePortion && isCorrected) {
+        const fields = ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']
+        // Corrected while the product could not be looked up: its figures arrive only now
+        const hadNoFigures =
+          existing.unresolved_product && fields.every((field) => !Number(existing[field]))
+        const factor = Number(existing.amount) / Number(incomingItem.amount)
+        for (const field of fields) {
+          if (hadNoFigures && factor > 0 && Number.isFinite(factor)) {
+            mergedItem[field] = scaleNutrient(Number(incomingItem[field]) || 0, factor)
+          } else if (existing[field] !== undefined) mergedItem[field] = existing[field]
+        }
+      }
+
+      if (preservePortion) {
         if (existing.unit !== undefined) mergedItem.unit = existing.unit
         if (existing.quantity !== undefined) mergedItem.quantity = existing.quantity
         if (existing.amount !== undefined) mergedItem.amount = existing.amount
         if (existing.entryType !== undefined) mergedItem.entryType = existing.entryType
+      }
+
+      if (preserveFluidOverride) {
         if (
           existing.water_ml !== undefined &&
           ((incomingWaterMl ?? 0) === 0 || incomingItem.unit === 'g')
@@ -395,7 +444,12 @@ export function mergeYazioNutritionWithExisting(
       }
 
       const existingMeal = identity ? existingMealByIdentity.get(identity) : null
-      const targetMealKey = existingMeal && existingMeal !== mealKey ? existingMeal : mealKey
+      const preserveManualMeal =
+        !!existingMeal &&
+        (existing.yazioMealDerived === false ||
+          (existing.yazioMealDerived == null && existingMeal !== mealKey))
+      if (preserveManualMeal) mergedItem.yazioMealDerived = false
+      const targetMealKey = preserveManualMeal ? existingMeal : mealKey
       mergedMealItems[targetMealKey].push(mergedItem)
     }
   }
@@ -429,8 +483,20 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
+  const independent = keepIndependentTotals(totals, {
+    stored: existingNutrition,
+    merged: mergedMeals,
+    lastSync,
+    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities),
+    identityOf: getYazioIdentity
+  })
+  Object.assign(totals, independent.kept)
+
   return {
     ...mergedNutrition,
+    ...(independent.record
+      ? { rawJson: { ...incomingNutrition.rawJson, independentTotals: independent.record } }
+      : {}),
     calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
     carbs: totals.carbs,
@@ -441,13 +507,21 @@ export function mergeYazioNutritionWithExisting(
   }
 }
 
-// Without any fluid logged, Yazio's total is taken as it is
+function lastYazioImport(rawJson: any) {
+  return rawJson?.summary && Array.isArray(rawJson.items?.products)
+    ? normalizeYazioData(rawJson.summary, rawJson.items, '', '1970-01-01')
+    : null
+}
+
+// Without any fluid or food logged here, Yazio's total is taken as it is
 function mergeWaterMl(
   yazioWaterMl: number | null,
   meals: Record<MealGroupKey, any[] | null>
 ): number | null {
-  const hasFluid = Object.values(meals).some((meal) => meal?.some(isHydrationLikeItem))
-  return hasFluid ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
+  const hasOwnWater = Object.values(meals).some((meal) =>
+    meal?.some((item) => isHydrationLikeItem(item) || hasAssumedWater(item))
+  )
+  return hasOwnWater ? mergeSyncedWaterMl(yazioWaterMl, meals) : yazioWaterMl
 }
 
 export function hasStoredYazioData(nutrition: any): boolean {
@@ -500,7 +574,8 @@ export function normalizeYazioData(
     dinner: emptyMacroTotals(),
     snacks: emptyMacroTotals()
   }
-  const sparseRecipeIndexes: Record<MealGroupKey, number[]> = {
+  // Items that came without figures of their own
+  const sparseIndexes: Record<MealGroupKey, number[]> = {
     breakfast: [],
     lunch: [],
     dinner: [],
@@ -529,8 +604,11 @@ export function normalizeYazioData(
     // Add calculated nutrients to the item
     const enrichedItem = {
       ...item,
+      name: (item as any).product_name,
       logged_at: item.date, // Preserve Yazio's original timestamp
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       calories: calories,
       protein: protein,
       carbs: carbs,
@@ -541,6 +619,9 @@ export function normalizeYazioData(
 
     mealGroups[mealTime]!.push(enrichedItem)
     addMacroTotals(mealItemMacros[mealTime], enrichedItem)
+    if ((item as any).unresolved_product) {
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+    }
   }
 
   // Process simple products (AI-generated items with names already included)
@@ -558,10 +639,13 @@ export function normalizeYazioData(
       logged_at: item.date, // Preserve Yazio's original timestamp
       type: item.type,
       daytime: item.daytime,
+      name: item.name,
       product_name: item.name, // Already has the name!
       product_brand: null,
       is_ai_generated: item.is_ai_generated,
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       nutrients: item.nutrients, // Keep original for reference
       // Add top-level fields for easy access in analysis
       calories: calories,
@@ -574,6 +658,10 @@ export function normalizeYazioData(
 
     mealGroups[mealTime]!.push(transformedItem)
     addMacroTotals(mealItemMacros[mealTime], transformedItem)
+    // A stated zero is a figure too: black coffee
+    if (Object.keys(nutrients).length === 0) {
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+    }
   }
 
   // Process recipe portions (custom or saved recipes)
@@ -582,18 +670,26 @@ export function normalizeYazioData(
     const nutrients = item.nutrients || item.recipe?.nutrients || null
     const { calories, protein, carbs, fat, fiber, sugar } = extractMacroFields(nutrients)
 
+    const name = item.name || item.recipe_name || item.recipe?.name || item.title || 'Recipe'
+
     const transformedItem = {
       id: item.id,
       date: item.date,
       logged_at: item.date,
       type: item.type || 'recipe_portion',
       daytime: item.daytime,
-      product_name: item.name || item.recipe_name || item.recipe?.name || item.title || 'Recipe',
+      name,
+      product_name: name,
       product_brand: null,
       serving: item.serving ?? null,
-      amount: item.amount ?? item.serving_quantity ?? null,
+      amount: item.amount ?? item.portion_count ?? item.serving_quantity ?? null,
+      // Without a serving label the amount counts portions, not grams
+      ...(item.serving ? {} : { unit: 'serving' }),
       serving_quantity: item.serving_quantity ?? null,
+      portion_count: item.portion_count ?? null,
       source: 'yazio',
+      yazioTimeDerived: true,
+      yazioMealDerived: true,
       nutrients,
       calories,
       protein,
@@ -608,33 +704,35 @@ export function normalizeYazioData(
     if (hasMeaningfulMacros({ calories, protein, carbs, fat, fiber, sugar })) {
       addMacroTotals(mealItemMacros[mealTime], transformedItem)
     } else {
-      sparseRecipeIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
     }
   }
 
-  // Yazio sometimes returns recipe portions without per-item nutrients, even though
-  // the meal summary still includes the correct combined macros for that meal.
+  // Yazio sometimes returns recipe portions and simple products without per-item nutrients, and a
+  // product lookup can fail. The meal summary still includes the correct combined macros. Giving
+  // the items their part keeps it when the day is added up from them, and takes it away again when
+  // the athlete replaces or deletes one.
   for (const mealTime of Object.keys(mealGroups) as MealGroupKey[]) {
-    const missingIndexes = sparseRecipeIndexes[mealTime]
+    const missingIndexes = sparseIndexes[mealTime]
     if (missingIndexes.length === 0) continue
 
     const mealSummaryMacros = getMealSummaryMacros(summary.meals || {}, mealTime)
     const remainingMacros = subtractMacroTotals(mealSummaryMacros, mealItemMacros[mealTime])
     if (!hasMeaningfulMacros(remainingMacros)) continue
 
-    const missingItems = missingIndexes.map(
-      (index) => mealGroups[mealTime][index] as YazioRecipePortion
+    // The amount of a product is in grams, which says nothing against a number of portions
+    const weightOf = (item: any) =>
+      item.product_id || item.type === 'simple_product' ? 1 : getRecipePortionWeight(item)
+    const totalWeight = missingIndexes.reduce(
+      (sum, index) => sum + weightOf(mealGroups[mealTime][index]),
+      0
     )
-    const totalWeight = missingItems.reduce((sum, item) => sum + getRecipePortionWeight(item), 0)
     const assignedMacros = emptyMacroTotals()
 
     missingIndexes.forEach((index, position) => {
       const item = mealGroups[mealTime][index] as any
       const isLast = position === missingIndexes.length - 1
-      const ratio =
-        totalWeight > 0
-          ? getRecipePortionWeight(item as YazioRecipePortion) / totalWeight
-          : 1 / missingIndexes.length
+      const ratio = totalWeight > 0 ? weightOf(item) / totalWeight : 1 / missingIndexes.length
       const recoveredMacros = isLast
         ? subtractMacroTotals(remainingMacros, assignedMacros)
         : {

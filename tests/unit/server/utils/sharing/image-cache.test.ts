@@ -36,7 +36,7 @@ describe('workout image cache key', () => {
     })
 
     expect(first).toBe(second)
-    expect(first).toContain('share:image:share-image-v2:workout-1:pulse:default:story:')
+    expect(first).toContain('share:image:share-image-v3:workout-1:pulse:default:story:')
   })
 
   it('changes when render-relevant workout data changes', () => {
@@ -85,4 +85,16 @@ it('renders and caches distance and pace in the owner’s units', async () => {
       stat1Unit: '/MI'
     })
   }
+})
+
+it('keys images by recording revision without serializing any samples', () => {
+  const key = (updatedAt: string, heartrate: number[]) =>
+    buildWorkoutImageCacheKey({
+      workout: { ...baseWorkout, streams: { id: 's', updatedAt, heartrate } },
+      style: 'pulse',
+      variant: 'default',
+      ratio: 'story'
+    })
+  expect(key('2026-01-01', [90])).not.toBe(key('2026-01-02', [90]))
+  expect(key('2026-01-01', [90])).toBe(key('2026-01-01', []))
 })

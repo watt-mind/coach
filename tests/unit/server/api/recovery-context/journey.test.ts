@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { journeyService } from '../../../../../server/utils/services/journeyService'
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -52,6 +53,13 @@ describe('journey event changes and the stored fueling plans', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.findUnique.mockResolvedValue(severe)
+    // The new explanation of a moved event is not what these tests are about
+    vi.spyOn(journeyService, 'explainEvent').mockResolvedValue({
+      metabolicSnapshot: {},
+      suspectedTriggerId: undefined,
+      analysis: '',
+      remediation: ''
+    })
   })
 
   it('refreshes the day and the next day of a deleted severe symptom', async () => {
@@ -74,9 +82,62 @@ describe('journey event changes and the stored fueling plans', () => {
     expect(refreshedDays()).toEqual(['2026-07-21', '2026-07-22', '2026-07-24', '2026-07-25'])
   })
 
+  it('refuses a move to a day that has not begun', async () => {
+    vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+    mocks.body.mockResolvedValue({
+      timestamp: new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await expect(call('patch')).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'A recovery event cannot be logged for a future day.'
+    })
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('accepts the unchanged time of an old future event without its seconds', async () => {
+    const day = new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+    const stored = { ...severe, timestamp: new Date(`${day}T10:00:42.500Z`) }
+    mocks.findUnique.mockResolvedValue(stored)
+    mocks.update.mockResolvedValue(stored)
+    mocks.body.mockResolvedValue({
+      timestamp: `${day}T10:00:00.000Z`,
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await call('patch')
+    expect(mocks.update).toHaveBeenCalledOnce()
+  })
+
   it('leaves the plans alone for a mild symptom', async () => {
     mocks.findUnique.mockResolvedValue({ ...severe, severity: 3 })
     await call('delete')
     expect(mocks.refresh).not.toHaveBeenCalled()
+  })
+
+  it('explains the event again when its time changed while it was being saved', async () => {
+    const moved = { ...severe, timestamp: new Date('2026-07-21T14:00:00Z') }
+    mocks.findUnique.mockResolvedValueOnce(severe).mockResolvedValue(moved)
+    mocks.update
+      .mockRejectedValueOnce(Object.assign(new Error('No record'), { code: 'P2025' }))
+      .mockResolvedValue(severe)
+    mocks.body.mockResolvedValue({
+      timestamp: severe.timestamp.toISOString(),
+      eventType: 'SYMPTOM',
+      category: 'GI_DISTRESS',
+      severity: 2
+    })
+
+    await call('patch')
+
+    expect(mocks.update.mock.lastCall![0]).toMatchObject({
+      where: { id: 'e1', timestamp: moved.timestamp },
+      data: { timestamp: severe.timestamp, metabolicSnapshot: {} }
+    })
   })
 })

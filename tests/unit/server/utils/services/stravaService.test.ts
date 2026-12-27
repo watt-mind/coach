@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
+import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 import {
   processStravaWebhookEvent,
@@ -38,6 +39,7 @@ const strava = vi.hoisted(() => ({
 }))
 const workoutRepoMock = vi.hoisted(() => ({
   getByExternalId: vi.fn(),
+  getForUser: vi.fn(),
   upsert: vi.fn()
 }))
 const integrationFindUnique = vi.hoisted(() => vi.fn())
@@ -70,9 +72,18 @@ vi.mock('../../../../../server/utils/db', () => ({
               : row[key] === value
         )
       const tx = {
+        workoutStream: { findMany: vi.fn(async () => []) },
+        workoutStreamV2: { findMany: vi.fn(async () => []) },
+        workoutExercise: { findMany: vi.fn(async () => []) },
+        $queryRaw: vi.fn(async () => []),
         personalBest: { findMany: vi.fn(async () => []) },
+        user: {
+          findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+          update: vi.fn(async () => ({ updatedAt: new Date() }))
+        },
         workout: {
           findUnique: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
+          findFirst: vi.fn(async ({ where }: any) => rows.find((r) => matches(r, where))),
           findMany: vi.fn(async ({ where }: any) => rows.filter((r) => matches(r, where))),
           update: vi.fn(async ({ where, data }: any) => {
             if (state.failAt === 'promotion') throw new Error('injected failure')
@@ -105,6 +116,12 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   attachStreamsToWorkouts: vi.fn(async (rows: any[]) =>
     rows.map((r) => ({ ...r, streams: state.streams.has(r.id) ? { time: [0, 1] } : null }))
   )
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<
+    typeof import('../../../../../server/utils/nutrition/refresh-stored-fueling')
+  >()),
+  refreshCompletedDays: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-registry', () => ({ registerTaskHandler: vi.fn() }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
@@ -173,6 +190,21 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(row('survivor')).toMatchObject({ duplicateOf: null, plannedWorkoutId: 'plan' })
   })
 
+  it.each([null, 'plan'])(
+    'keeps a manual link when the promoted copy had plan %s',
+    async (prior) => {
+      row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+      state.rows.push(
+        copy('survivor', { plannedWorkoutId: prior, manuallyEditedFields: ['title'] })
+      )
+      await remove()
+      expect(row('survivor')).toMatchObject({
+        plannedWorkoutId: 'plan',
+        manuallyEditedFields: ['title', 'plannedWorkoutId']
+      })
+    }
+  )
+
   it('uses hydrated stream completeness to choose the best survivor and relinks siblings', async () => {
     state.rows.push(copy('metrics', { averageWatts: 200 }), copy('stream'), copy('sibling'))
     state.streams.add('stream')
@@ -187,6 +219,16 @@ describe('Strava activity deletion duplicate promotion', () => {
     state.rows.push(copy('plain'), copy('strength', { exercises: [{ id: 'exercise' }] }))
     await remove()
     expect(row('strength').isDuplicate).toBe(false)
+  })
+
+  it('promotes the visible manual choice ahead of an old link on the hidden copy', async () => {
+    row('primary').manuallyEditedFields = ['plannedWorkoutId', 'description']
+    state.rows.push(copy('survivor', { plannedWorkoutId: 'old', manuallyEditedFields: ['title'] }))
+    await remove()
+    expect(row('survivor')).toMatchObject({
+      plannedWorkoutId: 'plan',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
   })
 
   it('preserves an existing survivor planned link', async () => {
@@ -206,9 +248,26 @@ describe('Strava activity deletion duplicate promotion', () => {
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user', earlier]])
 
     state.rows = saved
-    row('primary').isDuplicate = true
+    Object.assign(row('primary'), { isDuplicate: true, duplicateOf: 'canonical' })
+    state.rows.push(copy('canonical', { isDuplicate: false, duplicateOf: null }))
     await remove()
     expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
+    expect(row('survivor')).toMatchObject({ isDuplicate: true, duplicateOf: 'canonical' })
+  })
+
+  it('refreshes the fueling of the deleted day and of the copy that shows again (CW-1505)', async () => {
+    vi.mocked(refreshCompletedDays).mockClear()
+    const [day, copyDay] = [new Date('2026-03-02'), new Date('2026-03-01')]
+    row('primary').date = day
+    state.rows.push(copy('survivor', { date: copyDay }))
+    await remove()
+    expect(refreshCompletedDays).toHaveBeenCalledExactlyOnceWith(
+      'user',
+      [day, copyDay],
+      'StravaWebhook'
+    )
+    await remove()
+    expect(refreshCompletedDays).toHaveBeenCalledTimes(1)
   })
 
   it('deletes a sole copy and handles missing/replayed events', async () => {
@@ -418,12 +477,44 @@ describe('runIngestStrava summary change detection', () => {
     strava.fetchStravaActivities.mockReset()
     strava.fetchStravaActivityDetails.mockReset()
     workoutRepoMock.getByExternalId.mockReset()
+    workoutRepoMock.getForUser.mockReset()
     workoutRepoMock.upsert.mockReset().mockResolvedValue({ isNew: false, record: { id: 'w-555' } })
+  })
+
+  function storedSummary(row: object) {
+    workoutRepoMock.getForUser.mockResolvedValueOnce([
+      { ...row, externalId: String(baseSummary.id) }
+    ])
+  }
+
+  it('skips unchanged activities from batched summaries, including hidden copies', async () => {
+    const activities = Array.from({ length: 205 }, (_, id) => ({ ...baseSummary, id }))
+    strava.fetchStravaActivities.mockResolvedValueOnce([...activities])
+    const stored = activities.map((rawJson) => ({ externalId: String(rawJson.id), rawJson }))
+    workoutRepoMock.getByExternalId.mockImplementation(async (_, __, id) => stored[Number(id)])
+    workoutRepoMock.getForUser.mockImplementation(
+      async (owner, { where, includeDuplicates, select }) => {
+        expect(owner).toBe('user-1')
+        expect(where.source).toBe('strava')
+        expect(includeDuplicates).toBe(true)
+        expect(select).toEqual({ externalId: true, rawJson: true })
+        return stored.filter((row) => where.externalId.in.includes(row.externalId)).reverse()
+      }
+    )
+    const result = await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-07-01',
+      endDate: '2026-07-02'
+    })
+    expect(result).toMatchObject({ skipped: 205, counts: { workouts: 0 } })
+    expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
+    expect(workoutRepoMock.getByExternalId).not.toHaveBeenCalled()
+    expect(workoutRepoMock.getForUser).toHaveBeenCalledTimes(3)
   })
 
   it('skips detail fetch when summary fields are unchanged or only the stored workout was corrected', async () => {
     strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
-    workoutRepoMock.getByExternalId.mockResolvedValueOnce(existingWorkout)
+    storedSummary(existingWorkout)
 
     await runIngestStrava({
       userId: 'user-1',
@@ -433,7 +524,7 @@ describe('runIngestStrava summary change detection', () => {
     expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
 
     strava.fetchStravaActivities.mockResolvedValueOnce([{ ...baseSummary }])
-    workoutRepoMock.getByExternalId.mockResolvedValueOnce({
+    storedSummary({
       ...existingWorkout,
       // Corrected before manuallyEditedFields existed
       title: 'Athlete Hand-Edited Title',
@@ -448,10 +539,36 @@ describe('runIngestStrava summary change detection', () => {
     expect(strava.fetchStravaActivityDetails).not.toHaveBeenCalled()
   })
 
+  it.each([
+    'average_watts',
+    'weighted_average_watts',
+    'max_watts',
+    'average_heartrate',
+    'max_heartrate',
+    'trainer'
+  ])('fetches once for changed %s even when detail differs from the list', async (field) => {
+    const trainer = field === 'trainer'
+    const summary = { ...baseSummary, [field]: trainer ? true : 150.1 }
+    const original = { ...baseSummary, [field]: trainer ? false : 130 }
+    storedSummary({ ...existingWorkout, rawJson: original })
+    strava.fetchStravaActivities.mockResolvedValueOnce([summary])
+    strava.fetchStravaActivityDetails.mockResolvedValueOnce(original)
+    const window = { userId: 'user-1', startDate: '2026-07-01', endDate: '2026-07-02' }
+    await runIngestStrava(window)
+    const stored = workoutRepoMock.upsert.mock.calls[0]![4]
+    expect(stored.rawJson[field]).toBe(trainer ? false : 130)
+    storedSummary({ ...stored, title: 'Edited' })
+    strava.fetchStravaActivities.mockResolvedValueOnce([
+      { ...summary, [field]: trainer ? true : 150.4 }
+    ])
+    await runIngestStrava(window)
+    expect(strava.fetchStravaActivityDetails).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches details and updates when an unedited Strava summary field changed', async () => {
     const renamed = { ...baseSummary, name: 'Renamed on Strava', gear_id: 'b999' }
     strava.fetchStravaActivities.mockResolvedValueOnce([renamed])
-    workoutRepoMock.getByExternalId.mockResolvedValueOnce(existingWorkout)
+    storedSummary(existingWorkout)
     strava.fetchStravaActivityDetails.mockResolvedValueOnce(renamed)
 
     await runIngestStrava({

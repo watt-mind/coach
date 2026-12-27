@@ -92,9 +92,21 @@ describe('formatStructuredPlanForPrompt', () => {
     )
   })
 
-  it('does not number untimed steps, which adherence facts skip', () => {
+  it('numbers steps planned by distance and names the distance', () => {
+    const plan = [
+      { type: 'Active', distance: 100, pace: { value: 1.25, units: 'm/s' } },
+      { type: 'Active', distance: 200, durationSeconds: 160 }
+    ]
+
+    expect(formatStructuredPlanForPrompt(plan, { workoutType: 'Swim' }).split('\n')).toEqual([
+      'Step 1 [Active]: 100 meters @ 1.25 m/s',
+      'Step 2 [Active]: 200 meters (~2m 40s) @ N/A'
+    ])
+  })
+
+  it('does not number open steps, which adherence facts skip', () => {
     const lines = formatStructuredPlanForPrompt([
-      { type: 'Active', distance: 1000 },
+      { type: 'Active' },
       { type: 'Active', durationSeconds: 60 }
     ]).split('\n')
 
@@ -131,4 +143,25 @@ it.each([
   [{ primaryTarget: 'rpe', rpe: 7, power: { value: 230 } }, 'RPE 7']
 ] as const)('formats the prescribed metric for %j', (step, label) => {
   expect(formatStructuredPlanForPrompt([{ durationSeconds: 60, ...step }])).toContain('@ ' + label)
+})
+
+it('describes the rests of a swim send-off without giving them a number', () => {
+  const swim = { type: 'Active', distance: 100, pace: { value: 1, units: 'm/s' } }
+  const steps = [
+    { reps: 2, steps: [{ ...swim, sendoffSeconds: 120 }] },
+    { type: 'Active', distance: 200 }
+  ]
+  expect(formatStructuredPlanForPrompt({ steps }, { workoutType: 'Swim' }).split('\n')).toEqual([
+    'repeat x2:',
+    '  Step 1 [Active]: 100 meters @ 1 m/s',
+    '  - [Rest]: 20s @ N/A',
+    '  Step 2 [Active]: 100 meters @ 1 m/s',
+    '  - [Rest]: 20s @ N/A',
+    'Step 3 [Active]: 200 meters @ N/A'
+  ])
+  // By a share of the threshold, the rest is known with the threshold.
+  const byShare = [{ ...swim, pace: { value: 0.8, units: 'Pace' }, sendoffSeconds: 120 }]
+  expect(
+    formatStructuredPlanForPrompt(byShare, { workoutType: 'Swim', thresholdPace: 1.25 })
+  ).toContain('[Rest]: 20s')
 })

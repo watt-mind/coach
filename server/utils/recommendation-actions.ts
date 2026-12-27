@@ -1,4 +1,6 @@
+import { refuseWrite } from './ai-tools/write-refusal'
 import type { PlannedWorkout } from '@prisma/client'
+import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import { getDefaultWorkoutStartTime } from './default-start-time'
 import { pickStartTimeForDay } from './start-time-slots'
@@ -25,6 +27,11 @@ import { recommendationRepository } from './repositories/recommendationRepositor
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
+
+function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
+  return refuseWrite(result)
+}
 
 class WorkoutChangedError extends Error {}
 class RecommendationChangedError extends Error {}
@@ -52,16 +59,17 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const recommendation = await prisma.activityRecommendation.findUnique({
     where: { id: recommendationId },
     include: {
+      user: { select: { timezone: true } },
       plannedWorkout: { include: { completedWorkouts: { where: { isDuplicate: false } } } }
     }
   })
 
   if (!recommendation || recommendation.userId !== userId) {
-    return { error: 'Recommendation not found', code: 'not_found' }
+    return refuseRecommendation({ error: 'Recommendation not found', code: 'not_found' })
   }
 
   if (recommendation.userAccepted) {
-    return { error: 'Recommendation already accepted' }
+    return refuseRecommendation({ error: 'Recommendation already accepted' })
   }
 
   const analysis = recommendation.analysisJson as any
@@ -69,7 +77,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   const targetSnapshot = analysis?.guardrails?.targetPlannedWorkout
 
   if (!modifications) {
-    return { error: 'No suggested modifications found' }
+    return refuseRecommendation({ error: 'No suggested modifications found' })
   }
 
   // Recommendations created before the planned-workout relation was persisted
@@ -89,36 +97,11 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     targetWorkout
   )
 
-  const activeWorkoutCountForDate = await prisma.plannedWorkout.count({
-    where: {
-      userId,
-      date: recommendation.date,
-      ...OPEN_PLANNED_WORKOUT_WHERE
-    }
-  })
-
-  const canCreateWorkoutFromUntargetedRecommendation =
-    !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
-
-  if (!canCreateWorkoutFromUntargetedRecommendation) {
-    const validation = validateRecommendationAcceptanceTarget({
-      recommendationDate: recommendation.date,
-      currentWorkout: targetWorkout,
-      targetSnapshot,
-      activeWorkoutCountForDate,
-      plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
-    })
-
-    if (!validation.ok) {
-      return { error: validation.message, code: 'conflict' }
-    }
-  }
-
   if (!targetWorkout && !workoutFields.type) {
-    return {
+    return refuseRecommendation({
       error: 'This recommendation does not name a sport, so no workout could be created.',
       code: 'conflict'
-    }
+    })
   }
 
   const changes = {
@@ -140,6 +123,51 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let updatedWorkout: PlannedWorkout | null
   try {
     updatedWorkout = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const day = recommendation.date.toISOString().slice(0, 10)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`accept-advice:${userId}:${day}`}))`
+      const latest = await tx.activityRecommendation.findFirst({
+        where: { userId, date: recommendation.date, status: 'COMPLETED' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true }
+      })
+      if (
+        (latest && latest.id !== recommendationId) ||
+        (recommendation.status === 'COMPLETED' && !latest) ||
+        (recommendation.status === 'COMPLETED' &&
+          getUserLocalDate(recommendation.user.timezone || 'UTC').getTime() !==
+            recommendation.date.getTime()) ||
+        ['FAILED', 'DISMISSED', 'PROCESSING', 'EXPIRED'].includes(recommendation.status)
+      ) {
+        throw new RecommendationChangedError(
+          'This advice is out of date. Review the latest recommendation before changing your plan.'
+        )
+      }
+      const activeWorkoutCountForDate = await tx.plannedWorkout.count({
+        where: {
+          userId,
+          date: recommendation.date,
+          ...OPEN_PLANNED_WORKOUT_WHERE
+        }
+      })
+
+      const canCreateWorkoutFromUntargetedRecommendation =
+        !recommendation.plannedWorkoutId && !targetSnapshot?.id && activeWorkoutCountForDate === 0
+
+      if (!canCreateWorkoutFromUntargetedRecommendation) {
+        const validation = validateRecommendationAcceptanceTarget({
+          recommendationDate: recommendation.date,
+          currentWorkout: targetWorkout,
+          targetSnapshot,
+          activeWorkoutCountForDate,
+          plannedWorkoutCandidateCount: analysis?.guardrails?.plannedWorkoutCandidateCount
+        })
+
+        if (!validation.ok) {
+          throw new RecommendationChangedError(validation.message)
+        }
+      }
+
       const claimed = await tx.activityRecommendation.updateMany({
         where: {
           id: recommendationId,
@@ -191,12 +219,14 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         data: { plannedWorkoutId: workout.id, analysisJson: { ...analysis, acceptance } }
       })
       return workout
-    })
+    }, USER_LOCK_TRANSACTION)
   } catch (error) {
+    if (error instanceof RecommendationChangedError)
+      return refuseRecommendation({ error: error.message, code: 'conflict' })
     if (!(error instanceof WorkoutChangedError)) throw error
-    return { error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' }
+    return refuseRecommendation({ error: TARGET_WORKOUT_CHANGED_MESSAGE, code: 'conflict' })
   }
-  if (!updatedWorkout) return { error: 'Recommendation already accepted' }
+  if (!updatedWorkout) return refuseRecommendation({ error: 'Recommendation already accepted' })
   const targetPlannedWorkoutId = updatedWorkout.id
   const acceptedWorkout = updatedWorkout
 
@@ -205,25 +235,30 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
     updatedWorkout.syncStatus === 'LOCAL_ONLY' || !isIntervalsEventId(updatedWorkout.externalId)
 
   let publication: Parameters<typeof savePublication>[1] | undefined
+  let syncPending = false
   if (requiresStructure && isLocal) {
-    publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
-      id: updatedWorkout.id,
-      userId,
-      externalId: updatedWorkout.externalId,
-      date: updatedWorkout.date,
-      startTime: updatedWorkout.startTime,
-      title: updatedWorkout.title,
-      description: updatedWorkout.description,
-      type: updatedWorkout.type,
-      durationSec: updatedWorkout.durationSec,
-      tss: updatedWorkout.tss,
-      managedBy: updatedWorkout.managedBy
-    })
+    try {
+      publication = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+        id: updatedWorkout.id,
+        userId,
+        externalId: updatedWorkout.externalId,
+        date: updatedWorkout.date,
+        startTime: updatedWorkout.startTime,
+        title: updatedWorkout.title,
+        description: updatedWorkout.description,
+        type: updatedWorkout.type,
+        durationSec: updatedWorkout.durationSec,
+        tss: updatedWorkout.tss,
+        managedBy: updatedWorkout.managedBy
+      })
 
-    updatedWorkout =
-      (await prisma.plannedWorkout.findUnique({
-        where: { id: updatedWorkout.id }
-      })) || updatedWorkout
+      updatedWorkout =
+        (await prisma.plannedWorkout.findUnique({
+          where: { id: updatedWorkout.id }
+        })) || updatedWorkout
+    } catch {
+      syncPending = true
+    }
   }
 
   // The generation task is responsible for syncing the final structure to Intervals.
@@ -236,7 +271,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       userId,
       plannedWorkoutId: targetPlannedWorkoutId,
       source: 'recommendation'
-    })
+    }).catch(() => ({ status: 'failed' as const, error: 'Could not queue workout steps' }))
     structureGeneration = queued.status
     if (queued.status === 'queued') {
       structureGenerationRunId = queued.generationRunId
@@ -248,26 +283,30 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
       )
     }
   }
-  if (structureGeneration !== 'queued' && !isLocal) {
-    // Without pending steps nothing else would bring the change to Intervals.
-    publication = await syncPlannedWorkoutToIntervals(
-      'UPDATE',
-      {
-        id: updatedWorkout.id,
-        externalId: updatedWorkout.externalId,
-        date: updatedWorkout.date,
-        title: updatedWorkout.title,
-        description: updatedWorkout.description,
-        type: updatedWorkout.type,
-        durationSec: updatedWorkout.durationSec,
-        tss: updatedWorkout.tss,
-        managedBy: updatedWorkout.managedBy
-      },
-      userId
-    )
-  }
-  if (structureGeneration !== 'queued' && publication) {
-    await savePublication(acceptedWorkout, publication)
+  try {
+    if (structureGeneration !== 'queued' && !isLocal) {
+      // Without pending steps nothing else would bring the change to Intervals.
+      publication = await syncPlannedWorkoutToIntervals(
+        'UPDATE',
+        {
+          id: updatedWorkout.id,
+          externalId: updatedWorkout.externalId,
+          date: updatedWorkout.date,
+          title: updatedWorkout.title,
+          description: updatedWorkout.description,
+          type: updatedWorkout.type,
+          durationSec: updatedWorkout.durationSec,
+          tss: updatedWorkout.tss,
+          managedBy: updatedWorkout.managedBy
+        },
+        userId
+      )
+    }
+    if (structureGeneration !== 'queued' && publication) {
+      await savePublication(acceptedWorkout, publication)
+    }
+  } catch {
+    syncPending = true
   }
 
   await refreshStoredFuelingPlans(
@@ -279,9 +318,10 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   return {
     success: true,
     message:
-      structureGeneration === 'failed'
+      (structureGeneration === 'failed'
         ? 'Workout updated, but its steps could not be created. Generate them on the workout page.'
-        : 'Recommendation accepted and workout updated',
+        : 'Recommendation accepted and workout updated.') +
+      (syncPending || publication?.error ? ' Intervals.icu sync is pending.' : ''),
     source: 'activity_recommendation' as const,
     planned_workout_id: targetPlannedWorkoutId,
     generation_run_id: structureGenerationRunId,
@@ -297,7 +337,7 @@ export async function dismissRecommendation(
 ) {
   if (source === 'activity') {
     const rec = await activityRecommendationRepository.findById(recommendationId, userId)
-    if (!rec) return { error: 'Recommendation not found' }
+    if (!rec) return refuseRecommendation({ error: 'Recommendation not found' })
 
     await activityRecommendationRepository.update(recommendationId, userId, {
       status: 'DISMISSED',
@@ -312,7 +352,7 @@ export async function dismissRecommendation(
   }
 
   const rec = await recommendationRepository.findById(recommendationId, userId)
-  if (!rec) return { error: 'Recommendation not found' }
+  if (!rec) return refuseRecommendation({ error: 'Recommendation not found' })
 
   await recommendationRepository.update(recommendationId, userId, {
     status: 'DISMISSED'
@@ -338,6 +378,7 @@ export async function completeProfileRecommendation(
   let ftpApplied = false
   try {
     const found = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       // The locks keep a detection or a change by the athlete from coming between check and write.
       await tx.$queryRaw`SELECT "id" FROM "Recommendation" WHERE "id" = ${recommendationId} AND "userId" = ${userId} FOR UPDATE`
       const rec = await tx.recommendation.findUnique({ where: { id: recommendationId, userId } })
@@ -351,7 +392,6 @@ export async function completeProfileRecommendation(
         )
       }
 
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
       const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
       ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
@@ -363,8 +403,9 @@ export async function completeProfileRecommendation(
         })
       }
       return true
-    })
-    if (!found) return { error: 'Recommendation not found', code: 'not_found' }
+    }, USER_LOCK_TRANSACTION)
+    if (!found)
+      return refuseRecommendation({ error: 'Recommendation not found', code: 'not_found' })
   } catch (error) {
     if (
       !(error instanceof ThresholdConflictError) &&
@@ -372,7 +413,7 @@ export async function completeProfileRecommendation(
     ) {
       throw error
     }
-    return { error: error.message, code: 'conflict' }
+    return refuseRecommendation({ error: error.message, code: 'conflict' })
   }
 
   // After the commit, because the plans are calculated from the stored FTP.

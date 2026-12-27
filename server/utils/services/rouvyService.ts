@@ -1,5 +1,4 @@
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
+import { isEstimatedTSS } from '../workout-edits'
 import crypto from 'node:crypto'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -22,6 +21,7 @@ import {
   analyzePacingStrategy,
   detectSurges
 } from '../pacing'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { registerTaskHandler } from '../task-registry'
 
 /** Drop large FIT arrays so V8 can reclaim memory after stream upsert. */
@@ -40,6 +40,12 @@ export interface IngestRouvyFitPayload {
 }
 
 export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
+  return refreshFuelingAfterImport(payload.userId, 'IngestRouvyFit', () =>
+    enrichFromRouvyFitFile(payload)
+  )
+}
+
+async function enrichFromRouvyFitFile(payload: IngestRouvyFitPayload) {
   const { userId, workoutId, activityId } = payload
 
   console.log('[RouvyService] Starting ROUVY FIT file ingestion', { userId, workoutId, activityId })
@@ -127,17 +133,18 @@ export async function ingestRouvyFitFile(payload: IngestRouvyFitPayload) {
       source: _source,
       title: _title,
       type: _type,
-      ...fitDetails
+      ...details
     } = workoutData
-    const stored = await prisma.workout.findUnique({
-      where: { id: workoutId },
-      select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
+    const fitDetails: Partial<typeof details> = details
+    // Without them in the file, these are the time of the import and zero.
+    if (!session.start_time) delete fitDetails.date
+    if (!fitDetails.durationSec) delete fitDetails.durationSec
+    await workoutRepository.updateFromImport(workoutId, (stored) => {
+      const hasLoad =
+        (stored.trainingLoad ?? 0) > 0 || ((stored.tss ?? 0) > 0 && !isEstimatedTSS(stored))
+      if (hasLoad) Reflect.deleteProperty(fitDetails, 'tss')
+      return omitUnstatedSessionTotals(fitDetails, session)
     })
-    const updated = await workoutRepository.update(
-      workoutId,
-      keepManualEdits(omitUnstatedSessionTotals(fitDetails, session), stored)
-    )
-    await discardAdherenceIfRemeasured(stored, updated)
 
     // Save streams
     await workoutStreamRepository.upsert(workoutId, {

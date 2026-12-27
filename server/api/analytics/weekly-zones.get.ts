@@ -1,11 +1,12 @@
+import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { calculatePowerZones, calculateHrZones } from '../../utils/zones'
-import { getZoneIndex } from '../../utils/training-metrics'
+import { calculateZoneSeconds, isValidHeartRate } from '../../../shared/zone-times'
+import { resolveDisplayZones } from '../../utils/analytics/display-zones'
 import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
 import {
@@ -16,7 +17,7 @@ import {
   getEndOfDayUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { sportProfileTypes } from '../../../shared/ski-types'
+import { findSportProfile, sportTypeFilter } from '../../../shared/sport-family'
 
 defineRouteMeta({
   openAPI: {
@@ -56,14 +57,17 @@ export default defineEventHandler(async (event) => {
   const tags = parseTagQueryParam(query.tags)
   const today = getUserLocalDate(timezone)
   const endDate = getEndOfDayUTC(timezone)
+  const allTime = query.weeks === '3650'
   let startDate: Date
 
-  if (query.weeks === 'YTD') {
+  if (allTime) startDate = endDate
+  else if (query.weeks === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const numWeeks = parseInt(query.weeks as string) || 12
     const firstDay = new Date(today)
-    firstDay.setUTCDate(firstDay.getUTCDate() - numWeeks * 7)
+    // Today is one of the days, as in the other charts
+    firstDay.setUTCDate(firstDay.getUTCDate() - (numWeeks * 7 - 1))
     startDate = getStartOfLocalDateUTC(timezone, firstDay.toISOString().slice(0, 10))
   }
 
@@ -72,10 +76,10 @@ export default defineEventHandler(async (event) => {
     userRepository.getById(userId),
     sportSettingsRepository.getByUserId(userId),
     workoutRepository.getForUser(userId, {
-      startDate,
+      startDate: allTime ? undefined : startDate,
       endDate,
       tags,
-      where: sport ? { type: sport } : undefined,
+      where: sportTypeFilter(sport),
       select: {
         id: true,
         date: true,
@@ -88,46 +92,14 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'User not found' })
   }
 
-  const defaultSettings =
-    allSportSettings.find((setting: any) => setting.isDefault) ||
-    (await sportSettingsRepository.getDefault(userId))
-
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
-  const matchingTypes = sport ? sportProfileTypes(sport) : []
-  const displaySettings = sport
-    ? allSportSettings.find(
-        (setting: any) =>
-          !setting.isDefault && setting.types?.some((type: string) => matchingTypes.includes(type))
-      ) || defaultSettings
-    : defaultSettings
-  const displayFtp = displaySettings?.ftp || user.ftp || null
-  const displayLthr = displaySettings?.lthr || user.lthr || null
-  const displayMaxHr = displaySettings?.maxHr || user.maxHr || null
-  const powerZones =
-    (displaySettings?.powerZones as any[])?.length > 0
-      ? (displaySettings.powerZones as any[])
-      : displayFtp
-        ? calculatePowerZones(displayFtp)
-        : []
-  const hrZones =
-    (displaySettings?.hrZones as any[])?.length > 0
-      ? (displaySettings.hrZones as any[])
-      : calculateHrZones(displayLthr, displayMaxHr)
+  const displaySettings =
+    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
+  const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
 
-  // 2. Fetch only the three series actually aggregated below (time/watts/heartrate),
-  // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline.
-  const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
-    workoutRecords.map((workout: any) => workout.id),
-    ['time', 'watts', 'heartrate']
-  )
-  const workouts = workoutRecords.map((workout: any) => ({
-    ...workout,
-    streams: streamsByWorkoutId.get(workout.id) ?? null
-  }))
-
-  // 3. Initialize buckets
+  // 2. Initialize buckets
   const weeklyData = new Map<
     string,
     {
@@ -139,6 +111,14 @@ export default defineEventHandler(async (event) => {
   >()
 
   // Pre-fill weeks to ensure gaps are shown. Buckets are athlete-local weeks.
+  if (allTime) {
+    if (!workoutRecords.length)
+      return {
+        weeks: [],
+        zoneLabels: { power: powerZones.map((z) => z.name), hr: hrZones.map((z) => z.name) }
+      }
+    startDate = workoutRecords.reduce((first, w) => (w.date < first ? w.date : first), endDate)
+  }
   const firstWeek = getWeekStart(getUserLocalDate(timezone, startDate))
   for (const d = firstWeek; d <= today; d.setUTCDate(d.getUTCDate() + 7)) {
     const key = d.toISOString().split('T')[0]
@@ -152,60 +132,53 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // 4. Aggregate
-  for (const workoutRaw of workouts) {
-    const workout = workoutRaw as any
-    if (!workout.streams) continue
+  // 3. Fetch only what is aggregated below (extrasMeta tells where the power meter was off),
+  // avoiding velocity, lat/lng, and zone JSON blobs from the full baseline. In batches, as the
+  // samples of thousands of activities do not fit in memory together.
+  for (let start = 0; start < workoutRecords.length; start += STREAM_BATCH_SIZE) {
+    const batch = workoutRecords.slice(start, start + STREAM_BATCH_SIZE)
+    const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
+      batch.map((workout: any) => workout.id),
+      ['time', 'watts', 'heartrate', 'extrasMeta'],
+      { numericJson: true }
+    )
 
-    const weekStart = getWeekStart(getUserLocalDate(timezone, workout.date))
-    const key = weekStart.toISOString().split('T')[0]
-    if (!key) continue
+    for (const workout of batch) {
+      const streams = streamsByWorkoutId.get(workout.id) as any
+      if (!streams) continue
 
-    const bucket = weeklyData.get(key)
-    if (!bucket) continue
+      const weekStart = getWeekStart(getUserLocalDate(timezone, workout.date))
+      const key = weekStart.toISOString().split('T')[0]
+      if (!key) continue
 
-    const streams = workout.streams
-    const time = (streams.time as number[]) || []
-    const watts = (streams.watts as number[]) || []
-    const hr = (streams.heartrate as number[]) || []
+      const bucket = weeklyData.get(key)
+      if (!bucket) continue
 
-    const covered = sampleCoverageSeconds(time)
+      const time = (streams.time as number[]) || []
+      const watts = measuredPower(streams)
+      const hr = (streams.heartrate as number[]) || []
 
-    for (let i = 0; i < time.length; i++) {
-      const delta = covered[i]!
-      if (delta <= 0) continue
-
-      bucket.totalDuration += delta
-
-      const w = watts[i]
-      if (w !== undefined && w !== null) {
-        const zIndex = getZoneIndex(w, powerZones)
-        if (zIndex !== -1 && bucket.powerZones[zIndex] !== undefined) {
-          bucket.powerZones[zIndex] += delta
-        }
-      }
-
-      const h = hr[i]
-      // 0 bpm is a sensor gap
-      if (h !== undefined && h !== null && h > 0) {
-        const zIndex = getZoneIndex(h, hrZones)
-        if (zIndex !== -1 && bucket.hrZones[zIndex] !== undefined) {
-          bucket.hrZones[zIndex] += delta
-        }
-      }
+      bucket.totalDuration += time.length
+        ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
+        : Math.max(watts.length, hr.length)
+      const powerSeconds = calculateZoneSeconds(time, watts, powerZones)
+      const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+      powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
+      hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))
     }
   }
 
-  // 5. Finalize results
-  const result = Array.from(weeklyData.values())
-    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
-    .map((w) => ({
-      ...w,
-      // Not rounded: short times would vanish and shares would shift. Charts round their labels.
-      powerZones: w.powerZones.map((s) => s / 3600),
-      hrZones: w.hrZones.map((s) => s / 3600),
-      totalDuration: Math.round((w.totalDuration / 3600) * 10) / 10
-    }))
+  // 4. Finalize results
+  const weeks = Array.from(weeklyData.values()).sort((a, b) =>
+    a.weekStart.localeCompare(b.weekStart)
+  )
+  const result = (allTime ? withoutLongGaps(weeks) : weeks).map((w) => ({
+    ...w,
+    // Not rounded: short times would vanish and shares would shift. Charts round their labels.
+    powerZones: w.powerZones.map((s) => s / 3600),
+    hrZones: w.hrZones.map((s) => s / 3600),
+    totalDuration: Math.round((w.totalDuration / 3600) * 10) / 10
+  }))
 
   return {
     weeks: result,
@@ -215,6 +188,29 @@ export default defineEventHandler(async (event) => {
     }
   }
 })
+
+const STREAM_BATCH_SIZE = 100
+const MAX_EMPTY_WEEKS = 104
+
+/**
+ * All time starts with the first recording and skips breaks of more than two years, so that one
+ * badly dated import does not add decades of empty weeks.
+ */
+function withoutLongGaps<T extends { totalDuration: number }>(weeks: T[]) {
+  const kept: T[] = []
+  let empty: T[] = []
+  for (const week of weeks) {
+    if (week.totalDuration <= 0) {
+      empty.push(week)
+      continue
+    }
+    if (kept.length && empty.length <= MAX_EMPTY_WEEKS) kept.push(...empty)
+    kept.push(week)
+    empty = []
+  }
+  if (kept.length && empty.length <= MAX_EMPTY_WEEKS) kept.push(...empty)
+  return kept
+}
 
 function getWeekStart(d: Date) {
   const date = new Date(d)

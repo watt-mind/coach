@@ -1,4 +1,8 @@
-import { findHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import {
+  findHandSetLoad,
+  isTemplateSessionEdited,
+  markHandSetLoad
+} from '../server/utils/template-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { getPreferredAthleteName } from '../server/utils/athlete-identity'
 import './init'
@@ -14,9 +18,13 @@ import {
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
+import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
@@ -26,6 +34,7 @@ import {
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
   settleStepLength,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics
 } from '../server/utils/structured-workout-persistence'
 import {
@@ -60,6 +69,8 @@ import {
   computeStructuredWorkoutHash,
   CONFLICT_CLOSED
 } from '../server/utils/planned-workout-structure-sync'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
+import { resolvePreservedPlannedDurationSec } from '../server/utils/planned-workout-manual-structure-edit'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -238,7 +249,7 @@ const workoutStructureSchema = {
               ramp: {
                 type: 'boolean',
                 description:
-                  'Set to TRUE if this step is a progressive ramp (e.g. Warmup 50->75%). Set to FALSE or omit for steady-state ranges (e.g. Zone 2 65-75%).'
+                  'Set to TRUE if this step is a progressive ramp (e.g. Warmup 50->75%). Set to FALSE for steady-state ranges (e.g. Zone 2 65-75%). A Warmup or Cooldown range without it is a ramp.'
               }
             }
           },
@@ -267,7 +278,7 @@ const workoutStructureSchema = {
               ramp: {
                 type: 'boolean',
                 description:
-                  'Set to TRUE if this step is a progressive ramp. Set to FALSE or omit for steady-state ranges.'
+                  'Set to TRUE if this step is a progressive ramp. Set to FALSE for steady-state ranges. A Warmup or Cooldown range without it is a ramp.'
               }
             }
           },
@@ -700,7 +711,8 @@ function validateStructuredCoverage(params: {
     }
   }
 
-  if (looksLikeIntervalWorkout(workout)) {
+  // Strength sessions have no interval steps, whatever their title says.
+  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -729,7 +741,7 @@ type GenerateStructuredWorkoutPayload = {
 
 export async function runGenerateStructuredWorkout(
   payload: GenerateStructuredWorkoutPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { plannedWorkoutId, workoutTemplateId } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -764,6 +776,17 @@ export async function runGenerateStructuredWorkout(
   // Set while the run holds no saved result, so that a failure gives its allowance back.
   let unsavedRunOwner: string | null = null
   let countedUsageId: string | null = null
+
+  const discardResult = async (userId: string) => {
+    if (countedUsageId) {
+      await releaseRunUsage({
+        userId,
+        operation: 'generate_structured_workout',
+        usageId: countedUsageId
+      })
+    }
+    return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
+  }
 
   try {
     let workout: any = null
@@ -867,7 +890,7 @@ export async function runGenerateStructuredWorkout(
       entityId: entityId!,
       operation: 'generate_structured_workout',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
 
     // Check Quota (skip when already validated at enqueue time)
@@ -889,9 +912,10 @@ export async function runGenerateStructuredWorkout(
     unsavedRunOwner = workout.userId
 
     // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type,
+      workout.user.ftp
     )
     const {
       targetPolicy,
@@ -939,7 +963,8 @@ export async function runGenerateStructuredWorkout(
 
     // Resolve Metrics
     // 0 means unknown: never invent an FTP.
-    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const ftp: number =
+      (await findShownFtp(workout.userId, workout, sportSettings?.ftp || workout.user.ftp)) || 0
     const targetFormatPolicy = ftp
       ? configuredFormatPolicy
       : {
@@ -1007,6 +1032,7 @@ export async function runGenerateStructuredWorkout(
       targetPolicy.defaultTargetStyle === 'value'
         ? 'Prefer single-value targets for steady aerobic/endurance/tempo blocks. Use ranges only when the workout explicitly asks for a range or ramp.'
         : 'Prefer metric ranges for steady aerobic/endurance/tempo blocks.'
+    let strengthMetrics = { durationSec: 0, tss: 0, workIntensity: null as number | null }
     const isStrength = isStrengthWorkoutType(workout.type)
     let strengthIntensityReferences: StrengthIntensityReference[] = []
     if (isStrength) {
@@ -1298,14 +1324,12 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = calculateTotals(structure.steps || [])
-      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
-        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
-        : structure.exercises
-      const validationStrengthMetrics =
-        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+      const strengthExercisesForMetrics = collectStrengthExercises(structure)
+      strengthMetrics =
+        strengthExercisesForMetrics.length > 0
           ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
-      const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
+      const validationDurationSec = totals.duration + strengthMetrics.durationSec
       const coverageValidation = validateStructuredCoverage({
         plannedDurationSec: Number(workout.durationSec || 0),
         actualDurationSec: validationDurationSec,
@@ -1582,58 +1606,9 @@ OUTPUT JSON matching the schema.`
       enforceCyclingCadenceVariation(structure)
     }
     const totalDistance = computedTotals.distance
-    let totalDuration = computedTotals.duration
-    let totalTSS = computedTotals.tss
+    const totalDuration = computedTotals.duration + strengthMetrics.durationSec
+    const totalTSS = computedTotals.tss + strengthMetrics.tss
 
-    if (structure.exercises && Array.isArray(structure.exercises)) {
-      let gymDuration = 0
-      structure.exercises.forEach((ex: any) => {
-        let exDuration: number
-        if (ex.duration) exDuration = ex.duration
-        else {
-          const sets = ex.sets || 1
-          let reps = 10
-          if (typeof ex.reps === 'number') reps = ex.reps
-          else if (typeof ex.reps === 'string') {
-            const match = ex.reps.match(/\d+/)
-            if (match) reps = parseInt(match[0], 10)
-          }
-          const repDuration = 5
-          const workTime = sets * reps * repDuration
-          let restTimePerSet = 90
-          if (ex.rest) {
-            const restStr = String(ex.rest).toLowerCase()
-            if (restStr.includes('m') && !restStr.includes('ms')) {
-              const mins = parseFloat(restStr) || 0
-              restTimePerSet = mins * 60
-            } else {
-              const secs = parseFloat(restStr) || 90
-              restTimePerSet = secs
-            }
-          }
-          exDuration = workTime + sets * restTimePerSet
-        }
-        gymDuration += exDuration
-      })
-      totalDuration += gymDuration
-      if (gymDuration > 0 && totalTSS === 0) {
-        totalTSS += (gymDuration / 3600) * 40
-      }
-    }
-
-    if (Array.isArray(structure.blocks) && structure.blocks.length > 0) {
-      let blockDuration = 0
-      for (const block of structure.blocks) {
-        const blockSteps = Array.isArray(block?.steps) ? block.steps : []
-        for (const step of blockSteps) {
-          blockDuration += Number(step?.durationSeconds || step?.duration || 0)
-        }
-      }
-      totalDuration += blockDuration
-      if (blockDuration > 0 && totalTSS === 0) {
-        totalTSS += (blockDuration / 3600) * 40
-      }
-    }
     logStage('structure-normalized', {
       totalDistance,
       totalDuration,
@@ -1695,9 +1670,24 @@ OUTPUT JSON matching the schema.`
         zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
         expectedGenerationRevision: payload.generationRevision,
         syncStatus: workout.syncStatus,
-        refs: { ftp, lthr, maxHr, thresholdPace },
+        refs: {
+          ...resolveSportLoadTargeting(sportSettings).refs,
+          ftp,
+          lthr,
+          maxHr,
+          thresholdPace
+        },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        preservePlannedDuration: workout.durationSec,
+        // The duration that was asked for is only met roughly; what counts is that of the steps.
+        preservePlannedDuration: resolvePreservedPlannedDurationSec({
+          canonical: canonicalStructure,
+          existingDurationSec: workout.durationSec,
+          refs: { ftp, lthr, maxHr, thresholdPace },
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout.type
+        }),
         extra: {
           ...(payload.resolvedConflictHash &&
             payload.resolvedConflictHash ===
@@ -1710,20 +1700,16 @@ OUTPUT JSON matching the schema.`
             : {})
         }
       })
-      if (write.stale) {
-        if (countedUsageId) {
-          await releaseRunUsage({
-            userId: workout.userId,
-            operation: 'generate_structured_workout',
-            usageId: countedUsageId
-          })
-        }
-        return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
-      }
+      if (write.stale) return discardResult(workout.userId)
       unsavedRunOwner = null
       const updatedWorkout = await (prisma as any).plannedWorkout.findUnique({
         where: { id: entityId }
       })
+      await refreshStoredFuelingPlans(
+        updatedWorkout.userId,
+        [updatedWorkout.date],
+        'GenerateStructure'
+      )
       await publishActivityEvent(updatedWorkout.userId, {
         scope: 'calendar',
         entityType: 'planned_workout',
@@ -1949,7 +1935,10 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: entityId }
       })
-      const handSetLoad = current ? await findHandSetLoad(current, [workout.userId]) : null
+      if (!current || isTemplateSessionEdited(workout, current)) {
+        return discardResult(workout.userId)
+      }
+      const handSetLoad = await findHandSetLoad(current, [workout.userId])
 
       // WorkoutTemplate - Strictly filter fields
       const templateData = {
@@ -1962,10 +1951,13 @@ OUTPUT JSON matching the schema.`
             : null
       }
 
-      const updatedTemplate = await (prisma as any).workoutTemplate.update({
-        where: { id: entityId },
-        data: templateData
-      })
+      const updatedTemplate = await (prisma as any).workoutTemplate
+        .update({ where: { id: entityId, updatedAt: current.updatedAt }, data: templateData })
+        .catch((error: any) => {
+          if (error?.code === 'P2025') return null
+          throw error
+        })
+      if (!updatedTemplate) return discardResult(workout.userId)
       unsavedRunOwner = null
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,
@@ -1998,5 +1990,5 @@ export const generateStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: GenerateStructuredWorkoutPayload, { ctx }) =>
-    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, ctx })
 })

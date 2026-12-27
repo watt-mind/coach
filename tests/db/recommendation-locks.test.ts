@@ -10,8 +10,11 @@ import {
   createIntervalsPlannedWorkout,
   updateIntervalsPlannedWorkout
 } from '../../server/utils/intervals'
+import { userRepository } from '../../server/utils/repositories/userRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import { processSyncQueueItem } from '../../server/utils/intervals-sync'
+import { planningTools } from '../../server/utils/ai-tools/planning'
+import { lockUser } from '../../server/utils/user-lock'
 import { beginStructureGenerationRun } from '../../server/utils/structure-generation-run'
 
 // The generation itself needs the job queue.
@@ -148,6 +151,64 @@ describe('accepting a recommendation (CW-1327)', () => {
     expect(acceptResult).toMatchObject({ status: 'fulfilled', value: { success: true } })
     expect(generateResult).toMatchObject({ status: 'fulfilled', value: { generationRevision: 3 } })
     expect(await runStatuses()).toEqual(['SUPERSEDED', 'PENDING'])
+  })
+})
+
+describe('steps from the chat for a workout that is being generated (CW-1501)', () => {
+  it('does not deadlock with another generation that starts at the same time', async () => {
+    const workoutId = 'locks-chat-workout'
+    await prisma.plannedWorkout.create({
+      data: {
+        id: workoutId,
+        userId,
+        externalId: 'local-1',
+        date: new Date('2026-03-12T00:00:00Z'),
+        title: 'Intervals',
+        type: 'Ride',
+        durationSec: 3600,
+        syncStatus: 'LOCAL_ONLY'
+      }
+    })
+    const generate = () =>
+      beginStructureGenerationRun({
+        plannedWorkoutId: workoutId,
+        userId,
+        mode: 'generate',
+        source: 'api'
+      })
+    await generate()
+    const tools = planningTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const structured_workout = {
+      steps: [
+        {
+          type: 'Active',
+          name: 'Ride',
+          durationSeconds: 1800,
+          power: { value: 200, units: 'W' }
+        }
+      ]
+    }
+
+    let edited!: Promise<unknown>
+    let generated!: ReturnType<typeof generate>
+    await holding(
+      (tx) => tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${workoutId} FOR UPDATE`,
+      async () => {
+        edited = (tools.set_planned_workout_structure as any).execute({
+          workout_id: workoutId,
+          structured_workout
+        })
+        await waitForBlocked(1)
+        generated = generate()
+        await waitForBlocked(2)
+      }
+    )
+
+    const results = await Promise.allSettled([edited, generated])
+    expect(results).toMatchObject([
+      { status: 'fulfilled', value: { success: true } },
+      { status: 'fulfilled', value: { runId: expect.any(String) } }
+    ])
   })
 })
 
@@ -371,6 +432,54 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     expect(await cards()).toMatchObject([{ status: 'COMPLETED' }])
   })
 
+  it('measures a ride from before the acceptance against the FTP of its day (CW-1431)', async () => {
+    const yesterday = new Date(Date.now() - 86_400_000)
+    await detect('FTP', 'ride', 250, 262)
+    const [card] = await cards()
+    await completeProfileRecommendation(userId, card!.id)
+
+    expect(await userRepository.findFtpForDate(userId, yesterday, 'Ride')).toBe(250)
+    expect(await userRepository.findFtpForDate(userId, new Date(Date.now() + 1000), 'Ride')).toBe(
+      262
+    )
+  })
+
+  it('keeps the power of a run out of the cycling FTP (CW-1406)', async () => {
+    const before = await stored('ftp')
+    // Such a run shares its profile with rides, or has none and falls back to the general one
+    await prisma.sportSettings.update({
+      where: { id: profileIds.ride },
+      data: { types: ['Ride', 'Run'] }
+    })
+    await thresholdDetectionService.createThresholdRecommendation(
+      userId,
+      'locks-run-workout',
+      'FTP',
+      250,
+      310,
+      320,
+      'Ride',
+      new Date('2026-03-01T06:00:00Z'),
+      undefined,
+      true,
+      undefined,
+      profileIds.ride
+    )
+    const [card] = await cards()
+    expect(await completeProfileRecommendation(userId, card!.id)).toMatchObject({
+      code: 'conflict'
+    })
+    expect(await stored('ftp')).toEqual(before)
+    expect((await cards())[0]!.status).toBe('ACTIVE')
+
+    // A run with a profile of its own still raises that one
+    await prisma.recommendation.deleteMany({ where: { userId } })
+    await detect('FTP', 'run', 250, 310)
+    const [own] = await cards()
+    expect(await completeProfileRecommendation(userId, own!.id)).toMatchObject({ success: true })
+    expect(await stored('ftp')).toEqual({ ...before, run: 310 })
+  })
+
   it('refuses a version that is no longer the current one (CW-1338)', async () => {
     await detect('FTP', 'ride', 250, 262)
     const [seen] = await prisma.recommendation.findMany({ where: { userId } })
@@ -482,6 +591,100 @@ describe('completing a threshold recommendation (CW-1327)', () => {
 
       expect(await cards()).toMatchObject([{ status: 'ACTIVE', newValue: waiting }])
     })
+  })
+
+  it('makes none for a workout that is merged at the same time', async () => {
+    let detected!: Promise<unknown>
+    await holding(
+      (tx) =>
+        tx.workout.update({
+          where: { id: 'locks-ride-workout' },
+          data: { isDuplicate: true, duplicateOf: 'locks-run-workout' }
+        }),
+      async () => {
+        detected = detect('FTP', 'ride', 250, 265)
+        await waitForBlocked(1)
+      }
+    )
+
+    await expect(detected).resolves.toBe(false)
+    expect(await cards()).toEqual([])
+    expect(await prisma.metricHistory.count({ where: { userId } })).toBe(0)
+  })
+
+  it('does not deadlock with a merge and a completion (CW-1482)', async () => {
+    await detect('FTP', 'ride', 250, 262)
+    const [card] = await cards()
+
+    let detected!: Promise<unknown>
+    let completed!: Promise<unknown>
+    // As a merge does: the athlete first, then the workout that the detection is about
+    await holding(
+      (tx) => lockUser(tx, userId),
+      async (tx) => {
+        detected = detect('FTP', 'ride', 250, 265)
+        await waitForBlocked(1)
+        completed = completeProfileRecommendation(userId, card!.id)
+        await waitForBlocked(2)
+        await tx.workout.update({ where: { id: 'locks-ride-workout' }, data: { title: 'Merged' } })
+      }
+    )
+
+    await expect(detected).resolves.toBe(true)
+    await expect(completed).resolves.toMatchObject({ success: true })
+  })
+
+  it('keeps the version of a recommendation that is detected again (CW-1482)', async () => {
+    await detect('FTP', 'ride', 250, 262.4)
+    const [seen] = await prisma.recommendation.findMany({ where: { userId } })
+
+    await expect(detect('FTP', 'ride', 250, 262.4)).resolves.toBe(false)
+
+    await expect(
+      completeProfileRecommendation(userId, seen!.id, seen!.generatedAt.toISOString())
+    ).resolves.toMatchObject({ success: true })
+  })
+
+  it('does not bring a dismissed value of a workout back when it is analyzed again', async () => {
+    await detect('FTP', 'ride', 250, 262)
+    await prisma.recommendation.updateMany({ where: { userId }, data: { status: 'DISMISSED' } })
+
+    await expect(detect('FTP', 'ride', 250, 262)).resolves.toBe(false)
+    expect(await cards()).toMatchObject([{ status: 'DISMISSED' }])
+    await expect(detect('FTP', 'ride', 250, 265)).resolves.toBe(true)
+  })
+
+  it('keeps one row per detected value when a workout is analyzed twice at once', async () => {
+    const time = Array.from({ length: 1500 }, (_, second) => second)
+    const analyze = async () =>
+      thresholdDetectionService.detectThresholdIncreases(
+        {
+          ...(await prisma.workout.findUniqueOrThrow({
+            where: { id: 'locks-ride-workout' },
+            include: { user: true }
+          })),
+          streams: { time, watts: time.map(() => 300) }
+        },
+        { noNotify: true }
+      )
+    let analyzed!: Promise<unknown>
+    // Holds back new rows that refer to the workout, until both have got as far as they can
+    await holding(
+      (tx) => tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = 'locks-ride-workout' FOR UPDATE`,
+      async () => {
+        analyzed = Promise.all([analyze(), analyze()])
+        await waitForBlocked(2)
+      }
+    )
+    await analyzed
+
+    const rows = await prisma.metricHistory.findMany({ where: { userId } })
+    expect(rows.map((row) => row.type).sort()).toEqual([
+      'FTP',
+      'PEAK_POWER_1M',
+      'PEAK_POWER_5M',
+      'PEAK_POWER_5S'
+    ])
   })
 
   it('keeps a completed one as it is when a detection comes at the same time', async () => {

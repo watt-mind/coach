@@ -1,13 +1,33 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import type { SyncQueue } from '@prisma/client'
+import { Prisma, type SyncQueue } from '@prisma/client'
+import { v5 as uuidv5 } from 'uuid'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
-import { formatPromptDistanceUnitRule, formatPromptHeight } from '../server/utils/ai-prompt-format'
+import { describeRace, loadEventDays, multiDayEventGuidance } from '../server/utils/event-schedule'
+import { describeGoalTarget } from '../server/utils/goal-target'
+import {
+  formatPromptDistanceUnitRule,
+  formatPromptHeight,
+  formatPromptWeight
+} from '../server/utils/ai-prompt-format'
+import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
-import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
+import {
+  createStartTimePicker,
+  hasTimeSlots,
+  isMarkedUnavailable
+} from '../server/utils/start-time-slots'
+import {
+  describeInterruptions,
+  isIllOrInjured,
+  loadInterruptions,
+  namesDay
+} from '../server/utils/plans/interruptions'
+import { calendarDaysBetween } from '../shared/event-dates'
+import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
+import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
@@ -23,18 +43,34 @@ import { getCurrentFitnessSummary } from '../server/utils/training-stress'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { TRAINING_BLOCK_TYPES, TRAINING_BLOCK_FOCUSES } from '../app/utils/training-constants'
 import { availabilityRepository } from '../server/utils/repositories/availabilityRepository'
-import { enqueuePlannedWorkoutStructureGeneration } from '../server/utils/planned-workout-structure-trigger'
+import {
+  dispatchSavedGeneration,
+  enqueuePlannedWorkoutStructureGeneration
+} from '../server/utils/planned-workout-structure-trigger'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
 import {
   autoUploadPlannedWorkoutToIntervalsIfEnabled,
   processSyncQueueItem
 } from '../server/utils/intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
+import { lockUser } from '../server/utils/user-lock'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
+import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
+import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { sessionLoad } from '../server/utils/plans/session-load'
+import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
+import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
+import {
+  DEFAULT_PLAN_SPORTS,
+  PLAN_SPORTS,
+  planSportsOf,
+  textSessionRule
+} from '../shared/plan-sports'
 import {
   validateGeneratedBlockWeeks,
   resolveGeneratedWeeks,
@@ -83,7 +119,7 @@ const trainingBlockSchema = {
                   type: 'string',
                   description:
                     'Type of workout. DO NOT use generic terms like "Active Recovery" - map recovery sessions to a light "Ride"/"Run" or "Rest". "Gym" means strength training.',
-                  enum: ['Ride', 'Run', 'Swim', 'Gym', 'Rest']
+                  enum: [...DEFAULT_PLAN_SPORTS, 'Rest']
                 },
                 durationMinutes: { type: 'integer' },
                 tssEstimate: { type: 'integer' },
@@ -104,6 +140,16 @@ const trainingBlockSchema = {
   required: ['weeks']
 }
 
+/** The longest plan, of which a block is a part. */
+const MAX_BLOCK_WEEKS = 104
+
+/** The schema of an answer that can only hold the given sports. */
+function blockSchemaFor(sports: string[]) {
+  const schema = structuredClone(trainingBlockSchema)
+  schema.properties.weeks.items.properties.workouts.items.properties.type.enum = [...sports, 'Rest']
+  return schema
+}
+
 export async function runGenerateTrainingBlock(
   payload: {
     userId: string
@@ -116,7 +162,7 @@ export async function runGenerateTrainingBlock(
     /** When the run was asked for, so that a retried attempt finds the unit already taken. */
     requestedAt?: string
   },
-  context?: { attemptNumber?: number }
+  context?: TaskAttemptContext
 ) {
   const { userId, blockId, anchorWorkoutIds, triggerStructureForWeekNumber } = payload
 
@@ -134,6 +180,7 @@ export async function runGenerateTrainingBlock(
   const userLocalToday = getUserLocalDate(timezone)
 
   // 1. Fetch Context
+  const readAt = new Date()
   const block = await prisma.trainingBlock.findUnique({
     where: { id: blockId },
     include: {
@@ -157,10 +204,14 @@ export async function runGenerateTrainingBlock(
       },
       weeks: {
         select: {
+          id: true,
           weekNumber: true,
           volumeTargetMinutes: true,
           tssTarget: true,
-          isRecovery: true
+          isRecovery: true,
+          focusKey: true,
+          focusLabel: true,
+          workouts: { select: { id: true, date: true } }
         },
         orderBy: { weekNumber: 'asc' }
       }
@@ -175,6 +226,10 @@ export async function runGenerateTrainingBlock(
     logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
     return { success: true, blockId, skipped: true }
   }
+  if (isPreviewOnlyPlan(block.plan)) {
+    logger.log('[GenerateBlock] The plan is not active, skipping generation', { blockId })
+    return { success: true, blockId, skipped: true }
+  }
   // Plans from the library have no goal.
   const goal = block.plan.goal
 
@@ -185,6 +240,7 @@ export async function runGenerateTrainingBlock(
       defaultWorkoutStartTime: true,
       weight: true,
       weightUnits: true,
+      weightSourceMode: true,
       height: true,
       heightUnits: true,
       maxHr: true,
@@ -195,10 +251,15 @@ export async function runGenerateTrainingBlock(
       distanceUnits: true
     }
   })
+  const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+    weight: user?.weight,
+    weightSourceMode: user?.weightSourceMode,
+    weightUnits: user?.weightUnits
+  })
   const availability = await availabilityRepository.getFullSchedule(userId)
   const availabilitySummary = availabilityRepository.formatForPrompt(availability)
 
-  const userAge = calculateAge(user?.dob)
+  const userAge = calculateAge(user?.dob, timezone)
   logger.log('[GenerateBlock] Block fetched', {
     blockId,
     durationWeeks: block.durationWeeks,
@@ -210,19 +271,29 @@ export async function runGenerateTrainingBlock(
     ? await prisma.plannedWorkout.findMany({
         where: {
           id: { in: anchorWorkoutIds },
-          userId
+          userId,
+          // The athlete can skip one after choosing it; its day is then free for another session.
+          completionStatus: { not: 'SKIPPED' }
         },
         select: {
           id: true,
           date: true,
           title: true,
           type: true,
+          category: true,
           durationSec: true,
           startTime: true,
-          tss: true
+          tss: true,
+          completed: true,
+          completionStatus: true,
+          completedWorkouts: RECORDINGS
         }
       })
     : []
+
+  // A note stays as well, but takes no training day.
+  const anchoredIds = anchoredWorkouts.map((w) => w.id)
+  const anchoredSessions = anchoredWorkouts.filter((w) => !isPlannedNote(w))
 
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
@@ -310,6 +381,21 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   )
   let calendarContext = ''
 
+  // Nothing new goes on the days of a race. A locked workout there stays in the plan.
+  const anchoredDays = new Set(anchoredSessions.map((w) => formatDateUTC(w.date)))
+  const blockEnd = new Date(currentCursor.getTime() + (block.durationWeeks * 7 - 1) * 86400000)
+  const eventDays = await loadEventDays(prisma, userId, currentCursor, blockEnd)
+  const isRaceFree = (day: Date) =>
+    !eventDays.has(formatDateUTC(day)) || anchoredDays.has(formatDateUTC(day))
+  // Nor on a day of illness or injury, or one without training time that the athlete did not name.
+  const interruptions = await loadInterruptions(prisma, userId, currentCursor, blockEnd)
+  const namingInstructions = (block.plan as any).customInstructions
+  const isUnavailable = (day: Date, schedule = availability) =>
+    isMarkedUnavailable(schedule.find((a: any) => a.dayOfWeek === day.getUTCDay())) &&
+    !namesDay(namingInstructions, formatDateUTC(day))
+  const isFree = (day: Date) =>
+    isRaceFree(day) && !isIllOrInjured(formatDateUTC(day), interruptions) && !isUnavailable(day)
+
   for (let i = 0; i < block.durationWeeks; i++) {
     const weekStart = new Date(currentCursor)
 
@@ -341,7 +427,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
 
     // Format for Prompt
     const storedWeek = block.weeks.find((w) => w.weekNumber === i + 1)
-    const plannableDays = storedWeek && isRestWeek(storedWeek) ? [] : validDays
+    const plannableDays = storedWeek && isRestWeek(storedWeek) ? [] : validDays.filter(isFree)
     const daysText = plannableDays
       .map((d) => {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
@@ -350,9 +436,13 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       })
       .join(', ')
 
-    const noDaysText =
-      validDays.length === 0 ? 'All days in this week are in the past.' : 'The week is off.'
-    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}\n`
+    let noDaysText = 'The week is off.'
+    if (validDays.length === 0) noDaysText = 'All days in this week are in the past.'
+    else if (!validDays.some(isRaceFree)) noDaysText = 'The athlete races on every day left.'
+    else if (!validDays.some(isFree)) noDaysText = 'The athlete cannot train on any day left.'
+    const raceDays = validDays.filter((d) => !isRaceFree(d)).map((d) => formatDateUTC(d))
+    const raceText = raceDays.length ? ` (race days, NO workouts: ${raceDays.join(', ')})` : ''
+    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}${raceText}\n`
 
     // Next week starts next day
     currentCursor = new Date(weekEnd)
@@ -366,33 +456,104 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     weekSchedules.find(
       (s) =>
         s.weekNumber >= triggerStructureForWeekNumber &&
-        s.validDays.length > 0 &&
+        s.validDays.some(isFree) &&
         !block.weeks.some((w) => w.weekNumber === s.weekNumber && isRestWeek(w))
     )?.weekNumber
 
+  // The weeks that a run saves have ids of their own to it, so that a new attempt of the run finds
+  // them. It must not save again: what the athlete has moved into them since would look replaceable.
+  const { requestedAt } = payload
+  const runWeekId = (weekNumber: number) =>
+    requestedAt ? uuidv5(JSON.stringify([blockId, requestedAt, weekNumber]), uuidv5.URL) : undefined
+  // Any number: an edit of the plan between two attempts can number the weeks anew.
+  const runWeekIds = new Set(Array.from({ length: MAX_BLOCK_WEEKS }, (_, i) => runWeekId(i + 1)))
+  const isOfThisRun = (week: { id: string }) => runWeekIds.has(week.id)
+  const savedWeeks = requestedAt ? block.weeks.filter(isOfThisRun) : []
+  if (requestedAt && savedWeeks.length > 0) {
+    logger.log('[GenerateBlock] An earlier attempt has saved the block, finishing it', { blockId })
+    const unpublished = await prisma.plannedWorkout.findMany({
+      where: {
+        userId,
+        // Publishing a workout replaces this id and the status.
+        OR: savedWeeks.map(({ id }) => ({ externalId: { startsWith: `ai-gen-${id}-` } })),
+        syncStatus: 'LOCAL_ONLY'
+      },
+      select: { externalId: true }
+    })
+    const structureWeek = savedWeeks.find((week) => week.weekNumber === structureWeekNumber)
+    const withoutStructure = structureWeek
+      ? await prisma.plannedWorkout.findMany({
+          where: {
+            userId,
+            trainingWeekId: structureWeek.id,
+            managedBy: 'COACH_WATTS',
+            // Not those that the run kept
+            createdAt: { gte: new Date(requestedAt) },
+            type: { notIn: ['Rest', 'Active Recovery'] },
+            structuredWorkout: { equals: Prisma.AnyNull },
+            structureGenerationRuns: { none: {} }
+          },
+          select: { id: true }
+        })
+      : []
+    // A run can have been saved without its job, when the attempt stopped in between.
+    const undispatched = await prisma.workoutStructureGenerationRun.findMany({
+      where: {
+        userId,
+        source: 'block',
+        status: 'PENDING',
+        triggerRunId: null,
+        plannedWorkout: { trainingWeekId: { in: savedWeeks.map((week) => week.id) } }
+      },
+      select: {
+        id: true,
+        plannedWorkoutId: true,
+        generationRevision: true,
+        idempotencyKey: true,
+        source: true,
+        requestSnapshot: true
+      }
+    })
+    for (const run of undispatched) await dispatchSavedGeneration(userId, run)
+    return finishSavedBlock({
+      userId,
+      blockId,
+      changedDates: weekSchedules.flatMap((schedule) => schedule.validDays),
+      // Removals of an earlier attempt are left to the periodic sync.
+      intervalsDeleteItems: [],
+      createdExternalIds: unpublished.map((w) => w.externalId),
+      workoutIdsToStructure: withoutStructure.map((w) => w.id)
+    })
+  }
+
   // 3. Build Prompt
-  const rhythmLabel =
-    {
-      2: '1:1 (Return to Play)',
-      3: '2:1 (Masters/High-Stress)',
-      4: '3:1 (Standard)',
-      5: '4:1 (Professional)'
-    }[block.plan.recoveryRhythm as 2 | 3 | 4 | 5] || '3:1 (Standard)'
+  const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
   const events = goal?.events ?? []
-  const eventsList =
-    events.length > 0
-      ? events
-          .map(
-            (e: any) =>
-              `- [Priority ${e.priority || 'B'}] ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`
-          )
-          .join('\n')
-      : `- Primary Event Date: ${formatStoredDay(goal?.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
+  // A plan made by its length ends right after its last week, which is the date of no goal.
+  const { startDate: planStart, targetDate: planEnd } = block.plan
+  const endsByLength =
+    planStart && planEnd && calendarDaysBetween(planStart, planEnd) === totalPlanWeeks * 7
+  const planGoalDate = endsByLength ? null : planEnd
+  // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
+  const raceDate =
+    goal?.eventDate ?? (goal?.type === 'EVENT' ? (goal.targetDate ?? planGoalDate) : undefined)
+  const deadline = goal?.targetDate ?? planGoalDate
+  const hasRace = events.length > 0 || Boolean(raceDate)
+  let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
+  if (events.length > 0) eventsList = events.map((e) => `- ${describeRace(e)}`).join('\n')
+  else if (raceDate) eventsList = `- Primary Event Date: ${formatStoredDay(raceDate, timezone)}`
 
+  const goalTarget =
+    goal &&
+    describeGoalTarget(goal, {
+      availability,
+      profile: { ftp: user?.ftp, weight: effectiveWeight.value }
+    })
   const goalContext = goal
     ? `TRAINING GOAL:
 - Goal Title: ${goal.title}
+- Goal Type: ${goal.type}${goalTarget && `\n- ${goalTarget}`}
 - Events:
 ${eventsList}
 ${multiDayEventGuidance(events)}`
@@ -404,8 +565,17 @@ ${multiDayEventGuidance(events)}`
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const bRaceTapers = events.flatMap((e: any) => {
-    if ((e.priority || 'B') !== 'B') return []
+  const dayAfterTapers = new Date(blockEnd.getTime() + 3 * 86400000)
+  const bRaces = await prisma.event.findMany({
+    where: {
+      userId,
+      priority: 'B',
+      date: { gte: weekSchedules[0]?.startDate, lt: dayAfterTapers }
+    },
+    orderBy: { date: 'asc' },
+    select: { title: true, date: true }
+  })
+  const bRaceTapers = bRaces.flatMap((e) => {
     const taperDays = [2, 1]
       .map((back) =>
         formatDateUTC(new Date(new Date(e.date).getTime() - back * 24 * 60 * 60 * 1000))
@@ -419,8 +589,10 @@ ${multiDayEventGuidance(events)}`
     ? `- **B-RACE HANDLING**: Implement a "Mini-Taper" before these B-priority races while maintaining the overall block goal. ${bRaceTapers.join('; ')}.\n`
     : ''
 
-  const allowedTypes = (block.plan as any).activityTypes || ['Ride']
-  const allowedTypesString = Array.isArray(allowedTypes) ? allowedTypes.join(', ') : 'Ride'
+  const planSports = planSportsOf((block.plan as any).activityTypes)
+  const sports = planSports ?? ['Ride']
+  const allowedTypesString = sports.join(', ')
+  const recoveryTypes = sports.filter((sport) => sport !== 'Gym')
 
   const allowedBlockTypes = TRAINING_BLOCK_TYPES.map((t) => `- ${t.value}: ${t.description}`).join(
     '\n'
@@ -446,16 +618,21 @@ ${formatAthleteIdentity(aiSettings)}
 - Sex: ${user?.sex || 'Unknown'}
 - Height: ${formatPromptHeight(user?.height, user?.heightUnits)}
 - FTP: ${user?.ftp || 'Unknown'} W
-- Weight: ${user?.weight || 'Unknown'} ${user?.weightUnits === 'Pounds' ? 'lbs' : 'kg'}
+- Weight: ${formatPromptWeight(effectiveWeight.value, user?.weightUnits)}
 - Coach Persona: ${aiSettings.aiPersona}
 - Allowed Workout Types: ${allowedTypesString} (ONLY schedule these types + Rest/Recovery)
 ${athleteProfileContext}
+${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
 
 CURRENT FITNESS STATUS (Source of Truth):
-- CTL (Fitness): ${currentFitness.ctl.toFixed(1)}
+${
+  currentFitness.day === null
+    ? NO_TRAINING_HISTORY
+    : `- CTL (Fitness): ${currentFitness.ctl.toFixed(1)}
 - ATL (Fatigue): ${currentFitness.atl.toFixed(1)}
 - TSB (Form): ${currentFitness.tsb.toFixed(1)}
-- Status: ${currentFitness.formStatus.description}
+- Status: ${currentFitness.formStatus.description}`
+}
 
 ${
   customInstructions
@@ -490,15 +667,23 @@ ${volumeTargets}
 WEEKLY SCHEDULE CONSTRAINTS (Explicit Dates):
 ${calendarContext}
 *Strictly follow this schedule. Only generate workouts for the days listed above for each week. If a week has "No valid training days", generate an empty week or rest.*
-
+${
+  interruptions.length
+    ? `
+CALENDAR NOTES FOR THIS PERIOD (entered by the athlete):
+${describeInterruptions(interruptions)}
+SICK and INJURED days get no workout and their load is not moved to other days. A HOLIDAY blocks no day, but take it into account.
+`
+    : ''
+}
 TRAINING AVAILABILITY (when athlete can train):
 ${availabilitySummary || 'No availability set - assume flexible schedule'}
 *Availability slots are windows when the athlete CAN train — they are NOT sessions to fill. Schedule only as many sessions as the weekly volume budget allows; most days should use at most one slot.*
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
 ${
-  anchoredWorkouts.length > 0
-    ? anchoredWorkouts
+  anchoredSessions.length > 0
+    ? anchoredSessions
         .map(
           (w) =>
             `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min) - KEEP THIS.`
@@ -509,7 +694,7 @@ ${
 
 INSTRUCTIONS:
 Generate a detailed daily training plan for each week in this block (${block.durationWeeks} weeks).
-- **TRAINING RHYTHM**: The athlete is on a ${block.plan.recoveryRhythm === 3 ? '2:1' : '3:1'} rhythm. 
+- **TRAINING RHYTHM**: The athlete is on a ${rhythmLabel} rhythm.
   - For LOADING weeks: Focus on progressive overload, increasing difficulty slightly each week.
   - For RECOVERY weeks: Focus on shedding fatigue with significantly reduced volume and low intensity.
 - **LOAD PROGRESSION CAPS**:
@@ -523,10 +708,10 @@ ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS t
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).
 - For "Ride" workouts, provide realistic TSS estimates based on duration and intensity.
-- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to a light Ride/Run or Rest.
+- Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to ${recoveryTypes.length ? `a light ${recoveryTypes.join('/')} or ` : ''}Rest.${textSessionRule(sports)}
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
-- Explicitly connect each week focus to ${goal ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
+- Explicitly connect each week focus to ${hasRace ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
 - Manage hard session spacing to avoid clustering high neuromuscular and metabolic stress on consecutive days.
 - **Weekly Focus Details:**
   - focus_key: MUST be selected from the "ALLOWED FOCUS KEYS" list below.
@@ -557,13 +742,18 @@ Return valid JSON matching the schema provided.`
       entityId: blockId,
       operation: 'weekly_plan_generation',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
   }
   const generateWeeks = async (promptText: string) => {
     const weeks = await generateStructuredAnalysis<any>(
       promptText,
-      trainingBlockSchema,
+      // Instructions can ask for a sport that the plan does not have.
+      blockSchemaFor(
+        customInstructions.trim()
+          ? [...new Set([...(planSports ?? []), ...PLAN_SPORTS])]
+          : (planSports ?? DEFAULT_PLAN_SPORTS)
+      ),
       aiSettings.aiModelPreference,
       {
         userId,
@@ -595,18 +785,29 @@ Return valid JSON matching the schema provided.`
   // so a week can never persist at a multiple of the athlete's chosen volume. (CW-316)
   const weekTargets: WeekVolumeTarget[] = weekSchedules.map((schedule) => {
     const original = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+    const freeDays = schedule.validDays.filter(
+      (d) => isFree(d) && !anchoredDays.has(formatDateUTC(d))
+    )
     return {
       weekNumber: schedule.weekNumber,
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
-      allowedDaysOfWeek:
-        original && isRestWeek(original) ? [] : schedule.validDays.map((d) => d.getUTCDay())
+      allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
+      ...lockedLoad(anchoredSessions, schedule, userLocalToday),
+      allowsRest:
+        schedule.validDays.filter(
+          (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
+        ).length < 7 ||
+        Boolean(customInstructions.trim()) ||
+        freeDays.every((d) =>
+          isMarkedUnavailable(availability.find((a: any) => a.dayOfWeek === d.getUTCDay()))
+        )
     }
   })
 
-  // A week without an entry would lose its workouts and get no new ones, so no answer with a
-  // missing week is saved.
+  // A week without sessions would lose its workouts and get no new ones, so no answer with a
+  // missing or empty week is saved.
   const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
     resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
   let generated = resolveWeeks(await generateWeeks(prompt))
@@ -619,8 +820,15 @@ Return valid JSON matching the schema provided.`
     const feedback = formatMissingWeeksFeedback(generated.missing, weekSchedules.length)
     generated = resolveWeeks(await generateWeeks(`${prompt}\n\n${feedback}`))
     isRetried = true
-    if (generated.missing.length > 0) {
-      throw new Error(`AI returned no clear entry for week ${generated.missing.join(', ')}`)
+    // A week that may be one of rest can also stay empty: one such week, as the last days before a
+    // Monday, must not cost the athlete the whole block.
+    const unusable = generated.missing.filter(
+      (number) =>
+        !weekTargets.find((target) => target.weekNumber === number)?.allowsRest ||
+        !generated.weeks.some((week) => week.weekNumber === number)
+    )
+    if (unusable.length > 0) {
+      throw new Error(`AI returned no usable entry for week ${unusable.join(', ')}`)
     }
   }
   let generatedWeeks = generated.weeks
@@ -668,6 +876,12 @@ Return valid JSON matching the schema provided.`
     managedBy: string
     startTime: string | null
     durationSec: number | null
+    tss: number | null
+    completed: boolean | null
+    completionStatus: string | null
+    completedWorkouts?: Recording[]
+    externalId: string
+    category: string | null
   }> = []
 
   const workoutIdsToStructure: string[] = []
@@ -678,6 +892,7 @@ Return valid JSON matching the schema provided.`
     const changedDates: Date[] = []
     const isSaved = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Verify block still exists (it might have been deleted while Gemini was thinking)
         const currentBlock = await tx.trainingBlock.findUnique({
           where: { id: blockId },
@@ -693,13 +908,16 @@ Return valid JSON matching the schema provided.`
 
         // Ending a plan clears its future workouts, so nothing may be added to it afterwards.
         // The lock makes a plan that is being ended right now wait for this save, or the reverse.
-        const [plan] = await tx.$queryRaw<Array<{ status: string }>>`
-          SELECT "status" FROM "TrainingPlan"
+        const [plan] = await tx.$queryRaw<Array<{ status: string; isTemplate?: boolean }>>`
+          SELECT "status", "isTemplate" FROM "TrainingPlan"
           WHERE "id" = ${currentBlock.trainingPlanId} FOR SHARE`
-        if (!plan || hasPlanEnded(plan.status)) {
-          logger.warn('[GenerateBlock] The plan ended during generation, skipping persistence', {
-            blockId
-          })
+        if (!plan || hasPlanEnded(plan.status) || isPreviewOnlyPlan(plan)) {
+          logger.warn(
+            '[GenerateBlock] The plan is no longer active after generation, skipping persistence',
+            {
+              blockId
+            }
+          )
           return false
         }
 
@@ -726,18 +944,70 @@ Return valid JSON matching the schema provided.`
             weekNumber: true,
             volumeTargetMinutes: true,
             tssTarget: true,
-            isRecovery: true
+            isRecovery: true,
+            focusKey: true,
+            focusLabel: true
           }
         })
+        // After a restart of the worker, two attempts can run at once.
+        if (requestedAt && existingWeeks.some(isOfThisRun)) {
+          logger.warn('[GenerateBlock] Another attempt has saved the block, skipping persistence', {
+            blockId
+          })
+          return false
+        }
 
         const weekIds = existingWeeks.map((w) => w.id)
+        // The day can have changed while the model answered. What is past by now stays.
+        const currentDay = getUserLocalDate(timezone)
+        const keptIds = [...anchoredIds]
+        const keptRaceIds = new Set<string>()
 
         if (weekIds.length > 0) {
           // What the athlete completes or takes over from here on waits for this save, so the
           // events queued for removal are those of the workouts that are deleted.
-          await tx.$queryRaw`
-            SELECT "id" FROM "PlannedWorkout"
-            WHERE "trainingWeekId" = ANY(${weekIds}) ORDER BY "id" FOR UPDATE`
+          const lockedWorkouts = await tx.$queryRaw<Array<{ id: string; createdAt: Date }>>`
+            SELECT "id", "createdAt" FROM "PlannedWorkout"
+            WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
+            ORDER BY "id" FOR UPDATE`
+
+          // Races stay, and so does what the athlete moved to another day in the meantime.
+          const seenDates = new Map(
+            block.weeks.flatMap((week) =>
+              (week.workouts ?? []).map((w) => [w.id, w.date.getTime()] as const)
+            )
+          )
+          // One that was there before and is new to these weeks was moved into them.
+          const movedInIds = lockedWorkouts
+            .filter((w) => !seenDates.has(w.id) && w.createdAt < readAt)
+            .map((w) => w.id)
+          const existingIds = [...seenDates.keys(), ...movedInIds]
+          const seenWorkouts =
+            existingIds.length > 0
+              ? await tx.plannedWorkout.findMany({
+                  where: { id: { in: existingIds }, userId, managedBy: { not: 'USER' } },
+                  select: {
+                    id: true,
+                    date: true,
+                    externalId: true,
+                    category: true,
+                    managedBy: true
+                  }
+                })
+              : []
+          const raceIds = await findRaceIds(
+            tx,
+            userId,
+            seenWorkouts.map((w) => w.externalId)
+          )
+          for (const workout of seenWorkouts) {
+            if (isAthleteRace(workout, raceIds)) keptRaceIds.add(workout.id)
+          }
+          keptIds.push(
+            ...seenWorkouts
+              .filter((w) => w.date.getTime() !== seenDates.get(w.id) || keptRaceIds.has(w.id))
+              .map((w) => w.id)
+          )
 
           keptWorkouts = await tx.plannedWorkout.findMany({
             where: {
@@ -746,7 +1016,7 @@ Return valid JSON matching the schema provided.`
                 { completed: true },
                 { completionStatus: { in: ['COMPLETED', 'SKIPPED'] } },
                 { completedWorkouts: { some: { isDuplicate: false } } },
-                { date: { lt: userLocalToday } }
+                { date: { lt: currentDay } }
               ]
             },
             select: {
@@ -755,20 +1025,34 @@ Return valid JSON matching the schema provided.`
               type: true,
               managedBy: true,
               startTime: true,
-              durationSec: true
+              durationSec: true,
+              tss: true,
+              completed: true,
+              completionStatus: true,
+              externalId: true,
+              category: true,
+              completedWorkouts: RECORDINGS
             }
           })
+          const historyRaceIds = await findRaceIds(
+            tx,
+            userId,
+            keptWorkouts.flatMap((w) => w.externalId ?? [])
+          )
+          for (const workout of keptWorkouts) {
+            if (isAthleteRace(workout, historyRaceIds)) keptRaceIds.add(workout.id)
+          }
 
           const replacementWhere = {
             trainingWeekId: { in: weekIds },
-            id: { notIn: anchorWorkoutIds || [] },
+            id: { notIn: [...(anchorWorkoutIds || []), ...keptIds] },
             managedBy: { not: 'USER' },
             // The opposite of the kept rows above, checked again by the delete itself.
             AND: [
               { OR: [{ completed: false }, { completed: null }] },
               { completionStatus: { notIn: ['COMPLETED', 'SKIPPED'] } },
               { completedWorkouts: { none: { isDuplicate: false } } },
-              { date: { gte: userLocalToday } }
+              { date: { gte: currentDay } }
             ]
           }
           const replacedWorkouts = await tx.plannedWorkout.findMany({
@@ -806,7 +1090,9 @@ Return valid JSON matching the schema provided.`
 
           await tx.plannedWorkout.updateMany({
             where: {
-              id: { in: [...(anchorWorkoutIds || []), ...keptWorkouts.map((w) => w.id)] },
+              id: {
+                in: [...(anchorWorkoutIds || []), ...keptIds, ...keptWorkouts.map((w) => w.id)]
+              },
               trainingWeekId: { in: weekIds }
             },
             data: { trainingWeekId: null }
@@ -825,20 +1111,115 @@ Return valid JSON matching the schema provided.`
           await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
+        // The athlete can move a kept workout to another day while the model answers.
+        const currentAnchors = keptIds.length
+          ? await tx.plannedWorkout.findMany({
+              where: { id: { in: keptIds }, userId },
+              select: {
+                id: true,
+                date: true,
+                type: true,
+                category: true,
+                durationSec: true,
+                tss: true,
+                completed: true,
+                completionStatus: true,
+                completedWorkouts: RECORDINGS
+              }
+            })
+          : []
+
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
-        const booked = hasTimeSlots(availability)
+        // They can also change when they can train.
+        const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
+        const booked = hasTimeSlots(currentAvailability)
           ? await tx.plannedWorkout.findMany({
               where: { userId, date: { gte: firstDay, lte: lastDay } },
               select: { date: true, startTime: true, durationSec: true }
             })
           : []
         const pickStartTime = createStartTimePicker({
-          availability,
+          availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,
           booked
         })
+
+        // The athlete can move a race into the block while the model answers.
+        const currentEventDays = await loadEventDays(
+          tx,
+          userId,
+          weekSchedules[0]!.startDate,
+          blockEnd
+        )
+
+        // Or enter an illness
+        const currentNotes = await loadInterruptions(
+          tx,
+          userId,
+          weekSchedules[0]!.startDate,
+          blockEnd
+        )
+
+        const canTakeSession = (day: Date) =>
+          day >= currentDay &&
+          !currentEventDays.has(formatDateUTC(day)) &&
+          !isIllOrInjured(formatDateUTC(day), currentNotes) &&
+          !isUnavailable(day, currentAvailability) &&
+          !currentAnchors.some(
+            (anchor) => !isPlannedNote(anchor) && formatDateUTC(anchor.date) === formatDateUTC(day)
+          )
+
+        // The answer was checked against the weeks from before the generation. It must also fit
+        // the targets and the sessions that the athlete has changed or moved meanwhile. A race is
+        // no session of the plan, unless the athlete chose to build the week around it.
+        // What was done or stays as history takes its part of the week too.
+        const lockedNow = [
+          ...currentAnchors,
+          ...keptWorkouts.filter(({ id }) => !currentAnchors.some((anchor) => anchor.id === id))
+        ].filter(
+          (workout) =>
+            !isPlannedNote(workout) &&
+            (anchoredIds.includes(workout.id) || !keptRaceIds.has(workout.id))
+        )
+        // Don't prescribe again what the athlete already did or skipped that day.
+        const isAlreadyDone = (day: Date, type: string) =>
+          keptWorkouts.some(
+            (kept) =>
+              kept.managedBy !== 'USER' &&
+              !isPlannedNote(kept) &&
+              kept.type === type &&
+              formatDateUTC(kept.date) === formatDateUTC(day)
+          )
+        const currentTargets = weekTargets.map((target) => {
+          const schedule = weekSchedules.find((s) => s.weekNumber === target.weekNumber)!
+          const current = existingWeeks.find((w) => w.weekNumber === target.weekNumber)
+          return {
+            ...target,
+            ...(current && {
+              volumeTargetMinutes: current.volumeTargetMinutes,
+              tssTarget: current.tssTarget,
+              isRecovery: current.isRecovery
+            }),
+            allowedDaysOfWeek: schedule.validDays
+              .filter(canTakeSession)
+              .map((day) => day.getUTCDay()),
+            ...lockedLoad(lockedNow, schedule, currentDay)
+          }
+        })
+        // Left out before the clamp, so that they shorten no other session.
+        const newSessions = generatedWeeks.map((week) => {
+          const schedule = weekSchedules.find((s) => s.weekNumber === week.weekNumber)
+          return {
+            ...week,
+            workouts: week.workouts?.filter((workout) => {
+              const day = schedule?.validDays.find((d) => d.getUTCDay() === workout.dayOfWeek)
+              return !day || !isAlreadyDone(day, normalizeGeneratedWorkoutType(workout.type))
+            })
+          }
+        })
+        const weeksToSave = clampGeneratedBlockWeeks(newSessions, currentTargets).weeks
 
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
@@ -846,22 +1227,28 @@ Return valid JSON matching the schema provided.`
           if (!schedule) continue
           const globalWeekNumber = globalWeekStart + i
 
-          const weekData = generatedWeeks.find((w) => w.weekNumber === schedule.weekNumber)
+          const weekData = weeksToSave.find((w) => w.weekNumber === schedule.weekNumber)
 
           // Validate Focus Key
           let focusKey = (weekData?.focus_key || '').toUpperCase()
           const isValidKey = TRAINING_BLOCK_FOCUSES.some((f) => f.value === focusKey)
           if (!isValidKey) focusKey = block.primaryFocus.replace(/_WITH_RACE.*/, '')
 
-          const focusLabel = weekData?.focus_label || weekData?.focus_key || 'Training Week'
+          let focusLabel = weekData?.focus_label || weekData?.focus_key || 'Training Week'
 
           // Wizard-defined targets are the source of truth; the AI's self-reported
           // volume target can silently diverge from what it actually scheduled. (CW-316)
           // Read again above, because the athlete can change them during the generation.
           const originalWeek = existingWeeks.find((w) => w.weekNumber === schedule.weekNumber)
+          const weekBefore = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
+          if (originalWeek?.focusKey && originalWeek.focusKey !== weekBefore?.focusKey) {
+            focusKey = originalWeek.focusKey
+            focusLabel = originalWeek.focusLabel || focusKey
+          }
 
           const createdWeek = await tx.trainingWeek.create({
             data: {
+              id: runWeekId(schedule.weekNumber),
               blockId,
               weekNumber: schedule.weekNumber,
               startDate: schedule.startDate,
@@ -898,8 +1285,8 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
-            const weekAnchors = anchoredWorkouts.filter((anchor) => {
+          if (currentAnchors.length > 0) {
+            const weekAnchors = currentAnchors.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
               return schedule.validDays.some((d) => formatDateUTC(d) === anchorDateStr)
             })
@@ -928,26 +1315,9 @@ Return valid JSON matching the schema provided.`
                 const targetDate = schedule.validDays.find(
                   (d) => d.getUTCDay() === workout.dayOfWeek
                 )
-                if (!targetDate) return null
-
-                if (anchorWorkoutIds?.length) {
-                  const targetDateStr = formatDateUTC(targetDate)
-                  const hasAnchor = anchoredWorkouts.some(
-                    (anchor) => formatDateUTC(anchor.date) === targetDateStr
-                  )
-                  if (hasAnchor) return null
-                }
+                if (!targetDate || !canTakeSession(targetDate)) return null
 
                 const type = normalizeGeneratedWorkoutType(workout.type)
-                // Don't prescribe again what the athlete already did or skipped that day.
-                const isAlreadyDone = weekKept.some(
-                  (kept) =>
-                    kept.managedBy !== 'USER' &&
-                    kept.type === type &&
-                    formatDateUTC(kept.date) === formatDateUTC(targetDate)
-                )
-                if (isAlreadyDone) return null
-
                 return {
                   userId,
                   trainingWeekId: createdWeek.id,
@@ -975,9 +1345,8 @@ Return valid JSON matching the schema provided.`
               if (structureWeekNumber === schedule.weekNumber) {
                 const justCreated = await tx.plannedWorkout.findMany({
                   where: {
-                    trainingWeekId: createdWeek.id,
-                    id: { notIn: keptWorkouts.map((w) => w.id) },
-                    managedBy: 'COACH_WATTS',
+                    userId,
+                    externalId: { in: workoutsToCreate.map((workout: any) => workout.externalId) },
                     type: { notIn: ['Rest', 'Active Recovery'] }
                   },
                   select: { id: true }
@@ -993,116 +1362,14 @@ Return valid JSON matching the schema provided.`
     )
     if (!isSaved) return { success: true, blockId, skipped: true }
 
-    await refreshStoredFuelingPlans(userId, changedDates, 'GenerateBlock')
-
-    // Leave these idempotent DELETE items PENDING until processing completes. A
-    // caller crash must leave them available to the shared retry worker; concurrent
-    // deletion by that worker is harmless when an already removed event returns 404.
-    for (const item of intervalsDeleteItems) {
-      try {
-        const completed = await processSyncQueueItem(item)
-        if (!completed) {
-          logger.warn('[GenerateBlock] Intervals replacement deletion did not complete', {
-            blockId,
-            queueItemId: item.id
-          })
-        }
-      } catch (error) {
-        // Generation has committed. Never retry destructive generation because
-        // delivery failed, or overwrite a concurrently completed outbox item's status.
-        logger.warn('[GenerateBlock] Failed to process Intervals replacement deletion', {
-          blockId,
-          queueItemId: item.id,
-          error: error instanceof Error ? error.message : String(error)
-        })
-      }
-    }
-
-    // Publish only this generation's new rows, after the entire block is committed.
-    // Structure generation is optional and must not gate calendar delivery.
-    if (createdExternalIds.length > 0) {
-      const createdWorkouts = await prisma.plannedWorkout
-        .findMany({
-          where: {
-            userId,
-            externalId: { in: createdExternalIds },
-            type: { not: 'Rest' }
-          },
-          select: {
-            id: true,
-            userId: true,
-            externalId: true,
-            date: true,
-            startTime: true,
-            title: true,
-            description: true,
-            type: true,
-            durationSec: true,
-            tss: true,
-            managedBy: true
-          }
-        })
-        .catch((error: unknown) => {
-          logger.warn(
-            '[GenerateBlock] Failed to read committed workouts for Intervals auto-upload',
-            {
-              blockId,
-              error: error instanceof Error ? error.message : String(error)
-            }
-          )
-          return []
-        })
-
-      for (const workout of createdWorkouts) {
-        try {
-          await autoUploadPlannedWorkoutToIntervalsIfEnabled(workout)
-        } catch (error) {
-          // Provider failures normally enter the helper's retry queue. An unexpected
-          // upload error must not cause a retry of already committed block generation.
-          logger.warn('[GenerateBlock] Failed to auto-upload planned workout to Intervals', {
-            blockId,
-            workoutId: workout.id,
-            error: error instanceof Error ? error.message : String(error)
-          })
-        }
-      }
-    }
-
-    const structureFailures: Array<{ workoutId: string; error: string }> = []
-    if (workoutIdsToStructure.length > 0) {
-      logger.log(
-        `[GenerateBlock] Triggering structure generation for ${workoutIdsToStructure.length} workouts`,
-        {
-          userId,
-          blockId
-        }
-      )
-      for (const workoutId of workoutIdsToStructure) {
-        const queued = await enqueuePlannedWorkoutStructureGeneration({
-          userId,
-          plannedWorkoutId: workoutId,
-          source: 'block'
-        })
-        if (queued.status === 'failed') {
-          structureFailures.push({ workoutId, error: queued.error })
-        }
-      }
-      if (structureFailures.length > 0) {
-        logger.warn('[GenerateBlock] Some structure generation jobs failed to enqueue', {
-          blockId,
-          failureCount: structureFailures.length,
-          structureFailures
-        })
-      }
-    }
-
-    logger.log('[GenerateBlock] Transaction and sub-tasks queued successfully', { blockId })
-
-    return {
-      success: true,
+    return await finishSavedBlock({
+      userId,
       blockId,
-      structure_failures: structureFailures.length > 0 ? structureFailures : undefined
-    }
+      changedDates,
+      intervalsDeleteItems,
+      createdExternalIds,
+      workoutIdsToStructure
+    })
   } catch (dbErr: any) {
     logger.error('[GenerateBlock] DB Transaction Failed', {
       error: dbErr.message,
@@ -1110,6 +1377,171 @@ Return valid JSON matching the schema provided.`
       blockId
     })
     throw dbErr
+  }
+}
+
+/** What was recorded for a session. */
+const RECORDINGS = {
+  where: { isDuplicate: false },
+  select: { durationSec: true, ...WORKOUT_LOAD_SELECT }
+} as const
+
+type Recording = WorkoutLoad & { durationSec: number }
+
+/** What the sessions that stay in a week take of its targets. */
+function lockedLoad(
+  workouts: Array<{
+    date: Date
+    type: string | null
+    durationSec: number | null
+    tss: number | null
+    completed: boolean | null
+    completionStatus: string | null
+    completedWorkouts?: Recording[]
+  }>,
+  week: { startDate: Date; endDate: Date },
+  today: Date
+) {
+  const firstDay = formatDateUTC(week.startDate)
+  const lastDay = formatDateUTC(week.endDate)
+  const locked = workouts.filter((w) => {
+    const day = formatDateUTC(w.date)
+    if (day < firstDay || day > lastDay) return false
+    if (w.completedWorkouts?.length) return true
+    if (w.type === 'Rest') return false
+    if (w.completed || w.completionStatus === 'COMPLETED') return true
+    // One that was skipped, or missed on a past day, adds nothing to the week.
+    return w.date >= today && w.completionStatus !== 'SKIPPED'
+  })
+  const loads = locked.map(sessionLoad)
+  return {
+    lockedMinutes: Math.round(loads.reduce((sum, load) => sum + load.seconds, 0) / 60),
+    lockedTss: loads.reduce((sum, load) => sum + load.budgetTss, 0)
+  }
+}
+
+/** What follows once the workouts of a block are saved. */
+async function finishSavedBlock({
+  userId,
+  blockId,
+  changedDates,
+  intervalsDeleteItems,
+  createdExternalIds,
+  workoutIdsToStructure
+}: {
+  userId: string
+  blockId: string
+  changedDates: Date[]
+  intervalsDeleteItems: SyncQueue[]
+  createdExternalIds: string[]
+  workoutIdsToStructure: string[]
+}) {
+  await refreshStoredFuelingPlans(userId, changedDates, 'GenerateBlock')
+
+  // Leave these idempotent DELETE items PENDING until processing completes. A
+  // caller crash must leave them available to the shared retry worker; concurrent
+  // deletion by that worker is harmless when an already removed event returns 404.
+  for (const item of intervalsDeleteItems) {
+    try {
+      const completed = await processSyncQueueItem(item)
+      if (!completed) {
+        logger.warn('[GenerateBlock] Intervals replacement deletion did not complete', {
+          blockId,
+          queueItemId: item.id
+        })
+      }
+    } catch (error) {
+      // Generation has committed. Never retry destructive generation because
+      // delivery failed, or overwrite a concurrently completed outbox item's status.
+      logger.warn('[GenerateBlock] Failed to process Intervals replacement deletion', {
+        blockId,
+        queueItemId: item.id,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    }
+  }
+
+  // Publish only this generation's new rows, after the entire block is committed.
+  // Structure generation is optional and must not gate calendar delivery.
+  if (createdExternalIds.length > 0) {
+    const createdWorkouts = await prisma.plannedWorkout
+      .findMany({
+        where: {
+          userId,
+          externalId: { in: createdExternalIds },
+          type: { not: 'Rest' }
+        },
+        select: {
+          id: true,
+          userId: true,
+          externalId: true,
+          date: true,
+          startTime: true,
+          title: true,
+          description: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          managedBy: true
+        }
+      })
+      .catch((error: unknown) => {
+        logger.warn('[GenerateBlock] Failed to read committed workouts for Intervals auto-upload', {
+          blockId,
+          error: error instanceof Error ? error.message : String(error)
+        })
+        return []
+      })
+
+    for (const workout of createdWorkouts) {
+      try {
+        await autoUploadPlannedWorkoutToIntervalsIfEnabled(workout)
+      } catch (error) {
+        // Provider failures normally enter the helper's retry queue. An unexpected
+        // upload error must not cause a retry of already committed block generation.
+        logger.warn('[GenerateBlock] Failed to auto-upload planned workout to Intervals', {
+          blockId,
+          workoutId: workout.id,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+  }
+
+  const structureFailures: Array<{ workoutId: string; error: string }> = []
+  if (workoutIdsToStructure.length > 0) {
+    logger.log(
+      `[GenerateBlock] Triggering structure generation for ${workoutIdsToStructure.length} workouts`,
+      {
+        userId,
+        blockId
+      }
+    )
+    for (const workoutId of workoutIdsToStructure) {
+      const queued = await enqueuePlannedWorkoutStructureGeneration({
+        userId,
+        plannedWorkoutId: workoutId,
+        source: 'block'
+      })
+      if (queued.status === 'failed') {
+        structureFailures.push({ workoutId, error: queued.error })
+      }
+    }
+    if (structureFailures.length > 0) {
+      logger.warn('[GenerateBlock] Some structure generation jobs failed to enqueue', {
+        blockId,
+        failureCount: structureFailures.length,
+        structureFailures
+      })
+    }
+  }
+
+  logger.log('[GenerateBlock] Transaction and sub-tasks queued successfully', { blockId })
+
+  return {
+    success: true,
+    blockId,
+    structure_failures: structureFailures.length > 0 ? structureFailures : undefined
   }
 }
 
@@ -1132,7 +1564,7 @@ export const generateTrainingBlockTask = task({
       requestedAt?: string
     },
     { ctx }
-  ) => runGenerateTrainingBlock(payload, { attemptNumber: ctx.attempt.number })
+  ) => runGenerateTrainingBlock(payload, { ctx })
 })
 
 function getIntensityScore(intensity: string): number {

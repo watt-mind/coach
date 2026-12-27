@@ -59,6 +59,7 @@
   }>()
 
   const { t } = useTranslate('activities')
+  const zoneLabel = useZoneLabel()
 
   const loading = ref(false)
   const aggregatedZones = ref<number[]>([])
@@ -100,7 +101,7 @@
     const suffix = t.value(
       zoneType.value === 'hr' ? 'zone_summary_suffix_hr' : 'zone_summary_suffix_power'
     )
-    return `${zone.name}: ${timeStr} (${formatNumber(segment.percentage, 1)}%) ${suffix}`
+    return `${zoneLabel(zone.name)}: ${timeStr} (${formatNumber(segment.percentage, 1)}%) ${suffix}`
   }
 
   async function fetchData() {
@@ -208,6 +209,10 @@
           })
         }
       })
+
+      // A channel of zero samples gives zones without any time in them
+      hasHrData &&= hrZoneTimes.some((duration) => duration > 0)
+      hasPowerData &&= powerZoneTimes.some((duration) => duration > 0)
 
       // Auto-select zone type: respect preference
       if (hasHrData || hasPowerData) {

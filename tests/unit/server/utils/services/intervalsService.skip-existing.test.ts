@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
+  fetchIntervalsAthleteProfile,
   normalizeIntervalsPlannedWorkout,
+  fetchIntervalsEvent,
   fetchIntervalsPlannedWorkouts,
   normalizeIntervalsCalendarNote
 } from '../../../../../server/utils/intervals'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { calendarNoteRepository } from '../../../../../server/utils/repositories/calendarNoteRepository'
 import { eventRepository } from '../../../../../server/utils/repositories/eventRepository'
 import {
@@ -26,9 +29,9 @@ vi.mock('../../../../../server/utils/db', () => ({
       deleteMany: vi.fn(),
       upsert: vi.fn()
     },
-    syncQueue: { findMany: vi.fn(async () => []) },
+    syncQueue: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     calendarNote: { findMany: vi.fn() },
-    event: { findMany: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
+    event: { findMany: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn(), findFirst: vi.fn() },
     goal: { findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn(), update: vi.fn() },
     workout: {
@@ -38,7 +41,9 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn(),
       delete: vi.fn()
     },
-    workoutStream: { upsert: vi.fn() }
+    workoutStream: { upsert: vi.fn() },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn()
   }
 }))
 
@@ -47,6 +52,7 @@ vi.mock('../../../../../server/utils/intervals', () => ({
   fetchIntervalsWorkouts: vi.fn(),
   fetchIntervalsActivity: vi.fn(),
   fetchIntervalsWellness: vi.fn(),
+  fetchIntervalsEvent: vi.fn(),
   fetchIntervalsPlannedWorkouts: vi.fn(),
   normalizeIntervalsWorkout: vi.fn((activity: any, userId: string) => ({
     userId,
@@ -74,6 +80,8 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
+    getByUserId: vi.fn(async () => []),
+    upsertSettings: vi.fn(),
     getForActivityType: vi.fn().mockResolvedValue({ paceZones: [{ min: 0, max: 1 }] })
   }
 }))
@@ -81,7 +89,8 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/repositories/calendarNoteRepository', () => ({
   calendarNoteRepository: {
     upsert: vi.fn(),
-    deleteExternal: vi.fn()
+    deleteExternal: vi.fn(),
+    findDeletedExternalIds: vi.fn(async () => new Set())
   }
 }))
 
@@ -129,7 +138,8 @@ vi.mock('../../../../../server/utils/canonical-planned-workout-write', () => ({
   persistIntervalsPlannedWorkoutImport: vi.fn()
 }))
 vi.mock('../../../../../server/utils/repositories/eventRepository', () => ({
-  eventRepository: { upsertExternal: vi.fn() }
+  eventRepository: { upsertExternal: vi.fn() },
+  isUnpublishedEvent: (event: any) => ['PENDING', 'FAILED'].includes(event.syncStatus)
 }))
 vi.mock('../../../../../server/utils/task-runtime', () => ({
   yieldTaskHeartbeat: vi.fn()
@@ -142,6 +152,9 @@ describe('calendar reconciliation with skipExisting', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
+    // Gone from Intervals.icu, not just moved.
+    vi.mocked(fetchIntervalsEvent).mockResolvedValue(null)
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({ settings: {} } as any)
     vi.mocked(normalizeIntervalsCalendarNote).mockImplementation(
       (item: any) =>
@@ -177,6 +190,42 @@ describe('calendar reconciliation with skipExisting', () => {
     expect(imported.map(([, { normalizedPlanned }]) => normalizedPlanned.externalId)).toEqual(['1'])
     const notes = vi.mocked(calendarNoteRepository.upsert).mock.calls
     expect(notes.map((call) => call[2])).toEqual(['2'])
+  })
+
+  it('reuses sport settings until a refresh can change them for any sport', async () => {
+    const remote = Array.from({ length: 100 }, (_, id) => ({
+      id: id + 1,
+      name: 'Training',
+      category: 'WORKOUT',
+      type: id === 50 ? 'Ride' : 'Run'
+    }))
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(remote as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    let refreshed = false
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({ settings: {} } as any)
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValueOnce({
+      sportSettings: [{ externalId: 'ride', types: ['Ride'], powerZones: [{ min: 0, max: 250 }] }]
+    } as any)
+    vi.mocked(sportSettingsRepository.upsertSettings).mockImplementationOnce(async () => {
+      refreshed = true
+      return [] as any
+    })
+    vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
+      async () =>
+        ({
+          paceZones: [{ min: 0, max: refreshed ? 5 : 4 }],
+          powerZones: refreshed ? [{ min: 0, max: 250 }] : []
+        }) as any
+    )
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+    const zones = vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map((call) => call[2])
+    expect(zones.map((z) => z?.pace?.ranges[0]?.max)).toEqual(
+      remote.map((_, i) => (i < 50 ? 4 : 5))
+    )
+    expect(fetchIntervalsAthleteProfile).toHaveBeenCalledTimes(1)
+    expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(4)
   })
 
   it('hands on local exercises in the form in which they are stored', async () => {
@@ -239,6 +288,24 @@ describe('calendar reconciliation with skipExisting', () => {
     }
   )
 
+  it('stops asking about missing races when Intervals.icu does not answer', async () => {
+    const ids = Array.from({ length: 10 }, (_, index) => ({ externalId: String(200 + index) }))
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(ids as any)
+      .mockResolvedValue([])
+    vi.mocked(prisma.syncQueue.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsEvent).mockRejectedValue(new Error('Intervals API error: 503'))
+
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+
+    expect(fetchIntervalsEvent).toHaveBeenCalledTimes(3)
+    expect(prisma.event.deleteMany).not.toHaveBeenCalled()
+  })
+
   it.each([
     { skipExisting: true, withNew: true },
     { skipExisting: true, withNew: false },
@@ -247,6 +314,8 @@ describe('calendar reconciliation with skipExisting', () => {
   ])(
     'preserves remote records and deletes only real orphans: %o',
     async ({ skipExisting, withNew }) => {
+      const raceVersion = new Date('2026-01-01')
+      vi.mocked(prisma.event.findUnique).mockResolvedValue({ updatedAt: raceVersion } as any)
       const remote = [
         { id: 101, type: 'Other' },
         { id: 102, type: 'Other' },
@@ -285,7 +354,7 @@ describe('calendar reconciliation with skipExisting', () => {
       vi.mocked(prisma.event.findMany).mockImplementation(
         (async (args: any) =>
           (args.where.externalId
-            ? [{ externalId: '104' }]
+            ? [{ externalId: '104', updatedAt: raceVersion }]
             : [
                 { externalId: '104' },
                 { externalId: '203' },
@@ -299,11 +368,12 @@ describe('calendar reconciliation with skipExisting', () => {
 
       // Exercise the real deletePlannedWorkouts helper, including notes and events.
       const orphanIds = ['201', '202', '203']
+      const published = [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
       expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
         where: expect.objectContaining({ userId, externalId: { in: orphanIds } })
       })
       expect(prisma.event.deleteMany).toHaveBeenCalledWith({
-        where: { userId, source: 'intervals', externalId: { in: orphanIds } }
+        where: { userId, source: 'intervals', externalId: { in: orphanIds }, OR: published }
       })
       expect(calendarNoteRepository.deleteExternal).toHaveBeenCalledWith(
         userId,
@@ -344,7 +414,7 @@ describe('calendar reconciliation with skipExisting', () => {
         select: { externalId: true }
       })
       expect(prisma.event.findMany).toHaveBeenCalledWith({
-        where: { userId, date: { gte: start, lte: end }, source: 'intervals' },
+        where: { userId, date: { gte: start, lte: end }, source: 'intervals', OR: published },
         select: { externalId: true }
       })
     }

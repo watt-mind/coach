@@ -4,10 +4,13 @@
 
     <p v-else-if="error" class="py-4 text-center text-sm font-medium text-error">{{ error }}</p>
 
-    <p v-else-if="!ftpData?.data.length" class="py-4 text-sm text-muted">{{ t('ftp_no_data') }}</p>
+    <p v-else-if="!hasData" class="py-4 text-sm text-muted">{{ t('ftp_no_data') }}</p>
 
     <div v-else class="space-y-3">
-      <p class="text-2xl font-semibold tabular-nums text-highlighted">{{ statement }}</p>
+      <p v-if="hasCurrentFtp" class="text-2xl font-semibold tabular-nums text-highlighted">
+        {{ statement }}
+      </p>
+      <p v-else class="text-sm text-muted">{{ t('ftp_not_set') }}</p>
 
       <p v-if="warning" class="max-w-prose text-sm" :class="warning.class">{{ warning.text }}</p>
 
@@ -21,7 +24,7 @@
       </dl>
 
       <UButton
-        v-else
+        v-else-if="hasCurrentFtp"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -33,7 +36,7 @@
         {{ t('ftp_show_history') }}
       </UButton>
 
-      <template v-if="hasMoved || showHistory">
+      <template v-if="hasMoved || showHistory || !hasCurrentFtp">
         <div class="relative h-52 sm:h-72">
           <Line
             :key="`ftp-evolution-${chartSettings.smooth}-${chartSettings.yScale}`"
@@ -49,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
@@ -102,8 +106,12 @@
     ...props.settings
   }))
 
+  // Only the answer for the latest selection may be shown
+  let latestRequest = 0
+
   // Fetch FTP evolution data
   async function fetchFTPData() {
+    const request = ++latestRequest
     loading.value = true
     error.value = null
 
@@ -112,42 +120,52 @@
         query: {
           months: props.months || 12,
           sport: props.sport,
-          tags: props.tags?.join(',')
+          tags: joinTagQuery(props.tags)
         }
       })
+      if (request !== latestRequest) return
       ftpData.value = data
     } catch (e: any) {
       console.error('Error fetching FTP data:', e)
+      if (request !== latestRequest) return
       error.value = errorText(e) || t.value('ftp_load_error')
     } finally {
-      loading.value = false
+      if (request === latestRequest) loading.value = false
     }
   }
 
+  const estimates = computed<any[]>(() =>
+    chartSettings.value.showEstimatedFtp ? ftpData.value?.estimatedData || [] : []
+  )
+
+  const hasData = computed(() => Boolean(ftpData.value?.data.length || estimates.value.length))
+
+  const hasCurrentFtp = computed(() => Boolean(ftpData.value?.summary?.currentFTP))
+
   // Chart data computed property
   const chartData = computed(() => {
-    if (!ftpData.value?.data || ftpData.value.data.length === 0) {
+    if (!hasData.value) {
       return { labels: [], datasets: [] }
     }
 
     const data = ftpData.value.data
-    const estimated = ftpData.value.estimatedData || []
-    const labels = [
-      ...new Set([...data.map((d: any) => d.month), ...estimated.map((d: any) => d.month)])
-    ]
+    // `YYYY-MM` keys: either series may have months that the other lacks.
+    const months: string[] = [
+      ...new Set<string>([...data, ...estimates.value].map((d: any) => d.monthKey))
+    ].sort()
 
-    const configuredMap = new Map(data.map((d: any) => [d.month, d.ftp]))
-    const estimatedMap = new Map(estimated.map((d: any) => [d.month, d.estimatedFtp]))
+    const configuredMap = new Map(data.map((d: any) => [d.monthKey, d.ftp]))
+    const estimatedMap = new Map(estimates.value.map((d: any) => [d.monthKey, d.estimatedFtp]))
 
     const datasets: any[] = [
       {
         label: t.value('ftp_dataset_configured'),
-        data: labels.map((label: string) => configuredMap.get(label) ?? null),
+        data: months.map((month) => configuredMap.get(month) ?? null),
         borderColor: freshnessColor.value,
         backgroundColor: 'transparent',
         borderWidth: 3,
         pointRadius: (ctx: any) =>
-          chartSettings.value.showPoints && configuredMap.get(labels[ctx.dataIndex]) !== undefined
+          chartSettings.value.showPoints && configuredMap.get(months[ctx.dataIndex]!) !== undefined
             ? 4
             : 0,
         pointHoverRadius: 6,
@@ -163,7 +181,7 @@
     if (chartSettings.value.showEstimatedFtp) {
       datasets.push({
         label: t.value('ftp_dataset_estimated'),
-        data: labels.map((label: string) => estimatedMap.get(label) ?? null),
+        data: months.map((month) => estimatedMap.get(month) ?? null),
         borderColor: chartColors.green,
         backgroundColor: 'transparent',
         borderWidth: 2,
@@ -180,8 +198,7 @@
     }
 
     return {
-      // The API names months in English ("Aug 2026").
-      labels: labels.map((label: string) => formatDateUTC(`1 ${label} UTC`, 'MMM yyyy') || label),
+      labels: months.map((month) => formatDateUTC(`${month}-01`, 'MMM yyyy')),
       datasets
     }
   })
@@ -197,8 +214,8 @@
   const showHistory = ref(false)
 
   const hasMoved = computed(() => {
-    const { currentFTP, startingFTP, peakFTP } = ftpData.value?.summary ?? {}
-    return currentFTP !== startingFTP || peakFTP !== startingFTP
+    const { currentFTP, startingFTP, peakFTP, floorFTP } = ftpData.value?.summary ?? {}
+    return currentFTP !== startingFTP || peakFTP !== startingFTP || floorFTP !== startingFTP
   })
 
   const statement = computed(() => {
@@ -225,13 +242,13 @@
   const stats = computed(() => [
     { label: t.value('ftp_current'), value: ftpData.value?.summary.currentFTP },
     { label: t.value('ftp_peak'), value: ftpData.value?.summary.peakFTP },
-    { label: t.value('ftp_floor'), value: ftpData.value?.summary.startingFTP }
+    { label: t.value('ftp_floor'), value: ftpData.value?.summary.floorFTP }
   ])
 
   // One line, and only when the value needs checking.
   const warning = computed(() => {
     const freshness = ftpData.value?.freshness
-    if (!freshness || freshness.state === 'fresh') return null
+    if (!hasCurrentFtp.value || !freshness || freshness.state === 'fresh') return null
     let text = freshness.message
     if (freshness.state === 'aging') text = t.value('ftp_message_aging')
     if (freshness.state === 'stale') text = t.value('ftp_message_stale')

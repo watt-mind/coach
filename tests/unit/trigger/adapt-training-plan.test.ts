@@ -63,6 +63,7 @@ const existing = [
   workout('future-ai', '2026-03-19'),
   workout('future-completed', '2026-03-20', { completed: true }),
   workout('future-user', '2026-03-21', { managedBy: 'USER' }),
+  workout('future-independent', '2026-03-21', { trainingWeekId: null }),
   workout('future-ai-2', '2026-03-22')
 ]
 
@@ -99,7 +100,13 @@ describe('adapt-training-plan task', () => {
       expect.objectContaining({
         userId: 'user-1',
         trainingWeekId: 'week-1',
-        anchorWorkoutIds: ['past-missed', 'today', 'future-completed', 'future-user'],
+        anchorWorkoutIds: [
+          'past-missed',
+          'today',
+          'future-completed',
+          'future-user',
+          'future-independent'
+        ],
         userInstructions: expect.stringContaining('from 2026-03-19 to 2026-03-22')
       })
     )
@@ -128,6 +135,19 @@ describe('adapt-training-plan task', () => {
     await expect(runAdaptTrainingPlan(payload)).rejects.toThrow(message)
     expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
     expect(prisma.plannedWorkout.createMany).not.toHaveBeenCalled()
+  })
+
+  it('reports a week set to 0 hours as recalculated, because its workouts are gone (CW-1413)', async () => {
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({
+      ok: true,
+      output: { success: true, planId: 'weekly-1', workoutCount: 0 }
+    })
+    vi.mocked(prisma.plannedWorkout.count).mockResolvedValue(0)
+
+    await expect(runAdaptTrainingPlan(payload)).resolves.toMatchObject({
+      success: true,
+      workoutsCreated: 0
+    })
   })
 
   it('does not generate on the last day of the week', async () => {

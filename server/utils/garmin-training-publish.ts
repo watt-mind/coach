@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { GarminSentWorkout, Integration } from '@prisma/client'
 import { serializeCanonicalForGarmin } from './canonical-workout-serializer'
+import { getUserLocalDate } from './date'
 import { prisma } from './db'
 import {
   createGarminWorkout,
@@ -26,6 +27,8 @@ export const GARMIN_TRAINING_PROVIDER = 'garmin_training'
 
 /** Older than any version of a workout, so that the next run looks at it. */
 const NEVER = new Date(0)
+/** In place of the content hash: the workout was taken out of Garmin because it is skipped. */
+const SKIPPED_CONTENT = 'skipped'
 const DAY_MS = 24 * 60 * 60 * 1000
 /** How long a sent workout is followed after its day, for one that is moved to a later day. */
 const FOLLOWED_DAYS = 14
@@ -264,27 +267,49 @@ export async function sendWorkoutToGarmin(
 }
 
 async function removeFromGarmin(integration: Integration, sent: GarminSentWorkout) {
+  await takeOutOfGarmin(integration, sent)
+  await prisma.garminSentWorkout.deleteMany({ where: { id: sent.id } })
+}
+
+/** The record of what was sent stays, so that the workout can come back. */
+async function takeOutOfGarmin(integration: Integration, sent: GarminSentWorkout) {
   await markOutOfSync(sent.plannedWorkoutId)
   await deleteAtGarmin(integration, sent.garminWorkoutId, sent.garminScheduleId)
   await prisma.plannedWorkoutPublishTarget.deleteMany({
     where: { plannedWorkoutId: sent.plannedWorkoutId, provider: GARMIN_TRAINING_PROVIDER }
   })
-  await prisma.garminSentWorkout.deleteMany({ where: { id: sent.id } })
 }
 
 /** Brings one sent workout at Garmin in line with the planned one. Hold the lock. */
 async function followWorkout(
   integration: Integration,
   sentId: string,
-  firstOpenDay: Date
+  today: Date
 ): Promise<'updated' | 'removed' | 'unchanged'> {
   const sent = await prisma.garminSentWorkout.findUnique({ where: { id: sentId } })
   if (!sent) return 'unchanged'
   const current = await prisma.plannedWorkout.findUnique({
     where: { id: sent.plannedWorkoutId },
-    select: { updatedAt: true, ...COMPLETION_FIELDS }
+    select: { updatedAt: true, date: true, ...COMPLETION_FIELDS }
   })
   if (current && isCompletedPlannedWorkout(current)) return 'unchanged'
+
+  if (current?.completionStatus === 'SKIPPED') {
+    const isGone = sent.contentHash === SKIPPED_CONTENT
+    if (!isGone) await takeOutOfGarmin(integration, sent)
+    await prisma.garminSentWorkout.update({
+      where: { id: sent.id },
+      data: {
+        garminScheduleId: null,
+        contentHash: SKIPPED_CONTENT,
+        workoutUpdatedAt: current.updatedAt,
+        date: current.date,
+        attempts: 0,
+        error: null
+      }
+    })
+    return isGone ? 'unchanged' : 'removed'
+  }
 
   const loaded = await loadPlannedWorkoutPublishContext(sent.userId, sent.plannedWorkoutId)
   if (!loaded.ok) {
@@ -301,7 +326,7 @@ async function followWorkout(
     return 'removed'
   }
 
-  if (loaded.context.workout.date < firstOpenDay) {
+  if (loaded.context.workout.date < today) {
     // Moved to a day that is over, so the watch must not offer it on the old one.
     await removeFromGarmin(integration, sent)
     return 'removed'
@@ -362,12 +387,13 @@ async function adoptSentWorkouts(firstOpenDay: Date) {
 }
 
 /**
- * Updates the workouts that athletes sent to Garmin and that were changed, moved or deleted since.
- * Past and completed workouts stay as they were on the watch.
+ * Updates the workouts that athletes sent to Garmin and that were changed, moved, skipped or
+ * deleted since. A skipped one comes back when the skip is undone. Past and completed workouts stay
+ * as they were on the watch.
  */
 export async function syncSentGarminWorkouts(now = new Date()) {
   const result = { updated: 0, removed: 0, failed: 0 }
-  // It can still be yesterday for the athlete.
+  // It can still be yesterday for some athletes.
   const firstOpenDay = new Date(now.getTime() - DAY_MS / 2)
   firstOpenDay.setUTCHours(0, 0, 0, 0)
   const oldestFollowed = new Date(now.getTime() - FOLLOWED_DAYS * DAY_MS)
@@ -385,7 +411,8 @@ export async function syncSentGarminWorkouts(now = new Date()) {
       select: { id: true, date: true, updatedAt: true, ...COMPLETION_FIELDS }
     }),
     prisma.integration.findMany({
-      where: { provider: 'garmin', userId: { in: sentWorkouts.map((sent) => sent.userId) } }
+      where: { provider: 'garmin', userId: { in: sentWorkouts.map((sent) => sent.userId) } },
+      include: { user: { select: { timezone: true } } }
     })
   ])
   const workoutById = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -399,8 +426,10 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     const integration = integrationByUser.get(sent.userId)
     if (!integration || failingAthletes.has(sent.userId)) continue
     if (isOtherGarminAccount(integration, sent)) continue
+    const { timezone } = integration.user
+    const today = timezone ? getUserLocalDate(timezone, now) : firstOpenDay
     const workout = workoutById.get(sent.plannedWorkoutId)
-    if (sent.date < firstOpenDay && (!workout || workout.date < firstOpenDay)) continue
+    if (sent.date < today && (!workout || workout.date < today)) continue
     if (workout) {
       if (isCompletedPlannedWorkout(workout)) continue
       const isSameDay =
@@ -415,7 +444,7 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     try {
       const outcome = await withGarminTrainingLock(
         sent.plannedWorkoutId,
-        () => followWorkout(integration, sent.id, firstOpenDay),
+        () => followWorkout(integration, sent.id, today),
         0
       )
       if (outcome !== 'unchanged') result[outcome]++

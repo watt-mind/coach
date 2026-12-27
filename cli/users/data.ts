@@ -69,7 +69,9 @@ dataCommand
       const collector = new UserUniverseCollector(prisma, user.id)
       const bundle: Record<string, any> = await collector.bundle()
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output
@@ -80,7 +82,11 @@ dataCommand
         : path.join(outputDir, filename)
 
       // Handle binary data (FitFiles) serialization
-      const content = JSON.stringify(bundle, null, 2)
+      const content = JSON.stringify(
+        bundle,
+        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
+        2
+      )
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
         const compressed = zlib.gzipSync(content)
@@ -127,8 +133,9 @@ dataCommand
       const url = `${host.replace(/\/$/, '')}/api/profile/export`
 
       const response = await fetch(url, {
+        redirect: 'error',
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          'X-API-Key': apiKey,
           Accept: 'application/json'
         }
       })
@@ -142,7 +149,9 @@ dataCommand
       const bundle = await response.json()
       console.log(chalk.green(`\n✅ Data received for: ${bundle.profile.email}`))
 
-      const outputDir = options.output || path.join(process.cwd(), 'backups', 'exports')
+      const outputDir = options.output
+        ? path.dirname(path.resolve(options.output))
+        : path.join(process.cwd(), 'backups', 'exports')
       await fs.mkdir(outputDir, { recursive: true })
 
       const filename = options.output
@@ -152,7 +161,11 @@ dataCommand
         ? path.resolve(options.output)
         : path.join(outputDir, filename)
 
-      const content = JSON.stringify(bundle, null, 2)
+      const content = JSON.stringify(
+        bundle,
+        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
+        2
+      )
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
         const compressed = zlib.gzipSync(content)
@@ -199,15 +212,6 @@ dataCommand
       }
 
       const bundle = JSON.parse(content)
-
-      // Revive Buffers in FitFiles
-      if (bundle.activities?.fitFiles) {
-        bundle.activities.fitFiles.forEach((f: any) => {
-          if (f.fileData && f.fileData.type === 'Buffer') {
-            f.fileData = Buffer.from(f.fileData.data)
-          }
-        })
-      }
 
       console.log(chalk.cyan(`Found data for: ${bundle.profile.email}`))
       console.log(chalk.yellow(`Injecting data universe into local database...`))

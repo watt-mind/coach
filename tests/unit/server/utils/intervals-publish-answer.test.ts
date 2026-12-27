@@ -3,6 +3,7 @@ import {
   createIntervalsPlannedWorkout,
   updateIntervalsPlannedWorkout
 } from '../../../../server/utils/intervals'
+import { getWorkoutDate } from '../../../../server/utils/nutrition-domain/workout'
 
 const integration = { accessToken: 'token', externalUserId: 'i1' } as any
 const workout = {
@@ -42,6 +43,27 @@ it('keeps what Intervals.icu answers', async () => {
   expect(updated).toMatchObject(event)
   expect(updated).not.toHaveProperty('duration')
 })
+
+it.each([null, ''])(
+  'sends the time that fueling assumes for a workout without one (%j)',
+  async (startTime) => {
+    answer({ id: 12 })
+    const saved = { ...workout, startTime }
+    const events = [
+      await createIntervalsPlannedWorkout(integration, saved),
+      await updateIntervalsPlannedWorkout(integration, '12', saved)
+    ]
+    const planned = { date: workout.date, completed: false, startTime }
+    const fueled = new Date(getWorkoutDate(planned, 'UTC')).toISOString().slice(0, 19)
+
+    for (const { start_date_local } of vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => JSON.parse(String(init!.body)))) {
+      expect(start_date_local).toBe(fueled)
+    }
+    expect(events).toHaveLength(2)
+  }
+)
 
 it('makes up no id for a new event', async () => {
   answer({})

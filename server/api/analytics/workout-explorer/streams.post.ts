@@ -1,19 +1,30 @@
 import { z } from 'zod/v3'
 import type { ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { getAccessibleWorkout } from '../../../utils/analyticsScope'
 import {
   attachStreamToWorkout,
   type WorkoutStreamSeriesField
 } from '../../../utils/repositories/workoutStreamRepository'
 import { lttb } from '../../../utils/analytics/lttb'
-import { calculateVirtualStream, type VirtualField } from '../../../utils/analytics/virtual-streams'
+import {
+  calculateVirtualStream,
+  hasCrankTorque,
+  type VirtualField
+} from '../../../utils/analytics/virtual-streams'
+import { DEFAULT_W_PRIME } from '../../../utils/performance-metrics'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-label'
+import { lapSplitsForAthlete } from '../../../utils/pacing'
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { formatUserDate } from '../../../utils/date'
+import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
+import { findWorkoutFtp } from '../../../utils/workout-ftp'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
+import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 const schema = z.object({
   analysis: z.object({
@@ -68,18 +79,40 @@ function formatFieldLabel(field: string) {
 }
 
 /**
- * Compute a simple rolling average over a numeric array.
- * windowSec is in seconds; sampleInterval is the average time per sample.
+ * The average of the last `windowSeconds`, each sample weighted by the time it stands for.
+ * Samples without a reading don't count; a window without any has no average.
  */
-function rollingAverage(values: number[], windowSize: number): number[] {
-  const result: number[] = new Array(values.length).fill(null)
+function rollingAverage(
+  values: (number | null)[],
+  times: number[],
+  windowSeconds: number
+): (number | null)[] {
+  const covered = sampleCoverageSeconds(times)
+  const result: (number | null)[] = new Array(values.length).fill(null)
   let sum = 0
+  let total = 0
+  let start = 0
+  const add = (i: number, sign: 1 | -1) => {
+    const value = values[i] ?? null
+    const seconds = covered[i] ?? 0
+    if (value === null || seconds <= 0) return
+    sum += sign * value * seconds
+    total += sign * seconds
+  }
 
   for (let i = 0; i < values.length; i++) {
-    sum += values[i] ?? 0
-    if (i >= windowSize) sum -= values[i - windowSize] ?? 0
-    const count = Math.min(i + 1, windowSize)
-    result[i] = Math.round(sum / count)
+    add(i, 1)
+    while (start < i && times[start]! <= times[i]! - windowSeconds) add(start++, -1)
+    // The oldest sample can reach back past the window; only its part inside counts
+    const oldest = values[start] ?? null
+    const outside =
+      oldest === null
+        ? 0
+        : Math.max(0, (covered[start] ?? 0) - (times[start]! - times[i]! + windowSeconds))
+    // Whole seconds, so that what is subtracted again leaves no rounding dust behind.
+    if (total - outside > 0.5) {
+      result[i] = Math.round((sum - (oldest ?? 0) * outside) / (total - outside))
+    }
   }
 
   return result
@@ -100,11 +133,15 @@ function buildLapAnnotations(
   // Compute cumulative start/end in the alignment axis
   const annotations: Record<string, any> = {}
   let cursor = 0
+  let elapsed = 0
 
   for (let i = 0; i < lapSplits.length; i++) {
     const split = lapSplits[i]
-    const duration =
-      Number(split.time ?? split.duration ?? split.elapsedTime ?? split.elapsed_time ?? 0) || 0
+    // Laps leave out pauses, the axis has them.
+    const duration = split.endTime
+      ? split.endTime - elapsed
+      : Number(split.time ?? split.duration ?? split.elapsedTime ?? split.elapsed_time ?? 0) || 0
+    elapsed += duration
     const distance = Number(split.distance ?? split.distanceMeters ?? 0) || 0
 
     const lapStart = cursor
@@ -157,7 +194,11 @@ export default defineEventHandler(async (event) => {
       : [analysis.field]
 
   const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'latlng', 'lapSplits'])
-  if (analysis.alignment === 'distance' || analysis.range?.alignment === 'distance') {
+  if (
+    analysis.alignment === 'distance' ||
+    analysis.range?.alignment === 'distance' ||
+    user.distanceUnits === 'Miles'
+  ) {
     requiredSeries.add('distance')
   }
   for (const field of requestedFields) {
@@ -175,6 +216,8 @@ export default defineEventHandler(async (event) => {
       requiredSeries.add('watts')
     }
   }
+  // Tells where the power meter was off, see `measuredPower`
+  if (requiredSeries.has('watts')) requiredSeries.add('extrasMeta')
 
   // Always load sport settings when power or HR fields are requested (needed for FTP/LTHR annotations)
   const needsSportSettings =
@@ -184,16 +227,23 @@ export default defineEventHandler(async (event) => {
     requestedFields.includes('w_balance')
 
   // 1. Fetch Workout and Streams
-  const workoutRecord = await getAccessibleWorkout(user.id, analysis.workoutId, {
-    select: {
-      id: true,
-      userId: true,
-      title: true,
-      date: true,
-      type: true,
-      user: { select: { name: true, timezone: true } }
+  const workoutRecord = await getAccessibleWorkout(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId,
+    {
+      select: {
+        id: true,
+        userId: true,
+        title: true,
+        date: true,
+        type: true,
+        source: true,
+        ftp: true,
+        wPrime: true,
+        user: { select: { name: true, timezone: true } }
+      }
     }
-  })
+  )
 
   if (!workoutRecord) {
     throw createError({ statusCode: 404, statusMessage: 'Workout streams not found' })
@@ -217,7 +267,7 @@ export default defineEventHandler(async (event) => {
   const rawStreams = {
     time: toNumberArray(workout.streams.time),
     distance: toNumberArray(workout.streams.distance),
-    watts: toNumberArray(workout.streams.watts),
+    watts: measuredPower(workout.streams),
     heartrate: toNumberArray(workout.streams.heartrate),
     cadence: toNumberArray(workout.streams.cadence),
     velocity: toNumberArray(workout.streams.velocity),
@@ -225,22 +275,28 @@ export default defineEventHandler(async (event) => {
     grade: toNumberArray(workout.streams.grade)
   }
 
-  const ftp = sportSettings?.ftp || null
+  // The one of the workout's day, not today's
+  const ftp = sportSettings ? await findWorkoutFtp(workoutRecord.userId, workoutRecord) : null
   const lthr = sportSettings?.lthr || null
-  const wPrime = sportSettings?.wPrime || 20000
+  const wPrime = workoutRecord.wPrime || sportSettings?.wPrime || DEFAULT_W_PRIME
 
-  function resolveFieldValues(field: string) {
+  function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
-      let values = rawStreams[field as keyof typeof rawStreams] || []
+      let values = toStreamReadings(
+        field === 'watts' ? rawStreams.watts : (workout!.streams as any)[field],
+        field
+      )
       if (field === 'velocity') {
         // The velocity stream is persisted in m/s; the explorer charts km/h.
-        values = values.map((v) => Number(metresPerSecondToKmh(v).toFixed(1)))
+        values = values.map((v) => (v === null ? null : Number(metresPerSecondToKmh(v).toFixed(1))))
       }
       if (field === 'cadence') {
         values = toCanonicalCadenceStream(values, workout!.type)
       }
       return values
     }
+
+    if (field === 'torque' && !hasCrankTorque(workout!.type)) return []
 
     return calculateVirtualStream(field as VirtualField, rawStreams, {
       ftp: ftp || undefined,
@@ -255,12 +311,12 @@ export default defineEventHandler(async (event) => {
   const primarySeries = fieldSeries[0]
   const values = primarySeries?.values || []
 
-  if (values.length === 0) {
+  if (!hasReading(values)) {
     return {
       labels: [],
       datasets: [],
       unsupportedReason:
-        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w > 0)
+        primarySeries?.field === 'w_balance' && !ftp && rawStreams.watts.some((w) => w! > 0)
           ? "Set an FTP to see the W' balance of this workout."
           : `No ${analysis.field} data was available for this workout.`
     }
@@ -276,7 +332,8 @@ export default defineEventHandler(async (event) => {
 
   interface Point {
     x: number
-    y: number
+    /** Null where the sensor sent nothing. */
+    y: number | null
     /** Position in the raw streams; x values repeat while the athlete stands still. */
     index?: number
     lat?: number
@@ -285,7 +342,7 @@ export default defineEventHandler(async (event) => {
 
   const latlng = workout.streams.latlng as any[]
   const fullPrimaryPoints: Point[] = axis.map((x, i) => {
-    const point: Point = { x, y: values[i] || 0, index: i }
+    const point: Point = { x, y: values[i] ?? null, index: i }
     const coord = Array.isArray(latlng) ? latlng[i] : null
     if (Array.isArray(coord) && coord.length >= 2) {
       point.lat = coord[0]
@@ -299,11 +356,14 @@ export default defineEventHandler(async (event) => {
   const filteredPrimaryPoints = range
     ? fullPrimaryPoints.filter((_, i) => rangeAxis[i]! >= range.start && rangeAxis[i]! <= range.end)
     : fullPrimaryPoints
+  // A gap has no height of its own to pick samples by, so it counts at the reading before it.
+  let latestReading = values.find((value) => value !== null) ?? 0
+  const samplingHeights = values.map((value) => (latestReading = value ?? latestReading))
   const sampledPrimaryPoints = lttb(
     filteredPrimaryPoints,
     analysis.limit,
     (p) => p.x,
-    (p) => p.y
+    (p) => samplingHeights[p.index!] ?? 0
   )
 
   const athleteLabel = workout.user?.name || 'Athlete'
@@ -312,13 +372,13 @@ export default defineEventHandler(async (event) => {
 
   // 4. Build datasets
   const datasets: any[] = fieldSeries
-    .filter((series) => series.values.length > 0)
+    .filter((series) => hasReading(series.values))
     .map((series) => {
       const points = sampledPrimaryPoints.map(({ x, index }) => {
         const originalIndex = index!
         const point: Point = {
           x,
-          y: series.values[originalIndex] || 0
+          y: series.values[originalIndex] ?? null
         }
 
         const coord = Array.isArray(latlng) ? latlng[originalIndex] : null
@@ -348,18 +408,12 @@ export default defineEventHandler(async (event) => {
   // 5. Rolling 30s average for single-field power or HR
   if (isSingleField && (primaryField === 'watts' || primaryField === 'heartrate')) {
     const rawFieldValues = primarySeries!.values
-    const timeStream = rawStreams.time
-    const avgSampleInterval =
-      timeStream.length > 1
-        ? (timeStream[timeStream.length - 1]! - timeStream[0]!) / (timeStream.length - 1)
-        : 1
-    const windowSize = Math.max(5, Math.round(30 / avgSampleInterval))
-    const smoothed = rollingAverage(rawFieldValues, windowSize)
+    const smoothed = rollingAverage(rawFieldValues, rawStreams.time, 30)
 
     // Sample the smoothed series at the same x positions
     const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({
       x,
-      y: smoothed[index!] ?? 0
+      y: smoothed[index!] ?? null
     }))
 
     const color = STREAM_FIELD_COLORS[primaryField] || 'blue'
@@ -427,7 +481,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 7. Lap band shading from lapSplits
-  const lapSplits = Array.isArray(workout.streams.lapSplits) ? workout.streams.lapSplits : []
+  const lapSplits = lapSplitsForAthlete(workout.streams, user.distanceUnits, workout.type) ?? []
   const totalTime = rawStreams.time[rawStreams.time.length - 1] ?? 0
   const totalDistance = rawStreams.distance[rawStreams.distance.length - 1] ?? 0
   const lapAnnotations = buildLapAnnotations(

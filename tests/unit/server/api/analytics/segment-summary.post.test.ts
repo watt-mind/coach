@@ -21,7 +21,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     workout: {
       findUnique: vi.fn(async () => ({ userId: 'user-1', type: 'Ride' })),
       findFirst: vi.fn(async () => ({ id: 'w1', type: 'Ride' }))
-    }
+    },
+    user: { findUnique: vi.fn(async () => null) }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => {
@@ -32,7 +33,14 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   }
 })
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => null),
+    getDefault: vi.fn(async () => null)
+  }
+}))
+
+vi.mock('../../../../../server/utils/workout-ftp', () => ({
+  findWorkoutFtp: vi.fn(async () => null)
 }))
 
 const summarize = (extra: Record<string, unknown>) => {
@@ -84,6 +92,7 @@ describe('workout explorer summary of an empty selection', () => {
       range: { start: 5, end: 90, alignment: 'elapsed_time' }
     })
 
-    expect(result.datasets[0].data).toEqual([250])
+    // 5 s at 200 W, then 10 s at 300 W
+    expect(result.datasets[0].data).toEqual([expect.closeTo(266.67)])
   })
 })

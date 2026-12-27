@@ -36,6 +36,7 @@ async function listedIds(activities: any[]) {
     )
   )
   const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+  ;(wrapper.vm as any).currentDate = new Date('2026-12-10')
   await flushPromises()
   return (wrapper.vm as any).sortedActivities.map((a: any) => a.id)
 }
@@ -54,6 +55,22 @@ describe('activity list order', () => {
     expect(ids).toEqual(['morning', 'goal', 'untimed', 'evening'])
   })
 
+  it('lists only the chosen month, although the answer has whole weeks', async () => {
+    const ids = await listedIds([
+      { id: 'november', source: 'planned', type: 'Run', date: '2026-11-30T00:00:00.000Z' },
+      {
+        id: 'note',
+        source: 'note',
+        type: 'Note',
+        date: '2026-11-29T00:00:00.000Z',
+        endDate: '2026-12-02T00:00:00.000Z'
+      },
+      { id: 'last', source: 'planned', type: 'Run', date: '2026-12-31T00:00:00.000Z' },
+      { id: 'january', source: 'planned', type: 'Run', date: '2027-01-01T00:00:00.000Z' }
+    ])
+    expect(ids).toEqual(['last', 'note'])
+  })
+
   it('sorts a planned workout by its scheduled time', async () => {
     // Midday dates, so that the day is the same in the test machine's time zone
     const activities = [
@@ -68,4 +85,29 @@ describe('activity list order', () => {
     ]
     expect(await listedIds(activities)).toEqual(['run', 'ride'])
   })
+})
+
+it('opens and groups the calendar on the coached athlete’s day', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-07-31T12:00:00Z'))
+  session.value = { user: { id: 'coach', timezone: 'UTC' } }
+  useCoachingStore().actingAsUserId = 'athlete'
+  useUserStore().profile = { id: 'athlete', timezone: 'Pacific/Kiritimati' }
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  try {
+    const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+    const page = wrapper.vm as any
+    expect(page.currentDate.toISOString().slice(0, 10)).toBe('2026-08-01')
+    expect(page.isTodayDate(new Date('2026-08-01'))).toBe(true)
+    const ride = { source: 'completed', date: '2026-07-31T11:00:00Z' }
+    expect(page.formatActivityDateForList(ride)).toContain('Aug 1, 2026')
+    expect(
+      page.getActivityTimestamp({ source: 'planned', date: '2026-08-01', startTime: '01:00' })
+    ).toBe(Date.parse(ride.date))
+    wrapper.unmount()
+  } finally {
+    useCoachingStore().actingAsUserId = null
+    useUserStore().profile = null
+    vi.useRealTimers()
+  }
 })

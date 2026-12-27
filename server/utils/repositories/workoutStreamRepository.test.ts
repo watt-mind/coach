@@ -218,6 +218,28 @@ describe('findManyByWorkoutIds', () => {
     expect(db.workoutStreamV2.findUnique).not.toHaveBeenCalled()
   })
 
+  it('passes an infrastructure failure on when asked, but still leaves out unreadable rows', async () => {
+    db.workoutStreamV2.findMany.mockRejectedValue(new Error('statement timeout'))
+    const read = () =>
+      workoutStreamRepository.findManyByWorkoutIds(['a', 'b'], { throwOnFailure: true })
+    await expect(read()).rejects.toThrow('statement timeout')
+
+    db.$queryRaw.mockRejectedValue(new Error('pool timeout'))
+    const options = { throwOnFailure: true }
+    await expect(
+      workoutStreamRepository.findSeriesByWorkoutIds(['a'], ['time'], options)
+    ).rejects.toThrow('pool timeout')
+
+    db.workoutStreamV2.findMany.mockRejectedValue(decodeError('cadence[593]'))
+    db.$queryRaw.mockRejectedValue(decodeError('cadence[593]'))
+    db.workoutStreamV2.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where.workoutId === 'b') throw decodeError('cadence[593]')
+      return repairedRow('a')
+    })
+    db.workoutStream.findMany.mockResolvedValue([])
+    expect([...(await read()).keys()]).toEqual(['a'])
+  })
+
   it('leaves the clean path untouched', async () => {
     db.workoutStreamV2.findMany.mockResolvedValue([repairedRow('good-1')])
 
@@ -582,8 +604,8 @@ function findRawStreamReads(): string[] {
     // Exempt only this exact metadata projection; other reads in the file still fail.
     if (path === 'server/utils/services/deduplicationService.ts') {
       source = source.replace(
-        /select: \{\s*id: true,\s*plannedWorkoutId: true,\s*isDuplicate: true,\s*streams: \{ select: \{ id: true \} \}\s*\}/,
-        'select: { id: true, plannedWorkoutId: true, isDuplicate: true }'
+        /select: \{\s*id: true,\s*plannedWorkoutId: true,\s*manuallyEditedFields: true,\s*isDuplicate: true,\s*streams: \{ select: \{ id: true \} \}\s*\}/,
+        'select: { id: true, plannedWorkoutId: true, manuallyEditedFields: true, isDuplicate: true }'
       )
     }
 

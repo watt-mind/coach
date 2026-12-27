@@ -1,13 +1,17 @@
+import { refreshRecordingZones } from '../../utils/recording-zones'
 import { requireAuth } from '../../utils/auth-guard'
+import { withPlanOfLeg } from '../../utils/plan-leg'
+import { getUserTimezone, getStartOfLocalDateUTC, getEndOfLocalDateUTC } from '../../utils/date'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { withSportRecordTypes } from '../../../shared/personal-best-types'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../utils/pacing'
+import { analyzePacingStrategy, lapSplitsForAthlete } from '../../utils/pacing'
 import {
   buildWorkoutAnalysisFacts,
   buildWorkoutAnalysisFactsV2
 } from '../../utils/workout-analysis-facts'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
   openAPI: {
@@ -86,7 +90,8 @@ const DETAIL_PLANNED_WORKOUT_SELECT = {
   managedBy: true,
   trainingWeekId: true,
   syncStatus: true,
-  modifiedLocally: true
+  modifiedLocally: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 2 }
 } as const
 
 const WORKOUT_DETAIL_INCLUDE = {
@@ -141,13 +146,14 @@ export default defineEventHandler(async (event) => {
   if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
     const dateObj = new Date(`${id}T00:00:00Z`)
     if (!isNaN(dateObj.getTime())) {
+      const timezone = await getUserTimezone(user.id)
       // Find workouts for this date. If there are multiple, get the most recent one (non-duplicate).
       workout = await prisma.workout.findFirst({
         where: {
           userId: user.id,
           date: {
-            gte: new Date(`${id}T00:00:00Z`),
-            lte: new Date(`${id}T23:59:59Z`)
+            gte: getStartOfLocalDateUTC(timezone, id),
+            lte: getEndOfLocalDateUTC(timezone, id)
           },
           isDuplicate: false
         },
@@ -171,11 +177,15 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  const leg = await withPlanOfLeg(workout)
+  workout = leg.workout
+
   const [llmUsage, prevWorkout, nextWorkout, sportSettings, storedStreams] = await Promise.all([
     prisma.llmUsage.findFirst({
       where: {
         entityId: workout.id,
-        entityType: 'Workout'
+        entityType: 'Workout',
+        success: true
       },
       orderBy: { createdAt: 'desc' },
       select: {
@@ -187,19 +197,19 @@ export default defineEventHandler(async (event) => {
     prisma.workout.findFirst({
       where: {
         userId: user.id,
-        date: { lt: workout.date },
-        isDuplicate: false
+        isDuplicate: false,
+        OR: [{ date: { lt: workout.date } }, { date: workout.date, id: { lt: workout.id } }]
       },
-      orderBy: { date: 'desc' },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
       select: { id: true }
     }),
     prisma.workout.findFirst({
       where: {
         userId: user.id,
-        date: { gt: workout.date },
-        isDuplicate: false
+        isDuplicate: false,
+        OR: [{ date: { gt: workout.date } }, { date: workout.date, id: { gt: workout.id } }]
       },
-      orderBy: { date: 'asc' },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
       select: { id: true }
     }),
     sportSettingsRepository.getForActivityType(user.id, workout.type || ''),
@@ -207,7 +217,10 @@ export default defineEventHandler(async (event) => {
   ])
 
   const userProfile = {
-    weight: user.weight,
+    ftp: user.ftp,
+    lthr: user.lthr,
+    maxHr: user.maxHr,
+    weight: (await bodyMetricResolver.resolveEffectiveWeight(user.id, user)).value,
     weightUnits: user.weightUnits,
     distanceUnits: user.distanceUnits,
     language: user.language
@@ -215,7 +228,8 @@ export default defineEventHandler(async (event) => {
 
   const streams = storedStreams && {
     ...storedStreams,
-    lapSplits: withLapPaceUnits(storedStreams.lapSplits, userProfile.distanceUnits)
+    ...refreshRecordingZones(event, user.id, workout, storedStreams, sportSettings).updates,
+    lapSplits: lapSplitsForAthlete(storedStreams, userProfile.distanceUnits, workout.type)
   }
   if (streams) {
     workout.streams = streams
@@ -241,6 +255,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...workout,
     plannedMatchDisabled: Boolean(workout.autoLinkDisabledAt),
+    isPlanComparable: leg.isPlanComparable,
     analysisOutdated: isAnalysisOutdated(workout),
     personalBests: withSportRecordTypes(workout.personalBests ?? []),
     streams,

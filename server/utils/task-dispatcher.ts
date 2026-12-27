@@ -1,16 +1,20 @@
+import { setTimeout as wait } from 'node:timers/promises'
+import { acquireExclusiveLock } from './exclusive-lock'
 import { createHash, randomUUID } from 'node:crypto'
 import { runs, tasks } from '@trigger.dev/sdk/v3'
 import type { Job, JobsOptions } from 'bullmq'
 import { getRedisConnection, mainTaskQueue } from './queue'
 import { executeRegisteredTask, getCurrentTaskExecution, hasTaskHandler } from './task-registry'
 import { isRunFresh, safeTriggerTask } from './trigger-check'
-import { getRetryDelayMs, isAbortTaskError } from './task-retry'
+import { getRetryDelayMs, isAbortTaskError, runWithDeadline } from './task-retry'
 import taskManifest from './task-manifest.json' with { type: 'json' }
 
 export type TaskQueueDriver = 'trigger' | 'redis' | 'inline'
 
 export interface TaskDispatchOptions {
   id?: string
+  /** Share concurrent dispatches without retaining a completed job. */
+  activeKey?: string
   idempotencyKey?: string
   idempotencyKeyTTL?: string
   delay?: number | string
@@ -202,6 +206,42 @@ function getTaskDefinition(taskIdentifier: string): TaskDefinition | undefined {
   return taskDefinitionById.get(taskIdentifier)
 }
 
+const inlineSlots = new Set<string>()
+
+// A child runs in its parent's worker slot. Only the provider permit is shared with queued jobs.
+export async function withTaskSlot<T>(
+  driver: TaskQueueDriver,
+  taskId: string,
+  work: () => Promise<T>,
+  { signal, onFull }: { signal?: AbortSignal; onFull?: () => Promise<never> } = {}
+) {
+  const queue = getTaskDefinition(taskId)?.queue
+  if (queue?.name !== 'withings-ingestion' || !queue.concurrencyLimit) return work()
+
+  for (;;) {
+    signal?.throwIfAborted()
+    for (let i = 0; i < queue.concurrencyLimit; i++) {
+      const key = queue.name + ':' + i
+      let release
+      if (driver === 'redis') {
+        release = await acquireExclusiveLock(getRedisConnection(), key)
+        if (!release) continue
+      } else {
+        if (inlineSlots.has(key)) continue
+        inlineSlots.add(key)
+        release = () => inlineSlots.delete(key)
+      }
+      try {
+        return await work()
+      } finally {
+        await release()
+      }
+    }
+    if (onFull) return onFull()
+    await wait(250, undefined, { signal })
+  }
+}
+
 /**
  * BullMQ's own exponential backoff cannot express a task's retry settings, so tasks that have
  * them use a custom strategy, which the worker resolves through this function.
@@ -336,12 +376,18 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
     job = (await mainTaskQueue.getJob(String(job.id))) ?? job
   }
   // A job that waits for a slot of its user was picked up before, but has not started.
+  // An initial scheduled delay has no pickup time. Backoff consumes an attempt,
+  // while a worker that only moved the job aside for a slot consumes none.
+  const waitingForSlot =
+    state === 'delayed' &&
+    job.processedOn != null &&
+    (job.attemptsMade === 0 || job.data?.slotWaitAttempt === job.attemptsMade)
   const hasStarted = state === 'active' || Boolean(job.finishedOn)
   const startedAtMs = (hasStarted && job.processedOn) || job.timestamp
   return {
     id: formatTaskRunId('redis', String(job.id)),
     taskIdentifier: job.name,
-    status: normalizeRedisStatus(state),
+    status: waitingForSlot ? 'QUEUED' : normalizeRedisStatus(state),
     startedAt: new Date(startedAtMs).toISOString(),
     ...(job.finishedOn ? { finishedAt: new Date(job.finishedOn).toISOString() } : {}),
     ...(job.returnvalue !== undefined ? { output: job.returnvalue } : {}),
@@ -350,6 +396,8 @@ async function redisJobToRun(job: Job): Promise<TaskRunRecord> {
   }
 }
 
+const dispatching = new Map<string, Promise<{ id: string }>>()
+
 /** Dispatches a task through Trigger.dev, Redis/BullMQ, or the in-process registry. */
 export async function dispatchTask(
   taskIdentifier: string,
@@ -357,6 +405,20 @@ export async function dispatchTask(
   options?: TaskDispatchOptions
 ): Promise<{ id: string }> {
   const driver = getTaskDriver()
+
+  if (options?.activeKey && driver !== 'redis') {
+    const { activeKey, ...rest } = options
+    const key = taskIdentifier + ':' + activeKey
+    const pending = dispatching.get(key)
+    if (pending) return pending
+    const request = dispatchTask(taskIdentifier, payload, rest)
+    dispatching.set(key, request)
+    try {
+      return await request
+    } finally {
+      dispatching.delete(key)
+    }
+  }
 
   if (driver === 'trigger') {
     const triggerOptions = toTriggerOptions(options)
@@ -396,10 +458,15 @@ export async function dispatchTask(
       backoff: getRedisBackoff(definition)
     }
 
+    if (options?.activeKey) {
+      // BullMQ simple mode releases this key on completion or final failure.
+      jobOptions.deduplication = { id: buildRedisJobId(taskIdentifier, options.activeKey)! }
+    }
     if (options?.delay !== undefined) {
       jobOptions.delay = parseDelay(options.delay)
     }
 
+    if (jobOptions.jobId) await forgetCanceledRun(jobOptions.jobId)
     const job = await mainTaskQueue.add(
       taskIdentifier,
       {
@@ -460,7 +527,9 @@ export async function dispatchTask(
   })
 
   try {
-    const output = await executeRegisteredTask(taskIdentifier, payload)
+    const output = await withTaskSlot(driver, taskIdentifier, () =>
+      executeRegisteredTask(taskIdentifier, payload)
+    )
     inlineRuns.set(id, {
       id,
       taskIdentifier,
@@ -521,19 +590,41 @@ export async function dispatchTaskAndWait<T = unknown>(
       options?.retry?.maxAttempts || definition?.retry?.maxAttempts || DEFAULT_REDIS_ATTEMPTS
     )
     const parentExecution = getCurrentTaskExecution()
+    let attemptPayload = payload
     for (let attemptNumber = 1; attemptNumber <= maxAttempts; attemptNumber++) {
+      let attemptSignal: AbortSignal | undefined
       try {
-        const output = await executeRegisteredTask(taskIdentifier, payload, {
-          runId: formatTaskRunId(driver, randomUUID()),
-          signal: parentExecution?.signal,
-          attemptNumber,
-          maxAttempts
-        })
+        const output = await withTaskSlot(
+          driver,
+          taskIdentifier,
+          () =>
+            runWithDeadline(
+              taskIdentifier,
+              definition?.maxDuration ?? 0,
+              (signal) => {
+                attemptSignal = signal
+                return executeRegisteredTask(taskIdentifier, attemptPayload, {
+                  updateRetryPayload: async (next) => {
+                    attemptPayload = next
+                  },
+                  runId: formatTaskRunId(driver, randomUUID()),
+                  signal,
+                  attemptNumber,
+                  maxAttempts
+                })
+              },
+              parentExecution?.signal
+            ),
+          { signal: parentExecution?.signal }
+        )
         return { ok: true, output: output as T }
       } catch (error) {
         if (
           attemptNumber === maxAttempts ||
+          // Out of time, its own or the parent's. Most tasks save their work even then, and another
+          // attempt would do all of it again while the parent keeps its slot.
           parentExecution?.signal?.aborted ||
+          attemptSignal?.aborted ||
           isAbortTaskError(error)
         ) {
           return { ok: false, error }
@@ -611,9 +702,7 @@ async function listRedisRunsLegacyScan(
   const redisRuns = await Promise.all(ownedJobs.map(redisJobToRun))
   return {
     jobs: ownedJobs,
-    runs: redisRuns
-      .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-      .slice(0, limit)
+    runs: mergeTaskRuns(redisRuns, [], limit)
   }
 }
 
@@ -653,15 +742,20 @@ async function readIndexedUserRuns(
   return Promise.all(ownedJobs.map(redisJobToRun))
 }
 
+/** Newest first. A run still going on is kept before a finished one, however long ago it started. */
 function mergeTaskRuns(primary: TaskRunRecord[], secondary: TaskRunRecord[], limit: number) {
   const byId = new Map<string, TaskRunRecord>()
   for (const run of primary) byId.set(run.id, run)
   for (const run of secondary) {
     if (!byId.has(run.id)) byId.set(run.id, run)
   }
+  const isActive = (run: TaskRunRecord) => Number(ACTIVE_RUN_STATUSES.has(run.status))
+  const newestFirst = (a: TaskRunRecord, b: TaskRunRecord) =>
+    new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
   return Array.from(byId.values())
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+    .sort((a, b) => isActive(b) - isActive(a) || newestFirst(a, b))
     .slice(0, limit)
+    .sort(newestFirst)
 }
 
 export async function listTaskRunsForUser(userId: string, limit = 20): Promise<TaskRunRecord[]> {
@@ -677,20 +771,19 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
     let warm: boolean
     let indexedRuns: TaskRunRecord[]
     try {
-      ;[warm, indexedRuns] = await Promise.all([
+      const [isWarm, recentRuns, activeRuns] = await Promise.all([
         isUserRunIndexWarm(indexClient),
-        readIndexedUserRuns(indexClient, userId, limit)
+        readIndexedUserRuns(indexClient, userId, limit),
+        readIndexedActiveRedisRuns(indexClient, userId)
       ])
+      warm = isWarm
+      indexedRuns = [...recentRuns, ...activeRuns]
     } catch {
       const { runs: legacyRuns } = await listRedisRunsLegacyScan(userId, limit, scanLimit)
       return legacyRuns
     }
 
-    if (warm) {
-      return indexedRuns
-        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
-        .slice(0, limit)
-    }
+    if (warm) return mergeTaskRuns(indexedRuns, [], limit)
 
     // While cw:user-runs-since is absent or younger than 24 h, keep scanning BullMQ so runs
     // queued by an older version or before a rollback are still visible alongside indexed runs.
@@ -706,6 +799,29 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
   }
 
   return listTriggerRunsForUser(userId, limit)
+}
+
+/**
+ * Which of these tags belong to a run that still waits or works, however many runs the user has.
+ * `listTaskRunsForUser` alone does not tell: it returns the newest ones only.
+ */
+export async function findActiveRunTags(userId: string, tags: string[]): Promise<Set<string>> {
+  if (getTaskDriver() === 'trigger') {
+    const found = await Promise.all(
+      tags.map(async (tag) => {
+        const response = await runs.list({ tag, limit: 10 })
+        return response.data.some((run) => ACTIVE_RUN_STATUSES.has(run.status)) ? tag : null
+      })
+    )
+    return new Set(found.filter((tag) => tag !== null))
+  }
+
+  // Large enough to cut off no run that the queue still holds.
+  const userRuns = await listTaskRunsForUser(userId, 10_000)
+  const active = new Set(
+    userRuns.filter((run) => ACTIVE_RUN_STATUSES.has(run.status)).flatMap((run) => run.tags ?? [])
+  )
+  return new Set(tags.filter((tag) => active.has(tag)))
 }
 
 async function listTriggerRunsForUser(
@@ -767,6 +883,33 @@ export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
     .slice(0, limit)
 }
 
+const canceledRunKey = (rawId: string) => `task-runs:canceled:${rawId}`
+
+/** A cancelled job is removed. This tells it apart from one that ran and was cleared later. */
+async function rememberCanceledRun(rawId: string, userIds: string[]) {
+  try {
+    await getRedisConnection().set(canceledRunKey(rawId), userIds.join(','), 'EX', 7 * 86_400)
+  } catch (error) {
+    console.warn(`Failed to remember the cancellation of run ${rawId}:`, error)
+  }
+}
+
+/** A new run can take the ID of a cancelled one. */
+async function forgetCanceledRun(rawId: string) {
+  try {
+    await getRedisConnection().del(canceledRunKey(rawId))
+  } catch (error) {
+    console.warn(`Failed to forget the cancellation of run ${rawId}:`, error)
+  }
+}
+
+export async function wasTaskRunCanceled(runId: string, userId: string): Promise<boolean> {
+  const { driver, rawId } = parseTaskRunId(runId)
+  if (driver !== 'redis') return false
+  const userIds = await getRedisConnection().get(canceledRunKey(rawId))
+  return Boolean(userIds?.split(',').includes(userId))
+}
+
 export async function cancelTaskRun(
   runId: string
 ): Promise<{ canceled: boolean; reason?: string }> {
@@ -781,6 +924,7 @@ export async function cancelTaskRun(
     }
     await job.remove({ removeChildren: true })
     const taggedUserIds = extractUserIdsFromTags(redisJobTags(job))
+    await rememberCanceledRun(rawId, taggedUserIds)
     if (taggedUserIds.length > 0) {
       await Promise.all(
         taggedUserIds.map((userId) =>
@@ -835,24 +979,25 @@ async function scanActiveRedisRuns(
 
 async function readIndexedActiveRedisRuns(
   indexClient: UserRunIndexRedis,
-  taskIdentifier: string,
-  userId: string
+  userId: string,
+  taskIdentifier?: string
 ): Promise<TaskRunRecord[]> {
   const activeKey = userActiveRunsIndexKey(userId)
   const members = await indexClient.smembers(activeKey)
-  const prefix = `${taskIdentifier}\0`
-  const matchingMembers = members.filter((m) => m.startsWith(prefix))
+  const matchingMembers = taskIdentifier
+    ? members.filter((m) => m.startsWith(activeRunMember(taskIdentifier, '')))
+    : members
   if (matchingMembers.length === 0) return []
 
   const staleMembers: string[] = []
   const activeRuns: TaskRunRecord[] = []
   const checks = await Promise.all(
     matchingMembers.map(async (member) => {
-      const memberJobId = member.slice(prefix.length)
+      const [memberTask, memberJobId = ''] = member.split('\0')
       const candidate = await mainTaskQueue.getJob(memberJobId)
       if (
         !candidate ||
-        candidate.name !== taskIdentifier ||
+        candidate.name !== memberTask ||
         !redisJobTags(candidate).includes(`user:${userId}`)
       ) {
         return { member, run: null as TaskRunRecord | null }
@@ -894,7 +1039,7 @@ async function listActiveRedisRuns(
   try {
     ;[warm, indexedRuns] = await Promise.all([
       isUserRunIndexWarm(indexClient),
-      readIndexedActiveRedisRuns(indexClient, taskIdentifier, userId)
+      readIndexedActiveRedisRuns(indexClient, userId, taskIdentifier)
     ])
   } catch {
     return scanActiveRedisRuns(taskIdentifier, userId)

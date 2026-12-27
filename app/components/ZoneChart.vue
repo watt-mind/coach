@@ -79,7 +79,7 @@
             />
             <div class="min-w-0">
               <div class="text-xs font-medium text-muted truncate">
-                {{ zone.name }}
+                {{ zoneLabel(zone.name) }}
               </div>
               <div class="text-2xs font-semibold text-highlighted tabular-nums">
                 {{ zone.min }}-{{ zone.max
@@ -135,7 +135,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-6">
             <div v-for="(zone, index) in currentZones" :key="index" class="relative">
               <div class="flex justify-between text-xs font-semibold mb-2.5">
-                <span class="text-muted">{{ zone.name }}</span>
+                <span class="text-muted">{{ zoneLabel(zone.name) }}</span>
                 <span class="text-highlighted tabular-nums">
                   {{ formatDuration(timeInZones[Number(index)] || 0) }}
                   <span class="text-muted ml-1"
@@ -180,11 +180,14 @@
     type ChartOptions
   } from 'chart.js'
   import { getZoneColor } from '~/utils/zone-colors'
+  import { measuredPower } from '../../shared/power-gaps'
+  import { calculateZoneSeconds, getZoneIndex, isValidHeartRate } from '../../shared/zone-times'
   import { getPreferredMetric, getSportSettingsForActivity } from '~/utils/sportSettings'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('workout')
+  const zoneLabel = useZoneLabel()
 
   ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale)
 
@@ -196,9 +199,6 @@
   }
 
   const props = defineProps<Props>()
-
-  // As in the weekly zone aggregation
-  const MAX_SAMPLE_GAP_SEC = 10
 
   const loading = ref(true)
   const error = ref<string | null>(null)
@@ -258,7 +258,8 @@
     // Categorize zones into groups (with null checks)
     const z1z2 = (percentages[0] || 0) + (percentages[1] || 0) // Easy/Endurance (Z1+Z2)
     const z3 = percentages[2] || 0 // Tempo (Z3)
-    const z4z5 = (percentages[3] || 0) + (percentages[4] || 0) // Threshold/VO2 Max (Z4+Z5)
+    const aboveZ4 = percentages.slice(4).reduce((sum, share) => sum + share, 0)
+    const z4z5 = (percentages[3] || 0) + aboveZ4 // Threshold and everything harder
 
     // Detection logic with confidence scoring
     let profile: TrainingProfile
@@ -284,7 +285,7 @@
         distribution: t.value('zone_dist_threshold', {
           tempo: formatNumber(z3 + (percentages[3] || 0)),
           easy: formatNumber(z1z2),
-          hard: formatNumber(percentages[4] || 0)
+          hard: formatNumber(aboveZ4)
         }),
         confidence: Math.min(100, (z3 + (percentages[3] || 0)) * 1.5)
       }
@@ -358,7 +359,7 @@
     const values =
       selectedZoneType.value === 'hr'
         ? localStreamData.value.heartrate
-        : localStreamData.value.watts
+        : measuredPower(localStreamData.value)
 
     if (!values || values.length === 0) {
       return { labels: [], datasets: [] }
@@ -372,8 +373,10 @@
     // Calculate which zone each point belongs to
     const zoneData = currentZones.value.map(() => new Array(sampledTime.length).fill(0))
 
-    sampledValues.forEach((value: number, i: number) => {
-      const zoneIndex = getZoneIndex(value)
+    sampledValues.forEach((value: number | null, i: number) => {
+      if (value === null || value === undefined) return
+      if (selectedZoneType.value === 'hr' && value <= 0) return
+      const zoneIndex = getZoneIndex(value, currentZones.value)
       if (zoneIndex >= 0) {
         zoneData[zoneIndex][i] = 1 // Mark this zone as active at this time
       }
@@ -382,7 +385,7 @@
     return {
       labels: sampledTime.map((t: number) => formatTime(t)),
       datasets: currentZones.value.map((zone: any, index: number) => ({
-        label: zone.name,
+        label: zoneLabel(zone.name),
         data: zoneData[index],
         backgroundColor: getZoneColor(index),
         borderWidth: 0,
@@ -398,40 +401,31 @@
     () => {
       if (!localStreamData.value) return
 
-      // The server's zone times cover the whole activity, so they win
-      const stored =
-        selectedZoneType.value === 'hr'
-          ? localStreamData.value.hrZoneTimes
-          : localStreamData.value.powerZoneTimes
-      if (stored?.length > 0) {
-        timeInZones.value = stored
-        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
-        return
-      }
-
       const time = localStreamData.value.time || []
       const values =
         selectedZoneType.value === 'hr'
           ? localStreamData.value.heartrate
-          : localStreamData.value.watts
+          : measuredPower(localStreamData.value)
 
-      if (!values || values.length === 0) {
-        timeInZones.value = []
-        totalTime.value = 0
+      // Stored zone times are from the boundaries of their day, so they only stand in without
+      // the readings to count against the boundaries shown here.
+      if (!values?.length || !time.length) {
+        const stored =
+          selectedZoneType.value === 'hr'
+            ? localStreamData.value.hrZoneTimes
+            : localStreamData.value.powerZoneTimes
+        timeInZones.value = stored || []
+        totalTime.value = timeInZones.value.reduce((a, b) => a + b, 0)
         return
       }
 
-      const timeInZonesCalc = new Array(currentZones.value.length).fill(0)
-
-      for (let i = 1; i < values.length; i++) {
-        const delta = time[i] - time[i - 1]
-        if (!(delta > 0) || delta > MAX_SAMPLE_GAP_SEC) continue // Skip pauses
+      const timeInZonesCalc = calculateZoneSeconds(
+        time,
+        values,
+        currentZones.value,
         // 0 bpm is a sensor gap
-        if (values[i] == null || (selectedZoneType.value === 'hr' && values[i] <= 0)) continue
-        const zoneIndex = getZoneIndex(values[i])
-        if (zoneIndex >= 0) timeInZonesCalc[zoneIndex] += delta
-      }
-
+        selectedZoneType.value === 'hr' ? isValidHeartRate : undefined
+      )
       timeInZones.value = timeInZonesCalc
       totalTime.value = timeInZonesCalc.reduce((a, b) => a + b, 0)
     },
@@ -506,24 +500,6 @@
   })
 
   // Helper functions
-  function getZoneIndex(value: number): number {
-    if (!currentZones.value || currentZones.value.length === 0) return -1
-
-    for (let i = 0; i < currentZones.value.length; i++) {
-      const zone = currentZones.value[i]
-      if (value >= zone.min && value <= zone.max) {
-        return i
-      }
-    }
-
-    // If value is above all zones, put it in the highest zone
-    if (value > currentZones.value[currentZones.value.length - 1].max) {
-      return currentZones.value.length - 1
-    }
-
-    return -1
-  }
-
   function formatTime(seconds: number): string {
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
@@ -686,6 +662,20 @@
         return 'i-ph-pulse-bold'
     }
   }
+
+  watch(
+    () => props.streamData,
+    (streamData) => {
+      if (streamData) localStreamData.value = streamData
+    }
+  )
+  watch(
+    () => props.activityType,
+    () => {
+      userZones.value = null
+      void fetchData()
+    }
+  )
 
   onMounted(() => {
     fetchData()

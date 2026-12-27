@@ -1,3 +1,5 @@
+import { refuseWrite } from './write-refusal'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { recommendationRepository } from '../repositories/recommendationRepository'
@@ -14,19 +16,23 @@ function normalizeSportType(type: string | null | undefined): string | undefined
   return type === 'Gym' ? 'WeightTraining' : type
 }
 
+/** In a type, a title or a description: the workout is done inside. */
+const INDOOR = /virtual|indoor|treadmill|\btrainer\b|ski-?\s?erg/i
+
 const isType = (type: string | undefined, ...parts: string[]) =>
   parts.some((part) => type?.toLowerCase().includes(part))
 
 /** Why a workout can't be done with what the athlete has, or null when nothing speaks against it. */
 function getMismatch(
-  type: string | undefined,
+  { type, title, description }: { type?: string; title: string; description: string },
   args: { bike_access?: boolean; gym_access?: boolean; indoor_only?: boolean }
 ): string | null {
   if (args.bike_access === false && isType(type, 'ride', 'cycl', 'bike')) return 'it needs a bike'
   if (args.gym_access === false && isType(type, 'weight', 'strength')) return 'it needs a gym'
   if (
     args.indoor_only &&
-    isType(type, 'gravel', 'mountain', 'trail', 'hike', 'walk', 'ski', 'openwater')
+    isType(type, 'gravel', 'mountain', 'trail', 'hik', 'walk', 'ski', 'openwater') &&
+    !INDOOR.test([type, title, description].join(' '))
   ) {
     return 'it is an outdoor workout'
   }
@@ -130,7 +136,28 @@ function formatActivityRecommendation(rec: {
   }
 }
 
-export const recommendationTools = (userId: string, timezone: string) => ({
+/**
+ * The chat model must name the version of a profile recommendation that the athlete saw. MCP clients
+ * may not send it yet, and approvals that are already open run without this check.
+ */
+const acceptSchema = <T extends z.ZodRawShape>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  shape: T
+) => {
+  const schema = z.object(shape)
+  return (mcpContext
+    ? schema
+    : schema.refine((input) => input.source !== 'profile' || !!input.generated_at, {
+        message:
+          'A profile recommendation needs generated_at: the generatedAt of the version the user saw'
+      })) as unknown as typeof schema
+}
+
+export const recommendationTools = (
+  userId: string,
+  timezone: string,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   recommend_workout: tool({
     description:
       'Recommend a specific workout based on the users goal and availability. This is read-only and does not create, schedule, publish, or sync a workout. If the user asks to generate, create, schedule, send, or sync a workout, use create_planned_workout instead.',
@@ -159,10 +186,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       if (activityRec && activityRec.status === 'COMPLETED') {
         const recommendation = formatActivityRecommendation(activityRec)
         const hasModifications = !!(activityRec.analysisJson as any)?.suggested_modifications
-        const mismatch = getMismatch(
-          'type' in recommendation ? recommendation.type : undefined,
-          args
-        )
+        const mismatch = getMismatch(recommendation, args)
         if (mismatch) {
           return {
             created: false,
@@ -186,7 +210,9 @@ export const recommendationTools = (userId: string, timezone: string) => ({
               ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
               : 'replaces' in recommendation
                 ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
-                : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+                : 'planned_workout_id' in recommendation
+                  ? 'This session is already on the calendar, so do not create it again. To change or publish it, pass the planned_workout_id as workout_id to the planned-workout tools.'
+                  : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }
@@ -253,13 +279,26 @@ export const recommendationTools = (userId: string, timezone: string) => ({
   }),
 
   get_recommendation_details: tool({
-    description: 'Get full details of a specific AI recommendation.',
+    description:
+      'Get full details of a specific AI recommendation, a daily workout recommendation or a profile recommendation.',
     inputSchema: z.object({
       recommendation_id: z.string()
     }),
     execute: async ({ recommendation_id }) => {
       const rec = await recommendationRepository.findById(recommendation_id, userId)
-      return rec || { error: 'Recommendation not found' }
+      if (rec) {
+        const { history: _history, ...current } = rec
+        return current
+      }
+
+      const activityRec = await activityRecommendationRepository.findById(recommendation_id, userId)
+      if (!activityRec) return { error: 'Recommendation not found' }
+      return {
+        ...formatActivityRecommendation(activityRec),
+        date: formatDateUTC(activityRec.date),
+        status: activityRec.status,
+        accepted: activityRec.userAccepted ?? false
+      }
     }
   }),
 
@@ -274,7 +313,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       const recs = await recommendationRepository.list(userId, {
         status,
         priority,
-        limit,
+        limit: limit + 1,
         select: {
           id: true,
           title: true,
@@ -290,20 +329,21 @@ export const recommendationTools = (userId: string, timezone: string) => ({
         }
       })
 
-      return { count: recs.length, recommendations: recs }
+      const recommendations = recs.slice(0, limit)
+      return { count: recommendations.length, recommendations, has_more: recs.length > limit }
     }
   }),
 
   accept_recommendation: tool({
     description:
       'Accept a daily activity recommendation or complete a profile recommendation. Activity recommendations update or create the planned workout for that day.',
-    inputSchema: z.object({
+    inputSchema: acceptSchema(mcpContext, {
       recommendation_id: z.string().describe('Recommendation ID'),
       source: z
         .enum(['activity', 'profile'])
         .optional()
         .describe(
-          'Recommendation source. Defaults to activity when accepting a daily workout suggestion.'
+          'Defaults to activity, a daily workout suggestion. Pass profile for one from list_pending_recommendations.'
         ),
       generated_at: z
         .string()
@@ -316,6 +356,14 @@ export const recommendationTools = (userId: string, timezone: string) => ({
     execute: async ({ recommendation_id, source = 'activity', generated_at }) => {
       if (source === 'profile') {
         return completeProfileRecommendation(userId, recommendation_id, generated_at)
+      }
+      // An approval can be given days later, and would then change a day that is over.
+      const rec = await activityRecommendationRepository.findById(recommendation_id, userId)
+      if (rec && rec.date < getUserLocalDate(timezone)) {
+        return refuseWrite({
+          success: false,
+          error: `This recommendation was for ${formatDateUTC(rec.date)}, which is over. Nothing was changed.`
+        })
       }
       return acceptActivityRecommendation(userId, recommendation_id)
     }

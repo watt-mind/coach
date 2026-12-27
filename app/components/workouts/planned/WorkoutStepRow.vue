@@ -91,6 +91,20 @@
 
         <!-- Col 4: Duration -->
         <div class="text-right pt-0.5">
+          <div v-if="!hasNestedSteps && isDistanceStep" class="flex items-center justify-end gap-1">
+            <UInput
+              v-model.number="localDistance"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('modal_distance')} (m)`"
+              type="number"
+              min="1"
+              size="xs"
+              variant="none"
+              class="w-14 p-0 text-right text-muted font-semibold text-2xs"
+              :ui="{ base: 'px-0 py-0' }"
+              @update:model-value="emitUpdate"
+            />
+            <span class="text-2xs text-muted font-medium">m</span>
+          </div>
           <div v-if="!hasNestedSteps" class="flex items-center justify-end gap-1">
             <UInput
               v-model.number="localDurationMin"
@@ -98,11 +112,12 @@
               type="number"
               size="xs"
               variant="none"
+              placeholder="--"
               class="w-14 p-0 text-right text-muted font-semibold text-2xs"
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span class="text-2xs text-muted font-medium">MIN</span>
+            <span class="text-2xs text-muted font-medium">min</span>
           </div>
         </div>
 
@@ -113,7 +128,7 @@
               <div class="flex items-center gap-1">
                 <UInput
                   v-model.number="localIntensityStart"
-                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
+                  :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp || isRange ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                   type="number"
                   size="xs"
                   variant="none"
@@ -121,7 +136,7 @@
                   :ui="{ base: 'px-0 py-0' }"
                   @update:model-value="handleIntensityStartChange"
                 />
-                <template v-if="localIsRamp">
+                <template v-if="localIsRamp || isRange">
                   <span class="text-2xs text-muted font-semibold">-</span>
                   <UInput
                     v-model.number="localIntensityEnd"
@@ -228,6 +243,21 @@
               @move="$emit('move', $event)"
             />
             <UInput
+              v-if="!hasNestedSteps && isDistanceStep"
+              v-model.number="localDistance"
+              :aria-label="`${localName || t('steps_name_placeholder')}: ${t('modal_distance')} (m)`"
+              type="number"
+              min="1"
+              size="xs"
+              variant="none"
+              class="w-14 p-0 text-right font-semibold"
+              :ui="{ base: 'px-0 py-0' }"
+              @update:model-value="emitUpdate"
+            />
+            <span v-if="!hasNestedSteps && isDistanceStep" class="text-2xs text-muted font-semibold"
+              >m</span
+            >
+            <UInput
               v-if="!hasNestedSteps"
               v-model.number="localDurationMin"
               :aria-label="`${localName || t('steps_name_placeholder')}: ${t('detail_duration_minutes')}`"
@@ -238,7 +268,7 @@
               :ui="{ base: 'px-0 py-0' }"
               @update:model-value="emitUpdate"
             />
-            <span v-if="!hasNestedSteps" class="text-2xs text-muted font-semibold">MIN</span>
+            <span v-if="!hasNestedSteps" class="text-2xs text-muted font-semibold">min</span>
             <UButton
               :aria-label="$t({ key: 'a11y_delete', ns: 'common' })"
               color="neutral"
@@ -266,13 +296,13 @@
             <div class="flex items-center gap-1">
               <UInput
                 v-model.number="localIntensityStart"
-                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
+                :aria-label="`${localName || t('steps_name_placeholder')}: ${localIsRamp || isRange ? $t({ key: 'intensity_start', ns: 'a11y' }) : t('detail_intensity')} (${intensityUnit})`"
                 type="number"
                 size="xs"
                 class="w-12 text-center font-semibold"
                 @update:model-value="handleIntensityStartChange"
               />
-              <template v-if="localIsRamp">
+              <template v-if="localIsRamp || isRange">
                 <span class="text-2xs text-muted">-</span>
                 <UInput
                   v-model.number="localIntensityEnd"
@@ -379,17 +409,25 @@
   import { useTranslate } from '@tolgee/vue'
   import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
 
+  import { prescribedStepLength } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
 
   import draggable from 'vuedraggable'
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
   import { safeRandomUUID } from '~/utils/uuid'
-  import { getTargetForMetric, getUnconvertibleUnit } from '~/utils/step-target-units'
-  import { createDraftStep, nestDraftStep } from '~/utils/workout-step-draft'
+  import {
+    getStepMetric,
+    getTargetForMetric,
+    getUnconvertibleUnit
+  } from '~/utils/step-target-units'
+  import { stepPaceTime, stepPaceUnit } from '~/utils/step-pace'
+  import { createDraftStep, nestDraftStep, toDurationMin } from '~/utils/workout-step-draft'
+  import { findZoneIndex, getStepZones } from '~/utils/step-zones'
   import { ZONE_COLORS } from '~/utils/zone-colors'
 
   const { t } = useTranslate('planned-workout')
+  const { units: distanceUnits } = useDistanceUnits()
 
   const props = defineProps<{
     step: any
@@ -421,13 +459,22 @@
     ].map(([value, key]) => ({ value: value!, label: t.value(key!) }))
   )
 
+  // A step planned by distance need not have a time, which is not the same as taking none.
+  const shownMinutes = (step: any): number | '' =>
+    step._durationMin || (Number(step.distance) > 0 ? '' : 0)
+
   // Local state
   const localName = ref(props.step.name || '')
   const localType = ref(props.step.type || 'Active')
-  const localDurationMin = ref(props.step._durationMin || 0)
+  const localDurationMin = ref(shownMinutes(props.step))
+  const localDistance = ref(props.step.distance || 0)
   const localIntensityStart = ref(props.step._intensityStartPct || 0)
   const localIntensityEnd = ref(props.step._intensityEndPct || 0)
   const localIsRamp = ref(!!props.step._isRamp)
+  const spansRange = () =>
+    !localIsRamp.value && localIntensityStart.value !== localIntensityEnd.value
+  // Stays set while the row is open: both ends can be equal for a moment while one is typed.
+  const isRange = ref(spansRange())
   // Some runs store the cadence of one leg, which is doubled to match the "spm" next to it.
   const shownCadence = (cadence: any) =>
     toCanonicalCadence(cadence, isRunningCadenceFamily(props.workoutType)) || null
@@ -439,13 +486,18 @@
   // Watch for external changes
   watch(
     () => props.step,
-    (newStep) => {
+    (newStep, oldStep) => {
       localName.value = newStep.name || ''
       localType.value = newStep.type || 'Active'
-      localDurationMin.value = newStep._durationMin || 0
+      localDurationMin.value = shownMinutes(newStep)
+      // An emptied input stays empty until a number is typed.
+      if (Number(localDistance.value) > 0 || newStep.uid !== oldStep?.uid) {
+        localDistance.value = newStep.distance || 0
+      }
       localIntensityStart.value = newStep._intensityStartPct || 0
       localIntensityEnd.value = newStep._intensityEndPct || 0
       localIsRamp.value = !!newStep._isRamp
+      if (spansRange()) isRange.value = true
       if (typedCadence === undefined || (newStep.cadence || null) !== typedCadence) {
         localCadence.value = shownCadence(newStep.cadence)
       }
@@ -457,112 +509,94 @@
   const hasNestedSteps = computed(
     () => Array.isArray(props.step.steps) && props.step.steps.length > 0
   )
+  const isDistanceStep = computed(
+    () => prescribedStepLength(props.step, props.workoutType).type === 'distance'
+  )
   const indentStyle = computed(() => ({ paddingLeft: `${Math.min(props.depth, 5) * 12}px` }))
 
+  // A step with only another kind of target keeps showing that one.
+  const rowMetric = computed(() => getStepMetric(props.step, props.metric))
+
   const absoluteUnit = computed(() =>
-    getUnconvertibleUnit(getTargetForMetric(props.step, props.metric), props.metric, props)
+    getUnconvertibleUnit(getTargetForMetric(props.step, rowMetric.value), rowMetric.value, props)
   )
 
   const intensityUnit = computed(() => {
     if (absoluteUnit.value) return absoluteUnit.value === 'w' ? 'W' : absoluteUnit.value
-    if (props.metric === 'power') return '%'
-    if (props.metric === 'hr') return '% LTHR'
-    return '% PACE'
+    if (rowMetric.value === 'power') return '%'
+    if (rowMetric.value === 'hr') return '% LTHR'
+    return `% ${t.value('steps_metric_upper_pace')}`
   })
 
   const intensityUnitShort = computed(() => (absoluteUnit.value ? intensityUnit.value : '%'))
 
   const cadenceUnit = computed(() => {
     if (props.workoutType) return resolveCadenceUnit(props.workoutType)
-    return props.metric === 'pace' ? 'spm' : 'rpm'
+    return rowMetric.value === 'pace' ? 'spm' : 'rpm'
   })
 
+  const paceContext = computed(() => ({
+    workoutType: props.workoutType,
+    distanceUnits: distanceUnits.value
+  }))
+
   const valueUnit = computed(() => {
-    if (props.metric === 'power') return 'W'
-    if (props.metric === 'hr') return 'bpm'
-    return '/KM'
+    if (rowMetric.value === 'power') return 'W'
+    if (rowMetric.value === 'hr') return 'bpm'
+    return stepPaceUnit(paceContext.value).label
   })
 
   const currentIntensity = computed(() => {
-    return localIsRamp.value
+    return localIsRamp.value || isRange.value
       ? (localIntensityStart.value + localIntensityEnd.value) / 200
       : localIntensityStart.value / 100
   })
 
-  const zoneName = computed(() => {
-    if (absoluteUnit.value) return '-'
-    const intensity = currentIntensity.value
-    let zones = []
-    let refValue = 0
+  const zoneIndex = computed(() =>
+    findZoneIndex(
+      currentIntensity.value,
+      getStepZones(rowMetric.value, props.sportSettings, props.userFtp)
+    )
+  )
 
-    if (props.metric === 'power') {
-      zones = props.sportSettings?.powerZones || []
-      refValue = props.sportSettings?.ftp || props.userFtp || 0
-    } else if (props.metric === 'hr') {
-      zones = props.sportSettings?.hrZones || []
-      refValue = props.sportSettings?.lthr || 0
-    } else {
-      zones = props.sportSettings?.paceZones || []
-      refValue = props.sportSettings?.thresholdPace || 0
-    }
-
-    if (zones.length > 0 && refValue > 0) {
-      const absValue = intensity * refValue
-      const idx = zones.findIndex((z: any) => absValue <= Number(z.max))
-      return idx !== -1 ? `Z${idx + 1}` : 'Z?'
-    }
-
-    // Fallback
-    if (intensity <= 0.55) return 'Z1'
-    else if (intensity <= 0.75) return 'Z2'
-    else if (intensity <= 0.9) return 'Z3'
-    else if (intensity <= 1.05) return 'Z4'
-    else if (intensity <= 1.2) return 'Z5'
-    return 'Z6'
-  })
+  const zoneName = computed(() => (absoluteUnit.value ? '-' : `Z${zoneIndex.value + 1}`))
 
   const stepColor = computed(() => {
     if (hasNestedSteps.value) return 'transparent'
     if (absoluteUnit.value) return chartColors.gray
-    const intensity = currentIntensity.value
-    let colorIdx = 0
-    if (intensity <= 0.55) colorIdx = 0
-    else if (intensity <= 0.75) colorIdx = 1
-    else if (intensity <= 0.9) colorIdx = 2
-    else if (intensity <= 1.05) colorIdx = 3
-    else if (intensity <= 1.2) colorIdx = 4
-    else colorIdx = 5
-
-    return ZONE_COLORS[colorIdx] || chartColors.gray
+    return ZONE_COLORS[zoneIndex.value] || chartColors.gray
   })
 
   const formattedValue = computed(() => {
     const intensity = currentIntensity.value
     let refValue = 0
-    if (props.metric === 'power') refValue = props.sportSettings?.ftp || props.userFtp || 0
-    else if (props.metric === 'hr') refValue = props.sportSettings?.lthr || 0
+    if (rowMetric.value === 'power') refValue = props.sportSettings?.ftp || props.userFtp || 0
+    else if (rowMetric.value === 'hr') refValue = props.sportSettings?.lthr || 0
     else refValue = props.sportSettings?.thresholdPace || 0
 
     if (!refValue) return '-'
 
-    if (props.metric === 'pace') {
-      const speedMps = intensity * refValue
-      if (!speedMps) return '-'
-      const secondsPerKm = 1000 / speedMps
-      const mins = Math.floor(secondsPerKm / 60)
-      const secs = Math.round(secondsPerKm % 60)
-      return `${mins}:${secs.toString().padStart(2, '0')}`
+    if (rowMetric.value === 'pace') {
+      return stepPaceTime(intensity * refValue, paceContext.value) ?? '-'
     }
 
     return Math.round(intensity * refValue)
   })
 
   function handleIntensityStartChange() {
-    if (!localIsRamp.value) {
+    if (!localIsRamp.value && !isRange.value) {
       localIntensityEnd.value = localIntensityStart.value
     }
     emitUpdate()
   }
+
+  type StepTimes = { durationSeconds?: number; duration?: number }
+  /** The distance typed last with the times it got, and the length before the typing. */
+  let typedDistance: {
+    distance: number
+    times: StepTimes
+    from: { distance: number; times: StepTimes }
+  } | null = null
 
   function emitUpdate() {
     const updatedStep = { ...props.step }
@@ -577,8 +611,8 @@
       typedCadence = localCadence.value || null
     }
     // The input holds rounded minutes, so only a changed value may overwrite the seconds.
-    if (localDurationMin.value !== (props.step._durationMin || 0)) {
-      updatedStep.durationSeconds = Math.round(localDurationMin.value * 60)
+    if (localDurationMin.value !== shownMinutes(props.step)) {
+      updatedStep.durationSeconds = Math.round(Number(localDurationMin.value) * 60)
       updatedStep.duration = updatedStep.durationSeconds
       // A typed time replaces the distance, which would otherwise still set the length.
       // An emptied input is no time yet, and the step would be left without any length.
@@ -588,8 +622,38 @@
       }
     }
 
+    const distance = Number(localDistance.value)
+    const oldDistance = Number(props.step.distance) || 0
+    if (isDistanceStep.value && distance > 0 && distance !== oldDistance) {
+      updatedStep.distance = distance
+      updatedStep.prescribedBy = 'distance'
+      // The time of the step is an estimate, which stays at the same speed. Every key press comes
+      // here, so it is counted from where the typing began: "3000" passes through 3 and 30, and
+      // their rounded times would add up to a wrong one.
+      const stepTimes = {
+        durationSeconds: props.step.durationSeconds,
+        duration: props.step.duration
+      }
+      const isStillTyping =
+        typedDistance?.distance === oldDistance &&
+        typedDistance.times.durationSeconds === stepTimes.durationSeconds &&
+        typedDistance.times.duration === stepTimes.duration
+      const from = isStillTyping ? typedDistance!.from : { distance: oldDistance, times: stepTimes }
+      const times = { ...stepTimes }
+      for (const field of ['durationSeconds', 'duration'] as const) {
+        const seconds = from.times[field]
+        if (!seconds || !from.distance) continue
+        times[field] = Math.max(1, Math.round((seconds * distance) / from.distance))
+        updatedStep[field] = times[field]
+      }
+      typedDistance = { distance, times, from }
+      localDurationMin.value = toDurationMin(
+        updatedStep.durationSeconds || updatedStep.duration || 0
+      )
+    }
+
     // Internal state for editor
-    updatedStep._durationMin = localDurationMin.value
+    updatedStep._durationMin = localDurationMin.value || 0
     updatedStep._intensityStartPct = localIntensityStart.value
     updatedStep._intensityEndPct = localIntensityEnd.value
     updatedStep._isRamp = localIsRamp.value
@@ -620,10 +684,10 @@
     }
 
     // Update the correct metric object and CLEAR others to prevent backend confusion
-    if (props.metric === 'power') {
+    if (rowMetric.value === 'power') {
       updatedStep.power = { ...target, units: unit || '%' }
       updatedStep.primaryTarget = 'power'
-    } else if (props.metric === 'hr') {
+    } else if (rowMetric.value === 'hr') {
       updatedStep.heartRate = { ...target, units: unit || 'LTHR' }
       updatedStep.primaryTarget = 'heartRate'
     } else {
@@ -659,7 +723,7 @@
 
   function toggleRamp() {
     localIsRamp.value = !localIsRamp.value
-    if (!localIsRamp.value) {
+    if (!localIsRamp.value && !isRange.value) {
       localIntensityEnd.value = localIntensityStart.value
     }
     emitUpdate()

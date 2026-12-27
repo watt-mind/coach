@@ -41,19 +41,22 @@ export async function runAdaptTrainingPlan(payload: {
     throw new Error('There are no days left to recalculate this week. Your plan was not changed.')
   }
 
-  // Same days that generate-weekly-plan replaces.
+  // Same days that generate-weekly-plan replaces. Sessions that belong to no plan stay.
   const existing = await prisma.plannedWorkout.findMany({
     where: { userId, date: { gte: weekStart, lte: weekEnd } }
   })
   const isReplaceable = (w: PlannedWorkout) =>
-    w.date > today && w.completed === false && w.managedBy === 'COACH_WATTS'
+    w.date > today &&
+    w.completed === false &&
+    w.managedBy === 'COACH_WATTS' &&
+    w.trainingWeekId !== null
   const anchorWorkoutIds = existing.filter((w) => !isReplaceable(w)).map((w) => w.id)
 
   const firstDay = formatDateUTC(new Date(today.getTime() + 86400000))
   const lastDay = formatDateUTC(weekEnd)
 
   // No user tag: the dashboard reports on this adaptation run, not on the child run.
-  const run = await dispatchTaskAndWait<{ success: boolean; reason?: string }>(
+  const run = await dispatchTaskAndWait<{ success: boolean; reason?: string; planId?: string }>(
     'generate-weekly-plan',
     {
       userId,
@@ -78,7 +81,10 @@ export async function runAdaptTrainingPlan(payload: {
     }
   })
 
-  if (workoutsCreated === 0) {
+  // A week set to 0 hours gets no workouts. The generator names a plan only once its changes are
+  // saved, so the old workouts are gone then.
+  const isSaved = run.ok && run.output?.success && Boolean(run.output.planId)
+  if (workoutsCreated === 0 && !isSaved) {
     logger.error('Week recalculation saved no workouts', {
       trainingWeekId: currentWeek.id,
       result: run.ok ? run.output : String(run.error)

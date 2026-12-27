@@ -65,7 +65,38 @@
         </div>
 
         <!-- Active Plan View -->
-        <div v-else-if="activePlan">
+        <div v-else-if="activePlan" class="space-y-4 sm:space-y-6">
+          <UAlert
+            v-if="blocksToRetry.length > 0"
+            color="warning"
+            variant="subtle"
+            icon="i-ph-warning-circle-bold"
+            :title="t('page_blocks_missing_title')"
+            :description="
+              t('page_blocks_missing_description', {
+                blocks: blocksToRetry
+                  .map((block: any) => block.name.split('[')[0].trim())
+                  .join(', ')
+              })
+            "
+          >
+            <template #actions>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                icon="i-ph-arrows-clockwise-bold"
+                :loading="isRetrying"
+                @click="
+                  () => {
+                    void retryBlocks()
+                  }
+                "
+              >
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
+            </template>
+          </UAlert>
           <PlanDashboard
             :key="activePlan.id"
             :plan="activePlan"
@@ -95,7 +126,7 @@
           v-model:open="showWizard"
           :ui="{ content: 'w-full sm:max-w-4xl' }"
           :title="t('page_create_training_plan')"
-          :description="t('page_wizard_description')"
+          :description="t(activePlan ? 'page_wizard_keeps_plan' : 'page_wizard_description')"
         >
           <template #body>
             <div>
@@ -150,9 +181,8 @@
               <UButton
                 color="primary"
                 @click="
-                  async () => {
+                  () => {
                     isArchiveModalOpen = false
-                    await abandonActivePlan()
                     openWizard()
                   }
                 "
@@ -169,8 +199,11 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useLocalStorage } from '@vueuse/core'
   import PlanWizard from '~/components/plans/PlanWizard.vue'
   import { firstOpenWeek } from '~/utils/first-open-week'
+  import { trackStartedRun } from '~/composables/useUserRuns'
+  import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import PlanDashboard from '~/components/plans/PlanDashboard.vue'
 
   const { t } = useTranslate('plans')
@@ -259,30 +292,122 @@
     showWizard.value = true
   }
 
-  async function abandonActivePlan() {
-    if (!activePlan.value?.id) return
-
-    try {
-      await $fetch<any, string & {}>(`/api/plans/${activePlan.value.id}/abandon`, {
-        method: 'POST'
-      })
-      // Clear local state
-      loaded.value.plan = null
-    } catch (error) {
-      console.error('Failed to abandon plan:', error)
-      toast.add({
-        title: t.value('page_error'),
-        description: t.value('page_archive_failed'),
-        color: 'error'
-      })
-    }
-  }
-
   function startNewPlan() {
     isArchiveModalOpen.value = true
   }
 
-  function onPlanCreated(plan: any) {
+  const BLOCK_TASK = 'generate-training-block'
+  const { serverError } = useServerMessage()
+  const { runs, isLoading: isLoadingRuns, refresh: refreshRuns } = useUserRuns()
+  const hasLoadedRuns = ref(false)
+  const isRetrying = ref(false)
+  /** The block of each job this page knows of: a run just started has no tags yet. */
+  const jobBlocks = ref<Record<string, string>>({})
+  // Kept over a reload: a block that failed to queue is retried with the same choice.
+  const chosenWorkouts = useLocalStorage('plan-chosen-workouts', {
+    planId: '',
+    ids: [] as string[]
+  })
+
+  onMounted(loadRuns)
+
+  async function loadRuns() {
+    // Returns at once while another load is under way.
+    await refreshRuns()
+    hasLoadedRuns.value = !isLoadingRuns.value
+  }
+  watch(isLoadingRuns, (isLoading) => {
+    if (!isLoading) hasLoadedRuns.value = true
+  })
+
+  function followBlockJob(blockId: string, jobId: string) {
+    jobBlocks.value = { ...jobBlocks.value, [jobId]: blockId }
+    trackStartedRun(jobId, BLOCK_TASK)
+  }
+
+  /**
+   * Blocks of a goal's plan with days to come that were never generated: a generation leaves an
+   * explanation on every week.
+   */
+  const ungeneratedBlocks = computed(() => {
+    if (!activePlan.value?.goalId) return []
+    const today = getUserLocalDate()
+    return (activePlan.value.blocks ?? []).filter((block: any) => {
+      const weeks = block.weeks ?? []
+      return (
+        firstOpenWeek(weeks, today) &&
+        !weeks.some((week: any) => week.explanation || week.workouts?.length > 0)
+      )
+    })
+  })
+
+  const blocksToRetry = computed(() => {
+    if (!hasLoadedRuns.value) return []
+    // The workouts of a completed run arrive with the next load of the plan.
+    const coveredIds = new Set(
+      runs.value
+        .filter(
+          (run) =>
+            run.taskIdentifier === BLOCK_TASK &&
+            (ACTIVE_STATUSES.includes(run.status) || run.status === 'COMPLETED')
+        )
+        .flatMap((run) => [
+          jobBlocks.value[run.id],
+          ...(run.tags ?? []).map((tag) => tag.replace(/^training-block:/, ''))
+        ])
+    )
+    return ungeneratedBlocks.value.filter((block: any) => !coveredIds.has(block.id))
+  })
+
+  async function retryBlocks() {
+    if (isRetrying.value) return
+    isRetrying.value = true
+    const { planId, ids } = chosenWorkouts.value
+    const anchorWorkoutIds = planId === activePlan.value?.id ? ids : []
+    let failure: unknown
+    try {
+      for (const { id: blockId } of [...blocksToRetry.value]) {
+        try {
+          const { jobId } = await $fetch<any, string & {}>('/api/plans/generate-block', {
+            method: 'POST',
+            body: { blockId, anchorWorkoutIds }
+          })
+          followBlockJob(blockId, jobId)
+        } catch (error) {
+          console.error('Failed to retry the generation of a block:', error)
+          failure = error
+        }
+      }
+    } finally {
+      isRetrying.value = false
+    }
+    toast.add(
+      failure
+        ? {
+            title: t.value('dashboard_generation_failed'),
+            description: serverError(failure) || t.value('dashboard_trigger_generation_failed'),
+            color: 'error'
+          }
+        : {
+            title: t.value('dashboard_generation_started'),
+            description: t.value('page_generating_workouts'),
+            color: 'info'
+          }
+    )
+  }
+
+  function onPlanCreated(
+    plan: any,
+    started: {
+      blockJobs?: Array<{ blockId: string; jobId: string }>
+      anchorWorkoutIds?: string[]
+    } = {}
+  ) {
+    chosenWorkouts.value = { planId: plan.id, ids: started.anchorWorkoutIds ?? [] }
+    for (const { blockId, jobId } of started.blockJobs ?? []) followBlockJob(blockId, jobId)
+    hasLoadedRuns.value = false
+    void loadRuns()
+
     // Optimistic update
     loaded.value = { ...loaded.value, plan }
 
@@ -327,10 +452,11 @@
         clearInterval(pollingInterval)
         isPolling.value = false
         if (hasWorkouts) {
+          const isComplete = ungeneratedBlocks.value.length === 0
           toast.add({
             title: t.value('page_workouts_ready'),
-            description: t.value('page_plan_populated'),
-            color: 'success'
+            description: t.value(isComplete ? 'page_plan_populated' : 'page_first_workouts_ready'),
+            color: isComplete ? 'success' : 'info'
           })
 
           // Pass a signal to PlanDashboard to auto-generate structure

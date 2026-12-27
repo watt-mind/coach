@@ -1,5 +1,5 @@
 import type { Integration, Prisma } from '@prisma/client'
-import { deleteIntervalsPlannedWorkout } from './intervals'
+import { deleteIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import { queuePlannedWorkoutRemoval } from './intervals-sync'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
@@ -27,12 +27,17 @@ export function isCompletedPlannedWorkout(workout: {
  * Deletes planned workouts and queues the removal of the events Coach Watts published for them, so
  * that the transaction does not wait on Intervals.icu. Imported events stay, and so do those of
  * completed workouts, next to their activity. Pass `queued` to `processQueuedRemovals` after the
- * commit.
+ * commit. With `includeImported`, imported events are removed too, or the next import would bring
+ * them back. The events named in `keptEventIds` stay in any case.
  */
 export async function deletePlannedWorkoutsAndQueueRemovals(
   tx: Prisma.TransactionClient,
   userId: string,
-  where: Prisma.PlannedWorkoutWhereInput
+  where: Prisma.PlannedWorkoutWhereInput,
+  {
+    includeImported = false,
+    keptEventIds = []
+  }: { includeImported?: boolean; keptEventIds?: string[] } = {}
 ): Promise<{ deleted: Prisma.BatchPayload; queued: number }> {
   const scoped = { ...where, userId }
   const candidates = await tx.plannedWorkout.findMany({
@@ -63,8 +68,10 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   const removals = candidates.flatMap((workout) => {
     if (survivors.some((s) => s.id === workout.id)) return []
     if (isCompletedPlannedWorkout(workout)) return []
-    const externalId = getPublishedEventId(workout)
-    if (!externalId) return []
+    const externalId =
+      getPublishedEventId(workout) ??
+      (includeImported && isIntervalsEventId(workout.externalId) ? workout.externalId : null)
+    if (!externalId || keptEventIds.includes(externalId)) return []
     return {
       userId,
       entityType: 'planned_workout',

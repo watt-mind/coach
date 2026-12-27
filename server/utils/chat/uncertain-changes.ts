@@ -1,12 +1,11 @@
 import type { Prisma } from '@prisma/client'
+import type { UiLocale } from '../../../shared/ui-locale'
 import { prisma } from '../db'
+import { answerText, describeToolOutcome } from './answer-texts'
 import { CHAT_TOOL_EXECUTION_STATUS, isMutatingChatTool } from './turns'
 
 export const UNCERTAIN_CHANGE_MESSAGE =
   'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.'
-
-export const STOPPED_EARLY_MESSAGE =
-  'The answer stopped early, so check that everything you asked for was saved.'
 
 /**
  * Tells whether a turn that stopped early had already saved a change. `confirmation` is the text for
@@ -16,7 +15,8 @@ export const STOPPED_EARLY_MESSAGE =
  * a change, also when there is no confirmation.
  */
 export function resolveSavedChange(
-  executions: { status: string; toolName: string; result?: unknown }[]
+  executions: { status: string; toolName: string; result?: unknown }[],
+  locale: UiLocale = 'en'
 ) {
   const changes = executions.filter(({ toolName }) => isMutatingChatTool(toolName))
   const hasUncertainMutation = changes.some(
@@ -29,25 +29,22 @@ export function resolveSavedChange(
     return { confirmation: null, hasUncertainMutation, hasSavedChange }
   }
 
-  const message = (last.result as { message?: unknown } | null | undefined)?.message
-  const saved =
-    typeof message === 'string' && message.trim()
-      ? message.trim()
-      : `Completed ${last.toolName.replaceAll('_', ' ')}.`
+  const saved = describeToolOutcome(locale, last.toolName, last.result)
   return {
-    confirmation: `${saved}\n\n${STOPPED_EARLY_MESSAGE}`,
+    confirmation: `${saved}\n\n${answerText(locale, 'chat_stopped_early')}`,
     hasUncertainMutation,
     hasSavedChange
   }
 }
 
-export async function findSavedChange(turnId: string) {
+export async function findSavedChange(turnId: string, locale: UiLocale) {
   return resolveSavedChange(
     await prisma.chatTurnToolExecution.findMany({
       where: { turnId },
       orderBy: { createdAt: 'asc' },
       select: { status: true, toolName: true, result: true }
-    })
+    }),
+    locale
   )
 }
 

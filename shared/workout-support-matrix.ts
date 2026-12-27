@@ -2,6 +2,10 @@
  * Sport/target/destination acceptance matrix for canonical structured workouts.
  * Each cell documents whether a combination is supported end-to-end.
  */
+import { adaptiveSport } from './adaptive-sports'
+import { MULTISPORT } from './multisport'
+import { isWholeSession, raceSports } from './sport-family'
+
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
 export type WorkoutSport = 'ride' | 'run' | 'swim' | 'strength' | 'other'
@@ -231,11 +235,25 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
+  // Motorcycling and horseback riding are no cycling.
+  if (/motor|horse/.test(normalized) || adaptiveSport(normalized) || isWholeSession(normalized))
+    return 'other'
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
   if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
   if (/gym|weight|strength|resistance/.test(normalized)) return 'strength'
   return 'other'
+}
+
+/** The sport of a template by its type, as the library names it. */
+export function sportOfType(type?: string | null): string {
+  const sports: Record<string, string> = {
+    ride: 'Cycling',
+    run: 'Running',
+    swim: 'Swimming',
+    strength: 'Strength'
+  }
+  return sports[normalizeWorkoutSport(type)] ?? 'Other'
 }
 
 export const isHike = (type?: string | null) => /\bhik/i.test(String(type || ''))
@@ -253,7 +271,20 @@ export function namedWorkoutSport(type?: string | null): string | null {
   // A hike has the targets of a run, but the steps of a run do not fit it.
   if (sport === 'run' && isHike(type)) return 'hike'
   if (sport !== 'other') return sport
+  if (isWholeSession(type)) return 'multisport'
+  const adaptive = adaptiveSport(type)
+  if (adaptive) return adaptive
   return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
+}
+
+/**
+ * Whether a new type makes the planned distance and intensity those of another sport. A type that
+ * named no sport, such as a plain "Workout", only gets one.
+ */
+export function isMovedToOtherSport(from?: string | null, to?: string | null): boolean {
+  return (
+    namedWorkoutSport(from) !== null && normalizeWorkoutSport(from) !== normalizeWorkoutSport(to)
+  )
 }
 
 export function getSupportLevel(
@@ -285,21 +316,45 @@ export type DestinationValidationIssue = {
   level: SupportLevel
   message: string
   /** A refusal that the export explains in its own words. */
-  reason?: 'ride_only' | 'garmin_strength' | 'open_step'
+  reason?: 'ride_only' | 'garmin_strength' | 'open_step' | 'heart_rate_step'
   stepName?: string
 }
 
 /** Formats that hold bike workouts only. */
 const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc', 'erg'])
 
+/** Whole sessions with a ride in them use cycling FTP for their power targets and load. */
+export function usesGeneralFtp(type?: string | null): boolean {
+  const sport = namedWorkoutSport(type)
+  if (sport === 'multisport') return raceSports(type)?.includes('Ride') ?? true
+  return sport === null || sport === 'ride'
+}
+
 /** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
 export function isRideOnlyExportType(type?: string | null): boolean {
+  if (MULTISPORT.test(type || '')) return false
   const sport = namedWorkoutSport(type)
   return sport === null || sport === 'ride'
 }
 
+/**
+ * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
+ * other workouts that aren't rides it is the cycling FTP that an earlier calculation used.
+ */
+export function hasFtpOfItsSport(workout: { type?: string | null; source?: string | null }) {
+  return usesGeneralFtp(workout.type) || workout.source === 'intervals'
+}
+
 const hasStepLength = (step: any) =>
-  [step?.durationSeconds, step?.duration, step?.distance].some((value) => Number(value) > 0)
+  [step?.durationSec, step?.durationSeconds, step?.duration, step?.distance].some(
+    (value) => Number(value) > 0
+  )
+
+/** ROUVY takes a ZWO file. */
+const ZWO_FILE_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy'])
+
+const hasTargetAmount = (target: any) =>
+  [target?.value, target?.range?.start, target?.range?.end].some((value) => Number(value) > 0)
 
 /** Formats that need a power for every step. */
 const POWER_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['mrc', 'erg'])
@@ -398,6 +453,24 @@ export function validateCanonicalForDestination(
         }
         continue
       }
+      // ZWO holds no heart rate, so such a step would be ridden without any target.
+      if (
+        ZWO_FILE_DESTINATIONS.has(destination) &&
+        sport === 'ride' &&
+        targets.includes('heartRate') &&
+        !targets.includes('power') &&
+        hasTargetAmount(step.heartRate || step.hr)
+      ) {
+        issues.push({
+          path: stepPath,
+          target: 'heartRate',
+          level: 'rejected',
+          reason: 'heart_rate_step',
+          stepName: step.name || step.type || String(index + 1),
+          message: `A heart rate step cannot be exported to ${destination}`
+        })
+        continue
+      }
       const hasSupportedTarget = targets.some((target) =>
         destinationAllowsExport(getSupportLevel(sport, target, destination))
       )
@@ -418,6 +491,7 @@ export function validateCanonicalForDestination(
             path: stepPath,
             target,
             level,
+            stepName: step.name || step.type || String(index + 1),
             message: `${target} targets are ${level} for ${sport} exports to ${destination}`
           })
         }
@@ -428,4 +502,15 @@ export function validateCanonicalForDestination(
   visit(structure.steps, 'steps')
 
   return issues
+}
+
+/** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */
+export function hasOwnFtp(
+  profile: { isDefault?: boolean; types?: string[] } | null | undefined
+): boolean {
+  return Boolean(
+    profile &&
+    !profile.isDefault &&
+    !profile.types?.some((type) => namedWorkoutSport(type) === 'ride')
+  )
 }

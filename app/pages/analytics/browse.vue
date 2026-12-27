@@ -7,6 +7,7 @@
     type AnalyticsOverlayOption,
     type AnalyticsPresetCategory
   } from '~/utils/analytics-presets'
+  import { toLibraryWidget } from '~/utils/saved-charts'
   import WidgetSettingsModal from '~/components/analytics/WidgetSettingsModal.vue'
 
   const { t } = useTranslate('analytics')
@@ -32,7 +33,7 @@
   const isSettingsModalOpen = ref(false)
   const previewSettings = ref<any>({})
 
-  const { data: customWidgets } = await useFetch('/api/analytics/widgets')
+  const { data: customWidgets, refresh: refreshWidgets } = await useFetch('/api/analytics/widgets')
   const { data: dashboards, refresh: refreshDashboards } = await useFetch(
     '/api/analytics/dashboards'
   )
@@ -88,16 +89,7 @@
   })
 
   const customLibraryWidgets = computed(() =>
-    ((customWidgets.value as any[]) || []).map((widget) => ({
-      ...widget.config,
-      id: widget.id,
-      name: widget.name,
-      description: widget.description || 'Custom visualization',
-      isCustom: true,
-      category: 'custom' as const,
-      audience: 'both',
-      visualType: widget.config.visualType || widget.config.type || 'line'
-    }))
+    ((customWidgets.value as any[]) || []).map(toLibraryWidget)
   )
 
   const filteredSystemWidgets = computed(() => {
@@ -227,7 +219,7 @@
 
   const effectiveTimeRange = computed(() => resolveEffectiveTimeRange())
 
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
 
   function rangeText(value: string) {
     const key = RANGE_LABEL_KEYS[value]
@@ -356,6 +348,27 @@
     router.push(`/analytics/builder?id=${selectedWidget.value.id}`)
   }
 
+  const isDeleteOpen = ref(false)
+  const deleting = ref(false)
+
+  async function deleteWidget() {
+    if (!selectedWidget.value?.isCustom || deleting.value) return
+    deleting.value = true
+    try {
+      await $fetch<any, string & {}>(`/api/analytics/widgets/${selectedWidget.value.id}`, {
+        method: 'DELETE'
+      })
+      isDeleteOpen.value = false
+      selectedWidget.value = ANALYTICS_SYSTEM_PRESETS[0]
+      toast.add({ title: t.value('browse_toast_deleted'), color: 'success' })
+      await refreshWidgets()
+    } catch {
+      toast.add({ title: t.value('browse_toast_delete_failed'), color: 'error' })
+    } finally {
+      deleting.value = false
+    }
+  }
+
   function selectSingleAthlete(athleteId: string | null) {
     rosterMode.value = 'single'
     selectedAthleteIds.value = athleteId ? [athleteId] : []
@@ -378,11 +391,10 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 29)
+    const today = getUserLocalDate()
+    const start = new Date(today.getTime() - 29 * 86_400_000)
     customStartDate.value ||= toDateInputValue(start)
-    customEndDate.value ||= toDateInputValue(now)
+    customEndDate.value ||= toDateInputValue(today)
     selectedRangeKey.value = 'custom'
     rangeTouched.value = true
   }
@@ -474,6 +486,20 @@
                 @click="
                   () => {
                     void editWidget()
+                  }
+                "
+              />
+
+              <UButton
+                v-if="selectedWidget?.isCustom"
+                color="neutral"
+                variant="ghost"
+                icon="i-ph-trash-bold"
+                :aria-label="t('browse_delete')"
+                size="sm"
+                @click="
+                  () => {
+                    isDeleteOpen = true
                   }
                 "
               />
@@ -878,6 +904,37 @@
       </div>
     </template>
   </UDashboardPanel>
+
+  <UModal
+    v-model:open="isDeleteOpen"
+    :title="t('browse_delete')"
+    :description="t('browse_delete_description', { name: selectedWidget?.name || '' })"
+  >
+    <template #footer>
+      <UButton
+        color="neutral"
+        variant="outline"
+        @click="
+          () => {
+            isDeleteOpen = false
+          }
+        "
+      >
+        {{ $t({ key: 'common_cancel', ns: 'common' }) }}
+      </UButton>
+      <UButton
+        color="error"
+        :loading="deleting"
+        @click="
+          () => {
+            void deleteWidget()
+          }
+        "
+      >
+        {{ t('browse_delete') }}
+      </UButton>
+    </template>
+  </UModal>
 
   <WidgetSettingsModal
     v-if="selectedWidget"

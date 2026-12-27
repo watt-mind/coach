@@ -144,4 +144,74 @@ describe('chat turn execution history', () => {
     )
     expect(ids(request)).toEqual(['legacy', 'user-a', 'answer-a', 'tool-a', 'user-b'])
   })
+
+  describe('retried questions (CW-1411)', () => {
+    const image = [{ url: 'https://files.test/a.png', mediaType: 'image/png' }]
+    const attempt = (id: string, from: string | null, status: string, answer: any = {}) => {
+      const row = turn(id, status)
+      const metadata = from ? { retriedFromMessageId: `user-${from}` } : {}
+      return [
+        { ...message(`user-${id}`, 'user-1', 'Log 500 ml', row, metadata), files: image },
+        message(`answer-${id}`, 'ai_agent', answer.content ?? ' ', row, answer.metadata)
+      ]
+    }
+    const build = (room: any[], trigger: string) => {
+      mocks.findMany.mockResolvedValue(room)
+      return chatTurnService.buildStableRequestMessages('room-1', trigger)
+    }
+
+    it('gives the model a question once, however often it was retried', async () => {
+      const room = [
+        ...attempt('a', null, 'FAILED', { content: 'Half an ans' }),
+        ...attempt('b', 'a', 'FAILED'),
+        ...attempt('c', 'a', 'FAILED'),
+        ...attempt('d', 'c', 'QUEUED')
+      ]
+
+      expect(ids({ messages: await build(room, 'user-d') })).toEqual(['user-d'])
+    })
+
+    it('keeps leaving the failed attempts out of later questions', async () => {
+      const room = [
+        ...attempt('a', null, 'FAILED'),
+        ...attempt('b', 'a', 'COMPLETED', { content: 'Done.' }),
+        ...attempt('c', null, 'QUEUED')
+      ]
+
+      expect(ids({ messages: await build(room, 'user-c') })).toEqual([
+        'user-b',
+        'answer-b',
+        'user-c'
+      ])
+    })
+
+    it('keeps an attempt that called a changing tool, without its images', async () => {
+      const metadata = { toolCalls: [{ toolCallId: 'x', name: 'log_hydration_intake' }] }
+      const room = [...attempt('a', null, 'FAILED', { metadata }), ...attempt('b', 'a', 'QUEUED')]
+
+      const messages = await build(room, 'user-b')
+
+      expect(ids({ messages })).toEqual(['user-a', 'answer-a', 'user-b'])
+      expect(messages[0].parts).toEqual([{ type: 'text', text: 'Log 500 ml' }])
+      expect(messages[2].parts).toContainEqual(expect.objectContaining({ type: 'file' }))
+    })
+  })
+
+  it('tells the model what the answer before an edit has saved (CW-1411)', async () => {
+    const keptChanges = [
+      { toolName: 'log_hydration_intake', args: { volume_ml: 500 }, result: { id: 'drink-1' } }
+    ]
+    mocks.findMany.mockResolvedValue([
+      message('user-a', 'user-1', 'Log 750 ml', turn('a', 'QUEUED'), { keptChanges })
+    ])
+
+    const [question] = await chatTurnService.buildStableRequestMessages('room-1', 'user-a')
+
+    expect(question.content).toBe('Log 750 ml')
+    expect(question.parts).toHaveLength(2)
+    expect(question.parts[1].text).toContain('log_hydration_intake with {"volume_ml":500}: saved')
+    expect(question.parts[1].text).toContain('drink-1')
+    expect(question.metadata).not.toHaveProperty('keptChanges')
+    expect(question.metadata.keptAdditions).toEqual(['log_hydration_intake'])
+  })
 })

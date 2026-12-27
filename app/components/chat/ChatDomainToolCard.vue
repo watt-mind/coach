@@ -441,7 +441,7 @@
     }
 
     if (props.toolName === 'search_workouts') {
-      return asArray(response).map((workout: any) => ({
+      return asArray(response.workouts ?? response).map((workout: any) => ({
         id: workout.id,
         title: workout.title || t.value('card_title_workout'),
         subtitle: [workout.date, workout.sport].filter(Boolean).join(' • '),
@@ -526,7 +526,7 @@
     }
 
     if (props.toolName === 'search_planned_workouts') {
-      return asArray(response).map((workout: any) => ({
+      return asArray(response.workouts ?? response).map((workout: any) => ({
         id: workout.id,
         title: workout.title || t.value('card_title_planned_workout'),
         subtitle: [workout.date, workout.time, workout.type].filter(Boolean).join(' • '),
@@ -537,7 +537,10 @@
 
     if (props.toolName === 'get_current_plan') {
       return asArray(response.plan?.days).map((day: any, index: number) => {
-        const workouts = asArray(day.workouts || day.sessions)
+        const sessions = asArray(day.workouts || day.sessions)
+        // A generated plan has one entry per workout, with its fields on the day itself.
+        const isWorkoutEntry = day.workoutType && String(day.workoutType).toLowerCase() !== 'rest'
+        const workouts = sessions.length === 0 && isWorkoutEntry ? [day] : sessions
         const firstTitles = workouts
           .map((item: any) => item?.title || item?.name)
           .filter(Boolean)
@@ -545,16 +548,17 @@
           .join(', ')
 
         return {
-          id: `${day.date || day.day || index}`,
+          id: `${day.date || day.day || ''}-${index}`,
           title: day.day || day.date || t.value('card_day_number', { number: index + 1 }),
-          subtitle: day.date,
+          subtitle: day.day ? day.date : undefined,
           badges: [
             workouts.length > 0
               ? t.value('card_badge_workouts', { count: workouts.length })
               : t.value('card_badge_rest_open'),
-            formatBadgeValue('TSS', day.tss || day.totalTss)
+            isWorkoutEntry ? formatDuration(day.durationMinutes * 60) : undefined,
+            formatBadgeValue('TSS', day.tss || day.totalTss || day.targetTSS || undefined)
           ].filter(Boolean) as string[],
-          description: firstTitles || day.notes || day.summary
+          description: firstTitles || day.notes || day.summary || day.title
         }
       })
     }
@@ -1074,7 +1078,7 @@
           size="sm"
           class="shrink-0"
         >
-          {{ t(`tool_status_${isCancelled ? 'cancelled' : status}`) }}
+          {{ t(`tool_status_${isCancelled ? 'cancelled' : hasError ? 'error' : status}`) }}
         </UBadge>
         <UIcon
           :name="isExpanded ? 'i-ph-caret-up-bold' : 'i-ph-caret-down-bold'"

@@ -7,7 +7,8 @@ import {
   previewStressRecalculation,
   recalculateStressAfterDate,
   recalculateStressAfterMove,
-  recalculateStressAfterRecentChanges
+  recalculateStressAfterRecentChanges,
+  scheduleStressRecalculation
 } from '../../../../server/utils/calculate-workout-stress'
 import { userRepository } from '../../../../server/utils/repositories/userRepository'
 import { workoutStreamRepository } from '../../../../server/utils/repositories/workoutStreamRepository'
@@ -20,6 +21,8 @@ import {
 } from '../../../../server/utils/training-stress'
 
 const db = vi.hoisted(() => ({ workouts: [] as any[], bulkUpdates: 0 }))
+const redis = vi.hoisted(() => new Set<string>())
+const tasks = vi.hoisted(() => ({ driver: 'redis' }))
 
 vi.mock('../../../../server/utils/db', () => {
   const matches = (row: any, where: any) =>
@@ -78,14 +81,29 @@ vi.mock('../../../../server/utils/db', () => {
 })
 
 vi.mock('../../../../server/utils/repositories/userRepository', () => ({
-  userRepository: { findFtpForDate: vi.fn(async () => null) }
+  userRepository: {
+    findFtpForDate: vi.fn(async () => null),
+    getAltitudeForDate: vi.fn(async () => 0)
+  }
 }))
 
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: { findByWorkoutId: vi.fn(async () => null) }
 }))
 
-vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(),
+  getTaskDriver: () => tasks.driver
+}))
+vi.mock('../../../../server/utils/queue', () => ({
+  getRedisConnection: () => ({
+    sadd: async (_key: string, change: string) => redis.add(change),
+    srem: async (_key: string, ...changes: string[]) =>
+      changes.forEach((change) => redis.delete(change)),
+    smembers: async () => [...redis],
+    expire: async () => 1
+  })
+}))
 
 vi.mock('../../../../server/utils/normalize-tss', () => ({
   normalizeTSS: vi.fn(async () => ({ tss: null }))
@@ -134,6 +152,8 @@ describe('calculate-workout-stress', () => {
     vi.clearAllMocks()
     db.workouts = []
     db.bulkUpdates = 0
+    redis.clear()
+    tasks.driver = 'redis'
   })
 
   it('derives no load from power when no FTP is known (CW-1160)', async () => {
@@ -151,7 +171,68 @@ describe('calculate-workout-stress', () => {
 
     vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
     await calculateWorkoutStress('x', 'user-1')
-    expect(db.workouts[0]).toMatchObject({ tss: 100, ftp: 200 })
+    expect(db.workouts[0]).toMatchObject({
+      tss: 100,
+      ftp: 200,
+      normalizedPower: 200,
+      intensity: 1
+    })
+  })
+
+  it.each([
+    { source: 'rouvy', trainingLoad: 36 },
+    { source: 'intervals', rawJson: { tss: 36 } },
+    { source: 'intervals', manuallyEditedFields: ['tss'] }
+  ])('keeps a confirmed score equal to a previous estimate (%o)', async (confirmed) => {
+    add('x', '2026-03-10', 36, { tssEstimate: 36, durationSec: 3600, type: 'Ride', ...confirmed })
+    await calculateWorkoutStress('x', 'user-1')
+    expect(userRepository.findFtpForDate).not.toHaveBeenCalled()
+    expect(db.workouts[0]).toMatchObject({ tss: 36, ...afterDays({ ctl: 0, atl: 0 }, [36]) })
+  })
+
+  it('reads a workout again that changed while its load was worked out (CW-1423)', async () => {
+    const watts = Array(3600).fill(200)
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockResolvedValueOnce({ watts } as any)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+    add('x', '2026-03-10', null)
+    vi.mocked(prisma.workout.update).mockRejectedValueOnce(
+      Object.assign(new Error('No record found'), { code: 'P2025' })
+    )
+
+    await calculateWorkoutStress('x', 'user-1')
+
+    expect(db.workouts[0].tss).toBeNull()
+    expect(normalizeTSS).toHaveBeenCalledExactlyOnceWith('x', 'user-1', false)
+  })
+
+  it('replaces an estimate once there is power, with the FTP of the sport (CW-1392)', async () => {
+    const watts = Array(3600).fill(200)
+    vi.mocked(workoutStreamRepository.findByWorkoutId)
+      .mockResolvedValueOnce({ watts } as any)
+      .mockResolvedValueOnce({ watts } as any)
+    vi.mocked(userRepository.findFtpForDate).mockResolvedValueOnce(200)
+    add('x', '2026-03-10', 36, { tssEstimate: 36, durationSec: 3600, type: 'Ride' })
+    add('y', '2026-03-11', 36, { durationSec: 3600, type: 'Ride' })
+
+    await calculateWorkoutStress('x', 'user-1')
+    await calculateWorkoutStress('y', 'user-1')
+
+    expect(db.workouts.map(({ tss }) => tss)).toEqual([100, 36])
+    expect(userRepository.findFtpForDate).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      db.workouts[0].date,
+      'Ride'
+    )
+    vi.mocked(workoutStreamRepository.findByWorkoutId).mockReset()
+  })
+
+  it.each([
+    [140, 0],
+    [200, 1]
+  ])('calculates a load instead of taking %i from Strava for an hour: %i', async (trimp, calls) => {
+    add('x', '2026-03-10', null, { trimp, durationSec: 3600 })
+    await calculateWorkoutStress('x', 'user-1')
+    expect(normalizeTSS).toHaveBeenCalledTimes(calls)
   })
 
   describe('load from power', () => {
@@ -279,6 +360,19 @@ describe('calculate-workout-stress', () => {
         const part = [...seconds(40, 200, 85), ...seconds(5, 0, 80), ...seconds(15, 0, 0)]
         expect(await deriveRide(times(60, part))).toBeGreaterThan(0)
       })
+    })
+
+    it('counts against a lower FTP at altitude, as normalizeTSS does', async () => {
+      vi.mocked(userRepository.getAltitudeForDate).mockResolvedValueOnce(2500)
+      // (200 / 180)^2 = 1.235
+      expect(await derive(everyFiveSeconds, hour)).toBe(123.5)
+    })
+
+    it('leaves a training load of the provider to normalizeTSS', async () => {
+      expect(await derive(everyFiveSeconds, { ...hour, trainingLoad: 70 })).toBeNull()
+      expect(normalizeTSS).toHaveBeenCalled()
+      vi.mocked(workoutStreamRepository.findByWorkoutId).mockReset()
+      vi.mocked(userRepository.findFtpForDate).mockReset()
     })
 
     it('weights irregular samples by their time', async () => {
@@ -467,6 +561,80 @@ describe('calculate-workout-stress', () => {
       expect(loads('base')).toEqual(base)
     })
 
+    it('are recalculated from the day in the job without Redis', async () => {
+      tasks.driver = 'trigger'
+      add('base', '2026-02-28', 50, { ...base, updatedAt: long })
+      add('old', '2026-03-10', 60, { ...stale, updatedAt: long })
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02T00:00:00.000Z'))
+
+      // The key names the month, so that a later request of it cannot ask for an earlier day
+      const from = '2026-03-01T00:00:00.000Z'
+      expect(dispatchTask).toHaveBeenCalledWith(
+        'recalculate-training-load',
+        { userId: 'user-1', from },
+        { debounce: { key: 'user-1:2026-03', delaySec: 120 } }
+      )
+      expect(await recalculateStressAfterRecentChanges('user-1', new Date(from))).toBe(1)
+      expect(loads('old')).toEqual(afterDays(base, [0, 0, 0, 0, 0, 0, 0, 0, 0, 60]))
+    })
+
+    it('are recalculated from the earliest change, however late the job runs', async () => {
+      add('base', '2026-03-01', 50, { ...base, updatedAt: long })
+      add('monday', '2026-03-02', 21, { updatedAt: long })
+      add('tuesday', '2026-03-03', 42, { updatedAt: long })
+      add('last', '2026-03-05', 60, { ...stale, updatedAt: long })
+      await calculateWorkoutStress('monday', 'user-1')
+      await calculateWorkoutStress('tuesday', 'user-1')
+      Object.assign(db.workouts[2], stale)
+
+      await recalculateStressAfterRecentChanges('user-1')
+
+      expect(loads('tuesday')).toEqual(afterDays(base, [21, 42]))
+      expect(loads('last')).toEqual(afterDays(base, [21, 42, 0, 60]))
+      expect(redis.size).toBe(0)
+      expect(await recalculateStressAfterRecentChanges('user-1')).toBe(0)
+    })
+
+    it('keep a change that arrives while the job runs', async () => {
+      add('base', '2026-03-01', 50, { ...base, updatedAt: long })
+      add('x', '2026-03-02', 21, { ...stale, updatedAt: long })
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02'))
+      vi.mocked(prisma.$transaction).mockImplementationOnce(async (run: any) => {
+        const result = await run(prisma)
+        db.workouts[1].tss = 70
+        await scheduleStressRecalculation('user-1', new Date('2026-03-02'))
+        return result
+      })
+      await recalculateStressAfterRecentChanges('user-1')
+      expect(redis.size).toBe(1)
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-20'))
+      await recalculateStressAfterRecentChanges('user-1')
+
+      expect(loads('x')).toEqual(afterDays(base, [70]))
+    })
+
+    it('are requested again when a recalculation fails', async () => {
+      add('base', '2026-03-01', 50, { ...base, updatedAt: long })
+      add('edited', '2026-03-02', 0, { ...stale, updatedAt: long })
+      add('later', '2026-03-03', 42, { ...stale, updatedAt: long })
+      const timeout = new Error('Transaction timed out')
+      vi.mocked(prisma.$transaction).mockRejectedValueOnce(timeout).mockRejectedValueOnce(timeout)
+
+      await expect(recalculateStressAfterDate('user-1', new Date('2026-03-02'))).rejects.toThrow(
+        timeout
+      )
+      expect(dispatchTask).toHaveBeenCalledTimes(1)
+
+      // The job itself is retried by the queue and must not ask for another one.
+      await expect(recalculateStressAfterRecentChanges('user-1')).rejects.toThrow(timeout)
+      expect(dispatchTask).toHaveBeenCalledTimes(1)
+      await recalculateStressAfterRecentChanges('user-1')
+
+      expect(loads('later')).toEqual(afterDays(base, [0, 42]))
+    })
+
     it('need nothing when the workout is on the latest day', async () => {
       add('base', '2026-03-01', 50, base)
       add('x', '2026-03-02T08:00:00.000Z', 40)
@@ -475,6 +643,14 @@ describe('calculate-workout-stress', () => {
       await calculateWorkoutStress('x', 'user-1')
 
       expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it('are requested again when the job cannot be dispatched', async () => {
+      vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('offline'))
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02'))
+
+      expect(dispatchTask).toHaveBeenCalledTimes(2)
     })
 
     it('do not fail the import when the recalculation cannot be scheduled', async () => {

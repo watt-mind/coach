@@ -697,7 +697,8 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { type DateValue, getLocalTimeZone, today as getTodayDate } from '@internationalized/date'
+  import { getStartOfLocalDateUTC } from '#shared/local-day'
+  import { type DateValue, parseDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 
   definePageMeta({
@@ -706,14 +707,15 @@
 
   const { t } = useTranslate('profile')
   const toast = useToast()
-  const { formatDate, formatShortDate } = useFormat()
+  const { formatDate, formatDateUTC, formatShortDate, timezone } = useFormat()
   const { getTrendLabel } = useScoreColor()
   const { poll } = usePolling()
 
   const userStore = useUserStore()
 
   // Date selection state
-  const today = getTodayDate(getLocalTimeZone())
+  const { today: localDay } = useLocalDay()
+  const today = computed(() => parseDate(localDay.value))
   const selectedDate = ref<DateValue | null>(null)
 
   // Computed label for the date picker button
@@ -721,8 +723,7 @@
     if (!selectedDate.value) {
       return t.value('athlete_latest')
     }
-    const date = (selectedDate.value as any).toDate(getLocalTimeZone())
-    return formatDate(date)
+    return formatDateUTC(`${selectedDate.value.toString()}T00:00:00Z`)
   })
 
   // Build query parameters based on selected date
@@ -733,9 +734,10 @@
     }
 
     if (selectedDate.value) {
-      // Find profile on or before the selected date
-      const date = (selectedDate.value as any).toDate(getLocalTimeZone())
-      params.beforeDate = date.toISOString()
+      // Find profile on or before the selected date, that day included
+      const tomorrow = selectedDate.value.add({ days: 1 }).toString()
+      const end = getStartOfLocalDateUTC(timezone.value, tomorrow).getTime() - 1
+      params.beforeDate = new Date(end).toISOString()
     }
 
     return params

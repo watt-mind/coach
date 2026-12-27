@@ -132,10 +132,50 @@ describe('workouts sent to Garmin', () => {
     expect(await prisma.garminSentWorkout.count({ where: { userId } })).toBe(0)
   })
 
+  it.each([
+    ['Pacific/Auckland', { removed: 1, updated: 0 }],
+    ['America/Los_Angeles', { removed: 0, updated: 1 }]
+  ])('knows which day is over for an athlete in %s', async (timezone, expected) => {
+    await prisma.user.update({ where: { id: userId }, data: { timezone } })
+    await change({ date: day('2026-12-21') })
+    // Tuesday the 22nd, 08:00 in Auckland and Monday the 21st, 11:00 in Los Angeles.
+    await expect(syncSentGarminWorkouts(new Date('2026-12-21T19:00:00Z'))).resolves.toMatchObject(
+      expected
+    )
+  })
+
   it('leaves a completed workout alone', async () => {
     await change({ structuredWorkout: steps(250), completed: true })
     await syncSentGarminWorkouts(now)
     expect(requests).toEqual([])
+  })
+
+  it('takes a skipped workout off the calendar until the skip is undone (CW-1399)', async () => {
+    await change({ completionStatus: 'SKIPPED' })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 1 })
+    expect(workouts.size + schedules.size).toBe(0)
+
+    requests = []
+    await change({ structuredWorkout: steps(250), date: day('2026-12-23') })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 0, updated: 0 })
+    expect(requests).toEqual([])
+
+    await change({ completionStatus: 'PENDING' })
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(workouts.size).toBe(1)
+    expect(onlyWorkout().segments[0].steps[0].targetValueLow).toBe(240)
+    expect([...schedules.values()].map((item) => item.date)).toEqual(['2026-12-23'])
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 0 })
+  })
+
+  it('tries again when a skipped workout could not be taken off', async () => {
+    await change({ completionStatus: 'SKIPPED' })
+    failWith = 503
+    failOn = 'DELETE workout'
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ failed: 1 })
+    failWith = 0
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ removed: 1 })
+    expect(workouts.size + schedules.size).toBe(0)
   })
 
   it('removes a workout that became one Garmin cannot take', async () => {

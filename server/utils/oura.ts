@@ -1,3 +1,4 @@
+import { parseCalendarDate } from './date'
 import type { Integration } from '@prisma/client'
 import { IntegrationAuthError, IntegrationProviderError } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
@@ -324,6 +325,33 @@ export async function fetchOuraData(
   }
 }
 
+export async function fetchOuraObjectDay(integration: Integration, type: unknown, id: unknown) {
+  if (
+    typeof type !== 'string' ||
+    ![
+      'daily_sleep',
+      'sleep',
+      'daily_activity',
+      'daily_readiness',
+      'daily_spo2',
+      'daily_stress',
+      'vo2_max',
+      'workout'
+    ].includes(type) ||
+    typeof id !== 'string' ||
+    !/^[-a-zA-Z0-9_]+$/.test(id)
+  )
+    return null
+  const token = await ensureValidToken(integration)
+  const response = await fetch(`https://api.ouraring.com/v2/usercollection/${type}/${id}`, {
+    headers: { Authorization: `Bearer ${token.accessToken}` }
+  })
+  if ([401, 403, 404].includes(response.status)) return null
+  if (!response.ok) throw new Error(`Oura API error: ${response.status} ${response.statusText}`)
+  const { day } = await response.json()
+  return typeof day === 'string' ? parseCalendarDate(day) : null
+}
+
 export async function fetchOuraDailySleep(
   integration: Integration,
   startDate: Date,
@@ -413,6 +441,31 @@ export async function fetchOuraPersonalInfo(tokenOrIntegration: string | Integra
 
 // --- Normalization ---
 
+/** Oura records a night of three hours or more as `long_sleep`; `sleep` is anything shorter. */
+const OURA_SHORTEST_NIGHT_SECS = 2 * 60 * 60
+const OURA_LONG_SLEEP_SECS = 3 * 60 * 60
+
+function isOuraNap(period: any) {
+  if (['late_nap', 'rest', 'deleted'].includes(period.type)) return true
+  return period.type === 'sleep' && period.total_sleep_duration < OURA_SHORTEST_NIGHT_SECS
+}
+
+/** Someone who sleeps in several short parts, as in shift work, has these as the night. */
+function ouraSplitSleep(periods: any[]) {
+  const parts = periods.filter((period) => period.type === 'sleep')
+  const sum = (field: string) => parts.reduce((total, part) => total + (part[field] ?? 0), 0)
+  if (sum('total_sleep_duration') < OURA_LONG_SLEEP_SECS) return undefined
+  const longest = parts.reduce((a, b) => (b.total_sleep_duration > a.total_sleep_duration ? b : a))
+  const durations = [
+    'total_sleep_duration',
+    'deep_sleep_duration',
+    'rem_sleep_duration',
+    'light_sleep_duration',
+    'awake_time'
+  ]
+  return { ...longest, ...Object.fromEntries(durations.map((field) => [field, sum(field)])) }
+}
+
 export function normalizeOuraWellness(
   dailySleep: any,
   dailyActivity: any,
@@ -437,14 +490,18 @@ export function normalizeOuraWellness(
     !dailyReadiness &&
     (!sleepPeriods || sleepPeriods.length === 0) &&
     !extraData.spo2 &&
-    !extraData.stress
+    !extraData.stress &&
+    extraData.vo2max?.vo2_max == null
   )
     return null
 
   // Oura V2 'daily_sleep' has the daily score.
   // Biometrics (HRV/RHR) are in the 'sleep' periods.
-  // We'll take the first major sleep period if multiple exist.
-  const mainSleep = sleepPeriods?.find((p) => p.type === 'long_sleep') || sleepPeriods?.[0]
+  // A nap is not the night: it would keep another device's main sleep of the day out.
+  const mainSleep =
+    sleepPeriods?.find((p) => p.type === 'long_sleep') ||
+    ouraSplitSleep(sleepPeriods ?? []) ||
+    sleepPeriods?.find((p) => !isOuraNap(p))
 
   const sleepSecs = dailySleep?.total_sleep_duration || mainSleep?.total_sleep_duration
   const sleepHours = sleepSecs ? Math.round((sleepSecs / 3600) * 10) / 10 : null
@@ -508,7 +565,7 @@ export function normalizeOuraWellness(
     weight: extraData.personalInfo?.weight || null,
     spO2: spO2,
     respiration: mainSleep?.average_breath || null,
-    skinTemp: dailyReadiness?.temperature_deviation || null,
+    skinTemp: dailyReadiness?.temperature_deviation ?? null,
     vo2max: vo2max,
     ctl: null,
     atl: null,

@@ -15,6 +15,10 @@ To write data, your application must request the following scopes during the aut
 
 ---
 
+## Manual activities
+
+Send `title`, `date` and `durationSec` to `POST /api/workouts/manual` with the `workout:write` scope. You can include a `clientId` UUID. Reuse it for retries of one request. Coach Watts returns the saved workout for this athlete, even when requests arrive together. Use a new UUID for each new activity. Without a UUID each request creates an activity as before.
+
 ## 1. Activities (FIT Files)
 
 Coach Watts is built to process high-resolution training data. We recommend uploading original `.fit` files whenever possible.
@@ -24,10 +28,10 @@ Coach Watts is built to process high-resolution training data. We recommend uplo
 
 ### Request Fields
 
-| Field      | Type       | Description                                                                                    |
-| :--------- | :--------- | :--------------------------------------------------------------------------------------------- |
-| `file`     | **Binary** | The `.fit` file to process.                                                                    |
-| `metadata` | **String** | (Optional) A JSON string containing any raw data you wish to preserve in our `rawJson` column. |
+| Field      | Type       | Description                                                                                                                                                  |
+| :--------- | :--------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`     | **Binary** | The `.fit` file to process.                                                                                                                                  |
+| `metadata` | **String** | (Optional) A JSON string containing any raw data you wish to preserve in our `rawJson` column. With several files, send one part per file in the same order. |
 
 ### Example (cURL)
 
@@ -102,6 +106,10 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 ## 3. Nutrition & Fueling
 
+Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
+
+When you send daily totals, also send a `requestId`. Reuse it when you repeat the same upload after a timeout or an error: the upload is then applied only once, and totals that changed in between stay. Use a new `requestId` for each correction, also one with lower totals. Without a `requestId`, a repeated upload applies its totals again.
+
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 
 - **Endpoint:** `POST /api/nutrition`
@@ -113,22 +121,24 @@ Instead of categorizing items into "Breakfast" or "Dinner," send a flat list of 
 
 ### Payload Schema
 
-| Field      | Type        | Description                                    |
-| :--------- | :---------- | :--------------------------------------------- |
-| `date`     | **String**  | **Required.** YYYY-MM-DD or ISO 8601.          |
-| `items`    | **Array**   | List of food items (see below).                |
-| `calories` | **Integer** | (Optional) Override for total daily calories.  |
-| `carbs`    | **Number**  | (Optional) Override for total daily carbs.     |
-| `protein`  | **Number**  | (Optional) Override for total daily protein.   |
-| `fat`      | **Number**  | (Optional) Override for total daily fat.       |
-| `waterMl`  | **Integer** | Total fluid intake for the day in milliliters. |
-| `rawJson`  | **Object**  | (Optional) Your raw payload for reference.     |
+| Field       | Type        | Description                                     |
+| :---------- | :---------- | :---------------------------------------------- |
+| `date`      | **String**  | **Required.** YYYY-MM-DD or ISO 8601.           |
+| `requestId` | **String**  | (Optional) ID of this upload, for safe retries. |
+| `items`     | **Array**   | List of food items (see below).                 |
+| `calories`  | **Integer** | (Optional) Override for total daily calories.   |
+| `carbs`     | **Number**  | (Optional) Override for total daily carbs.      |
+| `protein`   | **Number**  | (Optional) Override for total daily protein.    |
+| `fat`       | **Number**  | (Optional) Override for total daily fat.        |
+| `waterMl`   | **Integer** | Total fluid intake for the day in milliliters.  |
+| `rawJson`   | **Object**  | (Optional) Your raw payload for reference.      |
 
 #### Food Item Object
 
 | Field            | Type       | Description                                                     |
 | :--------------- | :--------- | :-------------------------------------------------------------- |
 | `name`           | **String** | (Optional) Name of the food/meal. Defaults to `Unknown item`.   |
+| `id`             | **String** | Optional UUID for retrying this item on the same athlete day.   |
 | `logged_at`      | **String** | **Required.** ISO 8601 timestamp of consumption.                |
 | `calories`       | **Number** | Energy content in kcal.                                         |
 | `carbs`          | **Number** | Carbohydrates in grams.                                         |

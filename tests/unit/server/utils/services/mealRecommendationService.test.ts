@@ -113,6 +113,56 @@ describe('mealRecommendationService', () => {
     })
   })
 
+  it('takes the next window from the day it is planned with', async () => {
+    vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([
+      {
+        id: 'm1',
+        title: 'Rice',
+        windowType: 'PRE',
+        baseMacros: { carbs: 60, protein: 2, fat: 1, kcal: 260 },
+        ingredients: [{ item: 'Rice', quantity: 80, unit: 'g', isScalable: true }],
+        absorptionType: 'FAST'
+      }
+    ] as any)
+    const window = { type: 'PRE_WORKOUT', windowKey: 'PRE_WORKOUT#1' }
+    vi.mocked(metabolicService.getMealTargetContext).mockImplementation((async (
+      _userId: string,
+      day: Date
+    ) =>
+      day.toISOString().startsWith('2026-02-14')
+        ? { nextFuelingWindow: null, windowProgress: [{ ...window, requiredCarbs: 60 }] }
+        : {
+            nextFuelingWindow: { ...window, requiredCarbs: 60, planDate: '2026-02-14' },
+            // The ride of this morning has the same key
+            windowProgress: [{ ...window, requiredCarbs: 100 }]
+          }) as any)
+
+    const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+      scope: 'MEAL'
+    })
+
+    expect(result).toMatchObject({ date: '2026-02-14', windowKey: 'PRE_WORKOUT#1' })
+    expect(result.options[0].totals.carbs).toBe(60)
+    expect(prisma.nutritionRecommendation.create).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not tell the model a weight the athlete never set', async () => {
+    vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: null } as any)
+    vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ options: [] } as any)
+
+    await mealRecommendationService.getRecommendations(userId, date, {
+      scope: 'MEAL',
+      windowType: 'PRE_WORKOUT',
+      forceLlm: true
+    })
+
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt).toContain('- Weight: unknown')
+    expect(prompt).not.toContain('75kg')
+  })
+
   it('returns explicit error message when upstream context resolution fails', async () => {
     vi.mocked(metabolicService.getMealTargetContext).mockRejectedValue(
       new Error('plannedWorkoutRepository is not defined')
@@ -456,5 +506,323 @@ describe('mealRecommendationService', () => {
 
       expect(result.status).toBe('error')
     })
+  })
+
+  describe('targets of a window (CW-1420)', () => {
+    const contextFor = (window: object, remaining?: number) => ({
+      targetContext: {
+        windowProgress: [window],
+        suggestedIntakeNow: { carbs: 56 },
+        dailyCarbStatus: { remaining }
+      },
+      constraints: {
+        dietaryProfile: [],
+        foodAllergies: [],
+        foodIntolerances: [],
+        lifestyleExclusions: []
+      },
+      athlete: { weightKg: 70 }
+    })
+    const ride = {
+      type: 'INTRA_WORKOUT',
+      startTime: '2026-02-13T09:00:00Z',
+      endTime: '2026-02-13T13:00:00Z',
+      unmetCarbs: 240
+    }
+    const gels = {
+      id: 'gels',
+      title: 'Gels and drink',
+      absorptionType: 'RAPID',
+      dietaryBuckets: [],
+      constraintTags: [],
+      baseMacros: { carbs: 60, protein: 0, fat: 0, kcal: 240 },
+      ingredients: [{ item: 'Drink mix', quantity: 60, unit: 'g', isScalable: true }],
+      prepMinutes: 1
+    }
+    const answer = (...carbs: number[]) =>
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        options: carbs.map((grams) => ({
+          title: `Meal ${grams}`,
+          items: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+          totals: { carbs: grams, protein: 0, fat: 0, kcal: grams * 4 }
+        }))
+      } as any)
+    const ask = (context: any, windowType: string, carbs?: number): Promise<any> =>
+      mealRecommendationService.generateLlmRecommendation(
+        userId,
+        date,
+        context,
+        'MEAL',
+        windowType,
+        { carbs }
+      )
+
+    beforeEach(() => {
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([gels] as any)
+    })
+
+    it.each([0, undefined])(
+      'suggests no food for a window of zero (requested: %s)',
+      async (carbs) => {
+        const context = contextFor({ ...ride, unmetCarbs: 0 }, 200)
+
+        expect(
+          await mealRecommendationService.selectFromCatalog(context, 'MEAL', 'INTRA_WORKOUT', {
+            carbs
+          })
+        ).toEqual([])
+        expect(await ask(context, 'INTRA_WORKOUT', carbs)).toMatchObject({
+          status: 'ready',
+          recommendations: []
+        })
+        expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      }
+    )
+
+    it('counts food eaten shortly before a window', async () => {
+      const window = { ...ride, unmetCarbs: 240, requiredCarbs: 120 }
+      const [option]: any[] = await mealRecommendationService.selectFromCatalog(
+        contextFor(window, 500),
+        'MEAL',
+        'INTRA_WORKOUT'
+      )
+
+      expect(option.totals.carbs).toBe(120)
+    })
+
+    it('takes the next window of a type, not one that is over', async () => {
+      const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
+        type: 'PRE_WORKOUT',
+        windowKey: `PRE_WORKOUT#${key}`,
+        plannedWorkoutIds: [`ride-${key}`],
+        startTime: new Date(Date.now() + startsInHours * 3_600_000).toISOString(),
+        endTime: new Date(Date.now() + (startsInHours + 1) * 3_600_000).toISOString(),
+        requiredCarbs
+      })
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        nextFuelingWindow: null,
+        windowProgress: [preWorkout(1, -9, 30), preWorkout(2, 1, 80)]
+      } as any)
+      const recommend = (windowType: string): Promise<any> =>
+        mealRecommendationService.getRecommendations(userId, date, { scope: 'MEAL', windowType })
+
+      const next = await recommend('PRE_WORKOUT')
+      expect(next.windowKey).toBe('PRE_WORKOUT#2')
+      expect(next.plannedWorkoutIds).toEqual(['ride-2'])
+      expect(next.options[0].totals.carbs).toBe(80)
+
+      const named = await recommend('PRE_WORKOUT#1')
+      expect(named.windowKey).toBe('PRE_WORKOUT#1')
+      expect(named.options[0].totals.carbs).toBe(30)
+    })
+
+    it('serves a four hour ride as hourly portions', async () => {
+      const options: any[] = await mealRecommendationService.selectFromCatalog(
+        contextFor(ride, 500),
+        'MEAL',
+        'INTRA_WORKOUT'
+      )
+
+      expect(options[0]).toMatchObject({
+        totals: { carbs: 240, kcal: 960 },
+        portions: 4,
+        portionCarbs: 60,
+        splitRequired: false,
+        postWorkoutDebtCarbs: 0
+      })
+      expect(options[0].ingredients[0].quantity).toBe(240)
+    })
+
+    it('asks the model for the portions and accepts the whole ride', async () => {
+      answer(240)
+      const result = await ask(contextFor(ride, 500), 'INTRA_WORKOUT')
+
+      expect(result.options[0]).toMatchObject({ portions: 4, portionCarbs: 60 })
+      expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('4 equal portions')
+    })
+
+    it('caps a single meal, and accepts a meal at the cap', async () => {
+      answer(140)
+      const result = await ask(contextFor({ type: 'PRE_WORKOUT' }, 500), 'PRE_WORKOUT', 180)
+
+      expect(result.options).toHaveLength(1)
+      expect(result.options[0].portions).toBeUndefined()
+    })
+
+    it('drops options that are more than 20% off or more than the day has left', async () => {
+      answer(80, 100, 105, 121)
+      const titles = async (remaining: number) =>
+        (await ask(contextFor({ type: 'PRE_WORKOUT' }, remaining), 'PRE_WORKOUT', 100)).options.map(
+          (option: any) => option.title
+        )
+
+      expect(await titles(500)).toEqual(['Meal 80', 'Meal 100', 'Meal 105'])
+      expect(await titles(100)).toEqual(['Meal 80', 'Meal 100'])
+    })
+
+    it('says when the model found nothing that fits', async () => {
+      answer(10)
+      expect(await ask(contextFor({ type: 'PRE_WORKOUT' }, 500), 'PRE_WORKOUT', 100)).toMatchObject(
+        {
+          status: 'error',
+          reason: 'NO_MATCH'
+        }
+      )
+    })
+  })
+
+  describe('a named window that the day does not have', () => {
+    beforeEach(() => {
+      vi.mocked(metabolicService.getMealTargetContext).mockResolvedValue({
+        nextFuelingWindow: { type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', unmetCarbs: 80 },
+        windowProgress: [{ type: 'DAILY_BASE', windowKey: 'DAILY_BASE:lunch', unmetCarbs: 80 }]
+      } as any)
+      vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+      vi.mocked(prisma.mealOptionCatalog.findMany).mockResolvedValue([])
+    })
+
+    it('is reported with the windows there are, not replaced', async () => {
+      const result: any = await mealRecommendationService.getRecommendations(userId, date, {
+        scope: 'MEAL',
+        windowType: 'PRE_WORKOUT#2'
+      })
+
+      expect(result).toMatchObject({
+        status: 'error',
+        availableWindows: [expect.objectContaining({ windowKey: 'DAILY_BASE:lunch' })]
+      })
+      expect(result.windowKey).toBeUndefined()
+      expect(prisma.mealOptionCatalog.findMany).not.toHaveBeenCalled()
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+    })
+
+    it('keeps its own type when the caller brings the targets', async () => {
+      await mealRecommendationService.getRecommendations(userId, date, {
+        scope: 'MEAL',
+        windowType: 'PRE_WORKOUT#2',
+        targetCarbs: 60
+      })
+
+      expect(prisma.mealOptionCatalog.findMany).toHaveBeenCalledWith({
+        where: { windowType: 'PRE' }
+      })
+    })
+  })
+
+  describe('limits and targets of a suggestion', () => {
+    const ask = (window: object, remaining: number, carbs: number, target: number) => {
+      vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+        options: [
+          {
+            title: 'Rice bowl',
+            items: [{ item: 'Rice', quantity: 100, unit: 'g', isScalable: true }],
+            totals: { carbs, protein: 30, fat: 10, kcal: 600 }
+          }
+        ]
+      } as any)
+      return mealRecommendationService.generateLlmRecommendation(
+        userId,
+        date,
+        {
+          targetContext: { windowProgress: [window], dailyCarbStatus: { remaining } },
+          constraints: {
+            dietaryProfile: [],
+            foodAllergies: [],
+            foodIntolerances: [],
+            lifestyleExclusions: []
+          },
+          athlete: { weightKg: 45 }
+        },
+        'MEAL',
+        'POST_WORKOUT',
+        { carbs: target }
+      ) as Promise<any>
+    }
+    const window = { type: 'POST_WORKOUT', targetProtein: 30, targetFat: 20, targetKcal: 600 }
+
+    it('keeps the most for one sitting inside the tolerance', async () => {
+      expect((await ask(window, 200, 108, 90)).status).toBe('error')
+      expect((await ask(window, 200, 90, 90)).status).toBe('ready')
+    })
+
+    it('suggests no carbohydrate when the day has none left', async () => {
+      expect((await ask(window, 0, 5, 0)).status).toBe('error')
+      expect((await ask(window, 0, 0, 0)).status).toBe('ready')
+      // Eggs or meat with vegetables
+      expect((await ask(window, 0, 3, 0)).status).toBe('ready')
+    })
+
+    it('asks for the protein, fat and energy of the window', async () => {
+      await ask(window, 200, 60, 60)
+
+      const prompt = vi.mocked(generateStructuredAnalysis).mock.lastCall![0]
+      expect(prompt).toContain('Target Protein for this window: 30g')
+      expect(prompt).toContain('Target Fat for this window: 20g')
+      expect(prompt).toContain('Target Calories for this window: 600 kcal')
+    })
+  })
+})
+
+describe('choosing from the seeded catalog', () => {
+  const template = (title: string, windowType: string, fields: any = {}) => ({
+    id: title,
+    title,
+    windowType,
+    dietaryBuckets: ['VEGAN'],
+    constraintTags: [],
+    baseMacros: { carbs: 60, protein: 0, fat: 0, kcal: 240 },
+    ingredients: [{ item: 'Drink Powder', quantity: 65, unit: 'g', isScalable: true }],
+    ...fields
+  })
+  // As a catalog seeded earlier holds them: two gels as 50 g
+  const gels = template('Gels', 'INTRA', {
+    baseMacros: { carbs: 50, protein: 0, fat: 0, kcal: 200 },
+    ingredients: [
+      { item: 'Energy Gel', quantity: 2, unit: 'piece', isScalable: true },
+      { item: 'Water', quantity: 500, unit: 'ml', isScalable: true }
+    ]
+  })
+  const pick = (windowType: string, templates: any[], overrides: any, profile: string[] = []) =>
+    mealRecommendationService.selectFromCatalog(
+      {
+        constraints: {
+          dietaryProfile: profile,
+          foodAllergies: [],
+          foodIntolerances: [],
+          lifestyleExclusions: []
+        },
+        athlete: { weightKg: 75 }
+      },
+      'MEAL',
+      windowType,
+      overrides,
+      templates
+    )
+
+  it('offers vegan recipes to a vegetarian', async () => {
+    const options = await pick('INTRA_WORKOUT', [gels], { carbs: 60 }, ['VEGETARIAN'])
+    expect(options).toHaveLength(1)
+  })
+
+  it('counts whole gels of 30 g, and states what they hold', async () => {
+    const [option]: any[] = await pick('INTRA_WORKOUT', [gels], { carbs: 360, durationHours: 6 })
+    expect(option.ingredients.map((i: any) => i.quantity)).toEqual([12, 3600])
+    expect(option.totals).toMatchObject({ carbs: 360, kcal: 1440 })
+    expect(option.portionCarbs).toBe(60)
+  })
+
+  it.each([
+    ['PRE_WORKOUT', 'PRE'],
+    ['INTRA_WORKOUT', 'INTRA']
+  ])('leaves solid food out of a %s window under the rescue strategy', async (type, bucket) => {
+    const solid = template('Bread', bucket)
+    const gentle = template('Drink', bucket, { constraintTags: ['low-fiber', 'liquid-only'] })
+
+    const options = await pick(type, [solid, gentle], {
+      carbs: 60,
+      strategy: 'LOW_FIBER_LIQUID'
+    })
+
+    expect(options.map((option: any) => option.title)).toEqual(['Drink'])
   })
 })

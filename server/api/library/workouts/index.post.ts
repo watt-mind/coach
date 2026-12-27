@@ -1,9 +1,13 @@
+import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
   computeStructuredWorkoutDurationSec,
-  computeStrengthExerciseMetrics
+  collectStrengthExercises,
+  computeStrengthExerciseMetrics,
+  isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
+import { sportOfType } from '../../../../shared/workout-support-matrix'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -16,13 +20,17 @@ import {
   adaptStructuredWorkout,
   isCanonicalStructuredWorkout
 } from '../../../../shared/structured-workout-contract'
-import { hasTemplateSteps, prepareTemplateSteps } from '../../../utils/template-structure'
+import {
+  hasTemplateSteps,
+  prepareTemplateSteps,
+  withoutLeftoverExercises
+} from '../../../utils/template-structure'
 
 const workoutTemplateSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   type: z.string().default('Ride'),
-  sport: z.string().default('Cycling'),
+  sport: z.string().optional(),
   folderId: z.string().nullable().optional(),
   category: z.string().optional(),
   structuredWorkout: z.any().optional(),
@@ -52,6 +60,8 @@ export default defineEventHandler(async (event) => {
     context,
     parseLibraryScope(data.ownerScope, 'coach')
   )
+
+  data.structuredWorkout = withoutLeftoverExercises(data.structuredWorkout, data.type)
 
   if (
     Array.isArray(data.structuredWorkout?.exercises) ||
@@ -101,10 +111,33 @@ export default defineEventHandler(async (event) => {
     data.durationSec = computeStructuredWorkoutDurationSec(data.structuredWorkout, data.type)
   }
   if (Array.isArray(data.structuredWorkout?.exercises)) {
-    const strengthMetrics = computeStrengthExerciseMetrics(data.structuredWorkout.exercises)
-    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    const strengthMetrics = computeStrengthExerciseMetrics(
+      collectStrengthExercises(data.structuredWorkout),
+      isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
+    )
+    if (data.tss === undefined && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
+    }
+  }
+
+  // An entered 0 is a load of its own, which nothing calculated replaces.
+  if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+
+  // Interval steps give their load too, so that a plan shows it as soon as the session is added.
+  if (
+    !data.tss &&
+    !data.structuredWorkout?.isLoadHandSet &&
+    hasTemplateSteps(data.structuredWorkout)
+  ) {
+    const { load } = await recalculateTemplateLoad(
+      { type: data.type },
+      { type: data.type, structuredWorkout: data.structuredWorkout },
+      [ownerUserId]
+    )
+    if (load?.tss) {
+      data.tss = load.tss
+      data.workIntensity ||= load.workIntensity ?? undefined
     }
   }
 
@@ -115,7 +148,7 @@ export default defineEventHandler(async (event) => {
       title: data.title,
       description: data.description,
       type: data.type,
-      sport: data.sport,
+      sport: data.sport ?? sportOfType(data.type),
       category: data.category,
       structuredWorkout: data.structuredWorkout,
       tags: data.tags || [],

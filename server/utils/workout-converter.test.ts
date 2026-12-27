@@ -787,15 +787,21 @@ describe('WorkoutConverter', () => {
     it('cleans up description preamble correctly', () => {
       const workout = {
         title: 'Clean Desc',
-        description: 'Focus on technique.\n- This bullet should be removed.\nEnjoy!',
+        description:
+          'Focus on technique.\n- Main 10m 70%\n- Bring two gels\n- Avoid the steep descent\nEnjoy!',
         steps: [{ type: 'Active', durationSeconds: 600, power: { value: 0.7 }, name: 'Main' }]
       }
 
       const result = WorkoutConverter.toIntervalsICU(workout as any)
 
-      expect(result).toContain('Focus on technique.\nEnjoy!')
-      expect(result).not.toContain('This bullet should be removed')
-      expect(result).toContain('- Main 10m 70%')
+      expect(result).toContain(
+        'Focus on technique.\n• Bring two gels\n• Avoid the steep descent\nEnjoy!'
+      )
+      expect(result.match(/- Main 10m 70%/g)).toHaveLength(1)
+
+      // The editor reads dashed lines as steps, so its text has none of the notes.
+      const edited = WorkoutConverter.toIntervalsICU({ ...workout, exactTargets: true } as any)
+      expect(edited).not.toContain('gels')
     })
 
     it('handles ramps with ramp prefix', () => {
@@ -957,8 +963,8 @@ describe('WorkoutConverter', () => {
       const mrc = WorkoutConverter.toMRC(workout as any)
       expect(mrc).toContain('0.00\t90\r\n')
       expect(mrc).toContain('5.00\t120\r\n')
-      expect(mrc).toContain('10.00\t85\r\n')
-      expect(mrc).toContain('15.00\t105\r\n')
+      // A steady range is held at its middle.
+      expect(mrc).toContain('10.00\t95\r\n15.00\t95\r\n')
       expect(mrc).toContain('20.00\t150\r\n')
       expect(mrc).toContain('25.00\t80\r\n')
       expect(mrc).not.toContain('\t9000')

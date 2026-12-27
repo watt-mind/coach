@@ -22,6 +22,7 @@ const tx = vi.hoisted(() => {
 
   return {
     $queryRaw: vi.fn(async () => []),
+    event: { findMany: vi.fn(async () => []) },
     plannedWorkout: {
       findMany: vi.fn(async ({ where }: any) =>
         db.workouts.filter(
@@ -126,7 +127,13 @@ const iso = (date: Date) => date.toISOString().slice(0, 10)
 function seedPlan(durations: Record<string, number>) {
   let offset = 0
   Object.entries(durations).forEach(([id, durationWeeks], index) => {
-    db.blocks.push({ id, order: index + 1, durationWeeks, startDate: day(offset) })
+    db.blocks.push({
+      id,
+      order: index + 1,
+      durationWeeks,
+      startDate: day(offset),
+      updatedAt: PLAN_START
+    })
     for (let n = 1; n <= durationWeeks; n++) {
       const weekId = `${id}-w${n}`
       db.weeks.push({
@@ -304,6 +311,48 @@ describe('planService.replanStructure', () => {
     expect(newWeeks.map((w) => w.volumeTargetMinutes)).toEqual([240, 264])
   })
 
+  it('does not count a week set to 0 hours on the ramp', async () => {
+    seedPlan({ a: 2 })
+    for (const week of [db.weeks[0], db.plan.blocks[0].weeks[0]]) {
+      Object.assign(week, { volumeTargetMinutes: 0, tssTarget: 0 })
+    }
+
+    await replan(['a', 3])
+
+    expect(db.weeks.at(-1).volumeTargetMinutes).toBe(264)
+  })
+
+  it('keeps the recovery override of a block that the request leaves out', async () => {
+    seedPlan({ a: 1 })
+    db.blocks[0].recoveryWeekIndex = 2
+    db.plan.blocks[0].recoveryWeekIndex = 2
+
+    await replan(['a', 2])
+
+    expect(db.weeks.at(-1).isRecovery).toBe(true)
+  })
+
+  it('does not add a recovery week next to a stored one', async () => {
+    seedPlan({ a: 3, b: 4 })
+    const recovery = () => db.weeks.filter((w) => w.isRecovery).map((w) => w.id)
+    const store = (ids: string[]) => {
+      for (const w of [...db.weeks, ...db.plan.blocks.flatMap((b: any) => b.weeks)]) {
+        w.isRecovery = ids.includes(w.id)
+      }
+    }
+
+    store(['b-w1'])
+    await replan(['a', 4], ['b', 4])
+    expect(recovery()).toEqual(['b-w1'])
+
+    db.blocks = []
+    db.weeks = []
+    seedPlan({ a: 3, b: 4 })
+    store(['b-w4'])
+    await replan(['a', 3], ['b', 5])
+    expect(recovery()).toEqual(['b-w4'])
+  })
+
   it('keeps the day of the event as the end of the plan', async () => {
     seedPlan({ a: 2 })
     const eventDay = day(10)
@@ -328,5 +377,51 @@ describe('planService.replanStructure', () => {
     expect(markMovedPlannedWorkouts).not.toHaveBeenCalled()
     expect(workoutDates('a')).toEqual(['2026-01-06', '2026-01-13'])
     expectContiguousPlan(3)
+  })
+
+  describe('an edit of an older timeline', () => {
+    const config = (id: string) => ({
+      id,
+      name: 'Renamed',
+      type: 'BASE',
+      primaryFocus: 'AEROBIC_ENDURANCE',
+      durationWeeks: 2,
+      order: 1
+    })
+    const base = (id: string, updatedAt = PLAN_START) => ({
+      id,
+      updatedAt: updatedAt.toISOString()
+    })
+
+    it.each([
+      ['a block was added', { a: 2, b: 2 }, ['a'], [base('a')]],
+      ['a block was changed', { a: 2 }, ['a'], [base('a', day(-1))]],
+      ['a block was deleted', { a: 2 }, ['a', 'gone'], undefined]
+    ])('is refused when %s', async (_name, durations, ids, baseBlocks) => {
+      seedPlan(durations as Record<string, number>)
+
+      await expect(
+        planService.replanStructure('user-1', 'plan-1', ids.map(config), baseBlocks)
+      ).rejects.toMatchObject({ statusCode: 409 })
+
+      expect(db.blocks).toHaveLength(Object.keys(durations).length)
+      expect(removeGeneratedPlannedWorkouts).not.toHaveBeenCalled()
+    })
+
+    it.each(['ARCHIVED', 'ABANDONED'])('is refused when the plan is %s by now', async (status) => {
+      seedPlan({ a: 2, b: 2 })
+      db.plan.status = status
+
+      await expect(
+        planService.replanStructure('user-1', 'plan-1', [config('a'), config('b')])
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(db.blocks.map((b) => b.name)).not.toContain('Renamed')
+    })
+
+    it('does not stop an edit of the current one', async () => {
+      seedPlan({ a: 2, b: 2 })
+      await planService.replanStructure('user-1', 'plan-1', [config('a')], [base('a'), base('b')])
+      expect(db.blocks.map((b) => [b.id, b.name])).toEqual([['a', 'Renamed']])
+    })
   })
 })

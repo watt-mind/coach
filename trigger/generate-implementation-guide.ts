@@ -39,7 +39,7 @@ export const generateImplementationGuideTask = task({
       entityId: recommendationId,
       operation: 'generate_implementation_guide',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.ctx?.attempt?.number
+      attempt: context
     })
     try {
       if (!isQuotaCounted) await checkQuota(userId, 'generate_implementation_guide')
@@ -104,12 +104,13 @@ JSON object matching the structure.`
     })
 
     // 4. Update Recommendation
-    await recommendationRepository.update(recommendationId, userId, {
-      implementationGuide: {
-        ...guide,
-        llmUsageId: usageId
-      } as any
-    })
+    const saved = await recommendationRepository.saveGuide(
+      recommendationId,
+      userId,
+      recommendation.generatedAt,
+      { ...guide, ...(usageId ? { llmUsageId: usageId } : {}) }
+    )
+    if (!saved) return { success: false, reason: 'RECOMMENDATION_CHANGED' }
 
     return {
       success: true,

@@ -7,8 +7,11 @@
  * from here. Historically each file carried its own copy of these builders, which
  * drifted apart (CW-392).
  */
+import { workoutCadence, getCadenceStreamScale, getWorkoutFamily } from '../../../shared/cadence'
+import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
-import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { readAverageSpeed } from '../../../shared/units'
+import { getEffectiveTss, getStressScoreUnit } from '../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { formatUserDate } from '../date'
 import {
@@ -19,7 +22,7 @@ import {
   formatPromptTemperature,
   formatPromptPace
 } from '../ai-prompt-format'
-import { weightToKg } from '../strength-intensity'
+import { convertWeightToKg } from '../strength-intensity'
 import {
   buildAnalysisRequestMetricRules,
   buildMetricPriorityPromptBlock,
@@ -31,13 +34,15 @@ import {
   buildIntervalGroupSummaries,
   deriveMetricUsabilitySignals,
   formatCadenceWithUnit,
-  getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis,
+  resolveActualIntervals,
+  getIntervalCadenceScale,
   isRunningCadenceFamily,
+  resolveIntervalRefs,
   toCanonicalCadence,
   type IntervalGroupSummary,
   type WorkoutAnalysisFactsV2
 } from '../workout-analysis-facts'
+import { measuredPower } from '../../../shared/power-gaps'
 import { summarizePowerFromWatts } from '../power-metrics'
 import type { JourneyEventCategory } from '@prisma/client'
 
@@ -56,6 +61,7 @@ export interface WorkoutAnalysisPromptUserProfile extends AthleteIdentity {
 export interface WorkoutAnalysisPromptRecentContext {
   symptoms?: Array<{
     timestamp: Date
+    eventType?: string | null
     category: JourneyEventCategory | string
     severity: number
     description?: string | null
@@ -375,40 +381,11 @@ export function normalizeRunningCadence(
 export interface WorkoutAnalysisDataOptions {
   plannedWorkout?: any
   sportSettings?: any
-}
-
-/**
- * Resolve the athlete's reference values for interval arbitration.
- *
- * Deliberately identical to the `refs` literal in `buildWorkoutAnalysisFactsV2`
- * (`server/utils/workout-analysis-facts.ts`): profile-level sport settings
- * first, `workout.ftp` only as the documented FTP fallback, and the session's
- * own max HR never used as a stand-in for the athlete's ceiling. The facts
- * module does not export its resolver, so this mirror carries the invariant --
- * if that literal changes, this one has to change with it or the prompt and the
- * facts can once again disagree about which segmentation won.
- */
-export function resolveIntervalArbitrationRefs(workout: any, sportSettings: any) {
-  return {
-    ftp: Number(sportSettings?.ftp || workout?.ftp || 0),
-    lthr: Number(sportSettings?.lthr || 0),
-    maxHr: Number(sportSettings?.maxHr || 0),
-    thresholdPace: Number(sportSettings?.thresholdPace || 0),
-    hrZones: sportSettings?.hrZones || [],
-    powerZones: sportSettings?.powerZones || [],
-    paceZones: sportSettings?.paceZones || []
-  }
+  /** The profile, for thresholds that the sport settings don't have. */
+  athlete?: any
 }
 
 export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisDataOptions = {}) {
-  const workoutType = String(workout.type || '')
-  const isRunningWorkout = isRunningCadenceFamily(workoutType)
-  // The ONLY place session and interval cadence gets converted to the canonical
-  // convention. Everything downstream of this payload -- including the
-  // "## Interval Breakdown" rows -- must only label, never re-scale.
-  const normalizeCadence = (cadence: number | null | undefined) =>
-    normalizeRunningCadence(cadence, isRunningWorkout)
-
   const data: any = {
     id: workout.id,
     date: workout.date,
@@ -421,7 +398,10 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     distance_m: workout.distanceMeters,
     elevation_gain: workout.elevationGain
   }
-  const streamPowerSummary = summarizePowerFromWatts(workout.streams?.watts)
+  const streamPowerSummary = summarizePowerFromWatts(
+    measuredPower(workout.streams ?? {}),
+    workout.streams?.time
+  )
   const powerZoneTimes = Array.isArray(workout.streams?.powerZoneTimes)
     ? (workout.streams.powerZoneTimes as number[]).filter((value) => typeof value === 'number')
     : []
@@ -449,28 +429,25 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
 
   // Cadence
   if (workout.averageCadence) {
-    // For running-like workout types (Run, VirtualRun, TrailRun...), convert
-    // "per-foot" cadence exports (<120) into total steps per minute.
-    data.avg_cadence = normalizeCadence(workout.averageCadence)
+    data.avg_cadence = workoutCadence(workout, workout.averageCadence)
   }
   if (workout.maxCadence) {
-    data.max_cadence = normalizeCadence(workout.maxCadence)
+    data.max_cadence = workoutCadence(workout, workout.maxCadence)
   }
 
-  // Speed
-  // `workout.averageSpeed` is stored in m/s by every sync writer (Intervals.icu, Strava,
-  // Polar, Rouvy, FIT, Garmin, Wahoo), so it is passed through untouched. This used to be
-  // divided by 3.6 as if it were km/h, which told the model the athlete moved 3.6x slower
-  // than they did -- badly corrupting pace commentary for runs (CW-382).
-  if (workout.averageSpeed) data.avg_speed_ms = workout.averageSpeed
+  // The prompt expects metres per second, including after distance or duration edits.
+  const speed = readAverageSpeed(workout)
+  if (speed) data.avg_speed_ms = speed
 
   // Training metrics
-  if (workout.tss) data.tss = workout.tss
-  if (workout.trainingLoad) data.training_load = workout.trainingLoad
-  if (!workout.tss && !workout.trainingLoad && getStressScore(workout) > 0) {
-    data.load = getStressScore(workout)
-    data.load_unit = getStressScoreUnit(workout)
+  const load = getEffectiveTss(workout)
+  if (load != null) {
+    if (getStressScoreUnit(workout) === 'TRIMP') {
+      data.load = load
+      data.load_unit = 'TRIMP'
+    } else data.tss = load
   }
+  if (workout.tss && workout.trainingLoad) data.training_load = workout.trainingLoad
   if (workout.intensity) data.intensity = workout.intensity
   const energy = readWorkoutEnergy(workout)
   if (energy.kilojoules) data.kilojoules = energy.kilojoules
@@ -517,7 +494,9 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       sets: we.sets.map((s: any) => ({
         type: s.type,
         weight:
-          s.weight != null ? (weightToKg(s.weight, s.weightUnit || 'kg') ?? s.weight) : s.weight,
+          s.weight != null
+            ? (convertWeightToKg(s.weight, s.weightUnit || 'kg') ?? s.weight)
+            : s.weight,
         reps: s.reps,
         rpe: s.rpe,
         distance: s.distanceMeters,
@@ -537,18 +516,28 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   // model did silent arithmetic across mismatched rows and no claim could be
   // traced back to a segmentation (CW-391).
   //
-  // `getActualIntervalsForAnalysis` is the single arbitration point
-  // (`extractActualIntervals`): provider laps with re-derived labels (CW-376)
+  // `resolveActualIntervals` picks provider laps with re-derived labels (CW-376)
   // when they describe the session better, engine detection when they do not.
   const plannedWorkout = options.plannedWorkout ?? workout?.plannedWorkout
-  const arbitrationRefs = resolveIntervalArbitrationRefs(workout, options.sportSettings)
-  const actualIntervals = getActualIntervalsForAnalysis(workout, plannedWorkout, arbitrationRefs)
+  const arbitrationRefs = resolveIntervalRefs(
+    workout,
+    options.sportSettings,
+    options.athlete ?? workout?.user
+  )
+  const { intervals: actualIntervals, source } = resolveActualIntervals(
+    workout,
+    plannedWorkout,
+    arbitrationRefs
+  )
   if (actualIntervals.length > 0) {
-    data.interval_segmentation_source = getActualIntervalsSourceForAnalysis(
-      workout,
-      plannedWorkout,
-      arbitrationRefs
+    const cadenceScale = getIntervalCadenceScale(workout, actualIntervals)
+    const scaleCadence = (cadence: number | null) => cadence && cadence * cadenceScale
+    data.interval_segmentation_source = source
+    const scale = getCadenceStreamScale(
+      actualIntervals.map((i) => i.avgCadence),
+      workout.type
     )
+    const normalizeCadence = (value: number | null) => (value == null ? value : value * scale)
     data.intervals = actualIntervals.map((interval) => ({
       type: interval.type,
       classification: interval.classification,
@@ -560,7 +549,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       // renderer may only label it (CW-388).
       intensity: interval.intensity,
       avg_hr: interval.avgHr,
-      avg_cadence: normalizeCadence(interval.avgCadence),
+      avg_cadence: scaleCadence(interval.avgCadence),
       avg_speed_ms: interval.avgSpeed,
       confidence: interval.confidence,
       ambiguity_note: interval.ambiguityNote,
@@ -593,7 +582,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
             avg_duration_s: Math.round(summary.avgDurationSeconds),
             avg_power: summary.avgPower,
             avg_hr: summary.avgHr,
-            avg_cadence: normalizeCadence(summary.avgCadence),
+            avg_cadence: scaleCadence(summary.avgCadence),
             avg_speed_ms: summary.avgSpeed,
             avg_pace_s_per_km: summary.avgPaceSecondsPerKm
           }
@@ -659,11 +648,11 @@ Instead, analyze heart rate in the context of training intensity zones for resis
   }
 
   if (isCardio) {
-    if (workoutType.toLowerCase().includes('run')) {
+    if (getWorkoutFamily(workoutType) === 'run') {
       return `This is a running workout. Focus on running-specific metrics like pace, cadence (steps per minute), and heart rate zones.
 Power metrics may not be available and that's normal for running workouts.`
     }
-    if (workoutType.toLowerCase().includes('ride') || workoutType.toLowerCase().includes('bike')) {
+    if (getWorkoutFamily(workoutType) === 'ride') {
       return `This is a cycling workout. Analyze power metrics, pacing, cadence (RPM), and pedaling efficiency where available.`
     }
     return `This is a cardio workout. Focus on pacing, effort distribution, and aerobic efficiency.
@@ -707,7 +696,8 @@ export function getAnalysisSectionsGuidance(
    - Each point should be 1-2 sentences maximum`
   }
 
-  if (isCardio && workoutType.toLowerCase().includes('run')) {
+  const family = getWorkoutFamily(workoutType)
+  if (isCardio && family === 'run') {
     return `Provide a structured analysis with these sections:
 
 1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
@@ -733,7 +723,27 @@ export function getAnalysisSectionsGuidance(
    - Each point should be 1-2 sentences maximum`
   }
 
-  // Default to cycling/bike-focused sections
+  if (family !== 'ride') {
+    return `Provide a structured analysis with these sections:
+
+1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
+
+2. **Pacing Strategy**: Analyze how evenly the effort was distributed, using pace or speed where it was recorded
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item, not paragraphs)
+   - Each point should be 1-2 sentences maximum
+
+3. **Effort Management**: Assess heart rate zones and perceived exertion where available
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item)
+   - Each point should be 1-2 sentences maximum
+
+4. **Workout Execution**: Evaluate target achievement and overall session quality
+   - Assign status: excellent/good/moderate/needs_improvement/poor
+   - Provide 3-5 separate, concise bullet points (each as a separate array item)
+   - Each point should be 1-2 sentences maximum`
+  }
+
   return `Provide a structured analysis with these sections:
 
 1. **Executive Summary**: Write 2-3 friendly, encouraging sentences highlighting the most important findings. Keep it conversational and positive.
@@ -1244,23 +1254,25 @@ export function buildWorkoutAnalysisPrompt(
 
   const workoutType = workoutData.type || 'Unknown'
 
-  const isCardio = [
-    'Ride',
-    'Run',
-    'Swim',
-    'VirtualRide',
-    'VirtualRun',
-    'Ski',
-    'NordicSki',
-    'Snowboard',
-    'Row'
-  ].some((t) => workoutType.toLowerCase().includes(t.toLowerCase()))
+  const family = getWorkoutFamily(workoutType)
+  const isCadenceRelevant = family === 'ride' || family === 'run'
+
+  const isCardio =
+    isCadenceRelevant ||
+    [
+      'Ride',
+      'Run',
+      'Swim',
+      'VirtualRide',
+      'VirtualRun',
+      'Ski',
+      'NordicSki',
+      'Snowboard',
+      'Row'
+    ].some((t) => workoutType.toLowerCase().includes(t.toLowerCase()))
 
   const isStrength = ['Gym', 'WeightTraining', 'Strength', 'CrossFit'].some((t) =>
     workoutType.toLowerCase().includes(t.toLowerCase())
-  )
-  const isCadenceRelevant = ['run', 'ride', 'bike', 'cycle'].some((t) =>
-    workoutType.toLowerCase().includes(t)
   )
   // The V2 facts get a vote here so the "## Metric Priority Rules" block cannot
   // name a primary metric the facts block in this same prompt reports as unusable
@@ -1278,9 +1290,9 @@ export function buildWorkoutAnalysisPrompt(
 
   let coachType = 'fitness coach'
 
-  if (isCardio && workoutType.toLowerCase().includes('ride')) {
+  if (family === 'ride') {
     coachType = 'cycling coach'
-  } else if (isCardio && workoutType.toLowerCase().includes('run')) {
+  } else if (family === 'run') {
     coachType = 'running coach'
   } else if (isStrength) {
     coachType = 'strength and conditioning coach'
@@ -1344,7 +1356,7 @@ ${
         .map((event) => {
           const details = [
             `${formatUserDate(event.timestamp, timezone, 'yyyy-MM-dd')}`,
-            `${String(event.category).toLowerCase()}`,
+            `${journeyEventKind(event).toLowerCase()}`,
             `severity ${event.severity}/10`
           ]
           if (event.description) details.push(event.description)
@@ -1401,6 +1413,7 @@ This workout was linked to a planned training session. Compare the actual execut
     // Extract detailed structured plan if available (from numeric target fields, not step title text)
     const formattedPlan = formatStructuredPlanForPrompt(plannedWorkout.structuredWorkout, {
       ftp: workoutData.ftp || sportSettings?.ftp || null,
+      thresholdPace: sportSettings?.thresholdPace,
       workoutType: plannedWorkout.type || workoutData.type
     })
     if (formattedPlan !== 'N/A') {
@@ -1459,17 +1472,18 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   }
 
   // Only include power metrics for cardio workouts where they're relevant
-  if (isCardio) {
+  const hasPower =
+    workoutData.avg_power ||
+    workoutData.max_power ||
+    workoutData.normalized_power ||
+    workoutData.weighted_avg_power ||
+    workoutData.has_power_stream ||
+    (Array.isArray(workoutData.power_zone_times) &&
+      workoutData.power_zone_times.some((value: number) => value > 0))
+  // Swims and the like have no power to miss
+  if (isCardio && (hasPower || isCadenceRelevant)) {
     prompt += '\n## Power Metrics\n'
-    if (
-      workoutData.avg_power ||
-      workoutData.max_power ||
-      workoutData.normalized_power ||
-      workoutData.weighted_avg_power ||
-      workoutData.has_power_stream ||
-      (Array.isArray(workoutData.power_zone_times) &&
-        workoutData.power_zone_times.some((value: number) => value > 0))
-    ) {
+    if (hasPower) {
       if (workoutData.avg_power) prompt += `- Average Power: ${workoutData.avg_power}W\n`
       if (workoutData.max_power) prompt += `- Max Power: ${workoutData.max_power}W\n`
       if (workoutData.normalized_power)
@@ -1598,7 +1612,7 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   }
 
   prompt += '\n## Training Load\n'
-  if (workoutData.tss) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
+  if (workoutData.tss != null) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
   if (workoutData.training_load)
     prompt += `- Training Load: ${formatMetric(workoutData.training_load, 1)}\n`
   if (workoutData.load)

@@ -41,7 +41,15 @@ vi.mock('../../../../../server/utils/db', () => {
     return row ? { ...row } : null
   }
   const client: any = {
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     fitFile: { deleteMany: vi.fn() },
+    workoutStream: { findMany: vi.fn(async () => []) },
+    workoutStreamV2: { findMany: vi.fn(async () => []) },
+    workoutExercise: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     workout: {
       findFirst: vi.fn(byId),

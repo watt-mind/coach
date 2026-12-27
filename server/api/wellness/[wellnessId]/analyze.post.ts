@@ -2,6 +2,7 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { publishTaskRunStartedEvent } from '../../../utils/task-run-events'
+import { hasWellnessAnalysisData } from '../../../utils/wellness'
 import { assertQuotaAllowed } from '../../../utils/quotas/http'
 import { isAnalysisProcessing } from '../../../../shared/analysis-status'
 
@@ -54,6 +55,13 @@ export default defineEventHandler(async (event) => {
     return { status: 'PROCESSING' }
   }
 
+  if (!hasWellnessAnalysisData(wellness)) {
+    throw createError({
+      statusCode: 400,
+      message: 'This day has nothing to analyze. Add HRV, resting heart rate, sleep or readiness.'
+    })
+  }
+
   // Of two requests at the same time, only one starts a run.
   const claimed = await prisma.wellness.updateMany({
     where: {
@@ -78,7 +86,7 @@ export default defineEventHandler(async (event) => {
       {
         concurrencyKey: userId,
         // No fixed job id: a finished job kept under it would swallow this request.
-        tags: [`user:${userId}`]
+        tags: [`user:${userId}`, `wellness:${wellnessId}`]
       }
     )
 

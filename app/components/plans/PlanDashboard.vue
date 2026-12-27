@@ -282,8 +282,8 @@
             :today="isToday(workout.date)"
             :local="isLocalWorkout(workout)"
             :busy="publishingId === workout.id || generatingStructureForWorkoutId === workout.id"
-            :first="index === 0"
-            :last="index === visibleWorkouts.length - 1"
+            :first="!findStepTarget(Number(index), -1)"
+            :last="!findStepTarget(Number(index), 1)"
             :class="draggingId === workout.id && 'opacity-50'"
             draggable="true"
             @dragstart="onDragStart($event, workout)"
@@ -298,18 +298,37 @@
         </ul>
 
         <div
-          v-if="selectedWeek.workouts.length === 0"
+          v-if="!selectedWeek.workouts?.length"
           aria-live="polite"
           class="border-t border-default px-4 py-8 text-center text-muted"
         >
-          <div v-if="isGenerating" class="flex flex-col items-center gap-2">
+          <p v-if="isRestWeek(selectedWeek)">{{ t('dashboard_week_off') }}</p>
+          <div v-else-if="isGenerating" class="flex flex-col items-center gap-2">
             <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin" />
             <span class="font-medium text-default">{{ t('dashboard_generating_workouts') }}</span>
             <span class="text-sm">{{ t('dashboard_generating_hint') }}</span>
           </div>
           <template v-else>
             <p>{{ t('dashboard_no_workouts') }}</p>
-            <UButton class="mt-3" :loading="generatingWorkouts" @click="generateWorkoutsForBlock">
+            <!-- A phase without any sessions has none to lose, so it is generated as a whole. -->
+            <UButton
+              v-if="isUngeneratedBlock"
+              class="mt-3"
+              :loading="generatingWorkouts"
+              @click="generateWorkoutsForBlock"
+            >
+              {{ t('dashboard_initialize_phase') }}
+            </UButton>
+            <UButton
+              v-else
+              class="mt-3"
+              :loading="generatingWorkouts"
+              @click="
+                () => {
+                  void generatePlanWithAI()
+                }
+              "
+            >
               {{ t('dashboard_generate_workouts') }}
             </UButton>
           </template>
@@ -333,7 +352,7 @@
     <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
         class="border-t-0"
-        :workouts="visibleWorkouts"
+        :workouts="visibleWorkouts.filter((w: any) => w.completionStatus !== 'SKIPPED')"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
       />
@@ -364,12 +383,16 @@
   import PlanTimelineEditor from '~/components/plans/PlanTimelineEditor.vue'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
   import { weekFocus } from '~/utils/week-focus'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
+  import { isRestWeek } from '~~/shared/rest-week'
 
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('plans')
 
   const { getUserLocalDate, timezone } = useFormat()
+  // Follows midnight, for what the page shows about today
+  const { localDay } = useAthleteDay()
 
   const props = defineProps<{
     plan: any
@@ -567,32 +590,44 @@
     }
   }
 
-  watch([showIndependentWorkouts, selectedWeekId], async ([show, weekId]) => {
-    if (show && weekId && selectedWeek.value) {
-      fetchingIndependent.value = true
+  let independentRequest = 0
 
-      try {
-        const workouts = await $fetch<any, string & {}>('/api/planned-workouts', {
-          query: {
-            startDate: selectedWeek.value.startDate,
+  async function fetchIndependentWorkouts() {
+    // Only the answer for the week on screen counts.
+    const request = ++independentRequest
+    const week = selectedWeek.value
 
-            endDate: selectedWeek.value.endDate,
-
-            independentOnly: true,
-
-            limit: 50
-          }
-        })
-
-        independentWorkouts.value = workouts
-      } catch (e) {
-        console.error('Failed to fetch independent workouts', e)
-      } finally {
-        fetchingIndependent.value = false
-      }
-    } else {
-      independentWorkouts.value = []
+    if (!showIndependentWorkouts.value || !week) {
+      fetchingIndependent.value = false
+      return
     }
+
+    fetchingIndependent.value = true
+
+    try {
+      const workouts = await $fetch<any, string & {}>('/api/planned-workouts', {
+        query: {
+          startDate: week.startDate,
+
+          endDate: week.endDate,
+
+          independentOnly: true,
+
+          limit: 50
+        }
+      })
+
+      if (request === independentRequest) independentWorkouts.value = workouts
+    } catch (e) {
+      console.error('Failed to fetch independent workouts', e)
+    } finally {
+      if (request === independentRequest) fetchingIndependent.value = false
+    }
+  }
+
+  watch([showIndependentWorkouts, selectedWeekId], () => {
+    independentWorkouts.value = []
+    void fetchIndependentWorkouts()
   })
 
   const visibleWorkouts = computed(() => {
@@ -632,13 +667,70 @@
     return tag ? tag.slice('planned-workout:'.length) : null
   }
 
-  const finishBatchStructureWorkout = (workoutId: string | null) => {
+  /** What the running "Generate all" asked for, to say at its end what it did not get. */
+  const batchNames = new Map<string, string>()
+  const batchMissing = new Set<string>()
+  let batchReason: string | undefined
+
+  const finishBatchStructureWorkout = (workoutId: string | null, generated: boolean) => {
     if (!workoutId || !pendingBatchStructureWorkoutIds.value.has(workoutId)) return
+    if (!generated) batchMissing.add(workoutId)
     const next = new Set(pendingBatchStructureWorkoutIds.value)
     next.delete(workoutId)
     pendingBatchStructureWorkoutIds.value = next
     if (next.size === 0) {
       generatingAllStructures.value = false
+      reportMissingFromBatch()
+    }
+  }
+
+  const BATCH_RECHECK_MS = 15000
+  const batchRechecks = new Set<ReturnType<typeof setTimeout>>()
+  onScopeDispose(() => batchRechecks.forEach((timer) => clearTimeout(timer)))
+
+  /** Settles a workout of the batch by its saved steps, unless another run still works on them. */
+  async function checkBatchStructureWorkout(workoutId: string | null) {
+    if (!workoutId || !pendingBatchStructureWorkoutIds.value.has(workoutId)) return
+    try {
+      const { workout, structureGenerationInFlight } = await $fetch<any, string & {}>(
+        `/api/workouts/planned/${workoutId}`
+      )
+      if (structureGenerationInFlight) {
+        // Its end can go unnoticed here: an adjustment is another task, and a lost run never ends.
+        const timer = setTimeout(() => {
+          batchRechecks.delete(timer)
+          void checkBatchStructureWorkout(workoutId)
+        }, BATCH_RECHECK_MS)
+        batchRechecks.add(timer)
+        return
+      }
+      finishBatchStructureWorkout(workoutId, !!workout?.structuredWorkout)
+    } catch (error) {
+      console.error('[Dashboard] Failed to check the generated steps', error)
+      finishBatchStructureWorkout(workoutId, false)
+    }
+  }
+
+  function reportMissingFromBatch() {
+    if (!batchMissing.size) return
+    const total = batchNames.size
+    const done = total - batchMissing.size
+    const summary = t.value('dashboard_batch_missing', {
+      done,
+      total,
+      workouts: [...batchMissing].map((id) => batchNames.get(id)).join(', ')
+    })
+    toast.add({
+      title: t.value(done ? 'dashboard_batch_incomplete' : 'dashboard_batch_failed'),
+      description: [summary, batchReason].filter(Boolean).join(' '),
+      color: done ? 'warning' : 'error',
+      icon: 'i-ph-warning-circle-bold'
+    })
+  }
+
+  const clearStructureSpinner = (workoutId: string | null) => {
+    if (generatingStructureForWorkoutId.value === workoutId) {
+      generatingStructureForWorkoutId.value = null
     }
   }
 
@@ -659,6 +751,8 @@
 
     generatingBlockId.value = null
 
+    if (run.resultUnknown) return
+
     if (run.output?.skipped) {
       showNothingGenerated()
       return
@@ -669,23 +763,40 @@
 
   onTaskCompleted('generate-structured-workout', async (run) => {
     emit('refresh')
+    // The plan does not hold the independent sessions, so their steps have to be loaded here.
+    void fetchIndependentWorkouts()
 
-    generatingStructureForWorkoutId.value = null
-    finishBatchStructureWorkout(plannedWorkoutIdFromRun(run))
+    const workoutId = plannedWorkoutIdFromRun(run)
+    clearStructureSpinner(workoutId)
+    // A stale run was overtaken by a newer one or by an edit, and a result can be cleared.
+    if (run.output && !run.output.stale) {
+      finishBatchStructureWorkout(workoutId, run.output.success !== false)
+    } else {
+      await checkBatchStructureWorkout(workoutId)
+    }
   })
 
-  onTaskFailed('generate-structured-workout', async (run) => {
-    emit('refresh')
+  onTaskFailed(
+    'generate-structured-workout',
+    async (run) => {
+      emit('refresh')
 
-    generatingStructureForWorkoutId.value = null
-    finishBatchStructureWorkout(plannedWorkoutIdFromRun(run))
-    toast.add({
-      title: t.value('dashboard_structure_failed'),
-      description: run.error?.message || t.value('dashboard_structure_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+      const workoutId = plannedWorkoutIdFromRun(run)
+      clearStructureSpinner(workoutId)
+      finishBatchStructureWorkout(workoutId, false)
+      if (run.status === 'CANCELED') {
+        toast.add({ title: t.value('dashboard_structure_canceled'), color: 'neutral' })
+        return
+      }
+      toast.add({
+        title: t.value('dashboard_structure_failed'),
+        description: run.error?.message || t.value('dashboard_structure_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   onTaskFailed('generate-training-block', async () => {
     emit('refresh')
@@ -726,6 +837,8 @@
 
     adapting.value = null
 
+    if (run.resultUnknown) return
+
     toast.add({
       title: t.value('dashboard_adapt_complete'),
 
@@ -739,6 +852,8 @@
     emit('refresh')
 
     generatingWorkouts.value = false
+
+    if (run.resultUnknown) return
 
     if (run.output?.skipped) {
       showNothingGenerated()
@@ -769,7 +884,7 @@
   const currentBlock = computed(() => {
     // Find block encompassing "today" in user's timezone
 
-    const today = getUserLocalDate()
+    const today = localDay.value
 
     const todayTime = today.getTime()
 
@@ -792,8 +907,14 @@
     return selectedBlock.value?.weeks.find((w: any) => w.id === selectedWeekId.value)
   })
 
+  /** A generation leaves an explanation on every week. */
+  const isUngeneratedBlock = computed(
+    () =>
+      !selectedBlock.value?.weeks.some((week: any) => week.explanation || week.workouts?.length > 0)
+  )
+
   const isToday = (date: string) =>
-    new Date(date).toISOString().slice(0, 10) === getUserLocalDate().toISOString().slice(0, 10)
+    new Date(date).toISOString().slice(0, 10) === localDay.value.toISOString().slice(0, 10)
 
   const weekHeadline = computed(() => {
     const week = selectedWeek.value
@@ -810,7 +931,9 @@
 
   const weekTotals = computed(() => {
     const week = selectedWeek.value
-    const workouts = (week?.workouts ?? []).filter((w: any) => w.type !== 'Rest')
+    const workouts = (week?.workouts ?? []).filter(
+      (w: any) => w.type !== 'Rest' && w.completionStatus !== 'SKIPPED'
+    )
     const sum = (key: string) =>
       workouts.reduce((total: number, w: any) => total + (w[key] || 0), 0)
     return {
@@ -825,9 +948,10 @@
   const weekLoad = computed(() => {
     const week = selectedWeek.value
     const { tss, seconds, targetSeconds } = weekTotals.value
+    const formatVolume = (value: number) => (value ? formatDuration(value) : '0m')
     const volume = t.value('dashboard_planned_of_target', {
-      planned: formatDuration(seconds),
-      target: formatDuration(targetSeconds)
+      planned: formatVolume(seconds),
+      target: formatVolume(targetSeconds)
     })
     const load = tss
       ? t.value('dashboard_tss_of_target', {
@@ -841,7 +965,7 @@
   /** A week that asks for clearly more than its own target, as long as it can still be changed. */
   const weekExcess = computed(() => {
     const week = selectedWeek.value
-    if (!week || new Date(week.endDate) < getUserLocalDate()) return null
+    if (!week || new Date(week.endDate) < localDay.value) return null
     const { tss, seconds, targetTss, targetSeconds } = weekTotals.value
     const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
     const amount = [
@@ -898,13 +1022,17 @@
 
   const weekMenu = computed(() => {
     const actions = [
-      {
-        label: t.value('dashboard_plan_with_ai'),
-        icon: 'i-ph-sparkle-bold',
-        onSelect: () => {
-          showAIPlanModal.value = true
-        }
-      },
+      ...(!selectedWeek.value || isRestWeek(selectedWeek.value)
+        ? []
+        : [
+            {
+              label: t.value('dashboard_plan_with_ai'),
+              icon: 'i-ph-sparkle-bold',
+              onSelect: () => {
+                showAIPlanModal.value = true
+              }
+            }
+          ]),
       {
         label: t.value('dashboard_week_targets'),
         icon: 'i-ph-pencil-simple-bold',
@@ -913,7 +1041,7 @@
         }
       }
     ]
-    if (visibleWorkouts.value.some((w: any) => !w.structuredWorkout && w.type !== 'Rest')) {
+    if (visibleWorkouts.value.some(canGenerateStructure)) {
       actions.push({
         label: t.value('dashboard_generate_all_structure'),
         icon: 'i-ph-chart-bar-bold',
@@ -985,27 +1113,35 @@
 
     if (!sourceWorkout) return
 
+    // An independent row is a copy; the date has to change in the list it is built from.
+    const target = findWorkoutById(targetWorkout.id) ?? targetWorkout
+
     // Optimistic Swap Dates
     const sourceDate = sourceWorkout.date
-    const targetDate = targetWorkout.date
+    const targetDate = target.date
+    if (new Date(sourceDate).getTime() === new Date(targetDate).getTime()) return
 
     // Swap in UI (mutating reactive objects)
     sourceWorkout.date = targetDate
-    targetWorkout.date = sourceDate
+    target.date = sourceDate
 
     // Call API
     try {
       await $fetch<any, string & {}>(`/api/workouts/planned/${sourceId}/move`, {
         method: 'POST',
-        body: { targetDate, targetWorkoutId: targetWorkout.id, sourceDate }
+        body: { targetDate, targetWorkoutId: target.id, sourceDate }
       })
       toast.add({ title: t.value('dashboard_workout_moved'), color: 'success' })
       emit('refresh')
     } catch (error) {
       // Revert on fail
       sourceWorkout.date = sourceDate
-      targetWorkout.date = targetDate
-      toast.add({ title: t.value('dashboard_move_failed'), color: 'error' })
+      target.date = targetDate
+      toast.add({
+        title: t.value('dashboard_move_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
       // The workouts may have been moved elsewhere in the meantime.
       emit('refresh')
     }
@@ -1018,9 +1154,18 @@
     await moveWorkout(sourceId, targetWorkout)
   }
 
+  /** The nearest workout on another day: a move swaps days, which two of one day have in common. */
+  function findStepTarget(index: number, step: -1 | 1) {
+    const day = new Date(visibleWorkouts.value[index]?.date).getTime()
+    for (let i = index + step; visibleWorkouts.value[i]; i += step) {
+      if (new Date(visibleWorkouts.value[i].date).getTime() !== day) return visibleWorkouts.value[i]
+    }
+    return undefined
+  }
+
   async function moveByStep(index: number, step: -1 | 1) {
     const source = visibleWorkouts.value[index]
-    const target = visibleWorkouts.value[index + step]
+    const target = findStepTarget(index, step)
     if (source && target) await moveWorkout(source.id, target)
   }
 
@@ -1048,6 +1193,7 @@
   }
 
   async function unlinkWorkout(workout: any) {
+    const weekId = selectedWeekId.value
     try {
       console.log('[Dashboard] Unlinking workout', { workoutId: workout.id })
       await $fetch<any, string & {}>(`/api/workouts/planned/${workout.id}/unlink`, {
@@ -1055,7 +1201,7 @@
       })
 
       // Optimistically add to independent list if showing
-      if (showIndependentWorkouts.value) {
+      if (showIndependentWorkouts.value && selectedWeekId.value === weekId) {
         if (!independentWorkouts.value.some((w) => w.id === workout.id)) {
           independentWorkouts.value.push({ ...workout })
         }
@@ -1138,7 +1284,7 @@
           'generate_structured_workout'
         )
       ) {
-        generatingStructureForWorkoutId.value = null
+        clearStructureSpinner(workoutId)
         return
       }
 
@@ -1147,92 +1293,103 @@
         description: serverError(error) || t.value('dashboard_structure_request_failed'),
         color: 'error'
       })
-      generatingStructureForWorkoutId.value = null
+      clearStructureSpinner(workoutId)
     }
   }
 
-  async function generateAllStructureForWeek() {
-    if (!visibleWorkouts.value.length) return
+  /** The sessions whose row offers to generate steps, without the skipped ones. */
+  function canGenerateStructure(w: any) {
+    return (
+      !w.structuredWorkout &&
+      w.type !== 'Rest' &&
+      w.type !== 'Active Recovery' &&
+      w.completionStatus !== 'SKIPPED'
+    )
+  }
 
-    // Find workouts without structure
-    const pendingWorkouts = visibleWorkouts.value.filter((w: any) => !w.structuredWorkout)
+  async function generateAllStructureForWeek() {
+    // What is already being generated is not asked for again.
+    const pendingWorkouts = visibleWorkouts.value.filter(
+      (w: any) =>
+        canGenerateStructure(w) &&
+        !pendingBatchStructureWorkoutIds.value.has(w.id) &&
+        generatingStructureForWorkoutId.value !== w.id
+    )
     console.log('[Dashboard] generateAllStructureForWeek', { count: pendingWorkouts.length })
 
     if (pendingWorkouts.length === 0) return
 
+    if (!generatingAllStructures.value) {
+      batchNames.clear()
+      batchMissing.clear()
+      batchReason = undefined
+    }
+    for (const w of pendingWorkouts) {
+      batchNames.set(w.id, `${w.title} (${formatShortDay(w.date)})`)
+      batchMissing.delete(w.id)
+    }
     generatingAllStructures.value = true
-    pendingBatchStructureWorkoutIds.value = new Set(
-      pendingWorkouts.map((w: { id: string }) => w.id)
-    )
+    pendingBatchStructureWorkoutIds.value = new Set([
+      ...pendingBatchStructureWorkoutIds.value,
+      ...pendingWorkouts.map((w: { id: string }) => w.id)
+    ])
     toast.add({
       title: t.value('dashboard_batch_started'),
       description: t.value('dashboard_batch_designing', { count: pendingWorkouts.length }),
       color: 'info'
     })
 
-    try {
-      // Process in batches of 3 to avoid overwhelming the server/LLM
-      const batchSize = 3
-      for (let i = 0; i < pendingWorkouts.length; i += batchSize) {
-        const batch = pendingWorkouts.slice(i, i + batchSize)
-        const results = await Promise.allSettled(
-          batch.map((w: any) =>
-            $fetch<any, string & {}>(`/api/workouts/planned/${w.id}/generate-structure`, {
-              method: 'POST'
-            })
-          )
+    // Process in batches of 3 to avoid overwhelming the server/LLM
+    const batchSize = 3
+    let accepted = 0
+    for (let i = 0; i < pendingWorkouts.length; i += batchSize) {
+      const batch = pendingWorkouts.slice(i, i + batchSize)
+      const results = await Promise.allSettled(
+        batch.map((w: any) =>
+          $fetch<any, string & {}>(`/api/workouts/planned/${w.id}/generate-structure`, {
+            method: 'POST'
+          })
         )
+      )
+      accepted += results.filter((r) => r.status === 'fulfilled').length
+      const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
 
-        // Check for quota or other errors in this batch
-        const firstError = results.find((r) => r.status === 'rejected') as any
-        if (firstError) {
-          if (
-            handleQuotaError(
-              firstError.reason,
-              t.value('dashboard_batch_design'),
-              t.value('dashboard_batch_limit'),
-              'generate_structured_workout'
-            )
-          ) {
-            pendingBatchStructureWorkoutIds.value = new Set()
-            generatingAllStructures.value = false
-            return // Stop completely on quota error
-          }
-          // For other errors, we might want to log and continue or stop.
-          // For now, let's stop this week's batch if any fails.
-          throw firstError.reason
-        }
-      }
-      refreshRuns()
-
-      toast.add({
-        title: t.value('dashboard_generation_queued'),
-        description: t.value('dashboard_waiting_for_ai'),
-        color: 'info'
-      })
-    } catch (error: any) {
-      console.error('Batch generation failed', error)
-      pendingBatchStructureWorkoutIds.value = new Set()
-      generatingAllStructures.value = false
-      if (
-        !handleQuotaError(
+      // Over the quota, no further request would be taken.
+      const stopped = errors.some((error) =>
+        handleQuotaError(
           error,
           t.value('dashboard_batch_design'),
-          t.value('dashboard_batch_week_failed')
+          t.value('dashboard_batch_limit'),
+          'generate_structured_workout'
         )
-      ) {
-        toast.add({
-          title: t.value('dashboard_batch_failed'),
-          description: serverError(error) || t.value('dashboard_check_console'),
-          color: 'error'
-        })
+      )
+      if (errors.length && !stopped) batchReason = serverError(errors[0])
+
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') finishBatchStructureWorkout(batch[index].id, false)
+      })
+
+      if (stopped) {
+        for (const w of pendingWorkouts.slice(i + batchSize)) {
+          finishBatchStructureWorkout(w.id, false)
+        }
+        break
       }
     }
+
+    if (!accepted) return
+    refreshRuns()
+
+    toast.add({
+      title: t.value('dashboard_generation_queued'),
+      description: t.value('dashboard_waiting_for_ai'),
+      color: 'info'
+    })
   }
 
   /** The current block, or the first one of a plan that starts later. */
   const blockToRegenerate = computed(() => {
-    const today = getUserLocalDate().getTime()
+    const today = localDay.value.getTime()
     return [...props.plan.blocks]
       .sort((a: any, b: any) => a.order - b.order)
       .find(
@@ -1345,7 +1502,7 @@
     }
   }
 
-  async function generatePlanWithAI(instructions: string, anchorWorkoutIds?: string[]) {
+  async function generatePlanWithAI(instructions?: string, anchorWorkoutIds?: string[]) {
     if (!selectedBlockId.value || !selectedWeekId.value) return
 
     showAIPlanModal.value = false
@@ -1366,7 +1523,9 @@
 
       toast.add({
         title: t.value('dashboard_plan_generation_started'),
-        description: t.value('dashboard_redesigning_week'),
+        description: t.value(
+          instructions ? 'dashboard_redesigning_week' : 'dashboard_designing_week'
+        ),
         color: 'success'
       })
     } catch (error: any) {

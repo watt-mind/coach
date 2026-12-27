@@ -245,6 +245,7 @@
                       <UFormField
                         :label="t('sports_form_warmup')"
                         :help="t('sports_form_warmup_help')"
+                        :error="editErrors.warmupTime"
                       >
                         <UInput
                           v-model.number="editForm.warmupTime"
@@ -274,6 +275,7 @@
                       <UFormField
                         :label="t('sports_form_cooldown')"
                         :help="t('sports_form_cooldown_help')"
+                        :error="editErrors.cooldownTime"
                       >
                         <UInput
                           v-model.number="editForm.cooldownTime"
@@ -306,7 +308,8 @@
                       >
                         <USelectMenu
                           v-model="editForm.loadPreference"
-                          :items="LOAD_PREFERENCES"
+                          :items="loadPreferenceItems"
+                          value-key="value"
                           size="xs"
                           class="w-full"
                           @update:model-value="syncTargetingPolicy(editForm, 'loadPreference')"
@@ -318,7 +321,7 @@
                         {{ t('sports_form_load_priority') }}
                       </div>
                       <div class="text-sm font-medium h-7 flex items-center">
-                        {{ item.content.loadPreference || '-' }}
+                        {{ formatLoadPreference(item.content.loadPreference) }}
                       </div>
                       <div class="text-2xs text-muted mt-1">
                         {{ t('sports_form_load_priority_help') }}
@@ -336,7 +339,8 @@
                         >
                           <USelectMenu
                             v-model="editForm.targetPolicy.primaryMetric"
-                            :items="TARGET_METRICS"
+                            :items="targetMetricItems"
+                            value-key="value"
                             size="xs"
                             class="w-full"
                             @update:model-value="syncTargetingPolicy(editForm, 'primaryMetric')"
@@ -349,7 +353,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetPolicy.defaultTargetStyle"
-                              :items="TARGET_STYLES"
+                              :items="targetStyleItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -384,7 +389,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.heartRate.mode"
-                              :items="HR_TARGET_FORMATS"
+                              :items="hrFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -395,7 +401,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.power.mode"
-                              :items="POWER_TARGET_FORMATS"
+                              :items="powerFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -406,7 +413,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.pace.mode"
-                              :items="PACE_TARGET_FORMATS"
+                              :items="paceFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -417,7 +425,8 @@
                           >
                             <USelectMenu
                               v-model="editForm.targetFormatPolicy.cadence.mode"
-                              :items="CADENCE_TARGET_FORMATS"
+                              :items="cadenceFormatItems"
+                              value-key="value"
                               size="xs"
                               class="w-full"
                             />
@@ -525,7 +534,11 @@
                   <!-- FTP -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_ftp')" :help="t('sports_form_ftp_help')">
+                      <UFormField
+                        :label="t('sports_form_ftp')"
+                        :help="t('sports_form_ftp_help')"
+                        :error="editErrors.ftp"
+                      >
                         <UInput
                           v-model.number="editForm.ftp"
                           type="number"
@@ -552,7 +565,11 @@
                   <!-- eFTP -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_eftp')" :help="t('sports_form_eftp_help')">
+                      <UFormField
+                        :label="t('sports_form_eftp')"
+                        :help="t('sports_form_eftp_help')"
+                        :error="editErrors.eFtp"
+                      >
                         <UInput
                           v-model.number="editForm.eFtp"
                           type="number"
@@ -581,6 +598,7 @@
                       <UFormField
                         :label="t('sports_form_indoor_ftp')"
                         :help="t('sports_form_indoor_ftp_help')"
+                        :error="editErrors.indoorFtp"
                       >
                         <UInput
                           v-model.number="editForm.indoorFtp"
@@ -610,6 +628,7 @@
                       <UFormField
                         :label="t('sports_form_wprime')"
                         :help="t('sports_form_wprime_help')"
+                        :error="editErrors.wPrime"
                       >
                         <UInput
                           v-model.number="editForm.wPrime"
@@ -636,7 +655,11 @@
                   <!-- Pmax -->
                   <div v-if="editingIndex === index || item.content.pMax">
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_pmax')" :help="t('sports_form_pmax_help')">
+                      <UFormField
+                        :label="t('sports_form_pmax')"
+                        :help="t('sports_form_pmax_help')"
+                        :error="editErrors.pMax"
+                      >
                         <UInput
                           v-model.number="editForm.pMax"
                           type="number"
@@ -665,6 +688,7 @@
                       <UFormField
                         :label="t('sports_form_spikes')"
                         :help="t('sports_form_spikes_help')"
+                        :error="editErrors.powerSpikeThreshold"
                       >
                         <UInput
                           v-model.number="editForm.powerSpikeThreshold"
@@ -751,7 +775,11 @@
                   <!-- LTHR -->
                   <div>
                     <template v-if="editingIndex === index">
-                      <UFormField :label="t('sports_form_lthr')" :help="t('sports_form_lthr_help')">
+                      <UFormField
+                        :label="t('sports_form_lthr')"
+                        :help="t('sports_form_lthr_help')"
+                        :error="editErrors.lthr"
+                      >
                         <UInput
                           v-model.number="editForm.lthr"
                           type="number"
@@ -781,6 +809,7 @@
                       <UFormField
                         :label="t('sports_form_max_hr')"
                         :help="t('sports_form_max_hr_help')"
+                        :error="editErrors.maxHr"
                       >
                         <UInput
                           v-model.number="editForm.maxHr"
@@ -811,6 +840,7 @@
                       <UFormField
                         :label="t('sports_form_resting_hr')"
                         :help="t('sports_form_resting_hr_help')"
+                        :error="editErrors.restingHr"
                       >
                         <UInput
                           v-model.number="editForm.restingHr"
@@ -1289,6 +1319,7 @@
                 :label="t('sports_form_ftp')"
                 name="ftp"
                 :help="t('sports_form_ftp_help')"
+                :error="addErrors.ftp"
               >
                 <UInput
                   v-model.number="addForm.ftp"
@@ -1301,6 +1332,7 @@
                 :label="t('sports_form_indoor_ftp')"
                 name="indoorFtp"
                 :help="t('sports_form_indoor_ftp_help')"
+                :error="addErrors.indoorFtp"
               >
                 <UInput v-model.number="addForm.indoorFtp" type="number" />
               </UFormField>
@@ -1345,6 +1377,7 @@
                 :label="t('sports_form_lthr')"
                 name="lthr"
                 :help="t('sports_form_lthr_help')"
+                :error="addErrors.lthr"
               >
                 <UInput
                   v-model.number="addForm.lthr"
@@ -1357,6 +1390,7 @@
                 :label="t('sports_form_max_hr')"
                 name="maxHr"
                 :help="t('sports_form_max_hr_help')"
+                :error="addErrors.maxHr"
               >
                 <UInput
                   v-model.number="addForm.maxHr"
@@ -1410,6 +1444,7 @@
                   :label="t('sports_form_eftp')"
                   name="eFtp"
                   :help="t('sports_form_eftp_help')"
+                  :error="addErrors.eFtp"
                 >
                   <UInput v-model.number="addForm.eFtp" type="number" />
                 </UFormField>
@@ -1417,6 +1452,7 @@
                   :label="t('sports_form_pmax')"
                   name="pMax"
                   :help="t('sports_form_pmax_help')"
+                  :error="addErrors.pMax"
                 >
                   <UInput v-model.number="addForm.pMax" type="number" />
                 </UFormField>
@@ -1424,6 +1460,7 @@
                   :label="t('sports_form_wprime')"
                   name="wPrime"
                   :help="t('sports_form_wprime_help')"
+                  :error="addErrors.wPrime"
                 >
                   <UInput v-model.number="addForm.wPrime" type="number" />
                 </UFormField>
@@ -1431,6 +1468,7 @@
                   :label="t('sports_form_spikes')"
                   name="powerSpikeThreshold"
                   :help="t('sports_form_spikes_help')"
+                  :error="addErrors.powerSpikeThreshold"
                 >
                   <UInput
                     v-model.number="addForm.powerSpikeThreshold"
@@ -1442,6 +1480,7 @@
                   :label="t('sports_form_resting_hr')"
                   name="restingHr"
                   :help="t('sports_form_resting_hr_help')"
+                  :error="addErrors.restingHr"
                 >
                   <UInput v-model.number="addForm.restingHr" type="number" />
                 </UFormField>
@@ -1487,7 +1526,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetPolicy.primaryMetric"
-                    :items="TARGET_METRICS"
+                    :items="targetMetricItems"
+                    value-key="value"
                     class="w-full"
                     @update:model-value="syncTargetingPolicy(addForm, 'primaryMetric')"
                   />
@@ -1499,7 +1539,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetPolicy.defaultTargetStyle"
-                    :items="TARGET_STYLES"
+                    :items="targetStyleItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1537,7 +1578,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.heartRate.mode"
-                    :items="HR_TARGET_FORMATS"
+                    :items="hrFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1548,7 +1590,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.power.mode"
-                    :items="POWER_TARGET_FORMATS"
+                    :items="powerFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1559,7 +1602,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.pace.mode"
-                    :items="PACE_TARGET_FORMATS"
+                    :items="paceFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1570,7 +1614,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.targetFormatPolicy.cadence.mode"
-                    :items="CADENCE_TARGET_FORMATS"
+                    :items="cadenceFormatItems"
+                    value-key="value"
                     class="w-full"
                   />
                 </UFormField>
@@ -1581,7 +1626,8 @@
                 >
                   <USelectMenu
                     v-model="addForm.loadPreference"
-                    :items="LOAD_PREFERENCES"
+                    :items="loadPreferenceItems"
+                    value-key="value"
                     class="w-full"
                     @update:model-value="syncTargetingPolicy(addForm, 'loadPreference')"
                   />
@@ -1590,6 +1636,7 @@
                   :label="t('sports_form_warmup')"
                   name="warmupTime"
                   :help="t('sports_form_warmup_help')"
+                  :error="addErrors.warmupTime"
                 >
                   <UInput v-model.number="addForm.warmupTime" type="number" />
                 </UFormField>
@@ -1597,6 +1644,7 @@
                   :label="t('sports_form_cooldown')"
                   name="cooldownTime"
                   :help="t('sports_form_cooldown_help')"
+                  :error="addErrors.cooldownTime"
                 >
                   <UInput v-model.number="addForm.cooldownTime" type="number" />
                 </UFormField>
@@ -1671,19 +1719,32 @@
     maxThresholdPaceMps,
     MIN_THRESHOLD_PACE_MPS
   } from '#shared/threshold-pace-plausibility'
-  import { parsePaceText, paceUnitDistanceMeters, type PaceDisplayUnit } from '~/utils/pace-input'
+  import {
+    openPaceZoneEnd,
+    paceRangeText,
+    parsePaceText,
+    paceUnitDistanceMeters,
+    type PaceDisplayUnit
+  } from '~/utils/pace-input'
   import {
     buildHrZonesFromThreshold,
     buildPaceZonesFromThreshold,
     buildPowerZonesFromFtp
   } from '#shared/sport-zones'
   import { namedWorkoutSport } from '#shared/workout-support-matrix'
+  import {
+    impossibleSportSettings,
+    isLthrAboveMaxHr,
+    SPORT_SETTING_RANGES,
+    type SportSettingField
+  } from '#shared/sport-setting-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { changedFields } from '~/utils/sportSettings'
   import { getWorkoutIcon, WORKOUT_ICONS } from '~/utils/activity-types'
 
   const { t } = useTranslate('profile')
+  const { t: tServer } = useTranslate('server-errors')
   const { activityTypeLabel } = useEnumLabel()
 
   const props = defineProps<{
@@ -1725,9 +1786,7 @@
     hrLoadType: 'HRSS',
     thresholdPace: null,
     paceZones: [],
-    zoneConfiguration: {
-      paceDisplayUnit: 'PER_KM'
-    },
+    zoneConfiguration: {},
     warmupTime: 10,
     cooldownTime: 10,
     loadPreference: 'HR_PACE_POWER',
@@ -1836,6 +1895,10 @@
     })
   }
 
+  const generatedFtp = new WeakMap<object, number>()
+  // The pace the pace zones of a form were calculated from, while its field is empty too
+  const generatedPace = new WeakMap<object, number>()
+
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
 
@@ -1857,13 +1920,8 @@
     scrollToSection(sectionId, index)
   }
 
-  watch(
-    () => [props.settings?.length, props.focusSection, props.focusRequestId] as const,
-    ([length, section]) => {
-      if (!section || !section.startsWith('sport-') || !length) return
-      focusSportSection(section)
-    },
-    { immediate: true }
+  const defaultPaceUnit = computed<PaceDisplayUnit>(() =>
+    props.profile?.distanceUnits === 'Miles' ? 'PER_MILE' : 'PER_KM'
   )
 
   // Methodology Constants from user request
@@ -1924,6 +1982,7 @@
     editingIndex.value = index
     // Clone content to editForm to avoid direct mutation
     editForm.value = JSON.parse(JSON.stringify(content))
+    if (content.ftp) generatedFtp.set(editForm.value, content.ftp)
 
     // Ensure zones exist
     if (!editForm.value.powerZones) editForm.value.powerZones = []
@@ -2003,12 +2062,42 @@
       getPaceUnitForForm(editForm.value)
     )
     openedForm = JSON.parse(JSON.stringify(editForm.value))
+    showEditErrors.value = false
   }
 
   function cancelEdit() {
     editingIndex.value = null
     editForm.value = {}
   }
+
+  // The last form that was closed by saving, for when the page does not save it after all
+  let submitted:
+    | { mode: 'edit'; profile: any; form: any; opened: any; pace: string }
+    | { mode: 'add'; form: any; pace: string }
+    | null = null
+
+  function reopenDraft() {
+    const draft = submitted
+    if (!draft) return
+    if (draft.mode === 'add') {
+      addForm.value = draft.form
+      addThresholdPaceInput.value = draft.pace
+      showAddModal.value = true
+      return
+    }
+    const index = accordionItems.value.findIndex(
+      ({ content }) =>
+        (content.id && content.id === draft.profile.id) ||
+        (content.externalId && content.externalId === draft.profile.externalId)
+    )
+    if (index < 0) return
+    editingIndex.value = index
+    editForm.value = draft.form
+    openedForm = draft.opened
+    editThresholdPaceInput.value = draft.pace
+  }
+
+  defineExpose({ reopenDraft })
 
   function saveEdit(index: number) {
     const item = accordionItems.value[index]
@@ -2018,6 +2107,9 @@
       toast.add({ title: editThresholdPaceError.value, color: 'error' })
       return
     }
+
+    showEditErrors.value = true
+    if (announceErrors(editErrors.value)) return
 
     // Find the original item in props.settings to update
     const modifiedItem = item.content
@@ -2035,6 +2127,13 @@
       return s
     })
 
+    submitted = {
+      mode: 'edit',
+      profile: modifiedItem,
+      form: editForm.value,
+      opened: openedForm,
+      pace: editThresholdPaceInput.value
+    }
     emit('update:settings', newSettings)
     cancelEdit()
   }
@@ -2056,12 +2155,44 @@
           (!s.id || s.id !== itemToDelete.id) &&
           (!s.externalId || s.externalId !== itemToDelete.externalId)
       )
+      submitted = null
       emit('update:settings', newSettings, itemToDelete.id)
     }
   }
 
+  /**
+   * The server keeps zones that went away with their threshold, and brings them back in the
+   * athlete's own model when it is entered again. New ones from here would replace them.
+   */
+  function bringsBackZones(key: 'powerZones' | 'hrZones') {
+    return (
+      !openedForm[key]?.length &&
+      !editForm.value[key]?.length &&
+      Boolean(openedForm.zoneConfiguration?.clearedZones?.[key])
+    )
+  }
+
   function handleThresholdChange(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
+    if (mode === 'edit') {
+      if (restoreOpenedZones(type)) return
+      if (type !== 'pace' && bringsBackZones(type === 'hr' ? 'hrZones' : 'powerZones')) return
+    }
     recalculateZones(type, mode)
+  }
+
+  /** Puts the zones back as they were once the thresholds are the ones the form was opened with. */
+  function restoreOpenedZones(type: 'power' | 'hr' | 'pace') {
+    const [zones, thresholds] = {
+      power: ['powerZones', ['ftp']],
+      hr: ['hrZones', ['lthr', 'maxHr']],
+      pace: ['paceZones', ['thresholdPace']]
+    }[type] as [string, string[]]
+    const form = editForm.value
+    if (!openedForm[zones]?.length) return false
+    if (thresholds.some((key) => (form[key] || null) !== (openedForm[key] || null))) return false
+    form[zones] = JSON.parse(JSON.stringify(openedForm[zones]))
+    if (type === 'power' && form.ftp) generatedFtp.set(form, form.ftp)
+    return true
   }
 
   function copySettings(targetIndex: number, sourceProfile: any) {
@@ -2149,14 +2280,11 @@
     if (!form.zoneConfiguration || typeof form.zoneConfiguration !== 'object') {
       form.zoneConfiguration = {}
     }
-    if (!form.zoneConfiguration.paceDisplayUnit) {
-      form.zoneConfiguration.paceDisplayUnit = 'PER_KM'
-    }
   }
 
+  /** Until a unit is chosen for the sport, its paces follow the athlete's distance unit. */
   function getPaceUnitForForm(form: any): PaceDisplayUnit {
-    ensurePaceConfig(form)
-    return form.zoneConfiguration.paceDisplayUnit
+    return form?.zoneConfiguration?.paceDisplayUnit || defaultPaceUnit.value
   }
 
   // The zone columns are headed /km or /mi, so a bare 4.5 may be meant as minutes: only min:sec is
@@ -2176,6 +2304,13 @@
     if (speed === null) return t.value('sports_pace_error_format')
     const max = maxThresholdPaceMps(form)
     if (speed < MIN_THRESHOLD_PACE_MPS || speed > max) {
+      if (value.includes(':')) {
+        const unit = getPaceUnitForForm(form)
+        return t.value('sports_pace_error_range_pace', {
+          ...paceRangeText(MIN_THRESHOLD_PACE_MPS, max, unit),
+          unit: formatPaceUnitSuffix(unit)
+        })
+      }
       return t.value('sports_pace_error_range', {
         min: formatNumber(MIN_THRESHOLD_PACE_MPS, 2, { trimZeros: true }),
         max: formatNumber(max, 2, { trimZeros: true })
@@ -2201,6 +2336,34 @@
     thresholdPaceError(addThresholdPaceInput.value, addForm.value)
   )
 
+  // Shown from the first attempt to save. A stored value that was not touched never stops the rest.
+  const showEditErrors = ref(false)
+  const showAddErrors = ref(false)
+  type FieldErrors = Partial<Record<SportSettingField, string>>
+
+  function rangeErrors(form: any, stored?: any): FieldErrors {
+    const errors: FieldErrors = Object.fromEntries(
+      impossibleSportSettings(form, stored).map((field) => {
+        const { min, max, unit } = SPORT_SETTING_RANGES[field]
+        const limits = { min: `${formatNumber(min)} ${unit}`, max: `${formatNumber(max)} ${unit}` }
+        return [field, t.value('basic_error_range', limits)]
+      })
+    )
+    if (isLthrAboveMaxHr(form, stored)) errors.lthr ??= tServer.value('lthr_above_max_hr')
+    return errors
+  }
+
+  const editErrors = computed(() =>
+    showEditErrors.value ? rangeErrors(editForm.value, openedForm) : {}
+  )
+  const addErrors = computed(() => (showAddErrors.value ? rangeErrors(addForm.value) : {}))
+
+  function announceErrors(errors: FieldErrors) {
+    const count = Object.keys(errors).length
+    if (count > 0) toast.add({ title: t.value('sports_error_values'), color: 'error' })
+    return count > 0
+  }
+
   function formatSecondsAsPace(totalSeconds: number) {
     if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '-'
     const mins = Math.floor(totalSeconds / 60)
@@ -2223,7 +2386,7 @@
     const mps = Number(sport?.thresholdPace || 0)
     if (!mps) return '-'
 
-    const unit = (sport?.zoneConfiguration?.paceDisplayUnit || 'PER_KM') as PaceDisplayUnit
+    const unit = getPaceUnitForForm(sport)
     return `${formatThresholdPaceForInput(mps, unit)}${formatPaceUnitSuffix(unit)}`
   }
 
@@ -2239,11 +2402,17 @@
   }
 
   function formatPaceZoneRangeDisplay(sport: any, zone: any) {
+    const unit = getPaceUnitForForm(sport)
+    const open = openPaceZoneEnd(zone)
+    if (open) {
+      const pace = `${formatThresholdPaceForInput(open.mps, unit)}${formatPaceUnitSuffix(unit)}`
+      return t.value(`sports_pace_zone_${open.side}`, { pace })
+    }
+
     const minMps = Number(zone?.min || 0)
     const maxMps = Number(zone?.max || 0)
     if (!minMps || !maxMps) return '-'
 
-    const unit = getPaceUnitForForm(sport)
     const start = formatThresholdPaceForInput(minMps, unit)
     const end = formatThresholdPaceForInput(maxMps, unit)
     return `${start}-${end}${formatPaceUnitSuffix(unit)}`
@@ -2257,10 +2426,30 @@
     else editThresholdPaceInput.value = text
 
     // Only an emptied field clears the threshold; text that is rejected keeps the last value.
+    const previous = form.thresholdPace
     if (!text.trim()) form.thresholdPace = null
     else if (!paceTextError(text, form)) {
       form.thresholdPace = Number(parsePaceText(text, getPaceUnitForForm(form))!.toFixed(3))
     }
+    followThresholdPace(form, previous)
+  }
+
+  /** Zones calculated here follow a corrected pace; those the athlete changed stay. */
+  function followThresholdPace(form: any, previous: number | null | undefined) {
+    const from = generatedPace.get(form) ?? previous
+    if (!from || !form.thresholdPace || form.thresholdPace === from) return
+    const old = buildPaceZonesFromThreshold(from)
+    const isCalculated =
+      form.paceZones?.length === old.length &&
+      old.every(
+        (zone, i) => zone.min === form.paceZones[i].min && zone.max === form.paceZones[i].max
+      )
+    if (!isCalculated) return
+    generatedPace.set(form, form.thresholdPace)
+    form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace).map((zone, i) => ({
+      ...zone,
+      name: form.paceZones[i].name
+    }))
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2276,8 +2465,24 @@
   function recalculateZones(type: 'power' | 'hr' | 'pace', mode: 'add' | 'edit') {
     const form = mode === 'add' ? addForm.value : editForm.value
 
-    if (type === 'power' && form.ftp) {
-      form.powerZones = buildPowerZonesFromFtp(form.ftp)
+    if (type === 'power') {
+      if (form.ftp) {
+        generatedFtp.set(form, form.ftp)
+        form.powerZones = buildPowerZonesFromFtp(form.ftp)
+      } else {
+        const previous = generatedFtp.get(form)
+        if (previous) {
+          const calculated = buildPowerZonesFromFtp(previous)
+          if (
+            form.powerZones?.length === calculated.length &&
+            calculated.every(
+              (zone, i) =>
+                zone.min === form.powerZones[i].min && zone.max === form.powerZones[i].max
+            )
+          )
+            form.powerZones = []
+        }
+      }
     }
 
     if (type === 'hr' && (form.lthr || form.maxHr)) {
@@ -2285,6 +2490,7 @@
     }
 
     if (type === 'pace' && form.thresholdPace) {
+      generatedPace.set(form, form.thresholdPace)
       form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace)
     }
   }
@@ -2297,6 +2503,10 @@
       return
     }
 
+    showAddErrors.value = true
+    if (announceErrors(addErrors.value)) return
+    showAddErrors.value = false
+
     const newSport = {
       ...addForm.value,
       name: addForm.value.name || addForm.value.types.join(', '),
@@ -2305,6 +2515,7 @@
     }
 
     const newSettings = [...props.settings, newSport]
+    submitted = { mode: 'add', form: addForm.value, pace: addThresholdPaceInput.value }
     emit('update:settings', newSettings)
 
     // Reset
@@ -2327,9 +2538,7 @@
       hrLoadType: 'HRSS',
       thresholdPace: null,
       paceZones: [],
-      zoneConfiguration: {
-        paceDisplayUnit: 'PER_KM'
-      },
+      zoneConfiguration: {},
       warmupTime: 10,
       cooldownTime: 10,
       loadPreference: 'HR_PACE_POWER',
@@ -2401,6 +2610,11 @@
 
     if (changed === 'loadPreference') {
       form.targetPolicy.primaryMetric = derivePrimaryMetric(form.loadPreference)
+      // The server takes the stored order over the preference, so the order changes with it
+      const chosen = String(form.loadPreference).split('_').map(derivePrimaryMetric)
+      form.targetPolicy.fallbackOrder = [
+        ...new Set([...chosen, 'heartRate', 'pace', 'power', 'rpe'])
+      ]
       return
     }
 
@@ -2416,6 +2630,15 @@
     if (metric === 'pace') return t.value('sports_metric_pace')
     if (metric === 'rpe') return 'RPE'
     return t.value('sports_metric_power')
+  }
+
+  function formatLoadPreference(preference?: string): string {
+    if (!preference) return '-'
+    const metrics: Record<string, string> = { HR: 'heartRate', PACE: 'pace', POWER: 'power' }
+    return preference
+      .split('_')
+      .map((code) => formatMetricTarget(metrics[code]))
+      .join(', ')
   }
 
   function formatTargetStyle(style?: string): string {
@@ -2444,13 +2667,32 @@
     return 'rpm'
   }
 
+  const labelled = (values: string[], label: (value: string) => string) =>
+    values.map((value) => ({ value, label: label(value) }))
+  const loadPreferenceItems = computed(() => labelled(LOAD_PREFERENCES, formatLoadPreference))
+  const targetMetricItems = computed(() => labelled(TARGET_METRICS, formatMetricTarget))
+  const targetStyleItems = computed(() => labelled(TARGET_STYLES, formatTargetStyle))
+  const hrFormatItems = computed(() =>
+    labelled(HR_TARGET_FORMATS, (mode) => formatTargetFormat('hr', mode))
+  )
+  const powerFormatItems = computed(() =>
+    labelled(POWER_TARGET_FORMATS, (mode) => formatTargetFormat('power', mode))
+  )
+  const paceFormatItems = computed(() =>
+    labelled(PACE_TARGET_FORMATS, (mode) => formatTargetFormat('pace', mode))
+  )
+  const cadenceFormatItems = computed(() =>
+    labelled(CADENCE_TARGET_FORMATS, (mode) => formatTargetFormat('cadence', mode))
+  )
+
   function formatDetectedMetricValue(metric: string, value: number | null | undefined) {
     if (value === null || value === undefined) return '-'
     if (metric === 'ftp') return `${formatNumber(value)} W`
     if (metric === 'lthr' || metric === 'maxHr') return `${Math.round(value)} bpm`
     if (metric === 'thresholdPace') {
       const detectUnit =
-        (workoutDetectionResult.value?.sportSetting?.paceDisplayUnit as PaceDisplayUnit) || 'PER_KM'
+        (workoutDetectionResult.value?.sportSetting?.paceDisplayUnit as PaceDisplayUnit) ||
+        defaultPaceUnit.value
       const suffixMap: Record<PaceDisplayUnit, string> = {
         PER_KM: '/km',
         PER_MILE: '/mi',
@@ -2591,6 +2833,7 @@
       return
     }
 
+    submitted = null
     emit('update:settings', newSettings)
     showWorkoutDetectModal.value = false
     toast.add({
@@ -2604,7 +2847,8 @@
     autodetecting.value = true
     try {
       const response: any = await $fetch<any, string & {}>('/api/profile/autodetect', {
-        method: 'POST'
+        method: 'POST',
+        query: { weightUnit: 'kg' }
       })
 
       if (
@@ -2661,11 +2905,22 @@
       // Parent handleAutodetect expects 'updatedProfile' object.
 
       // We emit 'autodetect' event which parent listens to
-      emit('autodetect', pendingDetectedProfile.value)
+      // Only the sports: the confirmation shows nothing else of what was detected
+      emit('autodetect', { sportSettings: pendingDetectedProfile.value.sportSettings })
     }
 
     showConfirmModal.value = false
   }
+
+  // Last, because it opens the form at once, which reads the state above
+  watch(
+    () => [props.settings?.length, props.focusSection, props.focusRequestId] as const,
+    ([length, section]) => {
+      if (!section || !section.startsWith('sport-') || !length) return
+      focusSportSection(section)
+    },
+    { immediate: true }
+  )
 </script>
 
 <style scoped>

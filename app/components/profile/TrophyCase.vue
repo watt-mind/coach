@@ -1,11 +1,11 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { isToday, isYesterday } from 'date-fns'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
 
   const { t } = useTranslate('profile')
   const NuxtLink = resolveComponent('NuxtLink')
   const { formatRelative } = useCoachingRelativeTime()
+  const { formatUserDate, formatDateUTC, getUserLocalDate, timezone } = useFormat()
 
   const { elevationUnit, elevationValue } = useDistanceUnits()
 
@@ -27,6 +27,18 @@
       title: t.value('trophy_title_swim'),
       icon: getWorkoutIcon('Swim'),
       color: 'cyan'
+    },
+    {
+      id: 'WHEELCHAIR',
+      title: t.value('trophy_title_wheelchair'),
+      icon: getWorkoutIcon('Wheelchair'),
+      color: 'blue'
+    },
+    {
+      id: 'HANDCYCLE',
+      title: t.value('trophy_title_handcycle'),
+      icon: getWorkoutIcon('Handcycle'),
+      color: 'green'
     },
     { id: 'OTHER', title: t.value('trophy_title_other'), icon: 'i-ph-trophy-bold', color: 'gray' }
   ])
@@ -56,8 +68,13 @@
   function getHumanDate(date: string | Date) {
     try {
       const d = new Date(date)
-      if (isToday(d)) return t.value('trophy_today')
-      if (isYesterday(d)) return t.value('trophy_yesterday')
+      // The days of the profile's time zone, not of the device
+      const day = formatUserDate(d, timezone.value)
+      const today = getUserLocalDate()
+      const dayBefore = (days: number) =>
+        formatDateUTC(new Date(today.getTime() - days * 24 * 60 * 60 * 1000), 'yyyy-MM-dd')
+      if (day === dayBefore(0)) return t.value('trophy_today')
+      if (day === dayBefore(1)) return t.value('trophy_yesterday')
       return formatRelative(d)
     } catch (e) {
       return ''

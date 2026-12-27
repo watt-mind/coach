@@ -7,6 +7,14 @@
   import ChatDomainToolCard from '~/components/chat/ChatDomainToolCard.vue'
   import ChatPlannedWorkoutCard from '~/components/chat/ChatPlannedWorkoutCard.vue'
   import ChatTicketToolCard from '~/components/chat/ChatTicketToolCard.vue'
+  import {
+    findApprovalAnswer,
+    getApprovalFailure,
+    getToolPartStatus,
+    isApprovalReplaced,
+    isApprovalRequestPart
+  } from '~/utils/chat-message-state'
+  import { splitTextLinks } from '~/utils/text-links'
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const ChatChart = defineAsyncComponent(() => import('~/components/ChatChart.vue'))
@@ -46,22 +54,17 @@
 
   // Check if an approval request has been answered in subsequent messages
   const getApprovalResult = (approvalId: string) => {
-    if (!props.allMessages) return null
-    for (const msg of props.allMessages) {
-      if (msg.role === 'tool') {
-        const parts = msg.parts || (Array.isArray(msg.content) ? msg.content : [])
-        const part = parts.find(
-          (p: any) =>
-            (p.type === 'tool-result' || p.type === 'tool-approval-response') &&
-            (p.toolCallId === approvalId || p.approvalId === approvalId)
-        )
-        if (part) {
-          return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
-        }
-      }
+    const part = findApprovalAnswer(props.allMessages || [], approvalId)
+    if (!part) return null
+    if (part.type === 'tool-result' && part.result && typeof part.result === 'object') {
+      // A refused action can be approved again, so it keeps its buttons.
+      return getApprovalError(approvalId) === null ? 'Approved' : null
     }
-    return null
+    return part.result || (part.approved ? 'Approved' : t.value('approval_denied'))
   }
+
+  const getApprovalError = (approvalId: string) =>
+    getApprovalFailure(props.allMessages || [], approvalId)
 
   // A later user message cancels a pending draft, as in server/utils/chat/approval-continuation.ts.
   // One sent while the draft was still being generated does not.
@@ -81,7 +84,11 @@
 
   const getApprovalCardResult = (approvalId: string) =>
     getApprovalResult(approvalId) ??
-    (isDraftCancelled.value ? t.value('message_cancelled_later') : null)
+    (isApprovalReplaced(props.allMessages, approvalId)
+      ? t.value('approval_replaced')
+      : isDraftCancelled.value
+        ? t.value('message_cancelled_later')
+        : null)
 
   // Extract charts from both metadata (persisted) and tool parts (immediate)
   const charts = computed(() => {
@@ -122,6 +129,8 @@
 
   const getPartToolResponse = (part: any) => (part as any).result || (part as any).output
 
+  const getPartStatus = (part: any) => getToolPartStatus(part, props.message.metadata?.turnStatus)
+
   const plannedWorkoutToolNames = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -157,6 +166,8 @@
     if (!plannedWorkoutToolNames.has(toolName)) return false
     const args = getPartToolArgs(part)
     const response = getPartToolResponse(part)
+    // Without a result this card would wait for the workout forever.
+    if (!response && getPartStatus(part) === 'error') return false
     if (hasPlannedWorkoutStructure(response)) return true
     if (toolName === 'create_planned_workout' && args?.date) return true
     return Boolean(response?.workout_id || args?.workout_id)
@@ -248,7 +259,26 @@
         v-if="part.type === 'text' && part.text && part.text.trim()"
         class="relative group/message max-w-none"
       >
+        <!-- What a person wrote is shown as typed: no markdown, no HTML -->
         <div
+          v-if="isUserMessage"
+          class="whitespace-pre-wrap [overflow-wrap:anywhere] leading-7 text-pretty"
+        >
+          <template
+            v-for="(piece, pieceIndex) in splitTextLinks(part.text.trim())"
+            :key="pieceIndex"
+            ><a
+              v-if="piece.href"
+              :href="piece.href"
+              target="_blank"
+              rel="noopener noreferrer nofollow"
+              class="underline underline-offset-2"
+              >{{ piece.text }}</a
+            ><template v-else>{{ piece.text }}</template></template
+          >
+        </div>
+        <div
+          v-else
           class="max-w-none [&_p]:my-1 [&_p]:leading-7 [&_p]:text-pretty [&_strong]:font-semibold [&_strong]:text-highlighted [&_table]:bg-default [&_table]:tabular-nums [&_th]:bg-muted [&_th]:text-highlighted"
         >
           <ChatMdcContent :value="toMdcSafeText(part.text)" />
@@ -311,11 +341,7 @@
 
       <!-- Tool Approval Request -->
       <ChatToolApproval
-        v-else-if="
-          showApprovals &&
-          (part.type === 'tool-approval-request' ||
-            (part.type.startsWith('tool-') && (part as any).state === 'approval-requested'))
-        "
+        v-else-if="showApprovals && isApprovalRequestPart(part)"
         :approval-id="
           (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
         "
@@ -331,9 +357,17 @@
             (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
           )
         "
+        :failure="
+          getApprovalError(
+            (part as any).approvalId || (part as any).approval?.id || (part as any).toolCallId
+          )
+        "
         @approve="(e) => emit('tool-approval', { ...e, approved: true })"
         @deny="(e) => emit('tool-approval', { ...e, approved: false })"
       />
+
+      <!-- The surrounding view tells that an approval is needed -->
+      <div v-else-if="isApprovalRequestPart(part)" class="hidden"></div>
 
       <!-- Tool Invocation Part -->
       <ChatPlannedWorkoutCard
@@ -349,15 +383,7 @@
         :tool-name="getPartToolName(part)"
         :response="getPartToolResponse(part)"
         :args="getPartToolArgs(part)"
-        :status="
-          (part as any).state === 'result' || (part as any).state === 'output-available'
-            ? 'success'
-            : (part as any).state === 'error' ||
-                (part as any).state === 'output-error' ||
-                (part as any).state === 'output-denied'
-              ? 'error'
-              : 'loading'
-        "
+        :status="getPartStatus(part)"
       />
 
       <!-- Tool Invocation Part -->
@@ -366,15 +392,7 @@
         :tool-name="getPartToolName(part)"
         :response="getPartToolResponse(part)"
         :args="getPartToolArgs(part)"
-        :status="
-          (part as any).state === 'result' || (part as any).state === 'output-available'
-            ? 'success'
-            : (part as any).state === 'error' ||
-                (part as any).state === 'output-error' ||
-                (part as any).state === 'output-denied'
-              ? 'error'
-              : 'loading'
-        "
+        :status="getPartStatus(part)"
       />
 
       <!-- Tool Invocation Part -->
@@ -389,14 +407,7 @@
             (message as any).createdAt && !isNaN(new Date((message as any).createdAt).getTime())
               ? new Date((message as any).createdAt).toISOString()
               : new Date().toISOString(),
-          status:
-            (part as any).state === 'result' || (part as any).state === 'output-available'
-              ? 'success'
-              : (part as any).state === 'error' ||
-                  (part as any).state === 'output-error' ||
-                  (part as any).state === 'output-denied'
-                ? 'error'
-                : 'loading'
+          status: getPartStatus(part)
         }"
       />
 

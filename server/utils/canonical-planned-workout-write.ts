@@ -16,12 +16,15 @@ import {
   computeStructuredWorkoutMetrics,
   getPendingSyncStatus
 } from './structured-workout-persistence'
+import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
+import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
-import { markHandSetLoad } from './template-load'
+import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
+import { findEditedSessionLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -43,7 +46,7 @@ export type CanonicalWriteOptions = {
   structure: unknown
   syncStatus?: string | null
   zoneProfileSnapshot?: ZoneProfileSnapshot
-  refs?: { ftp: number; lthr: number; maxHr: number; thresholdPace: number }
+  refs?: LoadRefs
   fallbackOrder?: Array<'power' | 'heartRate' | 'pace' | 'rpe'>
   preservePlannedDuration?: number | null
   /** Sport of the workout. Runs get a distance from their pace targets. */
@@ -60,24 +63,18 @@ function mapEditSource(source: WriteSource) {
   return 'USER' as const
 }
 
-function resolveSportTargetingRefs(sportSettings?: any, userFtp?: number | null) {
-  const { targetPolicy } = resolveWorkoutTargeting(sportSettings || {})
+function metricsContext(options: CanonicalWriteOptions) {
   return {
-    refs: {
-      ftp: Number(sportSettings?.ftp || userFtp || 0),
-      lthr: Number(sportSettings?.lthr || 0),
-      maxHr: Number(sportSettings?.maxHr || 0),
-      thresholdPace: Number(sportSettings?.thresholdPace || 0)
-    },
-    fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
-  }
+    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
+    workoutType: options.workoutType
+  } satisfies Parameters<typeof computeStructuredWorkoutMetrics>[1]
 }
 
 function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assumeSpeed = false) {
   return computeStructuredWorkoutMetrics(structure, {
-    refs: options.refs || { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
-    fallbackOrder: options.fallbackOrder || ['power', 'heartRate', 'pace', 'rpe'],
-    workoutType: options.workoutType,
+    ...metricsContext(options),
+    sessionDurationSec: options.preservePlannedDuration,
     assumeSpeed
   })
 }
@@ -129,8 +126,10 @@ export function buildRemoteImportAcceptedWriteData(options: {
   seenAt?: Date
   allowDiagnostics?: boolean
   incrementRevision?: boolean
+  workoutType?: string | null
 }) {
-  const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
+  const sportSettings = withIndoorFtp(options.sportSettings, options.workoutType)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(sportSettings)
   const seenAt = options.seenAt || new Date()
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'INTERVALS_IMPORT',
@@ -142,6 +141,7 @@ export function buildRemoteImportAcceptedWriteData(options: {
     allowDiagnostics: options.allowDiagnostics ?? true,
     incrementRevision: options.incrementRevision ?? true,
     syncStatus: 'SYNCED',
+    workoutType: options.workoutType,
     extra: { lastRemoteStructureSeenAt: seenAt }
   })
   return {
@@ -160,18 +160,21 @@ export function buildTemplateStructureWriteData(options: {
   preservePlannedDuration?: number | null
   allowDiagnostics?: boolean
   syncStatus?: string | null
+  workoutType?: string | null
 }) {
-  const { refs, fallbackOrder } = resolveSportTargetingRefs(options.sportSettings)
+  const sportSettings = withIndoorFtp(options.sportSettings, options.workoutType)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(sportSettings)
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
     structure: options.structure,
-    zoneProfileSnapshot: createZoneProfileSnapshot(options.sportSettings || {}),
+    zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings || {}),
     refs,
     fallbackOrder,
     preservePlannedDuration: options.preservePlannedDuration,
     allowDiagnostics: options.allowDiagnostics ?? true,
     incrementRevision: false,
-    syncStatus: options.syncStatus ?? 'LOCAL_ONLY'
+    syncStatus: options.syncStatus ?? 'LOCAL_ONLY',
+    workoutType: options.workoutType
   })
   // Templates store no distance other than their structure's.
   result.data.distanceMeters ??= null
@@ -271,7 +274,7 @@ function unpublishedColumns(existing: any) {
   const isEdited = {
     title: existing.title && comparable(existing.title) !== comparable(previous.name),
     date: day && existing.date && existing.date.toISOString().slice(0, 10) !== day,
-    startTime: time && existing.startTime && existing.startTime !== time.slice(0, 5)
+    startTime: time && (existing.startTime || DEFAULT_WORKOUT_START_TIME) !== time.slice(0, 5)
   }
   return Object.entries(isEdited).flatMap(([column, edited]) => (edited ? [column] : []))
 }
@@ -411,6 +414,21 @@ export async function savePublishedEvent(workoutId: string, event: any, publishe
     }
   })
   return isImported
+}
+
+const eventTime = (event: RemoteEvent) =>
+  String(event?.start_date_local ?? '')
+    .split('T')[1]
+    ?.slice(0, 5)
+
+/**
+ * Whether the time of an event is only the one sent for a workout that has none here: an event
+ * always has a time, so it must not come back as one that the athlete chose.
+ */
+function isPlaceholderTime(existing: any, event: RemoteEvent) {
+  if (existing.startTime) return false
+  const time = eventTime(event)
+  return time === DEFAULT_WORKOUT_START_TIME || time === eventTime(existing.rawJson)
 }
 
 /** Whether an event is as the last import saw it. Its steps follow from its description. */
@@ -708,7 +726,8 @@ function buildImportFields(options: ImportOptions): Record<string, any> {
         sportSettings,
         preservePlannedDuration: normalizedPlanned.durationSec,
         seenAt,
-        incrementRevision: false
+        incrementRevision: false,
+        workoutType: normalizedPlanned.type
       },
       normalizedPlanned
     )
@@ -735,6 +754,7 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
   const imported: Record<string, any> =
     restDay ?? withoutKnownValues(existing, normalized, isRestReplaced)
   const { completed: _completed, structuredWorkout: _structuredWorkout, ...updateData } = imported
+  if (isPlaceholderTime(existing, rawJson)) Reflect.deleteProperty(updateData, 'startTime')
   if (restDay) return updateData
   if (isRestReplaced) {
     updateData.modifiedLocally = false
@@ -763,7 +783,8 @@ function buildImportUpdateFields(existing: any, options: ImportOptions): Record<
           zoneProfileSnapshot: incoming.zoneProfileSnapshot,
           sportSettings,
           preservePlannedDuration: updateData.durationSec ?? existing.durationSec,
-          seenAt
+          seenAt,
+          workoutType: normalized.type ?? existing.type
         },
         updateData
       )
@@ -914,7 +935,10 @@ export async function persistIntervalsPlannedWorkoutImport(
         },
         data
       })
-      if (count > 0) return mergedId(data, current.id)
+      if (count > 0) {
+        await discardAdherenceIfReplanned(current, current.id, data)
+        return mergedId(data, current.id)
+      }
       current = await client.plannedWorkout.findUnique({ where: { id: current.id } })
     }
     return
@@ -923,6 +947,7 @@ export async function persistIntervalsPlannedWorkoutImport(
   if (existingRecord && existingRecord.externalId !== externalId) {
     const data = await buildImportUpdate(client, options)
     await client.plannedWorkout.update({ where: { id: existingRecord.id }, data })
+    await discardAdherenceIfReplanned(existingRecord, existingRecord.id, data)
     return mergedId(data, existingRecord.id)
   }
 
@@ -945,7 +970,9 @@ export async function persistIntervalsPlannedWorkoutImport(
     create: createData,
     update: data
   })
-  return recordForUpdate ? mergedId(data, recordForUpdate.id) : undefined
+  if (!recordForUpdate) return undefined
+  await discardAdherenceIfReplanned(recordForUpdate, recordForUpdate.id, data)
+  return mergedId(data, recordForUpdate.id)
 }
 
 /**
@@ -959,20 +986,64 @@ export async function writeCanonicalPlannedWorkoutStructure(
     expectedGenerationRevision?: number
     /** Writes only while the structure still has this revision; otherwise `stale` is true. */
     expectedStructureRevision?: number
+    /** Writes only while the description is still this one: editing it alone moves no revision. */
+    expectedDescription?: string | null
+    /** Together with it: writes only while this is the version of Intervals.icu to choose from. */
+    expectedRemoteStructureHash?: string | null
+    /**
+     * What a manual edit does to a load that was set by hand, unless `extra` has one: it stays,
+     * scales with the steps (edits by the AI), or is calculated again.
+     */
+    handSetLoad?: 'keep' | 'scale' | 'recalculate'
+    /**
+     * Only the messages of the structure change: the duration, distance, load and intensity stay
+     * as they are stored now. `syncStatus` is not used either.
+     */
+    messagesOnly?: boolean
     tx?: DbClient
   }
 ) {
   const client = options.tx || prisma
   const previous = await client.plannedWorkout.findUnique({
     where: { id: options.plannedWorkoutId },
-    select: { type: true, structuredWorkout: true, distanceMeters: true }
+    select: {
+      type: true,
+      structuredWorkout: true,
+      distanceMeters: true,
+      durationSec: true,
+      tss: true,
+      workIntensity: true,
+      rawJson: true,
+      syncStatus: true
+    }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
+  const loadMode = options.handSetLoad ?? 'keep'
+  if (options.messagesOnly) {
+    for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
+      data[field] = undefined
+    }
+    // Left out when nothing was published, as a first publication may just be under way.
+    data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
+    if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
+      data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+    }
+  } else if (
+    options.source === 'MANUAL_EDIT' &&
+    loadMode !== 'recalculate' &&
+    options.extra?.tss === undefined
+  ) {
+    const load = findEditedSessionLoad(previous, canonical, metricsContext(options), loadMode)
+    if (load !== null) data.tss = load
+    // Only the mark tells that a zero was chosen, also at the next edit.
+    if (load === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+  }
+
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (!metrics.distanceMeters) {
+  if (!metrics.distanceMeters && !options.messagesOnly) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||
@@ -998,6 +1069,9 @@ export async function writeCanonicalPlannedWorkoutStructure(
       },
       data
     })
+    if (result.count > 0) {
+      await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
+    }
     return { canonical, metrics, stale: result.count === 0 }
   }
 
@@ -1007,13 +1081,28 @@ export async function writeCanonicalPlannedWorkoutStructure(
         id: options.plannedWorkoutId,
         ...(options.expectedStructureRevision !== undefined
           ? { structureRevision: options.expectedStructureRevision }
+          : {}),
+        ...(options.expectedDescription !== undefined
+          ? { description: options.expectedDescription }
+          : {}),
+        ...(options.expectedRemoteStructureHash !== undefined
+          ? { syncConflict: true, remoteStructureHash: options.expectedRemoteStructureHash }
           : {})
       },
       data
     })
-    return { canonical, metrics, stale: false, workout }
+    await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
+    return {
+      canonical,
+      metrics,
+      stale: false,
+      workout,
+      previousSyncStatus: previous?.syncStatus
+    }
   } catch (error: any) {
-    if (options.expectedStructureRevision === undefined || error?.code !== 'P2025') throw error
+    const isGuarded =
+      options.expectedStructureRevision !== undefined || options.expectedDescription !== undefined
+    if (!isGuarded || error?.code !== 'P2025') throw error
     return { canonical, metrics, stale: true }
   }
 }

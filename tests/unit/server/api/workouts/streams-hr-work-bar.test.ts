@@ -15,6 +15,7 @@ vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context?.para
 
 const mocks = vi.hoisted(() => ({
   workoutFindFirst: vi.fn(),
+  findRecordings: vi.fn(),
   findByWorkoutId: vi.fn(),
   updateMetadata: vi.fn(async () => ({})),
   getForActivityType: vi.fn(),
@@ -27,8 +28,12 @@ const mocks = vi.hoisted(() => ({
 const { workoutFindFirst, findByWorkoutId, getForActivityType, detectIntervals } = mocks
 
 vi.stubGlobal('prisma', {
-  workout: { findFirst: mocks.workoutFindFirst }
+  workout: { findFirst: mocks.workoutFindFirst, findMany: mocks.findRecordings }
 })
+
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { workout: { findMany: mocks.findRecordings } }
+}))
 
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
@@ -207,4 +212,121 @@ it('detects pace segments on a short run without laps', async () => {
   const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
   expect(stream.detectedIntervals).toBeDefined()
   expect(detectIntervals.mock.calls.at(-1)?.[2]).toBe('pace')
+})
+
+describe('GET /api/workouts/[id]/streams times in zones', () => {
+  const zones = [
+    { name: 'Z1', min: 0, max: 200 },
+    { name: 'Z2', min: 201, max: 999 }
+  ]
+  const load = async (stream: Record<string, unknown>) => {
+    vi.clearAllMocks()
+    detectIntervals.mockReturnValue([])
+    workoutFindFirst.mockResolvedValue(makeWorkout({}))
+    getForActivityType.mockResolvedValue({ hrZones: zones, powerZones: zones })
+    findByWorkoutId.mockResolvedValue({ workoutId: 'workout-1', ...stream })
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    return (await mod.default({ context: { params: { id: 'workout-1' } } } as any)) as any
+  }
+
+  it('counts power in the zones it returns, not in those of the stored times', async () => {
+    const stream = await load({
+      time: TIME,
+      watts: TIME.map(() => 180),
+      powerZoneTimes: [0, 60]
+    })
+
+    expect(stream.powerZones).toEqual(zones)
+    expect(stream.powerZoneTimes).toEqual([expect.any(Number), 0])
+    expect(stream.powerZoneTimes[0]).toBeGreaterThan(50)
+  })
+
+  it('leaves stored times alone when the workout has no readings', async () => {
+    const stream = await load({
+      time: [],
+      heartrate: [],
+      watts: [],
+      hrZoneTimes: [600, 300],
+      powerZoneTimes: null
+    })
+
+    expect(stream.hrZoneTimes).toEqual([600, 300])
+    expect(mocks.updateMetadata).not.toHaveBeenCalled()
+  })
+})
+
+it('does not lose every second effort when a recording is shortened', async () => {
+  const time = Array.from({ length: 3999 }, (_, i) => i)
+  getForActivityType.mockResolvedValue(null)
+  detectIntervals.mockReturnValue([])
+  workoutFindFirst.mockResolvedValue({ ...makeWorkout({}), type: 'Ride' })
+  findByWorkoutId.mockResolvedValue({
+    time,
+    watts: time.map((t) => (t % 2 ? 300 : 100)),
+    heartrate: time.map((t) => (t % 2 ? 0 : 150))
+  })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  expect(stream.watts).toHaveLength(2000)
+  expect(new Set(stream.watts.slice(1, -1))).toEqual(new Set([200]))
+  expect(new Set(stream.heartrate)).toEqual(new Set([150]))
+})
+
+it('returns the recorded laps when the provider sent them', async () => {
+  const lap = { type: 'WORK', average_speed: 3, moving_time: 30 }
+  detectIntervals.mockClear()
+  getForActivityType.mockResolvedValue(null)
+  workoutFindFirst.mockResolvedValue({
+    ...makeWorkout({}),
+    type: 'TrailRun',
+    rawJson: {
+      icu_intervals: [
+        { ...lap, start_index: 0, end_index: 30, start_time: 0, end_time: 30 },
+        { ...lap, start_index: 30, end_index: 61, start_time: 30, end_time: 60 },
+        { ...lap, start_index: 90, end_index: 99, start_time: 90, end_time: 99 }
+      ]
+    }
+  })
+  findByWorkoutId.mockResolvedValue({ time: TIME, velocity: TIME.map(() => 3) })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  expect(
+    stream.detectedIntervals.map((i: any) => [i.start_index, i.end_index, i.avg_pace])
+  ).toEqual([
+    [0, 29, 3],
+    [30, 59, 3]
+  ])
+  // Without a plan there is nothing to compare the laps with
+  expect(detectIntervals).not.toHaveBeenCalled()
+})
+
+it('looks for the steps of its own leg in the recording of a triathlon', async () => {
+  const step = (name: string, sport: string) => ({
+    name,
+    sport,
+    durationSeconds: 30,
+    type: 'Active'
+  })
+  detectIntervals.mockReset().mockReturnValue([])
+  getForActivityType.mockResolvedValue(null)
+  mocks.findRecordings.mockResolvedValue([{ id: 'workout-1', type: 'Run', date: new Date() }])
+  workoutFindFirst.mockResolvedValue({
+    ...makeWorkout({ lthr: 165 }),
+    plannedWorkoutId: 'brick',
+    plannedWorkout: {
+      id: 'brick',
+      type: 'Brick',
+      title: 'Bike and run',
+      structuredWorkout: { steps: [step('Bike', 'Ride'), step('Run work', 'Run')] }
+    }
+  })
+  findByWorkoutId.mockResolvedValue({ time: TIME, heartrate: HEARTRATE })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+
+  const used = JSON.stringify(detectIntervals.mock.calls)
+  expect(used).toContain('Run work')
+  expect(used).not.toContain('Bike')
 })

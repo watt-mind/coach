@@ -39,12 +39,22 @@
               {{ row.step.name || row.step.type }}
             </div>
             <div v-if="!row.isGroup" class="text-sm text-muted">
-              <span v-if="row.step.distance">{{ row.step.distance }} m</span>
+              <span v-if="row.step.distance">{{ Math.round(row.step.distance) }} m</span>
               <span v-else-if="row.step.durationSeconds || row.step.duration">{{
                 formatCompactDuration(row.step.durationSeconds || row.step.duration)
               }}</span>
-              <span class="mx-2">•</span>
-              <span>{{ row.step.description || t('view_steady') }}</span>
+              <template v-if="row.pace">
+                <span class="mx-2">•</span>
+                <span class="tabular-nums">{{ row.pace }}</span>
+              </template>
+              <template v-if="row.cues">
+                <span class="mx-2">•</span>
+                <span>{{ row.cues }}</span>
+              </template>
+              <template v-if="row.step.description || !(row.pace || row.cues)">
+                <span class="mx-2">•</span>
+                <span>{{ row.step.description || t('view_steady') }}</span>
+              </template>
             </div>
             <div v-else-if="row.step.description" class="text-sm text-muted">
               {{ row.step.description }}
@@ -72,14 +82,21 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { plannedStepReps } from '#shared/planned-step-traversal'
-  import { isIntervalsImport } from '#shared/planned-step-distance'
+  import {
+    cssPaceTarget,
+    inferStepSpeedMps,
+    isIntervalsImport
+  } from '#shared/planned-step-distance'
   import { expandWallRests } from '#shared/planned-wall-rests'
+  import { swimStepCues } from '#shared/swim-step-cues'
+  import { enteredTargetText } from '~/utils/step-pace'
   import { formatCompactDuration } from '~/utils/duration'
   import WorkoutStructureActions from '~/components/workouts/planned/StructureActions.vue'
 
   import WorkoutStepsEditor from './WorkoutStepsEditor.vue'
 
   const { t } = useTranslate('planned-workout')
+  const { units: distanceUnits } = useDistanceUnits()
   const props = defineProps<{
     workout: any
     userFtp?: number
@@ -98,11 +115,48 @@
     set: (val) => emit('update:stepsTab', val)
   })
 
+  const formatSplit = (metersPerSecond: number) => {
+    const seconds = Math.round(100 / metersPerSecond)
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  }
+
+  /** The split as it was written, or else the speed of the step as time per 100 m. */
+  function stepPace(step: any): string | null {
+    const split = String(step.targetSplit || '').trim()
+    // The description often names the split already.
+    if (split) return String(step.description || '').includes(split) ? null : split
+
+    const css = cssPaceTarget(step, props.sportSettings?.thresholdPace)
+    const speeds = css?.rangeMps || step.pace?.rangeMps
+    if (speeds?.min > 0 && speeds?.max > 0) {
+      const [fast, slow] = [formatSplit(speeds.max), formatSplit(speeds.min)]
+      return `${fast === slow ? fast : `${fast}-${slow}`}/100m`
+    }
+    const refs = { thresholdPace: Number(props.sportSettings?.thresholdPace || 0) }
+    const speed = inferStepSpeedMps(step, refs, ['pace'])
+    if (speed && speed > 0) return `${formatSplit(speed)}/100m`
+    const cssPercent = Number(step.cssPercent)
+    if (cssPercent > 0) return `${Math.round(cssPercent > 3 ? cssPercent : cssPercent * 100)}% CSS`
+    // Without a threshold pace: the target as it was entered
+    return enteredTargetText(step, {
+      workoutType: props.workout.type,
+      distanceUnits: distanceUnits.value,
+      paceLabel: t.value('steps_metric_upper_pace')
+    })
+  }
+
   /** Each step once, under the number of times it is done; a group is followed by its steps. */
   function listRows(nodes: any[], depth = 0): any[] {
     return nodes.flatMap((step) => {
       const children = Array.isArray(step.steps) ? step.steps : []
-      const row = { step, depth, reps: plannedStepReps(step), isGroup: children.length > 0 }
+      const row = {
+        step,
+        depth,
+        reps: plannedStepReps(step),
+        isGroup: children.length > 0,
+        pace: stepPace(step),
+        cues: swimStepCues(step, `${step.name || ''} ${step.description || ''}`)
+      }
       return [row, ...listRows(children, depth + 1)]
     })
   }

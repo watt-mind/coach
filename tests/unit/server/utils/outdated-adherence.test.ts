@@ -1,17 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../server/utils/db'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
+import { pbDetectionService } from '../../../../server/utils/services/pbDetectionService'
+import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
+import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import { editWorkout } from '../../../../server/utils/services/workoutEditService'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     workout: {
+      findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),
+      updateMany: vi.fn(),
       updateManyAndReturn: vi.fn()
     },
-    planAdherence: { deleteMany: vi.fn() }
+    $queryRaw: vi.fn(async () => []),
+    planAdherence: { deleteMany: vi.fn() },
+    $transaction: vi.fn(async (run: any) =>
+      run((await import('../../../../server/utils/db')).prisma)
+    )
   }
 }))
 vi.mock('../../../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
@@ -24,6 +34,10 @@ vi.mock('../../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../../server/utils/nutrition/feature', () => ({
   isNutritionTrackingEnabled: vi.fn().mockResolvedValue(false)
+}))
+
+vi.mock('../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({}))
 }))
 
 const stored: any = {
@@ -60,6 +74,28 @@ describe('the comparison with the plan', () => {
     })) as any)
   })
 
+  it('moves the records of a workout moved to another date', async () => {
+    const date = new Date('2026-06-20T08:00:00Z')
+    const rebuild = { types: ['POWER_5S'], detectWorkoutId: 'w1' }
+    const update = vi
+      .spyOn(pbDetectionService, 'updateForEdit')
+      .mockImplementation(async (_before, updated) => {
+        expect(updated.date).toEqual(date)
+        return rebuild
+      })
+
+    await editWorkout('u1', stored, { date })
+
+    expect(update).toHaveBeenCalledWith(stored, expect.objectContaining({ id: 'w1' }), prisma)
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'rebuild-personal-bests',
+      { userId: 'u1', mode: 'rebuild', ...rebuild },
+      expect.objectContaining({ concurrencyKey: 'u1' })
+    )
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.anything(), USER_LOCK_TRANSACTION)
+    update.mockRestore()
+  })
+
   it.each([
     ['duration', { durationSec: 1800 }],
     ['distance', { distanceMeters: null }],
@@ -90,6 +126,24 @@ describe('the comparison with the plan', () => {
     }
   )
 
+  it.each([{ tss: 95 }, { tss: null, trainingLoad: 95 }])(
+    'goes when the provider corrects the load: %o',
+    async (update) => {
+      await sync(update)
+      expect(discarded()).toHaveLength(1)
+    }
+  )
+
+  it.each([
+    // The load is worked out again after the import
+    { tss: null, trainingLoad: null, trimp: 40 },
+    { tss: null, trainingLoad: 60 },
+    { tss: 60.9 }
+  ])('stays when a repeated sync sends %o', async (update) => {
+    await sync(update)
+    expect(discarded()).toEqual([])
+  })
+
   it('stays when a sync only rounds differently or has no power', async () => {
     await sync({ durationSec: 3601, averageWatts: null, normalizedPower: 208 })
     expect(discarded()).toEqual([])
@@ -100,6 +154,70 @@ describe('the comparison with the plan', () => {
     vi.mocked(prisma.workout.findUnique).mockResolvedValue(corrected)
     await sync({ durationSec: 1800 })
     expect(discarded()).toEqual([])
+  })
+})
+
+describe('the analysis after an import', () => {
+  const analyzed = { ...stored, averageHr: 150, plannedWorkoutId: null }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(analyzed)
+    vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([{ userId: 'u1' }] as any)
+    vi.mocked(prisma.workout.upsert).mockImplementation((async ({ update }: any) => ({
+      ...analyzed,
+      ...update
+    })) as any)
+  })
+  const sync = (update: any) =>
+    workoutRepository.upsert('u1', 'intervals', 'ext', {} as any, update as any)
+
+  it.each([
+    { distanceMeters: 60000 },
+    { durationSec: 1800 },
+    { averageWatts: 250 },
+    { averageHr: 130 },
+    { tss: 95 },
+    { type: 'Run' }
+  ])('is outdated when the provider sends %o', async (update) => {
+    await sync(update)
+    // A run that is still working keeps its status, or the next sync would start another one
+    expect(prisma.workout.updateManyAndReturn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: { id: 'w1', aiAnalysisStatus: { in: ['COMPLETED'] } },
+        data: expect.objectContaining({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
+      })
+    )
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { title: 'Renamed', description: 'Windy' },
+    { durationSec: 3601, distanceMeters: 30012.4, averageHr: 151 },
+    { averageWatts: null, normalizedPower: null, averageHr: null },
+    { tss: null, trainingLoad: 60 }
+  ])('stays when the provider sends %o', async (update) => {
+    await sync(update)
+    expect(prisma.workout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('is marked before the import commits, as a repeated one sees no change', async () => {
+    let isMarkedInside = false
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (run: any) => {
+      const result = await run(prisma)
+      isMarkedInside = vi.mocked(prisma.workout.updateManyAndReturn).mock.calls.length === 1
+      return result
+    }) as any)
+    await sync({ distanceMeters: 60000 })
+    expect(isMarkedInside).toBe(true)
+    expect(prisma.workout.updateManyAndReturn).toHaveBeenCalledOnce()
+  })
+
+  it('stays when the athlete corrected the value that the provider sends', async () => {
+    const corrected = { ...analyzed, manuallyEditedFields: ['distanceMeters'] }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(corrected)
+    await sync({ distanceMeters: 60000 })
+    expect(prisma.workout.updateManyAndReturn).not.toHaveBeenCalled()
   })
 })
 
@@ -136,6 +254,12 @@ describe('the session RPE load', () => {
   ])('keeps the provider value when %s', async (_name, edit, values) => {
     await editWorkout('u1', { ...stored, sessionRpe: 300, ...values }, edit)
     expect(written()).not.toHaveProperty('sessionRpe')
+  })
+
+  it('goes with a cleared effort', async () => {
+    const workout = { ...stored, sessionRpe: 360, rpe: 6 }
+    await editWorkout('u1', workout, {}, { rpe: null, sessionRpe: null })
+    expect(written()).toMatchObject({ rpe: null, sessionRpe: null })
   })
 
   it('keeps the provider value when the same effort is sent again', async () => {

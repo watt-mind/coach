@@ -1,8 +1,10 @@
+import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
+  getTssLoad,
   WORKOUT_LOAD_SELECT,
   type WorkoutLoad
 } from '../../../../shared/training-load'
@@ -10,17 +12,13 @@ import { z } from 'zod'
 import type { ChartColor } from '#shared/colors/chart-color'
 import { createError, defineEventHandler, getRouterParam, readBody } from 'h3'
 import { getServerSession } from '../../../utils/session'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import {
   resolveAnalyticsScopeUserIds,
   type AnalyticsScopeInput
 } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
-import {
-  calculateHrZones,
-  calculatePaceZones,
-  calculatePowerZones,
-  identifyZone
-} from '../../../utils/zones'
+import { resolveDisplayZones, sampleZoneIndex } from '../../../utils/analytics/display-zones'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import {
   attachStreamsToWorkouts,
@@ -29,6 +27,9 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
+import { storedSportTypes } from '../../../../app/utils/activity-types'
+import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
+import { loadFtpHistory, type FtpHistory } from '../../../utils/repositories/userRepository'
 import {
   LOAD_HISTORY_DAYS,
   calculateTSB,
@@ -59,7 +60,7 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun']
+const RUNNING_TYPES = storedSportTypes(['Run'])
 
 const CHART_COLORS = [
   'blue',
@@ -97,7 +98,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody<PresetRequestBody>(event)
   const scope = body.scope || { target: 'self' }
   const { startDate, endDate } = resolveTimeRange(body.timeRange)
-  const userIds = await resolveAnalyticsScopeUserIds(user.id, scope)
+  const userIds = await resolveAnalyticsScopeUserIds(getAnalyticsViewer(user.id, session), scope)
 
   if (userIds.length === 0) {
     return preset === 'team-heatmap' ? emptyHeatmap() : emptyChart()
@@ -268,6 +269,27 @@ function addToBucket(map: Map<string, number>, key: string, amount: number) {
   map.set(key, (map.get(key) || 0) + amount)
 }
 
+/** The value of each day, averaged over the athletes that have one. */
+function averageByDay<T extends { date: Date }>(
+  items: T[],
+  buckets: string[],
+  valueOf: (item: T) => number | null
+) {
+  const byDay = new Map<string, number[]>()
+  for (const item of items) {
+    const value = valueOf(item)
+    if (value === null) continue
+    const key = toDayKey(item.date)
+    byDay.set(key, [...(byDay.get(key) ?? []), value])
+  }
+  return buckets.map((key) => {
+    const values = byDay.get(key)
+    if (!values) return null
+    if (values.length === 1) return values[0]!
+    return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+  })
+}
+
 function round(value: number, digits = 1) {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor
@@ -277,7 +299,7 @@ function resolveWorkoutValue(
   workout: WorkoutLoad & { durationSec?: number | null },
   mode: 'volume' | 'load'
 ) {
-  return mode === 'load' ? getStressScore(workout) : Number(workout.durationSec || 0) / 3600
+  return mode === 'load' ? getTssLoad(workout) : Number(workout.durationSec || 0) / 3600
 }
 
 function normalizeWorkoutType(type?: string | null) {
@@ -299,19 +321,20 @@ function buildSingleSeriesChart(
 
 function addAverageDataset(
   labels: string[],
-  datasets: Array<{ data: number[]; color?: string }>,
+  datasets: Array<{ data: (number | null)[]; color?: string }>,
   label: string
 ) {
   if (!datasets.length) return null
 
   return {
     label,
-    data: labels.map((_, index) =>
-      round(
-        datasets.reduce((sum, dataset) => sum + Number(dataset.data[index] || 0), 0) /
-          datasets.length
-      )
-    ),
+    data: labels.map((_, index) => {
+      const values = datasets
+        .map((dataset) => dataset.data[index])
+        .filter((value) => typeof value === 'number')
+      if (!values.length) return null
+      return round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    }),
     color: CHART_COLORS[2],
     type: 'line' as const
   }
@@ -439,16 +462,20 @@ async function buildComplianceChart(
         isDuplicate: false,
         durationSec: { gte: 1800 } // At least 30 min for meaningful decoupling
       },
-      select: { userId: true, date: true, decoupling: true },
+      select: { userId: true, date: true, durationSec: true, decoupling: true },
       orderBy: { date: 'asc' }
     })
     const workouts = toLocalDays(records, zones)
 
-    const byDay = new Map<string, number | null>()
+    // The chart has one point for each day; longer sessions count for more in it.
+    const weighted = new Map<string, number>()
+    const seconds = new Map<string, number>()
     for (const item of workouts) {
-      if (item.decoupling !== null) {
-        byDay.set(toDayKey(item.date), Number(item.decoupling))
-      }
+      if (item.decoupling === null) continue
+      const key = toDayKey(item.date)
+      const duration = Number(item.durationSec)
+      addToBucket(weighted, key, Number(item.decoupling) * duration)
+      addToBucket(seconds, key, duration)
     }
 
     return {
@@ -456,7 +483,9 @@ async function buildComplianceChart(
       datasets: [
         {
           label: 'Aerobic Decoupling',
-          data: buckets.map((key) => byDay.get(key) ?? null),
+          data: buckets.map((key) =>
+            seconds.has(key) ? weighted.get(key)! / seconds.get(key)! : null
+          ),
           color: CHART_COLORS[1],
           type: 'line' as const,
           spanGaps: true
@@ -558,20 +587,22 @@ async function buildComplianceChart(
     const previousTotals = new Map<string, number>()
 
     for (const workout of currentWorkouts) {
-      addToBucket(currentTotals, toWeekKey(workout.date), getStressScore(workout))
+      addToBucket(currentTotals, toWeekKey(workout.date), getTssLoad(workout))
     }
 
-    const previousRange = workoutBucketRange(zones, previousStartDate, previousEndDate)
-    const previousBuckets = buildWeeklyBuckets(previousRange.first, previousRange.last)
-    previousBuckets.forEach((bucket, index) => {
-      previousTotals.set(buckets[index] || bucket, 0)
-    })
-
+    // By days into the block, not by calendar week: the two blocks start on different weekdays,
+    // so the prior one can touch a week more than this one.
+    const blockDays = new Map(
+      Array.from(new Set(zones.values()), (zone) => [
+        zone,
+        rangeDays(startDate, endDate, zone).first.getTime() -
+          rangeDays(previousStartDate, previousEndDate, zone).first.getTime()
+      ])
+    )
     for (const workout of previousWorkouts) {
-      const previousIndex = previousBuckets.indexOf(toWeekKey(workout.date))
-      const alignedBucket = buckets[previousIndex]
-      if (!alignedBucket) continue
-      addToBucket(previousTotals, alignedBucket, getStressScore(workout))
+      const shift = blockDays.get(zones.get(workout.userId) || 'UTC') || 0
+      const aligned = new Date(workout.date.getTime() + shift)
+      addToBucket(previousTotals, toWeekKey(aligned), getTssLoad(workout))
     }
 
     return {
@@ -724,27 +755,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { systolic: number | null; diastolic: number | null }>()
-    for (const item of wellness) {
-      const key = toDayKey(item.date)
-      byDay.set(key, {
-        systolic: item.systolic,
-        diastolic: item.diastolic
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Systolic',
-          data: buckets.map((key) => byDay.get(key)?.systolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.systolic || null),
           color: CHART_COLORS[0],
           type: 'line' as const
         },
         {
           label: 'Diastolic',
-          data: buckets.map((key) => byDay.get(key)?.diastolic || null),
+          data: averageByDay(wellness, buckets, (item) => item.diastolic || null),
           color: CHART_COLORS[3],
           type: 'line' as const
         }
@@ -764,26 +786,18 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, { hrv: number | null; restingHr: number | null }>()
-    for (const item of wellness) {
-      byDay.set(toDayKey(item.date), {
-        hrv: item.hrv,
-        restingHr: item.restingHr
-      })
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'HRV',
-          data: buckets.map((key) => byDay.get(key)?.hrv ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.hrv),
           color: CHART_COLORS[4],
           type: 'line' as const
         },
         {
           label: 'Resting HR',
-          data: buckets.map((key) => byDay.get(key)?.restingHr ?? null),
+          data: averageByDay(wellness, buckets, (item) => item.restingHr),
           color: CHART_COLORS[3],
           yAxisID: 'y1' as const,
           type: 'line' as const
@@ -808,38 +822,30 @@ async function buildCorrelationChart(
       orderBy: { date: 'asc' }
     })
 
-    const byDay = new Map<string, any>()
-    for (const item of nutrition) {
-      byDay.set(toDayKey(item.date), item)
-    }
-
     return {
       labels: buckets,
       datasets: [
         {
           label: 'Carbs Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.carbs || 0) - Number(d.carbsGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.carbs || 0) - Number(day.carbsGoal || 0))
+          ),
           color: CHART_COLORS[0],
           type: 'bar' as const
         },
         {
           label: 'Protein Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.protein || 0) - Number(d.proteinGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.protein || 0) - Number(day.proteinGoal || 0))
+          ),
           color: CHART_COLORS[1],
           type: 'bar' as const
         },
         {
           label: 'Fat Delta',
-          data: buckets.map((key) => {
-            const d = byDay.get(key)
-            return d ? round(Number(d.fat || 0) - Number(d.fatGoal || 0)) : null
-          }),
+          data: averageByDay(nutrition, buckets, (day) =>
+            round(Number(day.fat || 0) - Number(day.fatGoal || 0))
+          ),
           color: CHART_COLORS[2],
           type: 'bar' as const
         }
@@ -945,12 +951,9 @@ async function buildCorrelationChart(
               mode === 'readiness-performance'
                 ? (wellnessForDay?.readiness ?? wellnessForDay?.recoveryScore ?? null)
                 : (wellnessForDay?.recoveryScore ?? wellnessForDay?.readiness ?? null)
-            const y =
-              mode === 'readiness-performance'
-                ? Number(workout.overallScore ?? getStressScore(workout))
-                : getStressScore(workout)
+            const y = mode === 'readiness-performance' ? workout.overallScore : getTssLoad(workout)
 
-            if (x === null || y <= 0) return null
+            if (x === null || y === null || y <= 0) return null
             return { x, y, date: workout.date }
           })
           .filter(Boolean),
@@ -990,7 +993,9 @@ async function buildPowerDurationChart(
       {
         ftp: defaultSettings.get(user.id)?.ftp || user.ftp || null,
         lthr: defaultSettings.get(user.id)?.lthr || user.lthr || null,
-        maxHr: defaultSettings.get(user.id)?.maxHr || user.maxHr || null
+        maxHr: defaultSettings.get(user.id)?.maxHr || user.maxHr || null,
+        powerZones: defaultSettings.get(user.id)?.powerZones,
+        hrZones: defaultSettings.get(user.id)?.hrZones
       }
     ])
   )
@@ -1006,25 +1011,40 @@ async function buildPowerDurationChart(
       userId: true,
       date: true,
       type: true,
+      source: true,
       durationSec: true,
       ftp: true,
       averageWatts: true,
       averageHr: true,
-      intensity: true,
-      workAboveFtp: true
+      intensity: true
     },
     orderBy: { date: 'asc' }
   })
 
   const requiredSeries: WorkoutStreamSeriesField[] =
     mode === 'weekly-hr-zones'
-      ? ['time', 'heartrate']
+      ? ['time', 'heartrate', 'hrZoneTimes']
       : mode === 'weekly-pace-zones'
         ? ['time', 'velocity']
         : ['time', 'watts']
+  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta', 'powerZoneTimes')
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
+
+  // A sport other than cycling is measured against its own threshold only, never the general FTP
+  const sportFtps = new Map<string, Promise<number | null>>()
+  const findSportFtp = (workout: (typeof workouts)[number]) => {
+    // Intervals.icu stores the one of the sport with the workout
+    if (workout.source === 'intervals' && workout.ftp) return Promise.resolve(workout.ftp)
+    const key = `${workout.userId}:${workout.type}`
+    let ftp = sportFtps.get(key)
+    if (!ftp) {
+      ftp = findWorkoutFtp(workout.userId, { ...workout, source: '', ftp: null })
+      sportFtps.set(key, ftp)
+    }
+    return ftp
+  }
 
   if (mode === 'weekly-power-zones' || mode === 'weekly-hr-zones' || mode === 'weekly-pace-zones') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
@@ -1039,14 +1059,7 @@ async function buildPowerDurationChart(
       type === 'pace'
         ? await sportSettingsRepository.getForActivityType(userIds[0] || '', 'Run')
         : null
-    const zoneTemplate =
-      type === 'power'
-        ? referenceProfile?.ftp
-          ? calculatePowerZones(referenceProfile.ftp)
-          : []
-        : type === 'hr'
-          ? calculateHrZones(referenceProfile?.lthr || null, referenceProfile?.maxHr || null)
-          : calculatePaceZones(runSettings?.thresholdPace || 4.5)
+    const zoneTemplate = resolveDisplayZones(type === 'pace' ? runSettings : referenceProfile)[type]
     if (type === 'hr' && zoneTemplate.length === 0) {
       return {
         labels: [],
@@ -1056,6 +1069,13 @@ async function buildPowerDurationChart(
     }
     if (type === 'power' && zoneTemplate.length === 0) {
       return { labels: [], datasets: [], unsupportedReason: 'Set an FTP to see power zones.' }
+    }
+    if (type === 'pace' && zoneTemplate.length === 0) {
+      return {
+        labels: [],
+        datasets: [],
+        unsupportedReason: 'Set a threshold pace to see pace zones.'
+      }
     }
     const templateLabels = zoneTemplate.map((zone) => zone.name)
 
@@ -1068,10 +1088,19 @@ async function buildPowerDurationChart(
       const bucket = weeklyTotals.get(toWeekKey(workout.date))
       if (!bucket) continue
 
+      // The power zones are those of cycling. Another sport counts by the same share of its own
+      // threshold, and not at all without one.
+      let powerScale = 1
+      if (type === 'power' && !usesGeneralFtp(workout.type)) {
+        const sportFtp = await findSportFtp(workout)
+        if (!sportFtp || !referenceProfile?.ftp) continue
+        powerScale = referenceProfile.ftp / sportFtp
+      }
+
       const time = (workout.streams?.time as number[] | undefined) || []
       const values =
         type === 'power'
-          ? (workout.streams?.watts as number[] | undefined) || []
+          ? measuredPower(workout.streams ?? {})
           : type === 'hr'
             ? (workout.streams?.heartrate as number[] | undefined) || []
             : (workout.streams?.velocity as number[] | undefined) || []
@@ -1080,27 +1109,26 @@ async function buildPowerDurationChart(
         const covered = sampleCoverageSeconds(time)
         for (let index = 0; index < time.length; index++) {
           const delta = covered[index]!
-          const value = Number(values[index] || 0)
-          if (delta <= 0 || value <= 0) continue
-          const zone = identifyZone(value, zoneTemplate)
-          const zoneIndex = zoneTemplate.findIndex((entry) => entry.name === zone?.name)
-          if (zoneIndex >= 0 && bucket[zoneIndex] !== undefined) {
-            bucket[zoneIndex] += delta
-          }
+          if (delta <= 0) continue
+          const value = values[index]
+          const zoneIndex = sampleZoneIndex(
+            powerScale === 1 || typeof value !== 'number' ? value : value * powerScale,
+            zoneTemplate,
+            type
+          )
+          if (zoneIndex !== -1) bucket[zoneIndex]! += delta
         }
       } else {
-        const fallbackValue =
+        // An average does not tell how the time was spread over the zones
+        const stored =
           type === 'power'
-            ? Number(workout.averageWatts || 0)
+            ? workout.streams?.powerZoneTimes
             : type === 'hr'
-              ? Number(workout.averageHr || 0)
-              : 0
-        if (!fallbackValue || !workout.durationSec) continue
-        const zone = identifyZone(fallbackValue, zoneTemplate)
-        const zoneIndex = zoneTemplate.findIndex((entry) => entry.name === zone?.name)
-        if (zoneIndex >= 0 && bucket[zoneIndex] !== undefined) {
-          bucket[zoneIndex] += workout.durationSec
-        }
+              ? workout.streams?.hrZoneTimes
+              : null
+        // Times of another number of zones can't be told apart into these
+        if (!Array.isArray(stored) || stored.length !== zoneTemplate.length) continue
+        stored.forEach((seconds, zoneIndex) => (bucket[zoneIndex]! += Number(seconds) || 0))
       }
     }
 
@@ -1114,7 +1142,8 @@ async function buildPowerDurationChart(
             const weekTotal = (weeklyTotals.get(bucket) || []).reduce((s, v) => s + v, 0)
             return weekTotal > 0 ? round((totalSeconds / weekTotal) * 100) : 0
           }
-          return round(totalSeconds / 3600)
+          // One decimal would lose a few minutes in a zone
+          return round(totalSeconds / 3600, 3)
         }),
         color: CHART_COLORS[index % CHART_COLORS.length],
         type: 'bar' as const
@@ -1125,25 +1154,45 @@ async function buildPowerDurationChart(
   if (mode === 'time-above-threshold') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
     const totals = new Map<string, number>()
-
+    /** Weeks with a hard workout whose time above threshold was not recorded. */
+    const unknown = new Set<string>()
+    // toLocalDays replaced the instant with the athlete's day; the FTP history is read by instant
+    const recordedAt = new Map(workoutRecords.map((workout) => [workout.id, workout.date]))
+    const ftpHistories = new Map<string, Promise<FtpHistory>>()
+    const ftpHistoryOf = (userId: string) => {
+      const history = ftpHistories.get(userId) ?? loadFtpHistory(userId)
+      ftpHistories.set(userId, history)
+      return history
+    }
     for (const workout of workouts) {
-      let seconds = Number(workout.workAboveFtp || 0)
+      let seconds = 0
+      const watts = (workout.streams?.watts as number[] | undefined) || []
+      const time = (workout.streams?.time as number[] | undefined) || []
+      const hasPower = time.length > 1 && watts.length > 1
+      const ftp = !hasPower
+        ? 0
+        : Number(
+            usesGeneralFtp(workout.type)
+              ? (await findWorkoutFtp(
+                  workout.userId,
+                  { ...workout, date: recordedAt.get(workout.id)! },
+                  () => ftpHistoryOf(workout.userId)
+                )) ||
+                  userProfiles.get(workout.userId)?.ftp ||
+                  0
+              : (await findSportFtp(workout)) || 0
+          )
 
-      if (!seconds) {
-        const ftp = Number(workout.ftp || userProfiles.get(workout.userId)?.ftp || 0)
-        const watts = (workout.streams?.watts as number[] | undefined) || []
-        const time = (workout.streams?.time as number[] | undefined) || []
-
-        if (ftp > 0 && time.length > 1 && watts.length > 1) {
-          const covered = sampleCoverageSeconds(time)
-          for (let index = 0; index < time.length; index++) {
-            const delta = covered[index]!
-            if (delta <= 0) continue
-            if (Number(watts[index] || 0) >= ftp) seconds += delta
-          }
-        } else if (Number(workout.intensity || 0) >= 1) {
-          seconds += Number(workout.durationSec || 0)
+      if (ftp > 0) {
+        const covered = sampleCoverageSeconds(time)
+        for (let index = 0; index < time.length; index++) {
+          const delta = covered[index]!
+          if (delta <= 0) continue
+          if (Number(watts[index] || 0) >= ftp) seconds += delta
         }
+      } else if (Number(workout.intensity || 0) >= 1) {
+        // An intensity factor does not tell how long the athlete was above it
+        unknown.add(toWeekKey(workout.date))
       }
 
       addToBucket(totals, toWeekKey(workout.date), seconds / 3600)
@@ -1152,7 +1201,10 @@ async function buildPowerDurationChart(
     return buildSingleSeriesChart(
       buckets,
       'Hours Above Threshold',
-      buckets.map((bucket) => round(totals.get(bucket) || 0)),
+      buckets.map((bucket) => {
+        const hours = totals.get(bucket) || 0
+        return hours === 0 && unknown.has(bucket) ? null : round(hours, 3)
+      }),
       CHART_COLORS[2]
     )
   }
@@ -1162,8 +1214,6 @@ async function buildPowerDurationChart(
   if (mode === 'power-duration-curve') {
     const durations = [5, 30, 60, 300, 1200]
     const bestByDuration = new Map<number, number>()
-
-    for (const duration of durations) bestByDuration.set(duration, 0)
 
     // Only a power stream proves a best effort; a workout's average does not.
     for (const workout of workouts) {
@@ -1185,10 +1235,9 @@ async function buildPowerDurationChart(
       datasets: [
         {
           label: 'Best Power',
-          data: durations.map((duration) => ({
-            x: duration,
-            y: bestByDuration.get(duration) || 0
-          })),
+          data: durations
+            .filter((duration) => bestByDuration.has(duration))
+            .map((duration) => ({ x: duration, y: bestByDuration.get(duration)! })),
           color: CHART_COLORS[0],
           type: 'line' as const,
           showLine: true
@@ -1207,6 +1256,8 @@ async function buildPowerDurationChart(
       [targetDuration]
     )
 
+    // 0 means that no effort of this length was recorded
+    if (best <= 0) continue
     const key = toWeekKey(workout.date)
     bestPerWeek.set(key, Math.max(bestPerWeek.get(key) || 0, best))
   }
@@ -1216,12 +1267,46 @@ async function buildPowerDurationChart(
     datasets: [
       {
         label: `Best ${Math.round(targetDuration / 60)} min Power`,
-        data: buckets.map((bucket) => round(bestPerWeek.get(bucket) || 0)),
+        data: buckets.map((bucket) => bestPerWeek.get(bucket) ?? null),
         color: CHART_COLORS[0],
         type: 'line' as const
       }
     ]
   }
+}
+
+/** The fitness and fatigue of several athletes, as their own fitness charts show them. */
+async function correctTeamLoads<
+  T extends { userId: string; date: Date; ctl: number | null; atl: number | null }
+>(records: T[], zones: Map<string, string>): Promise<T[]> {
+  const recordsByUser = new Map<string, T[]>()
+  const usersWithLoads = new Set<string>()
+  let earliestStoredMs = Infinity
+  for (const item of records) {
+    const list = recordsByUser.get(item.userId)
+    if (list) list.push(item)
+    else recordsByUser.set(item.userId, [item])
+    if (item.ctl != null && item.atl != null) {
+      usersWithLoads.add(item.userId)
+      earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
+    }
+  }
+  if (usersWithLoads.size === 0) return records
+
+  const rowsByUser = await loadRowsForUsers(
+    [...usersWithLoads],
+    prisma,
+    new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
+  )
+  const corrected = await Promise.all(
+    [...recordsByUser].map(([userId, items]) =>
+      correctWellnessLoads(userId, items, {
+        timezone: zones.get(userId),
+        rows: rowsByUser.get(userId)
+      })
+    )
+  )
+  return corrected.flat()
 }
 
 async function buildTeamHeatmap(
@@ -1247,40 +1332,7 @@ async function buildTeamHeatmap(
       recoveryScore: true
     }
   })
-  let wellness = records
-  if (mode === 'fatigue') {
-    const recordsByUser = new Map<string, typeof records>()
-    let earliestStoredMs = Infinity
-    for (const item of records) {
-      const list = recordsByUser.get(item.userId)
-      if (list) list.push(item)
-      else recordsByUser.set(item.userId, [item])
-      if (item.ctl != null && item.atl != null) {
-        earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
-      }
-    }
-    const activeUserIds = userIds.filter((userId) =>
-      (recordsByUser.get(userId) || []).some((item) => item.ctl != null && item.atl != null)
-    )
-    const rowsByUser =
-      activeUserIds.length > 0 && Number.isFinite(earliestStoredMs)
-        ? await loadRowsForUsers(
-            activeUserIds,
-            prisma,
-            new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
-          )
-        : new Map()
-    wellness = (
-      await Promise.all(
-        userIds.map((userId) =>
-          correctWellnessLoads(userId, recordsByUser.get(userId) || [], {
-            timezone: zones.get(userId),
-            rows: rowsByUser.get(userId)
-          })
-        )
-      )
-    ).flat()
-  }
+  const wellness = mode === 'fatigue' ? await correctTeamLoads(records, zones) : records
 
   const athletes = users
     .map((entry) => ({ id: entry.id, name: entry.name || 'Unknown athlete' }))
@@ -1396,14 +1448,16 @@ async function buildTeamComparisonChart(
   const buckets = buildWeeklyBuckets(range.first, range.last)
 
   if (mode === 'ctl') {
-    const wellness = await prisma.wellness.findMany({
+    const records = await prisma.wellness.findMany({
       where: dayRangeWhere(zones, startDate, endDate),
       select: {
         userId: true,
         date: true,
-        ctl: true
+        ctl: true,
+        atl: true
       }
     })
+    const wellness = await correctTeamLoads(records, zones)
 
     const weeklyTotals = new Map<string, Map<string, { total: number; count: number }>>()
     for (const userId of userIds) {
@@ -1424,18 +1478,14 @@ async function buildTeamComparisonChart(
       label: names.get(userId) || `Athlete ${index + 1}`,
       data: buckets.map((bucket) => {
         const current = weeklyTotals.get(userId)?.get(bucket)
-        if (!current || current.count === 0) return 0
+        if (!current || current.count === 0) return null
         return round(current.total / current.count)
       }),
       color: CHART_COLORS[index % CHART_COLORS.length],
       type: 'line' as const
     }))
 
-    const averageDataset = addAverageDataset(
-      buckets,
-      datasets as Array<{ data: number[]; color?: string }>,
-      'Squad Average'
-    )
+    const averageDataset = addAverageDataset(buckets, datasets, 'Squad Average')
 
     return {
       labels: buckets,
@@ -1468,7 +1518,7 @@ async function buildTeamComparisonChart(
     if (!current) continue
     current.set(
       toWeekKey(workout.date),
-      (current.get(toWeekKey(workout.date)) || 0) + getStressScore(workout)
+      (current.get(toWeekKey(workout.date)) || 0) + getTssLoad(workout)
     )
   }
 
@@ -1493,7 +1543,16 @@ async function buildTeamComparisonChart(
 
 async function loadDefaultSportSettings(userIds: string[]) {
   if (userIds.length === 0) {
-    return new Map<string, { ftp?: number | null; lthr?: number | null; maxHr?: number | null }>()
+    return new Map<
+      string,
+      {
+        ftp?: number | null
+        lthr?: number | null
+        maxHr?: number | null
+        powerZones?: unknown
+        hrZones?: unknown
+      }
+    >()
   }
   if (userIds.length === 1) {
     const userId = userIds[0]!
@@ -1503,7 +1562,14 @@ async function loadDefaultSportSettings(userIds: string[]) {
 
   const rows = await prisma.sportSettings.findMany({
     where: { userId: { in: userIds }, isDefault: true },
-    select: { userId: true, ftp: true, lthr: true, maxHr: true }
+    select: {
+      userId: true,
+      ftp: true,
+      lthr: true,
+      maxHr: true,
+      powerZones: true,
+      hrZones: true
+    }
   })
   return new Map(rows.map((row) => [row.userId, row]))
 }

@@ -150,4 +150,110 @@ describe('GET /api/share/workouts/[token]/intervals heart-rate work bar (CW-418)
     expect(serialized).not.toContain('lthr')
     expect(serialized).not.toContain('owner-1')
   })
+
+  it('shows the laps of the provider that the owner sees, without their names', async () => {
+    const lap = (start: number, type: string, name: string) => ({
+      start_index: start,
+      end_index: start + 20,
+      start_time: start,
+      end_time: start + 20,
+      type,
+      label: name
+    })
+    workoutFindUnique.mockResolvedValue({
+      ...makeWorkout({ maxHr: 190, lthr: 165 }),
+      rawJson: {
+        icu_intervals: [
+          lap(0, 'WORK', 'Private 1'),
+          lap(20, 'RECOVERY', ''),
+          lap(40, 'WORK', 'Private 2')
+        ]
+      }
+    })
+
+    const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    const result = await mod.default({ context: { params: { token: 'share-token' } } } as any)
+
+    expect(result.intervals).toHaveLength(3)
+    expect(JSON.stringify(result)).not.toContain('Private')
+    expect(result).not.toHaveProperty('audit')
+  })
+})
+
+describe('GET /api/share/workouts/[token]/intervals measurements', () => {
+  const load = async (workout: Record<string, unknown>) => {
+    vi.clearAllMocks()
+    getForActivityType.mockResolvedValue(null)
+    shareTokenFindUnique.mockResolvedValue({
+      resourceType: 'WORKOUT',
+      resourceId: 'workout-1',
+      expiresAt: null
+    })
+    workoutFindUnique.mockResolvedValue({ ...makeWorkout({ ftp: 250 }), ...workout })
+    const mod = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    return (await mod.default({ context: { params: { token: 'share-token' } } } as any)) as any
+  }
+
+  it('says nothing about the drift of a short ride', async () => {
+    const time = Array.from({ length: 300 }, (_, i) => i)
+    const result = await load({
+      type: 'Ride',
+      __streams: { time, watts: time.map(() => 200), heartrate: time.map(() => 140) }
+    })
+    expect(result.advanced.decoupling).toBeNull()
+  })
+
+  it('shows the depletion without the reserve from the profile of the owner', async () => {
+    const time = Array.from({ length: 700 }, (_, i) => i)
+    const ride = {
+      type: 'Ride',
+      __streams: { time, watts: time.map((t) => (t < 60 ? 350 : 100)) }
+    }
+    const withDefault = await load(ride)
+    const result = await load({ ...ride, wPrime: 13_700 })
+    expect(result.advanced.wPrime).toEqual(withDefault.advanced.wPrime)
+    expect(result.advanced.wPrime.maxDepletion).toBeCloseTo(6000)
+  })
+
+  it('shows the recorded laps, without their names', async () => {
+    const lap = { type: 'WORK', average_speed: 3, label: 'Private name' }
+    const result = await load({
+      type: 'TrailRun',
+      rawJson: {
+        icu_intervals: [
+          { ...lap, start_index: 0, end_index: 30, start_time: 0, end_time: 30 },
+          { ...lap, start_index: 30, end_index: 60, start_time: 30, end_time: 60 }
+        ]
+      },
+      __streams: { time: TIME, velocity: TIME.map(() => 3) }
+    })
+    expect(result.detectionMetric).toBe('intervals.icu')
+    expect(result.intervals).toHaveLength(2)
+    expect(JSON.stringify(result)).not.toContain('Private name')
+  })
+})
+
+describe('shared activity without a threshold of its sport (CW-1406)', () => {
+  it.each([
+    ['Run', null],
+    ['Ride', 250]
+  ])('shows for a %s the threshold %s', async (type, ftp) => {
+    vi.clearAllMocks()
+    getForActivityType.mockResolvedValue({ ftp: 250, isDefault: true })
+    shareTokenFindUnique.mockResolvedValue({ resourceType: 'WORKOUT', resourceId: 'workout-1' })
+    const watts = TIME.map(() => 300)
+    workoutFindUnique.mockResolvedValue({
+      ...makeWorkout({ ftp: 250 }),
+      type,
+      __streams: { time: TIME, watts }
+    })
+    const event = { context: { params: { token: 'share-token' } } } as any
+
+    const intervals = await import('../../../../../server/api/share/workouts/[token]/intervals.get')
+    const curve = await import('../../../../../server/api/share/workouts/[token]/power-curve.get')
+
+    expect((await intervals.default(event)).advanced!.ftpUsed).toBe(ftp)
+    expect((await curve.default(event)).summary!.currentFTP).toBe(ftp)
+    if (type === 'Run') expect(getForActivityType).toHaveBeenCalledWith('owner-1', 'Run')
+  })
 })

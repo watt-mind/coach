@@ -55,11 +55,6 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
     { event_type: 'update' },
     (raw) => ({ 'x-oura-timestamp': '1', 'x-oura-signature': hmac('sha256', `1${raw}`, 'hex') })
   ],
-  Fitbit: [
-    () => import('../../../../../server/api/integrations/fitbit/webhook.post'),
-    [{ collectionType: 'sleep' }],
-    (raw) => ({ 'x-fitbit-signature': hmac('sha1', raw, 'base64', 'secret&') })
-  ],
   Polar: [
     () => import('../../../../../server/api/integrations/polar/webhook.post'),
     { event: 'EXERCISE' },
@@ -68,11 +63,15 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
   Resend: [
     () => import('../../../../../server/api/webhooks/resend.post'),
     { type: 'email.complained' },
-    (raw) => ({
-      'svix-id': 'msg_1',
-      'svix-timestamp': String(Math.floor(Date.now() / 1000)),
-      'svix-signature': new Webhook('whsec_c2VjcmV0').sign('msg_1', new Date(), raw)
-    })
+    (raw) => {
+      // One time for both, or a second that ends in between makes the signature wrong
+      const sentAt = new Date()
+      return {
+        'svix-id': 'msg_1',
+        'svix-timestamp': String(Math.floor(sentAt.getTime() / 1000)),
+        'svix-signature': new Webhook('whsec_c2VjcmV0').sign('msg_1', sentAt, raw)
+      }
+    }
   ],
   'a connected app': [
     () => import('../../../../../server/api/webhooks/oauth/[clientId].post'),
@@ -83,7 +82,7 @@ const endpoints: Record<string, [() => Promise<any>, unknown, (raw: string) => o
 
 describe('an event that could not be stored (CW-1222)', () => {
   beforeEach(() => {
-    for (const name of ['INTERVALS_WEBHOOK_SECRET', 'OURA_CLIENT_SECRET', 'FITBIT_CLIENT_SECRET']) {
+    for (const name of ['INTERVALS_WEBHOOK_SECRET', 'OURA_CLIENT_SECRET']) {
       vi.stubEnv(name, 'secret')
     }
     vi.stubEnv('POLAR_WEBHOOK_SECRET', 'secret')

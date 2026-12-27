@@ -94,6 +94,7 @@ const { db, prismaMock } = vi.hoisted(() => {
       findFirst: vi.fn(async () => null),
       create: vi.fn(async () => ({ id: 'delivery-1' }))
     },
+    $executeRaw: vi.fn(async () => 1),
     $transaction: vi.fn(async (run: any) => run(prismaMock))
   }
 

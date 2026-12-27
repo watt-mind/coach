@@ -13,7 +13,6 @@ Coach Watts works best when it has a complete picture of your training and recov
 - **[Oura](/documentation/athletes/integrations/oura)**: Detailed recovery and sleep analysis.
 - **[Whoop](/documentation/athletes/integrations/whoop)**: Strain and recovery monitoring.
 - **[Withings](/documentation/athletes/integrations/withings)**: Body weight and composition syncing.
-- **[Fitbit](/documentation/athletes/integrations/fitbit)**: Steps, activity, and sleep.
 - **[Polar](/documentation/athletes/integrations/polar)**: Training and physical data.
 - **[Wahoo](/documentation/athletes/integrations/wahoo)**: Activities and device data via Wahoo Cloud.
 

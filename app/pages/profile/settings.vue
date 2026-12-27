@@ -65,12 +65,29 @@
                 </p>
               </template>
 
-              <SettingsAvailabilitySettings
-                v-if="availability"
-                :initial-availability="availability"
-                :loading="savingAvailability"
-                @save="handleAvailabilitySave"
-              />
+              <!-- Saving reloads the schedule, which would replace later edits. -->
+              <fieldset v-if="availability" :disabled="savingAvailability" class="min-w-0">
+                <SettingsAvailabilitySettings
+                  :initial-availability="availability"
+                  :loading="savingAvailability"
+                  @save="handleAvailabilitySave"
+                />
+              </fieldset>
+              <div v-else-if="availabilityStatus === 'error'" class="p-4 sm:p-6 space-y-3">
+                <p class="text-sm text-muted">{{ t('availability_load_failed') }}</p>
+                <UButton
+                  data-testid="availability-retry"
+                  color="neutral"
+                  variant="outline"
+                  @click="
+                    () => {
+                      void refreshAvailability()
+                    }
+                  "
+                >
+                  {{ $t({ key: 'retry', ns: 'common' }) }}
+                </UButton>
+              </div>
               <div v-else class="p-4 sm:p-6 space-y-4">
                 <div
                   v-for="i in 7"
@@ -100,6 +117,7 @@
               </UAlert>
 
               <ProfileSportSettings
+                ref="sportSettingsForm"
                 :settings="sportSettings"
                 :profile="profile"
                 :highlight-sections="highlightedSections"
@@ -111,7 +129,10 @@
             </div>
           </template>
 
-          <ProfileMeasurementsSettings v-if="activeTab === 'measurements'" />
+          <ProfileMeasurementsSettings
+            v-if="activeTab === 'measurements'"
+            @changed="refreshWeight"
+          />
 
           <ProfileNutritionSettings
             v-if="activeTab === 'nutrition'"
@@ -256,6 +277,9 @@
   }
 
   const coachingStore = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+    readonly: true
+  })
   const tabs = computed(() => [
     {
       id: 'basic',
@@ -469,10 +493,11 @@
   const savingProfile = ref(false)
   const savingSportSettings = ref(false)
   const showSportSettingsWarningModal = ref(false)
+  const sportSettingsForm = ref<{ reopenDraft?: () => void } | null>(null)
 
   // Fetch availability, profile, and nutrition settings in parallel
   const [
-    { data: availability, refresh: refreshAvailability },
+    { data: availability, status: availabilityStatus, refresh: refreshAvailability },
     { data: profileData, refresh: refreshProfile },
     { data: nutritionData, refresh: refreshNutrition }
   ] = await Promise.all([
@@ -490,7 +515,7 @@
     savingAvailability.value = true
     try {
       await $fetch<any, string & {}>('/api/availability', {
-        method: 'POST',
+        method: 'PATCH',
         body: { availability: updatedAvailability }
       })
       toast.add({
@@ -510,7 +535,24 @@
     }
   }
 
-  async function handleNutritionSaved() {
+  /** A measurement changes the weight in effect, which the other tabs calculate with. */
+  async function refreshWeight() {
+    await refreshProfile()
+    const saved = profileData.value?.profile
+    if (!saved) return
+    for (const target of [profile.value, userStore.profile]) {
+      if (!target) continue
+      target.weight = saved.weight
+      target.effectiveWeight = saved.effectiveWeight
+      target.effectiveWeightSource = saved.effectiveWeightSource
+    }
+  }
+
+  async function handleNutritionSaved(nutritionTrackingEnabled: boolean) {
+    // The sidebar and the nutrition pages go by the store
+    for (const holder of [profile.value, userStore.user, userStore.profile]) {
+      if (holder) holder.nutritionTrackingEnabled = nutritionTrackingEnabled
+    }
     await Promise.all([refreshProfile(), refreshNutrition()])
   }
 
@@ -536,10 +578,13 @@
         body: payload
       })
       // Before applying the response, so the form reads the new locale
-      await applySavedUiLocale(payload.uiLanguage, {
-        cookie: localeCookie,
-        changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
-      })
+      // It stays that of the person at the screen while they act as someone else.
+      if (!coachingStore.isCoachingMode && !impersonation.value?.impersonatedUserId) {
+        await applySavedUiLocale(payload.uiLanguage, {
+          cookie: localeCookie,
+          changeLanguage: (locale) => $tolgee?.changeLanguage(locale).catch(console.warn)
+        })
+      }
       applyServerProfile(response)
 
       // Dates follow the time zone in the session
@@ -590,9 +635,8 @@
     }
 
     const updatePayload = { ...updatedProfile }
-    // Detected weight comes in the athlete's unit; the API takes kg unless told otherwise
-    if (updatePayload.weight) updatePayload.weightUnits = profile.value.weightUnits
-    Object.assign(profile.value, withWeightInKg(updatePayload))
+    // A detected weight is in kg, as page state and the API without a unit are
+    Object.assign(profile.value, updatePayload)
 
     try {
       await $fetch<any, string & {}>('/api/profile', {
@@ -620,7 +664,7 @@
       })
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
-        description: t.value('settings_page_toast_sync_failed'),
+        description: serverError(error) || t.value('settings_page_toast_sync_failed'),
         color: 'error'
       })
     }
@@ -862,6 +906,12 @@
     sportSettingsSaveWarnings.value = []
     sportSettingsBeforePendingSave.value = null
     showSportSettingsWarningModal.value = false
+    reopenSportDraft()
+  }
+
+  /** After the restored settings have reached the form. */
+  function reopenSportDraft() {
+    nextTick(() => sportSettingsForm.value?.reopenDraft?.())
   }
 
   async function persistSportSettings(updatedSettings: any[]) {
@@ -882,6 +932,10 @@
       // New profiles get their IDs here, so they can be deleted without a reload
       sportSettings.value = mergeSavedSportSettings(updatedSettings, response.profile.sportSettings)
       loadedSportSettings = snapshotState(sportSettings.value)
+      // The general values follow the Default profile, and a new sport starts with them
+      for (const key of ['ftp', 'lthr', 'maxHr', 'restingHr']) {
+        if (response.profile[key] !== undefined) profile.value[key] = response.profile[key]
+      }
       await userStore.fetchProfile(true)
 
       toast.add({
@@ -902,9 +956,18 @@
       })
       toast.add({
         title: t.value('settings_page_toast_update_failed'),
-        description: t.value('settings_page_toast_sports_failed'),
+        description: serverError(error) || t.value('settings_page_toast_sports_failed'),
         color: 'error'
       })
+      // Refused values would be sent again, and refused again, with every later save
+      if (error.statusCode === 400 && sportSettingsBeforePendingSave.value) {
+        sportSettings.value = sportSettingsBeforePendingSave.value
+        deletedSportSettingIds.value = []
+        pendingSportSettingsSave.value = null
+        sportSettingsBeforePendingSave.value = null
+        showSportSettingsWarningModal.value = false
+        reopenSportDraft()
+      }
     } finally {
       savingSportSettings.value = false
     }

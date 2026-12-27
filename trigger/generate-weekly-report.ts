@@ -16,11 +16,15 @@ import {
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate,
+  formatDateUTC,
   calculateAge,
   daysUntilStoredDay
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -31,8 +35,10 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -42,6 +48,7 @@ import { coachNotice } from '../server/utils/coach-notices'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { createUserNotification } from '../server/utils/notifications'
 import { getReadinessScale } from '../server/utils/readiness-scale'
+import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-schedule'
 
 /**
  * Analysis schema for structured JSON output.
@@ -72,6 +79,46 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   },
   metricsSummaryDescription: 'Key metrics across the period'
 })
+
+/** Activities of the day before this period that last week's automatic report did not have. */
+async function loadLateWorkouts(
+  userId: string,
+  reportId: string,
+  timezone: string,
+  requestedAt: Date,
+  periodStart: Date
+) {
+  const dayStart = getStartOfDaysAgoUTC(timezone, 7, requestedAt)
+  const previous = await prisma.report.findFirst({
+    where: {
+      userId,
+      id: { not: reportId },
+      type: 'WEEKLY_ANALYSIS',
+      status: 'COMPLETED',
+      dateRangeStart: { lt: dayStart },
+      dateRangeEnd: { gte: dayStart, lt: periodStart },
+      // Only an automatic report says where its data ends. A requested one can be newer than it.
+      analysisJson: { path: ['data_cutoff'], string_contains: 'T' }
+    },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      analysisJson: true,
+      workouts: { select: { workoutId: true, workout: { select: { duplicateOf: true } } } }
+    }
+  })
+  if (!previous) return []
+  // A merge since then may have kept another recording of a session it had.
+  const known = new Set(
+    previous.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
+  )
+  const found = await workoutRepository.getForUser(userId, {
+    startDate: dayStart,
+    endDate: new Date(periodStart.getTime() - 1),
+    orderBy: { date: 'asc' },
+    includeDuplicates: false
+  })
+  return found.filter(({ id }) => !known.has(id))
+}
 
 /** The athlete may have turned it off, or withdrawn the consent, while the run was waiting. */
 async function wantsWeeklySummary(userId: string) {
@@ -111,8 +158,11 @@ export const generateWeeklyReportTask = task({
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
   run: async (
-    /** `automatic`: started by weekly-summary.ts, not by the athlete. */
-    payload: { userId: string; reportId: string; automatic?: boolean },
+    /**
+     * `automatic`: started by weekly-summary.ts, not by the athlete. `timezone`: the one the week
+     * is counted in, which the athlete may have left since.
+     */
+    payload: { userId: string; reportId: string; automatic?: boolean; timezone?: string },
     context
   ) => {
     const { userId, reportId, automatic = false } = payload
@@ -128,18 +178,24 @@ export const generateWeeklyReportTask = task({
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
-      // Today and the six days before it, in the athlete's timezone
-      const timezone = await getUserTimezone(userId)
-      const startDate = getStartOfDaysAgoUTC(timezone, 6)
-      const endDate = getEndOfDayUTC(timezone, new Date()) // End of "today" in local time
+      // The day the report was requested on and the six days before it, in the athlete's timezone.
+      // The run may start after midnight, when "today" is another day.
+      const [timezone, report] = await Promise.all([
+        payload.timezone ?? getUserTimezone(userId),
+        prisma.report.findUnique({ where: { id: reportId }, select: { dateRangeEnd: true } })
+      ])
+      const requestedAt = report?.dateRangeEnd ?? new Date()
+      const startDate = getStartOfDaysAgoUTC(timezone, 6, requestedAt)
+      const endDate = getEndOfDayUTC(timezone, requestedAt)
       // Wellness is stored per day, at UTC midnight
-      const today = getUserLocalDate(timezone)
+      const today = getUserLocalDate(timezone, requestedAt)
       const firstDay = new Date(today)
       firstDay.setUTCDate(firstDay.getUTCDate() - 6)
 
       logger.log('Fetching data', { startDate, endDate, timezone })
 
       // Fetch data (excluding duplicate workouts)
+      const readAt = new Date()
       const [workouts, metrics, user, rawActiveGoals] = await Promise.all([
         workoutRepository.getForUser(userId, {
           startDate,
@@ -164,14 +220,16 @@ export const generateWeeklyReportTask = task({
             maxHr: true,
             language: true,
             uiLanguage: true,
-            distanceUnits: true
+            distanceUnits: true,
+            temperatureUnits: true
           }
         }),
         prisma.goal.findMany({
           where: {
             userId,
             status: 'ACTIVE'
-          }
+          },
+          include: { events: goalRaces(userId) }
         })
       ])
       const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, endDate)
@@ -197,6 +255,15 @@ export const generateWeeklyReportTask = task({
         }
       }
 
+      const { hasPlan, text: planText } = await loadWeekPlan(userId, timezone, requestedAt)
+
+      // An automatic report is written before the week is over. It says where its data ends, and
+      // the next one takes up what came after.
+      const dataCutoff = automatic && readAt < endDate ? readAt : null
+      const lateWorkouts = automatic
+        ? await loadLateWorkouts(userId, reportId, timezone, requestedAt, startDate)
+        : []
+
       const aiSettings = await getUserAiSettings(userId)
       const readinessScale = await getReadinessScale(userId)
       logger.log('Using AI settings', {
@@ -204,37 +271,46 @@ export const generateWeeklyReportTask = task({
         persona: aiSettings.aiPersona
       })
 
+      const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+        weight: user?.weight,
+        weightSourceMode: user?.weightSourceMode,
+        weightUnits: user?.weightUnits
+      })
+
       // Build goals context
       let goalsContext = ''
+      const liveValues = {
+        weight: effectiveWeight.value,
+        ftp: user?.ftp,
+        week: await loadGoalWeek(userId, activeGoals, timezone, requestedAt)
+      }
       if (activeGoals.length > 0) {
         goalsContext = `
 
 CURRENT GOALS (for context):
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
-    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
+    // Counted from the day of the report, like its data.
+    const daysTo = (date: Date | null) =>
+      date ? daysUntilStoredDay(new Date(date), timezone, requestedAt) : null
+    const daysToTarget = daysTo(g.targetDate)
+    const daysToEvent = daysTo(g.eventDate)
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += ` - ${g.description}`
     if (g.metric && g.targetValue) {
       goalInfo += ` | Target: ${g.metric} = ${g.targetValue}`
-      if (g.currentValue) goalInfo += ` (Current: ${g.currentValue})`
+      goalInfo += describeGoalProgress(g, liveValues)
     }
     if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`
+    goalInfo += describeGoalRaces(g, ' | ', timezone)
 
     return goalInfo
   })
   .join('\n')}
 `
       }
-
-      const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-        weight: user?.weight,
-        weightSourceMode: user?.weightSourceMode,
-        weightUnits: user?.weightUnits
-      })
 
       // Build prompt for structured analysis
       const prompt = `You are a **${aiSettings.aiPersona}** expert endurance coach analyzing the previous week of training data (last 7 days).
@@ -250,8 +326,10 @@ ${formatAthleteIdentity(aiSettings)}
 - W/kg: ${user?.ftp && effectiveWeight.value ? (user.ftp / effectiveWeight.value).toFixed(2) : 'Unknown'}
 
 WORKOUTS (Last 7 days):
-${buildWorkoutSummary(workouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
+${planText}
+${dataCutoff ? `DATA CUT-OFF: ${formatUserDate(dataCutoff, timezone, 'EEEE yyyy-MM-dd HH:mm')}. Later activities are not in this data, so do not call a session of that day missed.\n` : ''}${lateWorkouts.length ? `\nDONE ON THE DAY BEFORE THIS PERIOD, AFTER LAST WEEK'S REPORT WAS WRITTEN (mention it; not part of this week's totals):\n${buildWorkoutSummary(lateWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}\n` : ''}
 DAILY METRICS (Recovery & Sleep):
 ${metrics.length > 0 ? buildMetricsSummary(metrics, undefined, readinessScale) : 'No recovery data available'}
 ${goalsContext}
@@ -277,8 +355,7 @@ Finally, provide **Performance Scores** (1-10 scale for tracking progress over t
 - **Training Load**: How well was training load managed and distributed?
 - **Recovery**: Were recovery and adaptation adequate for the training stress?
 - **Progress**: Evidence of improvement and positive adaptation
-- **Consistency**: Training consistency and adherence to plan
-
+${hasPlan ? '- **Consistency**: Training consistency and adherence to plan\n' : ''}
 Scoring Guidelines:
 - 9-10: Exceptional period, elite-level execution
 - 7-8: Strong period with minor areas to improve
@@ -293,7 +370,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
       // Generate structured analysis
       const analysisJson = await generateStructuredAnalysis<any>(
         prompt,
-        weeklyReportAnalysisSchema,
+        hasPlan ? weeklyReportAnalysisSchema : withoutConsistencyScore(weeklyReportAnalysisSchema),
         aiSettings.aiModelPreference,
         {
           userId,
@@ -304,8 +381,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           entityId: reportId
         }
       )
+      assertReportHasContent(analysisJson, weeklyReportAnalysisSchema)
 
       logger.log('Structured report generated successfully')
+      if (!hasPlan && analysisJson.scores) {
+        delete analysisJson.scores.consistency
+        delete analysisJson.scores.consistency_explanation
+      }
+
+      if (dataCutoff) analysisJson.data_cutoff = dataCutoff.toISOString()
 
       // Save report with JSON structure, scores, and link workouts
       await prisma.$transaction(async (tx) => {
@@ -314,7 +398,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           where: { id: reportId },
           data: {
             status: 'COMPLETED',
-            analysisJson: analysisJson as any,
+            analysisJson: withRecordFigures(analysisJson, { workouts, timezone }) as any,
             modelVersion: aiSettings.aiModelPreference,
             dateRangeStart: startDate,
             dateRangeEnd: endDate,

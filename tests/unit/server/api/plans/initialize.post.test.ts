@@ -7,7 +7,8 @@ const h = vi.hoisted(() => ({
   deletePlans: vi.fn(),
   generate: vi.fn(),
   createPlan: vi.fn(),
-  assertQuota: vi.fn()
+  assertQuota: vi.fn(),
+  availability: vi.fn().mockResolvedValue([])
 }))
 
 vi.mock('../../../../../server/utils/db', () => {
@@ -31,7 +32,11 @@ vi.mock('../../../../../server/utils/gemini', () => ({ generateStructuredAnalysi
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
   trainingPlanRepository: { create: h.createPlan }
 }))
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/repositories/availabilityRepository', () => ({
+  availabilityRepository: { getFullSchedule: h.availability }
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getUserLocalDate: (_timezone: string, date: Date) => new Date(date.toISOString().slice(0, 10))
 }))
@@ -150,6 +155,14 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
     expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z', durationWeeks: 8 })).toBe(8)
   })
 
+  it.each([
+    ['without a date', {}],
+    ['with another date', { targetDate: new Date('2027-09-01T00:00:00Z') }]
+  ])('takes a length alone for a goal %s (CW-1505)', async (_name, goal) => {
+    expect(await weeksOf({ durationWeeks: 8 }, goal)).toBe(8)
+    expect(h.createPlan.mock.calls[0]![0].targetDate).toEqual(new Date('2027-03-01T00:00:00Z'))
+  })
+
   it('keeps the number of weeks when an older app sends only the end', async () => {
     expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z' })).toBe(8)
   })
@@ -170,5 +183,51 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
     await expect(weeksOf({}, goal('2027-01-24T00:00:00Z'))).rejects.toMatchObject({
       statusCode: 400
     })
+  })
+})
+
+describe('POST /api/plans/initialize prompt (CW-1428)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.findDrafts.mockResolvedValue([])
+    h.generate.mockResolvedValue({ rationale: 'ok', blocks: [] })
+    h.createPlan.mockResolvedValue({ id: 'plan-1' })
+  })
+  const promptFor = async (goal: object, body: object = {}) => {
+    h.findGoal.mockResolvedValue({ ...goalOf('user-1'), ...goal })
+    await handler({
+      body: {
+        goalId: 'goal-1',
+        startDate: '2027-01-04',
+        endDate: '2027-03-01T00:00:00.000Z',
+        ...body
+      }
+    })
+    return h.generate.mock.lastCall![0] as string
+  }
+
+  it('names the kind, number and unit of the goal, and the limit of the available days', async () => {
+    h.availability.mockResolvedValueOnce([1, 2, 3, 4].map((dayOfWeek) => ({ dayOfWeek })))
+    const prompt = await promptFor({ type: 'CONSISTENCY', metric: 'Workouts', targetValue: 5 })
+    expect(prompt).toContain('Goal Type: CONSISTENCY')
+    expect(prompt).toContain('Weekly commitment: 5 workouts')
+    expect(prompt).toContain('only 3 days a week')
+  })
+
+  it('does not invent an age', async () => {
+    const prompt = await promptFor({})
+    expect(prompt).toContain('an athlete of unknown age')
+    expect(prompt).not.toContain('30-year-old')
+  })
+
+  it.each([
+    [2, '1:1'],
+    [3, '2:1'],
+    [4, '3:1'],
+    [5, '4:1']
+  ])('describes rhythm %i as %s', async (recoveryRhythm, ratio) => {
+    expect(await promptFor({}, { recoveryRhythm })).toContain(
+      `Recovery Rhythm Preference: ${ratio} (`
+    )
   })
 })

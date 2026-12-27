@@ -104,3 +104,11 @@ it('counts days with new values, not only new days (CW-1349)', async () => {
   expect(await IntervalsService.syncWellness('user-1', plusDays(-2), plusDays(0))).toBe(1)
   vi.useRealTimers()
 })
+
+it('avoids loading readiness history during an HRV-only sync', async () => {
+  vi.clearAllMocks()
+  vi.mocked(fetchIntervalsWellness).mockResolvedValue([{ id: '2026-01-11', hrv: 61 }] as any)
+  await IntervalsService.syncWellness('user-1', new Date('2026-01-11'), new Date('2026-01-11'))
+  expect(wellnessRepository.getForUser).not.toHaveBeenCalled()
+  expect(storedDays()).toEqual(['2026-01-11'])
+})

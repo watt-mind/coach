@@ -33,11 +33,13 @@ import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { roundToTwoDecimals } from '../server/utils/number'
+import { isOutOfRange } from '../shared/body-ranges'
 import { triggerReadinessCheckIfNeeded } from '../server/utils/services/wellness-analysis'
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
 import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 
 function isWithingsScopeDeniedError(error: unknown): boolean {
@@ -46,21 +48,23 @@ function isWithingsScopeDeniedError(error: unknown): boolean {
   return error instanceof Error && /\bStatus 403\b/i.test(error.message)
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+  /**
+   * Set only by this task when it re-enqueues itself after a Withings 601. Counts how
+   * many times this window has already been deferred, so the backoff can escalate and
+   * the deferral chain stays bounded. See buildWithingsRateLimitDeferral.
+   */
+  deferralCount?: number
+}
+
 export const ingestWithingsTask = task({
   id: 'ingest-withings',
   queue: withingsIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-    /**
-     * Set only by this task when it re-enqueues itself after a Withings 601. Counts how
-     * many times this window has already been deferred, so the backoff can escalate and
-     * the deferral chain stays bounded. See buildWithingsRateLimitDeferral.
-     */
-    deferralCount?: number
-  }): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestWithings', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate, deferralCount = 0 } = payload
 
     logger.log('[Withings Ingest] Starting ingestion', {
@@ -179,6 +183,9 @@ export const ingestWithingsTask = task({
             rawJson: { withings: reading.withings }
           }
           if (reading.weight) cleanWellness.weight = roundToTwoDecimals(reading.weight)
+          if (reading.fatRatio !== null && !isOutOfRange('bodyFat', reading.fatRatio)) {
+            cleanWellness.bodyFat = roundToTwoDecimals(reading.fatRatio)
+          }
           if (reading.spO2 !== null) cleanWellness.spO2 = reading.spO2
           if (reading.restingHr !== null) cleanWellness.restingHr = reading.restingHr
 
@@ -608,5 +615,5 @@ export const ingestWithingsTask = task({
 
       throw error
     }
-  }
+  })
 })

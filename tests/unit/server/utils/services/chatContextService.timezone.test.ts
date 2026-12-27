@@ -5,6 +5,11 @@ import { generateTrainingContext } from '../../../../../server/utils/training-me
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 // Mock dependencies
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {

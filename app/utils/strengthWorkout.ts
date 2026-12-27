@@ -1,3 +1,6 @@
+import { estimateStrengthBlockDurationSec } from '../../shared/strength-duration'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
+
 export type StrengthPrescriptionMode =
   | 'reps'
   | 'reps_per_side'
@@ -124,6 +127,12 @@ function inferLoadMode(weight: unknown): StrengthLoadMode {
 }
 
 function inferPrescriptionMode(exercise: StrengthExercise): StrengthPrescriptionMode {
+  // What the exercise says itself counts before anything read from its summary fields.
+  const stated = String((exercise as any)?.prescriptionMode || '').trim()
+  if (/^(reps|reps_per_side|duration|distance_(meters|km|ft|yd|miles))$/.test(stated)) {
+    return stated as StrengthPrescriptionMode
+  }
+
   const duration = Number(exercise?.duration)
   if (Number.isFinite(duration) && duration > 0) return 'duration'
 
@@ -190,15 +199,14 @@ function normalizeLegacyStructuredStepToStrengthBlock(
           : blockType === 'circuit'
             ? 'Circuit'
             : 'Single Exercise')
-  const children = Array.isArray(step?.steps) && step.steps.length > 0 ? step.steps : [step]
-
   return createStrengthBlock(blockType, {
     id:
       typeof step?.id === 'string' && step.id.trim()
         ? `block-${step.id.trim()}`
         : createStrengthId('block'),
     title,
-    steps: children.map((child: any, stepIndex: number) => {
+    // A repeated parent repeats the sets of each exercise below it.
+    steps: listRepeatedLeafSteps(step).map(({ step: child, reps }, stepIndex) => {
       const notes: string[] = []
       if (String(child?.description || '').trim()) {
         notes.push(String(child.description).trim())
@@ -228,7 +236,7 @@ function normalizeLegacyStructuredStepToStrengthBlock(
               value: durationSeconds ? String(durationSeconds) : ''
             }
           ],
-          1,
+          reps,
           {
             value: durationSeconds ? String(durationSeconds) : ''
           }
@@ -338,7 +346,7 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
       : 1
   const value = inferStarterValue(exercise, prescriptionMode)
   const loadValue = String(exercise?.weight || '').trim()
-  const defaultRest = String(exercise?.rest || '').trim()
+  const defaultRest = String((exercise as any)?.defaultRest || exercise?.rest || '').trim()
 
   return createStrengthBlockStep({
     id: exercise.id || exercise._id || createStrengthId('step'),
@@ -350,7 +358,8 @@ function normalizeLegacyExerciseToStep(exercise: StrengthExercise): StrengthBloc
     movementPattern: String(exercise?.movementPattern || '').trim(),
     intent: String(exercise?.intent || '').trim(),
     prescriptionMode,
-    loadMode: inferLoadMode(exercise?.weight),
+    loadMode: (String((exercise as any)?.loadMode || '').trim() ||
+      inferLoadMode(exercise?.weight)) as StrengthLoadMode,
     defaultRest,
     showRestColumn: Array.isArray(exercise?.setRows)
       ? exercise.setRows.some((row: any) => String(row?.restOverride || '').trim())
@@ -586,6 +595,34 @@ export function formatStrengthSetValue(
   }
 }
 
+const LB_PER_KG = 2.2046226218
+const loadUnit = (mode: StrengthLoadMode) => mode.match(/_(lb|kg)$/)?.[1]
+const isPerSide = (mode: StrengthLoadMode) => mode.startsWith('weight_per_side')
+
+/**
+ * The load of a set after its column changes to another kind of load, so that the weight stays the
+ * same. Empty when it cannot be known: a weight per side can be a dumbbell or the plates on a bar.
+ */
+export function convertStrengthLoad(load: string, from: StrengthLoadMode, to: StrengthLoadMode) {
+  if (from === to || !load) return load
+  if (to === 'none') return ''
+  const fromUnit = loadUnit(from)
+  const toUnit = loadUnit(to)
+  // A generic load has no unit that could be wrong.
+  if (!fromUnit) return load
+  if (!toUnit) {
+    return isBareNumber(load) ? `${load} ${fromUnit}${isPerSide(from) ? '/side' : ''}` : load
+  }
+  if (isPerSide(from) !== isPerSide(to)) return ''
+  // "40 lb", "75%" and "RPE 8" say themselves what they mean.
+  if (fromUnit === toUnit || /kg|lb|%|rpe/i.test(load)) return load
+  const factor = toUnit === 'kg' ? 1 / LB_PER_KG : LB_PER_KG
+  return load.replace(/\d+(?:[.,]\d+)?/g, (number) => {
+    const converted = String(Number((Number(number.replace(',', '.')) * factor).toFixed(2)))
+    return number.includes(',') ? converted.replace('.', ',') : converted
+  })
+}
+
 /** A load with its unit, for places without a column header that names it. */
 export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Translate) {
   if (!isBareNumber(load)) return load
@@ -594,36 +631,6 @@ export function formatStrengthLoad(mode: StrengthLoadMode, load: string, t: Tran
   if (mode === 'weight_per_side_lb') return t('modal_value_side', { value: `${load} lb` })
   if (mode === 'weight_per_side_kg') return t('modal_value_side', { value: `${load} kg` })
   return load
-}
-
-function estimateSetRowDurationSec(step: StrengthBlockStep, row: StrengthSetRow) {
-  const value = String(row?.value || '').trim()
-  if (step.prescriptionMode === 'duration') {
-    const duration = Number(value)
-    return Number.isFinite(duration) && duration > 0 ? Math.trunc(duration) : 0
-  }
-
-  let reps = 10
-  const match = value.match(/\d+/)
-  if (match) reps = Number(match[0])
-  if (step.prescriptionMode === 'reps_per_side') reps *= 2
-  const repDurationSec = 5
-  const workDurationSec = reps * repDurationSec
-
-  const restText = String(row?.restOverride || step?.defaultRest || '')
-    .trim()
-    .toLowerCase()
-    .replace(',', '.')
-  let restDurationSec = 90
-  if (restText) {
-    if (restText.includes('m') && !restText.includes('ms')) {
-      restDurationSec = (parseFloat(restText) || 0) * 60
-    } else {
-      restDurationSec = parseFloat(restText) || 90
-    }
-  }
-
-  return Math.round(workDurationSec + restDurationSec)
 }
 
 export function summarizeStrengthBlocks(
@@ -635,17 +642,11 @@ export function summarizeStrengthBlocks(
   let durationSec = 0
 
   for (const block of normalizedBlocks) {
-    durationSec +=
-      Number.isFinite(Number(block?.durationSec)) && Number(block.durationSec) > 0
-        ? Math.trunc(Number(block.durationSec))
-        : 0
+    durationSec += estimateStrengthBlockDurationSec(block)
 
     for (const step of block?.steps || []) {
       exerciseCount += 1
       totalSets += (step.setRows || []).length
-      for (const row of step.setRows || []) {
-        durationSec += estimateSetRowDurationSec(step, row)
-      }
     }
   }
 
@@ -655,4 +656,26 @@ export function summarizeStrengthBlocks(
     totalSets,
     durationSec
   }
+}
+
+export function changeStrengthLoad(
+  target: { loadMode: StrengthLoadMode; setRows: StrengthSetRow[] },
+  mode: StrengthLoadMode
+) {
+  const from = target.loadMode
+  if (from === mode) return
+  target.loadMode = mode
+  target.setRows = normalizeStrengthSetRows(
+    target.setRows.map((row) => ({
+      ...row,
+      loadValue: convertStrengthLoad(row.loadValue || '', from, mode)
+    })),
+    target.setRows.length
+  )
+}
+
+export function canOfferStrengthParameter(selected: string[], value: string) {
+  return value.startsWith('load:')
+    ? !selected.some((token) => token.startsWith('load:'))
+    : !selected.includes(value)
 }

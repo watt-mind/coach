@@ -83,14 +83,52 @@ describe('sanitizeSharedWorkout', () => {
       [...page.matchAll(/\b(?:workout(?:\.value)?|w)\??\.(?!value\b)(\w+)/g)].map((m) => m[1]!)
     )
   ]
-  const relations = ['user', 'oauthApp', 'plannedWorkout', 'planAdherence', 'streams']
+  const relations = ['user', 'oauthApp', 'plannedWorkout', 'planAdherence']
 
   it('keeps every field the shared workout page reads', () => {
-    expect(pageFields).toEqual(expect.arrayContaining(['title', 'lrBalance', 'trainer', 'streams']))
+    expect(pageFields).toEqual(
+      expect.arrayContaining(['title', 'lrBalance', 'trainer', 'hasStreams'])
+    )
     const workout = Object.fromEntries(
       pageFields.map((field) => [field, relations.includes(field) ? {} : `value of ${field}`])
     )
-    expect(sanitizeSharedWorkout(workout)).toEqual(workout)
+    // Not stored, but worked out from the status, which stays private
+    const analysisOutdated = true
+    expect(
+      sanitizeSharedWorkout({ ...workout, streams: { time: [1] }, aiAnalysisStatus: 'OUTDATED' })
+    ).toEqual({ ...workout, hasVelocity: false, hasStreams: true, analysisOutdated })
+    expect(sanitizeSharedWorkout({ ...workout, streams: null })).toMatchObject({
+      hasVelocity: false,
+      hasStreams: false
+    })
+  })
+
+  it('marks an assessment of an earlier version of the workout', () => {
+    const analysis = { aiAnalysisJson: { scores: { overall: 8 } }, title: 'Ride' }
+
+    const outdated = { ...analysis, aiAnalysisStatus: 'OUTDATED', overallScore: null }
+    expect(sanitizeSharedWorkout(outdated)).toMatchObject({ ...analysis, analysisOutdated: true })
+    const current = { ...analysis, aiAnalysisStatus: 'COMPLETED', overallScore: 8 }
+    expect(sanitizeSharedWorkout(current)).toMatchObject(analysis)
+    expect(sanitizeSharedWorkout(current)).not.toHaveProperty('analysisOutdated')
+  })
+
+  it('hides the stored error of a failed comparison', () => {
+    const planAdherence = {
+      analysisStatus: 'FAILED',
+      summary: 'Analysis failed: connection refused',
+      overallScore: 90
+    }
+    expect(sanitizeSharedWorkout({ planAdherence })).toMatchObject({ planAdherence: null })
+  })
+
+  it('tells whether there are speed readings, without sharing them here', () => {
+    const share = (streams: object) => sanitizeSharedWorkout({ streams })
+    expect(share({ hasVelocity: true, velocity: [3.2] })).toEqual({
+      hasStreams: true,
+      hasVelocity: true
+    })
+    expect(share({ hasVelocity: false })).toMatchObject({ hasVelocity: false })
   })
 
   it('drops private and unknown fields on every level', () => {
@@ -114,7 +152,8 @@ describe('sanitizeSharedWorkout', () => {
       oauthApp: { name: 'App', sourceName: 'Watch' },
       plannedWorkout: null,
       planAdherence: { overallScore: 90 },
-      streams: { time: [0], watts: [100], heartrate: [120], hrZoneTimes: [1] }
+      hasVelocity: false,
+      hasStreams: true
     })
   })
 })
@@ -177,5 +216,30 @@ describe('sanitizeSharedPlannedWorkout allowlist (CW-821)', () => {
       trainingWeek: context,
       previewMode: true
     })
+  })
+})
+
+describe('sanitizeSharedWorkout and analyses of older data (CW-1301)', () => {
+  it.each([
+    ['OUTDATED', true],
+    ['COMPLETED', undefined]
+  ])('%s', (aiAnalysisStatus, analysisOutdated) => {
+    const shared = sanitizeSharedWorkout({ id: 'w', aiAnalysisJson: {}, aiAnalysisStatus })
+    expect(shared).toEqual({
+      id: 'w',
+      hasStreams: false,
+      hasVelocity: false,
+      aiAnalysisJson: {},
+      ...(analysisOutdated && { analysisOutdated })
+    })
+  })
+})
+
+describe('sanitizeSharedWorkout athlete time zone', () => {
+  it('keeps the zone of the athlete, so that the start time reads the same to every visitor', () => {
+    const shared = sanitizeSharedWorkout({
+      user: { timezone: 'Pacific/Honolulu', email: 'a@example.com' }
+    })
+    expect(shared.user).toEqual({ timezone: 'Pacific/Honolulu' })
   })
 })

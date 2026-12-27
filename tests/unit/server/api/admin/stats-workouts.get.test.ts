@@ -27,27 +27,27 @@ describe('GET /api/admin/stats/workouts', () => {
 
   it('excludes duplicates from canonical KPIs, breakdowns, and AI coverage and bounds daily trend by now', async () => {
     const rawQueries: string[] = []
-    prismaMock.$queryRaw.mockImplementation((strings: TemplateStringsArray) => {
-      const sql = strings.join('?')
-      rawQueries.push(sql)
-      if (sql.includes('GROUP BY DATE("date")')) {
+    prismaMock.$queryRaw.mockImplementation(
+      (strings: TemplateStringsArray, start: Date, now: Date) => {
+        const sql = strings.join('?')
+        rawQueries.push(sql)
+        expect(start.getUTCHours()).toBe(0)
+        expect(Math.floor((+now - +start) / 86400000)).toBe(29)
         return Promise.resolve([
-          { date: new Date('2026-04-14T00:00:00.000Z'), type: 'Ride', count: BigInt(12) }
+          {
+            daily: [{ date: now.toISOString().slice(0, 10), type: 'Ride', count: 12 }],
+            total_all: BigInt(125),
+            duplicates: BigInt(25),
+            total_workouts: BigInt(100),
+            total_distance: 500_000,
+            total_duration: 36_000,
+            total_tss: 4200,
+            total_kj: 25_000,
+            analyzed: BigInt(40)
+          }
         ])
       }
-      return Promise.resolve([
-        {
-          total_all: BigInt(125),
-          duplicates: BigInt(25),
-          total_workouts: BigInt(100),
-          total_distance: 500_000,
-          total_duration: 36_000,
-          total_tss: 4200,
-          total_kj: 25_000,
-          analyzed: BigInt(40)
-        }
-      ])
-    })
+    )
 
     prismaMock.workout.groupBy
       .mockResolvedValueOnce([{ type: 'Ride', _count: { id: 80 } }])
@@ -64,10 +64,16 @@ describe('GET /api/admin/stats/workouts', () => {
       expect.objectContaining({ by: ['source'], where: { isDuplicate: false } })
     )
 
-    const dailySql = rawQueries.find((q) => q.includes('GROUP BY DATE("date")'))!
+    expect(prismaMock.$queryRaw.mock.calls[0]![3]?.sql).toContain('"manuallyEditedFields"')
+    expect(rawQueries).toHaveLength(1)
+    const dailySql = rawQueries[0]!
     expect(dailySql).toContain('"isDuplicate" = false')
-    expect(dailySql).toContain('"date" <=')
-
+    expect(dailySql).toContain('"createdAt" <=')
+    expect(dailySql).toContain('"createdAt" >=')
+    expect(dailySql).toContain('DATE("createdAt")')
+    expect(res.workoutsByDay).toHaveLength(30)
+    expect(res.workoutsByDay[28]?.count).toBe(0)
+    expect(res.workoutsByDay[29]?.count).toBe(12)
     expect(res.duplicates).toEqual({ total: 125, duplicates: 25 })
     expect(res.global).toEqual({
       totalWorkouts: 100,

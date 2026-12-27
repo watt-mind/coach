@@ -15,16 +15,21 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'hu' } })
 }))
 
-const fetchReports = vi.hoisted(() => vi.fn())
-const statuses = ['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
+const { fetchReports, generateReport } = vi.hoisted(() => ({
+  fetchReports: vi.fn(),
+  generateReport: vi.fn()
+}))
+const statuses = ['QUEUED', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
 
 mockNuxtImport('useReportStore', () => () => ({
   status: 'success',
   generating: false,
   reports: statuses.map((status) => ({ id: status, type: 'CUSTOM', status })),
   hasMore: true,
-  fetchReports
+  fetchReports,
+  generateReport
 }))
+mockNuxtImport('navigateTo', () => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: () => '',
@@ -52,12 +57,13 @@ describe('reports page status badge', () => {
     const badges = wrapper.findAll('tbody span.rounded')
     expect(badges.map((badge) => badge.text())).toEqual([
       hu.lifecycle_pending,
+      hu.lifecycle_pending,
       hu.lifecycle_processing,
       hu.lifecycle_completed,
       hu.lifecycle_failed,
       'On hold'
     ])
-    expect(badges[2]!.classes()).toContain('text-success')
+    expect(badges[3]!.classes()).toContain('text-success')
     const more = wrapper
       .findAllComponents({ name: 'UButton' })
       .find((button) => button.text() === hu.list_load_more)
@@ -66,4 +72,23 @@ describe('reports page status badge', () => {
     expect(fetchReports).toHaveBeenLastCalledWith(true)
     vi.unstubAllGlobals()
   })
+})
+
+it('closes the settings of a custom report only once it has started (CW-1508)', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openCustomReportConfig()
+  generateReport.mockRejectedValueOnce(new Error('nothing to analyze'))
+  await vm.handleCustomReport({})
+  expect(vm.showConfigModal).toBe(true)
+
+  const started = Promise.withResolvers<string>()
+  generateReport.mockClear().mockReturnValueOnce(started.promise)
+  const clicks = [vm.handleCustomReport({}), vm.handleCustomReport({})]
+  started.resolve('r1')
+  await Promise.all(clicks)
+  expect(generateReport).toHaveBeenCalledOnce()
+  expect(vm.showConfigModal).toBe(false)
+  vi.unstubAllGlobals()
 })

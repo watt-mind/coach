@@ -130,6 +130,15 @@ export default defineNuxtPlugin(async (nuxtApp) => {
     initialMessages = await loadLanguageBundle('en')
   }
 
+  // Nuxt resolves rendered modules through its client manifest, ignoring missing entries.
+  // Append this after the page dependencies so its download follows the entry and page code.
+  const context = nuxtApp.ssrContext
+  if (context) {
+    nuxtApp.hook('app:rendered', () => {
+      context.modules?.add(`locale-messages/${initialLanguage}.ts`)
+    })
+  }
+
   const tolgee = builder.init({
     language: initialLanguage,
     staticData: {
@@ -182,6 +191,10 @@ export default defineNuxtPlugin(async (nuxtApp) => {
 
       // Watch for user language preference changes
       const userStore = useUserStore()
+      const coaching = useCoachingStore()
+      const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta', {
+        readonly: true
+      })
       // Skip the first sync when ?lang= already chose the locale for this visit
       let skipUserLangSync = Boolean(langFromAddress)
 
@@ -193,6 +206,7 @@ export default defineNuxtPlugin(async (nuxtApp) => {
           () => userStore.profile?.language
         ],
         ([userUiLang, profileUiLang, userLang, profileLang]) => {
+          if (coaching.isCoachingMode || impersonation.value?.impersonatedUserId) return
           if (skipUserLangSync) {
             skipUserLangSync = false
             return

@@ -209,6 +209,7 @@
     LTooltip
   } from '~/utils/leaflet-components'
   import { mergeColoredSegments } from '~/utils/map-segments'
+  import { lapEndTimes } from '#shared/lap-times'
   import { useTranslate } from '@tolgee/vue'
   import { ref, computed, onMounted, watch } from 'vue'
 
@@ -322,19 +323,26 @@
 
     const markers: any[] = []
     const timeStream = props.streams.time
-    let cumulativeTime = 0
+    const endTimes = lapEndTimes(lapSplits.value)
 
     // Skip the last lap if it's just the end point (already has a marker)
     const lapsToProcess = lapSplits.value.slice(0, -1)
 
-    lapsToProcess.forEach((split) => {
-      cumulativeTime += split.time
+    // A later lap cannot end at an earlier sample on a sorted clock. Keep the
+    // original search for recordings where the clock resets.
+    const ordered = timeStream.every(
+      (time: number, i: number) => Number.isFinite(time) && (!i || time >= timeStream[i - 1])
+    )
+    let previousIndex = 0
+    lapsToProcess.forEach((split, index) => {
+      const cumulativeTime = endTimes[index]!
 
       // Find the index in the time stream closest to this cumulative time
       let closestIdx = 0
       let minDiff = Infinity
 
-      for (let i = 0; i < timeStream.length; i++) {
+      const start = ordered && index && cumulativeTime >= endTimes[index - 1]! ? previousIndex : 0
+      for (let i = start; i < timeStream.length; i++) {
         const diff = Math.abs(timeStream[i] - cumulativeTime)
         if (diff < minDiff) {
           minDiff = diff
@@ -343,6 +351,8 @@
           break
         }
       }
+
+      previousIndex = closestIdx
 
       // Use raw latLngs to maintain index alignment
       const position = latLngs.value[closestIdx]
@@ -522,10 +532,8 @@
     return mergeColoredSegments(segments as { points: [number, number][]; color: string }[])
   })
 
-  const startPoint = computed(() => (latLngs.value.length > 0 ? latLngs.value[0] : null))
-  const endPoint = computed(() =>
-    latLngs.value.length > 0 ? latLngs.value[latLngs.value.length - 1] : null
-  )
+  const startPoint = computed(() => baseRoutePoints.value[0] ?? null)
+  const endPoint = computed(() => baseRoutePoints.value.at(-1) ?? null)
 
   const highlightPoint = computed(() => {
     if (props.highlightIndex === null || props.highlightIndex === undefined) return null

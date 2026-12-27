@@ -28,6 +28,16 @@ describe('filterGoalsForContext', () => {
   })
 })
 
+it('keeps a goal until the last day of its last race', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+  const stageRace = { date: day('2026-07-04'), endDate: day('2026-07-06') }
+  const goal = { eventDate: day('2026-07-04'), targetDate: day('2026-07-04'), events: [stageRace] }
+  const isKept = (today: string) => filterGoalsForContext([goal], 'UTC', day(today)).length === 1
+
+  expect(isKept('2026-07-06')).toBe(true)
+  expect(isKept('2026-07-07')).toBe(false)
+})
+
 describe('stored goal days', () => {
   const tz = 'America/New_York'
 
@@ -49,4 +59,17 @@ describe('stored goal days', () => {
       expect(daysUntilStoredDay(new Date(stored), tz, lateEvening)).toBe(2)
     }
   })
+})
+
+it('drops an undated event goal once its races are over', () => {
+  const day = (value: string) => new Date(`${value}T00:00:00Z`)
+  const race = { date: day('2026-07-04'), endDate: null }
+  const kept = (goal: object, today = '2026-07-05') =>
+    filterGoalsForContext([goal], 'UTC', day(today)).length === 1
+
+  expect(kept({ type: 'EVENT', events: [race] }, '2026-07-04')).toBe(true)
+  expect(kept({ type: 'EVENT', events: [race] })).toBe(false)
+  expect(kept({ type: 'EVENT', events: [] })).toBe(true)
+  // Its own objective outlives the race
+  expect(kept({ type: 'PERFORMANCE', events: [race] })).toBe(true)
 })

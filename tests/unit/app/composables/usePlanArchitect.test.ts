@@ -1,6 +1,7 @@
 // @vitest-environment nuxt
 
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { isReactive, nextTick } from 'vue'
 import { usePlanArchitect } from '../../../../app/composables/usePlanArchitect'
@@ -41,12 +42,47 @@ mockNuxtImport('useFetch', () => () => {
   return { data: api.response, status: ref('success'), refresh: api.refresh }
 })
 
+// The composable formats dates for the athlete, whose store it finds only inside a component
+beforeEach(() => setActivePinia(createPinia()))
+
 describe('usePlanArchitect Composable', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
   })
 
+  it('saves the team chosen in publication settings', async () => {
+    const { draftPlan, savePlan } = usePlanArchitect('plan-123')
+    Object.assign(draftPlan.value, { visibility: 'TEAM', teamId: 'team-42' })
+    await savePlan()
+    expect(globalThis.$fetch).toHaveBeenCalledWith('/api/library/plans/plan-123/publication', {
+      method: 'PATCH',
+      body: expect.objectContaining({ teamId: 'team-42' })
+    })
+  })
+  it('saves the plan but opens the details when publishing misses fields', async () => {
+    const { draftPlan, savePlan, isPlanEditorOpen, showPublicationErrors, hasUnsavedChanges } =
+      usePlanArchitect('plan-123')
+    Object.assign(draftPlan.value, { visibility: 'PUBLIC', accessState: 'FREE' })
+    await savePlan()
+
+    const urls = vi.mocked(globalThis.$fetch).mock.calls.map(([url]) => url)
+    expect(urls).toContain('/api/library/plans/plan-123/architect')
+    expect(urls).not.toContain('/api/library/plans/plan-123/publication')
+    expect([isPlanEditorOpen.value, showPublicationErrors.value]).toEqual([true, true])
+    expect(hasUnsavedChanges.value).toBe(true)
+  })
+  it('keeps the details open while the address cannot be used', () => {
+    const { draftPlan, applyPlanDetails, isPlanEditorOpen } = usePlanArchitect('plan-123')
+    isPlanEditorOpen.value = true
+    draftPlan.value.slug = '???'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(true)
+
+    draftPlan.value.slug = 'base'
+    applyPlanDetails()
+    expect(isPlanEditorOpen.value).toBe(false)
+  })
   it('initializes plan architect state and normalizes plan response', () => {
     const { draftPlan, loading, viewMode } = usePlanArchitect('plan-123')
 
@@ -153,6 +189,9 @@ function fakeServer() {
       name: 'Plan',
       visibility: 'PUBLIC',
       accessState: 'RESTRICTED',
+      primarySport: 'RUNNING',
+      skillLevel: 'BEGINNER',
+      publicDescription: 'Base weeks',
       sampleWeeks: [] as { weekId: string }[],
       blocks: [
         {
@@ -187,6 +226,10 @@ function fakeServer() {
       server.duringSave?.()
       server.duringSave = null
       if (server.failArchitect) throw new Error('architect down')
+      if (body.revision !== server.plan.revision) {
+        throw Object.assign(new Error('changed'), { statusCode: 409 })
+      }
+      server.plan.revision = `revision-${server.architectBodies.length}`
       const idMap: Record<string, string> = {}
       server.plan.name = body.name
       server.plan.blocks = body.blocks.map((block: any) => ({
@@ -201,7 +244,7 @@ function fakeServer() {
           }))
         }))
       }))
-      return { success: true, idMap }
+      return { success: true, idMap, revision: server.plan.revision }
     }
 
     server.publicationBodies.push(body)
@@ -243,6 +286,16 @@ describe('usePlanArchitect saving new items', () => {
     await nextTick()
   }
 
+  it('saves structure without republishing a legacy public plan with private access', async () => {
+    Object.assign(server.plan, { visibility: 'PUBLIC', accessState: 'PRIVATE' })
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    architect.draftPlan.value.name = 'New title'
+    await save()
+    expect(server.architectBodies[0].name).toBe('New title')
+    expect(server.publicationBodies).toHaveLength(0)
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+  })
   it('reuses persisted IDs on a second save instead of recreating rows', async () => {
     architect.draftPlan.value.sampleWeekIds = ['week-1']
     insertWeekWithWorkout()
@@ -323,6 +376,59 @@ describe('usePlanArchitect saving new items', () => {
     expect(weeks()[1].id).toMatch(/^temp-week-/)
     expect(server.publicationBodies).toEqual([])
     expect(architect.hasUnsavedChanges.value).toBe(true)
+  })
+
+  it('repeats a save without an answer as it was, and then saves the later edits (CW-1446)', async () => {
+    insertWeekWithWorkout()
+    const tempWeekId = weeks()[1].id
+    server.failArchitect = true
+    await save()
+    architect.draftPlan.value.name = 'Edited after the failure'
+
+    server.failArchitect = false
+    await save()
+
+    const [first, repeated, later] = server.architectBodies
+    expect(repeated).toEqual(first)
+    expect(first.blocks[0].weeks[1].id).toBe(tempWeekId)
+    expect(later).toMatchObject({ name: 'Edited after the failure', revision: 'revision-2' })
+    expect(later.blocks[0].weeks[1].id).toBe('db-1')
+    expect(server.created).toEqual(['db-1', 'db-2'])
+    expect(architect.hasUnsavedChanges.value).toBe(false)
+
+    architect.draftPlan.value.name = 'Third name'
+    await save()
+    expect(server.architectBodies).toHaveLength(4)
+  })
+
+  it('repeats nothing that the server refused, and sends one save at a time (CW-1446)', async () => {
+    server.plan.revision = 'other tab'
+    architect.draftPlan.value.name = 'Refused'
+    await Promise.all([save(), save()])
+    expect(server.architectBodies).toHaveLength(1)
+
+    architect.draftPlan.value.name = 'Next'
+    await save()
+    expect(server.architectBodies.map((body) => body.name)).toEqual(['Refused', 'Next'])
+  })
+
+  it('keeps the edits of an older editor, and never saves them over the newer plan (CW-1441)', async () => {
+    server.plan.revision = 'loaded'
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    architect.draftPlan.value.name = 'My name'
+    server.plan.revision = 'other tab'
+
+    await save()
+    // Also not after a response with the newer plan, which the draft does not take over
+    api.response.value = structuredClone(server.plan)
+    await nextTick()
+    await save()
+
+    expect(server.architectBodies.map((body) => body.revision)).toEqual(['loaded', 'loaded'])
+    expect(architect.draftPlan.value.name).toBe('My name')
+    expect(architect.hasUnsavedChanges.value).toBe(true)
+    expect(server.plan.name).not.toBe('My name')
   })
 
   it('keeps the draft when the refresh fails', async () => {
@@ -423,6 +529,269 @@ describe('usePlanArchitect saving new items', () => {
       'template-1',
       undefined
     ])
+  })
+
+  it('keeps the start time and fueling of a copied workout, which is unfinished (CW-1425)', async () => {
+    weeks()[0].workouts.push({
+      id: 'done',
+      dayIndex: 0,
+      title: 'Evening ride',
+      startTime: '18:00',
+      fuelingStrategy: 'HIGH_CARB',
+      completed: true,
+      completionStatus: 'COMPLETED'
+    })
+    architect.duplicateWeek('block-1', 'week-1')
+
+    const copy = weeks()[1].workouts.find((w: any) => w.title === 'Evening ride')
+    expect(copy).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+    await save()
+    const sent = server.architectBodies[0].blocks[0].weeks[1].workouts
+    expect(sent.find((w: any) => w.title === 'Evening ride')).toMatchObject({
+      startTime: '18:00',
+      fuelingStrategy: 'HIGH_CARB'
+    })
+  })
+
+  it('keeps the recovery mark, distance and intensity of a copied week (CW-1505)', async () => {
+    weeks()[0].isRecovery = true
+    weeks()[0].workouts.push({
+      id: 'run',
+      dayIndex: 0,
+      title: 'Long run',
+      type: 'Run',
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+
+    architect.duplicateWeek('block-1', 'week-1')
+    await save()
+
+    const copy = server.architectBodies[0].blocks[0].weeks[1]
+    expect(copy.isRecovery).toBe(true)
+    expect(copy.workouts.find((w: any) => w.title === 'Long run')).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
+
+  it.each([
+    ['WeightTraining', 'Ride', { exercises: [{ name: 'Squat' }] }],
+    ['Ride', 'WeightTraining', { steps: [{ name: 'Warmup' }] }]
+  ])('asks before a change from %s to %s drops the structure (CW-1505)', (from, to, structure) => {
+    weeks()[0].workouts.push({
+      id: 'session',
+      dayIndex: 0,
+      title: 'Session',
+      type: from,
+      durationSec: 3600,
+      structuredWorkout: structure
+    })
+    const session = () => weeks()[0].workouts.find((w: any) => w.id === 'session')
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+    vi.stubGlobal('confirm', confirm)
+
+    architect.openWorkoutEditor('week-1', 0, session())
+    architect.editingWorkout.value.type = to
+    architect.applyWorkoutEditor()
+    expect(session()).toMatchObject({ type: from, structuredWorkout: structure })
+    expect(architect.isWorkoutEditorOpen.value).toBe(true)
+
+    architect.applyWorkoutEditor()
+    expect(session()).toMatchObject({ type: to, structuredWorkout: null })
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['Workout', { type: 'Run' }, 15000],
+    ['Run', { type: 'Ride' }, null],
+    ['Run', { durationMinutes: 30 }, null]
+  ])(
+    'keeps the distance of a new %s changed to %o only when it fits (CW-1505)',
+    (type, edit, distance) => {
+      weeks()[0].workouts.push({
+        id: 'temp-copy',
+        dayIndex: 0,
+        title: 'Copy',
+        type,
+        durationSec: 3600,
+        distanceMeters: 15000,
+        structuredWorkout: { steps: [{ name: 'Easy', durationSeconds: 3600 }] }
+      })
+      const copy = () => weeks()[0].workouts.find((w: any) => w.id === 'temp-copy')
+
+      architect.openWorkoutEditor('week-1', 0, copy())
+      Object.assign(architect.editingWorkout.value, edit)
+      architect.applyWorkoutEditor()
+
+      expect(copy().distanceMeters).toBe(distance)
+    }
+  )
+
+  it('tells a workout without a load from one with a load of zero (CW-1460)', async () => {
+    weeks()[0].workouts.push(
+      { id: 'none', dayIndex: 0, title: 'None', type: 'Ride', durationSec: 3600, tss: null },
+      { id: 'zero', dayIndex: 1, title: 'Zero', type: 'Ride', durationSec: 3600, tss: 0 }
+    )
+    architect.openWorkoutEditor('week-1', 0, weeks()[0].workouts[0])
+    architect.editingWorkout.value.title = 'Renamed'
+    architect.applyWorkoutEditor()
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks[0].workouts
+    expect(sent.map((workout: any) => [workout.title, workout.tss])).toEqual([
+      ['Renamed', null],
+      ['Zero', 0]
+    ])
+  })
+
+  it('sends a session with steps and no load of its own as null, and an entered zero as 0', async () => {
+    const steps = { steps: [{ durationSeconds: 600 }] }
+    architect.addWorkoutFromTemplate('week-1', 0, { title: 'Unset', structuredWorkout: steps })
+    architect.addWorkoutFromTemplate('week-1', 1, {
+      title: 'Legacy',
+      tss: 0,
+      structuredWorkout: steps
+    })
+    architect.addWorkoutFromTemplate('week-1', 2, {
+      title: 'Entered',
+      tss: 0,
+      structuredWorkout: { ...steps, isLoadHandSet: true }
+    })
+    await save()
+
+    const [body] = server.architectBodies
+    expect(body.sendsNullLoads).toBe(true)
+    expect(body.blocks[0].weeks[0].workouts.map((workout: any) => workout.tss)).toEqual([
+      null,
+      null,
+      0
+    ])
+  })
+
+  it('does not make the 0 of an old session without a load an entered one in its copies', async () => {
+    const structuredWorkout = { steps: [{ durationSeconds: 600 }] }
+    const old = { id: 'old', dayIndex: 0, title: 'Old', type: 'Ride', tss: 0, structuredWorkout }
+    const plan = structuredClone(server.plan)
+    plan.blocks[0].weeks[0].workouts = [old]
+    api.response.value = plan
+    await nextTick()
+    architect.duplicateWeek('block-1', 'week-1')
+    await save()
+
+    const sent = server.architectBodies[0].blocks[0].weeks.map((week: any) => week.workouts[0].tss)
+    expect(sent).toEqual([0, null])
+
+    vi.mocked(globalThis.$fetch).mockClear()
+    await architect.copyWorkoutToLibrary(weeks()[0].workouts[0])
+    const [, request] = vi.mocked(globalThis.$fetch).mock.calls[0]! as any[]
+    expect(request.body.tss).toBeUndefined()
+  })
+
+  it('puts the copy after the weeks of an active plan that have begun (CW-1425)', () => {
+    const plan = architect.draftPlan.value
+    plan.isTemplate = false
+    plan.blocks[0].weeks = [
+      { id: 'past', weekNumber: 1, startDate: '2020-01-06T00:00:00.000Z', workouts: [] },
+      { id: 'begun', weekNumber: 2, startDate: '2020-01-13T00:00:00.000Z', workouts: [] },
+      { id: 'ahead', weekNumber: 3, startDate: '2999-01-07T00:00:00.000Z', workouts: [] }
+    ]
+
+    architect.duplicateWeek('block-1', 'past')
+
+    expect(weeks().map((week: any) => week.id)).toEqual([
+      'past',
+      'begun',
+      expect.stringMatching(/^temp-week-/),
+      'ahead'
+    ])
+    expect(weeks()[2].startDate).toBeUndefined()
+  })
+
+  describe('another duration in the workout editor (CW-1425)', () => {
+    const edit = (changes: any, durationSec = 3600) => {
+      const workout = architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Intervals',
+        durationSec,
+        tss: 60,
+        structuredWorkout: {
+          steps: [
+            { durationSeconds: 600 },
+            { reps: 4, steps: [{ durationSeconds: 300 }, { durationSeconds: 300 }] },
+            { durationSeconds: durationSec - 3000 }
+          ]
+        }
+      })
+      architect.openWorkoutEditor('week-1', 0, workout)
+      Object.assign(architect.editingWorkout.value, changes)
+      architect.applyWorkoutEditor()
+      return weeks()[0].workouts.find((entry: any) => entry.id === workout!.id)
+    }
+
+    it('scales the steps and the load', () => {
+      const workout = edit({ durationMinutes: 30 })
+      expect(workout).toMatchObject({ durationSec: 1800, tss: 30 })
+      const [warmup, set, cooldown] = workout.structuredWorkout.steps
+      expect(warmup.durationSeconds).toBe(300)
+      expect(set).toMatchObject({ reps: 4, steps: [{ durationSeconds: 150 }, {}] })
+      expect(cooldown.durationSeconds).toBe(300)
+    })
+
+    it('keeps a load entered in the same edit', () => {
+      expect(edit({ durationMinutes: 30, tss: 45 }).tss).toBe(45)
+    })
+
+    it.each([
+      ['follows the length when it was calculated', 40, {}, 20],
+      ['stays when somebody chose it', 55, {}, 55],
+      ['is the one entered in the same edit', 40, { tss: 35 }, 35]
+    ])('the load of a strength session %s (CW-1461)', (_name, tss, changes, expected) => {
+      const structuredWorkout = { blocks: [{ steps: [{ name: 'Squat', sets: 3 }] }] }
+      const workout = architect.addWorkoutFromTemplate('week-1', 0, {
+        title: 'Gym',
+        durationSec: 3600,
+        tss,
+        structuredWorkout
+      })
+      architect.openWorkoutEditor('week-1', 0, workout)
+      Object.assign(architect.editingWorkout.value, { durationMinutes: 30, ...changes })
+      architect.applyWorkoutEditor()
+      expect(weeks()[0].workouts.find((entry: any) => entry.id === workout!.id)).toMatchObject({
+        durationSec: 1800,
+        tss: expected
+      })
+    })
+
+    it('changes nothing but the title for a new title, also with odd seconds', () => {
+      const workout = edit({ title: 'Renamed' }, 3630)
+      expect(workout).toMatchObject({ title: 'Renamed', durationSec: 3630, tss: 60 })
+      expect(workout.structuredWorkout.steps[2].durationSeconds).toBe(630)
+    })
+  })
+
+  it('copies a workout to the library once per click, from both entry points (CW-1425)', async () => {
+    let answer!: (value: unknown) => void
+    const posts: any[] = []
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((_url: string, options: any) => {
+        if (options?.method !== 'POST') return Promise.resolve([])
+        posts.push(options.body)
+        return new Promise((resolve) => (answer = resolve))
+      })
+    )
+    const workout = architect.addWorkout('week-1', 0)
+    architect.openWorkoutEditor('week-1', 0, workout)
+
+    const first = architect.copyWorkoutToLibrary(workout)
+    void architect.copyWorkoutToLibrary(workout)
+    void architect.saveEditingWorkoutToLibrary()
+    expect(posts).toHaveLength(1)
+    expect(architect.copyingWorkoutIds.value).toEqual([workout!.id])
+
+    answer({})
+    await first
+    expect(architect.copyingWorkoutIds.value).toEqual([])
   })
 
   describe('copying draft items', () => {

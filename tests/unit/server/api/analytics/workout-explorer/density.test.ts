@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 
+import { getAccessibleWorkout } from '../../../../../../server/utils/analyticsScope'
 import handler from '../../../../../../server/api/analytics/workout-explorer/density.post'
 
 vi.hoisted(() => {
@@ -37,6 +38,19 @@ it.each([
         workoutId: 'w-1',
         range: { start, end, alignment: 'percent_complete' }
       }
+    }
+  })
+  expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(expected)
+})
+
+it.each([
+  ['Ride', 6],
+  ['Run', 0]
+])('the torque heatmap of a %s counts %i samples', async (type, expected) => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValueOnce({ id: 'w-1', type } as any)
+  const { matrix } = await (handler as any)({
+    body: {
+      analysis: { type: 'single_workout', mode: 'density', workoutId: 'w-1', yField: 'torque' }
     }
   })
   expect(matrix.reduce((sum: number, cell: any) => sum + cell.value, 0)).toBe(expected)

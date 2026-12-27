@@ -1,0 +1,11 @@
+{
+  "requested_title": "新しいコーチング依頼",
+  "requested_message": "{name}さんからコーチングの依頼が届きました。",
+  "requested_anonymous": "アスリートからコーチングの依頼が届きました。",
+  "approved_title": "コーチング依頼が承認されました",
+  "approved_message": "{name}さんがコーチングの依頼を承認しました。",
+  "approved_anonymous": "コーチがあなたの依頼を承認しました。",
+  "declined_title": "コーチング依頼が断られました",
+  "declined_message": "{name}さんがコーチングの依頼を断りました。",
+  "declined_anonymous": "コーチがあなたの依頼を断りました。"
+}

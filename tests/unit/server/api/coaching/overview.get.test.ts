@@ -55,6 +55,34 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     getForUsers.mockResolvedValue([])
   })
 
+  it('matches local workouts and missed days across the date line in the same grid', async () => {
+    getUserTimezone.mockResolvedValue('America/New_York')
+    getAthletesForCoach.mockResolvedValue([
+      { athlete: { id: 'east', timezone: 'Pacific/Kiritimati' } },
+      { athlete: { id: 'west', timezone: 'Pacific/Honolulu' } }
+    ])
+    workoutFindMany.mockResolvedValue([
+      { userId: 'east', date: new Date('2026-06-07T10:00Z') },
+      { userId: 'west', date: new Date('2026-06-15T09:00Z') }
+    ])
+    plannedFindMany.mockResolvedValue(
+      ['east', 'west'].map((userId) => ({
+        userId,
+        date: new Date('2026-06-10'),
+        completed: false
+      }))
+    )
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    const { athletes } = await handler({ context: {} } as any)
+    expect(athletes[0]!.compliance[0]!.hasWorkout).toBe(true)
+    expect(athletes[1]!.compliance[6]!.hasWorkout).toBe(true)
+    expect(athletes[0]!.compliance[2]!.status).toBe('missed')
+    expect(athletes[1]!.compliance[2]!.status).toBe('planned')
+    const { gte, lte } = workoutFindMany.mock.calls[0]![0].where.date
+    expect(gte.getTime()).toBeLessThanOrEqual(Date.parse('2026-06-07T10:00Z'))
+    expect(lte.getTime()).toBeGreaterThanOrEqual(Date.parse('2026-06-15T09:00Z'))
+  })
+
   it('queries Monday planned workouts using UTC calendar dates for a coach west of UTC', async () => {
     getUserTimezone.mockResolvedValue('America/New_York')
     plannedFindMany.mockResolvedValue([

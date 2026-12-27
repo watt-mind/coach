@@ -554,7 +554,7 @@ function throwGarminFileApiError(status: number, errorMessage: string): never {
   if (status === 400 && isGarminDownloadTokenErrorMessage(errorMessage)) {
     throw new GarminDownloadTokenExpiredError(fullMessage, status)
   }
-  throw new Error(fullMessage)
+  throw Object.assign(new Error(fullMessage), { statusCode: status })
 }
 
 /**

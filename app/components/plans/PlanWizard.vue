@@ -30,7 +30,7 @@
             {{ t('wizard_step_goal') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 2 ? '100%' : '0%' }"
@@ -52,7 +52,7 @@
             {{ t('wizard_step_strategy') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 3 ? '100%' : '0%' }"
@@ -74,7 +74,7 @@
             {{ t('wizard_step_phases') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 4 ? '100%' : '0%' }"
@@ -96,7 +96,7 @@
             {{ t('wizard_step_schedule') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 5 ? '100%' : '0%' }"
@@ -118,7 +118,7 @@
             {{ t('wizard_step_details') }}
           </div>
         </div>
-        <div class="w-8 sm:w-12 h-1 bg-accented rounded-full mx-2 overflow-hidden flex-shrink-0">
+        <div class="w-8 sm:w-12 min-w-2 h-1 bg-accented rounded-full mx-2 overflow-hidden">
           <div
             class="h-full bg-primary transition-all duration-300"
             :style="{ width: step >= 6 ? '100%' : '0%' }"
@@ -151,6 +151,26 @@
         </div>
 
         <div v-else class="space-y-4">
+          <div
+            v-if="goalsFailed"
+            role="alert"
+            class="text-center py-8 bg-muted rounded-lg border border-dashed border-accented"
+          >
+            <p class="text-sm text-muted mb-3">{{ t('wizard_goals_failed') }}</p>
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-ph-arrow-clockwise-bold"
+              @click="
+                () => {
+                  void fetchGoals()
+                }
+              "
+            >
+              {{ t('public_try_again') }}
+            </UButton>
+          </div>
+
           <!-- Create New Goal Option -->
           <button
             class="w-full p-4 rounded-lg border-2 border-dashed border-accented hover:border-primary hover:bg-primary/5 dark:hover:bg-primary/10 transition-colors flex items-center justify-center gap-2 text-muted hover:text-primary"
@@ -255,6 +275,7 @@
             size="sm"
             @click="
               () => {
+                cancelInitialization()
                 step = 1
               }
             "
@@ -833,6 +854,22 @@
             <p class="text-sm text-muted">{{ t('wizard_checking_workouts') }}</p>
           </div>
 
+          <div v-else-if="workoutsFailed" role="alert" class="bg-muted p-4 rounded-lg space-y-3">
+            <p class="text-sm text-default">{{ t('wizard_workouts_failed') }}</p>
+            <UButton
+              color="neutral"
+              variant="outline"
+              icon="i-ph-arrow-clockwise-bold"
+              @click="
+                () => {
+                  void fetchIndependentWorkouts()
+                }
+              "
+            >
+              {{ t('public_try_again') }}
+            </UButton>
+          </div>
+
           <div v-else-if="independentWorkouts.length > 0" class="space-y-4">
             <div class="bg-elevated p-4 rounded-lg text-sm text-default">
               <p>
@@ -964,6 +1001,7 @@
               v-model="customInstructions"
               :placeholder="t('wizard_instructions_placeholder')"
               :rows="6"
+              :maxlength="5000"
               class="w-full"
             />
           </UFormField>
@@ -1120,7 +1158,7 @@
           color="primary"
           :loading="initializing"
           icon="i-ph-sparkle-bold"
-          :disabled="selectedActivityTypes.length === 0"
+          :disabled="selectedActivityTypes.length === 0 || (isEventBased && !endDate)"
           @click="
             () => {
               void initializePlan()
@@ -1151,13 +1189,14 @@
           size="xl"
           color="primary"
           icon="i-ph-arrow-right-bold"
+          :disabled="loadingWorkouts"
           @click="
             () => {
               step = 5
             }
           "
         >
-          {{ t('wizard_next_details') }}
+          {{ t(workoutsFailed ? 'wizard_continue_without_workouts' : 'wizard_next_details') }}
         </UButton>
       </template>
 
@@ -1208,6 +1247,9 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
+  import { raceTypesOfGoal, sportForRaceType } from '#shared/race-types'
+  import { isPlannedNote } from '#shared/planned-note'
+  import { DEFAULT_PLAN_SPORTS, PLAN_SPORTS, planSportOf } from '#shared/plan-sports'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
   import { TRAINING_BLOCK_FOCUSES } from '~/utils/training-constants'
@@ -1313,6 +1355,7 @@
   )
 
   const selectedActivityTypes = ref<string[]>(['Ride'])
+  let hasChosenActivityTypes = false
   const availableActivityTypes = computed(() => [
     { value: 'Ride', label: t.value('wizard_activity_cycling'), icon: getWorkoutIcon('Ride') },
     { value: 'Run', label: t.value('wizard_activity_running'), icon: getWorkoutIcon('Run') },
@@ -1321,7 +1364,12 @@
       label: t.value('wizard_activity_swimming'),
       icon: getWorkoutIcon('Swim')
     },
-    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') }
+    { value: 'Gym', label: t.value('wizard_activity_strength'), icon: getWorkoutIcon('Gym') },
+    ...PLAN_SPORTS.filter((type) => !DEFAULT_PLAN_SPORTS.includes(type)).map((type) => ({
+      value: type,
+      label: activityTypeLabel(type),
+      icon: getWorkoutIcon(type)
+    }))
   ])
 
   // Step 3 State (NEW)
@@ -1342,37 +1390,57 @@
   const independentWorkouts = ref<any[]>([])
   const loadingWorkouts = ref(false)
 
+  const workoutsFailed = ref(false)
+  const excludedWorkoutIds = new Set<string>()
+  let workoutsRequest = 0
+
   async function fetchIndependentWorkouts() {
+    const request = ++workoutsRequest
+    // The list is loaded again on every visit of this step, so keep what was left out.
+    for (const { id } of independentWorkouts.value) {
+      if (anchorWorkoutIds.value.includes(id)) excludedWorkoutIds.delete(id)
+      else excludedWorkoutIds.add(id)
+    }
     loadingWorkouts.value = true
+    workoutsFailed.value = false
     try {
       // Use selected block start date or plan start date
       const startD = selectedBlock.value?.startDate || startDate.value
       if (!startD) return
 
       const start = new Date(startD)
-      let end = new Date(start)
-
-      if (isEventBased.value && endDate.value) {
-        end = new Date(endDate.value)
-      } else {
-        // Use filtered duration
-        const weeks = filteredBlocks.value.reduce((acc: number, b: any) => acc + b.durationWeeks, 0)
-        end.setDate(end.getDate() + weeks * 7)
-      }
+      // The last day of the last week, which can lie after the event
+      const end = new Date(start)
+      end.setUTCDate(end.getUTCDate() + totalWeeks.value * 7 - 1)
 
       const workouts: any[] = await ($fetch as any)('/api/planned-workouts', {
         query: {
           startDate: start.toISOString(),
           endDate: end.toISOString(),
-          limit: 100
+          withoutStructure: true
         }
       })
-      independentWorkouts.value = workouts
-      anchorWorkoutIds.value = workouts.map((w) => w.id)
+      if (request !== workoutsRequest) return
+      // A note or a skipped workout is no session to plan around, and what the running plan generated goes
+      // when the new one takes its place.
+      const openWorkouts = workouts.filter(
+        (w) =>
+          !isPlannedNote(w) &&
+          w.completionStatus !== 'SKIPPED' &&
+          (!w.trainingWeekId || w.managedBy === 'USER' || w.completed)
+      )
+      independentWorkouts.value = openWorkouts
+      anchorWorkoutIds.value = openWorkouts
+        .map((w) => w.id)
+        .filter((id) => !excludedWorkoutIds.has(id))
     } catch (e) {
       console.error('Failed to fetch independent workouts', e)
+      if (request !== workoutsRequest) return
+      independentWorkouts.value = []
+      anchorWorkoutIds.value = []
+      workoutsFailed.value = true
     } finally {
-      loadingWorkouts.value = false
+      if (request === workoutsRequest) loadingWorkouts.value = false
     }
   }
 
@@ -1402,38 +1470,52 @@
   })
 
   // Methods
+  const goalsFailed = ref(false)
+  let createdGoalId: string | undefined
+  let goalsRequest = 0
+
   async function fetchGoals() {
+    const request = ++goalsRequest
     loadingGoals.value = true
+    goalsFailed.value = false
     try {
       const data: any = await $fetch<any, string & {}>('/api/goals')
+      if (request !== goalsRequest) return
       goals.value = data.goals || []
       liveGoalValues.value = data.liveValues
+      // Once the athlete has moved on, the goal they chose stays.
+      const created =
+        step.value === 1 && createdGoalId && goals.value.find((goal) => goal.id === createdGoalId)
+      if (created) selectGoal(created)
     } catch (error) {
       console.error('Error fetching goals', error)
+      if (request === goalsRequest) goalsFailed.value = true
     } finally {
-      loadingGoals.value = false
+      if (request === goalsRequest) loadingGoals.value = false
     }
   }
 
   function selectGoal(goal: any) {
+    createdGoalId = undefined
+    if (selectedGoal.value?.id !== goal.id) cancelInitialization()
     selectedGoal.value = goal
+    if (!hasChosenActivityTypes) selectedActivityTypes.value = activityTypesForGoal(goal)
     const targetDate = goal.eventDate || goal.targetDate
     if (targetDate) {
       const day = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
       const event = goal.events?.find((e: any) => String(e.date).slice(0, 10) === day)
       endDate.value = event ? eventLastDay(event) : day
-      isEventBased.value = true
     } else {
-      // Default to 12 weeks if no event date
-      const d = getUserLocalDate()
-      d.setDate(d.getDate() + 84)
-      endDate.value = d.toISOString().split('T')[0] || ''
-      isEventBased.value = false
+      const lastDay = (goal.events ?? []).map(eventLastDay).sort().at(-1) ?? ''
+      // No plan can lead to races that are all over.
+      endDate.value = lastDay >= getUserLocalDate().toISOString().slice(0, 10) ? lastDay : ''
     }
+    isEventBased.value = Boolean(endDate.value)
   }
 
-  function onGoalCreated() {
+  function onGoalCreated(goal?: { id: string }) {
     showCreateGoal.value = false
+    createdGoalId = goal?.id
     fetchGoals() // Refresh list
     toast.add({ title: t.value('wizard_goal_created'), color: 'success' })
   }
@@ -1512,7 +1594,27 @@
       .join(' ')
   }
 
+  /** The sports the goal is about. A goal that names none gets cycling. */
+  function activityTypesForGoal(goal: any) {
+    const sports = [
+      ...(goal.events ?? []).map(
+        (event: any) => planSportOf(event.type) || sportForRaceType(event.subType) || event.type
+      ),
+      ...raceTypesOfGoal(goal).map(sportForRaceType),
+      /\bpace\b/i.test(goal.metric ?? '') ? 'Run' : undefined
+    ]
+    const types = availableActivityTypes.value
+      .map(({ value }) => value)
+      .filter(
+        (type) =>
+          sports.includes(type) ||
+          (['Ride', 'Run', 'Swim'].includes(type) && sports.includes('Triathlon'))
+      )
+    return types.length > 0 ? types : ['Ride']
+  }
+
   function toggleActivityType(type: string) {
+    hasChosenActivityTypes = true
     if (selectedActivityTypes.value.includes(type)) {
       // Prevent deselecting the last one
       if (selectedActivityTypes.value.length > 1) {
@@ -1575,7 +1677,43 @@
     }
   }
 
+  let initialization = 0
+
+  /** Drops the answer still to come: its plan would be for answers that have changed since. */
+  function cancelInitialization() {
+    initialization++
+    initializing.value = false
+  }
+
+  watch(
+    [
+      volumeHours,
+      strategy,
+      recoveryRhythm,
+      startingPhase,
+      startDate,
+      endDate,
+      isEventBased,
+      durationWeeks,
+      selectedActivityTypes
+    ],
+    cancelInitialization,
+    // Sync, so that it can't drop a request made right after the change
+    { deep: true, flush: 'sync' }
+  )
+
+  function abandonDraft(planId: string) {
+    void $fetch<any, string & {}>(`/api/plans/${planId}/abandon`, {
+      method: 'POST',
+      // The activation may have succeeded without its response arriving: the server decides.
+      body: { draftOnly: true }
+    }).catch((error: unknown) => {
+      console.error('[PlanWizard] Failed to abandon draft plan:', error)
+    })
+  }
+
   async function initializePlan() {
+    const request = ++initialization
     initializing.value = true
 
     if (!startDate.value) {
@@ -1587,10 +1725,9 @@
     // Calculate end date if duration mode
     let finalEndDate = endDate.value
     if (!isEventBased.value) {
-      const d = new Date(startDate.value + 'T00:00:00')
-      d.setDate(d.getDate() + durationWeeks.value * 7)
-      // Adjust to end of that day
-      finalEndDate = d.toISOString().split('T')[0] + 'T23:59:59'
+      const d = new Date(startDate.value)
+      d.setUTCDate(d.getUTCDate() + durationWeeks.value * 7)
+      finalEndDate = d.toISOString()
     } else if (finalEndDate) {
       // Event days are stored as UTC days, so the browser's time zone must not shift them.
       finalEndDate = finalEndDate.split('T')[0] + 'T00:00:00.000Z'
@@ -1619,9 +1756,14 @@
         }
       })
 
+      if (request !== initialization) {
+        abandonDraft(response.plan.id)
+        return
+      }
       generatedPlan.value = response.plan
       step.value = 3
     } catch (error: any) {
+      if (request !== initialization) return
       console.error('[PlanWizard] Failed to initialize plan:', error)
 
       if (
@@ -1641,7 +1783,7 @@
         color: 'error'
       })
     } finally {
-      initializing.value = false
+      if (request === initialization) initializing.value = false
     }
   }
 
@@ -1650,16 +1792,23 @@
     activating.value = true
     try {
       // Activate the plan (archives others, triggers generation)
-      await $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/activate`, {
-        method: 'POST',
-        body: {
-          startDate: generatedPlan.value.startDate,
-          anchorWorkoutIds: anchorWorkoutIds.value
+      const answer = await $fetch<any, string & {}>(
+        `/api/plans/${generatedPlan.value.id}/activate`,
+        {
+          method: 'POST',
+          body: {
+            startDate: generatedPlan.value.startDate,
+            anchorWorkoutIds: anchorWorkoutIds.value,
+            customInstructions: customInstructions.value
+          }
         }
-      })
+      )
 
       shouldAbandonDraftOnUnmount.value = false
-      emit('plan-created', generatedPlan.value)
+      emit('plan-created', generatedPlan.value, {
+        blockJobs: answer?.blockJobs ?? [],
+        anchorWorkoutIds: anchorWorkoutIds.value
+      })
       emit('close')
     } catch (error: any) {
       console.error('[PlanWizard] Failed to activate plan:', error)
@@ -1689,15 +1838,10 @@
   })
 
   onBeforeUnmount(() => {
+    cancelInitialization()
     // An activation still under way is what the athlete asked for, so it keeps its draft.
     if (!shouldAbandonDraftOnUnmount.value || activating.value || !generatedPlan.value?.id) return
 
-    void $fetch<any, string & {}>(`/api/plans/${generatedPlan.value.id}/abandon`, {
-      method: 'POST',
-      // The activation may have succeeded without its response arriving: the server decides.
-      body: { draftOnly: true }
-    }).catch((error: unknown) => {
-      console.error('[PlanWizard] Failed to abandon draft plan on close:', error)
-    })
+    abandonDraft(generatedPlan.value.id)
   })
 </script>

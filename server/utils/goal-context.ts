@@ -1,8 +1,11 @@
+import { eventLastDay, type EventDates } from '../../shared/event-dates'
 import { formatStoredDay } from './date'
 
 type GoalDateFields = {
+  type?: string | null
   eventDate?: Date | null
   targetDate?: Date | null
+  events?: EventDates[]
 }
 
 export function filterGoalsForContext<T extends GoalDateFields>(
@@ -17,7 +20,12 @@ export function filterGoalsForContext<T extends GoalDateFields>(
 
   return goals.filter((goal) => {
     const relevantDate = goal.eventDate || goal.targetDate
-    if (!relevantDate) return true
+    // An event goal without a date of its own is over when its races are.
+    if (!relevantDate && !(goal.type === 'EVENT' && goal.events?.length)) return true
+    // The mobile app stores the first day of a race, which can take several days, or the day of one
+    // of several races.
+    if (goal.events?.some((event) => eventLastDay(event) >= localToday)) return true
+    if (!relevantDate) return false
     return formatStoredDay(new Date(relevantDate), timezone) >= localToday
   })
 }

@@ -24,6 +24,7 @@
       <div v-if="day" class="space-y-6" data-testid="calendar-day-panel">
         <section v-if="workouts.length" class="space-y-3">
           <h3 class="text-sm font-semibold text-highlighted">{{ t('day_workouts') }}</h3>
+          <CalendarRecordingError v-if="streamsError" @retry="$emit('retry-streams')" />
           <div
             v-for="activity in workouts"
             :key="activity.id"
@@ -98,8 +99,18 @@
           </div>
         </section>
 
-        <div v-else class="flex flex-col items-start gap-3">
-          <p class="text-sm text-muted">{{ t('day_no_workouts') }}</p>
+        <p v-else class="text-sm text-muted">{{ t('day_no_workouts') }}</p>
+
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            v-if="!isFutureDay"
+            color="neutral"
+            variant="outline"
+            icon="i-ph-plus-bold"
+            @click="$emit('log-activity', day.date)"
+          >
+            {{ tWorkout('log_title') }}
+          </UButton>
           <UButton
             color="neutral"
             variant="outline"
@@ -119,7 +130,7 @@
             class="-mx-2 flex min-h-10 w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm text-default hover:bg-muted focus-visible:outline-2 focus-visible:outline-primary"
             @click="$emit('activity-click', remark)"
           >
-            <UIcon :name="REMARK_ICONS[remark.source]!" class="size-4 shrink-0 text-muted" />
+            <UIcon :name="REMARK_ICONS[remarkKind(remark)]!" class="size-4 shrink-0 text-muted" />
             <span class="min-w-0 flex-1 break-words">{{ milestoneTitle(remark) }}</span>
           </button>
         </section>
@@ -198,6 +209,7 @@
 </template>
 
 <script setup lang="ts">
+  import CalendarRecordingError from './CalendarRecordingError.vue'
   import { useTranslate } from '@tolgee/vue'
   import type { CalendarActivity } from '~/types/calendar'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
@@ -218,6 +230,7 @@
     hasPrevious: boolean
     hasNext: boolean
     nutritionEnabled: boolean
+    streamsError?: boolean
     streams: Record<string, any>
     zonesFor: (activity: CalendarActivity) => any
     chartPreferenceFor: (activity: CalendarActivity) => 'hr' | 'power' | 'pace'
@@ -225,6 +238,7 @@
   }>()
 
   const emit = defineEmits<{
+    'retry-streams': []
     step: [direction: 1 | -1]
     'activity-click': [activity: CalendarActivity]
     'wellness-click': [date: Date]
@@ -232,12 +246,14 @@
     'merge-activity': [data: { source: CalendarActivity; target: CalendarActivity }]
     'save-to-library': [activity: CalendarActivity]
     'open-library': []
+    'log-activity': [date: Date]
   }>()
 
   const open = defineModel<boolean>('open', { default: false })
 
   const REMARK_ICONS: Record<string, string> = {
     goal: 'i-ph-flag-bold',
+    event: 'i-ph-flag-bold',
     note: 'i-ph-file-text-bold',
     threshold: 'i-ph-trend-up-bold',
     pb: 'i-ph-trophy-bold'
@@ -254,9 +270,10 @@
   const { t: tStatus } = useTranslate('a11y')
   const { milestoneTitle } = useMilestoneText()
   const { formatLocalizedDate } = useLocalizedDate()
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { dayKey: todayKey, timezone } = useAthleteDay()
   const { durationText, distanceText, loadText, startText, startSortKey, isDone, statusKey } =
-    useCalendarActivity()
+    useCalendarActivity(timezone)
 
   const title = computed(() =>
     props.day
@@ -269,15 +286,22 @@
       : ''
   )
 
+  const dayKey = computed(() => (props.day ? formatDateUTC(props.day.date, 'yyyy-MM-dd') : ''))
+  /** What is done is logged; a day to come only has plans. */
+  const isFutureDay = computed(() => dayKey.value > todayKey.value)
+
   const activities = computed(() => props.day?.activities || [])
+  /** A coach's note is stored with the planned workouts and reads like any other note. */
+  const remarkKind = (activity: CalendarActivity) =>
+    activity.status === 'note' ? 'note' : activity.source
   const workouts = computed(() =>
     activities.value
-      .filter((a) => a.type !== 'wellness' && a.source !== 'note' && !isCalendarMilestone(a))
+      .filter((a) => a.type !== 'wellness' && remarkKind(a) !== 'note' && !isCalendarMilestone(a))
       .sort((a, b) => startSortKey(a).localeCompare(startSortKey(b)))
   )
   const remarks = computed(() =>
     Object.keys(REMARK_ICONS).flatMap((source) =>
-      activities.value.filter((a) => a.source === source)
+      activities.value.filter((a) => remarkKind(a) === source)
     )
   )
 
@@ -292,7 +316,7 @@
     const result =
       activity.source === 'completed' && planned
         ? planResult(
-            { durationSec: planned.duration, tss: planned.tss },
+            { type: planned.type, durationSec: planned.duration, tss: planned.tss },
             { ...activity, durationSec: activity.duration }
           )
         : null
@@ -349,8 +373,7 @@
 
   const nutritionBarClass = computed(() => {
     // A day that isn't over yet has no verdict.
-    const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-    if (!props.day || formatDateUTC(props.day.date, 'yyyy-MM-dd') >= today) return 'bg-data-gray'
+    if (!props.day || dayKey.value >= todayKey.value) return 'bg-data-gray'
     const share = nutrition.value?.share ?? 0
     if (share >= 0.9 && share <= 1.1) return 'bg-data-green'
     if (share >= 0.8 && share <= 1.2) return 'bg-data-amber'

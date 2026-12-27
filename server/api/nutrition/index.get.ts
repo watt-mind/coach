@@ -1,7 +1,11 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { prisma } from '../../utils/db'
-import { applyCanonicalNutritionTargets } from '../../utils/nutrition/canonical-targets'
+import {
+  applyCanonicalNutritionTargets,
+  withLockedTargets
+} from '../../utils/nutrition/canonical-targets'
+import { withEstimatedTargets } from '../../utils/nutrition/missing-targets'
 
 defineRouteMeta({
   openAPI: {
@@ -11,9 +15,21 @@ defineRouteMeta({
     security: [{ bearerAuth: [] }],
     inputSchema: [
       {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Return the reduced fields used by the web view.'
+      },
+      {
         name: 'limit',
         in: 'query',
         schema: { type: 'integer', default: 30 }
+      },
+      {
+        name: 'offset',
+        in: 'query',
+        schema: { type: 'integer', default: 0 },
+        description: 'Number of newest days to skip, to page through a long history.'
       },
       {
         name: 'startDate',
@@ -68,6 +84,8 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const limitRaw = Array.isArray(query.limit) ? query.limit[0] : query.limit
   const limit = limitRaw ? parseInt(limitRaw as string, 10) : 30
+  const offsetRaw = Array.isArray(query.offset) ? query.offset[0] : query.offset
+  const offset = offsetRaw ? parseInt(offsetRaw as string, 10) : 0
   const startDateRaw = Array.isArray(query.startDate) ? query.startDate[0] : query.startDate
   const endDateRaw = Array.isArray(query.endDate) ? query.endDate[0] : query.endDate
 
@@ -87,57 +105,87 @@ export default defineEventHandler(async (event) => {
   const endDate = parseDateQuery(endDateRaw, 'endDate')
 
   try {
+    const compact = query.compact === 'true'
     const nutrition = await nutritionRepository.getForUser(userId, {
       startDate,
       endDate,
       limit,
+      offset,
       orderBy: { date: 'desc' },
-      select: {
-        id: true,
-        userId: true,
-        date: true,
-        calories: true,
-        protein: true,
-        carbs: true,
-        fat: true,
-        fiber: true,
-        sugar: true,
-        breakfast: true,
-        lunch: true,
-        dinner: true,
-        snacks: true,
-        caloriesGoal: true,
-        proteinGoal: true,
-        carbsGoal: true,
-        fatGoal: true,
-        waterMl: true,
-        aiAnalysisStatus: true,
-        aiAnalyzedAt: true,
-        overallScore: true,
-        macroBalanceScore: true,
-        qualityScore: true,
-        adherenceScore: true,
-        hydrationScore: true,
-        fuelingPlan: true,
-        // The mobile app fills its day notes editor from this list.
-        notes: true,
-        notesUpdatedAt: true,
-        isManualLock: true,
-        sourcePrecedence: true,
-        startingGlycogenPercentage: true,
-        startingFluidDeficit: true,
-        endingGlycogenPercentage: true,
-        endingFluidDeficit: true,
-        createdAt: true,
-        updatedAt: true
-      }
+      select: compact
+        ? {
+            id: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            waterMl: true,
+            caloriesGoal: true,
+            proteinGoal: true,
+            carbsGoal: true,
+            fatGoal: true,
+            fuelingPlan: true,
+            isManualLock: true,
+            overallScore: true,
+            aiAnalysisStatus: true
+          }
+        : {
+            id: true,
+            userId: true,
+            date: true,
+            calories: true,
+            protein: true,
+            carbs: true,
+            fat: true,
+            fiber: true,
+            sugar: true,
+            breakfast: true,
+            lunch: true,
+            dinner: true,
+            snacks: true,
+            caloriesGoal: true,
+            proteinGoal: true,
+            carbsGoal: true,
+            fatGoal: true,
+            waterMl: true,
+            aiAnalysisStatus: true,
+            aiAnalyzedAt: true,
+            overallScore: true,
+            macroBalanceScore: true,
+            qualityScore: true,
+            adherenceScore: true,
+            hydrationScore: true,
+            fuelingPlan: true,
+            // The mobile app fills its day notes editor from this list.
+            notes: true,
+            notesUpdatedAt: true,
+            isManualLock: true,
+            sourcePrecedence: true,
+            startingGlycogenPercentage: true,
+            startingFluidDeficit: true,
+            endingGlycogenPercentage: true,
+            endingFluidDeficit: true,
+            createdAt: true,
+            updatedAt: true
+          }
     })
 
     // Format dates to avoid timezone issues
-    const formattedNutrition = nutrition.map((n) => ({
-      ...applyCanonicalNutritionTargets(n),
+    const formattedNutrition = (await withEstimatedTargets(userId, nutrition)).map((n) => ({
+      ...applyCanonicalNutritionTargets({
+        ...n,
+        fuelingPlan: withLockedTargets(n.fuelingPlan as any, n)
+      }),
       date: n.date.toISOString().split('T')[0] // YYYY-MM-DD format
     }))
+
+    if (compact)
+      return {
+        success: true,
+        count: formattedNutrition.length,
+        nutrition: formattedNutrition.map(({ fuelingPlan, isManualLock, ...day }) => day)
+      }
 
     // Fetch LLM usage for these nutrition records
     const nutritionIds = nutrition.map((n) => n.id)
@@ -146,7 +194,8 @@ export default defineEventHandler(async (event) => {
         ? await prisma.llmUsage.findMany({
             where: {
               entityId: { in: nutritionIds },
-              entityType: 'Nutrition'
+              entityType: 'Nutrition',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },

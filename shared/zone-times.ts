@@ -1,0 +1,81 @@
+import { measuredPower } from './power-gaps'
+import { hasUsableClock, sampleCoverageSeconds } from './sample-clock'
+
+export interface Zone {
+  name: string
+  min: number
+  max: number
+}
+
+export function isValidHeartRate(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+/**
+ * Get zone index for a value given zone definitions
+ */
+export function getZoneIndex(value: number, zones: Zone[]): number {
+  const first = zones[0]
+  if (!first || value < first.min) return -1
+  // By the upper bound alone, as `identifyZone` does: 110.5 W lies between 110 and 111.
+  const index = zones.findIndex((zone) => value <= zone.max)
+  // Above all zones counts in the highest one
+  return index === -1 ? zones.length - 1 : index
+}
+
+/**
+ * Seconds spent in each zone: each reading counts the time it covers, and recording pauses count
+ * nothing. Without a usable time stream each reading is one second.
+ */
+export function calculateZoneSeconds(
+  times: unknown,
+  values: (number | null | undefined)[],
+  zones: Zone[],
+  isReading: (value: number) => boolean = () => true
+): number[] {
+  const seconds = new Array<number>(zones.length).fill(0)
+  const covered =
+    Array.isArray(times) && times.length >= values.length * 0.95 && hasUsableClock(times)
+      ? sampleCoverageSeconds(times as number[])
+      : null
+
+  values.forEach((value, index) => {
+    if (value === null || value === undefined || !isReading(value)) return
+    const zoneIndex = getZoneIndex(value, zones)
+    if (zoneIndex < 0) return
+    seconds[zoneIndex]! += covered ? (covered[index] ?? 0) : 1
+  })
+
+  return seconds
+}
+
+/**
+ * A workout's times in zones by the athlete's current boundaries. The stored times were counted
+ * against older ones, so they only stand in for a channel without readings or without zones.
+ */
+export function currentZoneTimes(
+  stream: {
+    time?: unknown
+    heartrate?: unknown
+    watts?: unknown
+    hrZoneTimes?: unknown
+    powerZoneTimes?: unknown
+    extrasMeta?: unknown
+  },
+  settings: { hrZones?: unknown; powerZones?: unknown } | null | undefined
+) {
+  const count = (
+    readings: unknown,
+    zones: unknown,
+    stored: unknown,
+    isReading?: (value: number) => boolean
+  ) =>
+    Array.isArray(readings) && readings.length > 0 && Array.isArray(zones) && zones.length > 0
+      ? calculateZoneSeconds(stream.time, readings, zones, isReading)
+      : stored
+
+  return {
+    hrZoneTimes: count(stream.heartrate, settings?.hrZones, stream.hrZoneTimes, isValidHeartRate),
+    powerZoneTimes: count(measuredPower(stream), settings?.powerZones, stream.powerZoneTimes)
+  }
+}

@@ -16,6 +16,8 @@ vi.mock('../../../../../server/utils/db', () => ({
       updateManyAndReturn: vi.fn(),
       delete: vi.fn()
     },
+    fitFile: { deleteMany: vi.fn() },
+    $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn()
   }
@@ -84,6 +86,7 @@ describe('workoutRepository', () => {
       expect(prisma.workout.delete).toHaveBeenCalledWith({
         where: { id: workoutId, userId }
       })
+      expect(prisma.fitFile.deleteMany).toHaveBeenCalledWith({ where: { workoutId, userId } })
     })
   })
 
@@ -134,6 +137,7 @@ describe('workoutRepository', () => {
         manuallyEditedFields: ['title', 'tss', 'trainingLoad']
       } as any)
       vi.mocked(prisma.workout.upsert).mockResolvedValue(mockWorkout as any)
+      vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
       const update = { title: 'Provider', description: 'New', tss: null, trainingLoad: null }
 
       await workoutRepository.upsert(userId, 'strava', '1', {} as any, update)

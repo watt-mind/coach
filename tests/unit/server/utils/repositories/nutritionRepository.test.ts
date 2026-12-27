@@ -35,12 +35,18 @@ describe('nutritionRepository', () => {
 
   describe('analysis of changed intake', () => {
     const snapshot = { id: 'n-1', updatedAt: new Date('2026-07-21T08:00:00Z') }
-    const save = async (data: Prisma.NutritionUpdateInput) => {
+    const save = async (data: Prisma.NutritionUpdateInput, stored?: object) => {
       const update = vi.fn(async (_args: any) => ({}))
       vi.mocked(prisma.$transaction).mockImplementation((run: any) =>
         run({ nutrition: { update } })
       )
-      await nutritionRepository.updateWithVersionCheck(snapshot.id, snapshot.updatedAt, data)
+      await nutritionRepository.updateWithVersionCheck(
+        snapshot.id,
+        snapshot.updatedAt,
+        data,
+        undefined,
+        stored
+      )
       return update.mock.calls[0]![0].data
     }
 
@@ -54,6 +60,15 @@ describe('nutritionRepository', () => {
 
     it('stays when the write changes no intake', async () => {
       await expect(save({ notes: 'x' })).resolves.not.toHaveProperty('aiAnalysisStatus')
+    })
+
+    it('stays when an edit repeats the stored intake', async () => {
+      const lunch = [{ id: 'item-1', calories: 200 }]
+      await expect(save({ lunch }, { lunch })).resolves.not.toHaveProperty('aiAnalysisStatus')
+      await expect(save({ lunch }, { lunch: [] })).resolves.toHaveProperty(
+        'aiAnalysisStatus',
+        'NOT_STARTED'
+      )
     })
 
     it('is cleared by a merged upload too', async () => {
@@ -90,6 +105,13 @@ describe('nutritionRepository', () => {
       dinner: null as any
     })
     expect(written()).not.toHaveProperty('aiAnalysisStatus')
+
+    // Imports write a name now that earlier ones kept as the product name only
+    Object.assign(stored, { lunch: [{ id: 'a', product_name: 'Rice' }] })
+    await save({ lunch: [{ id: 'a', name: 'Rice', product_name: 'Rice' }] })
+    expect(written()).not.toHaveProperty('aiAnalysisStatus')
+    await save({ lunch: [{ id: 'a', name: 'Stew', product_name: 'Stew' }] })
+    expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })
 
     await save({ lunch: [{ id: 'a', calories: 300 }] })
     expect(written()).toMatchObject({ aiAnalysisStatus: 'NOT_STARTED' })

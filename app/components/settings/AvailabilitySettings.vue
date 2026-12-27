@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { isUsableSlot } from '#shared/availability-slots'
   import { WORKOUT_ICONS } from '~/utils/activity-types'
 
   const props = defineProps<{
@@ -9,6 +10,7 @@
 
   const { t } = useTranslate('settings')
   const emit = defineEmits(['save'])
+  const toast = useToast()
 
   const days = computed(() =>
     ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].map((day) =>
@@ -19,6 +21,7 @@
   const displayOrder = [1, 2, 3, 4, 5, 6, 0]
 
   const availability = ref<any[]>([])
+  let initialDays = new Map<number, string>()
 
   function initialize() {
     const data = [...props.initialAvailability]
@@ -40,11 +43,20 @@
       }
     }
     availability.value = result
+    initialDays = new Map(result.map((day) => [day.dayOfWeek, JSON.stringify(day)]))
   }
 
   watch(() => props.initialAvailability, initialize, { immediate: true })
 
   const dayName = (day: any) => days.value[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1]
+
+  /** Days saved without sessions can still name the times of day when the athlete can train. */
+  function timesOfDay(day: any) {
+    return ['morning', 'afternoon', 'evening']
+      .filter((time) => day[time])
+      .map((time) => t.value(`availability_time_${time}`))
+      .join(', ')
+  }
 
   function addSlot(day: any, template?: any) {
     if (!day.slots) day.slots = []
@@ -122,11 +134,45 @@
     })
   }
 
-  function save() {
-    emit('save', getAvailability())
+  /**
+   * The days edited here, so that a save keeps what was changed elsewhere. Null if one is invalid.
+   * Days without a record are shown as rest days, so the first save stores them as such.
+   */
+  function getChangedDays() {
+    const changed = availability.value
+      .filter((day) => JSON.stringify(day) !== initialDays.get(day.dayOfWeek))
+      .map((day) => day.dayOfWeek)
+    const days = getAvailability().filter((day) => changed.includes(day.dayOfWeek))
+    const invalid = days.find((day) => !(day.slots || []).every(isUsableSlot))
+    if (invalid) {
+      toast.add({
+        title: dayName(invalid),
+        description: t.value('availability_invalid_session'),
+        color: 'error'
+      })
+      return null
+    }
+    if (days.length === 0) return days
+    return [...days, ...unsavedRestDays(changed)]
   }
 
-  defineExpose({ getAvailability })
+  function unsavedRestDays(changed: number[] = []) {
+    return availability.value
+      .filter(
+        ({ dayOfWeek }) =>
+          !changed.includes(dayOfWeek) &&
+          !props.initialAvailability.some((day) => day.dayOfWeek === dayOfWeek)
+      )
+      .map((day) => ({ ...day, ...restDayFlags, isNew: true }))
+  }
+
+  function save() {
+    const days = getChangedDays()
+    // Saving the week also stores the rest days that it shows
+    if (days) emit('save', days.length ? days : unsavedRestDays())
+  }
+
+  defineExpose({ getChangedDays })
 
   const { activityTypeLabel } = useEnumLabel()
 
@@ -237,7 +283,8 @@
 </script>
 
 <template>
-  <div class="divide-y divide-default border-t border-default">
+  <div class="divide-y divide-default border-t border-default" :inert="loading">
+    <!-- Inert during a save: it reloads the week, which would discard what was typed meanwhile -->
     <div v-for="day in availability" :key="day.dayOfWeek" class="px-4 py-3 sm:px-5">
       <div class="flex items-center gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
@@ -246,7 +293,7 @@
             {{ day.slots.length }}
           </UBadge>
           <span v-else class="text-xs font-medium text-muted">{{
-            t('availability_rest_day')
+            timesOfDay(day) || t('availability_rest_day')
           }}</span>
         </div>
 

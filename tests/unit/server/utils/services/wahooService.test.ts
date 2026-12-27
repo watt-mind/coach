@@ -11,7 +11,12 @@ const { add, calculateWorkoutStress, findFirst, upsert, findUnique, findSession 
   })
 )
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst }, workout: { upsert, findUnique, findFirst: findSession } }
+  prisma: {
+    integration: { findFirst },
+    workout: { upsert, findUnique, findFirst: findSession },
+    $queryRaw: async () => [],
+    $transaction: async (run: any) => run((await import('../../../../../server/utils/db')).prisma)
+  }
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.
@@ -85,10 +90,24 @@ describe('processWahooWebhookEvent', () => {
       expect(add.mock.calls[0]![1].payload).toEqual({
         userId: 'user-1',
         startDate: '2026-03-03T12:00:00.000Z',
-        endDate: NOW.toISOString()
+        endDate: new Date(NOW.getTime() + TWO_MINUTES).toISOString()
       })
     })
 
+    it('requests the day of a late upload separately without saving the posted workout', async () => {
+      await processEvent(buildPayload())
+      await processEvent(
+        buildPayload({ workout_summary: { workout: { starts: '2025-11-09T15:00:00Z' } } })
+      )
+      expect(upsert).not.toHaveBeenCalled()
+      expect(add.mock.calls[1]![1].payload).toMatchObject({
+        startDate: '2025-11-09T00:00:00.000Z',
+        endDate: '2025-11-09T23:59:59.999Z'
+      })
+      expect(add.mock.calls[1]![2].deduplication.id).not.toBe(
+        add.mock.calls[0]![2].deduplication.id
+      )
+    })
     it('gives repeated events one key and starts the run when the key ends', async () => {
       await processEvent(buildPayload())
       vi.advanceTimersByTime(60_000)

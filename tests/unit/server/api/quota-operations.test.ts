@@ -28,12 +28,21 @@ vi.mock('../../../../server/utils/repositories/recommendationRepository', () => 
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { id: 'user-1', email: 'a@example.com' } }))
 }))
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
+vi.mock('../../../../server/utils/db', () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
     user: { findUnique: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC' })) },
-    workout: { findFirst: vi.fn(async () => ({ id: 'w1', plannedWorkoutId: 'p1' })) },
+    workout: {
+      findFirst: vi.fn(async () => ({ id: 'w1', plannedWorkoutId: 'p1' })),
+      findMany: vi.fn(async () => [{ id: 'w1' }])
+    },
     reportTemplate: { findFirst: vi.fn(async () => ({ id: 'template-1' })) },
-    report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
+    report: {
+      create: vi.fn(async () => ({ id: 'report-1' })),
+      findMany: async () => [],
+      update: vi.fn()
+    },
     goal: {
       findUnique: vi.fn(async () => ({
         userId: 'user-1',
@@ -43,7 +52,8 @@ vi.mock('../../../../server/utils/db', () => ({
     },
     plannedWorkout: { findFirst: vi.fn(async () => ({ id: 'w1' })) }
   }
-}))
+  return { prisma }
+})
 
 const handlers: Record<string, () => Promise<{ default: any }>> = {
   adherence: () => import('../../../../server/api/workouts/[id]/analyze-adherence.post'),
@@ -81,7 +91,7 @@ describe('endpoints check the allowance that their usage counts towards (CW-1242
   beforeEach(() => vi.clearAllMocks())
 
   it.each([
-    ['adherence', 'workout_analysis', {}],
+    ['adherence', 'analyze_plan_adherence', {}],
     ['recommendations', 'generate_recommendations', {}],
     ['reports', 'custom_report_generation', { type: 'CUSTOM', config: {} }],
     ['reports', 'unified_report_generation', { type: 'WEEKLY_ANALYSIS' }],
@@ -107,7 +117,7 @@ describe('endpoints check the allowance that their usage counts towards (CW-1242
   it('starts a custom report when only the allowance of the other reports is used up', async () => {
     const error = await deniedOperation('reports', 'unified_report_generation', {
       type: 'CUSTOM',
-      config: {}
+      config: { dataType: 'workouts' }
     })
 
     expect(error).toBeNull()

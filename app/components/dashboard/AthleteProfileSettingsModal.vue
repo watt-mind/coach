@@ -154,7 +154,7 @@
   import UiReorderButtons from '~/components/ui/ReorderButtons.vue'
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
-  import { formatHeight } from '~/utils/metrics'
+  import { formatHeight, formatPace, formatSkinTemperature } from '~/utils/metrics'
 
   const { t } = useTranslate('dashboard')
   const isOpen = defineModel<boolean>('open', { default: false })
@@ -208,7 +208,7 @@
     vo2max: t.value('athlete_profile_metric_vo2max')
   }))
 
-  const defaultSettings = {
+  const defaultSettings = computed(() => ({
     profileInfo: {
       metrics: [
         { key: 'maxHr', label: 'Max HR', visible: false },
@@ -227,13 +227,13 @@
     },
     corePerformance: {
       metrics: [
-        { key: 'ftp', label: 'Default FTP', visible: true },
+        { key: 'ftp', label: 'Default FTP', visible: userStore.usesPower },
         { key: 'rideFtp', label: 'Ride FTP', visible: false },
         { key: 'runFtp', label: 'Run FTP', visible: false },
         { key: 'swimFtp', label: 'Swim FTP', visible: false },
         { key: 'skiFtp', label: 'Ski FTP', visible: false },
         { key: 'weight', label: 'Weight', visible: true },
-        { key: 'wKg', label: 'Default W/kg', visible: true },
+        { key: 'wKg', label: 'Default W/kg', visible: userStore.usesPower },
         { key: 'wPrime', label: "W' (W-Prime)", visible: false },
         { key: 'thresholdPace', label: 'Threshold Pace', visible: false }
       ]
@@ -262,7 +262,7 @@
     upcomingEvents: {
       enabled: false
     }
-  }
+  }))
 
   // Fetch PMC data for values only when the modal is open
   const { data: pmcData, execute: fetchPmcData } = (useFetch as any)('/api/performance/pmc', {
@@ -417,6 +417,13 @@
     }
   }
 
+  function trainingLoad(key: 'currentCTL' | 'currentATL' | 'currentTSB') {
+    const summary = pmcData.value?.summary
+    // The server answers with zeros for an athlete without any training
+    const isKnown = summary?.lastUpdated || summary?.currentCTL || summary?.currentATL
+    return isKnown ? formatNumber(summary[key]) : '?'
+  }
+
   function getFormattedValue(key: string) {
     if (!userStore.profile) return '...'
 
@@ -431,9 +438,9 @@
       return formatHeight(userStore.profile.height, userStore.profile.heightUnits)
 
     // Training load
-    if (key === 'ctl') return formatNumber(pmcData.value?.summary?.currentCTL ?? 0)
-    if (key === 'atl') return formatNumber(pmcData.value?.summary?.currentATL ?? 0)
-    if (key === 'tsb') return formatNumber(pmcData.value?.summary?.currentTSB ?? 0)
+    if (key === 'ctl') return trainingLoad('currentCTL')
+    if (key === 'atl') return trainingLoad('currentATL')
+    if (key === 'tsb') return trainingLoad('currentTSB')
 
     // Core performance
     if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + ' W'
@@ -449,7 +456,10 @@
     }
     if (key === 'wPrime')
       return userStore.currentWPrime ? formatNumber(userStore.currentWPrime / 1000, 1) + ' kJ' : '?'
-    if (key === 'thresholdPace') return userStore.currentThresholdPace || '?'
+    if (key === 'thresholdPace')
+      return userStore.currentThresholdPace
+        ? formatPace(1000 / userStore.currentThresholdPace, userStore.profile.distanceUnits)
+        : '?'
 
     // Wellness
     if (key === 'sleep')
@@ -463,7 +473,7 @@
       return userStore.profile.recentBodyFat != null
         ? formatNumber(userStore.profile.recentBodyFat, 1) + '%'
         : '?'
-    if (key === 'recovery') return (userStore.profile.recentRecoveryScore || '?') + '%'
+    if (key === 'recovery') return (userStore.profile.recentRecoveryScore ?? '?') + '%'
     if (key === 'readiness') {
       const readiness = userStore.profile.recentReadiness
       return readiness != null
@@ -481,7 +491,12 @@
         ? `${userStore.profile.recentSystolic}/${userStore.profile.recentDiastolic}`
         : '?'
     if (key === 'respiration') return (userStore.profile.recentRespiration || '?') + ' brpm'
-    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp || '?') + '°C'
+    if (key === 'skinTemp') {
+      const { recentSkinTemp, temperatureUnits } = userStore.profile
+      return recentSkinTemp == null
+        ? '?'
+        : formatSkinTemperature(recentSkinTemp, temperatureUnits || 'Celsius')
+    }
     if (key === 'vo2max') return userStore.profile.recentVo2max || '?'
 
     return '?'
@@ -489,7 +504,7 @@
 
   function buildSettings() {
     const current = userStore.user?.dashboardSettings?.athleteProfile || {}
-    const merged = JSON.parse(JSON.stringify(defaultSettings))
+    const merged = JSON.parse(JSON.stringify(defaultSettings.value))
 
     for (const sectionKey of Object.keys(merged)) {
       if (sectionKey === 'hydration') {
@@ -531,12 +546,16 @@
   // Local state for the form, initialized from store
   const settings = ref(buildSettings())
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   // Update local state when modal opens
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
         settings.value = buildSettings()
+        saved = JSON.stringify(settings.value)
       }
     },
     { immediate: true }
@@ -548,10 +567,10 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
-
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
       athleteProfile: settings.value
     })
   }, 500)
@@ -565,6 +584,6 @@
   )
 
   function resetDefaults() {
-    settings.value = JSON.parse(JSON.stringify(defaultSettings))
+    settings.value = JSON.parse(JSON.stringify(defaultSettings.value))
   }
 </script>

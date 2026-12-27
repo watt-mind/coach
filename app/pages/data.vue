@@ -255,7 +255,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
-                      v-if="data.recoveryScore"
+                      v-if="data.recoveryScore != null"
                       :class="getRecoveryScoreClass(data.recoveryScore)"
                     >
                       {{ data.recoveryScore }}%
@@ -387,7 +387,7 @@
                     {{ workout.durationSec ? formatDuration(workout.durationSec) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.tss ? Math.round(workout.tss) : '-' }}
+                    {{ workout.tss != null ? Math.round(workout.tss) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span
@@ -508,7 +508,11 @@
                     {{ event.distance ? formatDistance(event.distance * 1000) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned tabular-nums">
-                    {{ event.elevation ? formatNumber(event.elevation) + ' m' : '-' }}
+                    {{
+                      event.elevation
+                        ? formatElevation(event.elevation, userStore.profile?.distanceUnits)
+                        : '-'
+                    }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
                     {{ event.terrain ? terrainLabel(event.terrain) : '-' }}
@@ -699,7 +703,7 @@
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span :class="getSourceBadgeClass(workout.source)">
-                      {{ getWorkoutCredit(workout) }}
+                      {{ getWorkoutCredit(workout, tWorkout) }}
                     </span>
                   </td>
                 </tr>
@@ -937,6 +941,7 @@
 
   const { t } = useTranslate('dashboard')
   const { t: te } = useTranslate('events')
+  const { t: tWorkout } = useTranslate('workout')
   const tolgee = useTolgee()
   const tr = (key: string, fallback: string, params?: Record<string, any>) => {
     if (typeof t.value !== 'function') return fallback

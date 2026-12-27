@@ -7,7 +7,12 @@
  * - TSB (Training Stress Balance) - CTL - ATL representing "Form"
  */
 import type { Prisma } from '@prisma/client'
-import { getStressScore } from '../../shared/training-load'
+import {
+  getStressScore,
+  getStressScoreUnit,
+  isOutOfTraining,
+  WORKOUT_LOAD_SELECT
+} from '../../shared/training-load'
 import { formatDateUTC, getStartOfLocalDateUTC, getUserLocalDate } from './date'
 import { MAX_FITNESS, readIntervalsFitness } from './intervals-loads'
 import { ATHLETE_EDITED_WHERE, athleteEditedFields } from './wellness-edits'
@@ -17,9 +22,13 @@ export interface PMCMetrics {
   ctl: number
   atl: number
   tsb: number
+  /** The load that CTL and ATL follow, with TRIMP where a workout has nothing else. */
   tss: number
   /** Completed workouts with a load on this day; only set for recorded days. */
   workoutCount?: number
+  /** The part of `tss` from workouts with TRIMP alone, and how many of them there are. */
+  trimpLoad?: number
+  trimpWorkoutCount?: number
 }
 
 export interface FormStatus {
@@ -57,10 +66,10 @@ export function calculateTSB(ctl: number | null, atl: number | null): number | n
 }
 
 /**
- * Get form status based on TSB value
+ * Get form status based on TSB value, and on the loads behind it where they are known
  */
-export function getFormStatus(tsb: number): FormStatus {
-  if (tsb > 25) {
+export function getFormStatus(tsb: number, loads?: { ctl: number; atl: number }): FormStatus {
+  if (tsb > 25 || (loads && isOutOfTraining(loads.ctl, loads.atl))) {
     return {
       status: 'No Fitness',
       color: 'gray',
@@ -315,12 +324,8 @@ export async function readIntervalsLoads(
 
 const LOAD_ROW_SELECT = {
   id: true,
-  source: true,
   date: true,
-  tss: true,
-  trainingLoad: true,
-  hrLoad: true,
-  trimp: true,
+  ...WORKOUT_LOAD_SELECT,
   ctl: true,
   atl: true
 } as const
@@ -479,6 +484,7 @@ export async function calculatePMCForDateRange(
   const exactLoads = options.exactProviderLoads && (await readIntervalsLoads(prisma, workouts))
   const dailyTSS = new Map<number, number>()
   const dailyWorkouts = new Map<number, number>()
+  const dailyTrimp = new Map<number, { load: number; count: number }>()
   // Stored CTL/ATL: wellness is the source of truth, the day's last workout the fallback
   const storedLoads = new Map<number, Loads>()
 
@@ -486,7 +492,12 @@ export async function calculatePMCForDateRange(
     const day = getUserLocalDate(timezone, workout.date).getTime()
     const load = getStressScore(workout)
     dailyTSS.set(day, (dailyTSS.get(day) || 0) + load)
-    if (load > 0) dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
+    // A session without load is still a session in the average per workout
+    dailyWorkouts.set(day, (dailyWorkouts.get(day) || 0) + 1)
+    if (getStressScoreUnit(workout) === 'TRIMP') {
+      const trimp = dailyTrimp.get(day)
+      dailyTrimp.set(day, { load: (trimp?.load || 0) + load, count: (trimp?.count || 0) + 1 })
+    }
     const loads = exactLoads ? exactLoads.get(workout.id) : workout
     if (day >= firstDay.getTime() && loads && hasRealLoads(loads)) {
       storedLoads.set(day, { ctl: loads.ctl, atl: loads.atl })
@@ -533,7 +544,16 @@ export async function calculatePMCForDateRange(
     ;({ ctl, atl } = { ctl, atl, ...enteredLoads.get(dayKey) })
 
     const workoutCount = dailyWorkouts.get(dayKey) || 0
-    results.push({ date: day, ctl, atl, tsb: calculateTSB(ctl, atl)!, tss, workoutCount })
+    const trimp = dailyTrimp.get(dayKey)
+    results.push({
+      date: day,
+      ctl,
+      atl,
+      tsb: calculateTSB(ctl, atl)!,
+      tss,
+      workoutCount,
+      ...(trimp && { trimpLoad: trimp.load, trimpWorkoutCount: trimp.count })
+    })
   }
 
   return results
@@ -751,6 +771,12 @@ export async function backfillPMCMetrics(userId: string): Promise<number> {
 }
 
 /**
+ * ATL over CTL on the first day of training: 6 by our formula, 5.7 by the one of Intervals.icu. One
+ * day later it is 5.3 at most, so this much means that there was no load before the day.
+ */
+const FIRST_DAY_LOAD_RATIO = 5.5
+
+/**
  * Get the fitness summary of the athlete's current day: the last stored loads, advanced to today
  * in the same way as the chart.
  */
@@ -770,9 +796,11 @@ export async function getCurrentFitnessSummary(
   const today = getUserLocalDate(timezone)
 
   const { exactProviderLoads: exact, rows } = options
+  // Entries of later days, such as wellness filled in ahead, say nothing about today.
+  const beforeDay = addDays(today, 1)
   let source =
-    (await findLatestLoads(userId, prisma, timezone, { exact, rows })) ??
-    (await findTrainingStart(userId, prisma, timezone, addDays(today, 1)))
+    (await findLatestLoads(userId, prisma, timezone, { beforeDay, exact, rows })) ??
+    (await findTrainingStart(userId, prisma, timezone, beforeDay))
   if (!source) {
     return {
       ctl: 0,
@@ -797,12 +825,20 @@ export async function getCurrentFitnessSummary(
     if (previous) {
       source = previous
       recalculateDay = today
+    } else if (source.loads.atl >= FIRST_DAY_LOAD_RATIO * source.loads.ctl) {
+      // Everything in the stored loads comes from today, so the days before count as zero.
+      const start = await findTrainingStart(userId, prisma, timezone, today)
+      source = {
+        loads: { ctl: 0, atl: 0 },
+        day: start?.day ?? addDays(today, -1),
+        recordedAt: source.recordedAt
+      }
+      recalculateDay = today
     }
   }
 
   // From the stored day itself, so that its loads are corrected as in the chart.
-  const lastDay = source.day > today ? source.day : today
-  const days = await calculatePMCForDateRange(source.day, lastDay, userId, 0, 0, prisma, {
+  const days = await calculatePMCForDateRange(source.day, today, userId, 0, 0, prisma, {
     timezone,
     recalculateDay,
     firstDayLoads: source.loads,
@@ -817,7 +853,7 @@ export async function getCurrentFitnessSummary(
     ctl,
     atl,
     tsb,
-    formStatus: getFormStatus(tsb),
+    formStatus: getFormStatus(tsb, { ctl, atl }),
     /** When the stored loads that the values start from were recorded. */
     lastUpdated: source.recordedAt,
     /** The calendar day of the values, as its UTC midnight. */

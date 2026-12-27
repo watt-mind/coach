@@ -11,7 +11,6 @@ import {
   fetchWhoopWorkouts
 } from '../../../../server/utils/whoop'
 import { fetchOuraData } from '../../../../server/utils/oura'
-import { fetchFitbitFoodGoals } from '../../../../server/utils/fitbit'
 import { fetchStravaActivities } from '../../../../server/utils/strava'
 import { fetchWithingsMeasures } from '../../../../server/utils/withings'
 import { fetchGarminData, GarminAuthorizationRejectedError } from '../../../../server/utils/garmin'
@@ -87,7 +86,7 @@ function rotatingProvider(respond: (url: URL) => Response) {
         expires_in: 3600,
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         scope: 'nutrition',
-        user_id: 'fitbit-user'
+        user_id: 'provider-user'
       })
     }
     const headers = (init?.headers ?? {}) as Record<string, string>
@@ -115,7 +114,6 @@ beforeEach(() => {
     'ROUVY',
     'ULTRAHUMAN',
     'OURA',
-    'FITBIT',
     'STRAVA',
     'WITHINGS',
     'GARMIN'
@@ -139,7 +137,6 @@ describe('providers with rotating refresh tokens', () => {
     ['wahoo', (i) => fetchWahooWorkouts(i)],
     ['rouvy', (i) => fetchRouvyActivities(i)],
     ['ultrahuman', (i) => fetchUltrahumanDaily(i, start)],
-    ['fitbit', (i) => fetchFitbitFoodGoals(i)],
     ['strava', (i) => fetchStravaActivities(i, start, end)],
     ['withings', (i) => fetchWithingsMeasures(i, start, end)],
     ['oura', (i) => fetchOuraData(i, 'daily_sleep', start, end)],
@@ -171,7 +168,6 @@ describe('providers with rotating refresh tokens', () => {
       (i: Integration) => fetchGarminData(i, 'https://apis.garmin.com/wellness-api/rest/dailies')
     ],
     ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
-    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
     ['strava', (i: Integration) => fetchStravaActivities(i, start, end)]
   ])('%s sends no refresh after a long wait for the lock', async (_name, request) => {
     const refreshes = rotatingProvider(() => json({}))
@@ -185,7 +181,6 @@ describe('providers with rotating refresh tokens', () => {
   })
 
   it.each([
-    ['fitbit', (i: Integration) => fetchFitbitFoodGoals(i)],
     ['strava', (i: Integration) => fetchStravaActivities(i, start, end)],
     ['withings', (i: Integration) => fetchWithingsMeasures(i, start, end)],
     ['oura', (i: Integration) => fetchOuraData(i, 'daily_sleep', start, end)],
@@ -216,6 +211,28 @@ describe('providers with rotating refresh tokens', () => {
       syncStatus: 'FAILED',
       errorMessage: expect.stringContaining('reconnect Garmin')
     })
+  })
+
+  it('sends a rejected refresh token once, until the athlete reconnects or time has passed', async () => {
+    const refreshes = rotatingProvider(() => json([]))
+    db.row.refreshToken = 'rejected-before'
+    const url = 'https://apis.garmin.com/wellness-api/rest/dailies'
+    const request = () => fetchGarminData(stale(), url)
+
+    // Several webhooks of one connection at a time, and a later one.
+    const results = await Promise.allSettled([request(), request(), request()])
+    expect(results.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected'])
+    await expect(request()).rejects.toBeInstanceOf(GarminAuthorizationRejectedError)
+    expect(refreshes).toEqual(['rejected-before'])
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 11 * 60_000 })
+    await expect(request()).rejects.toBeInstanceOf(GarminAuthorizationRejectedError)
+    vi.useRealTimers()
+    expect(refreshes).toHaveLength(2)
+
+    db.row.refreshToken = 'refresh-0'
+    await request()
+    expect(refreshes).toEqual(['rejected-before', 'rejected-before', 'refresh-0'])
   })
 
   it('imports the recovery of a WHOOP sleep after the token expired', async () => {

@@ -7,6 +7,10 @@ import {
   fetchOuraDailyActivity,
   fetchOuraDailyReadiness,
   fetchOuraWorkouts,
+  fetchOuraDailySpO2,
+  fetchOuraDailyStress,
+  fetchOuraVO2Max,
+  hasOuraScope,
   normalizeOuraWellness,
   normalizeOuraWorkout
 } from '../server/utils/oura'
@@ -23,6 +27,7 @@ import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import { IntegrationAuthError } from '../server/utils/integration-errors'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 import { registerTaskHandler } from '../server/utils/task-registry'
 
@@ -77,6 +82,16 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
         ])
       : [[], [], [], []]
 
+    // The optional collections of a single-day sync. A denial of these says nothing about the token.
+    const canFetchSpO2 = !integration.scope || hasOuraScope(integration, 'spo2Daily')
+    const [spo2Data, stressData, vo2maxData] = wellnessEnabled
+      ? await Promise.all([
+          canFetchSpO2 ? fetchOuraDailySpO2(integration, start, end) : Promise.resolve([]),
+          fetchOuraDailyStress(integration, start, end),
+          fetchOuraVO2Max(integration, start, end)
+        ])
+      : [[], [], []]
+
     if (wellnessEnabled) {
       logger.log(
         `[Oura Ingest] Fetched records: DailySleep=${sleepData.length}, SleepPeriods=${sleepPeriodsData.length}, Activity=${activityData.length}, Readiness=${readinessData.length}`
@@ -112,6 +127,18 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
       readinessMap.set(d.day, d)
     })
 
+    const byDay = (records: any[]) => {
+      const map = new Map<string, any>()
+      for (const record of records) {
+        dates.add(record.day)
+        map.set(record.day, record)
+      }
+      return map
+    }
+    const spo2Map = byDay(spo2Data)
+    const stressMap = byDay(stressData)
+    const vo2maxMap = byDay(vo2maxData)
+
     let wellnessUpsertCount = 0
     let wellnessSkippedCount = 0
 
@@ -134,7 +161,12 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
           readiness,
           sleepPeriods,
           userId,
-          utcDate
+          utcDate,
+          {
+            spo2: spo2Map.get(dateStr),
+            stress: stressMap.get(dateStr),
+            vo2max: vo2maxMap.get(dateStr)
+          }
         )
 
         if (!wellness) {
@@ -268,11 +300,13 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
   }
 }
 
-registerTaskHandler('ingest-oura', runIngestOura)
+const runAndRefreshFueling = withSyncFollowUps('IngestOura', runIngestOura)
+
+registerTaskHandler('ingest-oura', runAndRefreshFueling)
 
 export const ingestOuraTask = task({
   id: 'ingest-oura',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: runIngestOura
+  run: runAndRefreshFueling
 })

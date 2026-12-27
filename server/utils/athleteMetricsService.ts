@@ -1,27 +1,53 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, User } from '@prisma/client'
 import { prisma } from './db'
 import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
+import { wellnessRepository } from './repositories/wellnessRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { findThresholdTarget } from './threshold-target'
+import {
+  findThresholdTarget,
+  isFromOtherSport,
+  readStoredThreshold,
+  THRESHOLD_FIELDS
+} from './threshold-target'
+import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
-import { movePaceZones, resolveZonesForUpdate } from './sport-zone-update'
+import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
+import { bodyMetricResolver } from './services/bodyMetricResolver'
+import { bodyMeasurementRepository } from './repositories/bodyMeasurementRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
 import { refreshStoredFuelingPlans, upcomingFuelingDays } from './nutrition/refresh-stored-fueling'
 
+const NOT_LOCKED = { weightSourceMode: { not: 'PROFILE_LOCK' } }
+
+function isMissingRow(error: unknown) {
+  return (error as { code?: string }).code === 'P2025'
+}
+
+/**
+ * The weight that counts for a day a provider sent `weight` for: what the athlete entered there,
+ * or made of it in Measurements.
+ */
+async function resolveSyncedWeight(userId: string, day: Date, weight: number) {
+  const stored = await prisma.wellness.findUnique({
+    where: { userId_date: { userId, date: day } },
+    select: { id: true, date: true, weight: true, history: true }
+  })
+  if (!stored) return weight
+  if (athleteEditedFields(stored.history, stored).has('weight')) return stored.weight ?? undefined
+  const [shown] = await applyMeasurementCorrections(userId, [
+    { id: stored.id, date: stored.date, weight }
+  ])
+  return shown!.weight ?? undefined
+}
+
 /** A threshold recommendation that must not be applied; the message is for the athlete. */
 export class ThresholdConflictError extends Error {}
-
-const THRESHOLD_FIELDS: Record<string, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> = {
-  FTP: 'ftp',
-  LTHR: 'lthr',
-  MAX_HR: 'maxHr',
-  THRESHOLD_PACE: 'thresholdPace'
-}
 
 export const athleteMetricsService = {
   /**
@@ -53,14 +79,12 @@ export const athleteMetricsService = {
     }
 
     // A sync must not replace a weight the athlete corrected for that day.
+    let isWeightCorrected = false
     if (weightUpdateSource === 'sync' && metrics.weight != null) {
-      const stored = await prisma.wellness.findUnique({
-        where: { userId_date: { userId, date: measurementDay() } },
-        select: { weight: true, history: true }
-      })
-      if (athleteEditedFields(stored?.history, stored).has('weight')) {
-        metrics = { ...metrics, weight: stored?.weight ?? undefined }
-      }
+      const weight = await resolveSyncedWeight(userId, measurementDay(), metrics.weight)
+      // The day keeps what the provider sent, so that the next sync finds nothing new.
+      isWeightCorrected = weight !== metrics.weight
+      metrics = { ...metrics, weight }
     }
 
     const userUpdateData: any = {}
@@ -91,22 +115,20 @@ export const athleteMetricsService = {
 
     // 3. Recalculate Zones
     // Only a changed threshold rebuilds calculated zones; custom zones are kept.
-    const thresholds = {
-      ftp: metrics.ftp ?? undefined,
-      lthr: metrics.lthr ?? undefined,
-      maxHr: metrics.maxHr ?? undefined
-    }
+    const thresholds = { ftp: metrics.ftp, lthr: metrics.lthr, maxHr: metrics.maxHr }
     const withZones = (profile: any) => {
       const zones = resolveZonesForUpdate(profile, thresholds)
+      const zoneConfiguration = resolveZoneConfiguration(profile, {}, zones)
       return {
         ...sportUpdateData,
+        ...(zoneConfiguration ? { zoneConfiguration } : {}),
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
         ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
       }
     }
-    const ftp = metrics.ftp ?? user.ftp
-    const maxHr = metrics.maxHr ?? user.maxHr
-    const lthr = metrics.lthr ?? user.lthr
+    const ftp = metrics.ftp === undefined ? user.ftp : metrics.ftp
+    const maxHr = metrics.maxHr === undefined ? user.maxHr : metrics.maxHr
+    const lthr = metrics.lthr === undefined ? user.lthr : metrics.lthr
 
     // 4. Persist Updates
     const oldMetrics = await prisma.user.findUnique({
@@ -114,13 +136,23 @@ export const athleteMetricsService = {
       select: { ftp: true, lthr: true, maxHr: true }
     })
 
-    const updatedUser =
-      Object.keys(userUpdateData).length > 0
-        ? await prisma.user.update({
-            where: { id: userId },
-            data: userUpdateData
-          })
-        : user
+    const updateUser = async (): Promise<User> => {
+      if (Object.keys(userUpdateData).length === 0) return user
+      const isSyncedWeight = weightUpdateSource === 'sync' && userUpdateData.weight !== undefined
+      try {
+        return await prisma.user.update({
+          where: { id: userId, ...(isSyncedWeight ? NOT_LOCKED : {}) },
+          data: userUpdateData
+        })
+      } catch (error) {
+        if (!isSyncedWeight || !isMissingRow(error)) throw error
+        // The athlete locked the profile weight since it was read above.
+        delete userUpdateData.weight
+        effectiveMetrics.weight = undefined
+        return updateUser()
+      }
+    }
+    const updatedUser = await updateUser()
 
     // NEW: Log manual updates to MetricHistory
     const logs: any[] = []
@@ -173,11 +205,29 @@ export const athleteMetricsService = {
     const defaultProfile = await sportSettingsRepository.getDefault(userId)
     if (defaultProfile) {
       const defaultUpdateData = withZones(defaultProfile)
+      // Zones that were emptied stay so until their threshold changes
+      const isEmptied = (zones: 'powerZones' | 'hrZones', ...thresholds: string[]) =>
+        !!(defaultProfile.zoneConfiguration as any)?.clearedZones?.[zones] &&
+        thresholds.every(
+          (key) =>
+            defaultUpdateData[key] === undefined ||
+            defaultUpdateData[key] === (defaultProfile as any)[key]
+        )
       // A new Default profile starts without zones
-      if (!defaultProfile.powerZones?.length && ftp) {
+      if (
+        !defaultProfile.powerZones?.length &&
+        !defaultUpdateData.powerZones?.length &&
+        !isEmptied('powerZones', 'ftp') &&
+        ftp
+      ) {
         defaultUpdateData.powerZones = calculatePowerZones(ftp)
       }
-      if (!defaultProfile.hrZones?.length && (maxHr || lthr)) {
+      if (
+        !defaultProfile.hrZones?.length &&
+        !defaultUpdateData.hrZones?.length &&
+        !isEmptied('hrZones', 'lthr', 'maxHr') &&
+        (maxHr || lthr)
+      ) {
         defaultUpdateData.hrZones = calculateHrZones(lthr || Math.round(maxHr! * 0.9), maxHr)
       }
       await prisma.sportSettings.update({
@@ -187,16 +237,26 @@ export const athleteMetricsService = {
     }
 
     // 5. Weight History
-    if (metrics.weight !== undefined && metrics.weight !== null) {
+    if (metrics.weight !== undefined && metrics.weight !== null && !isWeightCorrected) {
       const day = measurementDay()
       const roundedWeight = roundToTwoDecimals(metrics.weight)
 
       try {
-        await prisma.wellness.upsert({
-          where: { userId_date: { userId, date: day } },
-          create: { userId, date: day, weight: roundedWeight },
-          update: { weight: roundedWeight }
-        })
+        if (weightUpdateSource === 'sync') {
+          await wellnessRepository.saveSyncedWeight(userId, day, roundedWeight)
+          // The athlete may have corrected the day since this sync read it.
+          const current = await resolveSyncedWeight(userId, day, roundedWeight)
+          if (current !== roundedWeight) {
+            if (effectiveMetrics.weight !== undefined) effectiveMetrics.weight = current
+            await this.releaseSyncedWeight(userId, roundedWeight)
+          }
+        } else {
+          await prisma.wellness.upsert({
+            where: { userId_date: { userId, date: day } },
+            create: { userId, date: day, weight: roundedWeight },
+            update: { weight: roundedWeight }
+          })
+        }
       } catch (e) {
         console.error(`[MetricsService] Failed to log weight history:`, e)
       }
@@ -229,6 +289,60 @@ export const athleteMetricsService = {
     return updatedUser
   },
 
+  /**
+   * A synced weight is copied into the profile. When the athlete takes that reading back, the copy
+   * follows what is left in Measurements. A value they typed into the profile stays.
+   */
+  async releaseSyncedWeight(userId: string, removed: number) {
+    // The athlete's change is saved by now, so a failure here must not fail it.
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true }
+      })
+      if (!user?.weight || user.weightSourceMode === 'PROFILE_LOCK') return
+      const weight = roundToTwoDecimals(user.weight)
+      if (weight !== roundToTwoDecimals(removed)) return
+
+      const typed = await prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey: 'weight',
+          source: 'profile_manual',
+          value: weight,
+          isDeleted: false
+        },
+        select: { id: true }
+      })
+      if (typed) return
+
+      const latest = await bodyMeasurementRepository.getLatestForMetric(userId, 'weight', {
+        value: { gt: 0 }
+      })
+      await prisma.user.update({
+        // The athlete may have entered or locked another weight since the read above.
+        where: { id: userId, weight: user.weight, ...NOT_LOCKED },
+        data: { weight: latest?.value ?? null }
+      })
+    } catch (error) {
+      if (isMissingRow(error)) return
+      console.error('[MetricsService] Failed to update the profile weight:', error)
+    }
+  },
+
+  /**
+   * Runs a write that may change the weight in use, and has the fueling plans follow. For writes
+   * that leave the profile weight alone, such as a wellness entry or a body measurement.
+   */
+  async withFuelingFollowingWeight<T>(userId: string, write: () => Promise<T>): Promise<T> {
+    const weight = async () =>
+      (await bodyMetricResolver.resolveEffectiveWeight(userId).catch(() => null))?.value
+    const before = await weight()
+    const result = await write()
+    if ((await weight()) !== before) await this.updateFuelingPlans(userId, true)
+    return result
+  },
+
   async updateFuelingPlans(userId: string, includeDaysAhead: boolean) {
     try {
       if (!(await isNutritionTrackingEnabled(userId))) return
@@ -236,7 +350,9 @@ export const athleteMetricsService = {
       const today = getUserLocalDate(timezone)
       await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
       if (includeDaysAhead) {
-        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService')
+        await refreshStoredFuelingPlans(userId, upcomingFuelingDays(today, 1), 'MetricsService', {
+          alreadyCalculated: today
+        })
       }
     } catch (err) {
       console.error('[MetricsService] Failed to update metabolic plan:', err)
@@ -249,6 +365,7 @@ export const athleteMetricsService = {
    */
   async applySportThresholdChanges(userId: string, stored: any[], submitted: any[]) {
     let defaultFtp: number | undefined
+    let indoorFtpChanged = false
 
     for (const setting of submitted) {
       const previous = stored.find((profile) =>
@@ -258,6 +375,12 @@ export const athleteMetricsService = {
             profile.externalId === setting.externalId &&
             profile.source === setting.source
       )
+      if (
+        setting.indoorFtp !== undefined &&
+        (setting.indoorFtp || null) !== (previous?.indoorFtp || null)
+      ) {
+        indoorFtpChanged = true
+      }
       const changed: Record<string, number | null> = {}
       for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
         const value = setting[key]
@@ -274,12 +397,29 @@ export const athleteMetricsService = {
         previous ?? { name: setting.name }
       )
       if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
+      if (previous?.isDefault) {
+        // The general values follow this profile, so the change is logged as in updateMetrics.
+        const logs = (['FTP', 'LTHR', 'MAX_HR'] as const).flatMap((type) => {
+          const key = THRESHOLD_FIELDS[type]!
+          if (changed[key] === undefined) return []
+          return [
+            {
+              userId,
+              type,
+              value: changed[key] || 0,
+              oldValue: previous[key],
+              source: 'MANUAL',
+              date: new Date()
+            }
+          ]
+        })
+        if (logs.length > 0) await prisma.metricHistory.createMany({ data: logs })
+      }
     }
 
-    if (defaultFtp) {
-      await this.syncGoalProgress(userId, { ftp: defaultFtp })
-      await this.updateFuelingPlans(userId, true)
-    }
+    if (defaultFtp) await this.syncGoalProgress(userId, { ftp: defaultFtp })
+    // Indoor rides are fueled with the indoor FTP
+    if (defaultFtp || indoorFtpChanged) await this.updateFuelingPlans(userId, true)
   },
 
   /**
@@ -382,6 +522,7 @@ export const athleteMetricsService = {
           oldValue?: unknown
           newValue?: unknown
           workoutId?: unknown
+          workoutType?: unknown
           sportName?: unknown
           sportProfileId?: unknown
         }
@@ -416,24 +557,50 @@ export const athleteMetricsService = {
     }
 
     const profilesToUpdate = new Map<string, any>()
-    const { defaultProfile, sportProfile, isOwnThreshold, isMissing } = await findThresholdTarget(
-      recommendation.userId,
-      metric,
-      history,
-      client
-    )
+    const target = await findThresholdTarget(recommendation.userId, metric, history, client)
+    const { defaultProfile, sportProfile, isOwnThreshold, isMissing } = target
     if (isMissing) {
       throw new ThresholdConflictError(
         'The sport profile of this recommendation no longer exists, so nothing was changed.'
       )
     }
 
+    if (recommendation.status !== 'COMPLETED' && typeof history?.workoutId === 'string') {
+      const workout = await client.workout.findUnique({
+        where: { id: history.workoutId },
+        select: { type: true, isDuplicate: true }
+      })
+      if (!workout) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was deleted, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      if (workout.isDuplicate) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation was merged into another one, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+      // Detections made such recommendations until CW-1406, and they can still be waiting.
+      if (metric === 'FTP' && !canDetectFtp(workout.type, isOwnThreshold)) {
+        throw new ThresholdConflictError(
+          "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
+        )
+      }
+      if (
+        await isFromOtherSport(recommendation.userId, metric, history, workout.type, target, client)
+      ) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation belongs to another sport now, so nothing was changed. You can dismiss this recommendation.'
+        )
+      }
+    }
+
     // The value the detection compared with, in the unit of the recommendation.
     const field = THRESHOLD_FIELDS[metric]!
     const isPace = field === 'thresholdPace'
-    const general = isPace ? null : user[field]
-    const stored = (sportProfile ?? defaultProfile)?.[field] || (isOwnThreshold ? null : general)
-    const current = stored ? (isPace ? 1000 / stored : stored) : null
+    const general = field === 'thresholdPace' ? null : user[field]
+    const current = readStoredThreshold(metric, target, user)
+
     const isSame = (a: number, b: number) => Math.abs(a - b) < 0.5
 
     // The general values also hold for other sports, so one sport can only raise them.
@@ -474,11 +641,23 @@ export const athleteMetricsService = {
         where: { id: recommendation.userId },
         data: userUpdateData
       })
+      // Logged like a value typed by hand, so that earlier activities keep the one from before.
+      await client.metricHistory.create({
+        data: {
+          userId: recommendation.userId,
+          type: metric,
+          value: Math.round(newValue),
+          // Rides went by the FTP of their profile, which can differ from the general one.
+          oldValue: metric === 'FTP' && !isApplied ? current : general,
+          source: 'MANUAL',
+          date: new Date()
+        }
+      })
     }
 
     if (updatesDefault) profilesToUpdate.set(defaultProfile!.id, defaultProfile)
-    const target = sportProfile ?? defaultProfile
-    if (target && !isApplied) profilesToUpdate.set(target.id, target)
+    const ownProfile = sportProfile ?? defaultProfile
+    if (ownProfile && !isApplied) profilesToUpdate.set(ownProfile.id, ownProfile)
 
     for (const profile of profilesToUpdate.values()) {
       // Calculated zones follow the new threshold; custom zones are kept. HR zones depend on
@@ -491,11 +670,8 @@ export const athleteMetricsService = {
       const data = {
         ...sportUpdateData,
         ...(zones.powerZones ? { powerZones: zones.powerZones } : {}),
-        ...(zones.hrZones ? { hrZones: zones.hrZones } : {})
-      }
-      if (metric === 'THRESHOLD_PACE') {
-        const paceZones = movePaceZones(profile, data.thresholdPace)
-        if (paceZones) data.paceZones = paceZones
+        ...(zones.hrZones ? { hrZones: zones.hrZones } : {}),
+        ...(zones.paceZones ? { paceZones: zones.paceZones } : {})
       }
 
       await client.sportSettings.update({

@@ -59,9 +59,9 @@ describe('WorkoutParser', () => {
     ['200m at 1:40/100m', 200, { value: 1, units: 'm/s' }, undefined],
     ['Pull 400m 2:00 /100m', 400, { value: 0.8333, units: 'm/s' }, 'Pull'],
     ['100m @ 1:40-2:05/100m', 100, { range: { start: 0.8, end: 1 }, units: 'm/s' }, undefined],
-    ['200yd at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
-    ['100 yards at 1:40/100yd', 91, { value: 0.9144, units: 'm/s' }, undefined],
-    ['200y at 1:40/100yd', 183, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200yd at 1:40/100yd', 182.88, { value: 0.9144, units: 'm/s' }, undefined],
+    ['100 yards at 1:40/100yd', 91.44, { value: 0.9144, units: 'm/s' }, undefined],
+    ['200y at 1:40/100yd', 182.88, { value: 0.9144, units: 'm/s' }, undefined],
     ['200m 1:40 per 100yd', 200, { value: 0.9144, units: 'm/s' }, undefined]
   ])('reads the split of the swim step %s', (text, distance, pace, name) => {
     const [step] = WorkoutParser.parseIntervalsICU(`- ${text}`, { workoutType: 'Swim' })
@@ -329,3 +329,36 @@ describe('WorkoutParser', () => {
     expect(read).not.toHaveProperty('distance' in length ? 'durationSeconds' : 'distance')
   })
 })
+
+describe('a target in front of a heart rate range', () => {
+  it.each(['HR', 'LTHR'])('keeps both next to a %s range', (label) => {
+    const [step] = WorkoutParser.parseIntervalsICU(`- 10m 80% 75-85% ${label}`, {
+      workoutType: 'Ride'
+    })
+    expect(step).toMatchObject({
+      durationSeconds: 600,
+      power: { value: 0.8, units: '%' },
+      heartRate: { range: { start: 0.75, end: 0.85 }, units: label }
+    })
+    expect(step!.name).toBeFalsy()
+  })
+})
+
+it.each(['Z2', 'Set 2', 'Zone 2'])('keeps %s separate from a pool length', (label) => {
+  const [step] = WorkoutParser.parseIntervalsICU('- ' + label + ' 400m', { workoutType: 'Swim' })
+  expect(step?.distance).toBe(400)
+})
+
+it.each(['1 500', '1 500', '1 500'])('reads a grouped pool distance of %s m', (amount) => {
+  const [step] = WorkoutParser.parseIntervalsICU(`- ${amount} m 1:55/100m`, { workoutType: 'Swim' })
+  expect(step?.distance).toBe(1500)
+})
+
+it.each(['1:30,5/100yd', '1:30.5/100 yards'])(
+  'keeps the pace of a typed yard set at %s',
+  (pace) => {
+    const [step] = WorkoutParser.parseIntervalsICU('- 200yd ' + pace, { workoutType: 'Swim' })
+    expect(step?.distance).toBe(182.88)
+    expect(step?.pace?.value).toBeCloseTo(91.44 / 90.5, 4)
+  }
+)

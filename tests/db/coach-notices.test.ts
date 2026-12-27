@@ -70,11 +70,15 @@ const run = (task: any, now: string) => {
   return task.run()
 }
 const short = (id: string) => id.slice(prefix.length)
+/** The queue starts one run per id, also when a waiting report is queued again. */
 const started = () =>
-  vi
-    .mocked(dispatchTask)
-    .mock.calls.map(([, payload]) => short(payload.userId))
-    .sort()
+  [
+    ...new Map(
+      vi
+        .mocked(dispatchTask)
+        .mock.calls.map(([, payload, options]) => [options!.id, short(payload.userId)])
+    ).values()
+  ].sort()
 const notified = async () =>
   (await prisma.userNotification.findMany({ where: { userId: { startsWith: prefix } } }))
     .map(({ userId }) => short(userId))
@@ -128,6 +132,15 @@ describe('weekly summaries (CW-1383)', () => {
     })
     await run(weeklySummaryCron, '2026-11-15T18:20:00Z')
     expect(started()).toEqual(['pro', 'pro', 'trial'])
+  })
+
+  it('needs no report template in the database', async () => {
+    await athlete('no-template')
+    await prisma.reportTemplate.delete({ where: { id: TEMPLATE_ID } })
+    await expect(run(weeklySummaryCron, SUNDAY)).resolves.toMatchObject({ started: 1, failed: 0 })
+    await expect(
+      prisma.report.findFirst({ where: { userId: prefix + 'no-template' } })
+    ).resolves.toMatchObject({ status: 'PENDING', templateId: null })
   })
 
   it('leaves out accounts that nobody opens, but knows web sessions and our own app', async () => {
@@ -184,7 +197,12 @@ describe('weekly summaries (CW-1383)', () => {
         dateRangeEnd: day('2026-11-08')
       }
     })
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ type: 'weekly', scores: {} })
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      type: 'weekly',
+      executive_summary: 'Solid',
+      sections: [{ analysis_points: ['Steady'] }],
+      scores: {}
+    })
     await (generateWeeklyReportTask as any).run({ userId, reportId: report.id, automatic }, {})
     return prisma.report.findUnique({ where: { id: report.id } })
   }
@@ -334,6 +352,16 @@ describe('proactive alerts (CW-1383)', () => {
     })
     // Recorded as another sport, so it is not linked
     await athlete('trained', missedSessions, '2026-11-07T10:00:00Z')
+    await athlete('ill-in-chat', {
+      ...missedSessions,
+      journeyEvents: {
+        create: {
+          timestamp: new Date('2026-11-06T10:00:00Z'),
+          eventType: 'WELLNESS_CHECK',
+          category: 'FATIGUE'
+        }
+      }
+    })
     await athlete('ill', {
       ...missedSessions,
       calendarNotes: {
@@ -349,5 +377,39 @@ describe('proactive alerts (CW-1383)', () => {
 
     await run(proactiveAlertsCron, MONDAY)
     expect(await notified()).toEqual(['missed'])
+  })
+
+  it('is not silenced by an imported illness that ended before the week', async () => {
+    await athlete('recovered', {
+      ...missedSessions,
+      calendarNotes: {
+        create: {
+          startDate: day('2026-10-30'),
+          endDate: day('2026-11-02'),
+          rawJson: { end_date_local: '2026-11-02T00:00:00' },
+          source: 'intervals',
+          title: 'Flu',
+          category: 'SICK',
+          externalId: 'old-note'
+        }
+      }
+    })
+    await run(proactiveAlertsCron, MONDAY)
+    expect(await notified()).toEqual(['recovered'])
+  })
+
+  it('sees the sick note of today in a zone where the day begins before the one of UTC', async () => {
+    const auckland = { ...missedSessions, timezone: 'Pacific/Auckland' }
+    const note = (date: string) => ({
+      calendarNotes: {
+        create: { startDate: day(date), title: 'Flu', category: 'SICK', externalId: 'note' }
+      }
+    })
+    await athlete('fit', auckland)
+    await athlete('ill', { ...auckland, ...note('2026-11-09') })
+    await athlete('later', { ...auckland, ...note('2026-11-10') })
+
+    await run(proactiveAlertsCron, '2026-11-08T20:25:00Z')
+    expect(await notified()).toEqual(['fit', 'later'])
   })
 })

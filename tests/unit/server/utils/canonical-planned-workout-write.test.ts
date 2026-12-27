@@ -32,6 +32,7 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
+  computeStructuredWorkoutHash: vi.fn((structure: unknown) => JSON.stringify(structure)),
   buildStructureEditFields: vi.fn((structure: unknown, source: string) => ({
     structuredWorkout: structure,
     lastStructureEditSource: source,
@@ -43,7 +44,8 @@ vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
 
 vi.mock('../../../../server/utils/structured-workout-persistence', () => ({
   computeStructuredWorkoutMetrics: vi.fn(),
-  getPendingSyncStatus: vi.fn((status?: string | null) => status || 'PENDING')
+  getPendingSyncStatus: vi.fn((status?: string | null) => status || 'PENDING'),
+  hasRenderableStructure: vi.fn(() => true)
 }))
 
 describe('canonical planned workout write', () => {
@@ -105,6 +107,46 @@ describe('canonical planned workout write', () => {
     })
   })
 
+  it.each([
+    ['PENDING', 'PENDING'],
+    ['SYNCED', 'PENDING'],
+    ['LOCAL_ONLY', undefined]
+  ])(
+    'writes only the structure when only its messages change (stored as %s)',
+    async (stored, syncStatus) => {
+      const steps = [{ duration: 3600, rpe: 4 }]
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Ride',
+        structuredWorkout: { steps, isLoadHandSet: true },
+        distanceMeters: 30000,
+        durationSec: 3600,
+        tss: 0,
+        workIntensity: 0.7,
+        syncStatus: stored
+      } as any)
+      vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({ id: 'pw-1' } as any)
+      const write = await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'MANUAL_EDIT',
+        incrementRevision: false,
+        allowDiagnostics: true,
+        messagesOnly: true,
+        structure: { steps, messages: [{ timestamp: 1, text: 'Go' }] }
+      })
+
+      const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0] as any
+      for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
+        expect(data[field]).toBeUndefined()
+      }
+      expect(data.syncStatus).toBe(syncStatus)
+      expect(data.structuredWorkout).toMatchObject({
+        messages: [{ text: 'Go' }],
+        isLoadHandSet: true
+      })
+      expect(write).toMatchObject({ previousSyncStatus: stored })
+    }
+  )
+
   it('builds atomic structure, metrics, hash, and revision fields together', () => {
     const snapshot = createZoneProfileSnapshot({
       thresholdPace: 2.75,
@@ -157,6 +199,29 @@ describe('canonical planned workout write', () => {
 
     expect(canonical).not.toHaveProperty('isLoadHandSet')
     expect(data.structuredWorkout).not.toHaveProperty('isLoadHandSet')
+  })
+
+  it('keeps a chosen load of 0 and its mark when the steps are edited', async () => {
+    vi.mocked(computeStructuredWorkoutMetrics).mockReturnValue({ durationSec: 600, tss: 5 } as any)
+    const steps = (value: number) => [{ durationSeconds: 600, power: { value, units: '%' } }]
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+      type: 'Ride',
+      tss: 0,
+      structuredWorkout: { steps: steps(0.7), isLoadHandSet: true }
+    } as any)
+    vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({} as any)
+
+    await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: 'pw-1',
+      source: 'MANUAL_EDIT',
+      structure: { steps: steps(0.8) },
+      incrementRevision: false
+    })
+
+    expect(vi.mocked(prisma.plannedWorkout.update).mock.calls.at(-1)![0].data).toMatchObject({
+      tss: 0,
+      structuredWorkout: { isLoadHandSet: true }
+    })
   })
 
   it('rejects stale generation revision writes', async () => {

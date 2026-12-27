@@ -21,10 +21,28 @@ export function plannedStepReps(node: PlannedStepNode): number {
   return Number.isFinite(reps) ? Math.max(1, reps) : 1
 }
 
+/** The single steps below a node, however deeply repeated, each with how often it is performed. */
+export function listRepeatedLeafSteps(
+  node: PlannedStepNode
+): Array<{ step: PlannedStepNode; reps: number }> {
+  const reps = plannedStepReps(node)
+  if (!Array.isArray(node.steps) || node.steps.length === 0) return [{ step: node, reps }]
+  return node.steps.flatMap((child: PlannedStepNode) =>
+    listRepeatedLeafSteps(child).map((leaf) => ({ step: leaf.step, reps: leaf.reps * reps }))
+  )
+}
+
 /** Duration of a step in seconds, or 0 for untimed steps (lap button, distance only). */
 export function plannedStepDurationSeconds(step: PlannedStepNode): number {
   return (
-    Number(step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0) || 0
+    Number(
+      step.durationSec ||
+        step.durationSeconds ||
+        step.duration ||
+        step.duration_s ||
+        step.elapsed_time ||
+        0
+    ) || 0
   )
 }
 

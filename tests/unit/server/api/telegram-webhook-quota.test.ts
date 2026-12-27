@@ -69,6 +69,18 @@ describe('POST /api/integrations/telegram/webhook chat limit (CW-1100)', () => {
     generateText.mockResolvedValue({ text: 'Rest today.', toolCalls: [], toolResults: [] })
   })
 
+  it('records an exhausted delivery without regenerating or sending a second answer', async () => {
+    vi.mocked(sendTelegramMessage).mockRejectedValueOnce(new Error('Telegram send failed (429)'))
+    await send('hi', 987)
+    expect(sendTelegramMessage).toHaveBeenCalledOnce()
+    expect(generateText).toHaveBeenCalledOnce()
+    expect(chatService.logLlmUsage).toHaveBeenCalledOnce()
+    expect(prisma.webhookLog.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'FAILED', error: expect.stringContaining('429') })
+      })
+    )
+  })
   it('checks the chat limit of the linked account and answers below it', async () => {
     await expect(send('what should I do today?')).resolves.toEqual({ status: 'processed' })
 

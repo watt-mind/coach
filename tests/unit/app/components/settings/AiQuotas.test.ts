@@ -44,4 +44,6 @@ it.each([
   Object.assign(state, { tier: 'FREE', effectiveTier, isTrialActive: false })
   const wrapper = await mountSuspended(AiQuotas)
   expect(wrapper.text().includes('quotas_upgrade_title')).toBe(offered)
+  // The limits of a grant or of lifetime access are named by it, too
+  expect(wrapper.text()).toContain(`billing_tier_${effectiveTier.toLowerCase()}`)
 })

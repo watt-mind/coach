@@ -4,7 +4,9 @@ import {
   CHAT_TOOL_EXECUTION_STATUS,
   CHAT_TURN_EVENT_TYPE,
   hashToolArgs,
+  haveSameTarget,
   isMutatingChatTool,
+  isOverwritingChatTool,
   type ChatToolExecutionContext
 } from './turns'
 import { toPrismaNullableJsonValue } from '../prisma-json'
@@ -70,8 +72,24 @@ export function wrapChatToolsForExecution(
   const wrapped: Record<string, ToolLike> = {}
   // The model can ask for the same change twice in one step, and the SDK runs those calls together.
   const runningChanges = new Map<string, Promise<unknown>>()
-  // Changes made here whose record could not be saved.
+  // Changes made here that have no saved record.
   const unrecordedChanges = new Map<string, any>()
+  // The changes of this run in their order. A retry of the turn starts with none.
+  const madeChanges: Array<{ toolName: string; args: any; key: string }> = []
+
+  /**
+   * Whether this run saved these values and then changed the same record again, so that the same
+   * call is meant to bring them back. A repeat in a retried turn is no such call.
+   */
+  const bringsBackValues = (toolName: string, args: any) => {
+    if (!isOverwritingChatTool(toolName, args)) return false
+    const key = `${toolName}:${hashToolArgs(args)}`
+    const last = madeChanges.findLastIndex((change) => change.key === key)
+    return (
+      last >= 0 &&
+      madeChanges.slice(last + 1).some((change) => haveSameTarget(change, { toolName, args }))
+    )
+  }
 
   for (const [toolName, toolDef] of Object.entries(tools)) {
     if (typeof toolDef?.execute !== 'function') {
@@ -89,13 +107,26 @@ export function wrapChatToolsForExecution(
       } as Partial<ChatToolExecutionContext>
 
       if (!context.turnId || !context.lineageId) {
-        return await toolDef.execute?.(args, options)
+        // Without a stored turn, such as on Telegram, a change is remembered by this wrapper only.
+        if (!isMutating) return await toolDef.execute?.(args, options)
+        const key = `${toolName}:${hashToolArgs(args)}`
+        if (unrecordedChanges.has(key) && !bringsBackValues(toolName, args)) {
+          return unrecordedChanges.get(key)
+        }
+        const result = await toolDef.execute?.(args, options)
+        if (!getToolResultError(result)) {
+          unrecordedChanges.set(key, result)
+        }
+        return result
       }
 
       const argsHash = hashToolArgs(args)
       const idempotencyKey = buildToolIdempotencyKey(context.lineageId, toolName, argsHash)
 
-      if (unrecordedChanges.has(idempotencyKey)) return unrecordedChanges.get(idempotencyKey)
+      const isRepeat = !isMutating || !bringsBackValues(toolName, args)
+      if (isRepeat && unrecordedChanges.has(idempotencyKey)) {
+        return unrecordedChanges.get(idempotencyKey)
+      }
 
       const existingSameCall = await prisma.chatTurnToolExecution
         .findUnique({
@@ -115,7 +146,7 @@ export function wrapChatToolsForExecution(
         return existingSameCall.result
       }
 
-      if (isMutating) {
+      if (isMutating && isRepeat) {
         const completedExecutions = await prisma.chatTurnToolExecution.findMany({
           where: {
             lineageId: context.lineageId,
@@ -222,7 +253,7 @@ export function wrapChatToolsForExecution(
 
       let result: any
       try {
-        result = await toolDef.execute?.(args, options)
+        result = (await context.refuseBeforeRun?.()) ?? (await toolDef.execute?.(args, options))
       } catch (error: any) {
         await recordFailure(error?.message || 'Tool execution failed')
         throw error
@@ -262,7 +293,9 @@ export function wrapChatToolsForExecution(
           : execute(args, options)
         runningChanges.set(key, current)
         try {
-          return await current
+          const result = await current
+          if (!getToolResultError(result)) madeChanges.push({ toolName, args, key })
+          return result
         } finally {
           if (runningChanges.get(key) === current) runningChanges.delete(key)
         }

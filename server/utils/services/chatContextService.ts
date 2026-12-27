@@ -1,13 +1,15 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
+import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
 import {
-  getStressScore,
+  getEffectiveTss,
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../event-schedule'
 import { prisma } from '../db'
-import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
+import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import {
   getUserLocalDate,
@@ -16,19 +18,33 @@ import {
   formatDateUTC,
   daysUntilStoredDay,
   getEndOfDayUTC,
-  getStartOfDaysAgoUTC
+  getEndOfLocalDateUTC,
+  getStartOfDaysAgoUTC,
+  calculateAge
 } from '../date'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
-import { getInjuryLabel } from '../../utils/wellness'
+import {
+  getCanonicalWellnessStress,
+  getFatigueLabel,
+  getInjuryLabel,
+  getMoodLabel,
+  getSorenessLabel,
+  getStressLabel
+} from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
+import { raceTypesOfGoal } from '../../../shared/race-types'
+import { describeGoalProgress } from '../goal-target'
+import { loadGoalWeek } from '../goal-live-values'
 import { sortGoalsByPriority } from '../goal-priority'
 import { getUserAiSettings } from '../ai-user-settings'
+import { getLastBegunDay } from '../planned-workout-completion'
 import { formatPromptDistance, formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { formatReadiness } from '../../../shared/readiness'
+import { bodyMetricResolver } from './bodyMetricResolver'
 
 type BuildAthleteContextOptions = {
   includeDomainToolInstructions?: boolean
@@ -70,6 +86,7 @@ export async function buildAthleteContext(
         country: true,
         timezone: true,
         language: true,
+        uiLanguage: true,
         weightUnits: true,
         height: true,
         heightUnits: true,
@@ -115,7 +132,7 @@ export async function buildAthleteContext(
         priority: true,
         aiContext: true,
         createdAt: true,
-        events: multiDayGoalEvents(userId)
+        events: goalRaces(userId)
       }
     }),
     sportSettingsRepository.getByUserId(userId),
@@ -143,6 +160,7 @@ export async function buildAthleteContext(
   const userTimezone = userProfile?.timezone || 'UTC'
   const nutritionTrackingEnabled = userProfile?.nutritionTrackingEnabled !== false
   const todayDate = getUserLocalDate(userTimezone)
+  const lastBegunDay = getLastBegunDay(userTimezone)
   const currentGoals = filterGoalsForContext(
     sortGoalsByPriority(activeGoals),
     userTimezone,
@@ -154,6 +172,9 @@ export async function buildAthleteContext(
   const firstRecentDay = new Date(todayDate)
   firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 6)
 
+  const firstBaselineDay = new Date(todayDate)
+  firstBaselineDay.setUTCDate(todayDate.getUTCDate() - 29)
+
   // The context events cover the last 14 days.
   const firstContextDay = new Date(todayDate)
   firstContextDay.setUTCDate(todayDate.getUTCDate() - 13)
@@ -162,14 +183,9 @@ export async function buildAthleteContext(
   const fourteenDaysAhead = new Date(todayDate)
   fourteenDaysAhead.setUTCDate(fourteenDaysAhead.getUTCDate() + 14)
 
-  const currentWeekStart = new Date(todayDate)
-  const dayOfWeek = currentWeekStart.getUTCDay()
-  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
-  currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() + diffToMonday)
-
   // 2. Fetch all date-dependent context queries in parallel
   const [
-    recentWellnessRaw,
+    recentReadiness,
     recentWorkouts,
     recentNutrition,
     recentWellness,
@@ -177,17 +193,15 @@ export async function buildAthleteContext(
     journeyEvents,
     plannedWorkouts,
     lastPlannedWorkout,
-    currentPlan,
+    latestWeeklyPlan,
     trainingContext
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
-      ? wellnessRepository.getForUser(userId, {
-          limit: 30,
-          orderBy: { date: 'desc' }
-        })
+      ? wellnessRepository.getRawReadiness(userId, firstBaselineDay, todayDate)
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
+      endDate: getEndOfLocalDateUTC(userTimezone, formatDateUTC(lastBegunDay)),
       orderBy: { date: 'desc' },
       select: {
         id: true,
@@ -200,6 +214,9 @@ export async function buildAthleteContext(
         normalizedPower: true,
         averageHr: true,
         ...WORKOUT_LOAD_SELECT,
+        source: true,
+        manuallyEditedFields: true,
+        tssEstimate: true,
         intensity: true,
         rpe: true,
         feel: true,
@@ -212,10 +229,12 @@ export async function buildAthleteContext(
     nutritionTrackingEnabled
       ? nutritionRepository.getForUser(userId, {
           startDate: firstRecentDay,
+          endDate: lastBegunDay,
           orderBy: { date: 'desc' },
           select: {
             id: true,
             date: true,
+            waterMl: true,
             calories: true,
             protein: true,
             carbs: true,
@@ -236,10 +255,12 @@ export async function buildAthleteContext(
         hrv: true,
         restingHr: true,
         sleepHours: true,
+        sleepSecs: true,
         sleepScore: true,
         readiness: true,
         lastSource: true,
         history: true,
+        rawJson: true,
         fatigue: true,
         soreness: true,
         stress: true,
@@ -275,6 +296,7 @@ export async function buildAthleteContext(
       select: {
         id: true,
         timestamp: true,
+        eventType: true,
         category: true,
         description: true,
         severity: true
@@ -287,13 +309,15 @@ export async function buildAthleteContext(
           gte: todayDate,
           lte: fourteenDaysAhead
         },
-        completed: false
+        completed: false,
+        completionStatus: { not: 'SKIPPED' }
       },
       orderBy: { date: 'asc' },
       take: 21,
       select: {
         id: true,
         date: true,
+        startTime: true,
         title: true,
         description: true,
         type: true,
@@ -303,18 +327,16 @@ export async function buildAthleteContext(
       }
     }),
     prisma.plannedWorkout.findFirst({
-      where: { userId, completed: false, date: { gte: todayDate } },
+      where: {
+        userId,
+        completed: false,
+        completionStatus: { not: 'SKIPPED' },
+        date: { gte: todayDate }
+      },
       orderBy: { date: 'desc' },
       select: { date: true }
     }),
-    prisma.weeklyTrainingPlan.findFirst({
-      where: {
-        userId,
-        ...NOT_A_DRAFT_PREVIEW,
-        weekStartDate: { lte: currentWeekStart }
-      },
-      orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]
-    }),
+    findWeeklyPlan(userId, todayDate),
     generateTrainingContext(userId, fourteenDaysStart, getEndOfDayUTC(userTimezone), {
       includeZones: false, // Skip expensive zone calculation for chat context
       period: 'Last 14 Days',
@@ -323,15 +345,16 @@ export async function buildAthleteContext(
     })
   ])
 
+  if (userProfile)
+    userProfile.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+
   const calendarNotes = storedNotes
     .map((note) => ({ ...note, lastDay: getCalendarNoteDisplayEndDate(note) ?? note.startDate }))
     .filter((note) => note.lastDay >= firstContextDay)
 
   let hrv4tBaseline = null
-  if (recentWellnessRaw) {
-    const rawValues = recentWellnessRaw
-      .map((w) => (w.rawJson as any)?.readiness)
-      .filter((v) => typeof v === 'number')
+  if (recentReadiness) {
+    const rawValues = recentReadiness.map((w) => w.readiness).filter((v) => typeof v === 'number')
 
     if (rawValues.length >= 3) {
       hrv4tBaseline = {
@@ -366,10 +389,7 @@ export async function buildAthleteContext(
       metrics.push(`Height: ${formatPromptHeight(userProfile.height, userProfile.heightUnits)}`)
     }
     if (userProfile.dob) {
-      const age = Math.floor(
-        (Date.now() - new Date(userProfile.dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000)
-      )
-      metrics.push(`Age: ${age}`)
+      metrics.push(`Age: ${calculateAge(userProfile.dob, userTimezone)}`)
     }
     if (userProfile.sex) metrics.push(`Sex: ${userProfile.sex}`)
     if (metrics.length > 0) {
@@ -469,6 +489,7 @@ export async function buildAthleteContext(
   // Add Current Goals
   if (currentGoals.length > 0) {
     athleteContext += '\n\n## Current Goals\n'
+    const goalWeek = await loadGoalWeek(userId, currentGoals, userTimezone)
     for (const goal of currentGoals) {
       const daysToTarget = goal.targetDate
         ? daysUntilStoredDay(new Date(goal.targetDate), userTimezone)
@@ -482,9 +503,7 @@ export async function buildAthleteContext(
 
       if (goal.metric && goal.targetValue) {
         athleteContext += `- **Target**: ${goal.metric} = ${goal.targetValue}`
-        if (goal.currentValue)
-          athleteContext += ` (Current: ${goal.currentValue}, Start: ${goal.startValue || 'N/A'})`
-        athleteContext += '\n'
+        athleteContext += `${describeGoalProgress(goal, { ...userProfile, week: goalWeek })}\n`
       }
 
       if (daysToTarget !== null) {
@@ -495,15 +514,14 @@ export async function buildAthleteContext(
       }
 
       if (goal.eventDate) {
-        athleteContext += `- **Event**: ${goal.eventType || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
+        athleteContext += `- **Event**: ${raceTypesOfGoal(goal).join(', ') || 'race'} on ${formatStoredDay(goal.eventDate, userTimezone)} (${daysToEvent} days away)\n`
       }
 
-      const eventDays = describeMultiDayGoalEvents(goal, '\n- ').trim()
-      if (eventDays) athleteContext += `${eventDays}\n`
+      const races = describeGoalRaces(goal, '\n- ', userTimezone).trim()
+      if (races) athleteContext += `${races}\n`
 
-      if (goal.aiContext) {
-        athleteContext += `- **Context**: ${goal.aiContext}\n`
-      }
+      const goalContext = goalContextText(goal)
+      if (goalContext) athleteContext += `- **Context**: ${goalContext}\n`
 
       athleteContext += `- **Created**: ${formatUserDate(goal.createdAt, userTimezone)}\n`
     }
@@ -512,7 +530,10 @@ export async function buildAthleteContext(
       '\n\n## Current Goals\nNo active goals set. Consider creating goals to help focus training efforts.\n'
   }
 
-  const formattedTrainingContext = formatTrainingContextForPrompt(trainingContext)
+  const formattedTrainingContext = formatTrainingContextForPrompt(
+    trainingContext,
+    userProfile?.distanceUnits
+  )
 
   athleteContext += '\n\n' + formattedTrainingContext
 
@@ -530,8 +551,8 @@ export async function buildAthleteContext(
       if (workout.distanceMeters)
         athleteContext += ` | Distance: ${formatPromptDistance(workout.distanceMeters, userProfile?.distanceUnits)}`
       if (workout.averageWatts) athleteContext += ` | Avg Power: ${workout.averageWatts}W`
-      const load = getStressScore(workout)
-      if (load > 0) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
+      const load = getEffectiveTss(workout)
+      if (load != null) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 
@@ -546,11 +567,17 @@ export async function buildAthleteContext(
 
   // Recent Nutrition Summary
   if (nutritionTrackingEnabled) {
-    if (recentNutrition.length > 0) {
-      athleteContext += `\n### Nutrition (${recentNutrition.length} days logged)\n`
-      for (const nutrition of recentNutrition) {
+    // A day also has a row when only its targets were calculated.
+    const hasFood = (day: (typeof recentNutrition)[number]) =>
+      [day.calories, day.protein, day.carbs, day.fat].some((value) => value && value > 0)
+    const loggedDays = recentNutrition.filter((day) => hasFood(day) || (day.waterMl ?? 0) > 0)
+    if (loggedDays.length > 0) {
+      athleteContext += `\n### Nutrition (${loggedDays.length} days logged)\n`
+      for (const nutrition of loggedDays) {
         athleteContext += `- **${formatDateUTC(nutrition.date)}**: `
-        athleteContext += `${nutrition.calories || 0} kcal`
+        athleteContext += hasFood(nutrition)
+          ? `${nutrition.calories || 0} kcal`
+          : `No food logged, only drinks: ${nutrition.waterMl} ml`
         if (nutrition.protein) athleteContext += ` | Protein: ${Math.round(nutrition.protein)}g`
         if (nutrition.carbs) athleteContext += ` | Carbs: ${Math.round(nutrition.carbs)}g`
         if (nutrition.fat) athleteContext += ` | Fat: ${Math.round(nutrition.fat)}g`
@@ -575,9 +602,11 @@ export async function buildAthleteContext(
 
     for (const wellness of recentWellness) {
       const metrics: string[] = []
-      if (wellness.recoveryScore) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
+      if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
-      if (wellness.sleepHours) metrics.push(`Sleep: ${wellness.sleepHours}h`)
+      if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
+      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
+      if (hours != null) metrics.push(`Sleep: ${hours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {
           // Db stores 0-100, but user wants 1-10. Convert back.
@@ -593,6 +622,15 @@ export async function buildAthleteContext(
           `Readiness: ${formatReadiness(wellness.readiness, { ...wellness, readinessScale })}`
         )
       }
+      const stress = getCanonicalWellnessStress(wellness)
+      if (stress) metrics.push(`Stress: ${stress}/10 (${getStressLabel(stress)})`)
+      if (wellness.fatigue) {
+        metrics.push(`Fatigue: ${wellness.fatigue}/10 (${getFatigueLabel(wellness.fatigue)})`)
+      }
+      if (wellness.soreness) {
+        metrics.push(`Soreness: ${wellness.soreness}/10 (${getSorenessLabel(wellness.soreness)})`)
+      }
+      if (wellness.mood) metrics.push(`Mood: ${wellness.mood}/10 (${getMoodLabel(wellness.mood)})`)
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)
       if (wellness.tags) metrics.push(`Tags: ${wellness.tags}`)
@@ -623,7 +661,7 @@ export async function buildAthleteContext(
 
     // Add Journey Events (Symptoms/Notes)
     for (const event of journeyEvents) {
-      athleteContext += `- **${formatUserDate(event.timestamp, userTimezone)}** [SYMPTOM]: **${event.category}** (Severity: ${event.severity}/10)\n`
+      athleteContext += `- **${formatUserDate(event.timestamp, userTimezone)}** [SYMPTOM]: **${journeyEventKind(event)}** (Severity: ${event.severity}/10)\n`
       if (event.description) athleteContext += `  - *Note*: ${event.description}\n`
     }
 
@@ -641,6 +679,8 @@ export async function buildAthleteContext(
   athleteContext += '\n\n## Training Plan & Schedule\n'
 
   // Current Training Plan
+  const { plan: weeklyPlan, isCurrent } = latestWeeklyPlan
+  const currentPlan = isCurrent ? weeklyPlan : null
   if (currentPlan) {
     athleteContext += `\n### Current Training Plan\n`
     athleteContext += `- **Week**: ${formatDateUTC(currentPlan.weekStartDate)} - ${formatDateUTC(currentPlan.weekEndDate)}\n`
@@ -657,6 +697,9 @@ export async function buildAthleteContext(
     }
   } else {
     athleteContext += '\n### Current Training Plan\nNo active training plan\n'
+    if (weeklyPlan) {
+      athleteContext += `The last weekly plan has ended: ${formatDateUTC(weeklyPlan.weekStartDate)} - ${formatDateUTC(weeklyPlan.weekEndDate)}\n`
+    }
   }
 
   // Training Availability
@@ -721,7 +764,7 @@ export async function buildAthleteContext(
               : '○'
       athleteContext += `- ${syncIcon} **${formatDateUTC(workout.date)}**: ${workout.title || workout.type || 'Workout'}\n`
       if (workout.description) athleteContext += `  - ${workout.description}\n`
-      const details: string[] = []
+      const details: string[] = [`Start: ${workout.startTime || 'no time set'}`]
       if (workout.type) details.push(`Type: ${workout.type}`)
       if (workout.durationSec) details.push(`Duration: ${Math.round(workout.durationSec / 60)} min`)
       if (workout.tss) details.push(`TSS: ${Math.round(workout.tss)}`)

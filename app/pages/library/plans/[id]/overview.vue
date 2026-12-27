@@ -22,7 +22,11 @@
             >
               {{ t('overview_visit_public') }}
             </UButton>
+            <UButton v-if="canImport" :loading="importing" @click="importPlan">{{
+              t('plans_import_to_library')
+            }}</UButton>
             <UButton
+              v-if="isOwnPlan"
               color="primary"
               size="sm"
               icon="i-ph-play-bold"
@@ -35,6 +39,7 @@
               {{ t('overview_use_plan') }}
             </UButton>
             <UButton
+              v-if="isOwnPlan"
               color="neutral"
               variant="outline"
               size="sm"
@@ -265,13 +270,8 @@
 
                 <div class="space-y-4">
                   <div class="flex flex-wrap gap-2">
-                    <UBadge
-                      :color="plan.visibility === 'PUBLIC' ? 'success' : 'neutral'"
-                      variant="soft"
-                    >
-                      {{
-                        plan.visibility === 'PUBLIC' ? t('overview_listed') : t('overview_private')
-                      }}
+                    <UBadge :color="visibilityBadge.color" variant="soft">
+                      {{ visibilityBadge.label }}
                     </UBadge>
                     <UBadge
                       v-if="plan.visibility === 'PUBLIC'"
@@ -291,6 +291,10 @@
                     </UBadge>
                   </div>
 
+                  <p v-if="isHiddenPublic" class="text-sm text-muted">
+                    {{ t('overview_not_listed_hint') }}
+                  </p>
+
                   <dl class="space-y-3 text-sm">
                     <div v-if="sportLabel" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_primary_sport') }}</dt>
@@ -301,13 +305,13 @@
                     <div v-if="plan.sportSubtype" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_subtype') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.sportSubtype }}
+                        {{ publicPlanLabel((key) => tp(key), 'subtype', plan.sportSubtype) }}
                       </dd>
                     </div>
                     <div v-if="plan.planLanguage" class="flex items-start justify-between gap-4">
                       <dt class="text-muted">{{ t('overview_language') }}</dt>
                       <dd class="text-right text-highlighted">
-                        {{ plan.planLanguage }}
+                        {{ publicPlanLabel((key) => tp(key), 'language', plan.planLanguage) }}
                       </dd>
                     </div>
                     <div v-if="plan.daysPerWeek" class="flex items-start justify-between gap-4">
@@ -325,13 +329,14 @@
                   </dl>
 
                   <UButton
+                    v-if="isOwnPlan"
                     color="neutral"
                     variant="outline"
                     block
                     icon="i-ph-note-pencil-bold"
                     @click="
                       () => {
-                        void navigateTo(`/library/plans/${route.params.id}/architect`)
+                        void navigateTo(`/library/plans/${route.params.id}/architect?details=1`)
                       }
                     "
                   >
@@ -387,16 +392,22 @@
     </template>
   </UDashboardPanel>
 
-  <PlanUseModal v-model:open="isUseModalOpen" :plan="plan" />
+  <PlanUseModal v-if="isOwnPlan" v-model:open="isUseModalOpen" :plan="plan" />
 </template>
 
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { isPlannedNote } from '~~/shared/planned-note'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
   import { computed } from 'vue'
-  import { buildPublicPlanPath, getPublicSportByValue } from '#shared/public-plans'
+  import {
+    buildPublicPlanPath,
+    getPublicSportByValue,
+    isPlanFullyPublic,
+    isPlanListed
+  } from '#shared/public-plans'
   import {
     Chart as ChartJS,
     Title,
@@ -411,7 +422,10 @@
     Filler
   } from 'chart.js'
   import { Bar, Doughnut } from 'vue-chartjs'
+  import { publicPlanLabel } from '~/components/plans/publicPlanLabels'
   import PlanUseModal from '~/components/plans/library/PlanUseModal.vue'
+
+  definePageMeta({ middleware: 'auth' })
 
   const { activityTypeLabel, enumLabel } = useEnumLabel()
 
@@ -436,11 +450,42 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const { data, pending } = (await useAsyncData(`library-plan-architect-${route.params.id}`, () =>
-    requestFetch(`/api/library/plans/${route.params.id}/architect`)
+  const { data, pending } = (await useAsyncData(
+    () => `library-plan-architect-${route.params.id}`,
+    () => requestFetch(`/api/library/plans/${route.params.id}/architect`)
   )) as any
   const plan = computed<any | null>(() => data.value || null)
   const isUseModalOpen = ref(false)
+  const isOwnPlan = computed(() => !!plan.value?.isEditable)
+  const canImport = computed(
+    () =>
+      !!plan.value &&
+      !isOwnPlan.value &&
+      (plan.value.visibility === 'TEAM' || isPlanFullyPublic(plan.value))
+  )
+  const importing = ref(false)
+  const toast = useToast()
+  const { serverError } = useServerMessage()
+  async function importPlan() {
+    if (!canImport.value || importing.value) return
+    importing.value = true
+    try {
+      const result = await $fetch<{ planId: string }, string & {}>(
+        `/api/library/plans/${plan.value.id}/import`,
+        { method: 'POST', body: { folderId: null } }
+      )
+      toast.add({ title: t.value('plans_toast_added'), color: 'success' })
+      await navigateTo(`/library/plans/${result.planId}/overview`)
+    } catch (error) {
+      toast.add({
+        title: t.value('plans_toast_add_failed'),
+        description: serverError(error) || t.value('plans_try_again'),
+        color: 'error'
+      })
+    } finally {
+      importing.value = false
+    }
+  }
 
   const totalBlocks = computed(() => plan.value?.blocks?.length || 0)
   const totalWeeks = computed(
@@ -456,7 +501,8 @@
         (sum: number, block: any) =>
           sum +
           (block.weeks?.reduce(
-            (weekSum: number, week: any) => weekSum + (week.workouts?.length || 0),
+            (weekSum: number, week: any) =>
+              weekSum + (week.workouts || []).filter((w: any) => !isPlannedNote(w)).length,
             0
           ) || 0),
         0
@@ -470,8 +516,22 @@
     const sport = getPublicSportByValue(plan.value?.primarySport)
     return sport ? tp.value(`public_sport_${sport.value.toLowerCase()}`) : null
   })
+  // Public with private access: the page exists for nobody.
+  const isHiddenPublic = computed(
+    () => plan.value?.visibility === 'PUBLIC' && !isPlanListed(plan.value)
+  )
+  const visibilityBadge = computed(() => {
+    if (isHiddenPublic.value) {
+      return { label: t.value('overview_not_listed'), color: 'warning' as const }
+    }
+    if (plan.value?.visibility === 'PUBLIC') {
+      return { label: t.value('overview_listed'), color: 'success' as const }
+    }
+    const key = plan.value?.visibility === 'TEAM' ? 'plans_team' : 'overview_private'
+    return { label: t.value(key), color: 'neutral' as const }
+  })
   const publicPagePath = computed(() => {
-    if (!plan.value || plan.value.visibility !== 'PUBLIC') return null
+    if (!plan.value || !isPlanListed(plan.value)) return null
     return buildPublicPlanPath(plan.value)
   })
 

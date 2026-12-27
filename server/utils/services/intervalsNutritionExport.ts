@@ -137,6 +137,21 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
           fields: FIELDS.filter((field) => !sameNumber(confirmed[field], logged[field]))
         })
       }
+      // An answer that lacks a sent value, or still has the value from before, confirms nothing.
+      const isUnconfirmed = FIELDS.some((field) => {
+        const value = update[field]
+        if (value === undefined) return false
+        const unchanged = current[field] !== undefined && sameNumber(answer[field], current[field])
+        if (value === CLEAR) return unchanged
+        if (answer[field] === undefined) return true
+        // A smaller difference can be the old value being the new one, stored with less precision.
+        return unchanged && Math.abs(value - current[field]!) >= 1
+      })
+      if (isUnconfirmed) {
+        await save(date, { logged: null, sent: confirmed, pending: logged })
+        result.failed++
+        continue
+      }
       await save(date, { logged, sent: confirmed, pending: {} })
       result.sent++
     } catch (error) {

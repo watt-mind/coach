@@ -381,7 +381,11 @@ export function normalizePolarSleep(sleep: PolarSleep, userId: string) {
     sleepSecs,
     sleepHours,
     sleepScore: sleep.sleep_score,
-    sleepQuality: sleep.sleep_rating || null, // 0 means that the athlete gave no rating
+    // Polar AccessLink rates sleep from 1 to 5, with zero for no rating.
+    sleepQuality:
+      Number.isInteger(sleep.sleep_rating) && sleep.sleep_rating >= 1 && sleep.sleep_rating <= 5
+        ? sleep.sleep_rating * 2
+        : null,
     sleepDeepSecs: sleep.deep_sleep,
     sleepRemSecs: sleep.rem_sleep,
     sleepLightSecs: sleep.light_sleep,

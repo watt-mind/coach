@@ -34,11 +34,18 @@ describe('GET /api/admin/stats/tickets', () => {
         { priority: null, _count: { _all: 3 } },
         { priority: 'HIGH', _count: { _all: 1 } }
       ])
-    prismaMock.bugReport.count.mockResolvedValueOnce(9).mockResolvedValueOnce(2)
-    prismaMock.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ avg_days: 1.5 }])
+    prismaMock.bugReport.count.mockResolvedValueOnce(9)
+    prismaMock.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ avg_days: 1.5, resolved: 2n }])
 
     const res = await handler({} as any)
 
+    expect(res.summary.resolved30d).toBe(2)
+    expect(res.summary.avgResolutionDays).toBe('1.5')
+    expect(prismaMock.$queryRaw.mock.calls[1]![0].join('?')).toContain(
+      'COALESCE("resolvedAt", "updatedAt")'
+    )
     expect(res.priorities).toEqual({
       MEDIUM: 8,
       HIGH: 1

@@ -98,6 +98,17 @@ export function showFailedTurns(messages: any[]) {
   })
 }
 
+/** A line of the app itself in the chat. It has parts, because the list leaves out messages without. */
+export function buildSystemNotice(systemNotice: string, text: string) {
+  return {
+    id: `notice-${systemNotice}`,
+    role: 'assistant',
+    content: text,
+    parts: [{ type: 'text', text }],
+    metadata: { systemNotice }
+  }
+}
+
 /** Whether a scrolled list shows its end, give or take a few lines. */
 export function isNearBottom(
   element: { scrollTop: number; scrollHeight: number; clientHeight: number },
@@ -196,3 +207,84 @@ export function buildChatScrollSignature(messages: any[], status: string, typing
     toolResultsLen
   ].join('|')
 }
+
+/** Tools report expected failures in their result, as in server/utils/chat/tool-execution.ts. */
+export function isFailedToolResult(result: any) {
+  if (!result || typeof result !== 'object') return false
+  return result.success === false || (!!result.error && result.success !== true)
+}
+
+/**
+ * A saved answer whose request ended before its turn began. Nothing was done with it, so the athlete
+ * has to be able to answer again. Only messages from the server name their sender.
+ */
+const isUnprocessedAnswer = (message: any, part: any) =>
+  part.type === 'tool-approval-response' && !!message.metadata?.senderId && !message.metadata.turnId
+
+function findAnswer(messages: any[], approvalId: string) {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message?.role !== 'tool') continue
+    const parts = message.parts || (Array.isArray(message.content) ? message.content : [])
+    const part = parts.find(
+      (part: any) =>
+        (part.type === 'tool-result' || part.type === 'tool-approval-response') &&
+        (part.toolCallId === approvalId || part.approvalId === approvalId)
+    )
+    if (part) return { message, part }
+  }
+  return null
+}
+
+/** The latest answer to an approval: a decision of the athlete, or how the approved action ended. */
+export function findApprovalAnswer(messages: any[], approvalId: string) {
+  const answer = findAnswer(messages, approvalId)
+  return answer && !isUnprocessedAnswer(answer.message, answer.part) ? answer.part : null
+}
+
+/** The message of an answer that never got a turn. A new answer takes its place. */
+export function findUnprocessedAnswerId(messages: any[], approvalId: string): string | null {
+  const answer = findAnswer(messages, approvalId)
+  return answer && isUnprocessedAnswer(answer.message, answer.part) ? answer.message.id : null
+}
+
+/** After a refusal the coach prepared an action again, which takes the place of the refused one. */
+export function isApprovalReplaced(messages: any[], approvalId: string) {
+  if (getApprovalFailure(messages, approvalId) === null) return false
+  const turnId = findAnswer(messages, approvalId)?.message.metadata?.turnId
+  return (
+    !!turnId &&
+    messages.some(
+      (message) =>
+        message?.role === 'assistant' &&
+        message.metadata?.turnId === turnId &&
+        !!message.parts?.some(isApprovalRequestPart)
+    )
+  )
+}
+
+/** Why an approved action was refused. The server accepts another approval for it. */
+export function getApprovalFailure(messages: any[], approvalId: string): string | null {
+  const answer = findApprovalAnswer(messages, approvalId)
+  if (answer?.type !== 'tool-result' || !isFailedToolResult(answer.result)) return null
+  const { error, message } = answer.result
+  return [error, message].find((text) => typeof text === 'string' && text.trim()) || ''
+}
+
+/** A saved call always has the state of a finished one, so its result has to tell how it ended. */
+export function getToolPartStatus(part: any, turnStatus?: unknown) {
+  if (['error', 'output-error', 'output-denied'].includes(part?.state)) return 'error'
+  if (part?.state !== 'result' && part?.state !== 'output-available') return 'loading'
+
+  const result = part.result ?? part.output
+  if (isFailedToolResult(result)) return 'error'
+  // The result of a call that threw was not always saved.
+  const isTurnOver = ['COMPLETED', 'FAILED', 'INTERRUPTED', 'CANCELLED'].includes(
+    String(turnStatus || '')
+  )
+  return result === undefined && isTurnOver ? 'error' : 'success'
+}
+
+export const isApprovalRequestPart = (part: any) =>
+  part?.type === 'tool-approval-request' ||
+  (String(part?.type || '').startsWith('tool-') && part.state === 'approval-requested')

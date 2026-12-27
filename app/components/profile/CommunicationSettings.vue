@@ -75,7 +75,14 @@
   const isSaving = ref(false)
   const isRetrying = ref(false)
   const loadError = ref(false)
-  let savedGlobalUnsubscribe = false
+  /** Per preference, the value last taken from or sent to the server. */
+  let savedValues: Record<string, string> = {}
+
+  function snapshot(values: Record<string, any>) {
+    return Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, JSON.stringify(value)])
+    )
+  }
 
   async function fetchPreferences() {
     try {
@@ -100,7 +107,7 @@
         ]
         state.marketing = data.marketing ?? false
         state.globalUnsubscribe = data.globalUnsubscribe ?? false
-        savedGlobalUnsubscribe = state.globalUnsubscribe
+        savedValues = snapshot(state)
       }
       loadError.value = false
     } catch (error) {
@@ -141,16 +148,16 @@
     }
     isSaving.value = true
     try {
+      const submitted = snapshot(event.data)
+      // Only what was changed here, so that a page opened earlier can't undo an opt-out made
+      // elsewhere, such as by an unsubscribe link.
       await $fetch<any, string & {}>('/api/profile/email-preferences', {
         method: 'PUT',
-        // Sent only when changed here, so a tab opened before an unsubscribe link was used
-        // can't undo that unsubscribe.
-        body:
-          event.data.globalUnsubscribe === savedGlobalUnsubscribe
-            ? { ...event.data, globalUnsubscribe: undefined }
-            : event.data
+        body: Object.fromEntries(
+          Object.entries(event.data).filter(([key]) => submitted[key] !== savedValues[key])
+        )
       })
-      savedGlobalUnsubscribe = event.data.globalUnsubscribe
+      savedValues = { ...savedValues, ...submitted }
       toast.add({
         title: t.value('comm_toast_updated_title'),
         description: t.value('comm_toast_updated_desc'),

@@ -1,7 +1,8 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { dispatchTask } from '../../utils/task-dispatcher'
-import { withSportRecordTypes } from '../../../shared/personal-best-types'
+import { RUN_DISTANCE_TYPE, withSportRecordTypes } from '../../../shared/personal-best-types'
+import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
   openAPI: {
@@ -80,6 +81,7 @@ export default defineEventHandler(async (event) => {
         maxHr: true,
         nutritionTrackingEnabled: true,
         personalBestsBackfilledAt: true,
+        runningRecordsV1At: true,
         currentFitnessScore: true,
         recoveryCapacityScore: true,
         nutritionComplianceScore: true,
@@ -128,8 +130,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  if (user) user.weight = (await bodyMetricResolver.resolveEffectiveWeight(user.id)).value
+
   let personalBestsPending = false
-  if (!user.personalBestsBackfilledAt) {
+  // A legacy worker can advance the shared timestamp during rollout or rollback.
+  const outdatedRuns =
+    user.runningRecordsV1At?.getTime() !== user.personalBestsBackfilledAt?.getTime() &&
+    user.personalBests.some(({ type }: { type: string }) => RUN_DISTANCE_TYPE.test(type))
+  if (!user.personalBestsBackfilledAt || outdatedRuns) {
     try {
       const hasStreamedWorkout = await prisma.workout.findFirst({
         where: {
@@ -147,7 +155,10 @@ export default defineEventHandler(async (event) => {
           {
             concurrencyKey: user.id,
             tags: [`user:${user.id}`],
-            idempotencyKey: `pb-backfill:${user.id}`,
+            idempotencyKey:
+              outdatedRuns && user.personalBestsBackfilledAt
+                ? `pb-backfill:running-v1:${user.id}`
+                : `pb-backfill:${user.id}`,
             idempotencyKeyTTL: '10m'
           }
         )

@@ -1,10 +1,17 @@
+import { selectedSportTypes } from '../../../shared/sport-family'
 import { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
-import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
+import {
+  getEndOfDayUTC,
+  getUserTimezone,
+  getStartOfYearUTC,
+  getStartOfDaysAgoUTC
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { buildEfficiencyTrendData } from '../../utils/efficiency-trends'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -15,6 +22,7 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
+        description: "Number of days including today, 'YTD', or 'all' (also 3650).",
         schema: { type: ['integer', 'string'], default: 90 }
       },
       {
@@ -80,7 +88,9 @@ export default defineEventHandler(async (event) => {
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
   const tags = parseTagQueryParam(query.tags)
 
-  if (query.days === 'YTD') {
+  if (isAllTime(query.days)) {
+    startDate = new Date(0)
+  } else if (query.days === 'YTD') {
     const timezone = await getUserTimezone(userId)
     startDate = getStartOfYearUTC(timezone)
   } else {
@@ -88,19 +98,22 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfDaysAgoUTC(await getUserTimezone(userId), days - 1)
   }
 
+  // A workout entered without a time sits at noon of its day, also before noon.
+  const until = getEndOfDayUTC(await getUserTimezone(userId), now)
+
   // Extract only the two decoupling keys from rawJson in Postgres instead of pulling full
   // rawJson/aiAnalysisJson blobs for every workout in the range.
   const conditions: Prisma.Sql[] = [
     Prisma.sql`"userId" = ${userId}`,
     Prisma.sql`"isDuplicate" = false`,
     Prisma.sql`"date" >= ${startDate}`,
-    Prisma.sql`"date" <= ${now}`,
+    Prisma.sql`"date" <= ${until}`,
     Prisma.sql`("averageWatts" > 0 OR "normalizedPower" > 0)`,
     Prisma.sql`"averageHr" > 0`
   ]
 
   if (sport) {
-    conditions.push(Prisma.sql`"type" = ${sport}`)
+    conditions.push(Prisma.sql`"type" = ANY(${selectedSportTypes(sport)}::text[])`)
   }
   if (tags.length > 0) {
     conditions.push(Prisma.sql`"tags" && ${tags}::text[]`)

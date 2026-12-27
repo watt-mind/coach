@@ -1,0 +1,163 @@
+import { adaptiveSport } from './adaptive-sports'
+import { sportProfileTypes } from './ski-types'
+
+export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
+
+const RACE_FORMAT = /triathlon|duathlon|aquathlon|aquabike|swim-?run/i
+
+export function raceFormat(type?: string | null) {
+  return type?.match(RACE_FORMAT)?.[0]?.toLowerCase().replace('-', '')
+}
+
+export function raceSports(type?: string | null): SportFamily[] | null {
+  switch (raceFormat(type)) {
+    case 'aquabike':
+      return ['Swim', 'Ride']
+    case 'aquathlon':
+    case 'swimrun':
+      return ['Swim', 'Run']
+    case 'duathlon':
+      return ['Run', 'Ride']
+    case 'triathlon':
+      return ['Swim', 'Ride', 'Run']
+    default:
+      return null
+  }
+}
+
+/** `Aquabike` and `Swimrun` would otherwise read as a ride and a run. */
+export const isWholeSession = (type?: string | null) =>
+  RACE_FORMAT.test(type || '') || /multi-?sport/i.test(type || '')
+
+const FAMILY_WORDS: [RegExp, SportFamily][] = [
+  [/ride|bik|cycl|mtb|gravel/, 'Ride'],
+  [/run|treadmill/, 'Run'],
+  [/swim/, 'Swim'],
+  [/walk/, 'Walk'],
+  [/hik/, 'Hike'],
+  [/row/, 'Rowing'],
+  [/gym|weight|strength|resistance/, 'Strength']
+]
+
+/**
+ * The plain type of an activity's sport, whatever spelling it was imported with: FIT files say
+ * `Cycling` or `Swimming` where plans and sport profiles say `Ride` or `Swim`.
+ */
+export function sportFamily(type?: string | null): SportFamily | null {
+  const key = (type || '').toLowerCase()
+  if (key.includes('motor') || adaptiveSport(key) || isWholeSession(key)) return null
+  return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
+}
+
+/** Whether the pace of an activity says something about running. */
+export function hasRunningPace(type?: string | null): boolean {
+  return sportFamily(type) === 'Run'
+}
+
+/** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
+const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
+  Rowing: ['row'],
+  Strength: ['gym', 'weight', 'strength', 'resistance']
+}
+
+const containsWord = (word: string) => ({
+  type: { contains: word, mode: 'insensitive' as const }
+})
+
+/** The Prisma filter for a sport that someone asks for in words, to add to the `AND` of a query. */
+export function sportSearchFilter(type: string) {
+  const words = FAMILY_SEARCH_WORDS[sportFamily(type) as SportFamily]
+  if (words) return { OR: words.map(containsWord) }
+  if (/^\s*tennis\s*$/i.test(type)) return { ...containsWord('tennis'), NOT: containsWord('table') }
+  return containsWord(type)
+}
+
+/**
+ * The athlete's own sport profiles for an activity type, best kind of match first: profiles that
+ * list the type itself, else the plain type of its sport, else a part of its name.
+ */
+export function sportProfileMatches<T extends { isDefault?: boolean; types?: string[] | null }>(
+  settings: T[],
+  activityType: string
+): T[] {
+  const own = settings.filter((profile) => !profile.isDefault)
+  const listing = (matches: (type: string) => boolean) =>
+    own.filter((profile) => profile.types?.some(matches))
+
+  const exactTypes = sportProfileTypes(activityType)
+  const exact = listing((type) => exactTypes.includes(type))
+  if (exact.length > 0) return exact
+
+  if (isWholeSession(activityType)) return []
+  const adaptive = adaptiveSport(activityType)
+  if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
+
+  const family = listing((type) => type === sportFamily(activityType))
+  return family.length > 0 ? family : listing((type) => activityType.includes(type))
+}
+
+/** The profile that applies to an activity type: of several, one with thresholds; else the default. */
+export function findSportProfile<
+  T extends {
+    isDefault?: boolean
+    types?: string[] | null
+    ftp?: number | null
+    lthr?: number | null
+  }
+>(settings: T[], activityType?: string | null): T | null {
+  const matches = activityType ? sportProfileMatches(settings, activityType) : []
+  return (
+    matches.find((profile) => profile.ftp != null || profile.lthr != null) ??
+    matches[0] ??
+    settings.find((profile) => profile.isDefault) ??
+    null
+  )
+}
+
+/** What a sport of the selector covers besides itself; `Row` is how Strava's rowing used to be stored. */
+export const SPORT_TYPE_GROUPS = {
+  Ride: [
+    'Ride',
+    'VirtualRide',
+    'GravelRide',
+    'MountainBikeRide',
+    'EBikeRide',
+    'EMountainBikeRide',
+    'TrackRide'
+  ],
+  Run: ['Run', 'TrailRun', 'VirtualRun'],
+  Rowing: ['Rowing', 'Row']
+}
+
+/** The stored types that a choice of the sport selector stands for. */
+export function selectedSportTypes(sport: string): string[] {
+  return sport in SPORT_TYPE_GROUPS
+    ? SPORT_TYPE_GROUPS[sport as keyof typeof SPORT_TYPE_GROUPS]
+    : [sport]
+}
+
+export function expandSportTypes(types: string[]): string[] {
+  return [...new Set(types.flatMap(selectedSportTypes))]
+}
+
+/** Recorded types for the sport selector, each after the plain sport that includes it. */
+export function selectableSports(types: string[]): string[] {
+  const groups = Object.entries(SPORT_TYPE_GROUPS)
+  return [
+    ...new Set(
+      types.flatMap((type) => {
+        const plain = groups.find(([, members]) => members.includes(type))?.[0]
+        return type === 'Row' ? ['Rowing'] : plain ? [plain, type] : [type]
+      })
+    )
+  ]
+}
+
+/** The sport filter of the Performance page, so that one choice means the same in every chart. */
+export function sportTypeFilter(
+  sport?: string | null
+): { type: string | { in: string[] } } | undefined {
+  if (!sport || sport === 'all') return undefined
+  const types = selectedSportTypes(sport)
+  return { type: types.length > 1 ? { in: types } : sport }
+}

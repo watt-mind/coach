@@ -7,6 +7,7 @@ import {
 } from './integration-errors'
 import { ensureCurrentToken, refreshRotatingToken } from './integration-token-refresh'
 import { roundOptionalInt } from './number'
+import { isImplausibleEffortScore } from './power-metrics'
 import { excerptUpstreamBody } from './upstream-error'
 
 interface StravaTokenResponse {
@@ -409,7 +410,9 @@ export function checkStravaAuthorization(integration: Integration) {
 
 const STRAVA_TYPE_MAPPING: Record<string, string> = {
   Ride: 'Ride',
-  VirtualRide: 'Ride',
+  VirtualRide: 'VirtualRide',
+  GravelRide: 'GravelRide',
+  TrailRun: 'TrailRun',
   Run: 'Run',
   VirtualRun: 'Run',
   Swim: 'Swim',
@@ -423,20 +426,22 @@ const STRAVA_TYPE_MAPPING: Record<string, string> = {
   WeightTraining: 'Gym',
   Workout: 'Gym',
   Yoga: 'Yoga',
-  Elliptical: 'Other',
-  StairStepper: 'Other',
+  Handcycle: 'Handcycle',
+  Wheelchair: 'Wheelchair',
+  Elliptical: 'Elliptical',
+  StairStepper: 'StairStepper',
   Crossfit: 'Gym',
-  RockClimbing: 'Other',
-  IceSkate: 'Other',
-  InlineSkate: 'Other',
-  Kayaking: 'Other',
-  Kitesurf: 'Other',
-  Rowing: 'Row',
+  RockClimbing: 'RockClimbing',
+  IceSkate: 'IceSkate',
+  InlineSkate: 'InlineSkate',
+  Kayaking: 'Kayaking',
+  Kitesurf: 'Kitesurf',
+  Rowing: 'Rowing',
   Snowboard: 'Snowboard',
   Snowshoe: 'Other',
-  Soccer: 'Other',
-  StandUpPaddling: 'Other',
-  Surfing: 'Other',
+  Soccer: 'Soccer',
+  StandUpPaddling: 'StandUpPaddling',
+  Surfing: 'Surfing',
   Windsurf: 'Other'
 }
 
@@ -509,7 +514,12 @@ export function normalizeStravaActivity(activity: StravaActivity, userId: string
     // If the user has FTP set, we could estimate IF as average_watts / FTP, but that's not accurate
     intensity: null,
     kilojoules: activity.kilojoules ? roundOptionalInt(activity.kilojoules) : null,
-    trimp: activity.suffer_score ? roundOptionalInt(activity.suffer_score) : null, // Strava's suffer_score is similar to TRIMP
+    // Strava's suffer_score is similar to TRIMP
+    trimp:
+      activity.suffer_score &&
+      !isImplausibleEffortScore(activity.suffer_score, activity.moving_time)
+        ? roundOptionalInt(activity.suffer_score)
+        : null,
 
     // Performance metrics - Calculate some if we have the data
     ftp: null,

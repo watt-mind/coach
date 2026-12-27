@@ -24,7 +24,18 @@ vi.mock('../../../../../../server/utils/repositories/workoutStreamRepository', (
   }))
 }))
 vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
+}))
+
+vi.mock('../../../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: {
+    // No history here, so the day's FTP is the one in the owner's settings.
+    findFtpForDate: vi.fn(async (userId: string, _date: Date, type: string) => {
+      const { sportSettingsRepository } =
+        await import('../../../../../../server/utils/repositories/sportSettingsRepository')
+      return (await sportSettingsRepository.getForActivityType(userId, type))?.ftp ?? null
+    })
+  }
 }))
 
 describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
@@ -71,6 +82,31 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(result.unsupportedReason).toContain('Set an FTP')
   })
 
+  it("measures W' balance against the FTP of the ride's day (CW-1458)", async () => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      ftp: 200,
+      wPrime: 20000,
+      date: new Date('2025-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 300 } as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+      streams: { time: Array.from({ length: 61 }, (_, i) => i), watts: Array(61).fill(250) }
+    } as any)
+
+    const result = await (handler as any)({
+      body: {
+        analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', field: 'w_balance' }
+      }
+    })
+
+    const balance = result.datasets[0].data.at(-1).y
+    expect(balance).toBeGreaterThanOrEqual(16900)
+    expect(balance).toBeLessThanOrEqual(17100)
+  })
+
   it('cuts a range in its own unit on a chart with another axis', async () => {
     vi.mocked(getAccessibleWorkout).mockResolvedValue({
       id: 'w-1',
@@ -97,16 +133,20 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(result.datasets[0].data.map((point: any) => point.x)).toEqual([100, 200])
   })
 
-  async function chartOf(streams: object, analysis: object = {}) {
+  async function chartOf(streams: object, analysis: object = {}, type = 'Run') {
     vi.mocked(getAccessibleWorkout).mockResolvedValue({
       id: 'w-1',
       userId: 'athlete',
       title: 'Run',
-      type: 'Run',
+      type,
+      wPrime: 15000,
       date: new Date('2026-12-25T04:00:00Z'),
       user: { name: 'Athlete', timezone: 'America/Los_Angeles' }
     } as any)
-    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 250 } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      ftp: 250,
+      isDefault: true
+    } as any)
     vi.mocked(attachStreamToWorkout).mockImplementationOnce(
       async (workout: any) => ({ ...workout, streams }) as any
     )
@@ -116,6 +156,11 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
   }
 
   const ys = (dataset: any) => dataset.data.map((point: any) => point.y)
+
+  it('shows no cycling threshold on a run without its own (CW-1406)', async () => {
+    const result = await chartOf({ time: [0, 1], watts: [300, 310] })
+    expect(result.annotations).toEqual([])
+  })
 
   it.each(['decoupling_ratio', 'power_hr_ratio', 'w_balance', 'torque'])(
     'reports %s as unavailable without power',
@@ -129,6 +174,35 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
       expect(result.unsupportedReason).toContain('was available')
     }
   )
+
+  it('shows no power where the meter was off, but real zeros', async () => {
+    const streams = { time: [0, 1, 2, 3], watts: [200, 0, 0, 0] }
+    const extrasMeta = { powerReadings: { gaps: [[2, 3]] } }
+
+    const measured = await chartOf({ ...streams, extrasMeta })
+    expect(ys(measured.datasets[0])).toEqual([200, 0, null, null])
+    expect(vi.mocked(attachStreamToWorkout).mock.lastCall![1]!.series).toContain('extrasMeta')
+    // Stored before the gaps were kept
+    expect(ys((await chartOf(streams)).datasets[0])).toEqual([200, 0, 0, 0])
+  })
+
+  it.each([
+    ['Ride', [31.8, 31.8]],
+    ['Run', undefined],
+    ['Rowing', undefined]
+  ])('charts the torque of a %s only when it was made at a crank', async (type, expected) => {
+    const streams = { time: [0, 1], watts: [300, 300], cadence: [90, 90] }
+    const result = await chartOf(streams, { field: 'torque' }, type)
+
+    expect(result.datasets[0] && ys(result.datasets[0])).toEqual(expected)
+  })
+
+  it("starts the W' balance from the capacity of the workout, like the activity page", async () => {
+    const streams = { time: [0, 1], watts: [350, 350] }
+    const result = await chartOf(streams, { field: 'w_balance' }, 'Ride')
+
+    expect(ys(result.datasets[0])).toEqual([14900, 14800])
+  })
 
   it('cuts a percent range by elapsed time', async () => {
     const result = await chartOf(
@@ -159,10 +233,78 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(ys(result.datasets[1])).toEqual([120, 125, 130, 135, 140])
   })
 
+  it('leaves heart rate dropouts out of the line and its average', async () => {
+    const result = await chartOf(
+      { time: [0, 1, 2, 3], heartrate: [120, 0, null, 140] },
+      { field: 'heartrate' }
+    )
+
+    expect(ys(result.datasets[0])).toEqual([120, null, null, 140])
+    expect(ys(result.datasets[1])).toEqual([120, 120, 120, 130])
+  })
+
+  it('samples a long recording with a dropout and keeps the gap', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((second) => (second >= 400 && second < 600 ? 0 : 140))
+    const result = await chartOf({ time, heartrate }, { field: 'heartrate', limit: 50 })
+
+    expect(result.datasets[0].data).toHaveLength(50)
+    expect(new Set(ys(result.datasets[0]))).toEqual(new Set([140, null]))
+  })
+
+  it('has no chart for a heart rate stream without readings', async () => {
+    const result = await chartOf({ time: [0, 1], heartrate: [0, 0] }, { field: 'heartrate' })
+
+    expect(result.datasets).toEqual([])
+    expect(result.unsupportedReason).toContain('was available')
+  })
+
   it("dates the legend in the athlete's time zone and charts run cadence in steps", async () => {
     const result = await chartOf({ time: [0, 1], cadence: [83, 85] }, { field: 'cadence' })
 
     expect(result.datasets[0].label).toContain('Dec 24')
     expect(ys(result.datasets[0])).toEqual([166, 170])
   })
+})
+
+it('averages the readings of the last 30 seconds, however far apart they are', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z'),
+    streams: { time: [0, 10, 20, 30, 40, 50], watts: [100, 100, 100, 300, 300, 300] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1' } }
+  })
+
+  expect(result.datasets[1].data.at(-1).y).toBe(300)
+})
+
+it('counts only the part of the oldest reading that lies inside the 30 seconds', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z'),
+    streams: { time: [0, 20, 40], watts: [100, 100, 300] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1' } }
+  })
+
+  expect(result.datasets[1].data.at(-1).y).toBe(233)
 })

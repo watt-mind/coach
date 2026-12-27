@@ -107,6 +107,9 @@ describe('UserUniverseCollector.collectActivities (CW-1224)', () => {
     expect(takes).toEqual({
       workout: [50, 10, 1],
       fitFile: [5, 2],
+      workoutTemplate: [0],
+      workoutTemplateFolder: [0],
+      calendarNote: [0],
       plannedWorkout: [0],
       metricHistory: [0]
     })
@@ -119,6 +122,9 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
   const flat = {
     weeklyTrainingPlan: ['plans', 'weeklyTrainingPlans'],
     plannedWorkout: ['activities', 'plannedWorkouts'],
+    workoutTemplate: ['activities', 'workoutTemplates'],
+    workoutTemplateFolder: ['activities', 'workoutTemplateFolders'],
+    calendarNote: ['activities', 'calendarNotes'],
     metricHistory: ['activities', 'metricHistory'],
     wellness: ['health', 'wellness'],
     dailyMetric: ['health', 'dailyMetrics'],
@@ -195,4 +201,67 @@ describe('UserUniverseCollector, the lists that keep growing (CW-1224)', () => {
     expect(bundle.ai.rooms[0].messages).toEqual(stored.chatMessage)
     expect(bundle.ai.rooms[0].turns).toEqual(stored.chatTurn)
   })
+})
+
+describe('UserUniverseCollector.collectSystem support tickets', () => {
+  it("exports the athlete's own tickets and messages without staff notes", async () => {
+    const calls = new Map<string, unknown>()
+    const prisma = new Proxy(
+      {},
+      {
+        get: (_target, name: string) => ({
+          findMany: async (args: unknown) => {
+            calls.set(name, args)
+            return []
+          }
+        })
+      }
+    )
+
+    const system = await new UserUniverseCollector(prisma, 'user-1').collectSystem()
+
+    expect(system).toMatchObject({ bugReports: [], supportMessages: [] })
+    expect(calls.get('bugReport')).toMatchObject({
+      where: { userId: 'user-1' },
+      omit: { metadata: true },
+      include: { comments: { where: { type: 'MESSAGE' } } }
+    })
+    expect(calls.get('supportMessage')).toMatchObject({ where: { userId: 'user-1' } })
+  })
+})
+it('exports links on reports belonging to this athlete', async () => {
+  const findMany = vi.fn().mockResolvedValue([])
+  const collector = new UserUniverseCollector(
+    { userMemory: { findMany }, report: { findMany } },
+    'a'
+  )
+  for await (const batch of (await collector.collectAI()).reports) expect(batch).toBeDefined()
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: { userId: 'a' },
+      include: { workouts: true, nutrition: true }
+    })
+  )
+})
+
+it('exports the folders, favorites and sample weeks of the plan library', async () => {
+  const findMany = vi.fn(async () => [])
+  const collector = new UserUniverseCollector(
+    {
+      goal: { findMany },
+      event: { findMany },
+      trainingPlan: { findMany },
+      trainingPlanFolder: { findMany: vi.fn(async () => [{ id: 'f' }]) },
+      favoriteTrainingPlan: { findMany: vi.fn(async () => [{ id: 'fav' }]) },
+      weeklyTrainingPlan: { findMany }
+    },
+    'a'
+  )
+
+  const plans = await collector.collectPlans()
+
+  expect(plans).toMatchObject({ planFolders: [{ id: 'f' }], favoritePlans: [{ id: 'fav' }] })
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ include: expect.objectContaining({ sampleWeeks: true }) })
+  )
 })

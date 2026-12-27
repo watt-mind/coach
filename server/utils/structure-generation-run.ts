@@ -3,6 +3,7 @@ import { prisma } from './db'
 import { checkQuota } from './quotas/engine'
 import { quotaUsageOperations } from './quotas/registry'
 import type { StructureRunSource } from './trigger-run-tags'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 import { STRUCTURE_GENERATION_RUN_STALE_AFTER_MS } from './workout-ai-timeouts'
 
 export type StructureGenerationMode = 'generate' | 'adjust'
@@ -19,7 +20,12 @@ export type BeginStructureGenerationRunOptions = {
   requestSnapshot?: Record<string, unknown>
   /** The worker will not check the quota again, so the new run has to fit in the allowance. */
   reserveQuota?: boolean
+  /** Begins nothing, and returns null, when this restart is outdated. */
+  restartOf?: RestartOrigin
 }
+
+/** The run that an edit superseded, and the version of the steps that the edit left behind. */
+export type RestartOrigin = { runId: string; structureRevision: number }
 
 export type BeginStructureGenerationRunResult = {
   runId: string
@@ -76,25 +82,50 @@ async function assertStructureQuotaAvailable(tx: Prisma.TransactionClient, userI
   await checkQuota(userId, 'generate_structured_workout', { client: tx, reserved })
 }
 
+/** Whether a newer run has followed, or the steps were changed, since the edit. */
+export async function isRestartOutdated(
+  client: Prisma.TransactionClient,
+  plannedWorkoutId: string,
+  { runId, structureRevision }: RestartOrigin
+) {
+  const latest = await client.workoutStructureGenerationRun.findFirst({
+    where: { plannedWorkoutId },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true, plannedWorkout: { select: { structureRevision: true } } }
+  })
+  return latest?.id !== runId || latest.plannedWorkout.structureRevision !== structureRevision
+}
+
 /**
  * Atomically supersedes active runs, bumps generationRevision, and records a new run. With
  * `reserveQuota` the active run also holds one unit of the user's allowance until it ends.
  */
 export async function beginStructureGenerationRun(
+  options: BeginStructureGenerationRunOptions & { restartOf?: undefined }
+): Promise<BeginStructureGenerationRunResult>
+export async function beginStructureGenerationRun(
   options: BeginStructureGenerationRunOptions
-): Promise<BeginStructureGenerationRunResult> {
+): Promise<BeginStructureGenerationRunResult | null>
+export async function beginStructureGenerationRun(
+  options: BeginStructureGenerationRunOptions
+): Promise<BeginStructureGenerationRunResult | null> {
   return prisma.$transaction(async (tx) => {
-    if (options.reserveQuota) {
-      // Makes concurrent requests see each other's runs, without blocking inserts of rows that
-      // reference the user.
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${options.userId} FOR NO KEY UPDATE`
-    }
+    // Edits of the steps change the same workout and runs. For the quota, it also makes concurrent
+    // requests see each other's runs.
+    await lockUser(tx, options.userId)
 
     const workout = await tx.plannedWorkout.findFirst({
       where: { id: options.plannedWorkoutId, userId: options.userId },
       select: { id: true }
     })
     if (!workout) throw new Error('Planned workout not found')
+
+    if (options.restartOf) {
+      // A run that begins at the same time has to commit before the check or wait for this one.
+      await tx.$queryRaw`
+        SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${options.plannedWorkoutId} FOR UPDATE`
+      if (await isRestartOutdated(tx, options.plannedWorkoutId, options.restartOf)) return null
+    }
 
     await tx.workoutStructureGenerationRun.updateMany({
       where: {
@@ -136,7 +167,7 @@ export async function beginStructureGenerationRun(
       generationRevision: updated.generationRevision,
       idempotencyKey
     }
-  })
+  }, USER_LOCK_TRANSACTION)
 }
 
 export async function markStructureGenerationRunRunning(
@@ -195,6 +226,14 @@ export async function isStructureGenerationRunCurrent(runId: string): Promise<bo
   return run.generationRevision === run.plannedWorkout.generationRevision
 }
 
+/** Ends the run that the cancelled background job was to work on. */
+export async function failCanceledStructureGenerationRun(triggerRunId: string, userId: string) {
+  await prisma.workoutStructureGenerationRun.updateMany({
+    where: { triggerRunId, userId, status: { in: ACTIVE_STATUSES } },
+    data: { status: 'FAILED', completedAt: new Date(), error: 'Canceled by the user' }
+  })
+}
+
 export async function attachTriggerRunId(runId: string, triggerRunId: string) {
   await prisma.workoutStructureGenerationRun.update({
     where: { id: runId },
@@ -243,7 +282,14 @@ export async function findActiveStructureGenerationRun(plannedWorkoutId: string)
   const run = await prisma.workoutStructureGenerationRun.findFirst({
     where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
     orderBy: { createdAt: 'desc' },
-    select: { mode: true, source: true, requestSnapshot: true, startedAt: true, createdAt: true }
+    select: {
+      id: true,
+      mode: true,
+      source: true,
+      requestSnapshot: true,
+      startedAt: true,
+      createdAt: true
+    }
   })
   if (!run) return null
   const age = Date.now() - (run.startedAt ?? run.createdAt).getTime()
@@ -262,4 +308,68 @@ export async function supersedeActiveStructureGenerationRuns(
     },
     data: { status: 'SUPERSEDED', completedAt: new Date() }
   })
+}
+
+/** In the request of a superseded run whose workout still needs its steps generated. */
+const RESTART_KEY = 'restartAfterEdit'
+
+/** In the request of a run that follows a superseded one. */
+export const IS_RESTART_KEY = 'isRestart'
+
+type ActiveRun = NonNullable<Awaited<ReturnType<typeof findActiveStructureGenerationRun>>>
+
+/**
+ * Notes on a run, before an edit supersedes it, that the generation has to start again. It is saved
+ * together with the edit, so `findInterruptedRestarts` finds it when the request ends before the restart.
+ */
+export async function markRunForRestart(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutId: string,
+  run: ActiveRun,
+  keepOverrides: boolean
+) {
+  const request = run.requestSnapshot as Prisma.JsonObject | null
+  await tx.workoutStructureGenerationRun.updateMany({
+    where: { plannedWorkoutId, status: { in: ACTIVE_STATUSES } },
+    data: { requestSnapshot: { ...request, [RESTART_KEY]: { keepOverrides } } }
+  })
+}
+
+/**
+ * What is left to do for restarts whose request ended early: the marked runs of these workouts that
+ * no newer run has followed, and the newer runs that were saved but may have no job.
+ */
+export async function findInterruptedRestarts(plannedWorkoutIds: string[]) {
+  if (plannedWorkoutIds.length === 0) return { toRestart: [], toDispatch: [] }
+  const latest = await prisma.workoutStructureGenerationRun.findMany({
+    where: { plannedWorkoutId: { in: plannedWorkoutIds } },
+    orderBy: { createdAt: 'desc' },
+    distinct: ['plannedWorkoutId'],
+    select: {
+      id: true,
+      plannedWorkoutId: true,
+      status: true,
+      triggerRunId: true,
+      generationRevision: true,
+      idempotencyKey: true,
+      mode: true,
+      source: true,
+      requestSnapshot: true,
+      startedAt: true,
+      createdAt: true
+    }
+  })
+  const requestOf = (run: (typeof latest)[number]) =>
+    run.requestSnapshot as Record<string, any> | null
+  return {
+    toRestart: latest.flatMap((run) => {
+      const restart = requestOf(run)?.[RESTART_KEY]
+      if (run.status !== 'SUPERSEDED' || !restart) return []
+      const { plannedWorkoutId } = run
+      return [{ plannedWorkoutId, run, keepOverrides: Boolean(restart.keepOverrides) }]
+    }),
+    toDispatch: latest.filter(
+      (run) => run.status === 'PENDING' && !run.triggerRunId && requestOf(run)?.[IS_RESTART_KEY]
+    )
+  }
 }

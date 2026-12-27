@@ -8,18 +8,19 @@ import {
 } from '../../../../utils/library-access'
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
-import { NOT_COMPLETED } from '../../../../utils/plan-logic'
+import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import {
-  assertPlannedWorkoutCanBeCreated,
-  createPlannedWorkoutForUser,
-  deletePlannedWorkoutForUser
+  preparePlannedWorkoutForUser,
+  schedulePreparedPlannedWorkouts
 } from '../../../../utils/planned-workout-service'
 
 const applyPlanSchema = z.object({
   startDate: z.string(),
   athleteId: z.string().optional(),
-  replaceFutureWorkouts: z.boolean().optional()
+  replaceFutureWorkouts: z.boolean().optional(),
+  // Keeps a repeated request from scheduling the plan twice.
+  activationId: z.string().uuid().nullish()
 })
 
 function normalizeStartDate(value: unknown) {
@@ -98,8 +99,6 @@ export default defineEventHandler(async (event) => {
 
   const startDate = normalizeStartDate(body.startDate)
   assertTemplateHasWorkouts(template)
-  let deletedCount = 0
-  let createdCount = 0
 
   const newWorkouts = []
   for (const block of template.blocks) {
@@ -139,9 +138,15 @@ export default defineEventHandler(async (event) => {
   }
 
   // Nothing may be deleted for a template that cannot be scheduled in full.
+  const prepared: Awaited<ReturnType<typeof preparePlannedWorkoutForUser>>[] = []
   for (const { week, data } of newWorkouts) {
     try {
-      await assertPlannedWorkoutCanBeCreated(targetUserId, data)
+      prepared.push(
+        await preparePlannedWorkoutForUser(targetUserId, data, {
+          publish: !hasNoDuration(data),
+          keepTss: true
+        })
+      )
     } catch (error: any) {
       throw createError({
         statusCode: 422,
@@ -150,31 +155,16 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (body.replaceFutureWorkouts) {
-    const replaceable = { userId: targetUserId, date: { gte: startDate }, ...NOT_COMPLETED }
-    const futureWorkouts = await prisma.plannedWorkout.findMany({
-      where: replaceable,
-      select: { id: true }
-    })
-
-    for (const workout of futureWorkouts) {
-      // Every removal waits on Intervals.icu, so a workout can be completed or moved meanwhile.
-      const isOpen = await prisma.plannedWorkout.count({
-        where: { ...replaceable, id: workout.id }
-      })
-      if (!isOpen) continue
-      await deletePlannedWorkoutForUser(targetUserId, workout.id)
-      deletedCount += 1
+  // A plan can start in the past, but what was planned for past days stays there.
+  const today = getUserLocalDate(await getUserTimezone(targetUserId))
+  const { deletedCount, createdCount } = await schedulePreparedPlannedWorkouts(
+    targetUserId,
+    prepared,
+    {
+      ...(body.replaceFutureWorkouts && { replaceFrom: startDate > today ? startDate : today }),
+      ...(body.activationId && { scheduleId: body.activationId })
     }
-  }
-
-  for (const { data } of newWorkouts) {
-    await createPlannedWorkoutForUser(targetUserId, data, {
-      publish: !hasNoDuration(data),
-      keepTss: true
-    })
-    createdCount += 1
-  }
+  )
 
   return {
     success: true,

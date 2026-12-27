@@ -256,7 +256,8 @@ describe('records with missing fields', () => {
       grade: [],
       moving: [],
       leftRightBalance: [],
-      targetPower: []
+      targetPower: [],
+      temp: []
     })
 
     const noTime = extractFitStreams([
@@ -282,5 +283,15 @@ describe('a training stress score of 0 in a FIT session', () => {
   it('means that the device had no data', () => {
     const session = { start_time: new Date('2026-03-10T08:00:00Z'), training_stress_score: 0 }
     expect(normalizeFitSession(session, 'user-1', 'ride.fit').tss).toBeUndefined()
+  })
+})
+
+describe('elapsed time of a paused recording (CW-1435)', () => {
+  it('is kept next to the timer time', () => {
+    const session = { sport: 'running', total_timer_time: 1200, total_elapsed_time: 1800 }
+    expect(normalizeFitSession(session, 'user-1', 'run.fit')).toMatchObject({
+      durationSec: 1200,
+      elapsedTimeSec: 1800
+    })
   })
 })

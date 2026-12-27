@@ -41,13 +41,14 @@
           <span class="block text-xs text-muted">{{ t('tab_carbs') }}</span>
         </component>
 
-        <div v-if="!isLocked" class="-mt-1 flex shrink-0">
+        <div v-if="!isLocked" class="-mt-1 flex shrink-0 max-sm:-mt-3 max-sm:-me-2">
           <UButton
             :aria-label="$t({ key: 'a11y_add', ns: 'common' })"
             icon="i-ph-plus-bold"
             variant="ghost"
             color="neutral"
             size="sm"
+            class="max-sm:size-11 max-sm:justify-center"
             @click="emit('add', { type, meals })"
           />
           <UButton
@@ -57,6 +58,7 @@
             variant="ghost"
             color="neutral"
             size="sm"
+            class="max-sm:size-11 max-sm:justify-center"
             @click="emit('addAi', { type, meals })"
           />
         </div>
@@ -89,7 +91,7 @@
             <span class="font-medium">
               {{ t('carbs_per_hour', { grams: formatNumber(targetCarbs / windowHours) }) }}
             </span>
-            <span class="text-muted">({{ getGelCountLabel(targetCarbs) }})</span>
+            <span v-if="gelCountLabel" class="text-muted">({{ gelCountLabel }})</span>
           </p>
           <p v-if="strategyLabel" class="text-muted">{{ strategyLabel }}</p>
           <div v-for="item in intraScriptItems" :key="item.time" class="mt-2 flex items-center">
@@ -124,7 +126,7 @@
           >
             <span class="min-w-0">
               <span class="line-clamp-2 text-sm font-medium text-default">
-                {{ item.name || item.product_name }}
+                {{ itemName(item) }}
               </span>
               <span class="block text-xs tabular-nums text-muted">{{ itemDetails(item) }}</span>
             </span>
@@ -203,11 +205,18 @@
 </template>
 
 <script setup lang="ts">
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
-  import { fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
+  import { allowsGels, fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
   import { groupWindowItemsByMeal } from '~/utils/nutrition-meal-groups'
-  import { loggedCarbs, loggedItems, parseItemTime, plannedCarbs } from '~/utils/nutrition-timeline'
+  import {
+    intraWorkoutPortions,
+    loggedCarbs,
+    loggedItems,
+    parseItemTime,
+    plannedCarbs
+  } from '~/utils/nutrition-timeline'
 
   const { t } = useTranslate('nutrition')
 
@@ -315,7 +324,11 @@
   )
   const showSuggestion = computed(
     () =>
-      !hasLogged.value && !props.isLocked && props.type !== 'DAILY_BASE' && showSuggestions.value
+      props.targetCarbs > 0 &&
+      !hasLogged.value &&
+      !props.isLocked &&
+      props.type !== 'DAILY_BASE' &&
+      showSuggestions.value
   )
 
   const strategyLabel = computed(() => {
@@ -328,27 +341,23 @@
     return null
   })
 
-  const intraScriptItems = computed(() => {
-    if (props.type !== 'INTRA_WORKOUT' || props.targetCarbs <= 0) return []
+  const gelsAllowed = computed(() => allowsGels(props.dietaryConstraints ?? null))
+  // Without gels only the amounts in grams remain
+  const gelCountLabel = computed(() =>
+    !gelsAllowed.value && Math.round(props.targetCarbs / 30) >= 1
+      ? ''
+      : getGelCountLabel(props.targetCarbs)
+  )
 
-    const items = []
-    const totalCarbs = props.targetCarbs
-    const durationMs = Math.abs(end.value.getTime() - start.value.getTime())
-    const durationHours = durationMs / 3600000
-
-    // Heuristic: If we have a target >= 80g (Gut Training), we use the requested script pattern
-    if (totalCarbs >= 80 && durationHours >= 1.5) {
-      items.push({ time: '0:45', label: t.value('gel_30') })
-      items.push({ time: '1:30', label: t.value('mix_60') })
-    } else if (totalCarbs >= 60 && durationHours >= 1) {
-      items.push({ time: '0:30', label: t.value('gel_30') })
-      items.push({ time: '1:00', label: t.value('gel_30') })
-    } else if (totalCarbs >= 30) {
-      items.push({ time: '0:45', label: t.value('gel_30') })
-    }
-
-    return items
-  })
+  const intraScriptItems = computed(() =>
+    intraWorkoutPortions(props.targetCarbs, windowHours.value * 60).map(({ minute, grams }) => ({
+      time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`,
+      label:
+        grams === 30 && gelsAllowed.value
+          ? t.value('gel_30')
+          : t.value('grams_carbs', { grams: formatNumber(grams) })
+    }))
+  )
 
   const formatTime = (date: Date | string) => {
     if (!date) return ''
@@ -408,23 +417,27 @@
   )
 
   function getGelCountLabel(carbs: number) {
-    const count = Math.round(carbs / 30)
+    if (carbs <= 0) return t.value('water_only')
 
-    if (count <= 0) return t.value('water_only')
+    const count = Math.round(carbs / 30)
+    if (count < 1) return t.value('grams_carbs', { grams: formatNumber(carbs) })
 
     return t.value('take_gels', { count })
   }
 
   function getItemTime(item: any) {
-    const { getUserDateFromLocal, timezone } = useFormat()
+    const { formatDate, timezone } = useFormat()
     const timeVal = item.logged_at || item.date || item._heuristic_time
     if (!timeVal) return null
 
     let date: Date
     if (typeof timeVal === 'string' && /^\d{2}:\d{2}$/.test(timeVal)) {
-      // Use the nutrition date from context if available, otherwise fallback to today
-      const dateStr = (item.date || new Date().toISOString()).split('T')[0]
-      date = getUserDateFromLocal(dateStr, `${timeVal}:00`)
+      if (!isKnownClockZone(timezone.value)) return timeVal
+      const day = item.date?.split('T')[0] || formatDate(start.value, 'yyyy-MM-dd')
+      date = parseLocalClockTime(`${day}T${timeVal}`, timezone.value)
+    } else if (typeof timeVal === 'string' && /^\d{4}-\d{2}-\d{2}[ T][\d:.]+$/.test(timeVal)) {
+      if (!isKnownClockZone(timezone.value)) return timeVal.slice(11, 16)
+      date = parseLocalClockTime(timeVal.replace(' ', 'T'), timezone.value)
     } else {
       date = parseItemTime(timeVal, timezone.value)
     }
@@ -445,10 +458,20 @@
     return formatTime(date)
   }
 
+  /** Quick-added water is stored under its English name. */
+  function itemName(item: any) {
+    if (item.entryType === 'HYDRATION' && item.name === 'Water') {
+      return t.value('history_table_water')
+    }
+    return item.name || item.product_name
+  }
+
   function itemDetails(item: any) {
     const unit = item.unit || 'g'
     const amount = !item.amount
-      ? ''
+      ? item.entryType === 'HYDRATION' && item.water_ml
+        ? `${item.water_ml} ml`
+        : ''
       : /^servings?$/i.test(unit)
         ? t.value('servings', { count: Number(item.amount) })
         : `${item.amount} ${unit}`

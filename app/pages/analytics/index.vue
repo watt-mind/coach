@@ -6,6 +6,7 @@
   import { moveItem } from '~/utils/reorder'
   import { useDebounceFn } from '@vueuse/core'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
+  import { toLibraryWidget, withSavedDefinition } from '~/utils/saved-charts'
 
   const { serverError } = useServerMessage()
 
@@ -13,6 +14,7 @@
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
   const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -60,14 +62,8 @@
   const filteredCustomWidgets = computed(() => {
     const search = widgetSearch.value.trim().toLowerCase()
     const base = ((customWidgets.value as any[]) || []).map((widget) => ({
-      ...widget.config,
-      id: widget.id,
-      name: widget.name,
-      description: widget.description || 'Custom visualization',
-      isCustom: true,
-      category: 'custom' as const,
-      audience: 'both',
-      visualType: widget.config.visualType || widget.config.type || 'line'
+      ...toLibraryWidget(widget),
+      config: widget.config || {}
     }))
 
     return base.filter((widget) => {
@@ -273,7 +269,7 @@
     () => [activeDashboard.value?.id, (activeDashboard.value as any)?.dateRange],
     ([dashboardId, savedDateRange]) => {
       const draft = saveQueue.get(dashboardId)
-      const dateRange = draft ? draft.dateRange : savedDateRange
+      const dateRange = draft?.dateRange !== undefined ? draft.dateRange : savedDateRange
       beginHydration('dateRange')
       analyticsLog('activeDashboard.dateRange changed', dateRange)
       activeDateRange.value = (dateRange as any) || null
@@ -341,16 +337,20 @@
     }
   }
 
-  function queueSave() {
+  /** Saves only the part that was edited, so that another window's changes to the rest stay. */
+  function queueSave(part: 'layout' | 'scope' | 'dateRange') {
     const dashboard = activeDashboard.value
     if (!dashboard) return
 
+    const parts = {
+      layout: () => dashboardWidgets.value.map((widget) => ({ ...widget })),
+      scope: () => normalizeScope(activeScope.value),
+      dateRange: () => normalizeDateRange(activeDateRange.value)
+    }
     saveQueue.add({
+      ...saveQueue.get(dashboard.id),
       id: dashboard.id,
-      name: saveQueue.get(dashboard.id)?.name || dashboard.name,
-      layout: dashboardWidgets.value.map((widget) => ({ ...widget })),
-      scope: normalizeScope(activeScope.value),
-      dateRange: normalizeDateRange(activeDateRange.value)
+      [part]: parts[part]()
     })
     debouncedSave()
   }
@@ -398,7 +398,7 @@
           widgetCount: newVal.length,
           previousCount: oldVal.length
         })
-        queueSave()
+        queueSave('layout')
       }
     },
     { deep: true }
@@ -414,7 +414,7 @@
 
       if (activeDashboardId.value) {
         analyticsLog('activeScope watcher triggered save', normalizeScope(activeScope.value))
-        queueSave()
+        queueSave('scope')
       }
     },
     { deep: true }
@@ -433,7 +433,7 @@
           'activeDateRange watcher triggered save',
           normalizeDateRange(activeDateRange.value)
         )
-        queueSave()
+        queueSave('dateRange')
       }
     },
     { deep: true }
@@ -615,12 +615,31 @@
     return key ? tp.value(key) : value.toUpperCase()
   }
 
+  const validCustomRange = computed(
+    () =>
+      !!customStartDate.value &&
+      !!customEndDate.value &&
+      customStartDate.value <= customEndDate.value
+  )
+  watch(datePickerOpen, (open) => {
+    if (!open && activeDateRange.value?.type !== 'fixed') {
+      selectedRangeKey.value =
+        activeDateRange.value?.type === 'ytd' ? 'ytd' : activeDateRange.value?.value || '90d'
+      customStartDate.value = ''
+      customEndDate.value = ''
+    }
+    if (!open && activeDateRange.value?.type === 'fixed') {
+      customStartDate.value = activeDateRange.value.startDate.slice(0, 10)
+      customEndDate.value = activeDateRange.value.endDate.slice(0, 10)
+    }
+  })
   const dateRangeLabel = computed(() => {
-    if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
+    const range = activeDateRange.value
+    if (range?.type === 'fixed') {
+      return `${formatDateUTC(range.startDate, 'MMM d, yyyy')} – ${formatDateUTC(range.endDate, 'MMM d, yyyy')}`
     }
 
-    return rangeText(selectedRangeKey.value)
+    return rangeText(range?.type === 'ytd' ? 'ytd' : range?.value || '90d')
   })
 
   const expandedWidget = computed(
@@ -787,13 +806,12 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 89)
+    const now = localDay.value
+    const start = new Date(now)
+    start.setUTCDate(now.getUTCDate() - 89)
     customStartDate.value ||= start.toISOString().slice(0, 10)
     customEndDate.value ||= now.toISOString().slice(0, 10)
     selectedRangeKey.value = 'custom'
-    activeDateRange.value = resolveActiveDateRange()
     analyticsLog('activateCustomRange', {
       customStartDate: customStartDate.value,
       customEndDate: customEndDate.value,
@@ -802,6 +820,7 @@
   }
 
   function applyCustomRange() {
+    if (!validCustomRange.value) return
     activeDateRange.value = resolveActiveDateRange()
     datePickerOpen.value = false
     analyticsLog('applyCustomRange', {
@@ -924,6 +943,7 @@
                       size="xs"
                       color="neutral"
                       variant="outline"
+                      :disabled="!validCustomRange"
                       @click="
                         () => {
                           void applyCustomRange()
@@ -1120,7 +1140,7 @@
                   <div class="h-[300px]">
                     <AnalyticsBaseWidget
                       :config="{
-                        ...element,
+                        ...withSavedDefinition(element, customWidgets as any[]),
                         scope: resolveWidgetScope(element),
                         timeRange: resolveWidgetTimeRange(element)
                       }"
@@ -1442,7 +1462,7 @@
                 class="flex items-start justify-start p-4 gap-4 text-left h-auto w-full group"
                 @click="
                   () => {
-                    void addWidget({ ...widget.config, name: widget.name, id: widget.id })
+                    void addWidget(widget)
                   }
                 "
               >
@@ -1456,8 +1476,8 @@
                     {{ presetText(widget.name) }}
                   </p>
                   <p class="text-xs text-muted font-medium">
-                    {{ t(widget.config.source || 'workouts') }} ·
-                    {{ t(widget.config.grouping || 'weekly') }}
+                    {{ t(widget.source || 'workouts') }} ·
+                    {{ t(widget.grouping || 'weekly') }}
                   </p>
                 </div>
                 <UIcon name="i-ph-plus-bold" class="w-4 h-4 text-dimmed self-center" />
@@ -1544,7 +1564,7 @@
       <div v-if="expandedWidget" class="h-[70vh] min-h-[520px]">
         <AnalyticsBaseWidget
           :config="{
-            ...expandedWidget,
+            ...withSavedDefinition(expandedWidget, customWidgets as any[]),
             scope: resolveWidgetScope(expandedWidget),
             timeRange: resolveWidgetTimeRange(expandedWidget)
           }"

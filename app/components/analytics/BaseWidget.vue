@@ -1,16 +1,30 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors, chartLineColor, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { useDocumentVisibility } from '@vueuse/core'
+  import { useActivityRealtime } from '~/composables/useActivityRealtime'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
-  import type { AnalyticsOverlayOption, AnalyticsOverlayType } from '~/utils/analytics-presets'
-  import type { WellnessOverlayEvent } from '~/utils/wellness-events'
+  import {
+    resolveChartGrouping,
+    resolveChartMetrics,
+    resolveChartOverlays,
+    type AnalyticsOverlayType
+  } from '~/utils/analytics-presets'
+  import {
+    alignPreviousPeriod,
+    resolveAnalyticsTimeRange,
+    resolvePreviousTimeRange
+  } from '~/utils/analytics-time-range'
+  import { withEventDays, type WellnessOverlayEvent } from '~/utils/wellness-events'
   import ChartRenderer from './ChartRenderer.vue'
   import HeatmapGrid from './HeatmapGrid.vue'
   import MapRenderer from './MapRenderer.vue'
   import DensityHeatmap from './DensityHeatmap.vue'
 
-  const { errorText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
+  const { localDay, timezone } = useAthleteDay()
+  const withRecoveryLabels = useRecoveryContextLabels()
 
   interface WidgetDataset {
     label: string
@@ -158,6 +172,7 @@
     sleepHours: 'h',
     sleepScore: '%',
     recoveryScore: '%',
+    readiness: '%',
     weight: 'kg',
     ctl: 'load',
     atl: 'load',
@@ -169,30 +184,18 @@
   const isDensityHeatmap = computed(() => visualType.value === 'density-heatmap')
   const isMap = computed(() => visualType.value === 'map' || visualType.value === 'map-heatmap')
 
-  const overlayDefinitions = computed<AnalyticsOverlayOption[]>(
-    () => props.config.availableOverlays || []
-  )
+  const activeOverlays = computed(() => resolveChartOverlays(props.config))
 
-  const activeOverlayIds = computed<string[]>(() => {
-    const configured = Array.isArray(props.config.overlaySettings?.active)
-      ? props.config.overlaySettings.active
-      : null
-
-    if (configured) return configured
-    return props.config.defaultOverlays || []
-  })
-
-  const activeOverlays = computed(() =>
-    overlayDefinitions.value.filter((overlay) => activeOverlayIds.value.includes(overlay.id))
-  )
+  /** A count has no unit of the counted field: 3 sessions, not 3 seconds. */
+  function unitOfMetric(index: number) {
+    const metric = props.config.metrics?.[index]
+    if (!metric?.field) return ''
+    return metric.aggregation === 'count' ? 'sessions' : metricUnits[metric.field] || ''
+  }
 
   const axisUnits = computed(() => {
-    const primaryMetricUnit = props.config.metrics?.[0]?.field
-      ? metricUnits[props.config.metrics[0].field] || ''
-      : ''
-    const secondaryMetricUnit = props.config.metrics?.[1]?.field
-      ? metricUnits[props.config.metrics[1].field] || ''
-      : ''
+    const primaryMetricUnit = unitOfMetric(0)
+    const secondaryMetricUnit = unitOfMetric(1)
 
     const isScatter = visualType.value === 'scatter' && !props.config.analysis?.alignment
 
@@ -209,6 +212,17 @@
     }
   })
 
+  const scaleOf = (unit: string) => (unit === 'tss' ? 'load' : unit)
+
+  /** Workouts compared by two metrics that do not share a scale, such as watts and TSS. */
+  const splitsMetrics = computed(() => {
+    if (!['bar', 'line'].includes(visualType.value)) return false
+    if (props.config.comparison?.mode !== 'summary' || props.config.metrics?.length !== 2) {
+      return false
+    }
+    return scaleOf(axisUnits.value.y) !== scaleOf(axisUnits.value.y1)
+  })
+
   /** The recorded field behind a series, for units that depend on it. */
   function datasetField(index: number): string | undefined {
     const analysis = props.config.analysis
@@ -220,38 +234,33 @@
     )
   }
 
-  function resolveDatasetUnit(index: number) {
+  function resolveDatasetUnit(datasetIndex: number) {
+    // With several athletes the metrics repeat for each of them
+    const metricCount = props.config.metrics?.length
+    const index =
+      props.config.scope?.target === 'athletes' && metricCount
+        ? datasetIndex % metricCount
+        : datasetIndex
     if (props.config.units?.datasets?.[index]) {
       return chartUnitForField(props.config.units.datasets[index], datasetField(index))
     }
 
-    const metricField = props.config.metrics?.[index]?.field
-    if (metricField) return metricUnits[metricField] || ''
+    return unitOfMetric(index)
+  }
 
-    return ''
+  /** A line of a combo chart needs the second axis only for another unit than the first series. */
+  function comboLineAxis(index: number) {
+    const unit = resolveDatasetUnit(index)
+    const first = resolveDatasetUnit(0)
+    return unit && first && scaleOf(unit) === scaleOf(first) ? 'y' : 'y1'
   }
 
   function resolveTimeRange() {
-    return resolveAnalyticsTimeRange(props.config.timeRange)
+    return resolveAnalyticsTimeRange(props.config.timeRange, localDay.value)
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
     return activeOverlays.value.filter((overlay) => overlay.type === type)
-  }
-
-  function resolvePreviousTimeRange(current: { startDate?: string; endDate?: string }) {
-    if (!current.startDate || !current.endDate) return null
-
-    const start = new Date(current.startDate)
-    const end = new Date(current.endDate)
-    const span = end.getTime() - start.getTime()
-    const previousEnd = new Date(start.getTime() - 1)
-    const previousStart = new Date(previousEnd.getTime() - span)
-
-    return {
-      startDate: previousStart.toISOString(),
-      endDate: previousEnd.toISOString()
-    }
   }
 
   function normalizeNumericSeries(data: any[]) {
@@ -266,32 +275,25 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  function getDateRangeDays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!timeRange.startDate || !timeRange.endDate) return 30
-    const start = new Date(timeRange.startDate)
-    const end = new Date(timeRange.endDate)
-    return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)))
-  }
-
-  async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!resolveOverlayTypeIds('wellnessEvents').length) {
-      wellnessEvents.value = []
-      return
-    }
-
-    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') {
-      wellnessEvents.value = []
-      return
-    }
-
-    const days = getDateRangeDays(timeRange)
+  async function fetchWellnessEventOverlays(timeRange: {
+    startDate?: string
+    endDate?: string
+  }): Promise<WellnessOverlayEvent[]> {
+    if (!resolveOverlayTypeIds('wellnessEvents').length) return []
+    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') return []
 
     try {
-      wellnessEvents.value = await ($fetch as any)('/api/wellness/events', {
-        query: { days }
+      const { startDate, endDate } = timeRange
+      const items: WellnessOverlayEvent[] = await ($fetch as any)('/api/recovery-context', {
+        query: { startDate, endDate }
       })
+      return withEventDays(
+        // A check-in every day would cover the whole chart.
+        withRecoveryLabels(items.filter(({ kind }) => kind !== 'daily_checkin')),
+        (item) => recoveryItemDay(item, timezone.value)
+      )
     } catch {
-      wellnessEvents.value = []
+      return []
     }
   }
 
@@ -403,7 +405,13 @@
       borderDash: ds.borderDash,
       tension: ds.tension ?? (settings.smooth === false ? 0 : datasetType === 'line' ? 0.35 : 0),
       fill: ds.fill ?? false,
-      yAxisID: ds.yAxisID || (visualType.value === 'combo' && datasetType === 'line' ? 'y1' : 'y'),
+      yAxisID:
+        ds.yAxisID ||
+        (visualType.value === 'combo' && datasetType === 'line'
+          ? comboLineAxis(index)
+          : splitsMetrics.value && index === 1 && !ds.overlayMeta
+            ? 'y1'
+            : 'y'),
       pointRadius:
         ds.pointRadius ??
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),
@@ -435,6 +443,7 @@
           {
             label: t.value('chart_range_upper', { series: primaryDatasets[0].label }),
             data: band.upper,
+            yAxisID: primaryDatasets[0].yAxisID,
             color: 'transparent',
             backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
@@ -452,6 +461,7 @@
           {
             label: t.value('chart_baseline_band'),
             data: band.lower,
+            yAxisID: primaryDatasets[0].yAxisID,
             color: 'transparent',
             backgroundColor: chartAlpha('gray', 0.08),
             pointRadius: 0,
@@ -481,6 +491,7 @@
             {
               label: `${dataset.label} · ${presetText(overlay.label)}`,
               data: averaged,
+              yAxisID: dataset.yAxisID,
               color:
                 seriesColors.value[(overlayIndex + datasetIndex + 4) % seriesColors.value.length],
               type: 'line',
@@ -501,6 +512,7 @@
             {
               ...dataset,
               label: t.value('chart_prior', { series: seriesText(dataset.label) }),
+              yAxisID: normalizedDatasets[index]?.yAxisID,
               type: 'line',
               pointRadius: 0,
               color: theme.colors.value.chartMuted,
@@ -532,6 +544,7 @@
             {
               label: t.value('chart_squad_average'),
               data: average,
+              yAxisID: primaryDatasets[0]?.yAxisID,
               type: 'line',
               pointRadius: 0,
               color: chartLineColor('amber'),
@@ -556,6 +569,7 @@
           {
             label: t.value('chart_difference'),
             data: delta,
+            yAxisID: primaryDatasets[0]?.yAxisID,
             type: 'bar',
             backgroundColor: chartAlpha('gray', 0.4),
             borderColor: chartColors.gray,
@@ -576,7 +590,7 @@
         primaryDatasets.forEach((dataset) => {
           const regression = calculateRegression(
             (dataset.data || []).filter(
-              (point: any) => point?.x !== undefined && point?.y !== undefined
+              (point: any) => point?.x !== undefined && (point?.y ?? null) !== null
             )
           )
           if (!regression.length) return
@@ -586,6 +600,7 @@
               {
                 label: t.value('chart_trendline', { series: dataset.label }),
                 data: regression,
+                yAxisID: dataset.yAxisID,
                 type: 'line',
                 pointRadius: 0,
                 showLine: true,
@@ -614,6 +629,7 @@
             {
               label: t.value('chart_trend', { series: dataset.label }),
               data: labelsFromRegression(response.labels || [], regression),
+              yAxisID: dataset.yAxisID,
               type: 'line',
               pointRadius: 0,
               borderColor: dataset.borderColor,
@@ -635,7 +651,11 @@
   }
 
   function labelsFromRegression(labels: string[], regression: Array<{ x: number; y: number }>) {
-    return labels.map((_, index) => regression.find((point) => point.x === index)?.y ?? null)
+    const values = labels.map<number | null>(() => null)
+    for (const { x, y } of regression) {
+      if (x < values.length) values[x] = y
+    }
+    return values
   }
 
   async function fetchChartResponse(
@@ -682,11 +702,14 @@
     return chart
   }
 
-  async function fetchData() {
+  async function fetchData(force = false) {
     if (import.meta.server) return
 
-    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
-    if (lastFetchedConfig.value === currentConfigStr) return
+    const timeRange = resolveTimeRange()
+    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
+    // While another request runs, or after it failed, the chart is not the one of the last config.
+    const isShown = !loading.value && !error.value
+    if (!force && isShown && lastFetchedConfig.value === currentConfigStr) return
 
     const requestId = activeRequestId.value + 1
     activeRequestId.value = requestId
@@ -730,13 +753,13 @@
 
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
-      const timeRange = resolveTimeRange()
-      const { _meta, instanceId, ...requestConfig } = props.config
+      const { _meta, instanceId, ...savedConfig } = props.config
+      const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
       if (requestId !== activeRequestId.value) return
 
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
-        ? resolvePreviousTimeRange(timeRange)
+        ? resolvePreviousTimeRange(timeRange, resolveChartGrouping(props.config))
         : null
       const previousResponse =
         previousRange && !isHeatmap.value
@@ -744,8 +767,9 @@
           : null
       if (requestId !== activeRequestId.value) return
 
-      await fetchWellnessEventOverlays(timeRange)
+      const overlayEvents = await fetchWellnessEventOverlays(timeRange)
       if (requestId !== activeRequestId.value) return
+      wellnessEvents.value = overlayEvents
 
       if ((!response?.datasets || response.datasets.length === 0) && response?.unsupportedReason) {
         if (import.meta.dev) {
@@ -758,7 +782,7 @@
             presetId: props.config?.explorerPresetId
           })
         }
-        error.value = response.unsupportedReason
+        error.value = serverText(response.unsupportedReason)
         chartData.value = null
         lastFetchedConfig.value = currentConfigStr
         return
@@ -776,6 +800,19 @@
           })
         }
         return
+      }
+
+      if (previousRange && previousResponse?.datasets) {
+        const { labels } = previousResponse
+        previousResponse.datasets = previousResponse.datasets.map((dataset) => ({
+          ...dataset,
+          data: alignPreviousPeriod(
+            dataset.data,
+            { labels, startDate: previousRange.startDate },
+            { labels: response.labels, startDate: timeRange.startDate },
+            resolveChartGrouping(props.config)
+          )
+        }))
       }
 
       const { labels, datasets } = buildChart(response, previousResponse)
@@ -809,7 +846,28 @@
     }
   }
 
-  watch(() => props.config, fetchData, { deep: true })
+  watch(localDay, () => {
+    if (props.config.timeRange?.type !== 'fixed') void fetchData()
+  })
+  watch(
+    () => props.config,
+    () => fetchData(),
+    { deep: true }
+  )
+
+  // Workouts deleted or changed elsewhere: fetch again, a hidden tab only once it is seen again
+  const visibility = useDocumentVisibility()
+  let isStale = false
+  function refreshIfStale() {
+    if (!isStale || visibility.value !== 'visible') return
+    isStale = false
+    void fetchData(true)
+  }
+  useActivityRealtime(() => {
+    isStale = true
+    refreshIfStale()
+  })
+  watch(visibility, refreshIfStale)
   // Series labels are built when the data arrives, so a new language needs a new build
   watch(
     () => t.value('chart_squad_average'),
@@ -823,7 +881,7 @@
     () => chartColors.blue,
     () => redraw?.()
   )
-  onMounted(fetchData)
+  onMounted(() => fetchData())
 </script>
 
 <template>

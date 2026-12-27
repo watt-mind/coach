@@ -134,10 +134,20 @@ describe('workout received eligibility rules', () => {
     expect(result).toEqual({ eligible: false, reason: 'duration_below_10_minutes' })
   })
 
-  it('skips workouts older than 24 hours', () => {
+  it('skips workouts that ended more than 24 hours ago', () => {
     const result = evaluateWorkoutReceivedEligibility({
       durationSec: 1200,
-      workoutDate: new Date('2026-02-26T09:59:59.000Z'),
+      workoutDate: new Date('2026-02-26T09:39:59.000Z'),
+      now: new Date('2026-02-27T10:00:00.000Z')
+    })
+
+    expect(result).toEqual({ eligible: false, reason: 'workout_older_than_24_hours' })
+  })
+
+  it('skips workouts that started more than 24 hours ago, however long they took', () => {
+    const result = evaluateWorkoutReceivedEligibility({
+      durationSec: 30 * 3600,
+      workoutDate: new Date('2026-02-26T09:00:00.000Z'),
       now: new Date('2026-02-27T10:00:00.000Z')
     })
 
@@ -155,6 +165,8 @@ describe('workout received eligibility rules', () => {
   })
 })
 
+vi.mock('../../../../server/utils/email-service', () => ({ queueEmail: vi.fn() }))
+
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     workout: {
@@ -170,7 +182,7 @@ vi.mock('../../../../server/utils/db', () => ({
   }
 }))
 vi.mock('../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 vi.mock('../../../../server/utils/workout-email-stream-insights', () => ({
   buildWorkoutStreamInsights: vi.fn(() => {
@@ -234,13 +246,92 @@ describe('email chart stream projection', () => {
   })
 })
 
+describe('threshold in the activity email (CW-1406)', () => {
+  it.each([
+    ['Ride', null, 250],
+    ['Ride', 200, 200],
+    ['Run', null, undefined]
+  ])('measures a %s recorded with an FTP of %s against %s', async (type, recorded, ftp) => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    const { buildWorkoutStreamInsights } =
+      await import('../../../../server/utils/workout-email-stream-insights')
+    const general = { ftp: 250, isDefault: true }
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(general as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(general as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'w',
+      userId: 'user',
+      type,
+      ftp: recorded,
+      source: 'garmin',
+      date: new Date(),
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await expect(
+      queueWorkoutInsightEmail({ workoutId: 'w', triggerType: 'on-analysis-ready' })
+    ).rejects.toThrow('chart projection reached')
+    expect(vi.mocked(buildWorkoutStreamInsights).mock.lastCall![0].ftp).toBe(ftp)
+    expect(prisma.workout.findUnique).toHaveBeenLastCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ ftp: true, source: true }) })
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockReset()
+  })
+})
+
+vi.mock('../../../../server/utils/email-service', () => ({ queueEmail: vi.fn() }))
+it('passes entered zero TSS to the analysis email', async () => {
+  const { prisma } = await import('../../../../server/utils/db')
+  const { queueEmail } = await import('../../../../server/utils/email-service')
+  const { queueWorkoutInsightEmail } =
+    await import('../../../../server/utils/workout-insight-email')
+  const { buildWorkoutStreamInsights } =
+    await import('../../../../server/utils/workout-email-stream-insights')
+  vi.mocked(buildWorkoutStreamInsights).mockReturnValueOnce({ bullets: [] } as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+    id: 'user',
+    timezone: 'UTC',
+    aiAutoAnalyzeWorkouts: true
+  } as any)
+  vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+    id: 'ride',
+    type: 'Ride',
+    userId: 'user',
+    date: new Date(),
+    durationSec: 3600,
+    tss: 0,
+    manuallyEditedFields: ['tss'],
+    trainingLoad: 55
+  } as any)
+  vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+  vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+  await queueWorkoutInsightEmail({ workoutId: 'ride', triggerType: 'on-analysis-ready' })
+  expect(queueEmail).toHaveBeenCalledWith(
+    expect.objectContaining({ props: expect.objectContaining({ tss: 0 }) })
+  )
+})
 describe('analysis emails that must not be sent', () => {
   const day = 24 * 60 * 60 * 1000
 
   it.each([
     ['on-analysis-ready', { isDuplicate: true, date: new Date() }, 'duplicate_workout'],
     ['on-analysis-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours'],
-    ['on-adherence-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours']
+    [
+      'on-adherence-ready',
+      { date: new Date(Date.now() - 15 * day) },
+      'workout_older_than_24_hours'
+    ],
+    [
+      'on-analysis-ready',
+      { date: new Date(Date.now() - 1.2 * day), durationSec: day / 1000 },
+      'workout_older_than_24_hours'
+    ]
   ] as const)('%s: %o', async (triggerType, overrides, reason) => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })
@@ -331,4 +422,136 @@ describe('analysis emails that must not be sent', () => {
       reason
     })
   }
+})
+
+describe('workout summary in the language of the athlete', () => {
+  it('writes the activity summary of the email in German', async () => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      workoutAnalysis: true
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'UTC',
+      uiLanguage: 'de',
+      aiAutoAnalyzeWorkouts: true
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'german',
+      userId: 'user',
+      type: 'Ride',
+      date: new Date(),
+      durationSec: 3600,
+      averageWatts: 150,
+      ftp: 250
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await queueWorkoutInsightEmail({ workoutId: 'german', triggerType: 'on-analysis-ready' })
+
+    const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
+    expect(props.sportLensBody).toMatch(/^Die Durchschnittsleistung lag bei etwa \d+ % der FTP/)
+    expect(props.quickTakeBody).toContain('Regelmäßigkeit')
+    expect(props.loadContextBody).toContain('Belastungsrichtwert')
+  })
+})
+
+describe('recorded zero load in the activity email', () => {
+  it('shows a TSS of 0 and compares a week of zeros with the training before', async () => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      workoutAnalysis: true
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'UTC',
+      aiAutoAnalyzeWorkouts: true
+    } as any)
+    const today = { id: 'walk', userId: 'user', type: 'Ride', date: new Date(), tss: 0 }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      ...today,
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValueOnce([
+      today,
+      { date: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), tss: 200 }
+    ] as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await queueWorkoutInsightEmail({ workoutId: 'walk', triggerType: 'on-analysis-ready' })
+
+    const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
+    expect(props).toMatchObject({ tss: 0, tss7d: 0, loadDeltaPct: -100 })
+  })
+})
+
+describe('threshold email', () => {
+  const hour = 60 * 60 * 1000
+  const queueFor = async (options: object, date = new Date(Date.now() - 2 * hour), user = {}) => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueThresholdUpdateEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      title: 'Long Run',
+      date,
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: 'Athlete', ...user } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce(null)
+    await queueThresholdUpdateEmail({
+      userId: 'user',
+      workoutId: 'run',
+      metric: 'THRESHOLD_PACE',
+      oldValue: 1000 / 3.5,
+      newValue: 250,
+      unit: 's/km',
+      peakValue: 250,
+      peakDurationMinutes: 40,
+      ...options
+    })
+    return vi.mocked(queueEmail).mock.calls[0]?.[0].props
+  }
+
+  it('writes a pace as minutes and its improvement as speed', async () => {
+    expect(await queueFor({})).toMatchObject({
+      oldValue: '4:46',
+      newValue: '4:10',
+      peakValue: '4:10',
+      peakDurationMinutes: 40,
+      unit: '/km',
+      percentIncrease: 14
+    })
+    expect(await queueFor({}, undefined, { distanceUnits: 'Miles' })).toMatchObject({
+      newValue: '6:42',
+      unit: '/mi'
+    })
+    expect(await queueFor({ oldValue: 0 })).toMatchObject({ oldValue: '–' })
+  })
+
+  it('leaves power as it is', async () => {
+    const ftp = { metric: 'FTP', oldValue: 200, newValue: 285, unit: 'W', peakValue: 300 }
+    expect(await queueFor(ftp)).toMatchObject({
+      oldValue: 200,
+      newValue: 285,
+      unit: 'W',
+      peakValue: 300,
+      percentIncrease: 43
+    })
+  })
+
+  it('is not sent for an activity from an import of older days', async () => {
+    expect(await queueFor({}, new Date(Date.now() - 7 * 24 * hour))).toBeUndefined()
+  })
 })

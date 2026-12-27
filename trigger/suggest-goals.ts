@@ -1,8 +1,9 @@
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
@@ -10,13 +11,16 @@ import { nutritionRepository } from '../server/utils/repositories/nutritionRepos
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getUserLocalDate,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
-import { LBS_TO_KG } from '../server/utils/number'
+import { describeBySport } from '../server/utils/training-by-sport'
+import { describeInterruptions, loadInterruptions } from '../server/utils/plans/interruptions'
+import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -72,7 +76,8 @@ const goalSuggestionsSchema = {
           },
           metric: {
             type: 'string',
-            description: "Metric to track (e.g., 'weight_kg', 'ftp_watts', 'weekly_hours')"
+            description:
+              "Metric to track (e.g., 'weight_kg', 'ftp_watts'). For a weekly amount of training in all sports together, exactly 'Hours', 'Workouts' or 'TSS'"
           },
           currentValue: {
             type: 'number',
@@ -181,7 +186,8 @@ export const suggestGoalsTask = task({
       const now = new Date()
       const todayEnd = getEndOfDayUTC(timezone, now)
       const sevenDaysAgo = getStartOfDaysAgoUTC(timezone, 7)
-      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
+      // Today is the last of the 30 days.
+      const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
 
       logger.log('Fetching athlete data for goal suggestions', {
         timezone,
@@ -226,7 +232,6 @@ export const suggestGoalsTask = task({
         workoutRepository.getForUser(userId, {
           startDate: thirtyDaysAgo,
           endDate: todayEnd,
-          limit: 20,
           orderBy: { date: 'desc' },
           includeDuplicates: false,
           select: {
@@ -290,7 +295,9 @@ export const suggestGoalsTask = task({
             currentValue: true,
             targetValue: true,
             targetDate: true,
-            priority: true
+            eventDate: true,
+            priority: true,
+            events: goalRaces(userId)
           }
         }),
         prisma.report.findMany({
@@ -320,23 +327,28 @@ export const suggestGoalsTask = task({
         hasProfile: !!athleteProfile
       })
 
+      const today = getUserLocalDate(timezone, now)
+      const interruptions = await loadInterruptions(
+        prisma,
+        userId,
+        new Date(today.getTime() - 29 * 86400000),
+        today
+      )
+
       // Build context from data
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
           : 0
-      const workoutTypes = [...new Set(recentWorkouts.map((w) => w.type))]
-
-      const avgRecovery =
-        recentWellness.length > 0
-          ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-            recentWellness.length
-          : null
 
       const existingGoalsSummary =
         existingGoals.length > 0
-          ? existingGoals.map((g) => `${g.type}: ${g.title} (Priority: ${g.priority})`).join('\n')
+          ? existingGoals
+              .map(
+                (g) =>
+                  `${g.type}: ${g.title} (Priority: ${g.priority})${describeGoalRaces(g, ' | ', timezone)}`
+              )
+              .join('\n')
           : 'No active goals'
 
       // Extract key insights from athlete profile if available
@@ -358,11 +370,6 @@ Planning Context: ${profile?.planning_context?.current_focus || 'N/A'}`
         weightSourceMode: user?.weightSourceMode,
         weightUnits: user?.weightUnits
       })
-      const effectiveWeightDisplay =
-        effectiveWeight.value && user.weightUnits === 'Pounds'
-          ? effectiveWeight.value / LBS_TO_KG
-          : effectiveWeight.value
-
       // Build comprehensive prompt
       const prompt = `You are a **${aiSettings.aiPersona}** expert endurance sports coach analyzing an athlete's data to suggest personalized, achievable goals.
 Adapt your suggestions and rationale to match your **${aiSettings.aiPersona}** persona.
@@ -386,12 +393,13 @@ ${profileInsights}
 
 RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
-- Total TSS: ${totalTSS.toFixed(0)}
+- Total TSS: ${describeTss(summarizeTss(recentWorkouts))}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
-- Workout types: ${workoutTypes.join(', ')}
-
+- By sport:
+${describeBySport(recentWorkouts) || '  - none'}
+${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}
 RECOVERY TRENDS:
-- Average Recovery Score: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
+- Average Recovery Score: ${formatAverageRecovery(recentWellness)}
 - Recent HRV (rMSSD) trend: ${recentWellness
         .slice(0, 7)
         .map((w) => w.hrv || 'N/A')
@@ -413,6 +421,7 @@ For each suggested goal, provide:
 - Clear, specific title and description
 - Strong rationale explaining WHY this goal makes sense for THIS athlete RIGHT NOW
 - Realistic target values and dates
+- For weight goals use metric weight_kg and return currentValue and targetValue in kilograms, even when writing the title and description in pounds.
 - Prerequisites and success indicators
 - Difficulty assessment
 

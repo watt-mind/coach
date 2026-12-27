@@ -1,6 +1,22 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+
+/** What a check together with an update sees of the workout as it is then. */
+const CURRENT_SESSION_SELECT = {
+  date: true,
+  startTime: true,
+  durationSec: true,
+  tss: true,
+  completed: true,
+  completionStatus: true,
+  structureHash: true,
+  lastStructureEditSource: true
+} as const
+export type CurrentSession = Prisma.PlannedWorkoutGetPayload<{
+  select: typeof CURRENT_SESSION_SELECT
+}>
 
 export const plannedWorkoutRepository = {
   /**
@@ -26,15 +42,20 @@ export const plannedWorkoutRepository = {
    * Throw 404 unless the training week is part of one of the user's plans. Another user's week
    * reads the same as a missing one.
    */
-  async assertTrainingWeekOwned(userId: string, trainingWeekId: unknown) {
+  async assertTrainingWeekOwned(
+    userId: string,
+    trainingWeekId: unknown,
+    client: Prisma.TransactionClient = prisma
+  ) {
     const week =
       typeof trainingWeekId === 'string'
-        ? await prisma.trainingWeek.findFirst({
+        ? await client.trainingWeek.findFirst({
             where: { id: trainingWeekId, block: { plan: { userId } } },
-            select: { id: true }
+            select: { id: true, startDate: true, endDate: true }
           })
         : null
     if (!week) throw createError({ statusCode: 404, message: 'Training week not found' })
+    return week
   },
 
   /**
@@ -80,13 +101,35 @@ export const plannedWorkoutRepository = {
 
   /**
    * Update a planned workout
-   * Enforces userId check if provided
+   * Enforces userId check if provided. With `beforeUpdate`, nothing is saved when it throws for
+   * the schedule as it is stored at that moment; what it writes with `tx` is saved together.
    */
-  async update(id: string, userId: string, data: Prisma.PlannedWorkoutUpdateInput) {
-    const updated = await prisma.plannedWorkout.update({
-      where: { id, userId },
-      data
-    })
+  async update(
+    id: string,
+    userId: string,
+    data: Prisma.PlannedWorkoutUpdateInput,
+    beforeUpdate?: (current: CurrentSession, tx: Prisma.TransactionClient) => void | Promise<void>,
+    /** Throws P2025, without saving anything, when the workout does not match it. */
+    expected?: { description: string | null; syncStatus?: string | null }
+  ) {
+    const args = { where: { id, userId, ...expected }, data }
+    const updated = beforeUpdate
+      ? await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
+          // Runs before the workout, the lock order of the structure generation: otherwise a deadlock.
+          await tx.$queryRaw`
+            SELECT "id" FROM "WorkoutStructureGenerationRun"
+            WHERE "plannedWorkoutId" = ${id} AND "status" IN ('PENDING', 'RUNNING')
+            ORDER BY "id" FOR UPDATE`
+          await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
+          const current = await tx.plannedWorkout.findFirst({
+            where: { id, userId },
+            select: CURRENT_SESSION_SELECT
+          })
+          if (current) await beforeUpdate(current, tx)
+          return await tx.plannedWorkout.update(args)
+        }, USER_LOCK_TRANSACTION)
+      : await prisma.plannedWorkout.update(args)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',
@@ -125,6 +168,7 @@ export const plannedWorkoutRepository = {
       startDate?: Date
       endDate?: Date
       limit?: number
+      offset?: number
       independentOnly?: boolean
       orderBy?:
         | Prisma.PlannedWorkoutOrderByWithRelationInput
@@ -156,7 +200,12 @@ export const plannedWorkoutRepository = {
 
     return prisma.plannedWorkout.findMany({
       where,
-      orderBy: options.orderBy || [{ date: 'asc' }, { startTime: 'asc' }],
+      orderBy:
+        options.orderBy ||
+        (options.offset === undefined
+          ? [{ date: 'asc' }, { startTime: 'asc' }]
+          : [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }]),
+      ...(options.offset !== undefined ? { skip: options.offset } : {}),
       take: options.limit,
       // Prisma takes one of the two
       ...((options.select ? { select: options.select } : { include: options.include }) as {

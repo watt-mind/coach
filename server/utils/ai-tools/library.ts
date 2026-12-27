@@ -1,3 +1,4 @@
+import { refuseWrite } from './write-refusal'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
 import type { AiSettings } from '../ai-user-settings'
@@ -6,6 +7,8 @@ import {
   adaptStructuredWorkout,
   isCanonicalStructuredWorkout
 } from '../../../shared/structured-workout-contract'
+import { sportOfType } from '../../../shared/workout-support-matrix'
+import { markHandSetLoad } from '../template-load'
 import { hasTemplateSteps, prepareTemplateSteps } from '../template-structure'
 
 export const libraryTools = (
@@ -19,7 +22,7 @@ export const libraryTools = (
       title: z.string().describe('The title of the workout'),
       description: z.string().optional().describe('Brief description of the session'),
       type: z.string().describe('Type of workout (e.g. Ride, Run, Swim)'),
-      sport: z.string().default('Cycling').describe('Sport category'),
+      sport: z.string().optional().describe('Sport category'),
       category: z.string().optional().describe('Training category (e.g. Threshold, VO2Max)'),
       structuredWorkout: z.any().describe('The full structured interval JSON definition'),
       durationSec: z.number().int().describe('Total duration in seconds'),
@@ -44,17 +47,19 @@ export const libraryTools = (
             })
           : adaptStructuredWorkout(structure, { source: 'TEMPLATE' })
         if (!canonical || canonical.diagnostics?.length) {
-          return {
+          return refuseWrite({
             success: false,
             message: 'Template has unresolved target units.',
             diagnostics: canonical?.diagnostics
-          }
+          })
         }
         const template = await (prisma as any).workoutTemplate.create({
           data: {
             userId: ownerUserId,
             ...templateData,
-            structuredWorkout: canonical,
+            sport: templateData.sport ?? sportOfType(templateData.type),
+            // Without the mark, a plan takes a 0 for a missing load and estimates one
+            structuredWorkout: markHandSetLoad(canonical, templateData.tss === 0),
             tags: templateData.tags || []
           }
         })
@@ -97,9 +102,10 @@ export const libraryTools = (
         if (args.type) where.type = args.type
         if (args.category) where.category = args.category
 
-        const templates = await (prisma as any).workoutTemplate.findMany({
+        const limit = 10
+        const matches = await (prisma as any).workoutTemplate.findMany({
           where,
-          take: 10,
+          take: limit + 1,
           orderBy: { updatedAt: 'desc' },
           select: {
             id: true,
@@ -112,11 +118,13 @@ export const libraryTools = (
           }
         })
 
+        const templates = matches.slice(0, limit)
         if (templates.length === 0) {
           return { message: 'No matching workout templates found in your library.' }
         }
 
         return {
+          has_more: matches.length > limit,
           templates:
             scope === 'all' && actorUserId !== userId
               ? groupLibraryItemsByOwner(
@@ -141,7 +149,7 @@ export const libraryTools = (
                     template.userId
                   )
                 })),
-          message: `Found ${templates.length} workout templates.`
+          message: `Found ${templates.length} workout ${templates.length === 1 ? 'template' : 'templates'}.`
         }
       } catch (error: any) {
         return { success: false, message: error.message }

@@ -60,7 +60,7 @@
                 {{
                   formatLocalizedDate(item.date, {
                     month: 'short',
-                    day: '2-digit',
+                    day: 'numeric',
                     year: 'numeric',
                     timeZone: 'UTC'
                   })
@@ -69,7 +69,7 @@
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm">
               <span
-                v-if="item.recoveryScore"
+                v-if="item.recoveryScore != null"
                 :class="getRecoveryBadgeClass(item.recoveryScore)"
                 class="px-2 py-0.5 rounded font-semibold text-xs"
               >
@@ -82,7 +82,7 @@
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-toned">
               <div class="font-semibold tabular-nums">
-                {{ item.sleepHours ? formatNumber(item.sleepHours, 1) + ' h' : '-' }}
+                {{ item.sleepHours != null ? formatNumber(item.sleepHours, 1) + ' h' : '-' }}
               </div>
               <div v-if="item.sleepScore" class="text-xs font-medium text-muted">
                 {{ t('table_sleep_quality', { score: item.sleepScore }) }}

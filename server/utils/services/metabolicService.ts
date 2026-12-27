@@ -1,9 +1,11 @@
+import type { PlannedWorkout } from '@prisma/client'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
+import { raceSport } from '../../../shared/race-plan'
 import {
   dailyBaseWindowKey,
-  isMealOfFormerSlotKey,
-  mealMatchesWindowSession
+  mealBelongsToWindow,
+  windowWorkoutIds
 } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
@@ -38,21 +40,44 @@ import {
   carryForwardGlycogen,
   hasLoggedNutritionData,
   estimateDailyCarbTargetGrams,
-  selectRelevantWorkouts,
   ABSORPTION_PROFILES,
   getAbsorbedInInterval,
   getProfileForItem,
-  getDateKey
+  getDateKey,
+  selectRelevantWorkouts
 } from '../nutrition-domain'
+import { FUELING_SPORT_SETTINGS_SELECT } from '../nutrition-domain/energy'
+import {
+  isMarkedDone,
+  selectClosedDayWorkouts,
+  unrecordedSessions
+} from '../nutrition-domain/workout-selection'
+import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
-import type { DayCarryOver } from '../nutrition-domain/types'
-import { DEFAULT_WORKOUT_START_HOUR, getWorkoutDate } from '../nutrition-domain/workout'
+import { eatingDateKey } from '../nutrition/eating-day'
+import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
+import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
+import {
+  CARB_LOADING_DAYS,
+  carbsToLoadAhead,
+  loadCarbs,
+  loadCarbsForRace,
+  raceLoadingTarget
+} from '../nutrition-domain/carb-loading'
+import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
+import type { DayCarryOver, FuelingProfile } from '../nutrition-domain/types'
+import {
+  DEFAULT_WORKOUT_INTENSITY,
+  DEFAULT_WORKOUT_START_HOUR,
+  getWorkoutDate
+} from '../nutrition-domain/workout'
 import {
   getCurrentHydrationDebtMl,
   HYDRATION_DEBT_NUDGE_THRESHOLD_ML,
   MEAL_LINKED_WATER_ML
 } from '../nutrition/hydration'
 import { getUserNutritionSettings } from '../nutrition/settings'
+import { withLockedTargets } from '../nutrition/canonical-targets'
 import { bodyMetricResolver } from './bodyMetricResolver'
 // The two services use each other, only inside their functions
 import { nutritionPlanService } from './nutritionPlanService'
@@ -114,6 +139,7 @@ export const MAX_WAVE_RANGE_SPAN_DAYS = 92
 /** Lean workout select for metabolic simulation and fueling plan generation (excludes rawJson/aiAnalysisJson). */
 const METABOLIC_WORKOUT_SELECT = {
   id: true,
+  externalId: true,
   date: true,
   title: true,
   type: true,
@@ -128,13 +154,15 @@ const METABOLIC_WORKOUT_SELECT = {
   plannedWorkout: {
     select: {
       fuelingStrategy: true,
-      startTime: true
+      startTime: true,
+      category: true
     }
   }
 } as const
 
 const METABOLIC_COMPLETED_WORKOUT_SELECT = {
   id: true,
+  externalId: true,
   date: true,
   title: true,
   type: true,
@@ -166,7 +194,8 @@ const METABOLIC_PLANNED_SELECT = {
   startTime: true,
   fuelingStrategy: true,
   structuredWorkout: true,
-  trainingWeekId: true
+  trainingWeekId: true,
+  completedWorkouts: { where: { isDuplicate: false }, select: { id: true } }
 } as const
 
 /** Lean nutrition select for metabolic simulation and fueling plan generation (excludes rawJson, aiAnalysis, aiAnalysisJson, explanations). */
@@ -203,11 +232,20 @@ const METABOLIC_NUTRITION_SELECT = {
 
 const METABOLIC_STATE_MAX_DEPTH = 5
 
+const METABOLIC_USER_SELECT = {
+  weight: true,
+  weightSourceMode: true,
+  ftp: true,
+  dashboardSettings: true,
+  sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT }
+} as const
+
 interface PreloadedMetabolicAthlete {
   settings: any
   timezone: string
   weightKg: number
   ftp: number
+  sportSettings?: FuelingProfile['sportSettings']
 }
 
 interface PreloadedMetabolicWindow {
@@ -220,6 +258,106 @@ interface PreloadedMetabolicWindow {
   completedByDate: Map<string, any[]>
   plannedByDate: Map<string, any[]>
   severeEvents: SevereSymptomEvent[]
+  loadCarbsAhead: CarbLoader
+  readSavedMeals: SavedMealReader
+}
+
+/** Adds to a day's plan the carbohydrate that the big days after it cannot hold. */
+type CarbLoader = <T extends { windows: any[]; dailyTotals: any }>(
+  date: Date,
+  plan: T
+) => Promise<T>
+
+/** The meals saved in the weekly plans for one day. */
+type SavedMealReader = (date: Date) => Promise<any[]>
+
+/** Reads the saved meals of all the days once, when the first of them is asked for. */
+function createSavedMealReader(userId: string, from: Date, to: Date): SavedMealReader {
+  let mealsByDate: Promise<Map<string, any[]>> | undefined
+  const read = async () => {
+    try {
+      const meals = await prisma.nutritionPlanMeal.findMany({
+        where: { plan: { userId }, date: { gte: from, lte: to } },
+        select: {
+          date: true,
+          windowType: true,
+          scheduledAt: true,
+          status: true,
+          targetJson: true,
+          mealJson: true
+        }
+      })
+      return groupByKey(meals as any[], (meal) => formatDateUTC(meal.date))
+    } catch (err) {
+      console.warn('[metabolicService] Could not read the saved meals:', err)
+      return new Map<string, any[]>()
+    }
+  }
+  return async (date) => (await (mealsByDate ??= read())).get(formatDateUTC(date)) ?? []
+}
+
+/** Whether a day locked by hand has windows of its own, which then stay as they are. */
+function hasLockedPlan(nutrition: any) {
+  return Boolean(nutrition?.isManualLock && nutrition.fuelingPlan?.windows?.length)
+}
+
+/** Whether a session is a race of a kind that has a race plan. */
+function isRace(type?: string | null, category?: string | null) {
+  return RACE_CATEGORIES.includes(category ?? '') && raceSport({ type }) !== null
+}
+
+function addDays(date: Date, days: number) {
+  const result = new Date(date)
+  result.setUTCDate(date.getUTCDate() + days)
+  return result
+}
+
+function groupByKey<T>(rows: T[], keyOf: (row: T) => string) {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return groups
+}
+
+/** Reads once, and again only for a day before the ones already read. */
+function readFromDay<T>(read: (from: Date) => Promise<T>) {
+  let known: { from: Date; value: Promise<T> } | undefined
+  return (from: Date) => {
+    if (!known || from < known.from) known = { from, value: read(from) }
+    return known.value
+  }
+}
+
+/**
+ * On a day that is over, sessions that were not done need no fuel once another one was recorded.
+ * It may also be the same session, imported and not linked to its plan yet. A past day without any
+ * recording keeps its plan: not every athlete records.
+ */
+function withoutMissedSessions(
+  plannedByDate: Map<string, any[]>,
+  completedByDate: Map<string, any[]>,
+  today: Date
+) {
+  const todayKey = formatDateUTC(today)
+  return new Map(
+    [...plannedByDate].map(([key, planned]) => [
+      key,
+      key >= todayKey || !completedByDate.get(key)?.length ? planned : planned.filter(isMarkedDone)
+    ])
+  )
+}
+
+/**
+ * Preloaded sessions come without their activities. One that was done on another day has its
+ * activity there, which the comparison within a day does not see.
+ */
+function withoutLinkedSessions(planned: any[], workouts: any[]) {
+  const linkedIds = new Set(workouts.map((w) => w.plannedWorkoutId).filter(Boolean))
+  return planned.filter((p) => !linkedIds.has(p.id))
 }
 
 export interface PreloadedMetabolicRangeData {
@@ -230,6 +368,7 @@ export interface PreloadedMetabolicRangeData {
     weightSourceMode?: string | null
     ftp?: number | null
     dashboardSettings?: any
+    sportSettings?: FuelingProfile['sportSettings']
   } | null
   weightKg?: number
   nutrition?: any[]
@@ -245,6 +384,9 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 export function waveRangeSpanDays(startDate: Date, endDate: Date) {
   return Math.floor((endDate.getTime() - startDate.getTime()) / MS_PER_DAY) + 1
 }
+
+/** How long before midnight the windows of a next day without a stored plan are worked out. */
+const LATE_IN_DAY_MS = 6 * 60 * 60 * 1000
 
 export const metabolicService = {
   getDailyBaseWindowKey(slotName?: string) {
@@ -276,20 +418,7 @@ export const metabolicService = {
   },
 
   matchPlanMealToWindow(planMeal: any, window: any, timezone: string, dayWindows: any[] = []) {
-    if (!planMeal || !window) return false
-    if (!mealMatchesWindowSession(planMeal, window, dayWindows)) return false
-
-    const windowKey = this.getWindowKey(window, timezone)
-    if (planMeal.windowType === windowKey) return true
-    if (isMealOfFormerSlotKey(planMeal, window, dayWindows)) return true
-
-    // Backwards compatibility: rows written before stable keys used the bare window type, which
-    // could only ever address the first window of that type on the day.
-    if (planMeal.windowType === window.type && windowKey === `${window.type}#1`) return true
-
-    if (window.type === 'DAILY_BASE' && planMeal.windowType === 'DAILY_BASE') return true
-
-    return false
+    return mealBelongsToWindow(planMeal, window, dayWindows, this.getWindowKey(window, timezone))
   },
 
   /**
@@ -370,7 +499,7 @@ export const metabolicService = {
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
-    const [completed, planned] = await Promise.all([
+    const [completed, planned, races] = await Promise.all([
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
         endDate: rangeEnd,
@@ -380,27 +509,40 @@ export const metabolicService = {
         startDate: date,
         endDate: date,
         select: METABOLIC_PLANNED_SELECT
-      })
+      }),
+      loadRaceSessions(userId, date, date, timezone)
     ])
 
-    return selectRelevantWorkouts(completed, planned)
+    return selectRelevantWorkouts(markRaces(completed, races), [
+      ...markRaces(planned, races),
+      ...races
+    ])
   },
 
   /**
-   * Internal helper to get only completed (real, logged) workouts for a date - no planned/ghost
-   * sessions. Used for days being treated as final, where a workout that was planned but never
+   * Internal helper to get only what happened on a date: logged workouts and sessions marked done -
+   * no planned/ghost sessions. Used for days being treated as final, where a workout that was planned but never
    * actually completed must not be simulated as though it happened.
    */
   async getCompletedWorkoutsOnly(userId: string, date: Date, timezone: string) {
     const rangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(date))
     const rangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(date))
 
-    return workoutRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
-      includeDuplicates: false,
-      select: METABOLIC_COMPLETED_WORKOUT_SELECT
-    })
+    const [completed, planned] = await Promise.all([
+      workoutRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: rangeEnd,
+        includeDuplicates: false,
+        select: METABOLIC_COMPLETED_WORKOUT_SELECT
+      }),
+      plannedWorkoutRepository.list(userId, {
+        startDate: date,
+        endDate: date,
+        select: METABOLIC_PLANNED_SELECT
+      })
+    ])
+
+    return selectClosedDayWorkouts(completed, planned ?? [])
   },
 
   /**
@@ -458,13 +600,19 @@ export const metabolicService = {
       getUserNutritionSettings(userId),
       prisma.user.findUnique({
         where: { id: userId },
-        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        select: METABOLIC_USER_SELECT
       })
     ])
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
 
     const [day, carryOver] = await Promise.all([
       this.loadSimulationDay(userId, date, athlete, policy, currentTime),
@@ -526,16 +674,33 @@ export const metabolicService = {
     date: Date,
     dayNutrition: any,
     dayWorkouts: any[],
-    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    athlete: {
+      settings: any
+      timezone: string
+      weightKg: number
+      ftp: number
+      sportSettings?: FuelingProfile['sportSettings']
+    },
     projectPlan: boolean,
     now: Date,
-    preloadedSevereEvents?: readonly SevereSymptomEvent[]
+    preloadedSevereEvents?: readonly SevereSymptomEvent[],
+    loadCarbsAhead?: CarbLoader,
+    readSavedMeals: SavedMealReader = createSavedMealReader(userId, date, date)
   ) {
     const { settings, timezone, weightKg, ftp } = athlete
+    const withMeals = async (plan: any) =>
+      plan?.windows?.length
+        ? {
+            ...plan,
+            windows: this.eatSavedMeals(plan.windows, await readSavedMeals(date), timezone)
+          }
+        : plan
     const isLoggedOrPlanned = dayNutrition && (!projectPlan || dayNutrition.fuelingPlan?.windows)
-    if (isLoggedOrPlanned) return { ...dayNutrition, date }
+    if (isLoggedOrPlanned) {
+      return { ...dayNutrition, date, fuelingPlan: await withMeals(dayNutrition.fuelingPlan) }
+    }
 
-    const profile = this.buildFuelingProfile(settings, weightKg, ftp)
+    const profile = this.buildFuelingProfile(settings, weightKg, ftp, athlete.sportSettings)
     // Only planned rows have a `completed` field
     const contexts = this.resolveDayWorkoutContexts(
       dayWorkouts.filter((w) => w.completed === undefined),
@@ -546,22 +711,176 @@ export const metabolicService = {
     if (!projectPlan) {
       // A day without a saved plan still has a real target. Defaulting to the lowest fuel state's
       // minimum would understate it.
-      return { date, carbsGoal: estimateDailyCarbTargetGrams(profile, contexts, { date }) }
+      return {
+        date,
+        carbsGoal: estimateDailyCarbTargetGrams(profile, contexts, { date }),
+        proteinGoal: dailyProteinTarget(profile),
+        fatGoal: dailyFatTarget(profile)
+      }
     }
 
-    const plan = this.buildFuelingPlanFromContexts(
+    const dayPlan = this.buildFuelingPlanFromContexts(
       profile,
       contexts,
       date,
       this.resolveDayMealSlots(settings, date, timezone),
       await this.getDayFuelingOverride(userId, date, timezone, now, preloadedSevereEvents),
-      timezone
+      timezone,
+      dayNutrition
     )
+    const plan = dayNutrition?.isManualLock
+      ? dayPlan
+      : await (loadCarbsAhead ?? this.createCarbLoader(userId, athlete, date, now))(date, dayPlan)
     return {
       ...dayNutrition,
       date,
-      fuelingPlan: plan,
-      carbsGoal: dayNutrition?.carbsGoal || plan.dailyTotals.carbs
+      fuelingPlan: await withMeals(plan),
+      carbsGoal: dayNutrition?.carbsGoal ?? plan.dailyTotals.carbs
+    }
+  },
+
+  /**
+   * The windows of a day with what the athlete chose to eat in place of the targets: the portion of
+   * a saved meal, and nothing for a meal that is skipped.
+   */
+  eatSavedMeals(windows: any[], meals: any[], timezone: string) {
+    if (meals.length === 0) return windows
+    return windows.map((window) => {
+      const ofWindow = meals.filter((meal) =>
+        this.matchPlanMealToWindow(meal, window, timezone, windows)
+      )
+      const { totals, absorptionType } =
+        ofWindow.find((meal) => this.isActivePlanMeal(meal))?.mealJson ?? {}
+      if (totals) {
+        return {
+          ...window,
+          targetCarbs: Number(totals.carbs) || 0,
+          targetProtein: Number(totals.protein) || 0,
+          targetFat: Number(totals.fat) || 0,
+          absorptionType
+        }
+      }
+      return ofWindow.some((meal) => meal.status === 'SKIPPED')
+        ? { ...window, targetCarbs: 0, targetProtein: 0, targetFat: 0, targetFluid: 0 }
+        : window
+    })
+  },
+
+  /**
+   * The one place that moves carbohydrate from a big day to the days before it, so that every view
+   * of a day gives the same targets. The workouts after `lastDate` are read once, when the first
+   * plan needs them, unless they are given.
+   */
+  createCarbLoader(
+    userId: string,
+    athlete: PreloadedMetabolicAthlete,
+    lastDate: Date,
+    now: Date,
+    known?: {
+      completedByDate: Map<string, any[]>
+      plannedByDate: Map<string, any[]>
+      severeEvents?: readonly SevereSymptomEvent[]
+    },
+    /** Day plans already built, before anything is moved */
+    plans: Map<string, any> = new Map()
+  ): CarbLoader {
+    const { settings, timezone, weightKg, ftp } = athlete
+    const profile = this.buildFuelingProfile(settings, weightKg, ftp, athlete.sportSettings)
+    const to = addDays(lastDate, CARB_LOADING_DAYS)
+
+    const readWorkouts = readFromDay(async (from) => {
+      const [completed, planned, races] = await Promise.all([
+        workoutRepository.getForUser(userId, {
+          startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(from)),
+          endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(to)),
+          includeDuplicates: false,
+          select: METABOLIC_WORKOUT_SELECT
+        }),
+        plannedWorkoutRepository.list(userId, {
+          startDate: from,
+          endDate: to,
+          select: METABOLIC_PLANNED_SELECT
+        }),
+        loadRaceSessions(userId, from, to, timezone)
+      ])
+      const completedByDate = groupByKey(markRaces((completed ?? []) as any[], races), (w) =>
+        getTimestampDateKey(w.date, timezone)
+      )
+      return {
+        completedByDate,
+        plannedByDate: withoutMissedSessions(
+          groupByKey([...markRaces((planned ?? []) as any[], races), ...races], (w) =>
+            formatDateUTC(new Date(w.date))
+          ),
+          completedByDate,
+          getUserLocalDate(timezone, now)
+        )
+      }
+    })
+
+    const readLockedDays = readFromDay(async (from) => {
+      const rows = await nutritionRepository.getForUser(userId, {
+        startDate: from,
+        endDate: to,
+        select: { date: true, isManualLock: true }
+      })
+      return new Set(
+        (rows ?? []).filter((row) => row.isManualLock).map((row) => formatDateUTC(row.date))
+      )
+    })
+
+    const planDay = async (date: Date, contexts: any[]) =>
+      this.buildFuelingPlanFromContexts(
+        profile,
+        contexts,
+        date,
+        this.resolveDayMealSlots(settings, date, timezone),
+        await this.getDayFuelingOverride(userId, date, timezone, now, known?.severeEvents),
+        timezone
+      )
+
+    return async (date, plan) => {
+      const { completedByDate, plannedByDate } = known ?? (await readWorkouts(addDays(date, 1)))
+
+      const laterDays = Array.from({ length: CARB_LOADING_DAYS }, (_, index) => {
+        const day = addDays(date, index + 1)
+        const key = formatDateUTC(day)
+        const contexts = this.resolveDayWorkoutContexts(
+          completedByDate.get(key) || [],
+          plannedByDate.get(key) || [],
+          timezone
+        )
+        return { day, key, contexts }
+      })
+      // Only a day with training has carbohydrate to move. The rest days before it can take some.
+      const lastBigDay = laterDays.findLastIndex(({ contexts }) => contexts.length > 0)
+      if (lastBigDay < 0) return plan
+
+      const raceTarget = plan.dailyTotals.isRescueProtocol
+        ? 0
+        : raceLoadingTarget(
+            laterDays.map(({ contexts }) => contexts),
+            weightKg,
+            settings.fuelState3Max ?? undefined
+          )
+
+      const laterPlans = await Promise.all(
+        laterDays.slice(0, lastBigDay + 1).map(({ day, key, contexts }) => {
+          if (!plans.has(key)) plans.set(key, planDay(day, contexts))
+          return plans.get(key)
+        })
+      )
+      if (laterPlans.every((later) => !later.dailyTotals.unplacedCarbs)) {
+        return loadCarbsForRace(plan, raceTarget, weightKg, now)
+      }
+
+      // A day locked by hand neither gives carbohydrate away nor takes any
+      const lockedDays = await readLockedDays(addDays(date, 1))
+      const openPlans = laterPlans.map((laterPlan, index) =>
+        lockedDays.has(laterDays[index]!.key) ? null : laterPlan
+      )
+      const loaded = loadCarbs(plan, carbsToLoadAhead(openPlans, weightKg), weightKg, now)
+      return loadCarbsForRace(loaded, raceTarget, weightKg, now)
     }
   },
 
@@ -600,12 +919,23 @@ export const metabolicService = {
 
     if (canUsePreloaded) {
       const preloaded = preloadedWindow!
-      const { athlete, nutritionByDate, completedByDate, plannedByDate, severeEvents } = preloaded
+      const {
+        athlete,
+        nutritionByDate,
+        completedByDate,
+        plannedByDate,
+        severeEvents,
+        loadCarbsAhead,
+        readSavedMeals
+      } = preloaded
       const loadDay = async (dayDate: Date, isOpenDay: boolean) => {
         const dateKey = formatDateUTC(dayDate)
         const completed = completedByDate.get(dateKey) || []
         const planned = plannedByDate.get(dateKey) || []
-        const workouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+        const workouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+          completed,
+          planned
+        )
         const nutrition = nutritionByDate.get(dateKey) ?? null
         const simRecord = await this.buildSimulationRecord(
           userId,
@@ -615,7 +945,9 @@ export const metabolicService = {
           athlete,
           isOpenDay,
           currentTime,
-          severeEvents
+          severeEvents,
+          loadCarbsAhead,
+          readSavedMeals
         )
         return { dayWorkouts: workouts, dayNutrition: nutrition, record: simRecord }
       }
@@ -687,7 +1019,8 @@ export const metabolicService = {
     // DERIVE LIVE STATUS FROM POINTS (SINGLE SOURCE OF TRUTH)
     const nowTs = currentTime.getTime()
     const nowIdx = points.findIndex((p) => p.timestamp > nowTs)
-    const activePoint = nowIdx > 0 ? points[nowIdx - 1] : points[points.length - 1]
+    // Before the first point, the day has not begun
+    const activePoint = nowIdx < 0 ? points[points.length - 1] : points[Math.max(0, nowIdx - 1)]
 
     const percentage =
       activePoint?.level ?? (settings?.metabolicFloor ? settings.metabolicFloor * 100 : 60)
@@ -708,6 +1041,7 @@ export const metabolicService = {
     return {
       points,
       dayNutrition,
+      dayWorkouts,
       journeyEvents,
       liveStatus: {
         ...summary,
@@ -715,6 +1049,17 @@ export const metabolicService = {
         state,
         advice
       }
+    }
+  },
+
+  /** The windows a day would get. A failure only costs what is shown of them the evening before. */
+  async getUnsavedWindows(userId: string, date: Date): Promise<any[]> {
+    try {
+      const { plan } = await this.calculateFuelingPlanForDate(userId, date, { persist: false })
+      return (plan as any)?.windows ?? []
+    } catch (error) {
+      console.warn('[metabolicService] could not compute the windows of the next day', error)
+      return []
     }
   },
 
@@ -747,7 +1092,8 @@ export const metabolicService = {
       include: { meals: true }
     })
 
-    const markMeal = plan?.meals?.length ? await loadMealMarker(userId) : <T>(meal: T) => meal
+    const planMeals: any[] = plan?.meals ?? []
+    let markMeal = planMeals.length ? await loadMealMarker(userId) : undefined
 
     const summary = plan?.summaryJson as unknown as NutritionPlanSummary
     const windows = Array.isArray(summary?.windows)
@@ -806,29 +1152,80 @@ export const metabolicService = {
       return Math.max(0, Math.min(1, absorbed / carbs))
     }
 
-    // Windows can overlap or touch, but each logged item is credited to only one of them.
-    const CREDIT_PRIORITY = ['INTRA_WORKOUT', 'PRE_WORKOUT', 'POST_WORKOUT', 'TRANSITION']
-    const creditRank = (type: string) => {
-      const rank = CREDIT_PRIORITY.indexOf(type)
-      return rank === -1 ? CREDIT_PRIORITY.length : rank
-    }
-    const windowsByCreditOrder = [...windows].sort(
-      (a, b) => creditRank(a.type) - creditRank(b.type) || a.start.getTime() - b.start.getTime()
-    )
-
-    const loggedItems = meals.flatMap((meal) => {
-      const mealItems =
-        dayNutrition && Array.isArray((dayNutrition as any)[meal])
-          ? (dayNutrition as any)[meal]
-          : []
-      return mealItems.map((item: any) => {
-        const timeVal = item.logged_at || item.date
-        // Yazio stores the athlete's local time without an offset
-        const at = parseDateTimeInTimezone(timeVal, timezone, date)
-        const creditedWindow = at && windowsByCreditOrder.find((w) => at >= w.start && at < w.end)
-        return { ...item, at, creditedWindow }
+    // The food of a session around midnight is partly logged on the day before or after, and its
+    // window can take food of this day that is planned with another one.
+    const dayBefore = new Date(date)
+    dayBefore.setUTCDate(date.getUTCDate() - 1)
+    const dayAfter = new Date(date)
+    dayAfter.setUTCDate(date.getUTCDate() + 1)
+    const dateKey = formatDateUTC(date)
+    const isToday = getTimestampDateKey(now, timezone) === dateKey
+    const nearbyDays = await Promise.all(
+      [dayBefore, dayAfter].map(async (day) => {
+        const nutrition = (await nutritionRepository.getByDate(userId, day)) as any
+        let stored = nutrition?.fuelingPlan?.windows
+        // Days ahead often have no stored plan. Late in the day the first meal of tomorrow counts.
+        if (day === dayAfter && !stored?.length && isToday) {
+          const msLeft = getEndOfLocalDateUTC(timezone, dateKey).getTime() - now.getTime()
+          if (msLeft < LATE_IN_DAY_MS || !windows.some((w) => w.end >= now)) {
+            stored = await this.getUnsavedWindows(userId, day)
+          }
+        }
+        const dayWindows: any[] = (Array.isArray(stored) ? stored : []).map((w: any) => ({
+          ...w,
+          start: new Date(w.startTime),
+          end: new Date(w.endTime)
+        }))
+        return { date: day, nutrition, windows: dayWindows }
       })
-    })
+    )
+    const nearbyWindows = [...windows, ...nearbyDays.flatMap((day) => day.windows)]
+
+    // A meal for a ride soon after midnight is eaten today, and one after a late ride can go on
+    // from yesterday.
+    const reachesToday = (w: any, day: Date) =>
+      w.type !== 'DAILY_BASE' &&
+      w.end >= now &&
+      (day === dayBefore
+        ? w.start <= now
+        : eatingDateKey(w.type, w.start, formatDateUTC(day), timezone, windowWorkoutIds(w)) ===
+          dateKey)
+    const reachingDays = isToday
+      ? nearbyDays
+          .map((day) => ({
+            ...day,
+            reaching: day.windows.filter((w) => reachesToday(w, day.date))
+          }))
+          .filter(({ reaching }) => reaching.length > 0)
+      : []
+    const shownWindows = [...windows, ...reachingDays.flatMap(({ reaching }) => reaching)]
+
+    const readItems = (nutrition: any, day: Date) =>
+      meals.flatMap((meal) => {
+        const mealItems = Array.isArray(nutrition?.[meal]) ? nutrition[meal] : []
+        return mealItems.map((item: any) => {
+          const timeVal = item.logged_at || item.date
+          // Yazio stores the athlete's local time without an offset
+          const at = parseDateTimeInTimezone(timeVal, timezone, day)
+          const logged = { ...item, mealType: meal, at }
+          return {
+            ...logged,
+            creditedWindow: at && creditedWindowOfItem(windows, logged, nearbyWindows)
+          }
+        })
+      })
+    const loggedItems = [
+      ...readItems(dayNutrition, date),
+      // Of another day only what was eaten around a session of this one
+      ...nearbyDays
+        .flatMap(({ nutrition, date: day }) => readItems(nutrition, day))
+        .filter(
+          ({ creditedWindow }) =>
+            creditedWindow &&
+            creditedWindow.type !== 'DAILY_BASE' &&
+            shownWindows.includes(creditedWindow)
+        )
+    ]
 
     const dayActualCarbs = Math.max(0, Number((dayNutrition as any)?.carbs || 0))
     const inferredTargetFromWindows = windows.reduce(
@@ -838,25 +1235,26 @@ export const metabolicService = {
     const dayTargetCarbs = Math.max(
       0,
       Number(
-        (dayNutrition as any)?.carbsGoal ||
-          summary?.dailyTotals?.carbs ||
-          inferredTargetFromWindows ||
-          0
+        (dayNutrition as any)?.carbsGoal ?? summary?.dailyTotals?.carbs ?? inferredTargetFromWindows
       )
     )
     const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs)
 
-    const windowProgress = windows.map((w: any) => {
+    const progressOf = (
+      w: any,
+      day: { date: Date; windows: any[]; meals: any[]; remainingCarbs: number }
+    ) => {
       const actualCarbs = loggedItems
         .filter((i: any) => i.creditedWindow === w)
         .reduce((sum: number, i: any) => sum + (i.carbs || 0), 0)
 
-      const lockedMeal = plan?.meals.find(
+      const savedMeals = day.meals.filter(
         (pm) =>
-          this.isActivePlanMeal(pm) &&
-          this.matchPlanMealToWindow(pm, w, timezone, windows) &&
-          pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
+          this.matchPlanMealToWindow(pm, w, timezone, day.windows) &&
+          pm.date.toISOString().split('T')[0] === day.date.toISOString().split('T')[0]
       )
+      const lockedMeal = savedMeals.find((pm) => this.isActivePlanMeal(pm))
+      const skippedMeal = lockedMeal ? undefined : savedMeals.find((pm) => pm.status === 'SKIPPED')
 
       const targetCarbs = w.targetCarbs || 0
       // A meal that was eaten is no longer planned. Its carbohydrate counts through the logged food,
@@ -865,8 +1263,17 @@ export const metabolicService = {
       const isEaten = lockedMeal?.status === 'DONE'
       const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
-      const plannedCarbs = isEaten ? 0 : mealCarbs
-      const tickedOffCarbs = isEaten && !isLogged ? mealCarbs : 0
+      // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
+      // been logged too.
+      const eatenCarbs = foodOfPlannedMeal(
+        lockedMeal,
+        w,
+        loggedItems,
+        day.windows,
+        nearbyWindows
+      ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
+      const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
+      const tickedOffCarbs = isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0
 
       const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
       let carryoverCredit = 0
@@ -906,31 +1313,70 @@ export const metabolicService = {
       }
 
       const effectiveUnmetCarbs = Math.max(0, rawUnmetCarbs - carryoverCredit)
-      const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, dayRemainingCarbs))
-      const timingOnly = dayRemainingCarbs <= 0 && effectiveUnmetCarbs > 0
+      const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, day.remainingCarbs))
+      const timingOnly = day.remainingCarbs <= 0 && effectiveUnmetCarbs > 0
 
       return {
         type: w.type,
         windowKey: this.getWindowKey(w, timezone),
         label: this.resolveWindowDisplayLabel(w, timezone),
         slotName: (w as any).slotName,
+        fuelingStrategy: (w as any).fuelingStrategy,
         startTime: w.start.toISOString(),
         endTime: w.end.toISOString(),
         workoutTitle: w.workoutTitle,
+        plannedWorkoutIds: windowWorkoutIds(w),
         targetCarbs,
+        targetProtein: w.targetProtein || 0,
+        targetFat: w.targetFat || 0,
+        targetKcal: w.targetKcal || 0,
         actualCarbs,
         plannedCarbs,
-        planMealId: lockedMeal?.id || null,
-        planMealStatus: lockedMeal?.status || null,
-        lockedMeal: isEaten ? null : markMeal(lockedMeal?.mealJson || null),
+        planMealId: (lockedMeal ?? skippedMeal)?.id || null,
+        planMealStatus: (lockedMeal ?? skippedMeal)?.status || null,
+        lockedMeal:
+          isEaten || !lockedMeal?.mealJson
+            ? null
+            : markMeal
+              ? markMeal(lockedMeal.mealJson)
+              : lockedMeal.mealJson,
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
         timingOnly
       }
-    })
+    }
 
-    const activeOrNext = windowProgress.find((w) => new Date(w.endTime).getTime() >= now.getTime())
+    const windowProgress = windows.map((w: any) =>
+      progressOf(w, { date, windows, meals: planMeals, remainingCarbs: dayRemainingCarbs })
+    )
+
+    const reachingProgress = (
+      await Promise.all(
+        reachingDays.map(async (day) => {
+          const dayPlan = await prisma.nutritionPlan.findFirst({
+            where: { userId, startDate: { lte: day.date }, endDate: { gte: day.date } },
+            include: { meals: true }
+          })
+          const meals: any[] = dayPlan?.meals ?? []
+          if (meals.length > 0) markMeal ??= await loadMealMarker(userId)
+          const goal = day.nutrition?.carbsGoal
+          const remainingCarbs =
+            goal == null ? Infinity : Math.max(0, goal - Number(day.nutrition.carbs || 0))
+          return day.reaching.map((w) => ({
+            ...progressOf(w, { ...day, meals, remainingCarbs }),
+            // The day it is planned with, as in the weekly plan
+            planDate: formatDateUTC(day.date)
+          }))
+        })
+      )
+    ).flat()
+
+    // A meal that the athlete skipped is not offered again.
+    const isAhead = (w: any) => new Date(w.endTime) >= now && w.planMealStatus !== 'SKIPPED'
+    const activeOrNext = [windowProgress.find(isAhead), ...reachingProgress.filter(isAhead)]
+      .filter((w): w is NonNullable<typeof w> & { planDate?: string } => Boolean(w))
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0]
 
     let suggestedIntakeNow: any = null
     if (activeOrNext && activeOrNext.requiredCarbs > 0) {
@@ -961,7 +1407,7 @@ export const metabolicService = {
 
     return {
       timezone,
-      dateKey: formatDateUTC(date),
+      dateKey,
       currentTank: {
         percentage: liveStatus.percentage,
         state: liveStatus.state,
@@ -1007,6 +1453,7 @@ export const metabolicService = {
       orderBy: { timestamp: 'desc' },
       select: {
         category: true,
+        eventType: true,
         severity: true,
         timestamp: true
       }
@@ -1034,11 +1481,17 @@ export const metabolicService = {
         getUserNutritionSettings(userId),
         prisma.user.findUnique({
           where: { id: userId },
-          select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+          select: METABOLIC_USER_SELECT
         })
       ])
       const weightKg = await resolveWeightKg(userId, user)
-      athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+      athlete = {
+        settings,
+        timezone,
+        weightKg,
+        ftp: user?.ftp || 0,
+        sportSettings: user?.sportSettings
+      }
     }
 
     // Depth 0..5 reads days [targetDate - 6d, targetDate] (depth 4 simulates targetDate - 5d
@@ -1049,7 +1502,7 @@ export const metabolicService = {
     const rangeStart = getStartOfLocalDateUTC(athlete.timezone, formatDateUTC(windowStart))
     const rangeEnd = getEndOfLocalDateUTC(athlete.timezone, formatDateUTC(targetDate))
 
-    const [allNutrition, allWorkouts, allPlanned, severeEvents] = await Promise.all([
+    const [allNutrition, allWorkouts, allPlanned, severeEvents, races] = await Promise.all([
       nutritionRepository.getForUser(userId, {
         startDate: windowStart,
         endDate: targetDate,
@@ -1066,7 +1519,8 @@ export const metabolicService = {
         endDate: targetDate,
         select: METABOLIC_PLANNED_SELECT
       }),
-      this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone)
+      this.fetchSevereSymptomEventsForRange(userId, windowStart, targetDate, athlete.timezone),
+      loadRaceSessions(userId, windowStart, targetDate, athlete.timezone)
     ])
 
     // Legacy unit tests may mock `nutritionRepository.getForUser` without a return value.
@@ -1082,7 +1536,7 @@ export const metabolicService = {
     }
 
     const completedByDate = new Map<string, any[]>()
-    for (const workout of allWorkouts) {
+    for (const workout of markRaces(allWorkouts, races)) {
       const key = getDateKey(workout.date, athlete.timezone)
       const bucket = completedByDate.get(key)
       if (bucket) bucket.push(workout)
@@ -1090,7 +1544,7 @@ export const metabolicService = {
     }
 
     const plannedByDate = new Map<string, any[]>()
-    for (const planned of allPlanned) {
+    for (const planned of [...markRaces(allPlanned, races), ...races]) {
       const key = formatDateUTC(new Date(planned.date))
       const bucket = plannedByDate.get(key)
       if (bucket) bucket.push(planned)
@@ -1105,7 +1559,9 @@ export const metabolicService = {
       nutritionByDate,
       completedByDate,
       plannedByDate,
-      severeEvents
+      severeEvents,
+      loadCarbsAhead: this.createCarbLoader(userId, athlete, targetDate, now),
+      readSavedMeals: createSavedMealReader(userId, windowStart, targetDate)
     }
   },
 
@@ -1124,14 +1580,19 @@ export const metabolicService = {
       nutritionByDate,
       completedByDate,
       plannedByDate,
-      severeEvents
+      severeEvents,
+      loadCarbsAhead,
+      readSavedMeals
     } = preloaded
 
     const loadDay = async (dayDate: Date, isOpenDay: boolean) => {
       const dateKey = formatDateUTC(dayDate)
       const completed = completedByDate.get(dateKey) || []
       const planned = plannedByDate.get(dateKey) || []
-      const dayWorkouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+      const dayWorkouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+        completed,
+        planned
+      )
       const dayNutrition = nutritionByDate.get(dateKey) ?? null
       const record = await this.buildSimulationRecord(
         userId,
@@ -1141,7 +1602,9 @@ export const metabolicService = {
         athlete,
         isOpenDay,
         now,
-        severeEvents
+        severeEvents,
+        loadCarbsAhead,
+        readSavedMeals
       )
       return { dayWorkouts, record }
     }
@@ -1605,13 +2068,19 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
 
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
     const now = new Date()
 
     const todayKey = formatDateUTC(getUserLocalDate(timezone))
@@ -1636,7 +2105,8 @@ export const metabolicService = {
       allWorkouts,
       allPlanned,
       journeyEvents,
-      severeEvents
+      severeEvents,
+      races
     ] = await Promise.all([
       this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
       this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
@@ -1666,9 +2136,12 @@ export const metabolicService = {
         },
         orderBy: { timestamp: 'asc' }
       }),
-      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
+      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone),
+      loadRaceSessions(userId, startDate, endDate, timezone)
     ])
 
+    const loadCarbsAhead = this.createCarbLoader(userId, athlete, endDate, now)
+    const readSavedMeals = createSavedMealReader(userId, startDate, endDate)
     let currentStartingGlycogen = firstDayState.startingGlycogen
     let currentStartingFluid = firstDayState.startingFluid
     let carryOver = carryOverInitial
@@ -1677,9 +2150,6 @@ export const metabolicService = {
     allNutrition.forEach((n) => nutritionMap.set(n.date.toISOString().split('T')[0] as string, n))
 
     const workoutsByDate = new Map<string, any[]>()
-    const completedPlannedIds = new Set(
-      allWorkouts.map((w: any) => w.plannedWorkoutId).filter(Boolean)
-    )
 
     const addWorkout = (w: any, key: string) => {
       if (!workoutsByDate.has(key)) workoutsByDate.set(key, [])
@@ -1689,7 +2159,7 @@ export const metabolicService = {
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) - otherwise a late-night or early-morning session shifts
     // onto the wrong day's glycogen simulation.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: a day that has already ended is reconstructed from what actually happened, not from a
     // session that was planned but never completed - the same policy `finalizeDay` and
     // `getDailyTimeline` use for a past day. Only today-or-later keeps planned-but-uncompleted
@@ -1697,15 +2167,15 @@ export const metabolicService = {
     // happened yet.
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
-    allPlanned
-      .filter(
-        (p: any) =>
-          !p.completed &&
-          p.completionStatus !== 'SKIPPED' &&
-          !completedPlannedIds.has(p.id) &&
-          formatDateUTC(p.date) >= todayKey
-      )
-      .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
+    )) {
+      const recorded = workoutsByDate.get(key) || []
+      unrecordedSessions(recorded, planned)
+        .filter((p) => key >= todayKey || isMarkedDone(p))
+        .forEach((p) => addWorkout(p, key))
+    }
 
     const daysDiff = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24))
     for (let i = 0; i <= daysDiff; i++) {
@@ -1731,7 +2201,7 @@ export const metabolicService = {
           date: w.date,
           startTime: startTime,
           durationSec: w.durationSec || w.plannedDuration || 0,
-          intensity: w.intensity || w.workIntensity || 0.6,
+          intensity: w.intensity || w.workIntensity || DEFAULT_WORKOUT_INTENSITY,
           source: w.completed !== undefined ? 'planned' : 'completed'
         })
       })
@@ -1747,7 +2217,9 @@ export const metabolicService = {
           athlete,
           isOpenDay,
           now,
-          severeEvents
+          severeEvents,
+          loadCarbsAhead,
+          readSavedMeals
         ),
         dayWorkouts,
         { ...settings, weight: weightKg }, // Inject converted weight
@@ -1821,7 +2293,10 @@ export const metabolicService = {
       const dateKey = formatDateUTC(dayBefore)
       const completed = preloadedWindow.completedByDate.get(dateKey) || []
       const planned = preloadedWindow.plannedByDate.get(dateKey) || []
-      dayWorkouts = isOpenDay ? selectRelevantWorkouts(completed, planned) : completed
+      dayWorkouts = (isOpenDay ? selectRelevantWorkouts : selectClosedDayWorkouts)(
+        completed,
+        planned
+      )
       const dayNutrition = preloadedWindow.nutritionByDate.get(dateKey) ?? null
       record = await this.buildSimulationRecord(
         userId,
@@ -1831,7 +2306,9 @@ export const metabolicService = {
         athlete,
         isOpenDay,
         now,
-        preloadedWindow.severeEvents
+        preloadedWindow.severeEvents,
+        preloadedWindow.loadCarbsAhead,
+        preloadedWindow.readSavedMeals
       )
     } else {
       const loaded = await this.loadSimulationDay(
@@ -1863,10 +2340,16 @@ export const metabolicService = {
    * across a date range, which is exactly why the range version fetches them once instead of once
    * per day.
    */
-  buildFuelingProfile(settings: any, weightKg: number, ftp: number) {
+  buildFuelingProfile(
+    settings: any,
+    weightKg: number,
+    ftp: number,
+    sportSettings?: FuelingProfile['sportSettings']
+  ) {
     return {
       weight: weightKg,
       ftp: ftp || 0,
+      sportSettings,
       currentCarbMax: settings.currentCarbMax,
       sodiumTarget: settings.sodiumTarget,
       sweatRate: settings.sweatRate ?? undefined,
@@ -1891,7 +2374,8 @@ export const metabolicService = {
       targetAdjustmentPercent: settings.targetAdjustmentPercent ?? 0,
       baseProteinPerKg: settings.baseProteinPerKg,
       baseFatPerKg: settings.baseFatPerKg,
-      dietaryConstraints: dietaryConstraintValues(settings)
+      dietaryConstraints: dietaryConstraintValues(settings),
+      enabledSupplements: settings.enabledSupplements ?? undefined
     }
   },
 
@@ -1905,10 +2389,7 @@ export const metabolicService = {
     timezone: string
   ): any[] {
     const contexts: any[] = []
-    const completedPlannedIds = new Set(
-      completedWorkouts.map((w) => w.plannedWorkoutId).filter(Boolean)
-    )
-    const remainingPlanned = plannedWorkouts.filter((w) => !completedPlannedIds.has(w.id))
+    const remainingPlanned = unrecordedSessions(completedWorkouts, plannedWorkouts)
 
     for (const completed of completedWorkouts) {
       contexts.push({
@@ -1922,11 +2403,13 @@ export const metabolicService = {
         // Windows keep naming the planned session once it is completed.
         plannedWorkoutId: completed.plannedWorkoutId,
         durationHours: (completed.durationSec || 0) / 3600,
-        intensity: completed.intensity || 0.6,
+        intensity: completed.intensity || DEFAULT_WORKOUT_INTENSITY,
         calories: completed.calories,
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,
-        strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined
+        strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
+        isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),
+        raceDurationSec: completed.raceDurationSec
       })
     }
 
@@ -1937,8 +2420,9 @@ export const metabolicService = {
         // The same hour as in the simulation, also for a session without a start time
         startTime: new Date(getWorkoutDate({ ...work, source: 'planned' }, timezone)),
         durationHours: (work.durationSec || 0) / 3600,
-        intensity: work.workIntensity || 0.5,
-        strategyOverride: work.fuelingStrategy || undefined
+        intensity: work.workIntensity || DEFAULT_WORKOUT_INTENSITY,
+        strategyOverride: work.fuelingStrategy || undefined,
+        isRace: work.isRace || isRace(work.type, work.category)
       })
     }
 
@@ -1986,16 +2470,18 @@ export const metabolicService = {
     targetDateStart: Date,
     mealSlots: { name: string; at: Date }[],
     dayOverride: FuelingOverride | null,
-    timezone: string
+    timezone: string,
+    /** The stored day. Where it is locked by hand, its targets are kept. */
+    nutrition?: any
   ) {
     // A rescue strategy is for the sessions whose fueling falls into its 24 hours. A day that only
     // has other sessions is planned as usual.
     const isRescued = (context: any) => {
       if (!dayOverride?.strategy) return false
       const start = new Date(context.startTime).getTime()
-      const from = start - (profile.preWorkoutWindow || 90) * 60000
+      const from = start - (profile.preWorkoutWindow ?? 90) * 60000
       const until =
-        start + (context.durationSec || 0) * 1000 + (profile.postWorkoutWindow || 60) * 60000
+        start + (context.durationSec || 0) * 1000 + (profile.postWorkoutWindow ?? 60) * 60000
       return from < dayOverride.activeUntil.getTime() && until > dayOverride.activeFrom.getTime()
     }
     const sessions = contexts.filter((c) => c.type !== 'Rest' && (c.durationSec || 0) > 0)
@@ -2010,7 +2496,14 @@ export const metabolicService = {
       {
         date: targetDateStart,
         mealSlots,
-        carbAdjustment: override?.carbAdjustment ?? 1
+        carbAdjustment: override?.carbAdjustment ?? 1,
+        ...(nutrition?.isManualLock && {
+          dailyTargets: {
+            carbs: nutrition.carbsGoal,
+            protein: nutrition.proteinGoal,
+            fat: nutrition.fatGoal
+          }
+        })
       }
     )
 
@@ -2022,20 +2515,28 @@ export const metabolicService = {
     const uniqueNotes = Array.from(new Set([...dayPlan.notes, ...(override?.notes || [])]))
     const macroCalories = dayPlan.dailyTotals.calories
     const energyTarget = dayPlan.dailyTotals.baseCalories + dayPlan.dailyTotals.activityCalories
-    const calories =
+    // Not less than the meals add up to, but on a rest day not more than is spent either
+    const calories = Math.max(
+      energyTarget + dayPlan.dailyTotals.adjustmentCalories,
+      // Losing weight never goes below resting needs
+      Math.min(energyTarget, profile.bmr || 0),
       dayPlan.dailyTotals.activityCalories > 0
-        ? Math.max(energyTarget + dayPlan.dailyTotals.adjustmentCalories, macroCalories)
-        : energyTarget + dayPlan.dailyTotals.adjustmentCalories
+        ? macroCalories
+        : Math.min(energyTarget, macroCalories)
+    )
 
-    return {
-      windows: labelledWindows,
-      notes: uniqueNotes,
-      dailyTotals: {
-        ...dayPlan.dailyTotals,
-        calories,
-        isRescueProtocol: override?.isRescueProtocol || false
-      }
-    }
+    return withLockedTargets(
+      {
+        windows: labelledWindows,
+        notes: uniqueNotes,
+        dailyTotals: {
+          ...dayPlan.dailyTotals,
+          calories,
+          isRescueProtocol: override?.isRescueProtocol || false
+        }
+      },
+      nutrition
+    )
   },
 
   /**
@@ -2065,15 +2566,37 @@ export const metabolicService = {
     return remediationService.getActiveFuelingOverride(userId, now)
   },
 
-  /** New windows replace the stored ones, so the saved meals are marked on them again. */
+  /** New windows replace the stored ones, so the weekly plan follows and its meals are marked. */
   async keepSavedMeals(userId: string, dateKey: string, plan: { windows: any[] }) {
     try {
       const mealPlan = await nutritionPlanService.findPlanForDate(userId, dateKey)
       if (mealPlan) {
+        await nutritionPlanService.followDayPlan(userId, mealPlan, dateKey, plan)
         plan.windows = nutritionPlanService.markSavedMeals(plan.windows, mealPlan.meals || [])
       }
     } catch (err) {
       console.warn('[metabolicService] Could not mark the saved meals:', err)
+    }
+  },
+
+  /** Stores the plan of a day with its targets, and the saved meals that belong to its windows. */
+  async saveFuelingPlan(userId: string, date: Date, plan: { windows: any[]; dailyTotals: any }) {
+    await this.keepSavedMeals(userId, formatDateUTC(date), plan)
+    const data = {
+      fuelingPlan: plan as any,
+      sourcePrecedence: 'AI',
+      caloriesGoal: plan.dailyTotals.calories,
+      carbsGoal: plan.dailyTotals.carbs,
+      proteinGoal: plan.dailyTotals.protein,
+      fatGoal: plan.dailyTotals.fat
+    }
+    await nutritionRepository.upsert(userId, date, { userId, date, ...data }, data)
+
+    // A meal can be locked or unlocked between the marking and the write.
+    try {
+      await nutritionPlanService.syncNutritionLocksForDate(userId, date)
+    } catch (err) {
+      console.warn('[metabolicService] Could not mark the saved meals again:', err)
     }
   },
 
@@ -2101,16 +2624,21 @@ export const metabolicService = {
     const persist = options.persist ?? true
     const targetDateStart = new Date(date)
     targetDateStart.setUTCHours(0, 0, 0, 0)
-    const targetDateEnd = new Date(targetDateStart)
-    targetDateEnd.setUTCHours(23, 59, 59, 999)
+    // The big days after this one can move carbohydrate to it
+    const lastDate = addDays(targetDateStart, CARB_LOADING_DAYS)
+    const lastDateEnd = new Date(lastDate)
+    lastDateEnd.setUTCHours(23, 59, 59, 999)
 
     const existingNutrition = await nutritionRepository.getByDate(userId, targetDateStart)
-    if (persist && existingNutrition?.isManualLock) {
+    if (
+      existingNutrition &&
+      ((persist && existingNutrition.isManualLock) || hasLockedPlan(existingNutrition))
+    ) {
       return {
         success: true,
         skipped: true,
         reason: 'MANUAL_LOCK',
-        plan: existingNutrition.fuelingPlan
+        plan: withLockedTargets(existingNutrition.fuelingPlan as any, existingNutrition)
       }
     }
 
@@ -2119,19 +2647,17 @@ export const metabolicService = {
     // Workout.date is an instant, so completed workouts are bounded by the user's local day.
     // Planned workouts are date-only and keep the UTC bounds.
     const dateKey = formatDateUTC(targetDateStart)
-    const [plannedWorkouts, completedWorkouts] = await Promise.all([
+    const [allPlanned, allCompleted, races] = await Promise.all([
       prisma.plannedWorkout.findMany({
         where: {
           userId,
           date: {
             gte: targetDateStart,
-            lte: targetDateEnd
-          },
-          completed: {
-            not: true
+            lte: lastDateEnd
           },
           // Never null: the column defaults to PENDING
           completionStatus: { not: 'SKIPPED' },
+          // A session marked done without an activity still needs its fuel
           completedWorkouts: {
             none: { isDuplicate: false }
           }
@@ -2145,61 +2671,75 @@ export const metabolicService = {
           isDuplicate: false,
           date: {
             gte: getStartOfLocalDateUTC(timezone, dateKey),
-            lte: getEndOfLocalDateUTC(timezone, dateKey)
+            lte: getEndOfLocalDateUTC(timezone, formatDateUTC(lastDate))
           }
         },
         orderBy: { date: 'asc' },
         select: METABOLIC_WORKOUT_SELECT
-      })
+      }),
+      loadRaceSessions(userId, targetDateStart, lastDate, timezone)
     ])
+    const now = new Date()
+    const completedByDate = groupByKey(markRaces(allCompleted, races), (w) =>
+      getTimestampDateKey(w.date, timezone)
+    )
+    const plannedByDate = withoutMissedSessions(
+      groupByKey([...markRaces(allPlanned as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
+      completedByDate,
+      getUserLocalDate(timezone, now)
+    )
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+      select: METABOLIC_USER_SELECT
     })
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
+    const profile = this.buildFuelingProfile(
+      settings,
+      weightKg,
+      user?.ftp || 0,
+      user?.sportSettings
+    )
 
     // Check for symptom-based overrides
-    const override = await this.getDayFuelingOverride(userId, targetDateStart, timezone, new Date())
-    const contexts = this.resolveDayWorkoutContexts(completedWorkouts, plannedWorkouts, timezone)
+    const override = await this.getDayFuelingOverride(userId, targetDateStart, timezone, now)
+    const contexts = this.resolveDayWorkoutContexts(
+      completedByDate.get(dateKey) || [],
+      plannedByDate.get(dateKey) || [],
+      timezone
+    )
     const mealSlots = this.resolveDayMealSlots(settings, targetDateStart, timezone)
 
-    const finalPlan = this.buildFuelingPlanFromContexts(
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
+    const loadCarbsAhead = this.createCarbLoader(userId, athlete, targetDateStart, now, {
+      completedByDate,
+      plannedByDate
+    })
+    const dayPlan = this.buildFuelingPlanFromContexts(
       profile,
       contexts,
       targetDateStart,
       mealSlots,
       override,
-      timezone
+      timezone,
+      existingNutrition
     )
+    const finalPlan = existingNutrition?.isManualLock
+      ? dayPlan
+      : await loadCarbsAhead(targetDateStart, dayPlan)
 
     if (persist) {
-      await this.keepSavedMeals(userId, dateKey, finalPlan)
-      await nutritionRepository.upsert(
-        userId,
-        targetDateStart,
-        {
-          userId,
-          date: targetDateStart,
-          fuelingPlan: finalPlan as any,
-          sourcePrecedence: 'AI',
-          caloriesGoal: finalPlan.dailyTotals.calories,
-          carbsGoal: finalPlan.dailyTotals.carbs,
-          proteinGoal: finalPlan.dailyTotals.protein,
-          fatGoal: finalPlan.dailyTotals.fat
-        },
-        {
-          fuelingPlan: finalPlan as any,
-          sourcePrecedence: 'AI',
-          caloriesGoal: finalPlan.dailyTotals.calories,
-          carbsGoal: finalPlan.dailyTotals.carbs,
-          proteinGoal: finalPlan.dailyTotals.protein,
-          fatGoal: finalPlan.dailyTotals.fat
-        }
-      )
+      await this.saveFuelingPlan(userId, targetDateStart, finalPlan)
     }
 
     return {
@@ -2269,26 +2809,32 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
+    const profile = this.buildFuelingProfile(
+      settings,
+      weightKg,
+      user?.ftp || 0,
+      user?.sportSettings
+    )
 
     const localRangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart))
     const localRangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
+    // The big days after the range can move carbohydrate into it
+    const lastDate = addDays(dayCursorEnd, CARB_LOADING_DAYS)
 
     // --- 2. Workouts + existing nutrition + severe symptom events for the FULL range, fetched ONCE ---
-    const [rawPlannedWorkouts, completedWorkouts, existingNutritionRows, severeEvents] =
+    const [rawPlannedWorkouts, completedWorkouts, existingNutritionRows, severeEvents, races] =
       await Promise.all([
         preloaded?.plannedWorkouts !== undefined
           ? Promise.resolve(preloaded.plannedWorkouts)
           : prisma.plannedWorkout.findMany({
               where: {
                 userId,
-                date: { gte: rangeStart, lte: rangeEnd },
-                completed: { not: true },
+                date: { gte: rangeStart, lte: addDays(rangeEnd, CARB_LOADING_DAYS) },
                 completionStatus: { not: 'SKIPPED' },
                 completedWorkouts: { none: { isDuplicate: false } }
               },
@@ -2308,7 +2854,7 @@ export const metabolicService = {
                 isDuplicate: false,
                 date: {
                   gte: localRangeStart,
-                  lte: localRangeEnd
+                  lte: getEndOfLocalDateUTC(timezone, formatDateUTC(lastDate))
                 }
               },
               orderBy: { date: 'asc' },
@@ -2326,44 +2872,43 @@ export const metabolicService = {
               endDate: rangeEnd,
               select: METABOLIC_NUTRITION_SELECT
             }),
-        this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, dayCursorEnd, timezone)
+        this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, lastDate, timezone),
+        loadRaceSessions(userId, dayCursorStart, lastDate, timezone)
       ])
 
-    const completedPlannedIds =
-      preloaded?.plannedWorkouts !== undefined
-        ? new Set(
-            (preloaded.workouts ?? completedWorkouts)
-              .map((w: any) => w.plannedWorkoutId)
-              .filter(Boolean)
-          )
-        : null
     const plannedWorkouts =
       preloaded?.plannedWorkouts !== undefined
-        ? rawPlannedWorkouts.filter((w: any) => {
-            const d = new Date(w.date)
-            return (
-              d >= rangeStart &&
-              d <= rangeEnd &&
-              w.completed !== true &&
-              w.completionStatus !== 'SKIPPED' &&
-              !completedPlannedIds?.has(w.id)
-            )
-          })
+        ? withoutLinkedSessions(rawPlannedWorkouts, preloaded.workouts ?? completedWorkouts).filter(
+            (w: any) => {
+              const d = new Date(w.date)
+              return d >= rangeStart && d <= rangeEnd && w.completionStatus !== 'SKIPPED'
+            }
+          )
         : rawPlannedWorkouts
 
-    const plannedByDate = new Map<string, any[]>()
-    plannedWorkouts.forEach((w: any) => {
-      const key = formatDateUTC(w.date)
-      if (!plannedByDate.has(key)) plannedByDate.set(key, [])
-      plannedByDate.get(key)!.push(w)
-    })
+    const completedByDate = groupByKey(markRaces(completedWorkouts as any[], races), (w) =>
+      getTimestampDateKey(w.date, timezone)
+    )
+    const plannedByDate = withoutMissedSessions(
+      groupByKey([...markRaces(plannedWorkouts as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
+      completedByDate,
+      getUserLocalDate(timezone, now)
+    )
 
-    const completedByDate = new Map<string, any[]>()
-    completedWorkouts.forEach((w: any) => {
-      const key = getTimestampDateKey(w.date, timezone)
-      if (!completedByDate.has(key)) completedByDate.set(key, [])
-      completedByDate.get(key)!.push(w)
-    })
+    const dayPlans = new Map<string, any>()
+    // Workouts given by the caller stop at the end of its range
+    const isPreloaded =
+      preloaded?.plannedWorkouts !== undefined || preloaded?.workouts !== undefined
+    const loadCarbsAhead = this.createCarbLoader(
+      userId,
+      { settings, timezone, weightKg, ftp: user?.ftp || 0, sportSettings: user?.sportSettings },
+      dayCursorEnd,
+      now,
+      isPreloaded ? undefined : { completedByDate, plannedByDate, severeEvents },
+      dayPlans
+    )
 
     const nutritionByDate = new Map<string, any>()
     existingNutritionRows.forEach((n: any) => nutritionByDate.set(formatDateUTC(n.date), n))
@@ -2378,18 +2923,19 @@ export const metabolicService = {
       (dayCursorEnd.getTime() - dayCursorStart.getTime()) / (1000 * 60 * 60 * 24)
     )
 
+    // Every day is planned on its own first, since the days before a big one take its surplus
     for (let i = 0; i <= daysDiff; i++) {
       const date = new Date(dayCursorStart)
       date.setUTCDate(dayCursorStart.getUTCDate() + i)
       const dateKey = formatDateUTC(date)
 
       const existingNutrition = nutritionByDate.get(dateKey)
-      if (persist && existingNutrition?.isManualLock) {
+      if ((persist && existingNutrition?.isManualLock) || hasLockedPlan(existingNutrition)) {
         results.set(dateKey, {
           success: true,
           skipped: true,
           reason: 'MANUAL_LOCK',
-          plan: existingNutrition.fuelingPlan
+          plan: withLockedTargets(existingNutrition.fuelingPlan as any, existingNutrition)
         })
         continue
       }
@@ -2402,39 +2948,28 @@ export const metabolicService = {
       const contexts = this.resolveDayWorkoutContexts(dayCompleted, dayPlanned, timezone)
       const mealSlots = this.resolveDayMealSlots(settings, date, timezone)
 
-      const finalPlan = this.buildFuelingPlanFromContexts(
-        profile,
-        contexts,
-        date,
-        mealSlots,
-        override,
-        timezone
+      dayPlans.set(
+        dateKey,
+        this.buildFuelingPlanFromContexts(
+          profile,
+          contexts,
+          date,
+          mealSlots,
+          override,
+          timezone,
+          existingNutrition
+        )
       )
+    }
+
+    for (const [dateKey, dayPlan] of [...dayPlans]) {
+      const date = new Date(`${dateKey}T00:00:00Z`)
+      const finalPlan = nutritionByDate.get(dateKey)?.isManualLock
+        ? dayPlan
+        : await loadCarbsAhead(date, dayPlan)
 
       if (persist) {
-        await this.keepSavedMeals(userId, dateKey, finalPlan)
-        await nutritionRepository.upsert(
-          userId,
-          date,
-          {
-            userId,
-            date,
-            fuelingPlan: finalPlan as any,
-            sourcePrecedence: 'AI',
-            caloriesGoal: finalPlan.dailyTotals.calories,
-            carbsGoal: finalPlan.dailyTotals.carbs,
-            proteinGoal: finalPlan.dailyTotals.protein,
-            fatGoal: finalPlan.dailyTotals.fat
-          },
-          {
-            fuelingPlan: finalPlan as any,
-            sourcePrecedence: 'AI',
-            caloriesGoal: finalPlan.dailyTotals.calories,
-            carbsGoal: finalPlan.dailyTotals.carbs,
-            proteinGoal: finalPlan.dailyTotals.protein,
-            fatGoal: finalPlan.dailyTotals.fat
-          }
-        )
+        await this.saveFuelingPlan(userId, date, finalPlan)
       }
 
       results.set(dateKey, { success: true, skipped: false, plan: finalPlan })
@@ -2446,9 +2981,8 @@ export const metabolicService = {
   /**
    * Fetches and synthesizes future fueling targets for the next few days.
    *
-   * Windows, baseline slots and per-sitting caps all come from the shared day builder; this method
-   * only adds what is genuinely multi-day: carb-loading debt that flows backwards into the days
-   * before a big session, and hydration debt carried in from yesterday.
+   * Windows, baseline slots, per-sitting caps and carb loading all come from the shared day plans;
+   * this method only adds the hydration debt carried in from yesterday.
    */
   async getUpcomingFuelingWindows(userId: string, daysAhead: number = 7) {
     const [timezone, settings, user] = await Promise.all([
@@ -2456,19 +2990,22 @@ export const metabolicService = {
       getUserNutritionSettings(userId),
       prisma.user.findUnique({
         where: { id: userId },
-        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        select: METABOLIC_USER_SELECT
       })
     ])
     const today = getUserLocalDate(timezone)
     const weightKg = await resolveWeightKg(userId, user)
 
     const weight = weightKg
-    const MEAL_CAP = weight * 2.0 // 2.0g/kg per sitting
     const now = Date.now()
     const isOver = (window: any) => new Date(window.endTime).getTime() <= now
 
     const endDate = new Date(today)
     endDate.setUTCDate(today.getUTCDate() + Math.max(0, daysAhead - 1))
+
+    // A window around midnight is planned with the day before or after the one it is eaten on.
+    const readStart = addDays(today, -1)
+    const readEnd = addDays(endDate, 1)
 
     const sharedPreloaded: PreloadedMetabolicRangeData = {
       timezone,
@@ -2485,7 +3022,7 @@ export const metabolicService = {
         sharedPreloaded
       ),
       daysAhead > 0
-        ? this.calculateFuelingPlansForRange(userId, today, endDate, {
+        ? this.calculateFuelingPlansForRange(userId, readStart, readEnd, {
             persist: false,
             preloaded: sharedPreloaded
           })
@@ -2494,8 +3031,8 @@ export const metabolicService = {
         ? prisma.nutritionPlan.findMany({
             where: {
               userId,
-              startDate: { lte: endDate },
-              endDate: { gte: today }
+              startDate: { lte: readEnd },
+              endDate: { gte: readStart }
             },
             include: { meals: true }
           })
@@ -2507,9 +3044,7 @@ export const metabolicService = {
     let markMeal: Awaited<ReturnType<typeof loadMealMarker>> | undefined
 
     // Pass 1: Build daily entries from the batched range plans and nutrition plans
-    for (let i = 0; i < daysAhead; i++) {
-      const date = new Date(today)
-      date.setUTCDate(today.getUTCDate() + i)
+    for (let date = readStart; daysAhead > 0 && date <= readEnd; date = addDays(date, 1)) {
       const dateStr = formatDateUTC(date)
 
       const dayPlan = rangePlans.get(dateStr)
@@ -2539,42 +3074,36 @@ export const metabolicService = {
       days.push({
         date,
         dateKey: dateStr,
-        unplacedCarbs: Number(plan?.dailyTotals?.unplacedCarbs || 0),
         windows: windowsWithLocks
       })
     }
 
-    // Pass 2: Carb loading. Each day's windows are already filled and capped by the day builder,
-    // so the only cross-day work left is moving carbohydrate that will not fit inside a big day
-    // into the days before it.
-    let carryOverDebt = 0
-    for (let i = days.length - 1; i >= 0; i--) {
-      const day = days[i]
-      const eatingWindows = day.windows.filter(
-        (w: any) => w.type !== 'INTRA_WORKOUT' && w.type !== 'WORKOUT_EVENT' && !isOver(w)
+    // Pass 2: Flatten, then apply hydration debt
+    const allWindows = days
+      .flatMap((d) =>
+        d.windows.map((w: any) => ({
+          ...w,
+          dateKey: d.dateKey,
+          eatingDateKey: eatingDateKey(
+            w.type,
+            w.startTime,
+            d.dateKey,
+            timezone,
+            windowWorkoutIds(w)
+          )
+        }))
       )
-
-      let toPlace = carryOverDebt
-      for (const w of eatingWindows) {
-        if (toPlace <= 0) break
-        const planned = Number(w.targetCarbs || 0)
-        const capacity = Math.floor(Math.min(MEAL_CAP, w.maxCarbs ?? MEAL_CAP) - planned)
-        const add = Math.min(capacity, toPlace)
-        if (add <= 0) continue
-        w.targetCarbs = planned + add
-        if (w.targetKcal !== undefined) w.targetKcal += add * 4
-        w.advice = 'Carb loading: extra carbohydrate moved here for a big day ahead.'
-        toPlace -= add
-      }
-
-      // What this day could not hold flows further back.
-      carryOverDebt = toPlace + day.unplacedCarbs
-    }
-
-    // Pass 3: Flatten, then apply hydration debt
-    const allWindowsSorted = days
-      .flatMap((d) => d.windows.map((w: any) => ({ ...w, dateKey: d.dateKey })))
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
+
+    // Yesterday is listed, with all its windows, only while one of them is still open.
+    const todayKey = formatDateUTC(today)
+    const yesterdayKey = formatDateUTC(readStart)
+    const isYesterdayOpen = allWindows.some((w) => w.eatingDateKey === yesterdayKey && !isOver(w))
+    const firstKey = isYesterdayOpen ? yesterdayKey : todayKey
+    const lastKey = formatDateUTC(endDate)
+    const allWindowsSorted = allWindows.filter(
+      (w) => w.eatingDateKey >= firstKey && w.eatingDateKey <= lastKey
+    )
 
     if (hydrationDebt > 0) {
       let remainingDebt = hydrationDebt
@@ -2655,14 +3184,20 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
 
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
 
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
     const now = new Date()
     const today = getUserLocalDate(timezone)
     const todayKey = formatDateUTC(today)
@@ -2677,43 +3212,50 @@ export const metabolicService = {
       now
     )
 
-    const [initialDayState, carryOverInitial, allNutrition, allWorkouts, allPlanned, severeEvents] =
-      await Promise.all([
-        this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
-        this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
-        preloaded?.nutrition !== undefined
-          ? Promise.resolve(preloaded.nutrition)
-          : nutritionRepository.getForUser(userId, {
-              startDate,
-              endDate,
-              select: METABOLIC_NUTRITION_SELECT
-            }),
-        preloaded?.workouts !== undefined
-          ? Promise.resolve(preloaded.workouts)
-          : workoutRepository.getForUser(userId, {
-              startDate: rangeStart,
-              endDate: rangeEnd,
-              includeDuplicates: false,
-              select: METABOLIC_WORKOUT_SELECT
-            }),
-        preloaded?.plannedWorkouts !== undefined
-          ? Promise.resolve(preloaded.plannedWorkouts)
-          : plannedWorkoutRepository.list(userId, {
-              startDate,
-              endDate,
-              select: METABOLIC_PLANNED_SELECT
-            }),
-        this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone)
-      ])
+    const [
+      initialDayState,
+      carryOverInitial,
+      allNutrition,
+      allWorkouts,
+      allPlanned,
+      severeEvents,
+      races
+    ] = await Promise.all([
+      this.getMetabolicStateForDate(userId, startDate, 0, preloadedStartWindow),
+      this.getCarryOverInto(userId, startDate, athlete, now, preloadedStartWindow),
+      preloaded?.nutrition !== undefined
+        ? Promise.resolve(preloaded.nutrition)
+        : nutritionRepository.getForUser(userId, {
+            startDate,
+            endDate,
+            select: METABOLIC_NUTRITION_SELECT
+          }),
+      preloaded?.workouts !== undefined
+        ? Promise.resolve(preloaded.workouts)
+        : workoutRepository.getForUser(userId, {
+            startDate: rangeStart,
+            endDate: rangeEnd,
+            includeDuplicates: false,
+            select: METABOLIC_WORKOUT_SELECT
+          }),
+      preloaded?.plannedWorkouts !== undefined
+        ? Promise.resolve(
+            withoutLinkedSessions(preloaded.plannedWorkouts, preloaded.workouts ?? [])
+          )
+        : plannedWorkoutRepository.list(userId, {
+            startDate,
+            endDate,
+            select: METABOLIC_PLANNED_SELECT
+          }),
+      this.fetchSevereSymptomEventsForRange(userId, startDate, endDate, timezone),
+      loadRaceSessions(userId, startDate, endDate, timezone)
+    ])
 
     // Map data for fast lookup
     const nutritionMap = new Map()
     allNutrition.forEach((n) => nutritionMap.set(n.date.toISOString().split('T')[0] as string, n))
 
     const workoutsByDate = new Map<string, any[]>()
-    const completedPlannedIds = new Set(
-      allWorkouts.map((w: any) => w.plannedWorkoutId).filter(Boolean)
-    )
 
     // Helper to group by local date
     const addWorkout = (w: any, key: string) => {
@@ -2723,20 +3265,22 @@ export const metabolicService = {
 
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
-    allPlanned
-      .filter(
-        (p: any) =>
-          !p.completed &&
-          p.completionStatus !== 'SKIPPED' &&
-          !completedPlannedIds.has(p.id) &&
-          formatDateUTC(p.date) >= todayKey
-      )
-      .forEach((p) => addWorkout(p, formatDateUTC(p.date)))
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
+    )) {
+      const recorded = workoutsByDate.get(key) || []
+      unrecordedSessions(recorded, planned)
+        .filter((p) => key >= todayKey || isMarkedDone(p))
+        .forEach((p) => addWorkout(p, key))
+    }
 
     // 3. Single-pass simulation through the range
     const statesByDate = new Map<string, { startingGlycogen: number; startingFluid: number }>()
+    const loadCarbsAhead = this.createCarbLoader(userId, athlete, endDate, now)
+    const readSavedMeals = createSavedMealReader(userId, startDate, endDate)
     let currentGlycogen = initialDayState.startingGlycogen
     let currentFluid = initialDayState.startingFluid
     let carryOver = carryOverInitial
@@ -2767,7 +3311,9 @@ export const metabolicService = {
           athlete,
           isOpenDay,
           now,
-          severeEvents
+          severeEvents,
+          loadCarbsAhead,
+          readSavedMeals
         ),
         dayWorkouts,
         { ...settings, weight: weightKg }, // Inject converted weight
@@ -2824,21 +3370,30 @@ export const metabolicService = {
     const defaultStartTime = `${DEFAULT_WORKOUT_START_HOUR}:00`
     // Today's session that has passed is no alert.
     const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
-    const morningHardWorkout = planned.find(
-      (workout) =>
-        !workout.completed &&
-        workout.completionStatus !== 'SKIPPED' &&
-        (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
-        (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
-        (workout.workIntensity ?? 0) >= 0.85 &&
-        (workout.durationSec ?? 0) >= 45 * 60
-    )
+    const needsFuel = (
+      workout: Pick<
+        PlannedWorkout,
+        'completed' | 'completionStatus' | 'startTime' | 'workIntensity' | 'durationSec'
+      >
+    ) =>
+      !workout.completed &&
+      workout.completionStatus !== 'SKIPPED' &&
+      (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
+      (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
+      (workout.workIntensity ?? 0) >= 0.85 &&
+      (workout.durationSec ?? 0) >= 45 * 60
+    const morningHardWorkout = planned.find(needsFuel)
 
     if (!morningHardWorkout) return
 
     const nutrition = await nutritionRepository.getByDate(userId, date)
-    const day = isToday ? 'today' : 'tomorrow'
-    const at = morningHardWorkout.startTime ? ` at ${morningHardWorkout.startTime}` : ''
+    // The notification is read later, so it names the day. The app translates these texts and
+    // formats the date, see shared/server-messages.ts.
+    const weekday = formatDateUTC(date, 'EEEE')
+    const describe = ({ title, startTime }: Pick<PlannedWorkout, 'title' | 'startTime'>) =>
+      startTime
+        ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
+        : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
@@ -2858,6 +3413,20 @@ export const metabolicService = {
       })
       if (alreadyLogged) return null
 
+      // It may have been skipped, moved or changed since it was read.
+      const current = await tx.plannedWorkout.findFirst({
+        where: { id: morningHardWorkout.id, userId, date },
+        select: {
+          title: true,
+          startTime: true,
+          completed: true,
+          completionStatus: true,
+          workIntensity: true,
+          durationSec: true
+        }
+      })
+      if (!current || !needsFuel(current)) return null
+
       await tx.auditLog.create({
         data: {
           userId,
@@ -2868,7 +3437,7 @@ export const metabolicService = {
             date: dateKey,
             startingGlycogen,
             workoutId: morningHardWorkout.id,
-            workoutTitle: morningHardWorkout.title
+            workoutTitle: current.title
           }
         }
       })
@@ -2876,7 +3445,7 @@ export const metabolicService = {
         userId,
         {
           title: 'Low fuel before a hard session',
-          message: `Your estimated fuel stores are very low for "${morningHardWorkout.title}" ${day}${at}. Eat carbohydrates before you start.`,
+          message: describe(current),
           icon: 'i-ph-fork-knife-bold',
           link: '/nutrition'
         },

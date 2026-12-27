@@ -1,8 +1,10 @@
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { attachStreamToWorkout } from '../../utils/repositories/workoutStreamRepository'
+import { toSleepHours } from '../../utils/wellness'
 import { resolveShareTokenAccessMode } from '../../utils/public-plans'
 import {
   sanitizeSharedNutrition,
@@ -13,6 +15,7 @@ import {
   sanitizeSharedWorkout
 } from '../../utils/share-response'
 import { weekFocus } from '../../../app/utils/week-focus'
+import { planWeekday } from '../../utils/plans/template-dates'
 
 defineRouteMeta({
   openAPI: {
@@ -72,6 +75,7 @@ export default defineEventHandler(async (event) => {
           name: true,
           image: true,
           weightUnits: true,
+          distanceUnits: true,
           deactivatedAt: true
         }
       }
@@ -113,7 +117,9 @@ export default defineEventHandler(async (event) => {
     data = report ? sanitizeSharedReport(report) : null
   } else if (shareToken.resourceType === 'WORKOUT') {
     const workoutRecord = await workoutRepository.getById(shareToken.resourceId, shareToken.userId)
-    data = workoutRecord ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord)) : null
+    data = workoutRecord
+      ? sanitizeSharedWorkout(await attachStreamToWorkout(workoutRecord, { fields: [] }))
+      : null
   } else if (shareToken.resourceType === 'NUTRITION') {
     const nutrition = await nutritionRepository.getByIdInternal(shareToken.resourceId)
     data = nutrition ? sanitizeSharedNutrition(nutrition) : null
@@ -198,6 +204,7 @@ export default defineEventHandler(async (event) => {
           week.workouts.forEach((workout: any) => {
             const token = tokenMap.get(workout.id)
             workout.shareToken = token ? { token } : null
+            if (plan.isTemplate === false) workout.dayIndex = planWeekday(plan, workout)
           })
         })
       })
@@ -208,7 +215,11 @@ export default defineEventHandler(async (event) => {
     const wellness = await prisma.wellness.findUnique({
       where: { id: shareToken.resourceId }
     })
-    data = wellness ? sanitizeSharedWellness(wellness) : null
+    const [shown] = wellness ? await applyMeasurementCorrections(wellness.userId, [wellness]) : []
+    data = shown ? sanitizeSharedWellness(shown) : null
+    // Some providers send sleepSecs only
+    const sleepHours = shown && toSleepHours(shown.sleepHours, shown.sleepSecs)
+    if (data && sleepHours != null) data.sleepHours = sleepHours
     if (data && wellness?.readiness != null) {
       const readinessScale = await getReadinessScale(wellness.userId)
       data.readinessOutOf = readinessOutOf(wellness.readiness, { ...wellness, readinessScale })
@@ -226,7 +237,8 @@ export default defineEventHandler(async (event) => {
     ? {
         name: shareToken.user.name,
         image: shareToken.user.image,
-        weightUnits: shareToken.user.weightUnits
+        weightUnits: shareToken.user.weightUnits,
+        distanceUnits: shareToken.user.distanceUnits
       }
     : shareToken.user
 

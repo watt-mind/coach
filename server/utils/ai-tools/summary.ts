@@ -1,3 +1,5 @@
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
@@ -102,7 +104,7 @@ export const summaryTools = (
                   startTime: true,
                   durationSec: true,
                   tss: true,
-                  completed: true
+                  ...COMPLETION_FIELDS
                 }
               })
             : Promise.resolve([]),
@@ -163,15 +165,24 @@ export const summaryTools = (
         },
         ...(canReadPlanned
           ? {
-              planned_workouts: plannedWorkouts.map((workout) => ({
-                id: workout.id,
-                title: workout.title,
-                type: workout.type,
-                start_time: workout.startTime,
-                duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : null,
-                tss: workout.tss,
-                completed: workout.completed
-              }))
+              planned_workouts: plannedWorkouts.map((workout) => {
+                const completed = isCompletedPlannedWorkout({
+                  ...workout,
+                  completedWorkouts: workout.completedWorkouts ?? []
+                })
+                return {
+                  id: workout.id,
+                  title: workout.title,
+                  type: workout.type,
+                  start_time: workout.startTime,
+                  duration_minutes: workout.durationSec
+                    ? Math.round(workout.durationSec / 60)
+                    : null,
+                  tss: workout.tss,
+                  completed,
+                  completion_status: completed ? 'COMPLETED' : workout.completionStatus
+                }
+              })
             }
           : {}),
         ...(canReadRecommendations
@@ -200,9 +211,7 @@ export const summaryTools = (
               wellness: wellness
                 ? {
                     ...wellness,
-                    sleepHours:
-                      wellness.sleepHours ??
-                      (wellness.sleepSecs != null ? round(wellness.sleepSecs / 3600) : null),
+                    sleepHours: toSleepHours(wellness.sleepHours, wellness.sleepSecs),
                     readiness:
                       wellness.readiness == null
                         ? null

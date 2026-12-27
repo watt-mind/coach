@@ -9,6 +9,15 @@ import {
 } from '../../../../server/utils/recommendation-guardrails'
 
 describe('recommendation guardrails', () => {
+  it('excludes notes by category or type while allowing sessions with either field unset', () => {
+    expect(OPEN_PLANNED_WORKOUT_WHERE).toMatchObject({
+      AND: expect.arrayContaining([
+        { OR: [{ category: null }, { category: { not: 'Note' } }] },
+        { OR: [{ type: null }, { type: { not: 'Note' } }] }
+      ])
+    })
+  })
+
   it('keeps the calendar prompt structural and language-agnostic', () => {
     const prompt = buildCalendarSourceOfTruthPrompt([
       {

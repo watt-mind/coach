@@ -10,7 +10,7 @@
           </template>
 
           <template #right>
-            <div class="flex items-center gap-2">
+            <div v-if="event && !loading && !error" class="flex items-center gap-2">
               <UButton
                 icon="i-ph-note-pencil-bold"
                 color="neutral"
@@ -72,7 +72,7 @@
                   >
                 </p>
               </div>
-              <span :class="getPriorityBadgeClass(event.priority)">
+              <span v-if="event.priority" :class="getPriorityBadgeClass(event.priority)">
                 {{ t('page_detail_priority', { priority: event.priority }) }}
               </span>
             </header>
@@ -155,6 +155,8 @@
                     </div>
                   </div>
                 </UCard>
+
+                <RacePlanCard :event="event" @edit="openEditModal" />
               </div>
 
               <!-- Sidebar (1/3) -->
@@ -178,7 +180,7 @@
                           <div class="text-sm font-semibold text-highlighted">
                             {{ goal.title }}
                           </div>
-                          <div class="text-xs text-muted mt-1 font-medium">
+                          <div v-if="goal.targetDate" class="text-xs text-muted mt-1 font-medium">
                             {{
                               t('page_detail_goal_target', {
                                 date: formatStoredDate(goal.targetDate)
@@ -187,7 +189,13 @@
                           </div>
                         </div>
                         <UBadge
-                          :color="goal.status === 'COMPLETED' ? 'success' : 'primary'"
+                          :color="
+                            goal.status === 'COMPLETED'
+                              ? 'success'
+                              : goal.status === 'ARCHIVED'
+                                ? 'neutral'
+                                : 'primary'
+                          "
                           variant="soft"
                           size="xs"
                           class="font-semibold text-2xs"
@@ -195,7 +203,9 @@
                           {{
                             goal.status === 'COMPLETED'
                               ? t('page_detail_status_done')
-                              : t('page_detail_status_active')
+                              : goal.status === 'ARCHIVED'
+                                ? t('page_detail_status_archived')
+                                : t('page_detail_status_active')
                           }}
                         </UBadge>
                       </div>
@@ -265,6 +275,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import EventForm from '~/components/events/EventForm.vue'
+  import RacePlanCard from '~/components/events/RacePlanCard.vue'
   import PublicEventLanding from '~/components/events/PublicEventLanding.vue'
   import { eventTypeLabel } from '~/utils/event-labels'
 

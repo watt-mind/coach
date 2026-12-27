@@ -17,6 +17,8 @@
 
   withDefaults(
     defineProps<{
+      lang?: string
+      copy?: Record<string, string>
       name?: string
       tier: string
       siteUrl?: string
@@ -32,7 +34,7 @@
 </script>
 
 <template>
-  <EHtml lang="en">
+  <EHtml :lang="lang || 'en'">
     <EHead>
       <EFont
         font-family="Public Sans"
@@ -45,7 +47,9 @@
         font-style="normal"
       />
     </EHead>
-    <EPreview>{{ `Your ${tier} plan is active. Advanced coaching is unlocked.` }}</EPreview>
+    <EPreview>{{
+      copy?.preview ?? `Your ${tier} plan is active. Advanced coaching is unlocked.`
+    }}</EPreview>
     <EBody
       style="
         background-color: #f4f4f5;
@@ -107,15 +111,15 @@
               margin-bottom: 20px;
               letter-spacing: -0.025em;
             "
-            >{{ tier }} is active</EHeading
+            >{{ copy?.heading ?? `${tier} is active` }}</EHeading
           >
 
-          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px"
-            >Hi {{ name || 'Athlete' }},</EText
-          >
+          <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 14px">{{
+            copy?.greeting ?? `Hi ${name || 'Athlete'},`
+          }}</EText>
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 18px">
-            Your upgraded plan is live.
+            {{ copy?.intro ?? ` Your upgraded plan is live. ` }}
           </EText>
 
           <EContainer
@@ -138,7 +142,7 @@
                 margin-top: 0;
                 margin-bottom: 12px;
               "
-              >What changes now:</EText
+              >{{ copy?.changes ?? `What changes now:` }}</EText
             >
             <ul
               style="
@@ -149,12 +153,16 @@
                 padding-left: 20px;
               "
             >
-              <li style="margin-bottom: 6px">Automatic sync with your connected apps</li>
-              <li style="margin-bottom: 6px">Automatic analysis, set up in your AI settings</li>
-              <li v-if="tier === 'PRO'" style="margin-bottom: 6px">
-                Our most capable AI model, to choose in your AI settings
+              <li style="margin-bottom: 6px">
+                {{ copy?.sync ?? `Automatic sync with your connected apps` }}
               </li>
-              <li>Higher limits for chat, workout analyses and plans</li>
+              <li style="margin-bottom: 6px">
+                {{ copy?.automatic ?? `Automatic analysis, set up in your AI settings` }}
+              </li>
+              <li v-if="tier === 'PRO'" style="margin-bottom: 6px">
+                {{ copy?.model ?? ` Our most capable AI model, to choose in your AI settings ` }}
+              </li>
+              <li>{{ copy?.limits ?? `Higher limits for chat, workout analyses and plans` }}</li>
             </ul>
           </EContainer>
 
@@ -173,7 +181,7 @@
                 display: inline-block;
               "
             >
-              Open Coach Watts
+              {{ copy?.action ?? ` Open Coach Watts ` }}
             </EButton>
           </div>
         </ESection>
@@ -186,19 +194,21 @@
             Coach Watts
           </EText>
           <EText style="font-size: 12px; color: #71717a; line-height: 1.6; margin: 0 0 16px">
-            AI-powered endurance coaching that adapts to you.
+            {{ copy?.tagline ?? ` AI-powered endurance coaching that adapts to you. ` }}
           </EText>
           <EText style="font-size: 12px; color: #a1a1aa; line-height: 1.6; margin: 0">
-            You're receiving this because you registered at Coach Watts.
+            {{
+              copy?.registered ?? ` You're receiving this because you registered at Coach Watts.`
+            }}
             <br />
-            You can
+            {{ copy?.before ?? `You can` }}
             <ELink
               :href="unsubscribeUrl || siteUrl + '/profile/settings?tab=communication'"
               style="color: #00c16a; text-decoration: underline"
             >
-              manage your email preferences
+              {{ copy?.preferences ?? ` manage your email preferences ` }}
             </ELink>
-            at any time.
+            {{ copy?.after ?? `at any time. ` }}
           </EText>
         </ESection>
       </EContainer>

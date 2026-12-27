@@ -1,11 +1,31 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
+import {
+  applyStrengthSummaryPatch,
+  flattenStrengthBlocksToExercises,
+  normalizeStructuredStrengthWorkout
+} from '../strength-exercise-library'
+import { parseEventStartTime, invalidStartTime } from '../event-schedule'
+import { athleteTakeoverFields } from '../planned-workout-takeover'
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
+import { PUBLISHED_EVENT_TARGETS } from '../published-event'
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
-import { NOT_A_DRAFT_PREVIEW } from '../plans/draft-preview'
+import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
+import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
+import { isPlannedNote } from '../../../shared/planned-note'
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
+import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
+import { pickStartTimeForDay } from '../start-time-slots'
 import {
-  getDefaultWorkoutStartTime,
-  resolveNewWorkoutStartTime
-} from '../../utils/default-start-time'
+  refreshCompletedDays,
+  refreshStoredFuelingPlans
+} from '../nutrition/refresh-stored-fueling'
+import { GOAL_MESSAGES } from '../goal-errors'
+import { weekFocus } from '../../../app/utils/week-focus'
+import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
@@ -18,6 +38,7 @@ import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
 import { recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
+import { hasPlanEnded } from '../plans/ended-plan'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
 import type { McpToolRuntimeContext } from '../mcp/types'
@@ -38,6 +59,7 @@ import {
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
 import { hasActiveStructureGenerationRun } from '../structure-generation-run'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import {
   buildStructureGenerationMessage,
   enqueuePlannedWorkoutStructureGeneration,
@@ -54,8 +76,12 @@ import {
   adaptStructuredWorkout,
   validateStructuredWorkoutLimits
 } from '../../../shared/structured-workout-contract'
+import { sportSearchFilter } from '../../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
-import { writeCanonicalPlannedWorkoutStructure } from '../../utils/canonical-planned-workout-write'
+import {
+  buildCanonicalPlannedWorkoutWriteData,
+  writeCanonicalPlannedWorkoutStructure
+} from '../../utils/canonical-planned-workout-write'
 import {
   buildManualStructureEditStatusMessage,
   buildPlannedWorkoutOperationalContext,
@@ -64,8 +90,21 @@ import {
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
 
+function generationOutcome(status: StructureGenerationStatus) {
+  if (status !== 'failed') return { success: true }
+  return {
+    success: true,
+    workout_saved: true,
+    retry_tool: 'generate_planned_workout_structure',
+    message: SERVER_MESSAGES.chat_intervals_failed
+  }
+}
+
 const structureEditWorkoutSelect = {
   id: true,
+  externalId: true,
+  managedBy: true,
+  publishTargets: PUBLISHED_EVENT_TARGETS,
   title: true,
   description: true,
   syncStatus: true,
@@ -86,6 +125,259 @@ const toolSyncStatus: Record<string, 'SYNCED' | 'QUEUED_FOR_SYNC' | 'LOCAL_ONLY'
 
 const structureGenerationInFlightError =
   'Structure generation or adjustment is already running for this workout. Wait for it to finish before editing structure directly.'
+
+/** Refuses an edit made for older steps, with the current ones so that no other read is needed. */
+function buildStructureChangedResult(workout: {
+  structureRevision?: number
+  structuredWorkout?: unknown
+}) {
+  return {
+    success: false,
+    structure_changed: true,
+    error:
+      'The steps of this workout were changed after they were read, so nothing was saved. Make the change again for the current steps.',
+    structure_revision: workout.structureRevision,
+    structured_workout: compactStructuredWorkoutForChat(workout.structuredWorkout)
+  }
+}
+
+async function readStructureChangedResult(userId: string, workoutId: string) {
+  const workout = await plannedWorkoutRepository.getById(workoutId, userId, {
+    select: structureEditWorkoutSelect
+  })
+  return refuseWrite(
+    workout ? buildStructureChangedResult(workout) : { error: 'Planned workout not found' }
+  )
+}
+
+function chatStartTime(value: string) {
+  const text = value.trim().toLowerCase()
+  if (text === 'noon') return '12:00'
+  return parseEventStartTime(
+    text
+      .replace(/^(\d{1,2})\s*([ap]\.?m\.?)$/, '$1:00$2')
+      .replace(/^(\d{1,2})h$/, '$1:00')
+      .replace(/^(\d{1,2})[h.](\d{2})/, '$1:$2')
+  )
+}
+
+const startTimeSchema = z
+  .string()
+  .transform((value, ctx) => {
+    const time = chatStartTime(value)
+    if (time === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: SERVER_MESSAGES.event_start_time_invalid
+      })
+      return z.NEVER
+    }
+    return time
+  })
+  .optional()
+  .describe('Start time, e.g. 07:30, 7am, 19h30, 7.30 or noon.')
+
+const readClock = (time: string | null | undefined) => parseEventStartTime(time ?? '')
+
+function matchesStartTime(stored: string | null, observed: string) {
+  if (stored === observed) return true
+  const observedTime = chatStartTime(observed)
+  return (
+    (readClock(stored) ?? '') === observedTime ||
+    (observedTime !== null && chatStartTime(stored ?? '') === observedTime)
+  )
+}
+
+/** The workouts of a day that fit the title and start time of a move without a workout ID. */
+export async function findWorkoutsToReschedule(
+  userId: string,
+  date: Date,
+  args: { title_contains?: string; current_time_of_day?: string }
+) {
+  const candidates = await plannedWorkoutRepository.list(userId, {
+    startDate: date,
+    endDate: date,
+    limit: 50
+  })
+
+  const titleQuery = args.title_contains?.trim().toLowerCase()
+  return candidates.filter((candidate) => {
+    if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
+    // "" names the session without a start time.
+    return (
+      args.current_time_of_day === undefined ||
+      matchesStartTime(candidate.startTime, args.current_time_of_day)
+    )
+  })
+}
+
+/** Refuses a move that was prepared for another date or start time than the workout has now. */
+function getMovedMeanwhileResult(
+  workout: { date: Date; startTime: string | null },
+  args: { current_date?: string; current_time_of_day?: string }
+) {
+  const refuse = (now: string, seen: string) =>
+    refuseWrite({
+      success: false,
+      error: `This workout is ${now} now, not ${seen}. Nothing was changed. Tell the user, and ask before you move it from there.`
+    })
+  if (args.current_date) {
+    const observed = parsePlanningDateInput('current_date', args.current_date, args)
+    if ('error' in observed) return observed.error
+    if (workout.date.getTime() !== observed.date.getTime()) {
+      return refuse(`on ${formatDateUTC(workout.date)}`, `on ${formatDateUTC(observed.date)}`)
+    }
+  }
+  if (
+    args.current_time_of_day !== undefined &&
+    !matchesStartTime(workout.startTime, args.current_time_of_day)
+  ) {
+    const now = chatStartTime(workout.startTime ?? '')
+    const seen = chatStartTime(args.current_time_of_day)
+    if (seen === null || now === null)
+      return refuseWrite({
+        success: false,
+        error:
+          'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.'
+      })
+    const error = !now
+      ? `This workout is now scheduled without a start time. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+      : !seen
+        ? `This workout now starts at ${now}. The request assumed no start time. Nothing was changed. Ask the athlete before moving it.`
+        : `This workout now starts at ${now}. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+    return refuseWrite({ success: false, error })
+  }
+  return null
+}
+
+/**
+ * Moves a workout that was just read, unless someone else moves it before the save. The check runs
+ * under the same row lock as the update.
+ */
+async function moveUnlessMovedMeanwhile(
+  userId: string,
+  workout: { id: string; date: Date; startTime: string | null },
+  changes: Record<string, unknown>,
+  options: Parameters<typeof updatePlannedWorkoutForUser>[3]
+) {
+  try {
+    return await updatePlannedWorkoutForUser(
+      userId,
+      workout.id,
+      {
+        ...changes,
+        sourceDate: formatDateUTC(workout.date),
+        sourceStartTime: workout.startTime ?? null
+      },
+      options
+    )
+  } catch (error: any) {
+    if (error?.statusCode !== 409) throw error
+    return {
+      refused: refuseWrite({ success: false, error: `${error.message} Nothing was changed.` })
+    }
+  }
+}
+
+/** Names a skipped or completed workout, which would otherwise read as one still to come. */
+function sessionStatus(row: {
+  completed?: boolean | null
+  completionStatus?: string | null
+  completedWorkouts?: unknown[]
+}) {
+  return isCompletedPlannedWorkout({
+    completed: row.completed ?? null,
+    completionStatus: row.completionStatus ?? null,
+    completedWorkouts: row.completedWorkouts ?? []
+  })
+    ? 'COMPLETED'
+    : row.completionStatus
+}
+function completionField(row: Parameters<typeof sessionStatus>[0]) {
+  const status = sessionStatus(row)
+  return status && status !== 'PENDING' ? { completion_status: status } : {}
+}
+
+/**
+ * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
+ * it was generated; only its explanation of a session comes from there.
+ */
+async function readLiveWeek(
+  userId: string,
+  plan: { weekStartDate: Date; weekEndDate: Date; planJson: unknown }
+) {
+  const rows = await prisma.plannedWorkout.findMany({
+    where: { userId, date: { gte: plan.weekStartDate, lte: plan.weekEndDate } },
+    orderBy: [{ date: 'asc' }, { startTime: 'asc' }],
+    select: {
+      id: true,
+      date: true,
+      startTime: true,
+      title: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      tss: true,
+      description: true,
+      ...COMPLETION_FIELDS
+    }
+  })
+  const sessions = rows.filter((row) => !isPlannedNote(row))
+
+  const planDays: any[] = [...((plan.planJson as any)?.days || [])]
+  const reasons = new Map<string, string>()
+  // The same day first, so that a repeated title does not take the reason of a moved session.
+  for (const sameDay of [true, false]) {
+    for (const session of sessions) {
+      if (reasons.has(session.id)) continue
+      const index = planDays.findIndex(
+        (day) =>
+          day.title === session.title &&
+          (!sameDay || String(day.date).startsWith(formatDateUTC(session.date)))
+      )
+      if (index === -1) continue
+      const [day] = planDays.splice(index, 1)
+      if (day.reasoningText) reasons.set(session.id, day.reasoningText)
+    }
+  }
+
+  // A skipped session stays in the list, but is no training load any more.
+  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
+
+  return {
+    totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
+    workoutCount: live.filter((session) => session.type !== 'Rest').length,
+    days: sessions.map((session) => ({
+      workout_id: session.id,
+      date: formatDateUTC(session.date),
+      dayOfWeek: session.date.getUTCDay(),
+      startTime: session.startTime,
+      workoutType: session.type,
+      title: session.title,
+      description: session.description,
+      durationMinutes: Math.round((session.durationSec || 0) / 60),
+      targetTSS: session.tss,
+      reasoningText: reasons.get(session.id),
+      ...completionField(session)
+    }))
+  }
+}
+
+/** The saved fueling targets of a day depend on its planned workouts. */
+function refreshFuelingTargets(userId: string, date: Date) {
+  return refreshStoredFuelingPlans(userId, [date], 'PlanningTools', {
+    includePast: true,
+    createMissing: true
+  })
+}
+
+function findFocus(name: string | undefined) {
+  const comparable = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, ' ')
+  return TRAINING_BLOCK_FOCUSES.find(
+    ({ value, label }) =>
+      name !== undefined && [value, label].some((text) => comparable(text) === comparable(name))
+  )
+}
 
 const STEP_INTENT_VALUES = [
   'warmup',
@@ -325,35 +617,48 @@ function buildStructuredStepSchema(depth: number): z.ZodType<any> {
 // remains accepted by passthrough and is validated by the canonical contract.
 const structuredStepSchema = buildStructuredStepSchema(3)
 
-const structuredWorkoutSchema = z
-  .object({
-    description: z.string().optional(),
-    coachInstructions: z.string().optional(),
-    messages: z.array(structuredMessageSchema).optional(),
-    steps: z
-      .array(structuredStepSchema)
-      .optional()
-      .describe(
-        'Intervals of a ride, run, swim or other endurance workout. Give every step a duration or distance and a target (power, heartRate, pace or rpe).'
-      ),
-    exercises: z
-      .array(z.record(z.string(), z.unknown()))
-      .optional()
-      .describe('Strength workouts only. Never put endurance intervals here.')
-  })
-  .passthrough()
-  .refine(
-    (value) =>
-      value.description !== undefined ||
-      value.coachInstructions !== undefined ||
-      value.messages !== undefined ||
-      value.steps !== undefined ||
-      value.exercises !== undefined,
-    {
-      message:
-        'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises'
-    }
-  )
+const buildStructuredWorkoutSchema = (steps: z.ZodType<any>) =>
+  z
+    .object({
+      description: z.string().optional(),
+      coachInstructions: z.string().optional(),
+      messages: z.array(structuredMessageSchema).optional(),
+      steps: z
+        .array(steps)
+        .optional()
+        .describe(
+          'Intervals of a ride, run, swim or other endurance workout. Give every step a duration or distance and a target (power, heartRate, pace or rpe).'
+        ),
+      exercises: z
+        .array(z.record(z.string(), z.unknown()))
+        .optional()
+        .describe('Strength workouts only. Never put endurance intervals here.'),
+      blocks: z
+        .array(z.record(z.string(), z.unknown()))
+        .optional()
+        .describe(
+          'Strength workouts only, in place of exercises: { type, title, durationSec, steps: [{ name, prescriptionMode, loadMode, setRows: [{ value, loadValue, restOverride }] }] }.'
+        )
+    })
+    .passthrough()
+    .refine(
+      (value) =>
+        value.description !== undefined ||
+        value.coachInstructions !== undefined ||
+        value.messages !== undefined ||
+        value.steps !== undefined ||
+        value.exercises !== undefined ||
+        value.blocks !== undefined,
+      {
+        message:
+          'structured_workout must include at least one of: description, coachInstructions, messages, steps, exercises, blocks'
+      }
+    )
+
+const structuredWorkoutSchema = buildStructuredWorkoutSchema(structuredStepSchema)
+
+// Repeats with their steps. Deeper nesting passes through; describing it would cost tokens each turn.
+const newWorkoutStructureSchema = buildStructuredWorkoutSchema(buildStructuredStepSchema(1))
 
 /**
  * The model sometimes sends the intervals of a ride, run or swim inside `exercises`, which only
@@ -364,15 +669,147 @@ function getMisplacedIntervalsError(structure: Record<string, unknown>, workoutT
   const sport = normalizeWorkoutSport(String(workoutType || ''))
   if (!['ride', 'run', 'swim'].includes(sport)) return null
   if (Array.isArray(structure.steps) && structure.steps.length > 0) return null
-  if (!Array.isArray(structure.exercises) || structure.exercises.length === 0) return null
+  const hasStrengthEntries = [structure.exercises, structure.blocks].some(
+    (entries) => Array.isArray(entries) && entries.length > 0
+  )
+  if (!hasStrengthEntries) return null
 
   return 'Nothing was saved: this workout needs its intervals in structured_workout.steps, not in exercises. Call the tool again with steps, and use reps with nested steps for repeats.'
+}
+
+/** Strength blocks sent by the chat get the ids, set rows and exercise list of the editor's. */
+function completeStrengthBlocks(
+  structure: any,
+  workoutType: unknown
+): { structure: any; error?: undefined } | { error: string } {
+  if (!Array.isArray(structure?.blocks) || !structure.blocks.length) return { structure }
+  // Completed blocks replace the steps, which are what counts in a session with intervals.
+  const sport = normalizeWorkoutSport(String(workoutType || ''))
+  if (['ride', 'run', 'swim'].includes(sport) && structure.steps?.length) {
+    const { blocks: _blocks, exercises: _exercises, ...intervals } = structure
+    return { structure: intervals }
+  }
+  try {
+    return { structure: normalizeStructuredStrengthWorkout(structure) }
+  } catch (error: any) {
+    return { error: `Nothing was saved: ${error.message}` }
+  }
+}
+
+/** Turns steps from the chat into the structure to save, with what its load is calculated from. */
+async function prepareStructure(
+  userId: string,
+  structure: unknown,
+  workout: {
+    type?: string | null
+    durationSec?: number | null
+    structuredWorkout?: unknown
+    user?: { ftp?: number | null; lthr?: number | null; maxHr?: number | null } | null
+  },
+  rebaseZones?: boolean
+) {
+  const sportSettings = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+    workout.type,
+    workout.user?.ftp
+  )
+  const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
+  const refs = {
+    ftp: Number(sportSettings?.ftp || workout.user?.ftp || 0),
+    lthr: Number(sportSettings?.lthr || workout.user?.lthr || 0),
+    maxHr: Number(sportSettings?.maxHr || workout.user?.maxHr || 0),
+    thresholdPace: Number(sportSettings?.thresholdPace || 0),
+    hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
+    powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
+    paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
+  }
+  const normalized = normalizeStructuredWorkoutForPersistence(structure, {
+    refs,
+    targetPolicy,
+    targetFormatPolicy,
+    workoutType: workout.type || ''
+  })
+  const limitError = getStructuredWorkoutLimitError(normalized)
+  if (limitError) return { refused: { success: false, error: limitError } }
+  const canonical = adaptStructuredWorkout(normalized, {
+    source: 'MANUAL_EDIT',
+    zoneProfileSnapshot: resolveManualEditZoneProfileSnapshot({
+      existingStructuredWorkout: workout.structuredWorkout,
+      sportSettings,
+      rebaseZones
+    })
+  })
+  if (!canonical || canonical.diagnostics?.length) {
+    return {
+      refused: {
+        success: false,
+        error: 'Structure has unresolved target units.',
+        diagnostics: canonical?.diagnostics
+      }
+    }
+  }
+
+  const fallbackOrder = targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+  const preservePlannedDuration = resolvePreservedPlannedDurationSec({
+    canonical,
+    existingDurationSec: workout.durationSec,
+    refs,
+    fallbackOrder,
+    workoutType: workout.type
+  })
+  return { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration }
+}
+
+/** The fields of a new workout that has its steps from the start. */
+async function buildNewWorkoutStructure(
+  userId: string,
+  structure: Record<string, unknown>,
+  type: string,
+  durationSec: number
+): Promise<
+  | { refused: { success: boolean; error: string }; fields?: undefined }
+  | { refused?: undefined; fields: Record<string, unknown> }
+> {
+  const refuse = (error: string) => ({ refused: { success: false, error } })
+  const inputError =
+    getStructuredWorkoutLimitError(structure) ||
+    getMisplacedIntervalsError(structure, type) ||
+    labelTargetUnits(structure)
+  if (inputError) return refuse(inputError)
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { ftp: true, lthr: true, maxHr: true }
+  })
+  const strength = completeStrengthBlocks(structure, type)
+  if (strength.error !== undefined) return refuse(strength.error)
+  const prepared = await prepareStructure(userId, strength.structure, { type, durationSec, user })
+  if (prepared.refused) return { refused: prepared.refused }
+  const { canonical, refs, fallbackOrder, preservePlannedDuration } = prepared
+  try {
+    return {
+      fields: buildCanonicalPlannedWorkoutWriteData({
+        source: 'MANUAL_EDIT',
+        structure: canonical,
+        zoneProfileSnapshot: canonical.zoneProfileSnapshot,
+        syncStatus: 'LOCAL_ONLY',
+        refs,
+        fallbackOrder,
+        workoutType: type,
+        preservePlannedDuration,
+        incrementRevision: false
+      }).data
+    }
+  } catch (error: any) {
+    if (!error?.statusCode) throw error
+    return refuse(`Nothing was saved: ${error.message}`)
+  }
 }
 
 const parsePlanningDateInput = (field: string, value: string, input: Record<string, unknown>) => {
   const parsed = parseCalendarDate(value)
   if (!parsed) {
-    return { error: buildInvalidCalendarDateResult(field, value, input) }
+    return { error: refuseWrite(buildInvalidCalendarDateResult(field, value, input)) }
   }
   return { date: parsed }
 }
@@ -382,7 +819,7 @@ const patchOperationSchema = z.object({
   path: z
     .string()
     .describe(
-      'Dot path inside structured workout (e.g. "steps.0.name", "messages.1", "coachInstructions")'
+      'Dot path inside structured workout (e.g. "steps.0.name", "messages.1", "coachInstructions"). In strength workouts with blocks, change single sets at "blocks.0.steps.0.setRows.1.loadValue"; "exercises.0.weight" (also reps, duration, sets, rest) changes all sets of that exercise.'
     ),
   value: z.unknown().optional()
 })
@@ -446,6 +883,7 @@ const resolvePatchParent = (root: any, pathSegments: string[]) => {
 
 const applyStructurePatchOperation = (structuredWorkout: any, operation: any) => {
   const pathSegments = parsePatchPath(operation.path)
+  if (applyStrengthSummaryPatch(structuredWorkout, pathSegments, operation)) return
   const { parent, key } = resolvePatchParent(structuredWorkout, pathSegments)
 
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
@@ -531,15 +969,154 @@ const trainingWeekLookupBaseSchema = z.object({
 
 const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
   .extend({
-    tss_target: z.number().int().min(0).optional(),
-    volume_target_minutes: z.number().int().min(0).optional(),
-    focus_key: z.string().optional(),
-    focus_label: z.string().optional(),
-    is_recovery: z.boolean().optional()
+    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS, GOAL_MESSAGES.load).optional(),
+    volume_target_minutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_WEEKLY_HOURS * 60, GOAL_MESSAGES.hours)
+      .optional(),
+    focus_key: z
+      .string()
+      .optional()
+      .describe(`One of: ${TRAINING_BLOCK_FOCUSES.map(({ value }) => value).join(', ')}`),
+    focus_label: z.string().optional().describe('The name of the focus as the athlete sees it'),
+    is_recovery: z
+      .boolean()
+      .optional()
+      .describe('Follows a new focus by itself, so pass it only to set something else')
   })
   .refine((value) => value.week_id || value.workout_id, {
     message: 'Provide either week_id or workout_id'
   })
+
+/**
+ * Required from the chat model only: MCP clients may not send it yet, and approvals that were open
+ * when the field was added run without it.
+ */
+const requiredInChat = <T extends z.ZodTypeAny>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  schema: T
+) => (mcpContext ? schema.optional() : schema) as z.ZodOptional<T>
+
+/** Lets the chat model reschedule only with the schedule it read, for the same clients as above. */
+const requiresSeenSchedule = <T extends z.ZodTypeAny>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  schema: T
+) =>
+  (mcpContext
+    ? schema
+    : schema.refine(
+        (input) =>
+          (!input.date && input.time_of_day === undefined) ||
+          (input.current_date && input.current_time_of_day !== undefined),
+        {
+          message:
+            'A new date or time_of_day needs current_date and current_time_of_day: the date and start time the workout has now, as you read them'
+        }
+      )) as unknown as T
+
+class StructureChanged extends Error {}
+
+async function saveStructureEdit(
+  userId: string,
+  options: Parameters<typeof writeCanonicalPlannedWorkoutStructure>[0],
+  replaceGeneration?: { revision: number }
+) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // A generation that starts now locks the same workout and runs in another order.
+      await lockUser(tx, userId)
+      if (replaceGeneration) {
+        const { count } = await tx.plannedWorkout.updateMany({
+          where: {
+            id: options.plannedWorkoutId,
+            userId,
+            structureRevision: replaceGeneration.revision
+          },
+          data: { generationRevision: { increment: 1 } }
+        })
+        if (!count) return null
+      }
+      const write = await writeCanonicalPlannedWorkoutStructure({ ...options, tx })
+      // Superseding a generation happens before the revision check. Roll it back on conflict.
+      if (write.stale) throw new StructureChanged()
+      return write
+    }, USER_LOCK_TRANSACTION)
+  } catch (error) {
+    if (error instanceof StructureChanged) return { stale: true as const, workout: undefined }
+    throw error
+  }
+}
+
+async function finishStructureEdit(
+  userId: string,
+  workout_id: string,
+  existing: any,
+  saved: NonNullable<Awaited<ReturnType<typeof writeCanonicalPlannedWorkoutStructure>>['workout']>,
+  canonical: Parameters<
+    typeof syncManualPlannedWorkoutStructureToIntervalsIfSynced
+  >[0]['canonical'],
+  sportSettings: Parameters<
+    typeof syncManualPlannedWorkoutStructureToIntervalsIfSynced
+  >[0]['sportSettings'],
+  replacesGeneration = false
+) {
+  let updated = saved
+  try {
+    await refreshFuelingTargets(userId, updated.date)
+    let priorSyncStatus = existing.syncStatus
+    if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
+      // The generation that ended here would have published the new workout.
+      const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled(updated)
+      if (upload.attempted) {
+        priorSyncStatus = upload.synced ? 'SYNCED' : 'PENDING'
+        updated = ((await plannedWorkoutRepository.getById(workout_id, userId)) as any) || updated
+      }
+    }
+    const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+      userId,
+      plannedWorkoutId: workout_id,
+      priorSyncStatus,
+      updatedWorkout: updated,
+      canonical,
+      sportSettings,
+      liveUserFtp: existing.user?.ftp
+    })
+    if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
+      // The event exists, but without its steps.
+      await prisma.plannedWorkout.updateMany({
+        where: { id: workout_id, userId },
+        data: { syncStatus: 'PENDING' }
+      })
+    }
+
+    return { updated, sync }
+  } catch {
+    return { updated, sync: { synced: false, sync_status: 'PENDING' as const } }
+  }
+}
+
+/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
+async function readActiveTrainingPlan(userId: string) {
+  const plan = await trainingPlanRepository.getActive(userId, {
+    include: { blocks: { orderBy: { order: 'asc' } } }
+  })
+  if (!plan) return null
+
+  return {
+    id: plan.id,
+    name: plan.name || undefined,
+    blocks: plan.blocks.map((block) => ({
+      id: block.id,
+      name: block.name,
+      type: block.type,
+      order: block.order,
+      duration_weeks: block.durationWeeks,
+      primary_focus: block.primaryFocus
+    }))
+  }
+}
 
 export const planningTools = (
   userId: string,
@@ -552,30 +1129,43 @@ export const planningTools = (
     inputSchema: z.object({
       start_date: z.string().optional().describe('YYYY-MM-DD (defaults to today)'),
       end_date: z.string().optional().describe('YYYY-MM-DD'),
-      limit: z.number().optional().default(20)
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page')
     }),
-    execute: async ({ start_date, end_date, limit }) => {
+    execute: async ({ start_date, end_date, limit = 20, offset = 0 }) => {
       const start = start_date ? new Date(`${start_date}T00:00:00Z`) : getUserLocalDate(timezone)
       const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
-      const workouts = await plannedWorkoutRepository.list(userId, {
-        startDate: start,
-        endDate: end,
-        limit,
-        select: {
-          id: true,
-          date: true,
-          startTime: true,
-          title: true,
-          type: true,
-          durationSec: true,
-          tss: true,
-          description: true
-        }
-      })
+      const [workouts, total] = await Promise.all([
+        plannedWorkoutRepository.list(userId, {
+          offset,
+          startDate: start,
+          endDate: end,
+          limit,
+          select: {
+            id: true,
+            date: true,
+            startTime: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            tss: true,
+            description: true,
+            ...COMPLETION_FIELDS
+          }
+        }),
+        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
+      ])
 
       return {
         count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
         workouts: workouts.map((w) => ({
           id: w.id,
           date: formatDateUTC(w.date),
@@ -584,7 +1174,8 @@ export const planningTools = (
           type: w.type,
           duration: w.durationSec ? Math.round(w.durationSec / 60) + ' min' : undefined,
           tss: w.tss,
-          description: w.description
+          description: w.description,
+          ...completionField(w)
         }))
       }
     }
@@ -596,9 +1187,16 @@ export const planningTools = (
       query: z.string().describe('Search term for title or description'),
       type: z.string().optional(),
       start_date: z.string().optional().describe('YYYY-MM-DD'),
-      end_date: z.string().optional().describe('YYYY-MM-DD')
+      end_date: z.string().optional().describe('YYYY-MM-DD'),
+      limit: z.number().int().positive().max(100).optional(),
+      offset: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe('Number of matches to skip for the next page')
     }),
-    execute: async ({ query, type, start_date, end_date }) => {
+    execute: async ({ query, type, start_date, end_date, limit = 10, offset = 0 }) => {
       const start = start_date ? new Date(`${start_date}T00:00:00Z`) : undefined
       const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
@@ -610,74 +1208,99 @@ export const planningTools = (
       }
 
       if (type) {
-        where.type = { contains: type, mode: 'insensitive' }
+        where.AND = [sportSearchFilter(type)]
       }
 
-      const workouts = await plannedWorkoutRepository.list(userId, {
-        startDate: start,
-        endDate: end,
-        where,
-        limit: 10
-      })
+      const [workouts, total] = await Promise.all([
+        plannedWorkoutRepository.list(userId, {
+          offset,
+          startDate: start,
+          endDate: end,
+          where,
+          limit,
+          select: {
+            id: true,
+            date: true,
+            startTime: true,
+            title: true,
+            type: true,
+            durationSec: true,
+            description: true,
+            ...COMPLETION_FIELDS
+          }
+        }),
+        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
+      ])
 
-      return workouts.map((w) => ({
-        id: w.id,
-        date: formatDateUTC(w.date),
-        time: w.startTime,
-        title: w.title,
-        type: w.type,
-        duration: w.durationSec ? Math.round(w.durationSec / 60) + ' min' : undefined,
-        description: w.description
-      }))
+      return {
+        count: workouts.length,
+        total,
+        has_more: offset + workouts.length < total,
+        workouts: workouts.map((w) => ({
+          id: w.id,
+          date: formatDateUTC(w.date),
+          time: w.startTime,
+          title: w.title,
+          type: w.type,
+          duration: w.durationSec ? Math.round(w.durationSec / 60) + ' min' : undefined,
+          description: w.description,
+          ...completionField(w)
+        }))
+      }
     }
   }),
 
   get_current_plan: tool({
     description:
-      'Get the current active training plan with all details including daily workouts and weekly summary.',
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
     inputSchema: z.object({}),
     execute: async () => {
-      // Find start of current week relative to user
-      const today = getUserLocalDate(timezone)
-      const currentWeekStart = new Date(today)
-
-      // getUTCDay() since it's a UTC-aligned date
-      const day = currentWeekStart.getUTCDay()
-      const diff = day === 0 ? -6 : 1 - day // adjust to Monday
-      currentWeekStart.setUTCDate(currentWeekStart.getUTCDate() + diff)
-
-      // Get active or most recent plan
-      const plan = await prisma.weeklyTrainingPlan.findFirst({
-        where: {
-          userId,
-          ...NOT_A_DRAFT_PREVIEW,
-          weekStartDate: {
-            lte: currentWeekStart
-          }
-        },
-        orderBy: [{ status: 'asc' }, { weekStartDate: 'desc' }]
-      })
+      const [{ plan, isCurrent }, trainingPlan] = await Promise.all([
+        findWeeklyPlan(userId, getUserLocalDate(timezone)),
+        readActiveTrainingPlan(userId)
+      ])
+      const training = trainingPlan ? { training_plan: trainingPlan } : {}
 
       if (!plan) {
         return {
-          message: 'No training plan found',
+          ...training,
+          message: trainingPlan ? 'No weekly plan found' : 'No training plan found',
           suggestion: 'Ask me to plan your week'
         }
       }
 
+      if (!isCurrent) {
+        const week = await readLiveWeek(userId, plan)
+        return {
+          ...training,
+          message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
+          suggestion: 'Ask me to plan your week',
+          last_plan: {
+            id: plan.id,
+            week_start: formatDateUTC(plan.weekStartDate),
+            week_end: formatDateUTC(plan.weekEndDate),
+            total_tss: week.totalTss,
+            workout_count: week.workoutCount,
+            summary: (plan.planJson as any)?.weekSummary
+          }
+        }
+      }
+
       const planJson = plan.planJson as any
+      const week = await readLiveWeek(userId, plan)
 
       return {
+        ...training,
         plan: {
           id: plan.id,
           week_start: formatDateUTC(plan.weekStartDate),
           week_end: formatDateUTC(plan.weekEndDate),
           days_planned: plan.daysPlanned,
           status: plan.status,
-          total_tss: plan.totalTSS,
-          workout_count: plan.workoutCount,
+          total_tss: week.totalTss,
+          workout_count: week.workoutCount,
           summary: planJson?.weekSummary,
-          days: planJson?.days || [],
+          days: week.days,
           generated_at: formatUserDate(plan.createdAt, timezone),
           model_version: plan.modelVersion
         }
@@ -709,11 +1332,11 @@ export const planningTools = (
       if (is_recovery !== undefined) updateData.isRecovery = is_recovery
 
       if (Object.keys(updateData).length === 0) {
-        return {
+        return refuseWrite({
           success: false,
           error:
             'No training week fields provided. Update at least one of tss_target, volume_target_minutes, focus_key, focus_label, or is_recovery.'
-        }
+        })
       }
 
       let targetWeekId = week_id
@@ -728,14 +1351,14 @@ export const planningTools = (
         })) as any
 
         if (!workout) {
-          return { success: false, error: 'Planned workout not found.' }
+          return refuseWrite({ success: false, error: 'Planned workout not found.' })
         }
 
         if (!workout.trainingWeekId) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'Planned workout is not linked to a training week.'
-          }
+          })
         }
 
         targetWeekId = workout.trainingWeekId
@@ -759,13 +1382,41 @@ export const planningTools = (
       })) as any
 
       if (!week || week.block?.plan?.userId !== userId) {
-        return { success: false, error: 'Training week not found.' }
+        return refuseWrite({ success: false, error: 'Training week not found.' })
+      }
+
+      // The label is shown before the key, and the recovery flag sets the load of the week, so
+      // neither may stay behind when the focus changes.
+      const focus = findFocus(focus_key ?? focus_label)
+      if (focus_key === undefined && focus) updateData.focusKey = focus.value
+      if (focus_key !== undefined && focus_label === undefined && focus_key !== week.focusKey) {
+        updateData.focusLabel = focus?.label ?? null
+      }
+      // A focus that is only repeated leaves the flag: a week of any focus can be a recovery week.
+      const isNewFocus =
+        focus_key !== undefined
+          ? focus_key !== week.focusKey
+          : !!focus && focus.value !== week.focusKey
+      if (is_recovery === undefined && isNewFocus) {
+        updateData.isRecovery = focus?.value === 'RECOVERY'
       }
 
       if (volume_target_minutes !== undefined && tss_target === undefined) {
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
 
+      if (volume_target_minutes !== undefined && volume_target_minutes > MAX_WEEKLY_HOURS * 60) {
+        return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })
+      }
+      if (typeof updateData.tssTarget === 'number' && updateData.tssTarget > MAX_WEEKLY_TSS) {
+        return refuseWrite({
+          success: false,
+          error:
+            tss_target === undefined
+              ? 'The scaled weekly load exceeds 10,000. Pass tss_target with the volume.'
+              : GOAL_MESSAGES.load
+        })
+      }
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
 
       return {
@@ -798,6 +1449,7 @@ export const planningTools = (
       const workout = (await plannedWorkoutRepository.getById(workout_id, userId, {
         include: {
           user: { select: { ftp: true } },
+          completedWorkouts: COMPLETION_FIELDS.completedWorkouts,
           trainingWeek: {
             include: {
               block: {
@@ -834,7 +1486,7 @@ export const planningTools = (
         tss: workout.tss,
         description: workout.description,
         sync_status: workout.syncStatus,
-        completion_status: workout.completionStatus,
+        completion_status: sessionStatus(workout),
         has_structure: hasRenderableStructure(workout.structuredWorkout),
         sync_conflict: operational.sync_conflict,
         has_pending_remote_structure: operational.has_pending_remote_structure,
@@ -847,7 +1499,7 @@ export const planningTools = (
               plan_name: week.block?.plan?.name,
               block_name: week.block?.name,
               week_number: week.weekNumber,
-              focus: week.focus || week.block?.primaryFocus
+              focus: weekFocus(week) || week.block?.primaryFocus
             }
           : undefined,
         message:
@@ -871,6 +1523,7 @@ export const planningTools = (
           type: true,
           durationSec: true,
           structuredWorkout: true,
+          structureRevision: true,
           updatedAt: true
         }
       })) as any
@@ -885,6 +1538,7 @@ export const planningTools = (
         type: workout.type,
         duration_minutes: workout.durationSec ? Math.round(workout.durationSec / 60) : undefined,
         has_structure: Boolean(workout.structuredWorkout),
+        structure_revision: workout.structureRevision,
         structured_workout: workout.structuredWorkout
           ? compactStructuredWorkoutForChat(workout.structuredWorkout)
           : null,
@@ -899,6 +1553,13 @@ export const planningTools = (
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the planned workout'),
       structured_workout: structuredWorkoutSchema,
+      structure_revision: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Pass it when the new steps are based on steps you read: the structure_revision of that result.'
+        ),
       rebase_zones: z
         .boolean()
         .optional()
@@ -907,90 +1568,42 @@ export const planningTools = (
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id, structured_workout, rebase_zones }) => {
+    execute: async ({ workout_id, structured_workout, structure_revision, rebase_zones }) => {
       const limitError = getStructuredWorkoutLimitError(structured_workout)
-      if (limitError) return { success: false, error: limitError }
+      if (limitError) return refuseWrite({ success: false, error: limitError })
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
 
-      if (!existing) return { error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ error: 'Planned workout not found' })
+      if (structure_revision !== undefined && structure_revision !== existing.structureRevision) {
+        return refuseWrite(buildStructureChangedResult(existing))
+      }
       const misplacedError = getMisplacedIntervalsError(structured_workout, existing.type)
-      if (misplacedError) return { success: false, error: misplacedError }
+      if (misplacedError) return refuseWrite({ success: false, error: misplacedError })
       const unitsError = labelTargetUnits(structured_workout)
-      if (unitsError) return { success: false, error: unitsError }
+      if (unitsError) return refuseWrite({ success: false, error: unitsError })
       // Named steps win over a first generation, which the write below ends. Once a structure exists,
       // the job may be publishing it or adjusting it as asked.
       const replacesGeneration = await hasActiveStructureGenerationRun(workout_id)
       if (replacesGeneration && hasRenderableStructure(existing.structuredWorkout)) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
+        })
       }
-      const sportSettings = await sportSettingsRepository.getForActivityType(
+      const strength = completeStrengthBlocks(structured_workout, existing.type)
+      if (strength.error !== undefined) {
+        return refuseWrite({ success: false, error: strength.error })
+      }
+      const prepared = await prepareStructure(userId, strength.structure, existing, rebase_zones)
+      if (prepared.refused) return refuseWrite(prepared.refused)
+      const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
+
+      const write = await saveStructureEdit(
         userId,
-        existing.type || ''
-      )
-      const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
-      const refs = {
-        ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
-        lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
-        maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
-        thresholdPace: Number(sportSettings?.thresholdPace || 0),
-        hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
-        powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
-        paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
-      }
-      const normalized = normalizeStructuredWorkoutForPersistence(structured_workout, {
-        refs,
-        targetPolicy,
-        targetFormatPolicy,
-        workoutType: existing.type || ''
-      })
-      const normalizedLimitError = getStructuredWorkoutLimitError(normalized)
-      if (normalizedLimitError) return { success: false, error: normalizedLimitError }
-      const zoneProfileSnapshot = resolveManualEditZoneProfileSnapshot({
-        existingStructuredWorkout: existing.structuredWorkout,
-        sportSettings,
-        rebaseZones: rebase_zones
-      })
-      const canonical = adaptStructuredWorkout(normalized, {
-        source: 'MANUAL_EDIT',
-        zoneProfileSnapshot
-      })
-      if (!canonical || canonical.diagnostics?.length) {
-        return {
-          success: false,
-          error: 'Structure has unresolved target units.',
-          diagnostics: canonical?.diagnostics
-        }
-      }
-
-      const fallbackOrder = targetPolicy.fallbackOrder as Array<
-        'power' | 'heartRate' | 'pace' | 'rpe'
-      >
-      const preservePlannedDuration = resolvePreservedPlannedDurationSec({
-        canonical,
-        existingDurationSec: existing.durationSec,
-        refs,
-        fallbackOrder,
-        workoutType: existing.type
-      })
-
-      const write = await prisma.$transaction(async (tx) => {
-        if (replacesGeneration) {
-          // Takes the workout from the job in one step. Whoever saved first wins, so only one of
-          // the two publishes it. A refused structure rolls this back, and the job goes on.
-          const { count } = await tx.plannedWorkout.updateMany({
-            where: { id: workout_id, userId, structureRevision: existing.structureRevision },
-            data: { generationRevision: { increment: 1 } }
-          })
-          if (count === 0) return null
-        }
-
-        return writeCanonicalPlannedWorkoutStructure({
+        {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
@@ -1000,44 +1613,31 @@ export const planningTools = (
           fallbackOrder,
           workoutType: existing.type,
           preservePlannedDuration,
-          tx
-        })
-      })
+          handSetLoad: 'scale',
+          extra: { ...athleteTakeoverFields(existing), modifiedLocally: true },
+          ...(structure_revision !== undefined && {
+            expectedStructureRevision: structure_revision
+          })
+        },
+        replacesGeneration ? { revision: existing.structureRevision } : undefined
+      )
       if (!write) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
-      }
-      let updated = write.workout!
-      await takeOverPlannedWorkout(userId, workout_id)
-      let priorSyncStatus = existing.syncStatus
-      if (replacesGeneration && priorSyncStatus === 'LOCAL_ONLY') {
-        // The generation that ended here would have published the new workout.
-        const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled(updated)
-        if (upload.attempted) {
-          priorSyncStatus = upload.synced ? 'SYNCED' : 'PENDING'
-          updated = ((await plannedWorkoutRepository.getById(workout_id, userId)) as any) || updated
-        }
-      }
-      const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
-        userId,
-        plannedWorkoutId: workout_id,
-        priorSyncStatus,
-        updatedWorkout: updated,
-        canonical,
-        sportSettings,
-        liveUserFtp: existing.user?.ftp
-      })
-      if (priorSyncStatus === 'SYNCED' && existing.syncStatus !== 'SYNCED' && !sync.synced) {
-        // The event exists, but without its steps.
-        await prisma.plannedWorkout.updateMany({
-          where: { id: workout_id, userId },
-          data: { syncStatus: 'PENDING' }
         })
       }
-
+      if (write.stale) return await readStructureChangedResult(userId, workout_id)
+      const { updated, sync } = await finishStructureEdit(
+        userId,
+        workout_id,
+        existing,
+        write.workout!,
+        canonical,
+        sportSettings,
+        replacesGeneration
+      )
       return {
         success: true,
         workout_id: updated.id,
@@ -1047,8 +1647,9 @@ export const planningTools = (
         message: buildManualStructureEditStatusMessage({
           sync_status: sync.sync_status,
           intervals_synced: sync.synced,
-          zone_profile_rebased: Boolean(rebase_zones)
+          zone_profile_rebased: Boolean(rebase_zones) && sync.sync_status !== 'PENDING'
         }),
+        structure_revision: updated.structureRevision,
         structured_workout: updated.structuredWorkout
       }
     }
@@ -1059,88 +1660,61 @@ export const planningTools = (
       'Patch specific parts of a planned workout structure using add/replace/remove operations. Prefer this for explicit, localized structural edits such as changing one duration, target, repeat count, adding/removing one step, or editing cooldown/warmup. This is safer than adjust_planned_workout when the requested change is deterministic.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the planned workout'),
-      operations: z.array(patchOperationSchema).min(1)
+      structure_revision: requiredInChat(mcpContext, z.number().int()).describe(
+        'The structure_revision of the result you took the steps and their positions from. If it has none, call get_planned_workout_structure first.'
+      ),
+      operations: z
+        .array(patchOperationSchema)
+        .min(1)
+        .describe('All changes of this workout together, in the order in which they are applied')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ workout_id, operations }) => {
+    execute: async ({ workout_id, structure_revision, operations }) => {
       const existing = (await plannedWorkoutRepository.getById(workout_id, userId, {
         select: structureEditWorkoutSelect
       })) as any
 
-      if (!existing) return { error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ error: 'Planned workout not found' })
       if (await hasActiveStructureGenerationRun(workout_id)) {
-        return {
+        return refuseWrite({
           success: false,
           structure_job_in_flight: true,
           error: structureGenerationInFlightError
-        }
+        })
       }
       if (!existing.structuredWorkout || typeof existing.structuredWorkout !== 'object') {
-        return {
+        return refuseWrite({
           success: false,
           error: 'No structured workout exists yet. Use generate or set first.'
-        }
+        })
+      }
+      if (structure_revision !== undefined && structure_revision !== existing.structureRevision) {
+        return refuseWrite(buildStructureChangedResult(existing))
       }
 
+      let writing = false
       try {
         const patched = JSON.parse(JSON.stringify(existing.structuredWorkout))
         for (const operation of operations) {
           applyStructurePatchOperation(patched, operation)
         }
-        const limitError = getStructuredWorkoutLimitError(patched)
-        if (limitError) return { success: false, error: limitError }
-        const unitsError = labelTargetUnits(patched)
-        if (unitsError) return { success: false, error: unitsError }
-
-        const sportSettings = await sportSettingsRepository.getForActivityType(
-          userId,
-          existing.type || ''
+        const editsStrength = operations.some((operation) =>
+          ['blocks', 'exercises'].includes(parsePatchPath(operation.path)[0]!)
         )
-        const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
-        const refs = {
-          ftp: Number(existing.user?.ftp || sportSettings?.ftp || 0),
-          lthr: Number(sportSettings?.lthr || existing.user?.lthr || 0),
-          maxHr: Number(sportSettings?.maxHr || existing.user?.maxHr || 0),
-          thresholdPace: Number(sportSettings?.thresholdPace || 0),
-          hrZones: Array.isArray(sportSettings?.hrZones) ? sportSettings.hrZones : [],
-          powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
-          paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
+        if (editsStrength && patched.blocks?.length) {
+          patched.exercises = flattenStrengthBlocksToExercises(patched.blocks)
         }
-        const normalized = normalizeStructuredWorkoutForPersistence(patched, {
-          refs,
-          targetPolicy,
-          targetFormatPolicy,
-          workoutType: existing.type || ''
-        })
-        const normalizedLimitError = getStructuredWorkoutLimitError(normalized)
-        if (normalizedLimitError) return { success: false, error: normalizedLimitError }
-        const canonical = adaptStructuredWorkout(normalized, {
-          source: 'MANUAL_EDIT',
-          zoneProfileSnapshot: resolveManualEditZoneProfileSnapshot({
-            existingStructuredWorkout: existing.structuredWorkout,
-            sportSettings
-          })
-        })
-        if (!canonical || canonical.diagnostics?.length) {
-          return {
-            success: false,
-            error: 'Structure has unresolved target units.',
-            diagnostics: canonical?.diagnostics
-          }
-        }
+        const limitError = getStructuredWorkoutLimitError(patched)
+        if (limitError) return refuseWrite({ success: false, error: limitError })
+        const unitsError = labelTargetUnits(patched)
+        if (unitsError) return refuseWrite({ success: false, error: unitsError })
 
-        const fallbackOrder = targetPolicy.fallbackOrder as Array<
-          'power' | 'heartRate' | 'pace' | 'rpe'
-        >
-        const preservePlannedDuration = resolvePreservedPlannedDurationSec({
-          canonical,
-          existingDurationSec: existing.durationSec,
-          refs,
-          fallbackOrder,
-          workoutType: existing.type
-        })
+        const prepared = await prepareStructure(userId, patched, existing)
+        if (prepared.refused) return refuseWrite(prepared.refused)
+        const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
-        const write = await writeCanonicalPlannedWorkoutStructure({
+        writing = true
+        const write = await saveStructureEdit(userId, {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
@@ -1149,20 +1723,20 @@ export const planningTools = (
           refs,
           fallbackOrder,
           workoutType: existing.type,
-          preservePlannedDuration
+          preservePlannedDuration,
+          handSetLoad: 'scale',
+          extra: { ...athleteTakeoverFields(existing), modifiedLocally: true },
+          expectedStructureRevision: existing.structureRevision
         })
-        const updated = write.workout!
-        await takeOverPlannedWorkout(userId, workout_id)
-        const sync = await syncManualPlannedWorkoutStructureToIntervalsIfSynced({
+        if (!write || write.stale) return await readStructureChangedResult(userId, workout_id)
+        const { updated, sync } = await finishStructureEdit(
           userId,
-          plannedWorkoutId: workout_id,
-          priorSyncStatus: existing.syncStatus,
-          updatedWorkout: updated,
+          workout_id,
+          existing,
+          write.workout!,
           canonical,
-          sportSettings,
-          liveUserFtp: existing.user?.ftp
-        })
-
+          sportSettings
+        )
         return {
           success: true,
           workout_id: updated.id,
@@ -1173,13 +1747,15 @@ export const planningTools = (
             sync_status: sync.sync_status,
             intervals_synced: sync.synced
           }),
+          structure_revision: updated.structureRevision,
           structured_workout: updated.structuredWorkout
         }
       } catch (e: any) {
-        return {
+        const failure = {
           success: false,
           error: e?.message || 'Failed to patch structured workout.'
         }
+        return writing ? failure : refuseWrite(failure)
       }
     }
   }),
@@ -1189,7 +1765,7 @@ export const planningTools = (
       'Create a future planned workout in the calendar. If the user gives a relative date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` here.',
     inputSchema: z.object({
       date: z.string().describe('Date (YYYY-MM-DD)'),
-      time_of_day: z.string().optional().describe('Time in HH:mm format'),
+      time_of_day: startTimeSchema,
       title: z.string(),
       description: z.string().optional(),
       type: z.string().describe('Sport type (Ride, Run, Swim, etc)'),
@@ -1199,17 +1775,22 @@ export const planningTools = (
         .positive()
         .max(1440)
         .describe('Planned duration in minutes'),
-      tss: z.number().optional().describe('Planned TSS'),
+      tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional().describe('Planned TSS'),
       intensity: z
         .string()
         .optional()
         .describe('Intensity description (e.g. "Zone 2", "Intervals")'),
+      structured_workout: newWorkoutStructureSchema
+        .optional()
+        .describe(
+          'Exactly the steps or intervals the user named. Leave it out when they named none: the steps are then chosen automatically.'
+        ),
       generate_structure: z
         .boolean()
         .optional()
         .default(true)
         .describe(
-          'Set to false when the user named the steps or intervals: save exactly those with set_planned_workout_structure afterwards. Also set it to false for rest days, holidays, or simple unstructured events. Otherwise the steps are chosen automatically.'
+          'Set to false for rest days, holidays, or simple unstructured events. Without effect when structured_workout is given.'
         ),
       targeting_override: targetingOverrideSchema.describe(
         'Optional per-workout targeting override for this generation only (does not change profile defaults).'
@@ -1217,10 +1798,17 @@ export const planningTools = (
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
-      const requestedGenerate = args.generate_structure !== false
+      // A structure that only holds a description names no steps.
+      const namedStructure = hasRenderableStructure(args.structured_workout)
+        ? args.structured_workout
+        : undefined
+      const requestedGenerate = !namedStructure && args.generate_structure !== false
       const shouldGenerate = requestedGenerate && canGenerateStructure
       const generationSkippedByPolicy = requestedGenerate && !canGenerateStructure
 
@@ -1289,8 +1877,9 @@ export const planningTools = (
         }
 
         return {
-          success: true,
           workout_id: existingByExternalId.id,
+          date: formatDateUTC(existingByExternalId.date),
+          start_time: existingByExternalId.startTime,
           outcome: 'already_exists',
           ...(requestedGenerate ? { structure_generation: structureStatus } : {}),
           ...(generationSkippedByPolicy
@@ -1305,44 +1894,65 @@ export const planningTools = (
                 outcome: 'already_exists',
                 requested: shouldGenerate,
                 status: structureStatus
-              })
+              }),
+          ...generationOutcome(structureStatus)
         }
       }
+
+      const plannedDurationSec = args.duration_minutes * 60
+      const structure = namedStructure
+        ? await buildNewWorkoutStructure(userId, namedStructure, args.type, plannedDurationSec)
+        : null
+      if (structure?.refused) return refuseWrite(structure.refused)
+      const durationSec = Number(structure?.fields.durationSec || plannedDurationSec)
 
       // Create a PlannedWorkout, not a Workout
       const workout = await plannedWorkoutRepository.create({
         userId,
         date: parsedDate.date,
-        startTime: resolveNewWorkoutStartTime(
-          args.time_of_day,
-          args.type,
-          args.time_of_day ? null : await getDefaultWorkoutStartTime(userId)
-        ),
+        startTime:
+          startTime ||
+          (await pickStartTimeForDay({
+            userId,
+            date: parsedDate.date,
+            type: args.type,
+            durationSec,
+            defaultStartTime: await getDefaultWorkoutStartTime(userId)
+          })),
         title: args.title,
         description: args.description || args.intensity,
         type: args.type,
-        durationSec: args.duration_minutes * 60,
-        tss: args.tss,
+        ...(structure && { ...structure.fields }),
+        durationSec,
+        tss: (structure?.fields.tss as number | null | undefined) ?? args.tss,
         externalId: deterministicExternalId,
         syncStatus: 'LOCAL_ONLY',
         completionStatus: 'PENDING'
       })
 
+      let uploadPending = false
       if (!shouldGenerate) {
-        await autoUploadPlannedWorkoutToIntervalsIfEnabled({
-          id: workout.id,
-          userId,
-          externalId: workout.externalId,
-          date: workout.date,
-          startTime: workout.startTime,
-          title: workout.title,
-          description: workout.description,
-          type: workout.type,
-          durationSec: workout.durationSec,
-          tss: workout.tss,
-          managedBy: workout.managedBy
-        })
+        try {
+          const upload = await autoUploadPlannedWorkoutToIntervalsIfEnabled({
+            id: workout.id,
+            userId,
+            externalId: workout.externalId,
+            date: workout.date,
+            startTime: workout.startTime,
+            title: workout.title,
+            description: workout.description,
+            type: workout.type,
+            durationSec: workout.durationSec,
+            tss: workout.tss,
+            managedBy: workout.managedBy
+          })
+          uploadPending = Boolean(upload?.attempted && !upload.synced)
+        } catch {
+          uploadPending = true
+        }
       }
+
+      await refreshFuelingTargets(userId, workout.date)
 
       let structureStatus: StructureGenerationStatus = shouldGenerate ? 'failed' : 'skipped'
       let runId: string | undefined
@@ -1369,9 +1979,18 @@ export const planningTools = (
       }
 
       return {
-        success: true,
         workout_id: workout.id,
+        // A later move has to name them, and the start time is often picked here
+        date: formatDateUTC(parsedDate.date),
+        start_time: workout.startTime,
         outcome: 'created',
+        ...(structure && {
+          structure_generation: 'exists' as const,
+          structured_workout: compactStructuredWorkoutForChat(workout.structuredWorkout),
+          structure_revision: workout.structureRevision,
+          duration_minutes: Math.round(durationSec / 60),
+          tss: workout.tss
+        }),
         ...(requestedGenerate ? { structure_generation: structureStatus } : {}),
         ...(generationSkippedByPolicy
           ? { structure_generation_skipped_reason: 'ai_generation_not_permitted' }
@@ -1379,13 +1998,22 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        message: generationSkippedByPolicy
-          ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
-          : buildStructureGenerationMessage({
-              outcome: 'created',
-              requested: shouldGenerate,
-              status: structureStatus
-            })
+        ...(uploadPending ? { status: 'PENDING', intervals_synced: false } : {}),
+        message: uploadPending
+          ? 'Planned workout saved. Intervals.icu sync is pending.'
+          : generationSkippedByPolicy
+            ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
+            : structure
+              ? 'Planned workout created with the steps you named.'
+              : !requestedGenerate && args.type !== 'Rest'
+                ? // Approvals from before structured_workout was added leave out the named steps.
+                  'Planned workout created without steps. If you named steps or intervals, ask me to add them now.'
+                : buildStructureGenerationMessage({
+                    outcome: 'created',
+                    requested: shouldGenerate,
+                    status: structureStatus
+                  }),
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -1393,27 +2021,43 @@ export const planningTools = (
   update_planned_workout: tool({
     description:
       'Update an existing planned workout (rename, reschedule, etc). If updating the date from a relative phrase, first call `resolve_temporal_reference` and use its `resolved_date`.',
-    inputSchema: z.object({
-      workout_id: z.string(),
-      date: z.string().optional(),
-      time_of_day: z.string().optional().describe('Time in HH:mm format'),
-      title: z.string().optional(),
-      description: z.string().optional(),
-      type: z.string().optional(),
-      duration_minutes: z.number().int().positive().max(1440).optional(),
-      tss: z.number().optional(),
-      generate_structure: z
-        .boolean()
-        .optional()
-        .describe(
-          'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
-        ),
-      targeting_override: targetingOverrideSchema.describe(
-        'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
-      )
-    }),
+    inputSchema: requiresSeenSchedule(
+      mcpContext,
+      z.object({
+        workout_id: z.string(),
+        date: z.string().optional(),
+        current_date: z
+          .string()
+          .optional()
+          .describe(
+            'Always pass it with a new date or time_of_day: the date (YYYY-MM-DD) the workout is on now, as you read it'
+          ),
+        current_time_of_day: z
+          .string()
+          .optional()
+          .describe('When moving, pass the start time exactly as read, or "" for no time.'),
+        time_of_day: startTimeSchema,
+        title: z.string().optional(),
+        description: z.string().optional(),
+        type: z.string().optional(),
+        duration_minutes: z.number().int().positive().max(1440).optional(),
+        tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
+        generate_structure: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set to true to regenerate structured intervals after the update. Defaults to false — use only when duration, type, intensity, or structure changed, or the user asked to rebuild intervals.'
+          ),
+        targeting_override: targetingOverrideSchema.describe(
+          'Optional per-workout targeting override for this regeneration only (does not change profile defaults).'
+        )
+      })
+    ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -1427,15 +2071,15 @@ export const planningTools = (
       }
 
       const existing = await plannedWorkoutRepository.getById(args.workout_id, userId, {
-        select: { id: true }
+        select: { id: true, date: true, startTime: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       const changes: Record<string, unknown> = {
         title: args.title,
         description: args.description,
         type: args.type,
-        startTime: args.time_of_day,
+        startTime,
         duration_minutes: args.duration_minutes,
         tss: args.tss
       }
@@ -1444,16 +2088,22 @@ export const planningTools = (
         if ('error' in parsedDate) return parsedDate.error
         changes.date = parsedDate.date
       }
+      const changesSchedule = Boolean(args.date) || args.time_of_day !== undefined
+      if (changesSchedule) {
+        const refused = getMovedMeanwhileResult(existing, args)
+        if (refused) return refused
+      }
 
-      const { workout, syncStatus } = await updatePlannedWorkoutForUser(
-        userId,
-        args.workout_id,
-        changes,
-        {
-          publishLocal: false,
-          restartGeneration: !shouldRegenerateStructure
-        }
-      )
+      const options = {
+        publishLocal: false,
+        returnPendingOnSyncError: true,
+        restartGeneration: !shouldRegenerateStructure
+      }
+      const saved = changesSchedule
+        ? await moveUnlessMovedMeanwhile(userId, existing, changes, options)
+        : await updatePlannedWorkoutForUser(userId, args.workout_id, changes, options)
+      if ('refused' in saved) return saved.refused
+      const { workout, syncStatus } = saved
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
@@ -1480,7 +2130,6 @@ export const planningTools = (
       }
 
       return {
-        success: true,
         workout_id: workout.id,
         ...(requestedRegenerate ? { structure_generation: structureStatus } : {}),
         ...(regenerationSkippedByPolicy
@@ -1493,7 +2142,8 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        status: toolSyncStatus[syncStatus]
+        status: toolSyncStatus[syncStatus],
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -1503,69 +2153,52 @@ export const planningTools = (
       'Reschedule an existing planned workout to a new date/time. Prefer this over delete + create when moving sessions. If the user gives a relative target date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` as `new_date`.',
     inputSchema: z.object({
       workout_id: z.string().optional().describe('Planned workout ID if known'),
-      current_date: z
-        .string()
-        .optional()
-        .describe('Current workout date YYYY-MM-DD (used for lookup when workout_id is unknown)'),
+      current_date: requiredInChat(mcpContext, z.string()).describe(
+        'The date (YYYY-MM-DD) the workout is on now, as you read it. Finds the workout when workout_id is unknown, and stops the move when it was moved in the meantime.'
+      ),
       title_contains: z
         .string()
         .optional()
         .describe('Optional title text used to disambiguate lookup'),
-      current_time_of_day: z
-        .string()
-        .optional()
-        .describe('Optional current time HH:mm used to disambiguate lookup'),
+      current_time_of_day: requiredInChat(mcpContext, z.string()).describe(
+        'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
+      ),
       new_date: z.string().describe('Target date YYYY-MM-DD'),
-      new_time_of_day: z.string().optional().describe('Target time HH:mm (optional)')
+      new_time_of_day: startTimeSchema
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime =
+        args.new_time_of_day == null ? undefined : chatStartTime(args.new_time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       let workoutId = args.workout_id
       const parsedNewDate = parsePlanningDateInput('new_date', args.new_date, args)
       if ('error' in parsedNewDate) return parsedNewDate.error
 
       if (!workoutId) {
         if (!args.current_date) {
-          return {
+          return refuseWrite({
             success: false,
             error:
               'workout_id is required unless you provide current_date for lookup before rescheduling.'
-          }
+          })
         }
 
         const parsedCurrentDate = parsePlanningDateInput('current_date', args.current_date, args)
         if ('error' in parsedCurrentDate) return parsedCurrentDate.error
 
-        const candidates = await plannedWorkoutRepository.list(userId, {
-          startDate: parsedCurrentDate.date,
-          endDate: parsedCurrentDate.date,
-          limit: 50
-        })
-
-        const titleQuery = args.title_contains?.trim().toLowerCase()
-        const filtered = candidates.filter((candidate) => {
-          if (
-            titleQuery &&
-            !candidate.title.toLowerCase().includes(titleQuery) &&
-            !(candidate.description || '').toLowerCase().includes(titleQuery)
-          ) {
-            return false
-          }
-          if (args.current_time_of_day && candidate.startTime !== args.current_time_of_day) {
-            return false
-          }
-          return true
-        })
+        const filtered = await findWorkoutsToReschedule(userId, parsedCurrentDate.date, args)
 
         if (filtered.length === 0) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'No matching planned workout found for the provided lookup criteria.'
-          }
+          })
         }
 
         if (filtered.length > 1) {
-          return {
+          return refuseWrite({
             success: false,
             error: 'Multiple planned workouts matched. Please provide workout_id.',
             matches: filtered.slice(0, 5).map((w) => ({
@@ -1574,7 +2207,7 @@ export const planningTools = (
               time_of_day: w.startTime,
               title: w.title
             }))
-          }
+          })
         }
 
         workoutId = filtered[0]!.id
@@ -1583,14 +2216,18 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workoutId, userId, {
         select: { id: true, date: true, startTime: true, title: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
+      const refused = getMovedMeanwhileResult(existing, args)
+      if (refused) return refused
 
-      const { workout: updated, syncStatus } = await updatePlannedWorkoutForUser(
+      const saved = await moveUnlessMovedMeanwhile(
         userId,
-        existing.id,
-        { date: parsedNewDate.date, startTime: args.new_time_of_day },
-        { publishLocal: false }
+        existing,
+        { date: parsedNewDate.date, startTime },
+        { publishLocal: false, returnPendingOnSyncError: true }
       )
+      if ('refused' in saved) return saved.refused
+      const { workout: updated, syncStatus } = saved
 
       return {
         success: true,
@@ -1601,7 +2238,10 @@ export const planningTools = (
         new_date: formatDateUTC(updated.date),
         new_time_of_day: updated.startTime,
         status: toolSyncStatus[syncStatus],
-        message: 'Planned workout rescheduled.'
+        message:
+          syncStatus === 'pending'
+            ? 'Planned workout rescheduled. Intervals.icu sync is pending.'
+            : 'Planned workout rescheduled.'
       }
     }
   }),
@@ -1633,7 +2273,7 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
         select: { id: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
@@ -1674,7 +2314,7 @@ export const planningTools = (
 
   generate_planned_workout_structure: tool({
     description:
-      'Generate or fully regenerate the structured intervals for a planned workout. Use this when no structure exists yet or when a full rebuild is desired. Do NOT use this after create_planned_workout in the same turn — creation already starts structure generation. Do NOT use this for minor edits when patch_planned_workout_structure is sufficient.',
+      'Generate or rebuild intervals. After creation retry only if structure_generation failed. Use patch_planned_workout_structure for minor edits.',
     inputSchema: z.object({
       workout_id: z.string(),
       targeting_override: targetingOverrideSchema.describe(
@@ -1686,7 +2326,7 @@ export const planningTools = (
       const existing = await plannedWorkoutRepository.getById(workout_id, userId, {
         select: { id: true }
       })
-      if (!existing) return { success: false, error: 'Planned workout not found' }
+      if (!existing) return refuseWrite({ success: false, error: 'Planned workout not found' })
 
       // 0. Quota Check
       await checkQuota(userId, 'generate_structured_workout')
@@ -1723,15 +2363,7 @@ export const planningTools = (
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async ({ workout_id }) => {
       const result = await publishPlannedWorkoutToIntervals(userId, workout_id)
-      if (!result.success) {
-        return {
-          success: false,
-          code: result.code,
-          error: result.error,
-          ...(result.diagnostics ? { diagnostics: result.diagnostics } : {}),
-          ...(result.settings_staleness ? { settings_staleness: result.settings_staleness } : {})
-        }
-      }
+      if (!result.success) return result
 
       return {
         success: true,
@@ -1827,6 +2459,11 @@ export const planningTools = (
             }
           )
         }
+        // The copy that shows again can be on another day.
+        const promotedDate = deleted?.promotedDate
+        if (promotedDate && promotedDate.getTime() !== existingWorkout.date.getTime()) {
+          await refreshCompletedDays(userId, [promotedDate], 'PlanningTools')
+        }
 
         return { success: true, message: 'Completed workout deleted.' }
       } catch (e2: any) {
@@ -1839,7 +2476,7 @@ export const planningTools = (
     description:
       'Modify the structure of the active training plan (add, remove, or resize training blocks).',
     inputSchema: z.object({
-      plan_id: z.string(),
+      plan_id: z.string().describe('`training_plan.id` from get_current_plan, not `plan.id`'),
       operations: z.array(
         z.object({
           type: z.enum(['ADD', 'UPDATE', 'DELETE']),
@@ -1848,7 +2485,13 @@ export const planningTools = (
           block_type: z.enum(['PREP', 'BASE', 'BUILD', 'PEAK', 'RACE', 'TRANSITION']).optional(),
           primary_focus: z.string().optional(),
           duration_weeks: z.number().int().min(1).max(12).optional(),
-          order: z.number().int().optional()
+          order: z
+            .number()
+            .int()
+            .optional()
+            .describe(
+              'Position of a new block (1 is the first). An existing block cannot be moved.'
+            )
         })
       )
     }),
@@ -1859,24 +2502,24 @@ export const planningTools = (
         include: { blocks: { orderBy: { order: 'asc' } } }
       })
 
-      if (!plan) return { success: false, error: 'Plan not found' }
+      if (!plan) return refuseWrite({ success: false, error: 'Plan not found' })
 
       // Map AI operations to the replan-structure format
       const localBlocks = JSON.parse(JSON.stringify(plan.blocks))
+      const refuse = (index: number, reason: string) => ({
+        success: false,
+        error: `Operation ${index + 1} (${operations[index]!.type}) ${reason} Nothing was changed. The blocks of this plan: ${plan.blocks.map((b: any) => `${b.name} (${b.id})`).join(', ') || 'none'}.`
+      })
 
-      for (const op of operations) {
-        if (op.type === 'DELETE' && op.block_id) {
-          const idx = localBlocks.findIndex((b: any) => b.id === op.block_id)
-          if (idx !== -1) localBlocks.splice(idx, 1)
-        } else if (op.type === 'UPDATE' && op.block_id) {
-          const block = localBlocks.find((b: any) => b.id === op.block_id)
-          if (block) {
-            if (op.name) block.name = op.name
-            if (op.block_type) block.type = op.block_type
-            if (op.primary_focus) block.primaryFocus = op.primary_focus
-            if (op.duration_weeks) block.durationWeeks = op.duration_weeks
+      if (operations.length === 0) {
+        return { success: false, error: 'No operations were given. Nothing was changed.' }
+      }
+
+      for (const [index, op] of operations.entries()) {
+        if (op.type === 'ADD') {
+          if (op.order !== undefined && op.order < 1) {
+            return refuse(index, 'has an invalid order: the first position is 1.')
           }
-        } else if (op.type === 'ADD') {
           const newBlock = {
             id: `new-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
             name: op.name || 'New Phase',
@@ -1890,7 +2533,29 @@ export const planningTools = (
           } else {
             localBlocks.push(newBlock)
           }
+          continue
         }
+
+        if (!op.block_id) return refuse(index, 'needs a block_id.')
+        const position = localBlocks.findIndex((b: any) => b.id === op.block_id)
+        if (position === -1) return refuse(index, `names an unknown block: "${op.block_id}".`)
+        if (op.type === 'DELETE') {
+          localBlocks.splice(position, 1)
+          continue
+        }
+
+        const block = localBlocks[position]
+        // The position it has already asks for no move
+        if (op.order !== undefined && op.order !== block.order && op.order !== position + 1) {
+          return refuse(index, 'moves a block, which is not possible here.')
+        }
+        if (!op.name && !op.block_type && !op.primary_focus && !op.duration_weeks) {
+          return refuse(index, 'gives nothing to change.')
+        }
+        if (op.name) block.name = op.name
+        if (op.block_type) block.type = op.block_type
+        if (op.primary_focus) block.primaryFocus = op.primary_focus
+        if (op.duration_weeks) block.durationWeeks = op.duration_weeks
       }
 
       // Re-assign orders
@@ -1900,7 +2565,12 @@ export const planningTools = (
       }))
 
       try {
-        await planService.replanStructure(userId, plan_id, finalBlocks)
+        await planService.replanStructure(
+          userId,
+          plan_id,
+          finalBlocks,
+          plan.blocks.map(({ id, updatedAt }: any) => ({ id, updatedAt }))
+        )
         return {
           success: true,
           message: 'Plan structure modified successfully.',
@@ -1909,6 +2579,14 @@ export const planningTools = (
             .join(' -> ')
         }
       } catch (e: any) {
+        // The other conflict, a plan that has ended, stays however often the plan is read
+        if (e.statusCode === 409 && !hasPlanEnded(plan.status)) {
+          return {
+            success: false,
+            error:
+              'The blocks of this plan were changed in the meantime. Nothing was saved. Read the plan again, then make the change on its current blocks.'
+          }
+        }
         return { success: false, error: e.message }
       }
     }

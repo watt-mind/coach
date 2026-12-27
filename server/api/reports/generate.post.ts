@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { prisma } from '../../utils/db'
 import {
+  getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDaysAgoUTC,
   getStartOfLocalDateUTC,
@@ -10,7 +11,10 @@ import {
   getUserTimezone,
   isValidCalendarDate
 } from '../../utils/date'
+import { hasReportData, hasTemplateData } from '../../utils/report-data'
+import { withCurrentDefinition } from '../../utils/report-template'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
+import { createReportWithinAllowance } from '../../utils/quotas/report-allowance'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
 defineRouteMeta({
@@ -109,13 +113,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  let template = null
   if (resolvedTemplateId) {
-    const template = await prisma.reportTemplate.findFirst({
+    template = await prisma.reportTemplate.findFirst({
       where: {
         id: resolvedTemplateId,
         OR: [{ isSystem: true }, { userId }]
       },
-      select: { id: true }
+      select: { id: true, isSystem: true, inputConfig: true, outputConfig: true }
     })
     if (!template) {
       throw createError({
@@ -127,12 +132,9 @@ export default defineEventHandler(async (event) => {
 
   // A custom report without a template logs its usage under its own operation.
   const isCustomReport = !resolvedTemplateId && reportType === 'CUSTOM'
-  await assertQuotaAllowed(
-    userId,
-    isCustomReport ? 'custom_report_generation' : 'unified_report_generation',
-    'Report quota exceeded. Please wait or upgrade your plan.',
-    event
-  )
+  const quotaOperation = isCustomReport ? 'custom_report_generation' : 'unified_report_generation'
+  const quotaMessage = 'Report quota exceeded. Please wait or upgrade your plan.'
+  await assertQuotaAllowed(userId, quotaOperation, quotaMessage, event)
 
   // If it's a CUSTOM report without a templateId, we still use the legacy custom flow for now
   // OR we can create a system template for CUSTOM if it doesn't exist.
@@ -141,7 +143,8 @@ export default defineEventHandler(async (event) => {
   // Determine date range based on report type or custom config
   const timezone = await getUserTimezone(userId)
   let dateRangeStart: Date
-  let dateRangeEnd = new Date()
+  // Whole days: a workout logged without a time counts as noon, which may still be ahead.
+  let dateRangeEnd = getEndOfDayUTC(timezone)
   let reportConfig: any = null
 
   if (reportType === 'CUSTOM' && customConfig) {
@@ -175,6 +178,29 @@ export default defineEventHandler(async (event) => {
     dateRangeStart = getStartOfDaysAgoUTC(timezone, 6)
   }
 
+  // Without any records there is nothing to write about, so the athlete is told now instead of
+  // finding a failed report later.
+  const hasData = template
+    ? await hasTemplateData(
+        userId,
+        timezone,
+        withCurrentDefinition(template).inputConfig,
+        dateRangeEnd
+      )
+    : await hasReportData(userId, timezone, {
+        ...(isCustomReport
+          ? reportConfig
+          : { dataType: reportType.endsWith('_NUTRITION') ? 'nutrition' : 'workouts' }),
+        dateRangeStart,
+        dateRangeEnd
+      })
+  if (!hasData) {
+    throw createError({
+      statusCode: 400,
+      message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+    })
+  }
+
   // Create report record
   const reportData: any = {
     userId,
@@ -186,12 +212,12 @@ export default defineEventHandler(async (event) => {
   }
 
   if (reportConfig) {
-    reportData.analysisJson = { _customConfig: reportConfig }
+    reportData.analysisJson = { _customConfig: reportConfig, timezone }
   }
 
-  const report = await prisma.report.create({
-    data: reportData
-  })
+  const report = await createReportWithinAllowance(reportData, quotaOperation, (options) =>
+    assertQuotaAllowed(userId, quotaOperation, quotaMessage, event, options)
+  )
 
   try {
     // Trigger background job
@@ -204,11 +230,12 @@ export default defineEventHandler(async (event) => {
         {
           userId,
           reportId: report.id,
+          timezone,
           templateId: resolvedTemplateId
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`, `template:${resolvedTemplateId}`]
+          tags: [`user:${userId}`, `report:${report.id}`, `template:${resolvedTemplateId}`]
         }
       )
     } else if (isCustomReport) {
@@ -218,11 +245,12 @@ export default defineEventHandler(async (event) => {
         {
           userId,
           reportId: report.id,
+          timezone,
           config: reportConfig
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else if (reportType === 'LAST_3_NUTRITION') {
@@ -230,11 +258,12 @@ export default defineEventHandler(async (event) => {
         'analyze-last-3-nutrition',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else if (reportType === 'LAST_7_NUTRITION') {
@@ -242,11 +271,12 @@ export default defineEventHandler(async (event) => {
         'analyze-last-7-nutrition',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     } else {
@@ -255,11 +285,12 @@ export default defineEventHandler(async (event) => {
         'generate-weekly-report',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,
-          tags: [`user:${userId}`]
+          tags: [`user:${userId}`, `report:${report.id}`]
         }
       )
     }

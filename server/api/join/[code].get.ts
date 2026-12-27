@@ -2,6 +2,7 @@ import { prisma } from '../../utils/db'
 import { coachingRepository } from '../../utils/repositories/coachingRepository'
 import { buildCoachJoinExperience } from '../../utils/public-join'
 import { resolveCoachPublicProfile } from '../../utils/public-presence'
+import { getServerSession } from '../../utils/session'
 
 defineRouteMeta({
   openAPI: {
@@ -23,12 +24,21 @@ defineRouteMeta({
   }
 })
 
+/** Joining a second time does nothing, so the page says so instead of offering it. */
+async function isConnected(coachId?: string, athleteId?: string) {
+  if (!coachId || !athleteId || coachId === athleteId) return false
+  return coachingRepository.checkRelationship(coachId, athleteId)
+}
+
 export default defineEventHandler(async (event) => {
   const code = getRouterParam(event, 'code')?.toUpperCase()
 
   if (!code) {
     throw createError({ statusCode: 400, message: 'Code is required' })
   }
+
+  // Opening your own invitation offers nothing to accept.
+  const viewerId = (await getServerSession(event))?.user?.id
 
   // 1. Check TeamInvite
   const teamInvite = await (prisma as any).teamInvite.findUnique({
@@ -71,7 +81,9 @@ export default defineEventHandler(async (event) => {
       id: coachingInvite.id,
       name: coachingInvite.athlete.name || coachingInvite.athlete.email,
       image: coachingInvite.athlete.image,
-      athleteId: coachingInvite.athleteId
+      athleteId: coachingInvite.athleteId,
+      isOwnInvite: coachingInvite.athleteId === viewerId,
+      isConnected: await isConnected(viewerId, coachingInvite.athleteId)
     }
   }
 
@@ -111,6 +123,8 @@ export default defineEventHandler(async (event) => {
       id: coachAthleteInvite.id,
       name: coachAthleteInvite.coach.name || coachAthleteInvite.coach.email,
       image: coachAthleteInvite.coach.image,
+      isOwnInvite: coachAthleteInvite.coachId === viewerId,
+      isConnected: await isConnected(coachAthleteInvite.coachId, viewerId),
       coachJoin:
         coachUser && profile
           ? buildCoachJoinExperience({

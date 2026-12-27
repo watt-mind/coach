@@ -23,10 +23,25 @@ describe('fitBlocksToWeeks', () => {
   })
 })
 
+it('names the blocks in the language of the athlete', () => {
+  expect(linearBlocks(8, 'de').map((block) => block.name)).toEqual([
+    'Grundlagenphase',
+    'Aufbauphase',
+    'Peak und Tapering'
+  ])
+})
+
 it('fills every plan length with the simple structure', () => {
   for (let total = 4; total <= 52; total++) {
     const durations = weeks(linearBlocks(total))!
     expect(Math.min(...durations)).toBeGreaterThan(0)
     expect(durations.reduce((sum, n) => sum + n, 0)).toBe(total)
   }
+})
+
+it.each(['BUILD', 'PEAK'] as const)('gives a %s start no base phase', (phase) => {
+  expect(linearBlocks(12, 'en', phase).map((b) => [b.type, b.durationWeeks])).toEqual([
+    ['BUILD', 10],
+    ['PEAK', 2]
+  ])
 })

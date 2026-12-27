@@ -9,7 +9,7 @@ const { sendMock, createInviteMock, revokeMock, setStatusMock } = vi.hoisted(() 
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
-vi.stubGlobal('readValidatedBody', async (event: any, parse: any) => parse(event.body))
+vi.stubGlobal('readBody', async (event: any) => event.body)
 // The test transform resolves setResponseStatus to Nuxt's app composable.
 vi.mock('#app/composables/ssr', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

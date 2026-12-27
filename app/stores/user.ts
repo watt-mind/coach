@@ -1,7 +1,13 @@
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
+import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
+import {
+  CHART_GROUPS,
+  FIELD_CHART_GROUPS,
+  mergeDashboardSettings
+} from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 import {
   isTrialActive as isUserTrialActive,
@@ -60,6 +66,8 @@ export const useUserStore = defineStore('user', () => {
   const profileHydratedFromSsr = ref(false)
   const dataSyncStatus = ref<any>(null)
   const missingFields = ref<string[]>([])
+  /** Power values such as FTP mean something to this athlete; see shared/power-use.ts. */
+  const usesPower = ref(true)
   const loading = ref(false)
   const generating = ref(false)
   const userLoading = ref(false)
@@ -93,27 +101,62 @@ export const useUserStore = defineStore('user', () => {
     return JSON.parse(JSON.stringify(toRaw(value)))
   }
 
-  // Update dashboard settings
+  interface PreferenceSave {
+    latest: number
+    confirmedAt: number
+    confirmed: unknown
+    pending: number
+    latestFailed: boolean
+  }
+  let preferenceRequest = 0
+  const preferenceSaves = new WeakMap<User, Map<string, PreferenceSave>>()
+
   async function updateDashboardSettings(settings: any) {
-    if (!user.value) return
+    const owner = user.value
+    if (!owner) return
+    const previous = owner.dashboardSettings || {}
+    const patch = cloneSerializable(settings)
+    const request = ++preferenceRequest
+    const saves = preferenceSaves.get(owner) ?? new Map<string, PreferenceSave>()
+    preferenceSaves.set(owner, saves)
 
-    const previousDashboardSettings = cloneSerializable(user.value.dashboardSettings || {})
-    const serializableSettings = cloneSerializable(settings)
+    // Track the same units that mergeDashboardSettings replaces independently.
+    const changes = Object.keys(patch)
+      .flatMap((key): string[][] => {
+        if (!CHART_GROUPS.includes(key) || !patch[key]) return [[key]]
+        const charts = Object.keys(patch[key])
+        if (!FIELD_CHART_GROUPS.includes(key)) return charts.map((chart) => [key, chart])
+        return charts.flatMap((chart) =>
+          Object.keys(patch[key][chart] ?? {}).map((field) => [key, chart, field])
+        )
+      })
+      .map((path) => {
+        const valueIn = (settings: any) => path.reduce((value, key) => value?.[key], settings)
+        const id = path.join(':')
+        const value = valueIn(patch)
+        const saved = saves.get(id) ?? {
+          latest: 0,
+          confirmedAt: 0,
+          confirmed: valueIn(previous),
+          pending: 0,
+          latestFailed: false
+        }
+        saved.latest = request
+        saved.latestFailed = false
+        saved.pending++
+        saves.set(id, saved)
+        return { id, path, value, saved }
+      })
 
-    // Optimistic update
-    if (!user.value.dashboardSettings) {
-      user.value.dashboardSettings = {}
-    }
-
-    user.value.dashboardSettings = { ...user.value.dashboardSettings, ...serializableSettings }
-
+    owner.dashboardSettings = mergeDashboardSettings(previous, patch)
+    let succeeded = false
     try {
       await ($fetch as any)('/api/user/settings', {
         method: 'PATCH',
-        body: { dashboardSettings: serializableSettings }
+        body: { dashboardSettings: patch }
       })
+      succeeded = true
     } catch (error) {
-      user.value.dashboardSettings = previousDashboardSettings
       console.error('Failed to update settings:', error)
       toast.add({
         title: t('store_save_failed'),
@@ -121,6 +164,24 @@ export const useUserStore = defineStore('user', () => {
         color: 'error'
       })
       throw error
+    } finally {
+      for (const { id, path, value, saved } of changes) {
+        if (succeeded && request > saved.confirmedAt) {
+          saved.confirmed = value
+          saved.confirmedAt = request
+        }
+        if (request === saved.latest) saved.latestFailed = !succeeded
+        if (--saved.pending === 0) saves.delete(id)
+        if (!saved.latestFailed || owner !== user.value) continue
+        // Only a late confirmation can change the rollback of a newer failure.
+        if (request !== saved.latest && request !== saved.confirmedAt) continue
+        const key = path.at(-1)!
+        const current = path
+          .slice(0, -1)
+          .reduce((settings, part) => settings[part], owner.dashboardSettings)
+        if (saved.confirmed === undefined) Reflect.deleteProperty(current, key)
+        else current[key] = saved.confirmed
+      }
     }
   }
 
@@ -203,6 +264,7 @@ export const useUserStore = defineStore('user', () => {
       profileHydratedFromSsr.value = Boolean(import.meta.server && profile.value)
       dataSyncStatus.value = data?.dataSyncStatus || null
       missingFields.value = data?.missingFields || []
+      usesPower.value = data?.usesPower ?? true
     } catch (error: any) {
       if (!(import.meta.server && error.statusCode === 401)) {
         console.error('Error fetching profile:', error)
@@ -212,6 +274,7 @@ export const useUserStore = defineStore('user', () => {
       profile.value = null
       dataSyncStatus.value = null
       missingFields.value = []
+      usesPower.value = true
     } finally {
       loading.value = false
     }
@@ -225,8 +288,8 @@ export const useUserStore = defineStore('user', () => {
   })
 
   const sportTypeGroups: Record<string, string[]> = {
-    ride: ['Ride', 'GravelRide', 'TrackRide', 'MountainBikeRide', 'VirtualRide'],
-    run: ['Run', 'VirtualRun', 'TrailRun'],
+    ride: SPORT_TYPE_GROUPS.Ride,
+    run: SPORT_TYPE_GROUPS.Run,
     swim: ['Swim', 'OpenWaterSwim'],
     ski: ['NordicSki', 'VirtualSki']
   }
@@ -396,7 +459,7 @@ export const useUserStore = defineStore('user', () => {
     generating.value = false
 
     const output = run.output as any
-    if (output?.skipped) return
+    if (run.resultUnknown || output?.skipped) return
     if (output?.success === false) {
       if (output.reason === 'QUOTA_EXCEEDED') {
         const { showQuotaPaywall } = useQuotaPaywall()
@@ -474,6 +537,7 @@ export const useUserStore = defineStore('user', () => {
     trialDaysRemaining,
     dataSyncStatus,
     missingFields,
+    usesPower,
     fetchUser,
     updateDashboardSettings,
     fetchProfile,

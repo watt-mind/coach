@@ -1,7 +1,7 @@
 import { defineEventHandler, createError } from 'h3'
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
-import { webhookQueue, pingQueue } from '../../utils/queue'
+import { monitoredQueues } from '../../utils/queue'
 import { countUniqueNearLimitUsers, getAdminQuotaNearLimits } from '../../utils/admin-quota-usage'
 import { getStartOfDaysAgoUTC, getStartOfDayUTC } from '../../utils/date'
 
@@ -28,15 +28,13 @@ export default defineEventHandler(async (event) => {
   ])
 
   // Queue Health
-  const [webhookPaused, pingPaused] = await Promise.all([
-    webhookQueue.isPaused().catch(() => true),
-    pingQueue.isPaused().catch(() => true)
-  ])
-
+  const paused = await Promise.all(
+    monitoredQueues.map(({ queue }) => queue.isPaused().catch(() => true))
+  )
   const systemStatus = {
     database: dbCheck ? 'Online' : 'Offline',
     trigger: process.env.TRIGGER_SECRET_KEY ? 'Connected' : 'Not Configured',
-    queues: !webhookPaused && !pingPaused ? 'Running' : 'Paused',
+    queues: !paused.some(Boolean) ? 'Running' : 'Paused',
     nearLimitUsers: nearLimitUserCount
   }
 

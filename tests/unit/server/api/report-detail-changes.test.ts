@@ -1,0 +1,56 @@
+import { expect, it, vi } from 'vitest'
+import { withRecordFigures } from '../../../../server/utils/report-records'
+vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('getRouterParam', () => 'r')
+vi.mock('../../../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'owner' })
+}))
+
+const workout = { id: 'w', type: 'Ride', durationSec: 3600, distanceMeters: 30_000, tss: 60 }
+const day = { id: 'n', date: new Date('2026-11-01'), calories: 2000, protein: 120, carbs: null }
+
+const open = async (changes: { workout?: object; day?: object }, analysisJson?: object) => {
+  vi.stubGlobal('prisma', {
+    report: {
+      findFirst: async () => ({
+        id: 'r',
+        analysisJson:
+          analysisJson ??
+          withRecordFigures({ title: 'Week' }, { workouts: [workout], nutrition: [day] }),
+        workouts: [{ workout: { ...workout, ...changes.workout } }],
+        nutrition: [{ nutrition: { ...day, ...changes.day } }]
+      })
+    },
+    llmUsage: { findFirst: async () => null }
+  })
+  const { default: handler } = await import('../../../../server/api/reports/[id].get')
+  return (handler as any)({})
+}
+
+it.each([
+  { workout: { durationSec: 1800 } },
+  { workout: { type: 'Run' } },
+  { workout: { tss: 90 } },
+  { workout: { isDuplicate: true } },
+  { day: { calories: 2600 } },
+  { day: { carbs: 250 } }
+])('notes a record that has other figures than the report: %o', async (changes) => {
+  expect((await open(changes)).recordsChanged).toBe(true)
+})
+
+it.each([
+  // What each sync, analysis and fueling plan does to a record, corrected earlier or not
+  {
+    workout: { updatedAt: new Date(), manuallyEditedFields: ['durationSec'], source: 'manual' },
+    day: { updatedAt: new Date() }
+  },
+  { workout: { durationSec: 3601, distanceMeters: 30_012.4 } }
+])('stays quiet about a record that was only touched: %o', async (changes) => {
+  expect((await open(changes)).recordsChanged).toBe(false)
+})
+
+it('cannot tell for a report without figures, and keeps the figures to itself', async () => {
+  expect((await open({ workout: { tss: 90 } }, { title: 'Old' })).recordsChanged).toBe(false)
+  expect((await open({})).analysisJson).toEqual({ title: 'Week' })
+})

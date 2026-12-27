@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { summaryTools } from '../../../../../server/utils/ai-tools/summary'
 
-const db = vi.hoisted(() => ({ wellness: [] as any[], workouts: [] as any[] }))
+const db = vi.hoisted(() => ({
+  wellness: [] as any[],
+  workouts: [] as any[],
+  planned: [] as any[]
+}))
 
 vi.mock('../../../../../server/utils/db', () => {
   const before = (row: any, { date }: any) =>
@@ -16,7 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
   return {
     prisma: {
       user: { findUnique: vi.fn() },
-      plannedWorkout: { findMany: async () => [] },
+      plannedWorkout: { findMany: async () => db.planned },
       workout: table(() => db.workouts),
       wellness: table(() => db.wellness)
     }
@@ -47,7 +51,7 @@ const summary = (date?: string) =>
 
 describe('get_daily_summary training load', () => {
   beforeEach(() => {
-    Object.assign(db, { wellness: [], workouts: [] })
+    Object.assign(db, { wellness: [], workouts: [], planned: [] })
     vi.useFakeTimers({ now: new Date('2026-12-24T20:00:00.000Z') })
   })
   afterEach(() => vi.useRealTimers())
@@ -73,6 +77,22 @@ describe('get_daily_summary training load', () => {
     expect((await summary('2026-12-25')).training_load.ctl).toBeNull()
   })
 
+  it('counts both recorded and manually completed sessions', async () => {
+    db.planned.push(
+      { completed: true, completionStatus: 'PENDING', completedWorkouts: [] },
+      { completed: false, completionStatus: 'PENDING', completedWorkouts: [{ id: 'run' }] }
+    )
+    expect((await summary()).planned_workouts).toMatchObject(
+      Array(2).fill({ completed: true, completion_status: 'COMPLETED' })
+    )
+  })
+  it('says which sessions were skipped', async () => {
+    db.planned.push({ id: 'p1', completed: false, completionStatus: 'SKIPPED' })
+    expect((await summary()).planned_workouts).toMatchObject([
+      { id: 'p1', completed: false, completion_status: 'SKIPPED' }
+    ])
+  })
+
   it('has no loads when nothing is recorded', async () => {
     for (const date of [undefined, '2026-12-18']) {
       expect((await summary(date)).training_load).toEqual({
@@ -82,6 +102,11 @@ describe('get_daily_summary training load', () => {
         as_of_workout: null
       })
     }
+  })
+
+  it('keeps a withdrawn night out of the daily summary', async () => {
+    db.wellness.push({ date: new Date('2026-12-24'), sleepHours: 0, sleepSecs: 0 })
+    expect((await summary()).wellness.sleepHours).toBeNull()
   })
 
   it('derives wellness sleepHours from sleepSecs when sleepHours is null', async () => {

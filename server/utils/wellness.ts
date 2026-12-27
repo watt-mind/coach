@@ -1,4 +1,51 @@
+import {
+  athleteEditedFields,
+  isAthleteEntry,
+  sleepSource,
+  SAME_NIGHT_TOLERANCE_SECS
+} from './wellness-edits'
+import { isSleepEfficiency, sleepQualityPercent } from '../../shared/sleep-quality'
 import { readinessOutOf } from '../../shared/readiness'
+
+export function ownedWhoopSleep(wellness: Record<string, any>) {
+  const sleep = wellness.rawJson?.sleep
+  if (!sleep) return undefined
+  // A night the athlete cleared has no stages either.
+  if (
+    wellness.sleepSecs == null &&
+    wellness.sleepHours == null &&
+    athleteEditedFields(wellness.history, wellness).has('sleepSecs')
+  )
+    return undefined
+  const owner = sleepSource(wellness.history)
+  if (owner !== 'whoop' && owner !== 'unknown') return undefined
+  const stages = sleep.score?.stage_summary
+  if (stages && wellness.sleepSecs != null) {
+    const asleep =
+      (stages.total_light_sleep_time_milli ?? 0) +
+      (stages.total_rem_sleep_time_milli ?? 0) +
+      (stages.total_slow_wave_sleep_time_milli ?? 0)
+    if (asleep && Math.abs(asleep / 1000 - wellness.sleepSecs) > SAME_NIGHT_TOLERANCE_SECS)
+      return undefined
+  }
+  return sleep
+}
+
+/** The skin temperature of a day: the stored value, or the raw one of older imports. */
+export function skinTemperature(wellness: Record<string, any>): number | null {
+  if (wellness.skinTemp != null) return wellness.skinTemp
+  if (athleteEditedFields(wellness.history, wellness).has('skinTemp')) return null
+  const raw = wellness.rawJson
+  return raw?.recovery?.score?.skin_temp_celsius ?? raw?.skinTemp ?? null
+}
+
+/** The hours of sleep as the pages show them, also for providers that only send seconds. */
+export function toSleepHours(
+  sleepHours: number | null | undefined,
+  sleepSecs: number | null | undefined
+): number | null {
+  return sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
+}
 
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
@@ -222,6 +269,7 @@ export function normalizeWellnessStress(stress: any): number | null {
 export function getCanonicalWellnessStress(
   wellness:
     | {
+        history?: unknown
         stress?: number | null
         lastSource?: string | null
         rawJson?: any | null
@@ -231,6 +279,8 @@ export function getCanonicalWellnessStress(
 ): number | null {
   if (!wellness) return null
 
+  if (athleteEditedFields(wellness.history, wellness).has('stress'))
+    return normalizeStressScoreForStorage(wellness.stress)
   const source = `${wellness.lastSource || ''}`.toLowerCase()
   const raw = wellness.rawJson
   const nonSubjectiveSources = new Set([
@@ -251,13 +301,64 @@ export function getCanonicalWellnessStress(
     }
   }
 
-  if (nonSubjectiveSources.has(source)) return null
+  // Another provider's later write of other values does not make it the writer of this one.
+  const write = Array.isArray(wellness.history)
+    ? wellness.history.findLast(
+        (entry: any) => entry?.changes === 'created' || entry?.changes?.stress
+      )
+    : undefined
+  const writer = `${write?.source || source}`.toLowerCase()
+  if (nonSubjectiveSources.has(writer)) return null
 
   return normalizeStressScoreForStorage(wellness.stress)
 }
 
-export interface FitbitRecoveryAlertInput {
-  lastSource?: string | null
+type MeasuredDay = { history?: unknown; lastSource?: string | null; rawJson?: unknown }
+
+/**
+ * Whether the stored HRV of a day is Fitbit's. An edit by the athlete leaves it a Fitbit day. When
+ * the history does not tell who measured it, any trace of Fitbit counts: a needless warning is
+ * better than a missing one.
+ */
+export function hasFitbitHrv({ history, lastSource, rawJson }: MeasuredDay): boolean {
+  const entries: any[] = Array.isArray(history) ? history : []
+  for (const entry of entries.toReversed()) {
+    const change = entry?.changes?.hrv
+    if (isAthleteEntry(entry)) {
+      // Nobody had measured it before the athlete entered it.
+      if (change && change.old == null) break
+    } else if (change || entry?.changes === 'created') {
+      return entry.source === 'fitbit'
+    }
+  }
+  return (
+    lastSource?.toLowerCase() === 'fitbit' ||
+    entries.some((entry) => entry?.source === 'fitbit') ||
+    Boolean((rawJson as Record<string, unknown> | null | undefined)?.hrvSummary)
+  )
+}
+
+/** Below this, a night was poor: the efficiency in percent, or the athlete's own rating out of 10. */
+const POOR_SLEEP_EFFICIENCY = 75
+const POOR_SLEEP_RATING = 5
+
+/** Whether the sleep quality is an efficiency that Fitbit measured, also when stored out of 10. */
+function hasFitbitSleepQuality({ history, lastSource }: MeasuredDay): boolean {
+  const entries: any[] = Array.isArray(history) ? history : []
+  const writer = entries.findLast(
+    (entry) => entry?.changes === 'created' || entry?.changes?.sleepQuality
+  )
+  if (writer) return writer.source === 'fitbit' && !isAthleteEntry(writer)
+  return lastSource?.toLowerCase() === 'fitbit'
+}
+
+function isPoorSleepQuality(quality: number, day: MeasuredDay): boolean {
+  return isSleepEfficiency(quality) || hasFitbitSleepQuality(day)
+    ? sleepQualityPercent(quality)! < POOR_SLEEP_EFFICIENCY
+    : quality < POOR_SLEEP_RATING
+}
+
+export interface FitbitRecoveryAlertInput extends MeasuredDay {
   hrv?: number | null
   sleepHours?: number | null
   sleepQuality?: number | null
@@ -279,8 +380,7 @@ export interface FitbitRecoveryAlertResult {
 export function evaluateFitbitRecoveryAlert(
   input: FitbitRecoveryAlertInput
 ): FitbitRecoveryAlertResult {
-  const source = `${input.lastSource || ''}`.toLowerCase()
-  const isFitbit = source === 'fitbit'
+  const isFitbit = hasFitbitHrv(input)
 
   const currentHrv = toFiniteNumber(input.hrv)
   const sleepHours = toFiniteNumber(input.sleepHours)
@@ -305,7 +405,7 @@ export function evaluateFitbitRecoveryAlert(
   const poorSleep =
     (sleepHours !== null && sleepHours < 6.5) ||
     (sleepScore !== null && sleepScore < 70) ||
-    (sleepQuality !== null && sleepQuality < 75)
+    (sleepQuality !== null && isPoorSleepQuality(sleepQuality, input))
 
   const highAtl = atl !== null && atl >= 95
   const triggered = isFitbit && lowHrv && poorSleep && highAtl
@@ -347,19 +447,53 @@ export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
   'hydration',
   'injury',
   'spO2',
-  'weight'
+  'weight',
+  'skinTemp'
 ]
 
-// Comparable snapshot of everything on a record that the analysis reads.
+function getWellnessTags(tags?: string | null): string {
+  return (tags ?? '')
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean)
+    .sort()
+    .join(',')
+}
+
+/** Tags are the wellness events the analysis reads; the comment is their description. */
+export function getWellnessEventInputs(wellness: {
+  tags?: string | null
+  comments?: string | null
+}): string {
+  const tags = getWellnessTags(wellness.tags)
+  return JSON.stringify([tags, tags ? wellness.comments?.trim() || null : null])
+}
+
+/** Whether a record holds a measurement that an analysis can be written about. */
+export function hasWellnessAnalysisData(wellness: any): boolean {
+  return [
+    'hrv',
+    'hrvSdnn',
+    'restingHr',
+    'sleepHours',
+    'sleepSecs',
+    'recoveryScore',
+    'readiness'
+  ].some((field) => wellness[field] != null)
+}
+
+// Comparable snapshot of what the analysis reads on a record. Without the comment: Ultrahuman writes
+// the step count into it, and two providers replace each other's comment at every sync.
 export function getWellnessAnalysisInputs(wellness: any): string {
   const raw = wellness.rawJson as any
 
   return JSON.stringify([
     ...WELLNESS_ANALYSIS_INPUT_FIELDS.map((field) => wellness[field]),
+    getWellnessTags(wellness.tags),
     // The same number reads as out of 10 or out of 100, depending on who wrote it.
     wellness.readiness == null ? null : readinessOutOf(wellness.readiness, wellness),
     getCanonicalWellnessStress(wellness),
-    raw?.sleep?.score,
+    ownedWhoopSleep(wellness)?.score,
     raw?.sportInfo?.[0],
     raw?.rampRate,
     raw?.recovery?.score?.skin_temp_celsius,

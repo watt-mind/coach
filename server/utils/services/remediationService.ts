@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { journeyEventKind } from '../../../shared/journey-events'
 import type { JourneyEventCategory } from '@prisma/client'
 
 /** How long a severe symptom changes the fueling plan. */
@@ -11,6 +12,7 @@ export const FUELING_CATEGORIES: JourneyEventCategory[] = ['GI_DISTRESS', 'FATIG
 
 export interface SevereSymptomEvent {
   category: JourneyEventCategory
+  eventType?: string | null
   severity: number
   timestamp: Date
 }
@@ -27,7 +29,7 @@ export function resolveFuelingOverrideFromEvents(
   for (const event of severeEvents) {
     const ts = event.timestamp.getTime()
     if (ts < lookbackMs || ts > toMs) continue
-    if (event.severity < SEVERE_SYMPTOM || !FUELING_CATEGORIES.includes(event.category)) continue
+    if (!changesFueling(event)) continue
     if (!mostRecent || ts > mostRecent.timestamp.getTime()) {
       mostRecent = event
     }
@@ -64,8 +66,15 @@ export function resolveFuelingOverrideFromEvents(
   }
 }
 
-export function changesFueling(event: { category: JourneyEventCategory; severity: number }) {
-  return event.severity >= SEVERE_SYMPTOM && FUELING_CATEGORIES.includes(event.category)
+export function changesFueling(event: {
+  category: JourneyEventCategory
+  eventType?: string | null
+  severity: number
+}) {
+  // An illness and a general note are stored as FATIGUE, an injury as MUSCLE_PAIN: they are no
+  // sign of hard training that more carbohydrates would answer, so they change no fueling
+  const kind = journeyEventKind(event) as JourneyEventCategory
+  return event.severity >= SEVERE_SYMPTOM && FUELING_CATEGORIES.includes(kind)
 }
 
 export interface FuelingOverride {

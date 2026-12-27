@@ -1,6 +1,10 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
+import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
+import { pbDetectionService } from '../../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 
 defineRouteMeta({
@@ -48,34 +52,35 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const workout = await prisma.workout.findFirst({
-    where: {
-      id: workoutId,
-      userId
-    },
-    select: {
-      id: true,
-      isDuplicate: true,
-      duplicateOf: true,
-      separatedFromIds: true,
-      plannedWorkoutId: true,
-      date: true
-    }
-  })
-
-  if (!workout) {
-    throw createError({
-      statusCode: 404,
-      message: 'Workout not found'
-    })
-  }
-
-  if (!workout.isDuplicate && !workout.duplicateOf) {
-    return { success: true }
-  }
-
   try {
-    await prisma.$transaction(async (tx) => {
+    const unlinked = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      const workout = await tx.workout.findFirst({
+        where: {
+          id: workoutId,
+          userId
+        },
+        select: {
+          id: true,
+          isDuplicate: true,
+          duplicateOf: true,
+          separatedFromIds: true,
+          plannedWorkoutId: true,
+          date: true
+        }
+      })
+
+      if (!workout) {
+        throw createError({
+          statusCode: 404,
+          message: 'Workout not found'
+        })
+      }
+
+      if (!workout.isDuplicate && !workout.duplicateOf) {
+        return null
+      }
+
       // Remember the copies it was merged with, so that deduplication keeps them apart
       const copies = workout.duplicateOf
         ? await tx.workout.findMany({
@@ -98,7 +103,15 @@ export default defineEventHandler(async (event) => {
         }
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
-    })
+      return {
+        workout,
+        clearedMarker: await pbDetectionService.clearBackfillMarker(userId, tx)
+      }
+    }, USER_LOCK_TRANSACTION)
+    if (!unlinked) return { success: true }
+    const { workout, clearedMarker } = unlinked
+
+    await refreshCompletedDays(userId, [workout.date], 'WorkoutUnlinkDuplicate')
 
     // The merge gave this workout's records to the primary.
     await dispatchTask(
@@ -107,21 +120,26 @@ export default defineEventHandler(async (event) => {
         userId,
         mode: 'reconcile',
         reconcileWorkoutId: workout.duplicateOf || undefined,
-        detectWorkoutId: workoutId
+        detectWorkoutId: workoutId,
+        ...(clearedMarker && { clearedMarker })
       },
       { concurrencyKey: userId, tags: [`user:${userId}`] }
-    ).catch(async (error) => {
+    ).catch((error) => {
+      // The marker stays cleared, so the next visit of the records rebuilds them all.
       console.error('[WorkoutUnlink] Failed to enqueue personal best reconciliation:', error)
-      // The next visit of the records then rebuilds them all.
-      await prisma.user
-        .update({ where: { id: userId }, data: { personalBestsBackfilledAt: null } })
-        .catch(() => {})
     })
 
     await recalculateStressAfterDate(userId, workout.date)
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: workoutId,
+      reason: 'updated'
+    })
 
     return { success: true }
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.statusCode) throw error
     console.error('Error unlinking duplicate workout:', error)
     throw createError({
       statusCode: 500,

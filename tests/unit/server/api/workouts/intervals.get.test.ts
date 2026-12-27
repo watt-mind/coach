@@ -31,7 +31,7 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
 }))
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn() }
+  sportSettingsRepository: { getForActivityType: vi.fn(), getDefault: vi.fn() }
 }))
 
 const getHandler = async () =>
@@ -197,6 +197,21 @@ describe('GET /api/workouts/[id]/intervals interval source arbitration (CW-430)'
     } as any)
   })
 
+  it('omits full advanced arrays only by request and preserves the chart', async () => {
+    const { workout, streams } = mockWorkout({ laps: [] })
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({
+      ...workout,
+      streams: { ...streams, heartrate: streams.time.map(() => 140) }
+    } as any)
+    const handler = await getHandler()
+    const full = JSON.parse(JSON.stringify(await handler(event() as any)))
+    const slim = JSON.parse(JSON.stringify(await handler(event({ includeSeries: 'false' }) as any)))
+    expect(full.advanced.wPrime.wPrimeBalance).toHaveLength(streams.time.length)
+    expect(full.advanced.efDecay.efStream).toBeDefined()
+    delete full.advanced.wPrime.wPrimeBalance
+    delete full.advanced.efDecay.efStream
+    expect(slim).toEqual(full)
+  })
   it('keeps the provider laps when they describe the plan better than our engine does', async () => {
     // The recorded reps contain a mid-rep coast, so the engine splits each of the four reps
     // in two while the provider's laps still match the plan.
@@ -547,5 +562,167 @@ describe('GET /api/workouts/[id]/intervals shared detection candidate (CW-434)',
     expect(result.intervals).toHaveLength(PLAN.length)
     // ...and the 240 W "recovery" is segmented as work, on the chart as well as in the facts.
     expect(result.intervals[2].type).toBe('WORK')
+  })
+})
+
+describe('GET /api/workouts/[id]/intervals measurements', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { email: 'a@b.c' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'user-1', ftp: FTP } as any)
+  })
+  const load = async (query = {}) => (await (await getHandler())(event(query) as any)) as any
+
+  it('shows how long a lap took without its pauses, as the analysis counts it', async () => {
+    const time = Array.from({ length: 721 }, (_, i) => i)
+    const lap = { type: 'WORK', average_speed: 3 }
+    const workout = mountWorkout({
+      type: 'TrailRun',
+      streams: { time, velocity: time.map(() => 3) },
+      laps: [
+        { ...lap, start_index: 0, end_index: 361, start_time: 0, end_time: 360, moving_time: 300 },
+        { ...lap, start_index: 361, end_index: 721, start_time: 361, end_time: 720 }
+      ]
+    })
+
+    const { intervals, detectionMetric } = await load()
+
+    expect(detectionMetric).toBe('intervals.icu')
+    expect(intervals[0]).toMatchObject({ duration: 360, moving_duration: 300 })
+    expect(intervals[1]).not.toHaveProperty('moving_duration')
+    expect(getActualIntervalsForAnalysis(workout, null, analysisRefs())[0]!.durationSeconds).toBe(
+      300
+    )
+  })
+
+  it('lists the planned steps in watts and at the samples that recorded them', async () => {
+    const time = Array.from({ length: 121 }, (_, i) => i * 5)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map(() => 200) },
+      structuredWorkout: {
+        steps: [
+          { type: 'Warmup', durationSeconds: 60 },
+          {
+            reps: 2,
+            steps: [
+              { type: 'Active', durationSeconds: 60, power: { value: 200, units: 'watts' } },
+              { type: 'Rest', durationSeconds: 60, power: { range: { start: 0.4, end: 0.6 } } }
+            ]
+          },
+          { type: 'Active', durationSeconds: 60, power: { value: 90, units: '%' } },
+          { type: 'Cooldown', durationSeconds: 3600, power: { value: 0.5 } },
+          { type: 'Rest', durationSeconds: 60 }
+        ]
+      }
+    })
+
+    const { audit, chartData } = await load({ debug: 'true' })
+
+    expect(audit.planned.map((step: any) => step.avg_power)).toEqual([
+      undefined,
+      200,
+      125,
+      200,
+      125,
+      225,
+      125,
+      undefined
+    ])
+    expect(audit.planned[1]).toMatchObject({
+      start_time: 60,
+      end_time: 120,
+      start_index: 12,
+      end_index: 23
+    })
+    expect(audit.planned.at(-1)).toMatchObject({ start_index: null, end_index: null })
+    expect(chartData.plannedPower.slice(10, 14)).toEqual([null, null, 200, 200])
+  })
+
+  it('counts the depletion from the reserve of the workout', async () => {
+    const time = Array.from({ length: 600 }, (_, i) => i)
+    const streams = { time, watts: time.map(() => 150) }
+    const workout = mountWorkout({ type: 'Ride', streams })
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({ ...workout, wPrime: 15000 } as any)
+
+    expect((await load()).advanced.wPrime).toMatchObject({ capacity: 15000, maxDepletion: 0 })
+  })
+
+  it('draws the average of the samples between two points', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map((t) => (t % 2 ? 300 : 100)) }
+    })
+
+    expect(new Set((await load()).chartData.power)).toEqual(new Set([200]))
+  })
+
+  it.each([
+    ['is empty', () => []],
+    ['holds only zeros', (time: number[]) => time.map(() => 0)]
+  ])('leaves the pace chart empty when the speed stream %s', async (_name, velocity) => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, heartrate: time.map(() => 140), velocity: velocity(time) }
+    })
+
+    const { chartData } = await load()
+    expect(chartData.pace).toEqual([])
+    expect(chartData.heartrate).toHaveLength(500)
+  })
+
+  it('keeps an effort of a 12-hour ride at its time', async () => {
+    const time = Array.from({ length: 43_200 }, (_, i) => i)
+    const start = 20_000
+    mountWorkout({
+      type: 'Ride',
+      streams: { time, watts: time.map((t) => (t >= start ? 300 : 100)) }
+    })
+
+    const { chartData, sampleRate } = await load()
+    const above = chartData.power.findIndex((watts: number) => watts > 100)
+    const [low, high] = [chartData.power[above - 1], chartData.power[above]]
+    // Where the drawn line passes 200 W
+    const crossing = chartData.time[above - 1] + ((200 - low) / (high - low)) * sampleRate
+    expect(Math.abs(crossing - start)).toBeLessThan(sampleRate / 4)
+  })
+})
+
+describe('GET /api/workouts/[id]/intervals threshold of runs (CW-1406)', () => {
+  const read = async (workout: object, profile: object) => {
+    vi.clearAllMocks()
+    vi.mocked(getServerSession).mockResolvedValue({ user: { email: 'a@b.c' } } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ id: 'user-1', ftp: FTP } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(profile as any)
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({ ftp: FTP } as any)
+    const time = Array.from({ length: 1200 }, (_, second) => second)
+    const record = { id: 'workout-1', userId: 'user-1', date: new Date(), ftp: null, ...workout }
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue(record as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValue({
+      ...record,
+      // Above the cycling threshold all the time, and an easy run all the same
+      streams: { time, watts: time.map(() => 320), cadence: time.map(() => 85) }
+    } as any)
+    return (await getHandler())(event() as any)
+  }
+  const general = { ftp: FTP, isDefault: true, types: [] }
+
+  it('leaves out what needs a threshold when a run has none of its own', async () => {
+    const { advanced } = await read({ type: 'Run' }, general)
+    expect(advanced).toMatchObject({ ftpUsed: null, wPrime: null, quadrants: null, surges: [] })
+  })
+
+  it('uses the threshold of a running profile', async () => {
+    const own = { ftp: 380, isDefault: false, types: ['Run'], source: 'intervals' }
+    const { advanced } = await read({ type: 'Run' }, own)
+    expect(advanced!.ftpUsed).toBe(380)
+    expect(advanced!.wPrime).not.toBeNull()
+  })
+
+  it('keeps the general threshold for rides', async () => {
+    const { advanced } = await read({ type: 'Ride' }, general)
+    expect(advanced!.ftpUsed).toBe(FTP)
   })
 })

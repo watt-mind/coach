@@ -10,6 +10,17 @@
   >
     <template #body>
       <div class="space-y-4">
+        <p
+          v-if="weightAssumed"
+          class="rounded-lg bg-muted p-3 text-sm text-default"
+          data-testid="assumed-weight"
+        >
+          {{ t('assumed_weight_note', { weight: formatWeight(weight || 75) }) }}
+          <NuxtLink to="/profile/settings?tab=basic" class="font-semibold text-primary underline">
+            {{ t('assumed_weight_link') }}
+          </NuxtLink>
+        </p>
+
         <div>
           <p class="text-3xl font-semibold tabular-nums text-highlighted">
             {{ formatNumber(actual) }} <span class="text-base text-muted">{{ unit }}</span>
@@ -65,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+  import { bodyWeightUnit } from '~/utils/display-units'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('nutrition')
@@ -83,6 +95,21 @@
   const emit = defineEmits<{
     'update:modelValue': [value: boolean]
   }>()
+
+  const DEFAULT_CARB_RANGES = { 1: [2.5, 4.0], 2: [4.5, 6.5], 3: [7.0, 10.0] } as const
+
+  const userStore = useUserStore()
+  const { formatWeight } = useFormat()
+  function perWeight(gramsPerKg: number, trimZeros = false) {
+    const unit = bodyWeightUnit(userStore.profile?.weightUnits)
+    const amount = formatNumber(gramsPerKg * unit.factor, 2, { trimZeros })
+    return amount + (unit.label === 'lbs' ? ' g/lb' : ' g/kg')
+  }
+  // Without a known weight the targets are calculated for a standard one.
+  const weightAssumed = computed(() => Boolean(userStore.profile) && !userStore.currentWeightKg)
+  const weightDescription = computed(() =>
+    t.value(weightAssumed.value ? 'item_weight_assumed_desc' : 'item_weight_desc')
+  )
 
   const isOpen = computed({
     get: () => props.modelValue,
@@ -108,14 +135,16 @@
         .reduce((sum: number, win: any) => sum + Math.max(0, Number(win?.[macroKey] || 0)), 0)
 
     if (props.label === 'Carbs') {
-      // Calculate the "Reverse Base" that led to this target
-      // This ensures the numbers in the breakdown always lead to the 'target' shown
       const sensitivity = s.fuelingSensitivity || 1.0
+      const scaling = s.carbScalingFactor || 1.0
       const weight = safeWeight
 
-      // target = weight * base * sensitivity * adjustment
-      // base = target / (weight * sensitivity * adjustment)
-      const base = target / (weight * sensitivity * adjustmentMultiplier)
+      // The middle of the fuel state's range, as in server/utils/nutrition-domain/day-plan.ts.
+      const state = props.fuelState >= 3 ? 3 : props.fuelState === 2 ? 2 : 1
+      const [min, max] = DEFAULT_CARB_RANGES[state]
+      const base = ((s[`fuelState${state}Min`] ?? min) + (s[`fuelState${state}Max`] ?? max)) / 2
+      // A cap, a locked or loading day: what the factors alone do not explain.
+      const other = target - weight * base * sensitivity * scaling * adjustmentMultiplier
       const workoutAllocation = sumWindowMacro('targetCarbs', [
         'PRE_WORKOUT',
         'INTRA_WORKOUT',
@@ -129,18 +158,33 @@
       items.push({
         label: t.value('item_metabolic_baseline'),
         description: t.value('item_metabolic_baseline_desc', { state: props.fuelState }),
-        value: `${formatNumber(base, 1)} g/kg`
+        value: perWeight(base, true)
       })
       items.push({
         label: t.value('item_sensitivity'),
         description: t.value('item_sensitivity_desc'),
-        value: `× ${formatNumber(s.fuelingSensitivity || 1.0, 2, { trimZeros: true })}`
+        value: `× ${formatNumber(sensitivity, 2, { trimZeros: true })}`
       })
+      if (scaling !== 1) {
+        items.push({
+          label: t.value('item_carb_scaling'),
+          description: t.value('item_carb_scaling_desc'),
+          value: `× ${formatNumber(scaling, 2, { trimZeros: true })}`
+        })
+      }
       if (s.targetAdjustmentPercent) {
         items.push({
           label: t.value('item_goal_adjustment'),
           description: t.value('item_goal_adjustment_desc'),
           value: `${s.targetAdjustmentPercent > 0 ? '+' : ''}${s.targetAdjustmentPercent}%`
+        })
+      }
+      // Rounding of the day's windows stays within a few grams
+      if (Math.abs(other) > 5) {
+        items.push({
+          label: t.value('item_carb_other'),
+          description: t.value('item_carb_other_desc'),
+          value: `${other > 0 ? '+' : ''}${formatNumber(other)} g`
         })
       }
 
@@ -169,7 +213,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_carbs_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),
@@ -199,12 +243,12 @@
       items.push({
         label: t.value('item_muscle'),
         description: t.value('item_muscle_desc'),
-        value: `${formatNumber(s.baseProteinPerKg || 1.6, 2, { trimZeros: true })} g/kg`
+        value: perWeight(s.baseProteinPerKg || 1.6, true)
       })
       items.push({
         label: t.value('item_weight'),
-        description: t.value('item_weight_desc'),
-        value: `${formatNumber(w, 1)} kg`
+        description: weightDescription.value,
+        value: formatWeight(w)
       })
       if (totalAllocation > 0) {
         items.push({
@@ -229,7 +273,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),
@@ -259,12 +303,12 @@
       items.push({
         label: t.value('item_hormonal'),
         description: t.value('item_hormonal_desc'),
-        value: `${formatNumber(s.baseFatPerKg || 1.0, 2, { trimZeros: true })} g/kg`
+        value: perWeight(s.baseFatPerKg || 1.0, true)
       })
       items.push({
         label: t.value('item_weight'),
-        description: t.value('item_weight_desc'),
-        value: `${formatNumber(w, 1)} kg`
+        description: weightDescription.value,
+        value: formatWeight(w)
       })
       if (totalAllocation > 0) {
         items.push({
@@ -289,7 +333,7 @@
       items.push({
         label: t.value('item_final_intensity'),
         description: t.value('item_final_intensity_desc'),
-        value: `${formatNumber(finalGkg, 2)} g/kg`
+        value: perWeight(finalGkg)
       })
       items.push({
         label: t.value('item_energy'),

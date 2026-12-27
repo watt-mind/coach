@@ -95,6 +95,7 @@
     }
   })
 
+  const eventName = useJourneyEventName()
   const categoryIcons: Record<string, string> = {
     GI_DISTRESS: '🤢',
     MUSCLE_PAIN: '🦵',
@@ -350,7 +351,7 @@
               if (event) {
                 const lines = []
                 lines.push(
-                  `${categoryIcons[event.category] || '⚠️'} ${event.category.replace(/_/g, ' ')}`
+                  `${categoryIcons[event.category] || '⚠️'} ${eventName(event) ?? event.category.replace(/_/g, ' ')}`
                 )
                 lines.push(t.value('chart_severity', { value: event.severity }))
                 if (event.description) lines.push(`"${event.description}"`)

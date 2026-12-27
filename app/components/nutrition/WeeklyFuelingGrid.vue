@@ -87,11 +87,13 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { format, parseISO, isToday as isTodayFns } from 'date-fns'
+  import { parseISO } from 'date-fns'
   import { computed, ref } from 'vue'
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
+  // The athlete's day, not the browser's
+  const { day: today } = useLocalDay()
 
   const props = defineProps<{
     days: Array<{
@@ -173,7 +175,7 @@
   }
 
   function isToday(dateStr: string) {
-    return isTodayFns(parseISO(dateStr))
+    return dateStr === today.value
   }
 
   const maxCarbs = computed(() => Math.max(1, ...props.days.map((day) => day.carbsTarget)))

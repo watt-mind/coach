@@ -3,8 +3,15 @@ import { task } from '@trigger.dev/sdk/v3'
 import { readWorkoutEnergy } from '../shared/workout-energy'
 import { prisma } from '../server/utils/db'
 import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
-import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import {
+  CONCURRENT_UPDATE_CONFLICT,
+  nutritionRepository
+} from '../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import {
+  FUELING_SPORT_SETTINGS_SELECT,
+  fuelingFtpFor
+} from '../server/utils/nutrition-domain/energy'
 import type {
   SerializedFuelingPlan,
   SerializedFuelingWindow
@@ -33,6 +40,8 @@ export function calculatePlannedEnergyKj(
   return (ftpWatts * intensityFactor * durationSec) / 1000
 }
 
+const boostKcal = (boost: { carbs: number; protein: number }) => (boost.carbs + boost.protein) * 4
+
 /**
  * Returns a copy of the recovery window with the post-workout boost applied.
  *
@@ -52,6 +61,9 @@ export function buildBoostedRecoveryWindow(
     ...window,
     targetCarbs: window.targetCarbs + boost.carbs,
     targetProtein: window.targetProtein + boost.protein,
+    ...(window.targetKcal === undefined
+      ? {}
+      : { targetKcal: window.targetKcal + boostKcal(boost) }),
     description: window.description ? `${window.description} ${boostNote}` : boostNote,
     advice: boostNote,
     status: 'PENDING'
@@ -145,9 +157,9 @@ export const adjustFuelingPostWorkoutTask = task({
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { ftp: true }
+      select: { ftp: true, sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT } }
     })
-    const ftp = user?.ftp
+    const ftp = fuelingFtpFor(planned.type, user?.ftp || 0, user?.sportSettings)
     if (!ftp) {
       console.log(`No FTP set, so the planned energy is unknown. Skipping delta check.`)
       return
@@ -171,49 +183,68 @@ export const adjustFuelingPostWorkoutTask = task({
     // 2. Fetch Nutrition Plan
     const timezone = await getUserTimezone(userId)
     const date = getUserLocalDate(timezone, workout.date)
-    const nutrition = await nutritionRepository.getByDate(userId, date)
 
-    if (!nutrition || !nutrition.fuelingPlan) {
-      console.log(`No nutrition plan found for ${date}. Skipping.`)
-      return
+    // 3. Update the plan, on a fresh copy when something else saved the day in between
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const nutrition = await nutritionRepository.getByDate(userId, date)
+
+      if (!nutrition || !nutrition.fuelingPlan) {
+        console.log(`No nutrition plan found for ${date}. Skipping.`)
+        return
+      }
+
+      const plan = nutrition.fuelingPlan as unknown as SerializedFuelingPlan
+      // The same session is processed again after an edit or a repeated import
+      if (plan.windows?.some((window) => window.boostedWorkoutIds?.includes(workoutId))) {
+        console.log(`Recovery was already boosted for workout ${workoutId}. Skipping.`)
+        return
+      }
+
+      const postWindowIndex = findRecoveryWindowIndex(plan, {
+        workoutId,
+        plannedWorkoutId: planned.id,
+        endedAt: new Date(workout.date.getTime() + (workout.durationSec || 0) * 1000)
+      })
+
+      const currentWindow = plan.windows[postWindowIndex]
+      if (!currentWindow) {
+        // Add a post-workout window if missing?
+        console.log('No POST_WORKOUT window found to boost.')
+        return
+      }
+
+      // Boost Recovery: +30g Carbs and +10g Protein
+      plan.windows[postWindowIndex] = {
+        ...buildBoostedRecoveryWindow(currentWindow),
+        boostedWorkoutIds: [...(currentWindow.boostedWorkoutIds ?? []), workoutId]
+      }
+      plan.dailyTotals.carbs += BOOST_CARBS_G
+      plan.dailyTotals.protein += BOOST_PROTEIN_G
+      plan.dailyTotals.calories += boostKcal({ carbs: BOOST_CARBS_G, protein: BOOST_PROTEIN_G })
+
+      // 4. Save
+      const saved = await nutritionRepository.updateWithVersionCheck(
+        nutrition.id,
+        nutrition.updatedAt,
+        {
+          fuelingPlan: plan as any,
+          caloriesGoal: plan.dailyTotals.calories,
+          carbsGoal: plan.dailyTotals.carbs,
+          proteinGoal: plan.dailyTotals.protein
+        }
+      )
+      if (saved === CONCURRENT_UPDATE_CONFLICT) continue
+
+      // 5. Notify (Todo: Push Notification or Chat Message)
+      // await sendSystemMessage(userId, "Hard ride! We bumped your recovery targets.")
+
+      return {
+        success: true,
+        adjusted: true,
+        deltaKj: actualKj - plannedKj
+      }
     }
 
-    // 3. Update Plan
-    const plan = nutrition.fuelingPlan as unknown as SerializedFuelingPlan
-    const postWindowIndex = findRecoveryWindowIndex(plan, {
-      workoutId,
-      plannedWorkoutId: planned.id,
-      endedAt: new Date(workout.date.getTime() + (workout.durationSec || 0) * 1000)
-    })
-
-    const currentWindow = plan.windows[postWindowIndex]
-    if (!currentWindow) {
-      // Add a post-workout window if missing?
-      console.log('No POST_WORKOUT window found to boost.')
-      return
-    }
-
-    // Boost Recovery: +30g Carbs and +10g Protein
-    const newWindow = buildBoostedRecoveryWindow(currentWindow)
-
-    plan.windows[postWindowIndex] = newWindow
-    plan.dailyTotals.carbs += BOOST_CARBS_G
-    plan.dailyTotals.protein += BOOST_PROTEIN_G
-
-    // 4. Save
-    await nutritionRepository.update(nutrition.id, {
-      fuelingPlan: plan as any,
-      carbsGoal: plan.dailyTotals.carbs,
-      proteinGoal: plan.dailyTotals.protein
-    })
-
-    // 5. Notify (Todo: Push Notification or Chat Message)
-    // await sendSystemMessage(userId, "Hard ride! We bumped your recovery targets.")
-
-    return {
-      success: true,
-      adjusted: true,
-      deltaKj: actualKj - plannedKj
-    }
+    throw new Error(`Nutrition day of workout ${workoutId} kept changing. Recovery not boosted.`)
   }
 })

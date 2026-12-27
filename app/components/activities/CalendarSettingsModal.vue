@@ -163,6 +163,9 @@
   // Local state for the form, initialized from store
   const settings = ref(resolveCalendarSettings(userStore.user?.dashboardSettings?.activityCalendar))
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
@@ -171,20 +174,25 @@
         settings.value = resolveCalendarSettings(
           userStore.user?.dashboardSettings?.activityCalendar
         )
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
-  const saveSettings = useDebounceFn(async () => {
-    // Merge with existing dashboard settings to avoid overwriting other widgets
-    const currentDashboardSettings = userStore.user?.dashboardSettings || {}
+  async function persist() {
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
+    await userStore
+      .updateDashboardSettings({
+        activityCalendar: settings.value
+      })
+      // The store tells the athlete and puts the old settings back
+      .catch(() => {})
+  }
 
-    await userStore.updateDashboardSettings({
-      ...currentDashboardSettings,
-      activityCalendar: settings.value
-    })
-  }, 500)
+  const saveSettings = useDebounceFn(persist, 500)
 
   watch(
     settings,
@@ -193,6 +201,11 @@
     },
     { deep: true }
   )
+
+  // Reopening reads the store, so it must have the change by then
+  watch(isOpen, (open) => {
+    if (!open) void persist()
+  })
 
   function resetDefaults() {
     settings.value = resolveCalendarSettings()

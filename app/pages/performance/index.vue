@@ -242,6 +242,7 @@
           :show-estimated-ftp-option="activeMetricSettings.showEstimatedFtpOption"
           :show-wellness-events-option="activeMetricSettings.showWellnessEventsOption"
           :default-type="activeMetricSettings.defaultType"
+          :defaults="defaultChartSettings[activeMetricSettings.key]"
           :open="!!activeMetricSettings"
           @update:open="activeMetricSettings = null"
         />
@@ -251,6 +252,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { useTranslate } from '@tolgee/vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
@@ -323,25 +325,25 @@
     return merged
   })
 
-  const defaultSectionSettings = {
+  const defaultSectionSettings = computed(() => ({
     highlights: { visible: true },
     athleteProfile: { visible: true },
     records: { visible: true },
     pmc: { visible: true },
-    powerCurve: { visible: true },
+    powerCurve: { visible: userStore.usesPower },
     efficiency: { visible: true },
-    ftp: { visible: true },
+    ftp: { visible: userStore.usesPower },
     distribution: { visible: true },
     workoutScores: { visible: true },
     nutritionScores: { visible: true }
-  }
+  }))
 
   const sectionSettings = computed(() => {
     const userSections = userStore.user?.dashboardSettings?.performanceSections || {}
     const merged: any = {}
-    for (const key in defaultSectionSettings) {
+    for (const key in defaultSectionSettings.value) {
       merged[key] = {
-        ...defaultSectionSettings[key as keyof typeof defaultSectionSettings],
+        ...defaultSectionSettings.value[key as keyof typeof defaultSectionSettings.value],
         ...(userSections[key] || {})
       }
     }
@@ -401,7 +403,7 @@
             query: {
               days: period.value,
               sport: sport.value,
-              tags: tags.value.join(',')
+              tags: joinTagQuery(tags.value)
             }
           }),
         { watch: [period, scope] }
@@ -600,7 +602,7 @@
     }
 
     const metric = getWorkoutMetricName(title)
-    const cacheKey = `${period.value}-${scope.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}-${score}`
 
     // Check memory cache first
     if (workoutExplanations.value[cacheKey]) {
@@ -616,7 +618,8 @@
         query: {
           type: 'workout',
           period: period.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -633,7 +636,7 @@
         refreshRuns()
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights_available')
+        modalData.value.explanation = t.value('no_insights_available')
       }
     } catch (error) {
       if (request !== latestModalRequest) return
@@ -682,7 +685,7 @@
     }
 
     const metric = getNutritionMetricName(title)
-    const cacheKey = `${period.value}-${scope.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}-${score}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -698,7 +701,8 @@
         query: {
           type: 'nutrition',
           period: period.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -715,7 +719,7 @@
         refreshRuns()
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights_available')
+        modalData.value.explanation = t.value('no_insights_available')
       }
     } catch (error) {
       if (request !== latestModalRequest) return
@@ -730,7 +734,6 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
 
   // Generate explanations function
   const generateExplanations = async () => {
@@ -793,31 +796,29 @@
   }
 
   // Listen for completion
-  onTaskCompleted('generate-score-explanations', async () => {
-    generatingExplanations.value = false
-    workoutExplanations.value = {}
-    nutritionExplanations.value = {}
-
-    toast.add({
-      title: t.value('toast_insights_ready_title'),
-      description: t.value('toast_insights_ready_desc'),
-      color: 'success',
-      icon: 'i-ph-seal-check-bold'
-    })
-
-    if (showModal.value) {
-      await refreshCurrentModal()
+  useScoreExplanationResults({
+    async refresh() {
+      generatingExplanations.value = false
+      workoutExplanations.value = {}
+      nutritionExplanations.value = {}
+      if (showModal.value) await refreshCurrentModal()
+    },
+    ready() {
+      toast.add({
+        title: t.value('toast_insights_ready_title'),
+        description: t.value('toast_insights_ready_desc'),
+        color: 'success',
+        icon: 'i-ph-seal-check-bold'
+      })
+    },
+    failed(run) {
+      toast.add({
+        title: t.value('toast_generation_failed_title'),
+        description: run.error?.message || tCommon.value('please_try_again'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
     }
-  })
-
-  onTaskFailed('generate-score-explanations', async (run) => {
-    generatingExplanations.value = false
-    toast.add({
-      title: t.value('toast_generation_failed_title'),
-      description: run.error?.message || tCommon.value('please_try_again'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
   })
 
   type ScoreColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'cyan'

@@ -1,5 +1,8 @@
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { formatUserDate, getUserTimezone } from '../server/utils/date'
+import { getToolResultError } from '../server/utils/chat/tool-execution'
+import { shortenText } from '../server/utils/llm-text-limits'
 import { assertGeminiText, createGeminiProvider } from '../server/utils/gemini-provider'
 import { generateText } from 'ai'
 import { calculateLlmCost } from '../server/utils/ai-config'
@@ -7,6 +10,33 @@ import { ACTIVE_CHAT_TURN_STATUSES } from '../server/utils/chat/turns'
 import { extractMemoryCandidatesFromConversation } from '../server/utils/chat/memory-extraction'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { userMemoryService } from '../server/utils/services/userMemoryService'
+
+/** What the tools of a message did, in one short line each. */
+function toolOutcomes(message: { senderId: string; metadata?: unknown }): string[] {
+  const metadata = (message.metadata as Record<string, any> | null | undefined) || {}
+  // Telegram keeps the results with its answer, the other chats in a message of their own.
+  const calls =
+    message.senderId === 'system_tool'
+      ? metadata.toolResponse
+      : metadata.source === 'telegram'
+        ? metadata.toolCalls
+        : null
+  if (!Array.isArray(calls)) return []
+
+  return calls.map((call: any) => {
+    if (call?.type === 'tool-approval-response') {
+      return `The athlete ${call.approved ? 'approved' : 'declined'} a prepared action.`
+    }
+    const result = call?.result ?? call?.response
+    const error = getToolResultError(result)
+    const outcome = error
+      ? `failed: ${error}`
+      : typeof result?.message === 'string'
+        ? result.message
+        : JSON.stringify(result ?? null)
+    return `${call?.toolName || call?.name}: ${shortenText(outcome, 200)}`
+  })
+}
 
 export const summarizeChatTask = task({
   id: 'summarize-chat',
@@ -36,29 +66,29 @@ export const summarizeChatTask = task({
     const lastId = metadata.lastSummarizedMessageId
 
     // 1. Fetch NEW messages for the room (after the last summarized one)
+    const cursor = lastId
+      ? await prisma.chatMessage.findUnique({ where: { id: lastId }, select: { createdAt: true } })
+      : null
     const newMessages = await prisma.chatMessage.findMany({
       where: {
         roomId,
-        ...(lastId
+        // Several messages can share a time, so the id decides among them.
+        ...(cursor
           ? {
-              createdAt: {
-                gt: (
-                  await prisma.chatMessage.findUnique({
-                    where: { id: lastId },
-                    select: { createdAt: true }
-                  })
-                )?.createdAt
-              }
+              createdAt: { gte: cursor.createdAt },
+              OR: [{ createdAt: { gt: cursor.createdAt } }, { id: { gt: lastId } }]
             }
           : {})
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 50, // Process next chunk
       select: {
         id: true,
         senderId: true,
         content: true,
-        turnId: true
+        turnId: true,
+        createdAt: true,
+        metadata: true
       }
     })
 
@@ -93,6 +123,7 @@ export const summarizeChatTask = task({
 
     const formatConversation = (list: Pick<(typeof messages)[number], 'senderId' | 'content'>[]) =>
       list
+        .filter((m) => m.senderId !== 'system_tool')
         .map((m) => `${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`)
         .join('\n\n')
 
@@ -125,8 +156,22 @@ export const summarizeChatTask = task({
       return { success: true, reason: 'up_to_date' }
     }
 
-    // 2. Format messages for the AI
-    const conversationText = formatConversation(messages)
+    // 2. Format messages for the AI. The dates give words such as "tomorrow" their meaning.
+    const timezone = await getUserTimezone(userId)
+    const conversationText = messages
+      .flatMap((m) => {
+        const date = m.createdAt
+          ? `[${formatUserDate(m.createdAt, timezone, 'yyyy-MM-dd HH:mm')}] `
+          : ''
+        const text =
+          m.senderId === 'system_tool'
+            ? []
+            : [`${m.senderId === 'ai_agent' ? 'Assistant' : 'User'}: ${m.content}`]
+        return [...text, ...toolOutcomes(m).map((line) => `Tool result: ${line}`)].map(
+          (line) => date + line
+        )
+      })
+      .join('\n\n')
 
     const extractionMessages = messages
       .map((message) => ({
@@ -164,6 +209,7 @@ export const summarizeChatTask = task({
             model: google('gemini-flash-lite-latest'),
             instructions: `You are an expert at condensing training conversations. 
         Summarize the chat between an athlete and their AI coach.
+        Each line starts with the athlete's local date and time. Write dates instead of words such as "today" or "tomorrow".
         ${existingSummary ? `IMPORTANT: Here is the PREVIOUS summary of earlier parts of this conversation: "${existingSummary}". Incorporate its key points into the new summary so no vital context is lost.` : ''}
         Focus on: Key achievements, current injuries/pains, recent workout feedback, and any specific goals discussed. Keep it under 250 words.`,
             prompt: `NEW MESSAGES IN CONVERSATION:\n${conversationText}`,
@@ -249,7 +295,10 @@ export const summarizeChatTask = task({
         ? (async () => {
             const { aiMemoryEnabled } = await getUserAiSettings(userId)
             if (!aiMemoryEnabled) return []
-            const existingMemories = await userMemoryService.listMemories({ userId })
+            const existingMemories = await userMemoryService.listMemories({
+              userId,
+              visibleInRoom: roomId
+            })
             const memoryExtraction = await extractMemoryCandidatesFromConversation({
               userId,
               roomId,

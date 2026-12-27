@@ -1,3 +1,4 @@
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { getServerSession } from '../../../utils/session'
 import { getUserLocalDate } from '../../../utils/date'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
@@ -22,12 +23,12 @@ export default defineEventHandler(async (event) => {
   // We use the user's timezone to determine the start of the day
   const today = getUserLocalDate(user.timezone ?? 'UTC')
 
-  const workouts = await plannedWorkoutRepository.list(user.id, {
-    startDate: today,
-    limit: 10,
-    where: {
-      completed: false
-    },
+  const open = {
+    completed: false,
+    completionStatus: { not: 'SKIPPED' },
+    ...NOT_NOTE_WHERE
+  }
+  const query = {
     select: {
       id: true,
       date: true,
@@ -55,7 +56,26 @@ export default defineEventHandler(async (event) => {
         }
       }
     }
+  }
+
+  const listed = await plannedWorkoutRepository.list(user.id, {
+    ...query,
+    startDate: today,
+    limit: 10,
+    where: open
   })
+  // Next Up shows three sessions after today, which rest days can push past those ten.
+  const later = await plannedWorkoutRepository.list(user.id, {
+    ...query,
+    limit: 3,
+    where: {
+      ...open,
+      date: { gt: today },
+      OR: [{ type: null }, { type: { not: 'Rest' } }]
+    }
+  })
+  const listedIds = new Set(listed.map((w) => w.id))
+  const workouts = [...listed, ...later.filter((w) => !listedIds.has(w.id))]
 
   // Map to a cleaner structure
   return {

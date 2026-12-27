@@ -30,7 +30,7 @@ describe('Redis task parity', () => {
       .sort()
     const manifestIds = taskManifest.map((definition) => definition.id).sort()
 
-    expect(sourceIds).toHaveLength(76)
+    expect(sourceIds).toHaveLength(77)
     expect(new Set(sourceIds).size).toBe(sourceIds.length)
     expect(loadedIds).toEqual(sourceIds)
     expect(manifestIds).toEqual(sourceIds)
@@ -57,8 +57,10 @@ describe('Redis task parity', () => {
       'daily-recommendation-email-cron': '*/15 * * * *',
       'export-intervals-nutrition-cron': '*/15 * * * *',
       'finalize-daily-nutrition-cron': '10 2 * * *',
+      'plan-proposals-cron': '15 * * * *',
       'poll-ultrahuman': '5 * * * *',
       'proactive-alerts-cron': '25 * * * *',
+      'process-sync-queue': '*/15 * * * *',
       'reconcile-expired-store-plans-cron': '40 */6 * * *',
       'recover-stale-email-deliveries-cron': '*/15 * * * *',
       'sync-garmin-workouts-cron': '*/15 * * * *',

@@ -1,5 +1,6 @@
 import { prisma } from '../db'
 import {
+  fetchOuraObjectDay,
   fetchOuraDailySleep,
   fetchOuraSleepPeriods,
   fetchOuraDailyActivity,
@@ -14,8 +15,10 @@ import {
 } from '../oura'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
+import { refreshFuelingAfterImport } from '../nutrition/refresh-stored-fueling'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
+import { deduplicateAfterSync } from '../trigger-workout-deduplication'
 import { normalizeTSS } from '../normalize-tss'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
@@ -149,50 +152,31 @@ export const OuraService = {
           }
         }
       }
+      if (workouts.length > 0) await deduplicateAfterSync(userId)
     }
   },
 
   async processWebhookEvent(userId: string, type: string, payload: any) {
-    // Oura Webhook Payload Structure:
-    // { event_type, data_type, object_id, user_id, event_time }
-    // Usually it doesn't give the 'date' of the summary directly in the top level,
-    // but maybe we can infer it or we fetch "recent" data.
-    // However, for efficiency, knowing the date is better.
-    // If 'object_id' is a date string (e.g. '2023-01-01'), that's easy.
-    // Oura 'daily_sleep' IDs are usually UUIDs in V2, OR sometimes date strings in V1.
-    // The spec V2 says IDs are UUIDs.
-
-    // Strategy: Since we can't easily map UUID -> Date without querying,
-    // and we want to ensure we have the latest data for the relevant period.
-    // When we receive an update, it's usually for "today" or "yesterday".
-    // So we will sync the last 3 days to be safe.
-
-    console.log(`[OuraService] Processing ${type} for user ${userId}`)
-
-    const timezone = await getUserTimezone(userId)
-    const today = getUserLocalDate(timezone)
-    const yesterday = new Date(today.getTime() - 86_400_000)
-    const twoDaysAgo = new Date(today.getTime() - 2 * 86_400_000)
-
-    // Sync last 3 days
-    await OuraService.syncDay(userId, twoDaysAgo)
-    await OuraService.syncDay(userId, yesterday)
-    await OuraService.syncDay(userId, today)
-
     const integration = await prisma.integration.findUnique({
-      where: {
-        userId_provider: {
-          userId,
-          provider: 'oura'
-        }
-      },
-      select: { settings: true }
+      where: { userId_provider: { userId, provider: 'oura' } }
+    })
+    const day = integration
+      ? await fetchOuraObjectDay(integration, payload?.data_type, payload?.object_id)
+      : null
+    await refreshFuelingAfterImport(userId, 'OuraWebhook', async () => {
+      if (day) {
+        await OuraService.syncDay(userId, day)
+        return
+      }
+      const today = getUserLocalDate(await getUserTimezone(userId))
+      for (const daysAgo of [2, 1, 0])
+        await OuraService.syncDay(userId, new Date(today.getTime() - daysAgo * 86_400_000))
     })
 
     if (shouldIngestWellness((integration?.settings as Record<string, any> | null) || {})) {
       await triggerReadinessCheckIfNeeded(userId)
     }
 
-    return { handled: true, message: 'Synced last 3 days' }
+    return { handled: true, message: day ? `Synced ${formatDateUTC(day)}` : 'Synced last 3 days' }
   }
 }

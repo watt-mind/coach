@@ -1,11 +1,17 @@
 import { createError } from 'h3'
 import { prisma } from '../db'
 import { getUserLocalDate, getUserTimezone } from '../date'
-import { findPlanWorkoutIds, relinkPlanWorkouts, shiftUpcomingWorkouts } from '../plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftUpcomingWorkouts,
+  trackPlanFueling
+} from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek,
+  isAddedWeekRecovery,
+  rhythmWeeks,
   recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
@@ -16,10 +22,12 @@ import {
 } from '../planned-workout-service'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
+import { isRestWeek } from '../../../shared/rest-week'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
+import { lockUser } from '../user-lock'
 
 export interface PlanSettings {
   volumeHours?: number
@@ -91,15 +99,24 @@ export const planService = {
   /**
    * Declaratively replans the structure of a training plan.
    * Handles adding, deleting, updating blocks and reflowing all dates.
+   * Blocks missing from `newBlockConfigs` are deleted, so with `baseBlocks`, the blocks the edit
+   * started from, an edit of an older timeline is refused.
    */
-  async replanStructure(userId: string, planId: string, newBlockConfigs: any[]) {
+  async replanStructure(
+    userId: string,
+    planId: string,
+    newBlockConfigs: any[],
+    baseBlocks?: Array<{ id: string; updatedAt: string | Date }>
+  ) {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     const rampBaseMinutes = await getRampBaseMinutes(userId)
 
     let queuedRemovals = 0
+    const refreshFueling = await trackPlanFueling(userId, planId, today)
     const movedPublishedIds = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Block generation and block edits replace the weeks, so wait for those to finish
         await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -115,6 +132,34 @@ export const planService = {
           tx
         )
         if (!plan) throw new Error('Plan not found')
+        // Its last sessions stay until the next plan starts, so they must not move into that one.
+        if (hasPlanEnded(plan.status)) {
+          throw createError({
+            statusCode: 409,
+            message: 'This plan has ended, so its settings can no longer be changed.'
+          })
+        }
+
+        const isCurrent =
+          !baseBlocks ||
+          (baseBlocks.length === plan.blocks.length &&
+            plan.blocks.every((block) =>
+              baseBlocks.some(
+                (base) =>
+                  base.id === block.id &&
+                  new Date(base.updatedAt).getTime() === block.updatedAt.getTime()
+              )
+            ))
+        const hasUnknownBlock = newBlockConfigs.some(
+          ({ id }) => id && !id.startsWith('new-') && !plan.blocks.some((block) => block.id === id)
+        )
+        if (!isCurrent || hasUnknownBlock) {
+          throw createError({
+            statusCode: 409,
+            message:
+              'The timeline of this plan was changed in the meantime. Reload the page and make your change again.'
+          })
+        }
 
         // The wizard's volumeHours is not stored, so without a later change recover the
         // athlete's loading volume from the weeks that already exist. (CW-318)
@@ -143,7 +188,16 @@ export const planService = {
         // 2. Process and Order Blocks
         const currentCursor = new Date(plan.startDate!)
 
-        for (const config of newBlockConfigs) {
+        const weeksOf = (config: any) => {
+          const stored = plan.blocks.find((b) => b.id === config?.id) as any
+          const kept = (stored?.weeks ?? []).filter(
+            (w: any) => w.weekNumber <= config.durationWeeks
+          )
+          return rhythmWeeks([{ type: config?.type, order: 0, weeks: kept }])
+        }
+        const before: ReturnType<typeof rhythmWeeks> = []
+
+        for (const [index, config] of newBlockConfigs.entries()) {
           let blockId = config.id
           const isNew = !blockId || blockId.startsWith('new-')
 
@@ -195,16 +249,31 @@ export const planService = {
           }
           const isUpcoming = (weekNumber: number) => dayInBlock(weekNumber * 7 - 1) >= today
           loadingWeekOrdinal += existingWeeks.filter(
-            (w: any) => w.weekNumber <= newDuration && !w.isRecovery && isUpcoming(w.weekNumber)
+            (w: any) =>
+              w.weekNumber <= newDuration &&
+              !w.isRecovery &&
+              !isRestWeek(w) &&
+              isUpcoming(w.weekNumber)
           ).length
 
+          before.push(...weeksOf(config))
           if (newDuration > oldDuration) {
-            const recoveryRhythm = config.recoveryWeekIndex || plan.recoveryRhythm || 4
+            const override =
+              config.recoveryWeekIndex === undefined
+                ? (existingBlock as any)?.recoveryWeekIndex
+                : config.recoveryWeekIndex
+            const recoveryRhythm = override || plan.recoveryRhythm || 4
             for (let i = oldDuration + 1; i <= newDuration; i++) {
               const weekStart = dayInBlock((i - 1) * 7)
               const weekEnd = dayInBlock(i * 7 - 1)
 
-              const isRecovery = isRecoveryWeek(i, recoveryRhythm, config.type)
+              const isRecovery = isAddedWeekRecovery({
+                before,
+                next: i === newDuration ? weeksOf(newBlockConfigs[index + 1])[0] : undefined,
+                recoveryRhythm,
+                blockType: config.type
+              })
+              before.push({ isRecovery, blockType: config.type })
               if (!isRecovery && isUpcoming(i)) loadingWeekOrdinal++
               const targets = calculateWeekTargets({
                 blockType: config.type,
@@ -287,6 +356,7 @@ export const planService = {
       { timeout: 20000 }
     )
 
+    await refreshFueling()
     await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 

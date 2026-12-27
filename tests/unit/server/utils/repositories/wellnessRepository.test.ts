@@ -6,10 +6,12 @@ import { Prisma } from '@prisma/client'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    integration: { findUnique: vi.fn() },
     wellness: {
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
       count: vi.fn()
@@ -62,6 +64,46 @@ describe('wellnessRepository', () => {
 
       expect(await save({ ctl: 51, rawJson: { ctl: 51 } })).toBe(false)
       expect(await save({ ctl: 51, hrv: 60 })).toBe(true)
+    })
+
+    it('clears the analysis for a synced illness tag without asking for a new one', async () => {
+      const row = { id: 'w1', userId, date, hrv: 60, history: [], updatedAt: new Date() }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      vi.mocked(prisma.wellness.update).mockClear()
+
+      const data = { userId, date, tags: 'Sick' }
+      const { isChanged } = await wellnessRepository.upsert(userId, date, data, data, 'intervals')
+
+      expect(vi.mocked(prisma.wellness.update).mock.calls[0]![0].data).toMatchObject({
+        aiAnalysisStatus: 'NOT_STARTED'
+      })
+      expect(isChanged).toBe(false)
+    })
+
+    it('keeps the analysis of a sick day when providers replace the comment and order of tags', async () => {
+      const row = {
+        id: 'w1',
+        userId,
+        date,
+        hrv: 60,
+        tags: 'Sick, Travel',
+        comments: 'A cold',
+        history: [],
+        updatedAt: new Date()
+      }
+      vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+      const save = async (source: string, data: any) => {
+        vi.mocked(prisma.wellness.update).mockClear()
+        await wellnessRepository.upsert(userId, date, data, data, source)
+        return vi.mocked(prisma.wellness.update).mock.calls[0]![0].data
+      }
+
+      const comments = 'Ultrahuman: 8000 steps'
+      expect(await save('ultrahuman', { comments })).not.toHaveProperty('aiAnalysisStatus')
+      expect(await save('intervals', { tags: 'Travel, Sick' })).not.toHaveProperty(
+        'aiAnalysisStatus'
+      )
+      expect(await save('manual', { comments: 'Fever' })).toHaveProperty('aiAnalysisStatus')
     })
 
     it('clears the analysis when the same number is read on the other scale (CW-1361)', async () => {
@@ -447,6 +489,173 @@ describe('wellnessRepository', () => {
       }) as any)
     })
 
+    it('keeps only the sleep owner’s raw details while importing other metrics', async () => {
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 }, recovery: { id: 1 } }, hrv: 51 }))
+      await save('fitbit', sleep(7, { rawJson: { sleepLog: { id: 7 }, weightLog: {} } }))
+      expect(row.sleepHours).toBe(8)
+      expect(row.hrv).toBe(51)
+      expect(row.rawJson).toEqual({
+        deepSleepDurationInSeconds: 7200,
+        recovery: { id: 1 },
+        weightLog: {}
+      })
+    })
+
+    it('keeps WHOOP sleep through a competing Garmin night and a recovery-only update', async () => {
+      await save('whoop', sleep(5, { rawJson: { sleep: { id: 5 } } }))
+      await save('garmin', sleep(8, { rawJson: { deepSleepDurationInSeconds: 7200 } }))
+      await save('whoop', { rawJson: { sleep: null, recovery: { id: 2 } } })
+      expect(row.rawJson).toEqual({ sleep: { id: 5 }, recovery: { id: 2 } })
+    })
+
+    it('keeps the previous detailed samples through an empty Garmin series', async () => {
+      await save('garmin', {
+        recoveryScore: 90,
+        rawJson: { timeOffsetBodyBatteryValues: { 0: 90 } }
+      })
+      await save('garmin', { recoveryScore: 15, rawJson: { timeOffsetBodyBatteryValues: {} } })
+      expect(row.recoveryScore).toBe(90)
+      expect(row.rawJson.timeOffsetBodyBatteryValues).toEqual({ 0: 90 })
+    })
+    it('keeps detailed Garmin recovery through daily replays and respects edits', async () => {
+      const daily = { recoveryScore: 15, rawJson: { bodyBatteryChargedValue: 10 } }
+      const details = {
+        recoveryScore: 90,
+        rawJson: { timeOffsetBodyBatteryValues: { 0: 45, 3600: 90 } }
+      }
+      await save('garmin', daily)
+      await save('garmin', details)
+      await save('intervals', { hrv: 55, rawJson: { hrv: 55 } }, { replaceRawJson: true })
+      await save('garmin', daily)
+      expect(row.recoveryScore).toBe(90)
+      await save('manual_edit', { recoveryScore: 77 })
+      await save('garmin', details)
+      expect(row.recoveryScore).toBe(77)
+    })
+
+    it('changes 8% to 8/10 when Garmin matches a low HRV4Training value', async () => {
+      vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+        settings: { readinessScale: 'HRV4TRAINING' }
+      } as any)
+      await save('intervals', { readiness: 8 }, { readinessScale: 'HRV4TRAINING' })
+      row.aiAnalysisStatus = 'COMPLETED'
+      const result = await save('garmin', { readiness: 8 })
+      expect(formatReadiness(row.readiness, { ...row, readinessScale: 'HRV4TRAINING' })).toBe(
+        '8/10'
+      )
+      expect(row.aiAnalysisStatus).toBe('NOT_STARTED')
+      expect(result.isChanged).toBe(true)
+      expect(prisma.integration.findUnique).toHaveBeenCalledTimes(1)
+    })
+    it('skips readiness lookups for known scales, changing or unambiguous scores and other metrics', async () => {
+      await save('intervals', { readiness: 81 })
+      await save('healthkit', { readiness: 81 })
+      await save('garmin', { readiness: 9 })
+      await save('intervals', { readiness: 9 }, { readinessScale: 'HRV4TRAINING' })
+      await save('garmin', { hrv: 55 })
+      expect(prisma.integration.findUnique).not.toHaveBeenCalled()
+    })
+    it('recognizes a low HRV4Training percentage matching the previous device score', async () => {
+      await save('oura', { readiness: 7 })
+      await save('intervals', { readiness: 7 }, { readinessScale: 'HRV4TRAINING' })
+      expect(formatReadiness(row.readiness, { ...row, readinessScale: 'HRV4TRAINING' })).toBe('7%')
+    })
+    it('records a change of readiness units in either direction', async () => {
+      await save('oura', { readiness: 7 })
+      await save('healthkit', { readiness: 7, steps: 512 })
+      expect(formatReadiness(row.readiness, row)).toBe('7%')
+      await save('garmin', { readiness: 7 })
+      expect(formatReadiness(row.readiness, row)).toBe('7/10')
+    })
+
+    it('ignores a stale Intervals revision from a webhook or a sync', async () => {
+      const snapshot = (hrv: number, hour: string) => ({
+        hrv,
+        rawJson: { updated: '2026-03-29T' + hour + ':00:00Z' }
+      })
+      await save('intervals', snapshot(65, '12'))
+      const late = await save('intervals', snapshot(48, '07'))
+      expect(late).toMatchObject({ record: { hrv: 65 }, stale: true })
+      expect(row.hrv).toBe(65)
+      await save('intervals', { hrv: 55 })
+      expect(row.hrv).toBe(55)
+    })
+
+    it('leaves out half a blood pressure reading that does not fit the entered half', async () => {
+      await save('manual', { systolic: 105 })
+      await save('healthkit', { systolic: 145, diastolic: 110 })
+      expect(row).toMatchObject({ systolic: 105 })
+      expect(row.diastolic ?? null).toBeNull()
+      expect(row.history).toHaveLength(1)
+      await save('healthkit', { systolic: 145, diastolic: 80 })
+      expect(row).toMatchObject({ systolic: 105, diastolic: 80 })
+    })
+    it('refuses an entered half that no longer fits the stored one', async () => {
+      vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+      await save('manual', { diastolic: 90 })
+      await expect(
+        save('manual', { systolic: 85 }, { rejectImpossible: true })
+      ).rejects.toMatchObject({ statusCode: 400 })
+      expect(row.systolic ?? null).toBeNull()
+    })
+
+    it('does not create a night from an empty upload', async () => {
+      await save('health_connect', sleep(0, { hrv: 55 }))
+      expect(row.sleepSecs ?? null).toBeNull()
+      expect(row.hrv).toBe(55)
+    })
+    it('clears both durations on a seconds-only retraction', async () => {
+      await save('healthkit', oura)
+      await save('healthkit', { sleepSecs: 0 })
+      expect(row).toMatchObject({ sleepSecs: 0, sleepHours: 0, sleepScore: null })
+    })
+    it('ignores a zero night from another device', async () => {
+      await save('intervals', sleep(7.5, { sleepScore: 83 }))
+      await save('fitbit', sleep(0, { sleepDeepSecs: 0 }))
+      expect(row).toMatchObject({ sleepSecs: 27000, sleepScore: 83 })
+    })
+    it('accepts a measured night after an empty Fitbit night', async () => {
+      await save('fitbit', sleep(7))
+      await save('fitbit', sleep(0))
+      await save('garmin', sleep(7.5, { sleepScore: 86 }))
+      expect(row).toMatchObject({ sleepSecs: 27000, sleepScore: 86 })
+    })
+
+    it('drops stale stage and score details when sleep is corrected to zero', async () => {
+      await save('healthkit', oura)
+      await save('healthkit', sleep(0))
+      expect(row.sleepScore).toBeNull()
+      expect(row.sleepDeepSecs).toBeNull()
+    })
+
+    it('does not rewrite an unchanged Intervals snapshot but retains raw corrections', async () => {
+      const sync = (updated: string) =>
+        save('intervals', { hrv: 61, rawJson: { hrv: 61, updated } }, { replaceRawJson: true })
+      await sync('2026-03-29T10:00Z')
+      const first = row.updatedAt
+      await sync('2026-03-29T10:00Z')
+      expect(row.updatedAt).toEqual(first)
+      await sync('2026-03-29T11:00Z')
+      expect(row.rawJson.updated).toBe('2026-03-29T11:00Z')
+    })
+
+    it('reuses the Polar night read and rechecks it if a sleep report arrives', async () => {
+      await save('polar', { sleepScore: 75, rawJson: { sleep_charge_status: 'OK' } })
+      const initialRecord = row
+      await save('polar', { sleepScore: 81, rawJson: { sleep_score: 81 } })
+      vi.mocked(prisma.wellness.findUnique).mockClear()
+      await save(
+        'polar',
+        { sleepScore: 30, rawJson: { sleep_charge_status: 'POOR' } },
+        { initialRecord }
+      )
+      expect(row.sleepScore).toBe(81)
+      expect(prisma.wellness.findUnique).toHaveBeenCalledTimes(1)
+      await save('polar', { hrv: 62 }, { initialRecord: row })
+      expect(prisma.wellness.findUnique).toHaveBeenCalledTimes(1)
+    })
+
     describe('concurrent writes', () => {
       it('keeps a correction made while an import runs, and its history', async () => {
         await save('garmin', { weight: 70 })
@@ -476,6 +685,28 @@ describe('wellnessRepository', () => {
     })
 
     describe('one night from one source', () => {
+      it('accepts and updates an Intervals rating without changing the Garmin night', async () => {
+        await save('garmin', sleep(8, { sleepScore: 90 }))
+        await save('intervals', { sleepQuality: 8 })
+        expect(row.sleepQuality).toBe(8)
+        await save('intervals', { sleepQuality: 4 })
+        expect(row).toMatchObject({ sleepQuality: 4, sleepScore: 90, sleepHours: 8 })
+      })
+
+      it('preserves the Intervals rating through a device takeover and subsequent corrections', async () => {
+        await save('intervals', sleep(7, { sleepQuality: 8 }))
+        await save('garmin', sleep(8))
+        expect(row).toMatchObject({ sleepQuality: 8, sleepHours: 8 })
+        await save('intervals', sleep(7, { sleepQuality: 4 }))
+        expect(row).toMatchObject({ sleepQuality: 4, sleepHours: 8 })
+      })
+
+      it('keeps measured Fitbit quality with its recording', async () => {
+        await save('garmin', sleep(8))
+        await save('fitbit', sleep(5, { sleepQuality: 9 }))
+        expect(row.sleepQuality).toBeUndefined()
+      })
+
       it('stays with the device that recorded it first, in any number of syncs', async () => {
         await save('oura', oura)
         for (const _sync of [1, 2]) {

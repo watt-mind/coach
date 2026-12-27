@@ -1,5 +1,13 @@
+import { getStartOfLocalDateUTC } from '../../shared/local-day'
+import { addDays, dayKey } from './period-window'
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
+import {
+  DEFAULT_MEAL_TIMES,
+  mealTypeForSlotName as mealOfSlot,
+  type MealType
+} from '../../shared/meal-slot'
+import { mayLackStartTime } from '../../shared/undated-start'
 
 // A time without an offset, as Yazio sends it, is the athlete's local time
 const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/
@@ -33,6 +41,7 @@ export interface FuelingTimelineWindow {
   targetFat: number
   targetFluid?: number
   targetSodium?: number
+  targetKcal?: number
   description: string
   items: any[]
   plannedWorkoutId?: string
@@ -63,8 +72,8 @@ export function getWorkoutDate(workout: any, timezone: string): number {
   }
 
   // Planned rows have a `completed` field, Workout rows don't. Any other row happened, so its
-  // timestamp is trusted. Midnight UTC can also be a date without a time: it is an instant only on
-  // a row that happened, has no other start time, and where it is not midnight for the athlete.
+  // timestamp is trusted. Midnight UTC on a planned row is a date without a time, and it can be one
+  // on an old hand-made row where it is midnight for the athlete too.
   const isPlanned =
     workout.source === 'planned' || workout.completed === false || workout.completed === null
   const isCompleted = workout.status === 'completed' || !isPlanned
@@ -74,7 +83,7 @@ export function getWorkoutDate(workout: any, timezone: string): number {
     hasTime ||
     (workout.completed === undefined &&
       !workout.startTime &&
-      formatInTimeZone(d, timezone, 'HH:mm') !== '00:00')
+      !(mayLackStartTime(workout) && formatInTimeZone(d, timezone, 'HH:mm') === '00:00'))
 
   if (isCompleted && isInstant) {
     return d.getTime()
@@ -105,12 +114,15 @@ export function getWorkoutDate(workout: any, timezone: string): number {
 
   // Use UTC components of the base date to ensure we stay on the intended calendar day
   // This handles dates like "2026-02-11T00:00:00Z" correctly regardless of local timezone
-  const dateStr = d.toISOString().split('T')[0]
+  const dateStr = d.toISOString().slice(0, 10)
   const hh = String(h).padStart(2, '0')
   const mm = String(m).padStart(2, '0')
 
   try {
-    return fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    const start = fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    return isCompleted
+      ? start
+      : Math.max(start, getStartOfLocalDateUTC(timezone, dateStr).getTime())
   } catch (e) {
     return new Date(`${dateStr}T${hh}:${mm}:00Z`).getTime()
   }
@@ -210,8 +222,9 @@ export function mapNutritionToTimeline(
     nutritionRecord.date instanceof Date
       ? nutritionRecord.date.toISOString().split('T')[0]
       : nutritionRecord.date.split('T')[0]
-  const dayStart = fromZonedTime(`${dateStr}T00:00:00`, options.timezone)
-  const dayEnd = fromZonedTime(`${dateStr}T23:59:59`, options.timezone)
+  const dayStart = getStartOfLocalDateUTC(options.timezone, dateStr)
+  const tomorrow = dayKey(addDays(new Date(dateStr), 1))
+  const dayEnd = new Date(getStartOfLocalDateUTC(options.timezone, tomorrow).getTime() - 1000)
   const fuelingPlan = nutritionRecord.fuelingPlan
 
   let baseTimeline: FuelingTimelineWindow[] =
@@ -277,6 +290,13 @@ export function mapNutritionToTimeline(
         match.targetCarbs += window.targetCarbs
         match.targetProtein += window.targetProtein
         match.targetFat += window.targetFat
+        for (const target of ['targetFluid', 'targetSodium', 'targetKcal'] as const) {
+          if (match[target] == null && window[target] == null) continue
+          match[target] = (match[target] ?? 0) + (window[target] ?? 0)
+        }
+        if (window.supplements?.length) {
+          match.supplements = [...new Set([...(match.supplements ?? []), ...window.supplements])]
+        }
 
         // Aggregate workouts
         if (window.workouts) {
@@ -516,6 +536,15 @@ export function mapNutritionToTimeline(
         })
       }
 
+      const pattern = options.mealPattern || []
+      window = windowOfMeal(slottable, window, item, (meal) => {
+        const slot = pattern.find((p) => mealOfSlot(p.name) === meal)
+        return fromZonedTime(
+          `${dateStr}T${slot?.time || DEFAULT_MEAL_TIMES[meal]}:00`,
+          options.timezone
+        )
+      })
+
       if (window) window.items.push({ ...item, _heuristic_time: itemTime.toISOString() })
     } else {
       if (item.meal === 'breakfast') {
@@ -548,15 +577,70 @@ export const loggedCarbs = (window: { items?: any[] }) => sumCarbs(loggedItems(w
 export const plannedCarbs = (window: { targetCarbs?: number; items?: any[] }) =>
   window.targetCarbs || sumCarbs((window.items || []).filter((item) => item.isSynthetic))
 
-const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snacks']
+/** Where the meal chosen for an entry belongs, when its time points somewhere else. */
+function windowOfMeal(
+  windows: FuelingTimelineWindow[],
+  timed: FuelingTimelineWindow | undefined,
+  item: any,
+  scheduledAt: (meal: MealType) => Date
+) {
+  if (item.isSynthetic || item.entryType === 'HYDRATION' || !item.meal) return timed
+  const slotNames = (w: FuelingTimelineWindow) =>
+    [...(w.meals || []), (w as any).slotName].filter(Boolean)
+  const mealsOf = (w: FuelingTimelineWindow) => slotNames(w).map(mealOfSlot).filter(Boolean)
+
+  if (timed) {
+    if (mealsOf(timed).includes(item.meal)) return timed
+    // Food added around a session stays with it, unless the athlete chose the meal of a slot
+    const hasChosenSlot =
+      item.mealChosen &&
+      windows.some((w) => w.type === 'DAILY_BASE' && mealsOf(w).includes(item.meal))
+    if (timed.type !== 'DAILY_BASE' && mealsOf(timed).length === 0 && !hasChosenSlot) return timed
+  }
+
+  // A snack is eaten at any time, so it does not move to a snack slot from the time it was eaten
+  if (item.meal === 'snacks') return timed
+
+  const at = scheduledAt(item.meal).getTime()
+  const distance = (w: FuelingTimelineWindow) =>
+    Math.max(w.startTime.getTime() - at, at - w.endTime.getTime(), 0)
+  const named = windows.filter((w) => mealsOf(w).includes(item.meal))
+  if (named.length > 0) return named.sort((a, b) => distance(a) - distance(b))[0]
+  // A slot whose name tells no meal can be the chosen one
+  if (timed && slotNames(timed).length > 0 && mealsOf(timed).length === 0) return timed
+  return windows.find((w) => w.type === 'DAILY_BASE' && distance(w) === 0) ?? timed
+}
 
 /** The meal a new entry goes under when it is added from a fueling window. */
 export function mealTypeForWindow(window: { type?: string; meals?: string[] }) {
   if (window.meals?.length) {
-    const meal = window.meals[0]!.toLowerCase()
-    return MEAL_TYPES.includes(meal) ? meal : 'snacks'
+    return mealOfSlot(window.meals[0]) ?? 'snacks'
   }
   if (window.type === 'PRE_WORKOUT') return 'breakfast'
   if (window.type === 'POST_WORKOUT') return 'lunch'
   return 'snacks'
+}
+
+/** Carbohydrate in one gel, the usual portion during a session. */
+const INTRA_PORTION_G = 30
+
+/**
+ * Splits the carbohydrate of a session into portions of a gel, spread evenly over its duration.
+ * The last portion holds what is left, so that the portions add up to the target.
+ */
+export function intraWorkoutPortions(
+  targetCarbs: number,
+  durationMin: number
+): { minute: number; grams: number }[] {
+  const total = Math.round(targetCarbs)
+  if (!(total > 0) || !(durationMin > 0)) return []
+
+  const count = Math.ceil(total / INTRA_PORTION_G)
+  const interval = durationMin / (count + 1)
+  // Times to remember, as long as that keeps the portions apart
+  const step = interval >= 10 ? 5 : 1
+  return Array.from({ length: count }, (_, index) => ({
+    minute: Math.round((interval * (index + 1)) / step) * step,
+    grams: Math.min(INTRA_PORTION_G, total - index * INTRA_PORTION_G)
+  }))
 }

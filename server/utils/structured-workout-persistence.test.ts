@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeTargetPolicy } from './workout-target-policy'
+import { normalizeTargetFormatPolicy } from './workout-target-format-policy'
 import {
+  estimateStrengthExerciseDurationSec,
   normalizeStructuredWorkoutForPersistence,
   computeStructuredWorkoutDurationSec,
   computeStructuredWorkoutMetrics,
@@ -458,6 +461,41 @@ describe('structured workout persistence', () => {
     expect(normalized.steps[1].power.ramp).toBe(true)
   })
 
+  it.each([
+    ['a range marked as such', {}, { ramp: false }],
+    ['a range of Intervals.icu, which marks its ramps', { source: 'INTERVALS_IMPORT' }, {}]
+  ])('keeps %s steady in a warmup and a cooldown', (_name, structure, mark) => {
+    const power = { range: { start: 0.5, end: 0.7 }, units: '%', ...mark }
+    const { steps } = normalizeStructuredWorkoutForPersistence(
+      {
+        ...structure,
+        steps: ['Warmup', 'Cooldown'].map((type) => ({
+          type,
+          durationSeconds: 600,
+          primaryTarget: 'power',
+          power
+        }))
+      },
+      {
+        refs: {
+          ftp: 250,
+          lthr: 170,
+          maxHr: 190,
+          thresholdPace: 0,
+          hrZones: [],
+          powerZones: [],
+          paceZones: []
+        },
+        targetPolicy: normalizeTargetPolicy(null, 'POWER_HR_PACE'),
+        targetFormatPolicy: normalizeTargetFormatPolicy(null)
+      }
+    )
+    expect(steps).toHaveLength(2)
+    for (const step of steps) {
+      expect(step.power).toMatchObject({ range: { start: 0.5, end: 0.7 }, ramp: false })
+    }
+  })
+
   it('keeps warmup and cooldown pace ranges flat when preferRange is enabled', () => {
     const normalized = normalizeStructuredWorkoutForPersistence(
       {
@@ -638,5 +676,22 @@ describe('toIntensityFactorFromTarget without references', () => {
         'rpe'
       ])
     ).toBeCloseTo(0.75)
+  })
+})
+
+describe('strength rests and distances', () => {
+  const rows = (restOverride?: unknown) =>
+    Array.from({ length: 10 }, () => ({ value: '10', restOverride }))
+
+  it.each([
+    [{ prescriptionMode: 'reps', defaultRest: '0s', setRows: rows() }, 500],
+    [{ prescriptionMode: 'reps', defaultRest: '60s', setRows: rows('0s') }, 500],
+    [{ prescriptionMode: 'reps', defaultRest: '60s', setRows: rows(0) }, 500],
+    [{ prescriptionMode: 'reps', setRows: rows('') }, 1400],
+    [{ prescriptionMode: 'reps', defaultRest: 'as needed', setRows: rows() }, 1400],
+    [{ sets: 10, reps: '10', rest: '0s' }, 500],
+    [{ sets: 1, reps: '400', prescriptionType: 'distance_meters' }, 357]
+  ])('%#: takes %j seconds', (exercise, seconds) => {
+    expect(estimateStrengthExerciseDurationSec(exercise)).toBe(seconds)
   })
 })

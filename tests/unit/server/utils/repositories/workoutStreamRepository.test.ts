@@ -6,6 +6,7 @@ import {
   splitLatlngPoints,
   workoutStreamRepository
 } from '../../../../../server/utils/repositories/workoutStreamRepository'
+import { generateGPX } from '../../../../../server/utils/gpx-export'
 import { prisma } from '../../../../../server/utils/db'
 
 const workoutStreamV2 = {
@@ -29,6 +30,14 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+const lateStreams = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
+  pbDetectionService: { detectFromSavedStreams: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/services/thresholdDetectionService', () => ({
+  thresholdDetectionService: { detectFromLateStreams: lateStreams }
+}))
+
 /** Flattened SQL text of the Nth prisma.$queryRaw call. */
 function rawSqlOf(callIndex: number): string {
   const arg = vi.mocked(prisma.$queryRaw).mock.calls[callIndex]![0] as unknown as { sql: string }
@@ -47,6 +56,69 @@ describe('workoutStreamRepository', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     workoutStreamV2.upsert.mockResolvedValue({ id: 'stream-1' })
+  })
+
+  it('aligns route, time and sensors on full, baseline and selected reads without shifting GPX twice', async () => {
+    const points: Array<[number, number] | null> = [
+      null,
+      [47.1, 19.1],
+      null,
+      [47.3, 19.3],
+      [47.4, 19.4],
+      null
+    ]
+    await workoutStreamRepository.upsert('w', {
+      latlng: points,
+      time: [0, 5, 10, 15, 20, 25],
+      heartrate: [90, 91, 92, 93, 94, 95],
+      extrasMeta: { recordsStart: '2026-03-01T10:00:00Z' }
+    })
+    const { create } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+    workoutStreamV2.findMany.mockImplementation(async ({ select }) => [
+      select ? Object.fromEntries(Object.keys(select).map((key) => [key, create[key]])) : create
+    ])
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([{ workoutId: 'w', hasData: true }])
+    const full = await workoutStreamRepository.findByWorkoutId('w')
+    const lean = await workoutStreamRepository.findByWorkoutId('w', { baselineOnly: true })
+    const selected = await workoutStreamRepository.findByWorkoutId('w', {
+      series: ['time', 'latlng']
+    })
+    workoutStreamV2.findMany.mockReset()
+    for (const stream of [full, lean, selected]) expect(stream?.latlng).toEqual(points)
+    const xml = generateGPX(
+      'Ride',
+      new Date('2026-03-01T10:00:00Z'),
+      full!.latlng!,
+      full!.time!,
+      undefined,
+      full!.heartrate!,
+      undefined,
+      (full!.extrasMeta as any)?.gpsSampleIndices
+    )
+    const track = xml.split('<trkpt')
+    expect(track).toHaveLength(4)
+    expect(track[1]).toContain('10:00:05.000Z')
+    expect(track[2]).toContain('<gpxtpx:hr>93</gpxtpx:hr>')
+    expect(track[3]).toContain('10:00:20.000Z')
+  })
+
+  it('preserves gaps when numeric series are decoded from JSON', async () => {
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([{ workoutId: 'w', hasData: true }])
+      .mockResolvedValueOnce([
+        { workoutId: 'w', time: '[0,1,2]', lat: '[47,null,48]', lng: '[19,null,20]' }
+      ])
+    const result = await workoutStreamRepository.findSeriesByWorkoutIds(['w'], ['latlng'], {
+      numericJson: true
+    })
+    expect(result.get('w')).toMatchObject({ latlng: [[47, 19], null, [48, 20]], time: null })
+  })
+
+  it('never pairs a missing longitude with a fabricated zero', async () => {
+    workoutStreamV2.findMany.mockResolvedValueOnce([
+      { workoutId: 'w', time: [0, 1], lat: [47, 48], lng: [19] }
+    ])
+    expect((await workoutStreamRepository.findByWorkoutId('w'))?.latlng).toEqual([[47, 19], null])
   })
 
   describe('sanitizeIntStreamArray', () => {
@@ -95,7 +167,8 @@ describe('workoutStreamRepository', () => {
         splitLatlngPoints([[48.85, 2.35], null, [48.86, 2.36], [48.87], 'invalid'] as unknown[])
       ).toEqual({
         lat: [48.85, 48.86],
-        lng: [2.35, 2.36]
+        lng: [2.35, 2.36],
+        gpsSampleIndices: [0, 2]
       })
     })
   })
@@ -155,6 +228,44 @@ describe('workoutStreamRepository', () => {
       )
     })
 
+    it('exports sensors at the original GPS indices and clears the mapping on replacement', async () => {
+      const extrasMeta = { recordsStart: '2026-03-01T10:00:00Z' }
+      await workoutStreamRepository.upsert('w', {
+        extrasMeta,
+        latlng: [null, [47.1, 19.1], null, [47.3, 19.3]] as any,
+        time: [0, 5, 10, 15],
+        altitude: [100, 101, 102, 103],
+        heartrate: [120, 121, 122, 123],
+        watts: [200, 201, 202, 203]
+      })
+      const { create, update } = workoutStreamV2.upsert.mock.calls.at(-1)![0]
+      expect(create.extrasMeta).toEqual({ ...extrasMeta, gpsSampleIndices: [1, 3] })
+      expect(update.extrasMeta).toEqual(create.extrasMeta)
+      const points = update.lat.map((lat: number, i: number) => [lat, update.lng[i]])
+      expect(points).toEqual([
+        [47.1, 19.1],
+        [47.3, 19.3]
+      ])
+      const gpx = generateGPX(
+        'Ride',
+        new Date(extrasMeta.recordsStart),
+        points,
+        update.time,
+        update.altitude,
+        update.heartrate,
+        update.watts,
+        update.extrasMeta.gpsSampleIndices
+      )
+      const last = gpx.split('<trkpt')[2]!
+      expect(last).toContain('10:00:15.000Z')
+      expect(last).toContain('<gpxtpx:hr>123</gpxtpx:hr>')
+      expect(last).toContain('<power>203</power>')
+      expect(last).toContain('<ele>103')
+      workoutStreamV2.findUnique.mockResolvedValueOnce({ extrasMeta: update.extrasMeta })
+      await workoutStreamRepository.upsert('w', { latlng: points })
+      expect(workoutStreamV2.upsert.mock.calls.at(-1)![0].update.extrasMeta).toEqual(extrasMeta)
+    })
+
     it('skips null lat/lng pairs when persisting GPS streams', async () => {
       await workoutStreamRepository.upsert('workout-1', {
         latlng: [[48.85, 2.35], null, [48.86, 2.36]] as unknown as [number, number][]
@@ -200,12 +311,24 @@ describe('workoutStreamRepository', () => {
       expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
     })
 
+    it.each([
+      ['the first recording', [], [0, 1], 1],
+      ['a recording that was there', [{ watts: true }], [0, 1], 0],
+      ['the first power of a recording', [{ heartrate: true, watts: false }], [0, 1], 1],
+      ['an empty recording', [], [], 0]
+    ])('looks for thresholds after %s', async (_name, stored, time, checks) => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValue(stored)
+      await workoutStreamRepository.upsert('w', { time, watts: time.map(() => 300) })
+      vi.mocked(prisma.$queryRaw).mockReset()
+      expect(lateStreams).toHaveBeenCalledTimes(checks)
+    })
+
     it('uses scalar workoutId and minimal select on upsert', async () => {
       await workoutStreamRepository.upsert('workout-1', { time: [0, 1], watts: [200, 210] })
       const args = workoutStreamV2.upsert.mock.calls.at(-1)![0]
       expect(args.create.workoutId).toBe('workout-1')
       expect(args.create.workout).toBeUndefined()
-      expect(args.select).toEqual({ id: true, workoutId: true })
+      expect(args.select).toEqual({ id: true, workoutId: true, updatedAt: true })
     })
   })
 
@@ -371,6 +494,31 @@ describe('workoutStreamRepository', () => {
       expect(call.select.extrasMeta).toBeUndefined()
     })
 
+    it('bounds simultaneous recording queries while preserving V2 and legacy order', async () => {
+      const ids = Array.from({ length: 5000 }, (_, i) => String(i))
+      let active = 0
+      let peak = 0
+      const read =
+        (legacy: boolean) =>
+        async ({ where }: any) => {
+          peak = Math.max(peak, ++active)
+          await Promise.resolve()
+          active--
+          return where.workoutId.in
+            .filter((id: string) => legacy || Number(id) % 2 === 0)
+            .map((workoutId: string) => ({ workoutId, time: [0, 1], watts: [Number(workoutId)] }))
+        }
+      workoutStreamV2.findMany.mockImplementation(read(false))
+      vi.mocked(prisma.workoutStream.findMany).mockImplementation(read(true) as any)
+      const results = await workoutStreamRepository.findManyByWorkoutIds(ids)
+      const ordered = [
+        ...ids.filter((id) => Number(id) % 2 === 0),
+        ...ids.filter((id) => Number(id) % 2 === 1)
+      ]
+      expect([...results.values()].map((row) => row.watts?.[0])).toEqual(ordered.map(Number))
+      expect(peak).toBeLessThanOrEqual(2)
+    })
+
     it('splits a large IN(...) clause into chunks of at most 200 IDs', async () => {
       const workoutIds = Array.from({ length: 450 }, (_, i) => `workout-${i}`)
 
@@ -413,13 +561,39 @@ describe('workoutStreamRepository', () => {
   })
 
   // CW-296: `fields: []` means "does this workout have usable streams at all?".
-  // Callers: trigger/deduplicate-workouts.ts and intervalsService.deleteActivity,
+  // Callers: trigger/deduplicate-workouts.ts and duplicate-promotion.ts,
   // both of which only test `workout.streams` for truthiness.
   describe('findManyByWorkoutIds (presence-only, `fields: []`)', () => {
     beforeEach(() => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue([] as any)
     })
 
+    it.each([true, false])(
+      'projects velocity presence on V2 or legacy fallback (V2 %s)',
+      async (v2) => {
+        if (!v2) vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([])
+        vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+          { id: 's', workoutId: 'w', hasData: true, hasVelocity: true }
+        ])
+        const result = await workoutStreamRepository.findByWorkoutId('w', { fields: [] })
+        expect(result).toMatchObject({ hasVelocity: true, velocity: null })
+        expect(rawSqlOf(v2 ? 0 : 1)).toContain('AS "hasVelocity"')
+      }
+    )
+    it.each([
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false]
+    ])('projects map or heart rate presence from V2 %s, expected %s', async (v2, present) => {
+      if (!v2) vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([])
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        { id: 's', workoutId: 'w', hasData: true, hasMapOrHeartRate: present }
+      ])
+      const result = await workoutStreamRepository.findByWorkoutId('w', { fields: [] })
+      expect(result).toMatchObject({ hasMapOrHeartRate: present, latlng: null, heartrate: null })
+      expect(rawSqlOf(v2 ? 0 : 1)).toContain('AS "hasMapOrHeartRate"')
+    })
     it('never selects a series column: it probes usability in SQL instead', async () => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue([
         {
@@ -441,7 +615,7 @@ describe('workoutStreamRepository', () => {
 
       const sql = rawSqlOf(0)
       expect(sql).toContain('"WorkoutStreamV2"')
-      expect(sql).toContain('array_length("time", 1)')
+      expect(sql).toContain('pg_column_size("time")')
       expect(sql).toContain('AS "hasData"')
       expect(rawValuesOf(0)).toEqual(['workout-1'])
 
@@ -569,6 +743,20 @@ describe('workoutStreamRepository', () => {
   })
 
   describe('findWattsByWorkoutIds', () => {
+    it('decodes numeric text with aligned null repairs and falls back to legacy rows', async () => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+        { workoutId: 'a', watts: '[3,null,5]', time: '[0,1,2]' }
+      ])
+      vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([
+        { workoutId: 'b', watts: [2, 4] }
+      ] as any)
+      const rows = await workoutStreamRepository.findWattsByWorkoutIds(['a', 'b'], {
+        numericJson: true
+      })
+      expect(rawSqlOf(0)).toContain('array_to_json("watts")::text')
+      expect(rows.get('a')).toMatchObject({ watts: [3, 0, 5], time: [0, 1, 2] })
+      expect(rows.get('b')?.watts).toEqual([2, 4])
+    })
     beforeEach(() => {
       workoutStreamV2.findMany.mockResolvedValue([])
       vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([] as any)
@@ -650,4 +838,14 @@ describe('workoutStreamRepository', () => {
       expect(callSizes).toEqual([200, 200, 50])
     })
   })
+})
+
+it('preserves non-finite numeric series and repairs nulls at their original indices', async () => {
+  vi.mocked(prisma.$queryRaw)
+    .mockResolvedValueOnce([{ workoutId: 'a', hasData: true }])
+    .mockResolvedValueOnce([{ workoutId: 'a', distance: '[0,null,"NaN","Infinity","-Infinity"]' }])
+  const data = await workoutStreamRepository.findSeriesByWorkoutIds(['a'], ['distance'], {
+    numericJson: true
+  })
+  expect(data.get('a')?.distance).toEqual([0, 0, NaN, Infinity, -Infinity])
 })

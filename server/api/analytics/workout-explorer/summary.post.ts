@@ -1,6 +1,8 @@
+import { readAverageSpeed } from '../../../../shared/units'
 import { z } from 'zod/v3'
 import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertSingleWorkoutAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import {
@@ -10,20 +12,29 @@ import {
 import { calculateSegmentSummary, findRangeIndices } from '../../../utils/analytics/segment-summary'
 import { MMP_DURATIONS } from '../../../utils/analytics/virtual-streams'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
-import { toCanonicalCadence, isRunningCadenceFamily } from '../../../../shared/cadence'
+import { workoutCadence } from '../../../../shared/cadence'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import {
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT,
+  type WorkoutLoad
+} from '../../../../shared/training-load'
+import {
+  averageByTime,
   calculateAerobicDecoupling,
   calculateCoastingStats,
   calculateHeartRateRecovery,
-  detectSurgesAndFades
+  detectSurgesAndFades,
+  halfTimeIndex,
+  sampleCoverageSeconds
 } from '../../../utils/interval-detection'
 import {
   allowedWorkoutExplorerSummaryMetrics,
   normalizeWorkoutMetricValue,
   workoutExplorerMetricLabels
 } from '../../../utils/workoutExplorer'
-import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { findWorkoutFtp } from '../../../utils/workout-ftp'
 
 const schema = z.object({
   analysis: z.object({
@@ -62,14 +73,8 @@ function toNumberArray(stream: unknown): number[] {
   })
 }
 
-function sliceStream(stream: number[], startIdx: number, endIdx: number) {
+function sliceStream<T>(stream: T[], startIdx: number, endIdx: number) {
   return stream.slice(startIdx, endIdx + 1)
-}
-
-function average(values: number[]) {
-  const valid = values.filter((value) => Number.isFinite(value))
-  if (valid.length === 0) return null
-  return valid.reduce((sum, value) => sum + value, 0) / valid.length
 }
 
 function clampScore(value: number) {
@@ -90,12 +95,15 @@ export default defineEventHandler(async (event) => {
   }
 
   const { analysis, metrics, visualType, summaryType, zoneType, range, advancedMode } = result.data
-  const workoutId = await assertSingleWorkoutAccess(user.id, analysis.workoutId)
+  const workoutId = await assertSingleWorkoutAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    analysis.workoutId
+  )
 
   // Zones and FTP are the workout owner's, not those of the coach viewing it.
   const owner = await prisma.workout.findUnique({
     where: { id: workoutId },
-    select: { userId: true, type: true }
+    select: { userId: true, type: true, source: true, averageCadence: true, maxCadence: true }
   })
   if (!owner) {
     throw createError({ statusCode: 404, statusMessage: 'Workout not found' })
@@ -156,7 +164,7 @@ export default defineEventHandler(async (event) => {
       })
     }
 
-    const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts'])
+    const requiredSeries = new Set<WorkoutStreamSeriesField>(['time', 'watts', 'extrasMeta'])
     if (range?.alignment === 'distance') requiredSeries.add('distance')
     if (advancedMode === 'half_split_power_hr') {
       requiredSeries.add('heartrate')
@@ -174,6 +182,9 @@ export default defineEventHandler(async (event) => {
       select: {
         id: true,
         type: true,
+        date: true,
+        source: true,
+        ftp: true,
         averageWatts: true,
         normalizedPower: true,
         averageHr: true,
@@ -237,11 +248,7 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      const sportSettings = await sportSettingsRepository.getForActivityType(
-        ownerId,
-        workout.type || 'Cycling'
-      )
-      const ftp = sportSettings?.ftp || null
+      const ftp = await findWorkoutFtp(ownerId, workout)
 
       const bests = calculateBestPowers(slicedWatts, slicedTime, MMP_DURATIONS)
       const mmpPoints = MMP_DURATIONS.map((x, i) => ({ x, y: bests[i]! })).filter(
@@ -287,7 +294,8 @@ export default defineEventHandler(async (event) => {
     }
 
     if (advancedMode === 'half_split_power_hr') {
-      const midpoint = Math.floor(slicedTime.length / 2)
+      const seconds = sampleCoverageSeconds(slicedTime)
+      const midpoint = halfTimeIndex(seconds)
       if (midpoint < 1) {
         return {
           labels: [],
@@ -296,10 +304,16 @@ export default defineEventHandler(async (event) => {
         }
       }
 
-      const firstPower = average(slicedWatts.slice(0, midpoint))
-      const secondPower = average(slicedWatts.slice(midpoint))
-      const firstHr = average(slicedHr.slice(0, midpoint))
-      const secondHr = average(slicedHr.slice(midpoint))
+      const firstHalf = (values: number[]) =>
+        averageByTime(values.slice(0, midpoint), seconds.slice(0, midpoint))
+      const secondHalf = (values: number[]) =>
+        averageByTime(values.slice(midpoint), seconds.slice(midpoint))
+      const firstPower = firstHalf(slicedWatts)
+      const secondPower = secondHalf(slicedWatts)
+      // 0 means the sensor sent no reading
+      const hrReadings = slicedHr.map((bpm) => (bpm > 0 ? bpm : NaN))
+      const firstHr = firstHalf(hrReadings)
+      const secondHr = secondHalf(hrReadings)
       const splitDecoupling = calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr)
 
       return {
@@ -324,7 +338,7 @@ export default defineEventHandler(async (event) => {
                   type: 'line',
                   scaleID: 'y',
                   value: Math.max(firstPower || 0, secondPower || 0),
-                  label: `Decoupling ${Math.abs(splitDecoupling * 100).toFixed(1)}%`,
+                  label: `Decoupling ${(splitDecoupling * 100).toFixed(1)}%`,
                   borderColor: 'amber',
                   borderDash: [4, 4]
                 }
@@ -334,11 +348,7 @@ export default defineEventHandler(async (event) => {
     }
 
     if (advancedMode === 'surge_cost_profile') {
-      const sportSettings = await sportSettingsRepository.getForActivityType(
-        ownerId,
-        workout.type || 'Cycling'
-      )
-      const ftp = sportSettings?.ftp
+      const ftp = await findWorkoutFtp(ownerId, workout)
       if (!ftp) {
         return {
           labels: [],
@@ -367,6 +377,7 @@ export default defineEventHandler(async (event) => {
           {
             label: 'Recovery Cost',
             type: 'line',
+            yAxisID: 'y',
             data: surges.map((surge) => surge.cost_avg_power)
           }
         ],
@@ -374,12 +385,35 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    // Coasting shows in the cadence, or without a cadence sensor in the power. Without power,
+    // speed is needed to tell it from standing still.
+    // The whole recording tells which sensors there were: a segment can be all zeros. Empty
+    // samples are not readings.
+    const rawStreams = workout.streams
+    const hasSensor = (values: number[], raw: unknown) =>
+      values.some((value) => value > 0) &&
+      (raw as unknown[]).slice(startIdx, endIdx + 1).some((value) => value != null)
+    const hasPower = hasSensor(watts, rawStreams.watts)
+    const hasCadence = hasSensor(cadence, rawStreams.cadence)
+    const measuredWatts = hasPower
+      ? sliceStream(measuredPower(rawStreams), startIdx, endIdx)
+      : slicedWatts
+    const canTellCoasting = hasPower || (hasCadence && slicedVelocity.length > 0)
+
     if (advancedMode === 'coasting_breakdown') {
+      if (!canTellCoasting) {
+        return {
+          labels: [],
+          datasets: [],
+          unsupportedReason: 'Coasting needs power data, or cadence and speed data.'
+        }
+      }
       const coasting = calculateCoastingStats(
         slicedTime,
-        slicedWatts,
+        measuredWatts,
         slicedCadence,
-        slicedVelocity
+        slicedVelocity,
+        hasCadence
       )
       const coastingPct = Number(coasting.percentTime.toFixed(1))
       const pedalingPct = Math.max(0, Number((100 - coastingPct).toFixed(1)))
@@ -406,28 +440,39 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const hrRecovery = calculateHeartRateRecovery(slicedTime, slicedHr)
-    const coasting = calculateCoastingStats(slicedTime, slicedWatts, slicedCadence, slicedVelocity)
-    const durabilityScore = clampScore(
-      100 - Math.max(0, (calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr) || 0) * 900)
+    // A score whose inputs were not recorded is unknown, not perfect or zero.
+    const hrRecovery = hasSensor(heartrate, rawStreams.heartrate)
+      ? calculateHeartRateRecovery(slicedTime, slicedHr)
+      : null
+    const coasting = calculateCoastingStats(
+      slicedTime,
+      measuredWatts,
+      slicedCadence,
+      slicedVelocity,
+      hasCadence
     )
-    const controlScore = clampScore(100 - Math.max(0, ((workout.variabilityIndex || 1) - 1) * 220))
-    const efficiencyScore = clampScore(
-      Math.max(
-        0,
-        ((workout.powerHrRatio ||
-          workout.efficiencyFactor ||
-          (workout.averageWatts || 0) / Math.max(1, workout.averageHr || 0)) -
-          1.1) *
-          90
-      )
-    )
-    const punchScore = clampScore(
-      (workout.workAboveFtp || 0) / 20 +
-        ((workout.normalizedPower || 0) / Math.max(1, workout.averageWatts || 1) - 1) * 120
-    )
-    const recoveryScore = clampScore((hrRecovery?.drops || 0) * 2.5)
-    const pedalingScore = clampScore(100 - coasting.percentTime * 2.4)
+    const decoupling = calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr)
+    const durabilityScore =
+      decoupling === null ? null : clampScore(100 - Math.max(0, decoupling * 900))
+    const controlScore = workout.variabilityIndex
+      ? clampScore(100 - Math.max(0, (workout.variabilityIndex - 1) * 220))
+      : null
+    const powerPerBeat =
+      workout.powerHrRatio ||
+      workout.efficiencyFactor ||
+      (workout.averageWatts && workout.averageHr ? workout.averageWatts / workout.averageHr : null)
+    const efficiencyScore = powerPerBeat ? clampScore(Math.max(0, (powerPerBeat - 1.1) * 90)) : null
+    const surplus =
+      workout.normalizedPower && workout.averageWatts
+        ? (workout.normalizedPower / Math.max(1, workout.averageWatts) - 1) * 120
+        : null
+    const punchScore =
+      workout.workAboveFtp == null && surplus === null
+        ? null
+        : // Stored in joules; 20 kJ, about what an athlete has above FTP, fills the score.
+          clampScore((workout.workAboveFtp || 0) / 200 + (surplus ?? 0))
+    const recoveryScore = hrRecovery ? clampScore((hrRecovery.drops || 0) * 2.5) : null
+    const pedalingScore = canTellCoasting ? clampScore(100 - coasting.percentTime * 2.4) : null
 
     return {
       labels: ['Control', 'Durability', 'Efficiency', 'Punch', 'Recovery', 'Pedaling'],
@@ -471,8 +516,7 @@ export default defineEventHandler(async (event) => {
         where: { id: workoutId, userId: ownerId },
         select: {
           id: true,
-          trainingLoad: true,
-          tss: true,
+          ...WORKOUT_LOAD_SELECT,
           kilojoules: true,
           calories: true,
           elevationGain: true,
@@ -491,8 +535,6 @@ export default defineEventHandler(async (event) => {
           durationSec: true,
           elapsedTimeSec: true,
           distanceMeters: true,
-          trimp: true,
-          hrLoad: true,
           workAboveFtp: true
         }
       })
@@ -513,9 +555,13 @@ export default defineEventHandler(async (event) => {
         normalizeWorkoutMetricValue(
           field,
           // A segment comes with its cadence already converted
-          field === 'averageCadence' && !range
-            ? toCanonicalCadence((workout as any)[field], isRunningCadenceFamily(owner.type))
-            : (workout as any)[field]
+          field === 'averageSpeed' && !range
+            ? readAverageSpeed(workout)
+            : field === 'averageCadence' && !range
+              ? workoutCadence(owner, (workout as any)[field])
+              : field === 'tss' && !range
+                ? getStressScoreFields(workout as WorkoutLoad).tss
+                : (workout as any)[field]
         )
       ]
     })),

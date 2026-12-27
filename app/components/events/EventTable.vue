@@ -33,13 +33,19 @@
           <div class="text-base font-semibold text-highlighted">{{ formatMonthDay(event) }}</div>
           <div class="text-xs text-muted">{{ formatDayName(event.date) }}</div>
           <div
-            v-if="daysUntil(event.date) > 0 && !isRunning(event)"
+            v-if="isAhead(event)"
             class="mt-1 text-sm font-semibold tabular-nums text-highlighted sm:hidden"
           >
             {{ t('table_days_left', { count: daysUntil(event.date) }) }}
           </div>
           <div v-else class="mt-1 text-sm text-muted sm:hidden">
-            {{ t(isRunning(event) ? 'table_running' : 'table_done') }}
+            {{
+              isRunning(event)
+                ? t('table_running')
+                : isToday(event)
+                  ? tDashboard('athlete_profile_date_today_title')
+                  : t('table_done')
+            }}
           </div>
         </div>
 
@@ -73,13 +79,13 @@
           {{ event.priority }}
         </span>
         <div class="hidden w-24 shrink-0 text-right text-sm sm:block">
-          <span
-            v-if="daysUntil(event.date) > 0 && !isRunning(event)"
-            class="font-semibold tabular-nums text-highlighted"
-          >
+          <span v-if="isAhead(event)" class="font-semibold tabular-nums text-highlighted">
             {{ t('table_days_left', { count: daysUntil(event.date) }) }}
           </span>
           <span v-else-if="isRunning(event)" class="font-semibold">{{ t('table_running') }}</span>
+          <span v-else-if="isToday(event)" class="font-semibold">
+            {{ tDashboard('athlete_profile_date_today_title') }}
+          </span>
           <span v-else class="text-muted">{{ t('table_done') }}</span>
         </div>
 
@@ -124,7 +130,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { eventTypeLabel } from '~/utils/event-labels'
-  import { isMultiDayEventRunning } from '#shared/event-dates'
+  import { calendarDaysBetween, isMultiDayEventRunning } from '#shared/event-dates'
 
   const { distanceUnit, elevationUnit, eventDistanceValue, elevationValue } = useDistanceUnits()
   const props = defineProps<{
@@ -136,8 +142,9 @@
 
   const emit = defineEmits(['update:currentPage', 'navigate', 'create', 'edit', 'delete'])
 
-  const { getUserLocalDate } = useFormat()
+  const { today } = useLocalDay()
   const { t } = useTranslate('events')
+  const { t: tDashboard } = useTranslate('dashboard')
   const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
 
   // Event dates are calendar days at UTC midnight.
@@ -146,30 +153,30 @@
 
   const itemsPerPage = 20
 
+  // The weekday alone: the year stands with the date, in the order of the language.
   function formatDayName(date: string) {
-    return `${formatDate(date, { weekday: 'short' })} ${formatDate(date, { year: 'numeric' })}`
+    return formatDate(date, { weekday: 'short' })
   }
 
   function formatMonthDay(event: any) {
     return formatLocalizedDateRange(event.date, event.endDate, {
+      year: 'numeric',
       month: 'short',
       day: 'numeric',
       timeZone: 'UTC'
     })
   }
 
-  function daysUntil(dateString: string) {
-    if (!dateString) return 0
-    const today = getUserLocalDate()
-    const target = new Date(dateString)
-    // Both are UTC midnight or relative.
-    const diffTime = target.getTime() - today.getTime()
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+  function daysUntil(date: string) {
+    return date ? calendarDaysBetween(today.value, date) : 0
   }
 
   function isRunning(event: any) {
-    return isMultiDayEventRunning(event, getUserLocalDate().toISOString().slice(0, 10))
+    return isMultiDayEventRunning(event, today.value)
   }
+
+  const isAhead = (event: any) => daysUntil(event.date) > 0 && !isRunning(event)
+  const isToday = (event: any) => daysUntil(event.date) === 0
 
   function getPriorityBadgeClass(priority: string) {
     const baseClass = 'px-3 py-1 rounded-full text-xs font-semibold'

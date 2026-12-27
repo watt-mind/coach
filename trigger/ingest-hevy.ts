@@ -1,9 +1,19 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import type { Prisma } from '@prisma/client'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
-import { discardAdherenceIfRemeasured } from '../server/utils/outdated-adherence'
+import {
+  discardAdherenceIfRemeasured,
+  discardAdherenceIfSetsChanged,
+  hasSetAnalysis,
+  readRecordedSets
+} from '../server/utils/outdated-adherence'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
+import { lockImportedWorkout } from '../server/utils/lock-imported-workout'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -18,18 +28,21 @@ import {
   isHevyWorkoutInDateWindow
 } from '../server/utils/hevy'
 import { roundToTwoDecimals } from '../server/utils/number'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
+
+type Payload = {
+  userId: string
+  startDate?: string
+  endDate?: string
+  fullSync?: boolean
+}
 
 export const ingestHevyTask = task({
   id: 'ingest-hevy',
   queue: userIngestionQueue,
   maxDuration: 900, // 15 minutes
-  run: async (payload: {
-    userId: string
-    startDate?: string
-    endDate?: string
-    fullSync?: boolean
-  }): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestHevy', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate, fullSync } = payload
 
     // 1. Get Integration
@@ -78,11 +91,15 @@ export const ingestHevyTask = task({
     let totalSynced = 0
     let newWorkouts = 0
 
+    // One template lookup per exercise and run, also when it fails
+    const lookedUp = new Set<string>()
+
     // Update status
     if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
       return integrationDisconnectedResult('Hevy', { userId, startDate, endDate })
     }
 
+    const loads = strengthImportLoads(userId)
     try {
       while (keepFetching) {
         console.log(`Fetching Hevy workouts page ${page}...`)
@@ -110,45 +127,6 @@ export const ingestHevyTask = task({
             continue
           }
 
-          // Check if workout exists to optimize "incremental" sync
-          const existingWorkout = await prisma.workout.findUnique({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: hevyWorkout.id
-              }
-            }
-          })
-
-          if (existingWorkout && !fullSync) {
-            // If we found an existing workout and not doing full sync, we might stop
-            // But Hevy sort is by date desc? Usually API default.
-            // Let's assume date desc.
-            // keepFetching = false
-            // break
-            // Actually, safe to just update.
-          }
-
-          // Normalize and Upsert Workout
-          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-
-          const workout = await prisma.workout.upsert({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: normalized.externalId
-              }
-            },
-            // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-            update: keepManualEdits(normalized, existingWorkout),
-            create: normalized
-          })
-          await discardAdherenceIfRemeasured(existingWorkout, workout)
-
-          if (!existingWorkout) newWorkouts++
-
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
@@ -165,6 +143,7 @@ export const ingestHevyTask = task({
               }
 
               try {
+                lookedUp.add(hevyExercise.exercise_template_id)
                 const template = await fetchHevyExerciseTemplate(
                   apiKey,
                   hevyExercise.exercise_template_id
@@ -185,6 +164,31 @@ export const ingestHevyTask = task({
                 create: templateData,
                 update: {}
               })
+            } else if (
+              !exercise.type &&
+              !exercise.primaryMuscle &&
+              !lookedUp.has(hevyExercise.exercise_template_id)
+            ) {
+              // Stored while the template lookup failed: try it again
+              lookedUp.add(hevyExercise.exercise_template_id)
+              try {
+                const template = await fetchHevyExerciseTemplate(
+                  apiKey,
+                  hevyExercise.exercise_template_id
+                )
+                exercise = await prisma.exercise.update({
+                  where: { id: exercise.id },
+                  data: {
+                    type: template.type,
+                    primaryMuscle: template.primary_muscle_group,
+                    ...(!exercise.secondaryMuscles?.length && {
+                      secondaryMuscles: template.secondary_muscle_groups
+                    })
+                  }
+                })
+              } catch {
+                // A later sync tries again
+              }
             }
 
             // 2. Collect the exercise with its sets
@@ -192,11 +196,13 @@ export const ingestHevyTask = task({
               exerciseId: exercise.id,
               order: hevyExercise.index,
               notes: hevyExercise.notes,
+              supersetId:
+                hevyExercise.superset_id == null ? null : String(hevyExercise.superset_id),
               sets: {
                 create: hevyExercise.sets.map((hevySet) => ({
                   order: hevySet.index,
                   type: normalizeHevySetType(hevySet),
-                  weight: hevySet.weight_kg ? roundToTwoDecimals(hevySet.weight_kg) : null,
+                  weight: hevySet.weight_kg != null ? roundToTwoDecimals(hevySet.weight_kg) : null,
                   weightUnit: 'kg',
                   reps: hevySet.reps,
                   distanceMeters: hevySet.distance_meters,
@@ -207,13 +213,69 @@ export const ingestHevyTask = task({
             })
           }
 
-          // 3. Replace the stored exercises in one step, so a failure can't leave half of them
-          await prisma.$transaction([
-            prisma.workoutExercise.deleteMany({ where: { workoutId: workout.id } }),
-            ...exercises.map((data) =>
-              prisma.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
-            )
-          ])
+          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
+
+          // 3. Save the workout, its exercises and what that outdates in one step, so a failure
+          // can't leave half of them
+          const { workout, existingWorkout, isAnalysisOutdated } = await prisma.$transaction(
+            async (tx) => {
+              // First, as in a merge of copies: that one locks the sets before this workout
+              await lockUser(tx, userId)
+              // Held until the commit, so that no correction is saved between reading and writing
+              const existingWorkout = await lockImportedWorkout(tx, userId, 'hevy', hevyWorkout.id)
+              // New sets can outdate only a comparison with a plan or an analysis
+              const storedSets =
+                existingWorkout &&
+                (existingWorkout.plannedWorkoutId || hasSetAnalysis(existingWorkout))
+                  ? await readRecordedSets(existingWorkout.id, tx)
+                  : null
+              const workout = await tx.workout.upsert({
+                where: {
+                  userId_source_externalId: {
+                    userId,
+                    source: 'hevy',
+                    externalId: normalized.externalId
+                  }
+                },
+                // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
+                update: keepManualEdits(
+                  {
+                    ...normalized,
+                    ...importedStrengthLoad(normalized.durationSec, existingWorkout)
+                  },
+                  existingWorkout
+                ),
+                create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
+              })
+              await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
+              const isRemeasured = await workoutRepository.markAnalysisOutdatedIfRemeasured(
+                existingWorkout,
+                workout,
+                tx
+              )
+              await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+              for (const data of exercises) {
+                await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
+              }
+              const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+              return {
+                workout,
+                existingWorkout,
+                isAnalysisOutdated: isRemeasured || haveSetsChanged
+              }
+            },
+            USER_LOCK_TRANSACTION
+          )
+          if (isAnalysisOutdated) await workoutRepository.announceUpdate(workout)
+          loads.record(existingWorkout, workout)
+
+          // An interrupted import may have committed the row before it saved the sets.
+          if (
+            !existingWorkout ||
+            !integration.lastSyncAt ||
+            existingWorkout.createdAt > integration.lastSyncAt
+          )
+            newWorkouts++
         }
 
         totalSynced += workouts.length
@@ -261,6 +323,8 @@ export const ingestHevyTask = task({
       }
 
       throw error
+    } finally {
+      await loads.refresh()
     }
-  }
+  })
 })

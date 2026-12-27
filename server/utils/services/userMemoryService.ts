@@ -57,17 +57,42 @@ function clampConfidence(value: number) {
   return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
 }
 
-export function normalizeMemoryKey(input: string) {
-  const key = input
+const MEMORY_KEY_LENGTH = 120
+
+const wordsOf = (input: string) =>
+  input
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}_\s-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+
+function normalizeMemoryText(input: string) {
+  const text = wordsOf(input)
   // Punctuation or emoji only: keep the content, so unrelated memories never
-  // share an empty key. Cut by code point to avoid splitting a surrogate pair.
-  return Array.from(key || input.trim())
-    .slice(0, 120)
+  // share an empty key.
+  return text || input.trim()
+}
+
+export function normalizeMemoryKey(input: string) {
+  // Cut by code point to avoid splitting a surrogate pair.
+  return Array.from(normalizeMemoryText(input)).slice(0, MEMORY_KEY_LENGTH).join('')
+}
+
+type KeyedMemory = { normalizedKey: string; content: string }
+
+// The key has no operators, but "< 200 W" and "> 200 W" say the opposite, and so does the same
+// operator before another number.
+const operatorsOf = (content: string) =>
+  [...content.matchAll(/[<>=≤≥≠+]/g)]
+    .map((match) => `${wordsOf(content.slice(0, match.index)).length}${match[0]}`)
     .join('')
+
+/** The key holds only the start of a long memory, so equal keys are not enough for those. */
+export function isSameMemory(left: KeyedMemory, right: KeyedMemory) {
+  if (left.normalizedKey !== right.normalizedKey) return false
+  if (operatorsOf(left.content) !== operatorsOf(right.content)) return false
+  if (Array.from(left.normalizedKey).length < MEMORY_KEY_LENGTH) return true
+  return normalizeMemoryText(left.content) === normalizeMemoryText(right.content)
 }
 
 export function inferMemoryCategory(content: string): UserMemoryCategory {
@@ -194,6 +219,12 @@ export function buildMemoryCandidate(input: {
   }
 }
 
+function visibleInRoom(roomId?: string | null): Prisma.UserMemoryWhereInput {
+  return roomId
+    ? { OR: [{ scope: 'GLOBAL' }, { scope: 'ROOM', roomId }] }
+    : { scope: 'GLOBAL' as UserMemoryScope }
+}
+
 class UserMemoryService {
   /** Makes saves of one user's memories take turns, so that two cannot both insert the same one. */
   async lockUserMemories(tx: Prisma.TransactionClient, userId: string) {
@@ -204,6 +235,8 @@ class UserMemoryService {
     userId: string
     scope?: UserMemoryScope
     roomId?: string | null
+    /** Global memories and those of this room. Without a room, only global ones. */
+    visibleInRoom?: string | null
     includeDeleted?: boolean
   }) {
     return await prisma.userMemory.findMany({
@@ -214,6 +247,10 @@ class UserMemoryService {
           ? params.roomId
             ? { roomId: params.roomId }
             : { roomId: null }
+          : {}),
+        // Apart from `scope`, which it must not replace.
+        ...(params.visibleInRoom !== undefined
+          ? { AND: [visibleInRoom(params.visibleInRoom)] }
           : {}),
         ...(params.includeDeleted ? {} : { status: ACTIVE_MEMORY_STATUS })
       },
@@ -254,16 +291,31 @@ class UserMemoryService {
       scope: candidate.scope,
       roomId: candidate.scope === 'ROOM' ? candidate.roomId || null : null
     }
-    const exact = await db.userMemory.findFirst({
-      where: {
-        ...sameOwner,
-        normalizedKey: candidate.normalizedKey,
-        status: {
-          in: ['ACTIVE', 'ARCHIVED']
-        }
-      },
-      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
-    })
+    const repeats = (
+      await db.userMemory.findMany({
+        where: { userId, normalizedKey: candidate.normalizedKey },
+        orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
+      })
+    ).filter((memory) => isSameMemory(memory, candidate))
+    const exact =
+      repeats.find(
+        (memory) =>
+          memory.status !== 'DELETED' &&
+          memory.scope === sameOwner.scope &&
+          (memory.roomId ?? null) === sameOwner.roomId
+      ) ?? null
+
+    // Only the athlete can bring back what they removed.
+    if (candidate.source === 'AUTO' && exact?.status !== ACTIVE_MEMORY_STATUS) {
+      const forgotten = repeats.find(
+        (memory) =>
+          memory.status !== ACTIVE_MEMORY_STATUS &&
+          (memory.scope === 'GLOBAL' ||
+            candidate.scope === 'GLOBAL' ||
+            memory.roomId === sameOwner.roomId)
+      )
+      if (forgotten) return { memory: forgotten, created: false, updated: false }
+    }
 
     // A reworded prohibition replaces the one it repeats. Both must read as prohibitions, so a
     // wrong match cannot overwrite any other kind of memory.
@@ -300,10 +352,10 @@ class UserMemoryService {
       }
     }
 
-    // Wording the athlete saved themselves is not replaced by an automatic extraction.
-    if (restated && candidate.source === 'AUTO' && restated.source !== 'AUTO') {
+    // What the athlete saved themselves is only confirmed by an automatic extraction, not replaced.
+    if (candidate.source === 'AUTO' && existing.source !== 'AUTO') {
       const memory = await db.userMemory.update({
-        where: { id: restated.id },
+        where: { id: existing.id },
         data: { lastConfirmedAt: now }
       })
       return { memory, created: false, updated: true }
@@ -314,7 +366,11 @@ class UserMemoryService {
       data: {
         ...(restated ? { normalizedKey: candidate.normalizedKey, lastConfirmedAt: now } : {}),
         content: candidate.content,
-        category: candidate.category,
+        // An extraction must not make a lasting memory expire
+        category:
+          candidate.source === 'AUTO' && candidate.category === 'TEMPORARY'
+            ? existing.category
+            : candidate.category,
         confidence: Math.max(existing.confidence, candidate.confidence),
         source: candidate.source,
         status: 'ACTIVE',
@@ -406,7 +462,8 @@ class UserMemoryService {
 
   async forgetByContent(params: { userId: string; content: string; roomId?: string | null }) {
     const normalized = normalizeMemoryKey(params.content)
-    const matches = await prisma.userMemory.findMany({
+    const wanted = { normalizedKey: normalized, content: params.content }
+    const found = await prisma.userMemory.findMany({
       where: {
         userId: params.userId,
         status: 'ACTIVE',
@@ -424,6 +481,13 @@ class UserMemoryService {
       },
       orderBy: [{ pinned: 'desc' }, { updatedAt: 'desc' }]
     })
+
+    const matches = found.filter(
+      (memory) =>
+        memory.normalizedKey !== normalized ||
+        isSameMemory(memory, wanted) ||
+        memory.content.toLowerCase().includes(params.content.toLowerCase())
+    )
 
     if (matches.length === 0) {
       return { status: 'not_found' as const, matches: [] }
@@ -555,7 +619,7 @@ class UserMemoryService {
     const saved: UserMemory[] = []
     for (const candidate of params.candidates) {
       const result = await this.saveMemory(params.userId, candidate, { tx: params.tx })
-      saved.push(result.memory)
+      if (result.created || result.updated) saved.push(result.memory)
     }
 
     return saved

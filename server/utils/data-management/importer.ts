@@ -73,6 +73,7 @@ export class UserUniverseImporter {
         // 5. Level 3: Activities (Workouts & PlannedWorkouts)
         await this.importPlannedWorkouts(tx, universe)
         await this.importWorkouts(tx, universe)
+        await this.importActivityHistory(tx, universe.activities)
 
         // 6. Level 4: Reports & Recommendations
         await this.importAIOutputs(tx, universe)
@@ -283,9 +284,19 @@ export class UserUniverseImporter {
   }
 
   private async importTrainingPlans(tx: any, universe: any) {
+    // Folders first, nested ones after all of them exist.
+    const folders = universe.plans?.planFolders ?? []
+    for (const folder of folders) {
+      await tx.trainingPlanFolder.create({ data: { ...folder, parentId: null } })
+    }
+    for (const { id, parentId, updatedAt } of folders) {
+      if (parentId) {
+        await tx.trainingPlanFolder.update({ where: { id }, data: { parentId, updatedAt } })
+      }
+    }
     if (universe.plans?.trainingPlans) {
       for (const plan of universe.plans.trainingPlans) {
-        const { blocks, ...planData } = plan
+        const { blocks, sampleWeeks, ...planData } = plan
         await tx.trainingPlan.create({ data: this.stripRelations(planData) })
         if (blocks) {
           for (const block of blocks) {
@@ -298,7 +309,15 @@ export class UserUniverseImporter {
             }
           }
         }
+        for (const sample of sampleWeeks ?? []) {
+          await tx.trainingPlanPublicSampleWeek.create({ data: sample })
+        }
       }
+    }
+    // A favorite can be another athlete's plan, which the export does not hold.
+    const planIds = new Set((universe.plans?.trainingPlans ?? []).map((plan: any) => plan.id))
+    for (const favorite of universe.plans?.favoritePlans ?? []) {
+      if (planIds.has(favorite.planId)) await tx.favoriteTrainingPlan.create({ data: favorite })
     }
     if (universe.plans?.weeklyTrainingPlans) {
       for (const plan of universe.plans.weeklyTrainingPlans) {
@@ -390,8 +409,38 @@ export class UserUniverseImporter {
 
     // Blobs
     if (universe.activities?.fitFiles) {
-      for (const f of universe.activities.fitFiles) await tx.fitFile.create({ data: f })
+      for (const { fileData, ...file } of universe.activities.fitFiles) {
+        // Streamed exports use Buffer JSON. Older CLI exports stringify Uint8Array as indexed keys.
+        const bytes = fileData.type === 'Buffer' ? fileData.data : Object.values(fileData)
+        if (
+          !Array.isArray(bytes) ||
+          !bytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)
+        )
+          throw new Error('Invalid FIT file bytes')
+        await tx.fitFile.create({ data: { ...file, fileData: Buffer.from(bytes) } })
+      }
     }
+  }
+
+  private async importActivityHistory(tx: any, activities: any) {
+    // UUID order can put a child before its parent.
+    const folders = activities?.workoutTemplateFolders ?? []
+    if (folders.length) {
+      await tx.workoutTemplateFolder.createMany({
+        data: folders.map((folder: any) => ({ ...folder, parentId: null }))
+      })
+      for (const { id, parentId } of folders) {
+        if (parentId) await tx.workoutTemplateFolder.update({ where: { id }, data: { parentId } })
+      }
+    }
+    if (activities?.workoutTemplates?.length)
+      await tx.workoutTemplate.createMany({ data: activities.workoutTemplates })
+    if (activities?.calendarNotes?.length)
+      await tx.calendarNote.createMany({ data: activities.calendarNotes })
+    if (activities?.personalBests?.length)
+      await tx.personalBest.createMany({ data: activities.personalBests })
+    if (activities?.metricHistory?.length)
+      await tx.metricHistory.createMany({ data: activities.metricHistory })
   }
 
   private async importAIOutputs(tx: any, universe: any) {
@@ -404,8 +453,15 @@ export class UserUniverseImporter {
         await tx.activityRecommendation.create({ data: ar })
     }
     if (ai?.reports) {
-      for (const report of ai.reports) await tx.report.create({ data: report })
+      for (const { workouts, nutrition, ...report } of ai.reports) {
+        await tx.report.create({ data: report })
+        if (workouts?.length) await tx.reportWorkout.createMany({ data: workouts })
+        if (nutrition?.length) await tx.reportNutrition.createMany({ data: nutrition })
+      }
     }
+    if (ai?.memories?.length) await tx.userMemory.createMany({ data: ai.memories })
+    if (ai?.scoreTrendExplanations?.length)
+      await tx.scoreTrendExplanation.createMany({ data: ai.scoreTrendExplanations })
     if (ai?.llmUsage) {
       for (const usage of ai.llmUsage) await tx.llmUsage.create({ data: usage })
     }

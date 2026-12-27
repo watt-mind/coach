@@ -18,7 +18,9 @@ const { db, goals } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { ...db, $transaction: (run: any) => run({ ...db, $queryRaw: async () => [] }) }
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))

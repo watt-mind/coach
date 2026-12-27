@@ -143,10 +143,10 @@
           <div class="min-h-5">
             <template v-if="billingInterval === 'annual' && plan.annualPrice">
               <div class="text-xs font-semibold text-primary mb-1">
-                {{ formatPrice(monthlyEquivalent(plan, currency), currency) }} /
+                {{ formatPrice(monthlyEquivalent(plan, currency), currency) }}
                 {{ t('billing.per_month') }}
               </div>
-              <div class="flex items-center gap-3">
+              <div v-if="annualSavings(plan, currency)" class="flex items-center gap-3">
                 <span class="text-2xs font-semibold text-toned line-through">
                   {{
                     t('billing.price_per_mo', {
@@ -155,7 +155,6 @@
                   }}
                 </span>
                 <span
-                  v-if="annualSavings(plan, currency)"
                   class="text-xs font-semibold text-success px-2 py-0.5 rounded-full bg-success/10 border border-success/25"
                 >
                   {{ t('billing.save_pct', { pct: annualSavings(plan, currency) }) }}

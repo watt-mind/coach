@@ -155,6 +155,7 @@
                     :key="workout.id"
                     :workout="workout"
                     :in-library="isWorkoutInLibrary(workout)"
+                    :copying="copyingWorkoutIds.includes(workout.id)"
                     @edit="$emit('edit-workout', week.id, dayIndex - 1, workout)"
                     @remove="(id) => $emit('remove-workout', week.id, id)"
                     @copy-to-library="(w) => $emit('copy-to-library', w)"
@@ -308,6 +309,7 @@
                     :key="workout.id"
                     :workout="workout"
                     :in-library="isWorkoutInLibrary(workout)"
+                    :copying="copyingWorkoutIds.includes(workout.id)"
                     @edit="$emit('edit-workout', week.id, dayIndex - 1, workout)"
                     @remove="(id) => $emit('remove-workout', week.id, id)"
                     @copy-to-library="(w) => $emit('copy-to-library', w)"
@@ -393,6 +395,7 @@
     collapsedIds: string[]
     dragOverKey: string | null
     isWorkoutInLibrary: (w: any) => boolean
+    copyingWorkoutIds: string[]
   }>()
 
   const emit = defineEmits<{

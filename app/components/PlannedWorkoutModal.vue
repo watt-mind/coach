@@ -2,13 +2,13 @@
   <UModal v-model:open="isOpen" :dismissible="!loading" :close="loading ? false : undefined">
     <template #title>
       <h3 class="text-base font-semibold text-highlighted truncate">
-        {{ t('detail_meta_title') }}
+        {{ isNote ? t('modal_note_title') : t('detail_meta_title') }}
       </h3>
     </template>
 
     <template #description>
       <p class="text-2xs text-muted font-medium line-clamp-1">
-        {{ t('modal_subtitle') }}
+        {{ isNote ? t('modal_note_subtitle') : t('modal_subtitle') }}
       </p>
     </template>
 
@@ -19,7 +19,7 @@
       <div v-if="plannedWorkout" class="space-y-4">
         <!-- Workout Details -->
         <div class="space-y-4">
-          <h4 class="text-sm font-semibold text-highlighted">
+          <h4 v-if="!isNote" class="text-sm font-semibold text-highlighted">
             {{ t('detail_title') }}
           </h4>
           <div class="bg-default rounded-xl border border-default overflow-hidden">
@@ -47,12 +47,12 @@
                 </div>
               </div>
 
-              <div class="px-5 py-3.5 flex justify-between items-center group">
+              <div v-if="!isNote" class="px-5 py-3.5 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{ t('modal_field_type') }}</span>
                 <div class="flex items-center gap-2">
                   <UiSportIcon :type="plannedWorkout.type" size="sm" />
                   <span class="text-sm font-semibold text-highlighted">{{
-                    plannedWorkout.type || t('modal_activity')
+                    activityTypeLabel(plannedWorkout.type) || t('modal_activity')
                   }}</span>
                 </div>
               </div>
@@ -79,6 +79,7 @@
               </div>
 
               <div
+                v-if="!isNote"
                 v-press
                 class="px-5 py-3.5 flex justify-between items-center cursor-pointer hover:bg-muted transition-all group"
                 @click="
@@ -132,7 +133,7 @@
                 }}</span>
               </div>
 
-              <div class="px-5 py-3 flex justify-between items-center group">
+              <div v-if="!isNote" class="px-5 py-3 flex justify-between items-center group">
                 <span class="text-xs font-medium text-muted">{{
                   t('modal_fueling_strategy')
                 }}</span>
@@ -158,7 +159,7 @@
 
         <div v-if="plannedWorkout.description" class="space-y-4">
           <h4 class="text-sm font-semibold text-highlighted">
-            {{ t('modal_description') }}
+            {{ isNote ? t('modal_note_title') : t('modal_description') }}
           </h4>
           <div class="bg-muted rounded-xl p-5 border border-default">
             <p class="text-sm text-default whitespace-pre-wrap leading-relaxed font-medium">
@@ -188,7 +189,10 @@
         </div>
 
         <!-- Workout Visualization -->
-        <div v-if="plannedWorkout.structuredWorkout" class="mt-4 pt-4 border-t border-default">
+        <div
+          v-if="plannedWorkout.structuredWorkout && !isNote"
+          class="mt-4 pt-4 border-t border-default"
+        >
           <div class="flex justify-between items-center mb-6">
             <h4 class="text-sm font-semibold text-highlighted">
               {{ t('modal_structure') }}
@@ -209,7 +213,7 @@
               {{ t('detail_regenerate') }}
             </UButton>
           </div>
-          <div v-if="isStrengthWorkout && strengthBlocks.length" class="space-y-4">
+          <div v-if="workoutView === 'strength' && strengthBlocks.length" class="space-y-4">
             <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div class="rounded-xl border border-default bg-muted p-3">
                 <div class="text-xs font-medium text-muted">
@@ -302,7 +306,7 @@
             </div>
           </div>
           <WorkoutRunChart
-            v-else-if="isRunWorkout"
+            v-else-if="workoutView === 'run'"
             :workout="plannedWorkout"
             :preference="preference"
             :sport-settings="effectiveSportSettings"
@@ -329,14 +333,26 @@
             <UIcon name="i-ph-check-circle-bold" class="w-4 h-4 mr-1.5" />
             {{ t('modal_completed') }}
           </UBadge>
+          <UButton
+            v-if="showCompletionActions && !plannedWorkout.completedWorkouts?.length"
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            :label="t('modal_undo_done')"
+            :loading="loading"
+            @click="undoCompletion()"
+          />
         </div>
 
         <!-- Mark Complete Section -->
         <div
-          v-if="showCompletionActions && !plannedWorkout.completed && !showWorkoutSelector"
+          v-if="
+            showCompletionActions && !isNote && !plannedWorkout.completed && !showWorkoutSelector
+          "
           class="flex flex-col gap-3 pt-4"
         >
           <UButton
+            v-if="!isOnFutureDay"
             color="primary"
             block
             class="py-2.5"
@@ -388,6 +404,37 @@
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
+          <div v-else-if="workoutsFailed" class="text-center py-4">
+            <p class="text-sm text-muted mb-3">
+              {{ t('modal_workouts_failed') }}
+            </p>
+            <div class="flex gap-2 justify-center">
+              <UButton
+                color="primary"
+                size="sm"
+                @click="
+                  () => {
+                    void fetchAvailableWorkouts()
+                  }
+                "
+              >
+                {{ t('detail_retry') }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="
+                  () => {
+                    showWorkoutSelector = false
+                  }
+                "
+              >
+                {{ t('detail_cancel') }}
+              </UButton>
+            </div>
+          </div>
+
           <!-- No Workouts -->
           <div v-else-if="availableWorkouts.length === 0" class="text-center py-4">
             <p class="text-sm text-muted mb-3">
@@ -395,6 +442,7 @@
             </p>
             <div class="flex gap-2 justify-center">
               <UButton
+                v-if="!isOnFutureDay"
                 color="primary"
                 size="sm"
                 @click="
@@ -511,7 +559,7 @@
           </div>
 
           <UButton
-            v-if="availableWorkouts.length > 0"
+            v-if="availableWorkouts.length > 0 && !isOnFutureDay"
             color="neutral"
             variant="outline"
             size="sm"
@@ -547,82 +595,9 @@
             </UButton>
           </div>
 
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_field_title') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.title"
-              aria-required="true"
-              :aria-label="t('modal_field_title')"
-              :placeholder="t('modal_title_placeholder')"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('detail_duration_minutes') }} <span class="text-error">*</span>
-            </label>
-            <UInput
-              v-model="manualWorkout.durationMinutes"
-              aria-required="true"
-              :aria-label="t('detail_duration_minutes')"
-              type="number"
-              step="any"
-              placeholder="60"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_distance_unit', { unit: distanceUnit }) }}
-            </label>
-            <UInput
-              v-model="manualWorkout.distanceKm"
-              :aria-label="t('modal_distance_unit', { unit: distanceUnit })"
-              type="number"
-              step="0.1"
-              placeholder="10.5"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_tss_load') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.tss"
-              :aria-label="t('modal_tss_load')"
-              type="number"
-              placeholder="85"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_rpe') }}
-            </label>
-            <UInput
-              v-model="manualWorkout.rpe"
-              :aria-label="t('modal_rpe')"
-              type="number"
-              min="1"
-              max="10"
-              placeholder="7"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="block text-sm font-medium text-default">
-              {{ t('modal_notes') }}
-            </label>
-            <UTextarea
-              v-model="manualWorkout.description"
-              :aria-label="t('modal_notes')"
-              :placeholder="t('modal_notes_placeholder')"
-              :rows="3"
-            />
-          </div>
+          <fieldset :disabled="loading" class="min-w-0">
+            <ManualWorkoutFields v-model="manualWorkout" :errors="manualWorkoutErrors" />
+          </fieldset>
 
           <div class="flex gap-2 pt-2">
             <UButton
@@ -684,6 +659,9 @@
             "
           >
             {{ t('detail_close') }}
+          </UButton>
+          <UButton v-if="isNote" color="primary" :disabled="loading" @click="openNoteModal">
+            {{ t('modal_note_edit') }}
           </UButton>
           <UButton
             v-if="showSaveToLibrary && plannedWorkout"
@@ -751,8 +729,8 @@
   <!-- Delete Confirmation Modal -->
   <UModal
     v-model:open="showDeleteConfirm"
-    :title="t('detail_delete_title')"
-    :description="t('modal_delete_desc')"
+    :title="isNote ? t('modal_note_delete') : t('detail_delete_title')"
+    :description="isNote ? t('modal_note_delete_desc') : t('modal_delete_desc')"
   >
     <template #footer>
       <div class="flex justify-end gap-2">
@@ -786,8 +764,8 @@
   <UModal
     v-if="showTimeModal"
     v-model:open="showTimeModal"
-    :title="t('detail_set_schedule')"
-    :description="t('modal_schedule_desc')"
+    :title="isNote ? t('modal_note_move') : t('detail_set_schedule')"
+    :description="isNote ? t('modal_note_move_desc') : t('modal_schedule_desc')"
   >
     <template #body>
       <div class="flex flex-col gap-5">
@@ -803,7 +781,7 @@
           />
         </div>
 
-        <div class="w-full">
+        <div v-if="!isNote" class="w-full">
           <label class="block text-sm font-medium mb-1.5 text-default">{{
             t('detail_start_time')
           }}</label>
@@ -834,9 +812,42 @@
                 void submitTime()
               }
             "
-            >{{ t('detail_update_schedule') }}</UButton
+            >{{ isNote ? t('modal_note_move') : t('detail_update_schedule') }}</UButton
           >
         </div>
+      </div>
+    </template>
+  </UModal>
+
+  <!-- Edit Note Modal -->
+  <UModal
+    v-model:open="showNoteModal"
+    :title="t('modal_note_edit')"
+    :description="t('modal_note_edit_desc')"
+  >
+    <template #body>
+      <div class="flex flex-col gap-5">
+        <UFormField :label="t('modal_field_title')" required>
+          <UInput v-model="noteForm.title" class="w-full" />
+        </UFormField>
+        <UFormField :label="t('modal_note_text')">
+          <UTextarea v-model="noteForm.description" :rows="6" autoresize class="w-full" />
+        </UFormField>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="savingNote"
+          @click="showNoteModal = false"
+        >
+          {{ t('detail_cancel') }}
+        </UButton>
+        <UButton :disabled="!noteForm.title.trim()" :loading="savingNote" @click="saveNote">
+          {{ t('modal_note_save') }}
+        </UButton>
       </div>
     </template>
   </UModal>
@@ -844,11 +855,14 @@
 
 <script setup lang="ts">
   import { formatStressScore } from '~~/shared/training-load'
+  import { isPlannedNote } from '~~/shared/planned-note'
   import { useTranslate } from '@tolgee/vue'
 
+  import ManualWorkoutFields from '~/components/workouts/ManualWorkoutFields.vue'
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
+  import { useEnumLabel } from '~/composables/useEnumLabel'
+  import { useManualWorkout } from '~/composables/useManualWorkout'
   import WorkoutRunChart from '~/components/workouts/WorkoutRunChart.vue'
-  import { distanceInputToKm } from '~/utils/display-units'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import {
     normalizeStrengthBlocks,
@@ -858,6 +872,10 @@
     type StrengthBlockType,
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
+  import { formatCompactDuration } from '~/utils/duration'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
+  import { createLatestRequest } from '~/utils/latest-request'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
   import {
     getStructuredWorkoutPayload,
@@ -872,7 +890,8 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat()
+  const { timezone, localDay } = useAthleteDay()
+  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat(timezone)
   const toast = useToast()
 
   const props = withDefaults(
@@ -916,7 +935,9 @@
   const plannedWorkoutViewBase = computed(() => props.viewPathBase || '/workouts/planned')
   const showCompletionActions = computed(() => props.showCompletionActions)
   const showStructureActions = computed(() => props.showStructureActions)
-  const showViewDetails = computed(() => props.showViewDetails)
+  // A note has no page of its own: the workout page would read as an empty session.
+  const isNote = computed(() => isPlannedNote(props.plannedWorkout || {}))
+  const showViewDetails = computed(() => props.showViewDetails && !isNote.value)
   const showSaveToLibrary = computed(() => props.showSaveToLibrary)
 
   const loading = ref(false)
@@ -924,6 +945,7 @@
   const selectedWorkoutId = ref<string | null>(null)
   const availableWorkouts = ref<any[]>([])
   const loadingWorkouts = ref(false)
+  const workoutsFailed = ref(false)
   const generating = ref(false)
   const updatingStrategy = ref(false)
   const showManualEntry = ref(false)
@@ -933,6 +955,11 @@
     date: '',
     startTime: ''
   })
+  const showNoteModal = ref(false)
+  const savingNote = ref(false)
+  const noteForm = reactive({ title: '', description: '' })
+  /** The schedule that the form was opened with. */
+  const seenSchedule = { date: '', startTime: '' }
 
   const fuelingStrategies = computed(() => [
     { label: t.value('modal_fuel_standard'), value: 'STANDARD' },
@@ -985,24 +1012,9 @@
   const showDeleteConfirm = ref(false)
   const showMarkCompleteConfirm = ref(false)
 
-  const isRunWorkout = computed(() => props.plannedWorkout?.type?.toLowerCase().includes('run'))
-  const isRideWorkout = computed(
-    () =>
-      props.plannedWorkout?.type?.toLowerCase().includes('ride') ||
-      props.plannedWorkout?.type?.toLowerCase().includes('cycle')
+  const workoutView = computed(() =>
+    plannedWorkoutView(props.plannedWorkout?.type, props.plannedWorkout?.structuredWorkout)
   )
-  const isStrengthWorkout = computed(() => {
-    const type = String(props.plannedWorkout?.type || '').toLowerCase()
-    const structure = props.plannedWorkout?.structuredWorkout || {}
-
-    return (
-      type.includes('gym') ||
-      type.includes('weighttraining') ||
-      type.includes('strength') ||
-      (Array.isArray(structure?.blocks) && structure.blocks.length > 0) ||
-      (Array.isArray(structure?.exercises) && structure.exercises.length > 0)
-    )
-  })
   const strengthBlocks = computed<StrengthBlock[]>(() =>
     normalizeStrengthBlocks(props.plannedWorkout?.structuredWorkout || {})
   )
@@ -1063,27 +1075,16 @@
     }
   }
 
-  const manualWorkout = ref({
-    title: '',
-    durationMinutes: '',
-    distanceKm: '',
-    tss: '',
-    rpe: '',
-    description: ''
-  })
+  const { activityTypeLabel } = useEnumLabel()
 
-  // Minutes may have decimals: 30.5 minutes are 1830 seconds.
-  const manualDurationSec = computed(() =>
-    Math.round(Number(String(manualWorkout.value.durationMinutes).replace(',', '.')) * 60)
-  )
-
-  const isManualWorkoutValid = computed(() => {
-    return (
-      manualWorkout.value.title.trim() !== '' &&
-      Number.isFinite(manualDurationSec.value) &&
-      manualDurationSec.value > 0
-    )
-  })
+  const {
+    draft: manualWorkout,
+    values: manualWorkoutValues,
+    errors: manualWorkoutErrors,
+    isValid: isManualWorkoutValid,
+    withEntryId,
+    reset: resetManualWorkout
+  } = useManualWorkout(() => props.plannedWorkout?.type)
 
   // Watch for workout selector opening
   watch(showWorkoutSelector, async (show) => {
@@ -1096,10 +1097,12 @@
     showWorkoutSelector.value = false
     selectedWorkoutId.value = null
     availableWorkouts.value = []
+    workoutsFailed.value = false
     showManualEntry.value = false
     showDeleteConfirm.value = false
     showMarkCompleteConfirm.value = false
     showTimeModal.value = false
+    showNoteModal.value = false
     resetManualWorkout()
   }
 
@@ -1116,35 +1119,32 @@
     if (props.plannedWorkout?.id === plannedWorkoutId) closeModal()
   }
 
-  function resetManualWorkout() {
-    manualWorkout.value = {
-      title: '',
-      durationMinutes: '',
-      distanceKm: '',
-      tss: '',
-      rpe: '',
-      description: ''
-    }
-  }
-
   function cancelManualEntry() {
     showManualEntry.value = false
     showWorkoutSelector.value = true
     resetManualWorkout()
   }
 
+  const workoutChoices = createLatestRequest(() => props.plannedWorkout?.id)
+
   async function fetchAvailableWorkouts() {
     if (!props.plannedWorkout) return
 
+    const isLatest = workoutChoices.begin()
     loadingWorkouts.value = true
+    workoutsFailed.value = false
     try {
       const date = new Date(props.plannedWorkout.date).toISOString().split('T')[0]
       const response = await $fetch<any[], string & {}>(`/api/workouts/by-date?date=${date}`)
-      availableWorkouts.value = response
+      if (isLatest()) availableWorkouts.value = response
     } catch (error) {
       console.error('Error fetching workouts:', error)
+      if (isLatest()) {
+        availableWorkouts.value = []
+        workoutsFailed.value = true
+      }
     } finally {
-      loadingWorkouts.value = false
+      if (isLatest()) loadingWorkouts.value = false
     }
   }
 
@@ -1172,6 +1172,32 @@
       toast.add({
         title: t.value('modal_error'),
         description: serverError(error) || t.value('modal_complete_failed'),
+        color: 'error'
+      })
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const isOnFutureDay = computed(
+    () =>
+      Boolean(props.plannedWorkout?.date) && new Date(props.plannedWorkout.date) > localDay.value
+  )
+
+  /** Takes back "Mark as done" of a workout without an activity. */
+  async function undoCompletion() {
+    if (!props.plannedWorkout) return
+
+    loading.value = true
+    const id = props.plannedWorkout.id
+    try {
+      await $fetch<any, string & {}>(`/api/planned-workouts/${id}/reopen`, { method: 'POST' })
+      emit('completed', id)
+      closeModalFor(id)
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_error'),
+        description: serverError(error) || t.value('modal_undo_done_failed'),
         color: 'error'
       })
     } finally {
@@ -1216,11 +1242,6 @@
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      const durationSec = manualDurationSec.value
-      const distanceMeters = manualWorkout.value.distanceKm
-        ? distanceInputToKm(parseFloat(manualWorkout.value.distanceKm), units.value)! * 1000
-        : null
-
       // Planned dates are calendar days. With a planned start time, send that moment; without one,
       // send the day so the server applies the user's timezone.
       const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
@@ -1231,17 +1252,12 @@
 
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
-        body: {
-          title: manualWorkout.value.title,
+        body: withEntryId({
+          ...manualWorkoutValues.value,
           type: props.plannedWorkout.type || 'Activity',
           date,
-          durationSec,
-          distanceMeters,
-          tss: String(manualWorkout.value.tss ?? '') ? Number(manualWorkout.value.tss) : null,
-          rpe: manualWorkout.value.rpe ? parseInt(manualWorkout.value.rpe) : null,
-          description: manualWorkout.value.description || null,
           plannedWorkoutId: id
-        }
+        })
       })
 
       emit('completed', id)
@@ -1275,7 +1291,7 @@
 
       if (response?.syncStatus === 'pending') {
         toast.add({
-          title: t.value('detail_toast_deleted'),
+          title: t.value(isNote.value ? 'modal_note_deleted' : 'detail_toast_deleted'),
           description: t.value('toast_removal_pending_desc'),
           color: 'warning'
         })
@@ -1286,7 +1302,9 @@
       console.error('Error deleting planned workout:', error)
       toast.add({
         title: t.value('modal_error'),
-        description: serverError(error) || t.value('modal_delete_failed'),
+        description:
+          serverError(error) ||
+          t.value(isNote.value ? 'modal_note_delete_failed' : 'modal_delete_failed'),
         color: 'error'
       })
     } finally {
@@ -1299,11 +1317,47 @@
     isOpen.value = false
   }
 
+  function openNoteModal() {
+    noteForm.title = props.plannedWorkout?.title || ''
+    noteForm.description = props.plannedWorkout?.description || ''
+    showNoteModal.value = true
+  }
+
+  async function saveNote() {
+    const title = noteForm.title.trim()
+    if (!props.plannedWorkout?.id || !title) return
+    savingNote.value = true
+    const id = props.plannedWorkout.id
+    try {
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+        method: 'PATCH',
+        body: { title, description: noteForm.description.trim() }
+      })
+      const pendingKey = pendingSyncTextKey(response)
+      toast.add({
+        title: t.value('modal_note_saved'),
+        description: pendingKey ? t.value(pendingKey) : undefined,
+        color: pendingKey ? 'warning' : 'success'
+      })
+      if (props.plannedWorkout?.id === id) showNoteModal.value = false
+      emit('completed', id) // Refresh parent data
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_note_save_failed'),
+        description: serverError(error),
+        color: 'error'
+      })
+    } finally {
+      savingNote.value = false
+    }
+  }
+
   function openTimeModal() {
     timeForm.date = props.plannedWorkout?.date
       ? formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
       : ''
     timeForm.startTime = props.plannedWorkout?.startTime || ''
+    Object.assign(seenSchedule, timeForm)
     showTimeModal.value = true
   }
 
@@ -1311,29 +1365,46 @@
     if (!props.plannedWorkout?.id) return
     updatingTime.value = true
     const id = props.plannedWorkout.id
+    const note = isNote.value
     try {
-      await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
+      const response = await $fetch<any, string & {}>(`${plannedWorkoutEndpointBase.value}/${id}`, {
         method: 'PATCH',
-        body: { date: timeForm.date, startTime: timeForm.startTime }
+        body: {
+          date: timeForm.date,
+          startTime: timeForm.startTime,
+          sourceDate: seenSchedule.date || undefined,
+          sourceStartTime: seenSchedule.startTime
+        }
       })
+      const pendingKey = pendingSyncTextKey(response)
 
       // Update local state (since plannedWorkout is a prop, we need to notify parent or have a local copy)
       // The parent activities.vue refreshes on 'completed' emit, but that's a bit heavy.
       // However, PlannedWorkoutModal uses the prop directly.
       // Many other actions here call emit('completed', id) to trigger a parent refresh.
       toast.add({
-        title: t.value('detail_toast_schedule_updated'),
-        description: t.value('detail_toast_schedule_updated_desc'),
-        color: 'success'
+        title: t.value(note ? 'modal_note_moved' : 'detail_toast_schedule_updated'),
+        description:
+          note && !pendingKey
+            ? undefined
+            : t.value(pendingKey ?? 'detail_toast_schedule_updated_desc'),
+        color: pendingKey ? 'warning' : 'success'
       })
       if (props.plannedWorkout?.id === id) showTimeModal.value = false
       emit('completed', id) // Refresh parent data
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
-        description: serverError(error) || t.value('detail_toast_schedule_failed'),
+        description:
+          serverError(error) ||
+          t.value(note ? 'modal_note_move_failed' : 'detail_toast_schedule_failed'),
         color: 'error'
       })
+      // The view is out of date, so another try from it would fail as well.
+      if (error?.statusCode === 409) {
+        emit('completed', id)
+        closeModalFor(id)
+      }
     } finally {
       updatingTime.value = false
     }
@@ -1346,6 +1417,7 @@
   }
 
   function formatDuration(seconds: number): string {
+    if (seconds < 60) return formatCompactDuration(seconds)
     const h = Math.floor(seconds / 3600)
     const m = Math.floor((seconds % 3600) / 60)
 

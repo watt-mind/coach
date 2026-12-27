@@ -38,7 +38,7 @@
   })
 
   const userStore = useUserStore()
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
   const nutritionEnabled = computed(
     () =>
       userStore.profile?.nutritionTrackingEnabled !== false &&
@@ -236,7 +236,7 @@
           items: activeWorkouts.map((w: any) => ({
             id: `planned-workout-${w.id}`,
             label: w.title,
-            description: formatDate(w.date, 'PPPP'),
+            description: formatDateUTC(w.date, 'PPPP'),
             icon: 'i-ph-calendar-plus-bold',
             to: `/workouts/planned/${w.id}`,
             onSelect: () => (open.value = false)
@@ -660,6 +660,7 @@
       <template #header="{ collapsed }">
         <div role="banner" class="contents">
           <NuxtLink
+            prefetch-on="interaction"
             to="/dashboard"
             class="flex min-w-0 items-center"
             :class="collapsed ? 'justify-center' : 'px-2.5'"

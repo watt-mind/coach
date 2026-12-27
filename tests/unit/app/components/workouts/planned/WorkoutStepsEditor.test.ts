@@ -37,6 +37,10 @@ vi.mock('vuedraggable', () => ({
   })
 }))
 
+vi.mock('../../../../../../app/composables/useDistanceUnits', () => ({
+  useDistanceUnits: () => ({ units: { value: 'Kilometers' } })
+}))
+
 const UInput = defineComponent({
   props: ['modelValue', 'modelModifiers', 'placeholder', 'type'],
   emits: ['update:modelValue'],
@@ -311,6 +315,118 @@ describe('cadence unit of a step', () => {
 
     expect(wrapper.text()).toContain('spm')
     expect(wrapper.text()).not.toContain('rpm')
+  })
+})
+
+describe('what a step row shows', () => {
+  const texts = (wrapper: ReturnType<typeof mountEditor>) => wrapper.text().replace(/\s+/g, ' ')
+  const pace = { value: 1, units: 'pace' }
+
+  it('gives a swim its pace per 100 m, its distance and strokes', async () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Main', distance: 400, pace, primaryTarget: 'pace' }],
+      preference: 'pace',
+      workoutType: 'Swim',
+      sportSettings: { thresholdPace: 100 / 92 }
+    })
+    expect(texts(wrapper)).toContain('1:32/100 m')
+    expect(texts(wrapper)).toContain('spm')
+    expect(texts(wrapper)).not.toContain('rpm')
+
+    const distance = wrapper
+      .findAll('input')
+      .find((i) => i.attributes('aria-label')?.includes('Distance'))!
+    await distance.setValue('800')
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ distance: 800, prescribedBy: 'distance' })
+  })
+
+  it.each([
+    [1000, 240, ['3', '30', '300', '3000'], 720],
+    [1000, 240, ['1', '15', '150', '1500'], 360],
+    [400, 480, ['', '1', '12', '120', '1200'], 1440]
+  ])('keeps the speed of a %s m step in %s s while typing %o', async (m, seconds, keys, result) => {
+    const wrapper = mountEditor({
+      steps: [
+        {
+          type: 'Active',
+          name: 'Main',
+          distance: m,
+          durationSeconds: seconds,
+          heartRate: { value: 0.8, units: 'LTHR' },
+          primaryTarget: 'heartRate'
+        }
+      ],
+      preference: 'hr',
+      workoutType: 'Swim',
+      sportSettings: { lthr: 160 }
+    })
+    const distance = wrapper
+      .findAll('input')
+      .find((i) => i.attributes('aria-label')?.includes('Distance'))!
+    for (const key of keys) await distance.setValue(key)
+    const [saved] = await save(wrapper)
+    expect(saved).toMatchObject({ distance: Number(keys.at(-1)), durationSeconds: result })
+  })
+
+  it('carries seconds over to the next minute', () => {
+    const wrapper = mountEditor({
+      steps: [{ type: 'Active', name: 'Run', durationSeconds: 60, pace }],
+      workoutType: 'Run',
+      sportSettings: { thresholdPace: 1000 / 239.7 }
+    })
+    expect(texts(wrapper)).toContain('4:00/km')
+  })
+
+  it('shows a single value that was saved as a narrow range', () => {
+    const range = (start: number, end: number, extra = {}) => ({
+      power: { range: { start, end }, units: '%', ...extra }
+    })
+    const wrapper = mountEditor({
+      steps: [
+        step('Main', range(0.98, 1.02)),
+        step('Easy', { type: 'Warmup', ...range(0.58, 0.62) }),
+        step('Build', { type: 'Warmup', ...range(0.58, 0.62, { ramp: true }) })
+      ],
+      userFtp: 250
+    })
+    expect(
+      (wrapper.vm as any).editedSteps.map((s: any) => [s._intensityStartPct, s._isRamp])
+    ).toEqual([
+      [100, false],
+      [60, false],
+      [58, true]
+    ])
+    expect(texts(wrapper)).toContain('250W')
+  })
+
+  it('keeps a warm-up range steady when it says so, and takes it as a ramp when it does not', () => {
+    const range = (extra = {}) => ({
+      type: 'Warmup',
+      power: { range: { start: 0.4, end: 0.6 }, units: '%', ...extra }
+    })
+    const steps = [step('Steady', range({ ramp: false })), step('Open', range())]
+    const ramps = (props = {}) =>
+      (mountEditor({ steps, userFtp: 250, ...props }).vm as any).editedSteps.map(
+        (s: any) => s._isRamp
+      )
+    expect(ramps()).toEqual([false, true])
+    expect(ramps({ isImport: true })).toEqual([false, false])
+  })
+
+  it('shows the power of a step among steps with a pace', () => {
+    const wrapper = mountEditor({
+      steps: [
+        step('Hill', { durationSeconds: 60 }),
+        { type: 'Active', name: 'Run', durationSeconds: 60, pace }
+      ],
+      preference: 'pace',
+      workoutType: 'Run',
+      sportSettings: { thresholdPace: 4, ftp: 300 }
+    })
+    expect((wrapper.vm as any).activeMetric).toBe('pace')
+    expect((wrapper.vm as any).editedSteps[0]._intensityStartPct).toBe(80)
+    expect(texts(wrapper)).toContain('240W')
   })
 })
 

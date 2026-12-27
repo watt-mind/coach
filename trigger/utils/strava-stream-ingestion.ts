@@ -1,5 +1,7 @@
+import { Prisma } from '@prisma/client'
 import { logger } from '@trigger.dev/sdk/v3'
-import { prisma } from '../../server/utils/db'
+import { importedZoneTimes } from '../../server/utils/recording-zones'
+import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { fetchStravaActivityStreams } from '../../server/utils/strava'
 import {
@@ -20,6 +22,7 @@ function isStravaStreamsNotFoundError(error: unknown) {
 export async function ingestStravaStreamsForWorkout(payload: {
   userId: string
   workoutId: string
+  workoutType?: string | null
   activityId: number
   integration: any
   skipStressRecalc?: boolean
@@ -51,7 +54,7 @@ export async function ingestStravaStreamsForWorkout(payload: {
     }
 
     streamsUnavailable = true
-    logger.warn('Strava streams unavailable for activity; storing empty stream record', {
+    logger.warn('Strava streams unavailable for activity', {
       workoutId: payload.workoutId,
       activityId: payload.activityId,
       error: error.message
@@ -87,8 +90,15 @@ export async function ingestStravaStreamsForWorkout(payload: {
 
     if (velocityData.length > 0) {
       paceVariability = calculatePaceVariability(velocityData)
+      // Pace is over the time on the move, without stops.
+      const movingSeconds = movingData
+        ? timeData.reduce(
+            (sum, time, i) => (i > 0 && movingData[i] ? sum + time - timeData[i - 1]! : sum),
+            0
+          )
+        : 0
       avgPacePerKm = calculateAveragePace(
-        timeData[timeData.length - 1]!,
+        movingSeconds || timeData[timeData.length - 1]!,
         distanceData[distanceData.length - 1]!
       )
     }
@@ -102,23 +112,44 @@ export async function ingestStravaStreamsForWorkout(payload: {
     }
   }
 
-  const workoutStream = await workoutStreamRepository.upsert(payload.workoutId, {
+  let type = payload.workoutType
+  if (type === undefined && (heartrateData?.length || wattsData?.length)) {
+    const workout = await workoutRepository.getById(payload.workoutId, payload.userId, {
+      select: { type: true }
+    })
+    if (!workout) throw new Error('Workout unavailable for Strava recording')
+    type = workout.type
+  }
+  const zones = await importedZoneTimes(payload.userId, type ?? null, {
     time: timeData,
-    distance: distanceData,
-    velocity: velocityData,
     heartrate: heartrateData,
-    cadence: cadenceData,
-    watts: wattsData,
-    altitude: altitudeData,
-    latlng: latlngData,
-    grade: gradeData,
-    moving: movingData,
-    lapSplits,
-    paceVariability,
-    avgPacePerKm,
-    pacingStrategy,
-    surges
+    watts: wattsData
   })
+  // An empty record only marks a workout without a recording; it must not replace one.
+  const hasRecording = Object.values(streams).some((stream) => stream?.data?.length > 0)
+  const keepsStored =
+    !hasRecording && (await workoutStreamRepository.existsByWorkoutId(payload.workoutId))
+  const workoutStream = keepsStored
+    ? null
+    : await workoutStreamRepository.upsert(payload.workoutId, {
+        ...zones,
+        time: timeData,
+        distance: distanceData,
+        velocity: velocityData,
+        heartrate: heartrateData,
+        cadence: cadenceData,
+        watts: wattsData,
+        altitude: altitudeData,
+        latlng: latlngData,
+        grade: gradeData,
+        moving: movingData,
+        lapSplits: lapSplits ?? Prisma.DbNull,
+        paceVariability: paceVariability ?? null,
+        avgPacePerKm: avgPacePerKm ?? null,
+        paceZones: Prisma.DbNull,
+        pacingStrategy: pacingStrategy ?? Prisma.DbNull,
+        surges: surges ?? Prisma.DbNull
+      })
 
   if (!payload.skipStressRecalc) {
     try {
@@ -151,7 +182,7 @@ export async function ingestStravaStreamsForWorkout(payload: {
 
   return {
     workoutId: payload.workoutId,
-    streamId: workoutStream.id,
+    streamId: workoutStream?.id ?? null,
     metrics: {
       dataPoints: timeData.length,
       laps: lapSplits?.length || 0,

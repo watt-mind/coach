@@ -27,7 +27,7 @@
     </span>
 
     <span
-      v-if="summary.tss || summary.plannedTss"
+      v-if="summary.tss || summary.targetTss"
       class="mt-1.5 whitespace-nowrap text-xs font-medium tabular-nums text-toned"
     >
       {{ loadText }} TSS
@@ -40,9 +40,9 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import type { getWeekSummary } from '~/composables/useWeekSummary'
+  import { isWeekAhead, type getWeekSummary } from '~/composables/useWeekSummary'
 
-  /** The week at a glance: hours and load, against the plan while something is still to do. */
+  /** The week at a glance: hours and load, against the original plan. */
   const props = defineProps<{
     weekNumber: number
     isCurrent: boolean
@@ -54,17 +54,19 @@
 
   const { t } = useTranslate('activities')
 
-  const totalDuration = computed(() => props.summary.duration + props.summary.plannedDuration)
-  const hasPlan = computed(() => props.summary.plannedDuration > 0)
+  const totalDuration = computed(() => props.summary.targetDuration || props.summary.duration)
+  const hasPlan = computed(() => props.summary.targetDuration > 0)
   /** Nothing done yet: the plan is the number to show, not a zero. */
-  const isAhead = computed(() => hasPlan.value && !props.isPast && !props.summary.duration)
+  const isAhead = computed(() => isWeekAhead(props.summary, props.isPast))
   const progress = computed(() =>
-    totalDuration.value ? Math.round((props.summary.duration / totalDuration.value) * 100) : 0
+    totalDuration.value
+      ? Math.min(100, Math.round((props.summary.duration / totalDuration.value) * 100))
+      : 0
   )
 
   const loadText = computed(() => {
-    const total = formatNumber(props.summary.tss + props.summary.plannedTss)
-    return props.summary.plannedTss && !isAhead.value
+    const total = formatNumber(props.summary.targetTss || props.summary.tss)
+    return props.summary.targetTss && !isAhead.value
       ? `${formatNumber(props.summary.tss)} / ${total}`
       : total
   })

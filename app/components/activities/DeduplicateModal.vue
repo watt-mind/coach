@@ -67,13 +67,16 @@
               <div class="flex items-center justify-between mb-2">
                 <div class="text-xs font-medium text-muted">
                   <span>{{ t('dedup_group') }} {{ idx + 1 }}</span>
+                  <span v-if="group.originalGroup.uncertain" class="ms-2 text-warning">{{
+                    t('dedup_check_before_merging')
+                  }}</span>
                   <span class="mx-1">•</span>
                   <span>{{
                     formatLocalizedDate(group.bestWorkout.date, {
                       month: 'short',
                       day: 'numeric',
                       year: 'numeric',
-                      timeZone: 'UTC'
+                      timeZone: timezone
                     })
                   }}</span>
                 </div>
@@ -392,10 +395,12 @@
 
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
 
-  import { useUserRuns } from '~/composables/useUserRuns'
+  import { trackStartedRun, useUserRuns } from '~/composables/useUserRuns'
 
   const { t } = useTranslate('activities')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
 
   const isOpen = defineModel<boolean>('open')
   const emit = defineEmits(['updated'])
@@ -439,10 +444,10 @@
     selectedGroups.value = new Set(selectedGroups.value)
   }
 
-  // Watch for run completion
+  // Watch for run completion. The run can end before the request that started it has answered.
   watch(
-    runs,
-    (newRuns) => {
+    [runs, currentTaskId],
+    ([newRuns]) => {
       if (!currentTaskId.value) return
 
       // Only monitor if we are in a waiting state
@@ -464,7 +469,11 @@
           emit('updated')
         }
         currentTaskId.value = null // Stop watching this ID
-      } else if (['FAILED', 'CRASHED', 'CANCELED', 'TIMED_OUT'].includes(run.status)) {
+      } else if (
+        ['FAILED', 'CRASHED', 'CANCELED', 'TIMED_OUT'].includes(run.status) ||
+        // It ended, but its result is no longer stored.
+        (run.status === 'COMPLETED' && run.output === null)
+      ) {
         handleError(t.value('dedup_task_failed'))
         currentTaskId.value = null
       }
@@ -473,7 +482,7 @@
   )
 
   function formatSource(workout: any) {
-    return getWorkoutSourceLabel(workout) || t.value('dedup_unknown')
+    return getWorkoutSourceLabel(workout, tWorkout.value) || t.value('dedup_unknown')
   }
 
   function formatDurationCompact(seconds: number): string {
@@ -496,6 +505,7 @@
       })
 
       if (res.success && res.taskId) {
+        trackStartedRun(res.taskId, 'deduplicate-workouts')
         currentTaskId.value = res.taskId
         // Watcher will handle the rest
       }
@@ -521,8 +531,9 @@
       }
     })
 
-    // Select all by default
-    selectedGroups.value = new Set(duplicateGroups.value.map((g) => g.bestWorkout.id))
+    selectedGroups.value = new Set(
+      duplicateGroups.value.filter((g) => !g.originalGroup.uncertain).map((g) => g.bestWorkout.id)
+    )
 
     state.value = 'review'
   }
@@ -536,11 +547,20 @@
         method: 'POST',
         body: {
           dryRun: false,
-          targetBestWorkoutIds: Array.from(selectedGroups.value)
+          // During a release an older server or worker can get this. Without the ids it merges all.
+          targetBestWorkoutIds: Array.from(selectedGroups.value),
+          // The worker compares again: it may only merge what is on the screen.
+          reviewedGroups: duplicateGroups.value
+            .filter((g) => selectedGroups.value.has(g.bestWorkout.id))
+            .map((g) => ({
+              bestWorkoutId: g.bestWorkout.id,
+              workoutIds: [g.bestWorkout, ...g.others].map((w: any) => w.id)
+            }))
         }
       })
 
       if (res.success && res.taskId) {
+        trackStartedRun(res.taskId, 'deduplicate-workouts')
         currentTaskId.value = res.taskId
         // Watcher will handle the rest
       }

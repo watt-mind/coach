@@ -1,11 +1,16 @@
+import { toSleepHours } from '../shared/sleep-quality'
+import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { knownIntake } from '../shared/nutrition-intake'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { Prisma } from '@prisma/client'
 import { NoObjectGeneratedError } from 'ai'
 import { generateStructuredAnalysis, buildWorkoutSummary } from '../server/utils/gemini'
 import { correctWorkoutLoads } from '../server/utils/training-stress'
-import { describeMultiDayGoalEvents, multiDayGoalEvents } from '../server/utils/event-schedule'
+import { describeGoalRaces, goalContextText, goalRaces } from '../server/utils/event-schedule'
+import { formatAverageRecovery } from '../server/utils/average-recovery'
 import { prisma } from '../server/utils/db'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { attachZoneTimesToWorkouts } from '../server/utils/repositories/workoutStreamRepository'
@@ -33,6 +38,9 @@ import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { recommendTodayActivityTask } from './recommend-today-activity'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { raceTypesOfGoal } from '../shared/race-types'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
 import { LBS_TO_KG } from '../server/utils/number'
 import {
   formatPromptWeight,
@@ -44,6 +52,7 @@ import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import {
   failReportAttempt,
   startReportAttempt,
@@ -69,6 +78,10 @@ import {
 // while still ruling out paragraph-length output in a label field.
 
 const ATHLETE_PROFILE_AI_TIMEOUT_MS = 270_000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Fewer days with logged food say too little about how the athlete eats to give a score. */
+const MIN_LOGGED_NUTRITION_DAYS = 3
 
 /**
  * Local factory for the four `*_explanation_json` blocks under
@@ -453,6 +466,36 @@ export const athleteProfileSchema = {
   ]
 }
 
+/**
+ * The schema without what there is no data to judge: nutrition for an athlete without enough logged
+ * food, HR/power alignment for one without a workout that recorded both.
+ */
+function profileSchemaFor(has: { nutrition: boolean; hrAndPower: boolean }) {
+  if (has.nutrition && has.hrAndPower) return athleteProfileSchema
+  const {
+    nutrition_profile,
+    athlete_scores: scores,
+    ...properties
+  } = athleteProfileSchema.properties
+  const isAsked = (key: string) =>
+    (has.nutrition || !key.startsWith('nutrition_compliance')) &&
+    (has.hrAndPower || !key.startsWith('hr_power_alignment'))
+  return {
+    ...athleteProfileSchema,
+    properties: {
+      ...properties,
+      ...(has.nutrition && { nutrition_profile }),
+      athlete_scores: {
+        ...scores,
+        properties: Object.fromEntries(
+          Object.entries(scores.properties).filter(([key]) => isAsked(key))
+        ),
+        required: scores.required.filter(isAsked)
+      }
+    }
+  }
+}
+
 export async function runGenerateAthleteProfile(
   payload: { userId: string; reportId: string; source?: 'AUTOMATIC' },
   context?: TaskAttemptContext
@@ -470,6 +513,10 @@ export async function runGenerateAthleteProfile(
     return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
   }
 
+  // Before the quota: a restarted job may have finished its report already, or has to give back what
+  // the attempt that died took.
+  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
+
   // Check Quota
   try {
     await checkQuota(userId, 'athlete_profile_generation')
@@ -485,16 +532,17 @@ export async function runGenerateAthleteProfile(
     throw quotaError
   }
 
-  // Update report status
-  if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
-
   try {
     const aiSettings = await getUserAiSettings(userId)
     const timezone = await getUserTimezone(userId)
     const now = new Date() // Current system time for "now" queries if needed, but better to use range end
     const todayEnd = getEndOfDayUTC(timezone, now)
-    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 30)
-    const sevenDaysAgo = getStartOfDaysAgoUTC(timezone, 7)
+    // Today is the last day of each period.
+    const thirtyDaysAgo = getStartOfDaysAgoUTC(timezone, 29)
+    // Wellness, nutrition and recommendations are stored by calendar day.
+    const today = getUserLocalDate(timezone)
+    const firstWellnessDay = new Date(today.getTime() - 29 * DAY_MS)
+    const sevenDaysAgo = new Date(today.getTime() - 6 * DAY_MS)
 
     logger.log('Fetching comprehensive athlete data', { timezone, thirtyDaysAgo, todayEnd })
 
@@ -524,7 +572,8 @@ export async function runGenerateAthleteProfile(
           lthr: true,
           sex: true,
           language: true,
-          distanceUnits: true
+          distanceUnits: true,
+          temperatureUnits: true
         }
       }),
       workoutRepository
@@ -543,20 +592,31 @@ export async function runGenerateAthleteProfile(
             ...WORKOUT_LOAD_SELECT,
             calories: true,
             averageWatts: true,
+            averageHr: true,
+            ...ANALYSIS_STATE_SELECT,
             aiAnalysisJson: true
           }
         })
         .then((workouts) => attachZoneTimesToWorkouts(workouts)),
       wellnessRepository.getForUser(userId, {
-        startDate: thirtyDaysAgo,
-        endDate: todayEnd,
+        startDate: firstWellnessDay,
+        endDate: today,
         limit: 30,
-        orderBy: { date: 'desc' }
+        orderBy: { date: 'desc' },
+        select: {
+          date: true,
+          recoveryScore: true,
+          hrv: true,
+          hrvSdnn: true,
+          sleepHours: true,
+          sleepSecs: true,
+          aiAnalysisJson: true
+        }
       }),
       nutritionRepository.getForUser(userId, {
         startDate: sevenDaysAgo,
-        endDate: todayEnd,
-        limit: 14,
+        endDate: today,
+        limit: 7,
         orderBy: { date: 'desc' },
         select: {
           id: true,
@@ -609,21 +669,18 @@ export async function runGenerateAthleteProfile(
           userId,
           status: 'ACTIVE'
         },
-        include: { events: multiDayGoalEvents(userId) }
+        include: { events: goalRaces(userId) }
       }),
       // Fetch current active plan
       prisma.weeklyTrainingPlan.findFirst({
         where: {
           userId,
           status: 'ACTIVE',
-          weekStartDate: {
-            lte: todayEnd
-          },
-          weekEndDate: {
-            gte: thirtyDaysAgo // Ensure overlap
-          }
+          // Week bounds are calendar dates: only the week that holds today is current.
+          weekStartDate: { lte: today },
+          weekEndDate: { gte: today }
         },
-        orderBy: { weekStartDate: 'desc' },
+        orderBy: [{ weekStartDate: 'desc' }, { updatedAt: 'desc' }],
         select: {
           totalTSS: true,
           planJson: true
@@ -633,8 +690,9 @@ export async function runGenerateAthleteProfile(
       sportSettingsRepository.getByUserId(userId)
     ])
     const activeGoals = filterGoalsForContext(rawActiveGoals, timezone, todayEnd)
+    const goalWeek = await loadGoalWeek(userId, activeGoals, timezone, now)
 
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, timezone)
 
     logger.log('Data fetched', {
       workoutsWithAI: recentWorkouts.length,
@@ -666,7 +724,7 @@ export async function runGenerateAthleteProfile(
 
     // Build workout insights from AI analysis
     const workoutInsights = recentWorkouts
-      .filter((w) => w.aiAnalysisJson)
+      .filter((w) => w.aiAnalysisJson && !isAnalysisOutdated(w))
       .map((w) => {
         const analysis = w.aiAnalysisJson as any
         return `${formatUserDate(w.date, timezone)}: ${w.title} - ${analysis.quick_take || analysis.executive_summary || 'Analysis available'}`
@@ -675,11 +733,6 @@ export async function runGenerateAthleteProfile(
       .join('\n')
 
     // Build wellness summary
-    const avgRecovery =
-      recentWellness.length > 0
-        ? recentWellness.reduce((sum, w) => sum + (w.recoveryScore || 50), 0) /
-          recentWellness.length
-        : null
     const avgHRV =
       recentWellness.length > 0
         ? recentWellness.filter((w) => w.hrv).reduce((sum, w) => sum + (w.hrv || 0), 0) /
@@ -691,13 +744,37 @@ export async function runGenerateAthleteProfile(
           recentWellness.filter((w) => w.hrvSdnn).length
         : null
 
-    const wellnessSummary = `Average Recovery: ${avgRecovery ? avgRecovery.toFixed(0) + '%' : 'N/A'}
+    const wellnessSummary = `Average Recovery: ${formatAverageRecovery(recentWellness)}
 Average HRV (rMSSD): ${avgHRV ? avgHRV.toFixed(0) + ' ms' : 'N/A'}
 Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
-      .map((w) => `${w.sleepHours?.toFixed(1) || 'N/A'}h`)
+      .map((w) => {
+        const hours = toSleepHours(w.sleepHours, w.sleepSecs)
+        return hours == null ? 'N/A' : `${hours.toFixed(1)}h`
+      })
       .join(', ')}`
+
+    // Planned days have a row with goals but no intake.
+    const loggedNutrition = aiSettings.nutritionTrackingEnabled
+      ? recentNutrition.filter((day) => day.calories || day.protein || day.carbs || day.fat)
+      : []
+    const hasNutritionEvidence = loggedNutrition.length >= MIN_LOGGED_NUTRITION_DAYS
+    const hasHrAndPower = recentWorkouts.some((w) => w.averageHr && w.averageWatts)
+    const formatIntake = (value: number | null, goal: number | null, unit: string) =>
+      `${value == null ? 'N/A' : Math.round(value)}${goal ? `/${Math.round(goal)}` : ''} ${unit}`
+    const nutritionSummary = hasNutritionEvidence
+      ? loggedNutrition
+          .map((day) =>
+            [
+              `${formatDateUTC(day.date)}: ${formatIntake(knownIntake(day, 'calories'), day.caloriesGoal, 'kcal')}`,
+              `protein ${formatIntake(knownIntake(day, 'protein'), day.proteinGoal, 'g')}`,
+              `carbs ${formatIntake(knownIntake(day, 'carbs'), day.carbsGoal, 'g')}`,
+              `fat ${formatIntake(knownIntake(day, 'fat'), day.fatGoal, 'g')}`
+            ].join(', ')
+          )
+          .join('\n')
+      : 'Not enough logged food. Do not assess or score nutrition.'
 
     // Build Wellness Analysis History
     const wellnessAnalyses = recentWellness
@@ -729,6 +806,12 @@ Recent sleep: ${recentWellness
       })
       .join('\n\n')
 
+    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
+      weight: user?.weight,
+      weightSourceMode: user?.weightSourceMode,
+      weightUnits: user?.weightUnits
+    })
+
     // Build goals summary
     const goalsSummary =
       activeGoals.length > 0
@@ -745,14 +828,18 @@ Recent sleep: ${recentWellness
               if (g.description) goalInfo += `\n  Description: ${g.description}`
               if (g.metric && g.targetValue) {
                 goalInfo += `\n  Target: ${g.metric} = ${g.targetValue}`
-                if (g.currentValue)
-                  goalInfo += ` (Current: ${g.currentValue}, Start: ${g.startValue || 'N/A'})`
+                goalInfo += describeGoalProgress(g, {
+                  weight: effectiveWeight.value,
+                  ftp: user?.ftp,
+                  week: goalWeek
+                })
               }
               if (daysToTarget !== null) goalInfo += `\n  Timeline: ${daysToTarget} days remaining`
               if (g.eventDate)
-                goalInfo += `\n  Event: ${g.eventType || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
-              goalInfo += describeMultiDayGoalEvents(g, '\n  ')
-              if (g.aiContext) goalInfo += `\n  Context: ${g.aiContext}`
+                goalInfo += `\n  Event: ${raceTypesOfGoal(g).join(', ') || 'race'} on ${formatStoredDay(g.eventDate, timezone)} (${daysToEvent} days)`
+              goalInfo += describeGoalRaces(g, '\n  ', timezone)
+              const goalContext = goalContextText(g)
+              if (goalContext) goalInfo += `\n  Context: ${goalContext}`
 
               return goalInfo
             })
@@ -770,10 +857,9 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
     }
 
     // Build Daily Check-in Summary
-    const today = getUserLocalDate(timezone)
     const checkinHistory = await getCheckinHistoryContext(
       userId,
-      new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000),
+      new Date(today.getTime() - 30 * DAY_MS),
       today,
       timezone
     )
@@ -801,7 +887,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       timezone,
       adjustForTodayUncompletedPlannedTSS: true
     })
-    const formattedContext = formatTrainingContextForPrompt(trainingContext)
+    const formattedContext = formatTrainingContextForPrompt(trainingContext, user?.distanceUnits)
 
     logger.log('Training context generated', {
       workoutCount: trainingContext.summary.totalWorkouts,
@@ -810,11 +896,6 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       currentTSB: trainingContext.loadTrend.currentTSB,
       hasZoneData: !!trainingContext.hrZoneDistribution,
       hasCurrentPlan: !!currentPlan
-    })
-    const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
-      weight: user?.weight,
-      weightSourceMode: user?.weightSourceMode,
-      weightUnits: user?.weightUnits
     })
 
     // Build comprehensive prompt
@@ -843,10 +924,13 @@ WORKOUT INSIGHTS (from AI analysis):
 ${workoutInsights || 'No detailed workout analysis available'}
 
 RECENT TRAINING DETAILS (Last 20 sessions):
-${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits)}
+${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 RECOVERY METRICS:
 ${wellnessSummary}${wellnessAnalysisSummary}
+
+NUTRITION (Last 7 days, logged/goal; today may be incomplete):
+${nutritionSummary}
 
 DAILY CHECK-INS (Subjective Feedback):
 ${checkinsSummary}
@@ -889,13 +973,20 @@ Focus on:
 Finally, provide **Athlete Profile Scores** (1-10 scale for tracking long-term development):
 - **Current Fitness**: Overall fitness level based on recent training, FTP, and performance
 - **Recovery Capacity**: How well they recover from training stress (HRV rMSSD, sleep, subjective metrics)
-- **Nutrition Compliance**: Overall nutrition quality and adherence (if nutrition data available)
-- **Training Consistency**: Adherence to training plans and consistency over time
-- **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
+${
+  hasNutritionEvidence
+    ? '- **Nutrition Compliance**: Overall nutrition quality and adherence, based on the logged days only\n'
+    : ''
+}- **Training Consistency**: Adherence to training plans and consistency over time
+${
+  hasHrAndPower
+    ? `- **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
   - 9-10: Perfect correlation across modalities
   - 5-6: Moderate drift but usable
   - 1-2: Significant mismatch (e.g., MTB power surges without HR response)
-
+`
+    : ''
+}
 Scoring Guidelines:
 - 9-10: Elite level in this aspect
 - 7-8: Strong, well-developed
@@ -909,8 +1000,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Generating athlete profile with Gemini')
 
     // Generate structured profile
+    const profileSchema = profileSchemaFor({
+      nutrition: hasNutritionEvidence,
+      hrAndPower: hasHrAndPower
+    })
     const generateProfile = () =>
-      generateStructuredAnalysis<any>(prompt, athleteProfileSchema, aiSettings.aiModelPreference, {
+      generateStructuredAnalysis<any>(prompt, profileSchema, aiSettings.aiModelPreference, {
         userId,
         operation: 'athlete_profile_generation',
         entityType: 'Report',
@@ -932,7 +1027,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Athlete profile generated successfully', { reportId })
 
     // Save profile as a report and update user scores
-    await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       // Verify report still exists
       const currentReport = await tx.report.findUnique({
         where: { id: reportId },
@@ -941,7 +1036,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
       if (!currentReport) {
         logger.warn('Report was deleted during generation, skipping persistence', { reportId })
-        return
+        return false
       }
 
       // Update the report with profile data
@@ -971,28 +1066,48 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         data: {
           currentFitnessScore: profileJson.athlete_scores?.current_fitness,
           recoveryCapacityScore: profileJson.athlete_scores?.recovery_capacity,
-          nutritionComplianceScore: profileJson.athlete_scores?.nutrition_compliance,
+          nutritionComplianceScore: hasNutritionEvidence
+            ? profileJson.athlete_scores?.nutrition_compliance
+            : null,
           trainingConsistencyScore: profileJson.athlete_scores?.training_consistency,
-          currentFitnessExplanation: profileJson.athlete_scores?.current_fitness_explanation,
-          recoveryCapacityExplanation: profileJson.athlete_scores?.recovery_capacity_explanation,
-          nutritionComplianceExplanation:
-            profileJson.athlete_scores?.nutrition_compliance_explanation,
+          // What this profile leaves out must not stay behind from the one before.
+          currentFitnessExplanation:
+            profileJson.athlete_scores?.current_fitness_explanation ?? null,
+          recoveryCapacityExplanation:
+            profileJson.athlete_scores?.recovery_capacity_explanation ?? null,
+          nutritionComplianceExplanation: hasNutritionEvidence
+            ? (profileJson.athlete_scores?.nutrition_compliance_explanation ?? null)
+            : null,
           trainingConsistencyExplanation:
-            profileJson.athlete_scores?.training_consistency_explanation,
-          hrPowerAlignmentScore: profileJson.athlete_scores?.hr_power_alignment,
-          hrPowerAlignmentExplanation: profileJson.athlete_scores?.hr_power_alignment_explanation,
-          currentFitnessExplanationJson: profileJson.athlete_scores
-            ?.current_fitness_explanation_json as any,
-          recoveryCapacityExplanationJson: profileJson.athlete_scores
-            ?.recovery_capacity_explanation_json as any,
-          nutritionComplianceExplanationJson: profileJson.athlete_scores
-            ?.nutrition_compliance_explanation_json as any,
-          trainingConsistencyExplanationJson: profileJson.athlete_scores
-            ?.training_consistency_explanation_json as any,
+            profileJson.athlete_scores?.training_consistency_explanation ?? null,
+          hrPowerAlignmentScore: hasHrAndPower
+            ? (profileJson.athlete_scores?.hr_power_alignment ?? null)
+            : null,
+          hrPowerAlignmentExplanation: hasHrAndPower
+            ? (profileJson.athlete_scores?.hr_power_alignment_explanation ?? null)
+            : null,
+          currentFitnessExplanationJson:
+            (profileJson.athlete_scores?.current_fitness_explanation_json as any) ?? Prisma.DbNull,
+          recoveryCapacityExplanationJson:
+            (profileJson.athlete_scores?.recovery_capacity_explanation_json as any) ??
+            Prisma.DbNull,
+          nutritionComplianceExplanationJson: hasNutritionEvidence
+            ? ((profileJson.athlete_scores?.nutrition_compliance_explanation_json as any) ??
+              Prisma.DbNull)
+            : Prisma.DbNull,
+          trainingConsistencyExplanationJson:
+            (profileJson.athlete_scores?.training_consistency_explanation_json as any) ??
+            Prisma.DbNull,
           profileLastUpdated: currentReport.createdAt
         }
       })
+      return true
     })
+
+    if (!saved) {
+      await releaseReportUsage(reportId)
+      return { success: true, skipped: true, reason: 'REPORT_DELETED', reportId, userId }
+    }
 
     logger.log('Athlete profile and user scores saved to database')
 

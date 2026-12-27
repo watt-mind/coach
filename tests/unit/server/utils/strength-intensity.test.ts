@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   applyStrengthIntensityTargets,
   buildStrengthIntensityReferences,
+  convertWeightToKg,
+  weightToKg,
+  loadStrengthIntensityReferences,
   estimateE1rmRange,
   formatStrengthIntensityReferences
 } from '../../../../server/utils/strength-intensity'
@@ -46,6 +49,22 @@ describe('strength intensity references', () => {
         progressionAdjustment: 0.025
       })
     ])
+  })
+
+  it('takes the latest set of an exercise that comes twice in a workout', () => {
+    const set = {
+      exerciseName: 'Back Squat',
+      reps: 5,
+      weight: 100,
+      weightUnit: 'kg',
+      performedAt: new Date('2026-08-20')
+    }
+    const references = buildStrengthIntensityReferences([
+      { ...set, rpe: 10, exerciseOrder: 2, setOrder: 0 },
+      { ...set, rpe: 7, exerciseOrder: 0, setOrder: 2 }
+    ])
+
+    expect(references[0]).toMatchObject({ latestRpe: 10, progressionAdjustment: -0.025 })
   })
 
   it('uses the last ordered set RPE deterministically within the latest workout', () => {
@@ -238,5 +257,65 @@ describe('strength intensity references', () => {
       'Back Squat: e1RM 112.5-116.7 kg; latest RPE 8 (estimated RIR 2)'
     )
     expect(formatStrengthIntensityReferences([])).toBe('')
+  })
+})
+
+it('ignores a heavier duplicate when choosing squat weight', async () => {
+  const sets = [
+    { weight: 80, isDuplicate: false },
+    { weight: 120, isDuplicate: true }
+  ]
+  const refs = await loadStrengthIntensityReferences(
+    {
+      workoutSet: {
+        findMany: ({ where }: any) =>
+          sets
+            .filter(
+              (s) =>
+                where.workoutExercise.workout.isDuplicate === undefined ||
+                s.isDuplicate === where.workoutExercise.workout.isDuplicate
+            )
+            .map((s) => ({
+              ...s,
+              reps: 5,
+              weightUnit: 'kg',
+              workoutExercise: { exercise: { title: 'Squat' }, workout: { date: new Date() } }
+            }))
+      }
+    },
+    'a'
+  )
+  expect(refs[0]?.e1rmKg.minKg).toBe(90)
+})
+it.each(['distance_meters', 'duration', 'distance_miles'])(
+  'does not interpret %s as reps',
+  (prescriptionMode) => {
+    const step = { name: 'Lunge', prescriptionMode, loadMode: 'none', setRows: [{ value: '10' }] }
+    applyStrengthIntensityTargets(
+      { blocks: [{ steps: [step] }] },
+      buildStrengthIntensityReferences([
+        { exerciseName: 'Lunge', weight: 100, weightUnit: 'lb', reps: 5 }
+      ]),
+      'Pounds'
+    )
+    expect(step.setRows).toEqual([{ value: '10' }])
+  }
+)
+
+describe('warm-up and assisted sets (CW-1435)', () => {
+  const set = { exerciseName: 'Squat', reps: 5, weightUnit: 'kg', performedAt: '2026-12-01' }
+
+  it('takes the progression from the working set, not the warm-up logged after it', () => {
+    const [reference] = buildStrengthIntensityReferences([
+      { ...set, weight: 100, rpe: 10, setOrder: 0, type: 'NORMAL' },
+      { ...set, weight: 50, rpe: 6, setOrder: 1, type: 'WARMUP' }
+    ])
+
+    expect(reference).toMatchObject({ latestRpe: 10, progressionAdjustment: -0.025 })
+  })
+
+  it('converts the negative weight of an assisted set', () => {
+    expect(convertWeightToKg(-25, 'lb')).toBeCloseTo(-11.34)
+    expect(weightToKg(-25, 'lb')).toBeNull()
   })
 })

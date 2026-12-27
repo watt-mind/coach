@@ -1,33 +1,43 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, findFirstTemplate } = vi.hoisted(() => {
+const { create, dispatch, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   return {
     create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
-    findFirstTemplate: vi.fn(async (_args: any): Promise<{ id: string } | null> => ({
-      id: 'tpl-ok'
-    }))
+    dispatch: vi.fn(async (..._args: any[]) => ({ id: 'run-1' })),
+    findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
+    findNutrition: vi.fn(async (_args: any) => [{ id: 'nutrition-1' }]),
+    findFirstTemplate: vi.fn(
+      async (_args: any): Promise<{ id: string; [key: string]: any } | null> => ({
+        id: 'tpl-ok'
+      })
+    )
   }
 })
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
-vi.mock('../../../../server/utils/db', () => ({
-  prisma: {
-    report: { create },
+vi.mock('../../../../server/utils/db', () => {
+  const prisma = {
+    $queryRaw: vi.fn(),
+    $transaction: (run: any) => run(prisma),
+    report: { create, findMany: async () => [] },
+    workout: { findMany: findWorkouts },
+    nutrition: { findMany: findNutrition },
     reportTemplate: { findFirst: findFirstTemplate }
   }
-}))
+  return { prisma }
+})
 vi.mock('../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../server/utils/date')>()),
   getUserTimezone: async () => 'UTC'
 }))
 vi.mock('../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: async () => ({ id: 'run-1' })
+  dispatchTask: dispatch
 }))
 vi.mock('../../../../server/utils/task-run-events', () => ({
   publishTaskRunStartedEvent: vi.fn()
@@ -44,10 +54,50 @@ describe('custom report of the last N days', () => {
     const { default: handler } = await import('../../../../server/api/reports/generate.post')
 
     await handler({
-      body: { type: 'CUSTOM', config: { timeframeType: 'days', days: 1 } }
+      body: { type: 'CUSTOM', config: { dataType: 'workouts', timeframeType: 'days', days: 1 } }
     } as any)
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date('2026-12-25T00:00:00Z'))
+  })
+
+  it.each([
+    ['CUSTOM', undefined, 'generate-custom-report'],
+    ['TEMPLATE', 'tpl-ok', 'generate-report'],
+    ['LAST_3_NUTRITION', undefined, 'analyze-last-3-nutrition'],
+    ['LAST_7_NUTRITION', undefined, 'analyze-last-7-nutrition']
+  ])('hands the time zone of a %s request to its job (CW-1508)', async (type, templateId, task) => {
+    dispatch.mockClear()
+    create.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const config = { dataType: 'workouts', timeframeType: 'days', days: 1 }
+
+    await handler({ body: { type, templateId, ...(type === 'CUSTOM' && { config }) } } as any)
+
+    expect(dispatch.mock.calls[0]!.slice(0, 2)).toEqual([
+      task,
+      expect.objectContaining({ timezone: 'UTC' })
+    ])
+    if (type === 'CUSTOM') {
+      expect(create.mock.calls[0]![0].data.analysisJson).toEqual({
+        _customConfig: config,
+        timezone: 'UTC'
+      })
+    }
+  })
+
+  it('reaches to the end of today, where a workout logged without a time may lie', async () => {
+    vi.setSystemTime(new Date('2026-12-25T09:00:00Z'))
+    create.mockClear()
+    findWorkouts.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+    await handler({
+      body: { type: 'CUSTOM', config: { dataType: 'workouts', timeframeType: 'days', days: 1 } }
+    } as any)
+
+    const end = new Date('2026-12-25T23:59:59.999Z')
+    expect(findWorkouts.mock.calls[0]![0].where.date.lte).toEqual(end)
+    expect(create.mock.calls[0]![0].data.dateRangeEnd).toEqual(end)
   })
 
   it.each([
@@ -60,6 +110,64 @@ describe('custom report of the last N days', () => {
     await handler({ body: { type } } as any)
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date(start))
+  })
+
+  it.each([
+    ['CUSTOM', { dataType: 'workouts', timeframeType: 'days', days: 7 }],
+    ['CUSTOM', { dataType: 'both', timeframeType: 'days', days: 7 }],
+    ['LAST_7_NUTRITION', undefined]
+  ])(
+    'says so instead of starting a %s report on a period without records',
+    async (type, config) => {
+      create.mockClear()
+      findWorkouts.mockResolvedValueOnce([])
+      findNutrition.mockResolvedValueOnce([])
+      const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+      await expect(handler({ body: { type, config } } as any)).rejects.toMatchObject({
+        statusCode: 400,
+        message: 'There is nothing to analyze in this period. Choose a longer period or other data.'
+      })
+      expect(create).not.toHaveBeenCalled()
+    }
+  )
+
+  it('does not start a template report without workouts, and reads every sport', async () => {
+    create.mockClear()
+    findWorkouts.mockClear().mockResolvedValueOnce([])
+    findFirstTemplate.mockResolvedValueOnce({
+      id: '00000000-0000-0000-0000-000000000001',
+      isSystem: true,
+      inputConfig: {
+        sources: [
+          {
+            entity: 'workout',
+            filter: { type: ['Ride', 'VirtualRide', 'Cycling'] },
+            limit: 3
+          },
+          { entity: 'sport_settings' }
+        ]
+      },
+      outputConfig: {}
+    })
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+    await expect(handler({ body: { type: 'LAST_3_WORKOUTS' } } as any)).rejects.toMatchObject({
+      statusCode: 400
+    })
+
+    expect(findWorkouts.mock.calls[0]![0].where.type).toBeUndefined()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('needs a nutrition day for a report on the last N of them', async () => {
+    findNutrition.mockResolvedValueOnce([])
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const config = { dataType: 'both', timeframeType: 'count', count: 2 }
+
+    await expect(handler({ body: { type: 'CUSTOM', config } } as any)).rejects.toMatchObject({
+      statusCode: 400
+    })
   })
 
   it('rejects templates that are neither system templates nor owned by the caller', async () => {
@@ -76,7 +184,7 @@ describe('custom report of the last N days', () => {
         id: 'other-user-template',
         OR: [{ isSystem: true }, { userId: 'user-1' }]
       },
-      select: { id: true }
+      select: { id: true, isSystem: true, inputConfig: true, outputConfig: true }
     })
     expect(create).not.toHaveBeenCalled()
   })

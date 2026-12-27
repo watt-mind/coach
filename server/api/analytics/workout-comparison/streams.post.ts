@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
+import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
 import { assertWorkoutComparisonAccess } from '../../../utils/analyticsScope'
 import { prisma } from '../../../utils/db'
 import {
@@ -10,6 +11,8 @@ import { formatAlignmentLabel } from '../../../utils/analytics/format-alignment-
 import { metresPerSecondToKmh } from '../../../../shared/units'
 import { formatUserDate } from '../../../utils/date'
 import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
+import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
+import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 
 // The page adds compared workouts one at a time, from a list of 80.
@@ -53,10 +56,13 @@ function resolveAlignedSeries(
   distanceUnits?: string | null,
   workoutType?: string | null
 ) {
-  const rawValues = toNumberArray(workoutStream?.[field])
+  const rawValues = toStreamReadings(
+    field === 'watts' ? measuredPower(workoutStream ?? {}) : workoutStream?.[field],
+    field
+  )
   const valueStream =
     field === 'cadence' ? toCanonicalCadenceStream(rawValues, workoutType) : rawValues
-  if (valueStream.length === 0) return null
+  if (!hasReading(valueStream)) return null
 
   let axisStream: number[] = []
 
@@ -102,11 +108,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const comparison = result.data.comparison
-  const workoutIds = await assertWorkoutComparisonAccess(user.id, comparison.workoutIds)
+  const workoutIds = await assertWorkoutComparisonAccess(
+    getAnalyticsViewer(user.id, event.context?.session),
+    comparison.workoutIds
+  )
 
   // Time, watts, heart rate and velocity come with every read.
   const optionalFields: WorkoutStreamOptionalField[] = []
   if (comparison.alignment === 'distance') optionalFields.push('distance')
+  // Tells where the power meter was off, see `measuredPower`
+  if (comparison.field === 'watts') optionalFields.push('extrasMeta')
   if (
     comparison.field === 'cadence' ||
     comparison.field === 'altitude' ||

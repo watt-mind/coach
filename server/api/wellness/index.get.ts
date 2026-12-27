@@ -1,7 +1,12 @@
+import { getUserLocalDate } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
+import {
+  applyMeasurementCorrections,
+  getMeasurementsOnOtherDays
+} from '../../utils/services/bodyMeasurementService'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 
 /** Default lookback when startDate/endDate are omitted (preserves prior API behavior). */
@@ -31,12 +36,20 @@ function parseOptionalDate(value: unknown, field: 'startDate' | 'endDate'): Date
   return date
 }
 
-function resolveWellnessDateRange(query: Record<string, unknown>): {
+function resolveWellnessDateRange(
+  query: Record<string, unknown>,
+  timezone: string
+): {
   startDate: Date
   endDate: Date
 } {
   const startDate = parseOptionalDate(query.startDate, 'startDate')
   const endDate = parseOptionalDate(query.endDate, 'endDate')
+
+  // The whole history, however long: the range limit is for dates the client picks
+  if (query.allTime === 'true') {
+    return { startDate: new Date(0), endDate: endDate ?? getUserLocalDate(timezone) }
+  }
 
   if ((startDate && !endDate) || (!startDate && endDate)) {
     throw createError({
@@ -46,7 +59,7 @@ function resolveWellnessDateRange(query: Record<string, unknown>): {
   }
 
   if (!startDate && !endDate) {
-    const defaultEnd = new Date()
+    const defaultEnd = getUserLocalDate(timezone)
     const defaultStart = new Date(defaultEnd)
     defaultStart.setUTCDate(defaultStart.getUTCDate() - DEFAULT_RANGE_DAYS)
     return { startDate: defaultStart, endDate: defaultEnd }
@@ -82,6 +95,20 @@ defineRouteMeta({
       'Returns wellness data for the authenticated user. Accepts optional startDate and endDate query parameters; defaults to the last 90 days when omitted.',
     security: [{ bearerAuth: [] }],
     inputSchema: [
+      {
+        name: 'compact',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description:
+          'Return the reduced fields used by the web view. Weights that were moved to a day without a record are included with a null id.'
+      },
+      {
+        name: 'allTime',
+        in: 'query',
+        required: false,
+        schema: { type: 'boolean', default: false },
+        description: 'Return the whole history up to endDate (default today). Ignores startDate.'
+      },
       {
         name: 'startDate',
         in: 'query',
@@ -133,81 +160,104 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['health:read'])
   const query = getQuery(event) as Record<string, unknown>
-  const { startDate, endDate } = resolveWellnessDateRange(query)
+  const { startDate, endDate } = resolveWellnessDateRange(query, user.timezone || 'UTC')
 
   try {
     const userId = user.id
 
-    const wellness = await wellnessRepository.getForUser(userId, {
+    const compact = query.compact === 'true'
+    const stored = await wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
       orderBy: { date: 'desc' },
-      select: {
-        id: true,
-        userId: true,
-        date: true,
-        hrv: true,
-        hrvSdnn: true,
-        restingHr: true,
-        avgSleepingHr: true,
-        sleepSecs: true,
-        sleepHours: true,
-        sleepScore: true,
-        sleepQuality: true,
-        sleepDeepSecs: true,
-        sleepRemSecs: true,
-        sleepLightSecs: true,
-        sleepAwakeSecs: true,
-        readiness: true,
-        recoveryScore: true,
-        soreness: true,
-        fatigue: true,
-        stress: true,
-        mood: true,
-        motivation: true,
-        weight: true,
-        spO2: true,
-        ctl: true,
-        atl: true,
-        tsb: true,
-        comments: true,
-        customMetrics: true,
-        abdomen: true,
-        bloodGlucose: true,
-        bodyFat: true,
-        diastolic: true,
-        hydration: true,
-        hydrationVolume: true,
-        injury: true,
-        lactate: true,
-        menstrualPhase: true,
-        respiration: true,
-        skinTemp: true,
-        systolic: true,
-        vo2max: true,
-        restingCaloriesBurned: true,
-        activeCaloriesBurned: true,
-        totalCaloriesBurned: true,
-        steps: true,
-        distanceMeters: true,
-        exerciseMinutes: true,
-        floors: true,
-        aiAnalysisStatus: true,
-        aiAnalyzedAt: true,
-        lastSource: true,
-        createdAt: true,
-        updatedAt: true
-      }
+      select: compact
+        ? {
+            id: true,
+            date: true,
+            hrv: true,
+            restingHr: true,
+            sleepSecs: true,
+            sleepHours: true,
+            sleepScore: true,
+            readiness: true,
+            recoveryScore: true,
+            weight: true,
+            systolic: true,
+            diastolic: true,
+            mood: true,
+            lastSource: true,
+            injury: true,
+            ctl: true,
+            atl: true
+          }
+        : {
+            id: true,
+            userId: true,
+            date: true,
+            hrv: true,
+            hrvSdnn: true,
+            restingHr: true,
+            avgSleepingHr: true,
+            sleepSecs: true,
+            sleepHours: true,
+            sleepScore: true,
+            sleepQuality: true,
+            sleepDeepSecs: true,
+            sleepRemSecs: true,
+            sleepLightSecs: true,
+            sleepAwakeSecs: true,
+            readiness: true,
+            recoveryScore: true,
+            soreness: true,
+            fatigue: true,
+            stress: true,
+            mood: true,
+            motivation: true,
+            weight: true,
+            spO2: true,
+            ctl: true,
+            atl: true,
+            tsb: true,
+            comments: true,
+            customMetrics: true,
+            abdomen: true,
+            bloodGlucose: true,
+            bodyFat: true,
+            diastolic: true,
+            hydration: true,
+            hydrationVolume: true,
+            injury: true,
+            lactate: true,
+            menstrualPhase: true,
+            respiration: true,
+            skinTemp: true,
+            systolic: true,
+            vo2max: true,
+            restingCaloriesBurned: true,
+            activeCaloriesBurned: true,
+            totalCaloriesBurned: true,
+            steps: true,
+            distanceMeters: true,
+            exerciseMinutes: true,
+            floors: true,
+            aiAnalysisStatus: true,
+            aiAnalyzedAt: true,
+            lastSource: true,
+            createdAt: true,
+            updatedAt: true
+          }
     })
 
+    const wellness = await applyMeasurementCorrections(userId, stored)
     const wellnessIds = wellness.map((w) => w.id)
     const rowsNeedingHistory = wellness.filter((w: any) => w.readiness != null && w.readiness <= 10)
     const [llmUsages, readinessScale, readinessHistories] = await Promise.all([
-      wellnessIds.length > 0
+      !compact && wellnessIds.length > 0
         ? prisma.llmUsage.findMany({
             where: {
               entityId: { in: wellnessIds },
-              entityType: 'Wellness'
+              entityType: 'Wellness',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },
@@ -227,11 +277,15 @@ export default defineEventHandler(async (event) => {
 
     const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
-    return wellness.map((w: any) => {
+    const days = wellness.map((w: any) => {
       const usage = usageMap.get(w.id)
       const isSmallReadiness = w.readiness != null && w.readiness <= 10
       return {
         ...w,
+        // Some providers send the seconds only
+        ...(w.sleepHours == null && w.sleepSecs != null
+          ? { sleepHours: Math.round(w.sleepSecs / 360) / 10 }
+          : {}),
         readinessScale,
         ...(isSmallReadiness
           ? {
@@ -247,6 +301,15 @@ export default defineEventHandler(async (event) => {
         feedbackText: usage?.feedbackText
       }
     })
+    if (!compact) return days
+
+    // For the weight chart only: there is no record that could be opened or edited.
+    const moved = await getMeasurementsOnOtherDays([userId], { startDate, endDate })
+    const weights = moved.flatMap(({ date, weight }) =>
+      weight === null ? [] : [{ id: null, date, weight, readinessScale }]
+    )
+    if (weights.length === 0) return days
+    return [...days, ...weights].sort((a, b) => b.date.getTime() - a.date.getTime())
   } catch (error: any) {
     if (error?.statusCode) throw error
     throw createError({

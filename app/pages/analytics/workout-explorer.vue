@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { isRunningCadenceFamily, resolveCadenceUnit, toCanonicalCadence } from '#shared/cadence'
+  import { resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -22,6 +22,7 @@
   const { errorText } = useServerMessage()
 
   const { t } = useTranslate('analytics')
+  const { t: tWorkout } = useTranslate('workout')
   const railTabs = computed(() => [
     { label: t.value('workout'), value: 'workout' },
     { label: t.value('library'), value: 'library' }
@@ -369,8 +370,7 @@
   })
 
   const workoutTypeOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const types = Array.from(new Set(workouts.map((workout) => workout.type).filter(Boolean)))
+    const types = ((browserData.value as any)?.types || []) as string[]
 
     return [
       { label: t.value('all_workout_types'), value: 'all' },
@@ -382,19 +382,19 @@
   })
 
   const workoutSourceOptions = computed(() => {
-    const workouts = ((browserData.value as any)?.workouts || []) as any[]
-    const sources = Array.from(new Set(workouts.map((workout) => workout.source).filter(Boolean)))
+    const sources = ((browserData.value as any)?.sources || []) as string[]
 
     return [
       { label: t.value('all_sources'), value: 'all' },
       ...sources.map((source) => ({
-        label: getWorkoutSourceLabel({ source }),
+        label: getWorkoutSourceLabel({ source }, tWorkout.value),
         value: source
       }))
     ]
   })
 
   const browserWorkouts = computed(() => ((browserData.value as any)?.workouts || []) as any[])
+  const browserTotal = computed(() => Number((browserData.value as any)?.total || 0))
 
   const filteredPresets = computed(() => {
     const search = librarySearch.value.trim().toLowerCase()
@@ -517,9 +517,7 @@
       }
       const value = (workout as any)[field]
       return formatNumberWithUnit(
-        field === 'averageCadence'
-          ? toCanonicalCadence(value, isRunningCadenceFamily(workout.type))
-          : value,
+        field === 'averageCadence' ? workoutCadence(workout, value) : value,
         unit
       )
     }
@@ -1141,6 +1139,18 @@
                 >
                   {{ t('explorer_no_workouts') }}
                 </div>
+
+                <p
+                  v-else-if="browserTotal > browserWorkouts.length"
+                  class="px-1 text-xs text-muted"
+                >
+                  {{
+                    t('browser_more_workouts', {
+                      shown: browserWorkouts.length,
+                      total: browserTotal
+                    })
+                  }}
+                </p>
               </div>
             </template>
 
@@ -1297,7 +1307,7 @@
                         <UIcon name="i-ph-database-bold" class="h-3.5 w-3.5" />
                         {{ t('source') }}
                         <span class="text-toned">
-                          {{ getWorkoutSourceLabel(selectedWorkout) || t('unknown') }}
+                          {{ getWorkoutSourceLabel(selectedWorkout, tWorkout) || t('unknown') }}
                         </span>
                       </div>
                       <div class="flex items-center gap-1.5">

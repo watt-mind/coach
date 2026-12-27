@@ -7,6 +7,7 @@ import {
   identifyZone,
   type Zone
 } from '../../../../server/utils/zones'
+import { resolveZonesForUpdate } from '../../../../server/utils/sport-zone-update'
 import { resolveZonesForMigration } from '../../../../cli/db/migrate-zones'
 
 /** Bands that contain `value` by their own [min, max] definition. */
@@ -384,8 +385,8 @@ describe('Zone Utils', () => {
     })
 
     it('treats anything above the top band as the top zone', () => {
-      // Same convention as computeZoneTimesFromSamples() in
-      // workout-analysis-facts.ts, which counts `value > lastZone.max` as the
+      // Same convention as getZoneIndex() in
+      // shared/zone-times.ts, which counts `value > lastZone.max` as the
       // last zone rather than dropping the sample.
       expect(identifyZone(5000, zones)?.name).toBe('Z2')
     })
@@ -395,4 +396,30 @@ describe('Zone Utils', () => {
       expect(identifyZone(120, [])).toBeUndefined()
     })
   })
+})
+
+it('keeps calculated profile zones below the supplied maximum', () => {
+  const zones = calculateHrZones(175, 180)
+  expect(zones).toHaveLength(7)
+  expect(zones.at(-1)?.max).toBe(180)
+  expectIntegerSweepCovers(zones, 'LTHR 175 / max HR 180')
+})
+
+it.each([
+  ['server', [138, 151, 158, 168, 173, 180, 181], [130, 142, 149, 158, 163, 170, 178]],
+  ['settings', [136, 151, 158, 168, 173, 179, 178], [128, 142, 149, 158, 163, 168, 178]],
+  ['imported', [136, 151, 158, 168, 173, 179, 178], [128, 142, 149, 158, 163, 168, 178]]
+] as const)('moves older %s zones when the threshold changes', (model, old, expected) => {
+  const bands = (bounds: readonly number[]) =>
+    bounds.map((max, i) => ({
+      name: 'Effort ' + i,
+      min: i === 0 ? 0 : bounds[i - 1]! + (model === 'imported' ? 0 : 1),
+      max
+    }))
+  const profile = { lthr: 170, maxHr: 178, hrZones: bands(old) }
+  const moved = resolveZonesForUpdate(profile, { lthr: 160 }).hrZones
+  expect(moved).toMatchObject(bands(expected))
+  const limited = resolveZonesForUpdate(profile, { lthr: 175 }).hrZones
+  expect(limited?.at(-1)?.max).toBe(178)
+  expect(limited?.every((z: Zone) => z.min <= z.max)).toBe(true)
 })

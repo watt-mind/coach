@@ -2,9 +2,15 @@ import type { Prisma } from '@prisma/client'
 import * as Sentry from '@sentry/nuxt'
 import { prisma } from '../db'
 import { expandStoredChatMessages, truncateMessages } from '../chat/history'
-import { shouldExcludeAssistantMessageFromHistory } from '../chat/message-state'
+import { buildKeptChangesNote, findKeptAdditions } from '../chat/kept-changes'
+import {
+  dropRetriedAttempts,
+  shouldExcludeAssistantMessageFromHistory
+} from '../chat/message-state'
 import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { getToolResultError } from '../chat/tool-execution'
+import { answerText, getChatAnswerLocale } from '../chat/answer-texts'
+import { findUnstartedDenial, settlesApproval } from '../chat/approval-continuation'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
@@ -56,6 +62,9 @@ function getDeploymentIdentity() {
   )
 }
 
+/** Reading the history of a long chat can take longer than the default of five seconds. */
+const CREATE_TURN_TRANSACTION = { maxWait: 10_000, timeout: 20_000 }
+
 class ChatTurnService {
   private readonly maxRecoveryAttempts = Math.max(
     0,
@@ -101,10 +110,17 @@ class ChatTurnService {
 
   /**
    * Creates the turn of an incoming message, or returns the one that a parallel request already
-   * created for the same message or the same approval.
+   * created for the same message or the same approval. The message is saved with `messageMetadata`
+   * under the same lock, so the turn carries out the very answer that stays stored with it.
    */
-  async createTurnOnce(params: NewTurn) {
-    const { roomId, userMessageId, approvalId } = params
+  async createTurnOnce(
+    params: Omit<NewTurn, 'request'> & {
+      request: Omit<PersistedRequestSnapshot, 'messages'>
+      messageMetadata?: Record<string, any>
+    }
+  ) {
+    const { messageMetadata, request, ...newTurn } = params
+    const { roomId, userMessageId, approvalId } = newTurn
     const lockKey = `chat-turn:${roomId}:${approvalId || userMessageId}`
 
     return await prisma.$transaction(async (tx) => {
@@ -115,40 +131,68 @@ class ChatTurnService {
           roomId,
           OR: [
             { userMessageId },
-            ...(approvalId
-              ? [
-                  {
-                    status: { in: ACTIVE_CHAT_TURN_STATUSES },
-                    metadata: { path: ['approvalId'], equals: approvalId }
-                  }
-                ]
-              : [])
+            ...(approvalId ? [{ metadata: { path: ['approvalId'], equals: approvalId } }] : [])
           ]
         },
         orderBy: { createdAt: 'desc' }
       })
       if (
         existing &&
-        (existing.userMessageId === userMessageId || !(await this.wasApprovalRefused(tx, existing)))
+        (existing.userMessageId === userMessageId ||
+          !(await this.canAnswerAgain(tx, existing, approvalId!)))
       ) {
         return { turn: existing, created: false }
       }
 
-      return { turn: await this.insertTurn(tx, params), created: true }
-    })
+      // A saved denial wins over an approval that reaches the lock first.
+      const denial = approvalId ? await findUnstartedDenial(tx, roomId, approvalId) : null
+      const messageId = denial?.id || userMessageId
+      if (messageId !== userMessageId) {
+        await tx.chatMessage.deleteMany({ where: { id: userMessageId, roomId, turnId: null } })
+      }
+
+      const where = { id: messageId, roomId }
+      if (messageMetadata && !denial) {
+        const isApproval = messageMetadata.toolResponse?.[0]?.approved === true
+        await tx.chatMessage.updateMany({
+          where: {
+            ...where,
+            // A denial that another request saved since the lookup above stays.
+            ...(isApproval && {
+              metadata: { path: ['toolResponse', '0', 'approved'], equals: true }
+            })
+          },
+          data: { metadata: messageMetadata }
+        })
+      }
+      const messages = await this.buildStableRequestMessages(roomId, messageId, 25, tx)
+      const turn = await this.insertTurn(tx, {
+        ...newTurn,
+        userMessageId: messageId,
+        request: { ...request, lastMessageId: messageId, messages }
+      })
+      const saved = await tx.chatMessage.findFirst({ where, select: { metadata: true } })
+      await tx.chatMessage.updateMany({
+        where,
+        data: {
+          turnId: turn.id,
+          metadata: { ...getJsonObject(saved?.metadata), turnId: turn.id, turnStatus: turn.status }
+        }
+      })
+      return { turn, created: true }
+    }, CREATE_TURN_TRANSACTION)
   }
 
-  /** The result of the action replaces the approval. After a refusal it can be approved again. */
-  private async wasApprovalRefused(tx: Prisma.TransactionClient, turn: { userMessageId: string }) {
+  private async canAnswerAgain(
+    tx: Prisma.TransactionClient,
+    turn: { userMessageId: string },
+    approvalId: string
+  ) {
     const message = await tx.chatMessage.findUnique({
       where: { id: turn.userMessageId },
-      select: { metadata: true }
+      select: { turnId: true, metadata: true, turn: { select: { status: true } } }
     })
-    const parts = getJsonObject(message?.metadata)?.toolResponse
-    return (
-      Array.isArray(parts) &&
-      parts.some((part: any) => part?.type === 'tool-result' && getToolResultError(part.result))
-    )
+    return !!message && !(await settlesApproval(message, approvalId, tx))
   }
 
   private async insertTurn(tx: Prisma.TransactionClient, params: NewTurn) {
@@ -733,7 +777,7 @@ class ChatTurnService {
       )
       .sort((a, b) => position(a) - position(b))
 
-    const stableMessages = orderedMessages.filter((message) => {
+    const finishedMessages = orderedMessages.filter((message) => {
       if (message.id === lastMessageId) {
         return true
       }
@@ -749,11 +793,22 @@ class ChatTurnService {
       return !isActiveChatTurnStatus(message.turn.status)
     })
 
+    const stableMessages = dropRetriedAttempts(finishedMessages)
     const recentMessages = await attachTurnSkillSelections(stableMessages.slice(-limit), client)
-    return truncateMessages(
-      expandStoredChatMessages([...stableMessages.slice(0, -limit), ...recentMessages]),
-      limit
-    )
+    const messages = [...stableMessages.slice(0, -limit), ...recentMessages]
+    const history = expandStoredChatMessages(messages).map((expanded, index) => {
+      const storedMetadata = messages[index]!.metadata
+      const note = expanded.role === 'user' && buildKeptChangesNote(storedMetadata)
+      return note
+        ? {
+            ...expanded,
+            parts: [...(expanded.parts || []), { type: 'text', text: note }],
+            // The turn executor asks the athlete before these tools add another entry.
+            metadata: { ...expanded.metadata, keptAdditions: findKeptAdditions(storedMetadata) }
+          }
+        : expanded
+    })
+    return truncateMessages(history, limit)
   }
 
   private async recoverTurn(
@@ -768,13 +823,14 @@ class ChatTurnService {
   ) {
     if (!turn) return 'skipped' as const
 
+    const locale = await getChatAnswerLocale(turn.userId)
     const metadata = this.getTurnMetadata(turn)
     const recoveryAttempts = Number(metadata.recoveryAttempts || 0)
     const {
       confirmation: savedChangeConfirmation,
       hasUncertainMutation,
       hasSavedChange
-    } = resolveSavedChange(turn.toolExecutions || [])
+    } = resolveSavedChange(turn.toolExecutions || [], locale)
     const shouldCompleteFromMutation = savedChangeConfirmation !== null
     const shouldRequeue =
       !shouldCompleteFromMutation &&
@@ -862,7 +918,7 @@ class ChatTurnService {
             ? savedChangeConfirmation
             : typeof draft.content === 'string' && draft.content.trim()
               ? draft.content
-              : "I couldn't finish this response after reconnecting. No completed changes were retried; please try the request again."
+              : answerText(locale, 'chat_not_finished')
         await tx.chatMessage.update({
           where: { id: draft.id },
           data: {

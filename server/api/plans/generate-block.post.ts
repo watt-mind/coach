@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import { requireAuth } from '../../utils/auth-guard'
+import { plannedWorkoutRepository } from '../../utils/repositories/plannedWorkoutRepository'
 import { trainingBlockRepository } from '../../utils/repositories/trainingBlockRepository'
 import {
   blockJobOptions,
   findActiveBlockJob,
   getBlockAllowance
 } from '../../utils/plans/activation-allowance'
+import { isPreviewOnlyPlan } from '../../utils/plans/draft-preview'
 import { hasPlanEnded } from '../../utils/plans/ended-plan'
 import { findFirstOpenBlockIndex } from '../../utils/plans/open-block'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
@@ -16,7 +18,7 @@ import { dispatchTask } from '../../utils/task-dispatcher'
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['plan:write'])
 
-  const { blockId } = await readBody(event)
+  const { blockId, anchorWorkoutIds } = await readBody(event)
   const userId = authUser.id
 
   if (!blockId) {
@@ -30,6 +32,7 @@ export default defineEventHandler(async (event) => {
         select: {
           userId: true,
           status: true,
+          isTemplate: true,
           blocks: {
             orderBy: { order: 'asc' },
             select: { id: true, startDate: true, durationWeeks: true }
@@ -49,6 +52,16 @@ export default defineEventHandler(async (event) => {
       message: 'This plan has ended, so no workouts can be generated for it.'
     })
   }
+
+  // Every workout of a block counts as live on the calendar. The activation generates the blocks.
+  if (isPreviewOnlyPlan(block.plan as any)) {
+    throw createError({
+      statusCode: 409,
+      message: 'Activate this plan before you generate its workouts.'
+    })
+  }
+
+  await plannedWorkoutRepository.assertOwned(userId, anchorWorkoutIds)
 
   const activeJob = await findActiveBlockJob(userId, blockId)
   if (activeJob) return { success: true, jobId: activeJob.id }
@@ -72,7 +85,8 @@ export default defineEventHandler(async (event) => {
     if (error.statusCode === 429) {
       throw createError({
         statusCode: 429,
-        message: error.message || 'Quota exceeded for weekly plan generation.'
+        message: error.message || 'Quota exceeded for weekly plan generation.',
+        data: error.data
       })
     }
     throw error
@@ -83,6 +97,7 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       blockId: blockId,
+      ...(anchorWorkoutIds?.length ? { anchorWorkoutIds } : {}),
       ...(allowance === 'covered' ? { countsTowardQuota: false } : {}),
       ...(allowance === 'shared' ? { sharesUnitSince: block.createdAt.toISOString() } : {}),
       ...(isActivationStart ? { triggerStructureForWeekNumber: 1 } : {}),

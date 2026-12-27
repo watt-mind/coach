@@ -7,15 +7,11 @@
  */
 
 /**
- * Metres per second -> kilometres per hour.
- *
- * Storage convention: `Workout.averageSpeed` and the `velocity` stream are
- * persisted in **metres per second**. Every user-facing surface (explorer
- * charts, AI prompts, workout summaries) displays km/h, so the stored value
- * must be multiplied by this factor on the way out — and divided by it on the
- * way in.
+ * Workout.averageSpeed and the velocity stream store metres per second.
+ * Multiply by the factor for the athlete's preferred display unit.
  */
 export const MPS_TO_KPH = 3.6
+export const MPS_TO_MPH = 2.2369362921
 
 /**
  * Convert a persisted speed/velocity from m/s to km/h.
@@ -35,4 +31,16 @@ export const MPS_TO_KPH = 3.6
  */
 export function metresPerSecondToKmh(metresPerSecond: number): number {
   return metresPerSecond * MPS_TO_KPH
+}
+
+/** Like the workout page, from distance and duration, which the athlete can correct. */
+export function readAverageSpeed(workout: {
+  distanceMeters?: number | null
+  durationSec?: number | null
+  averageSpeed?: number | null
+}): number | null {
+  const { distanceMeters, durationSec, averageSpeed } = workout
+  return distanceMeters && distanceMeters > 0 && durationSec && durationSec > 0
+    ? distanceMeters / durationSec
+    : (averageSpeed ?? null)
 }

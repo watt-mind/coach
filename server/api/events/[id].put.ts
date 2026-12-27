@@ -1,10 +1,12 @@
 import { z } from 'zod/v3'
-import { getServerSession } from '../../utils/session'
-import { eventRepository } from '../../utils/repositories/eventRepository'
-import { syncEventToIntervals } from '../../utils/intervals-sync'
-import { parseEventEndDate } from '../../utils/event-schedule'
+import { requireAuth } from '../../utils/auth-guard'
+import { updateEventForUser } from '../../utils/event-service'
+import {
+  invalidStartTime,
+  parseEventEndDate,
+  parseEventStartTime
+} from '../../utils/event-schedule'
 import { prisma } from '../../utils/db'
-import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 
 const eventSchema = z.object({
   title: z.string().min(1),
@@ -25,12 +27,13 @@ const eventSchema = z.object({
   elevation: z.number().nullable().optional(),
   expectedDuration: z.number().nullable().optional(),
   terrain: z.string().optional(),
-  goalIds: z.array(z.string()).optional()
+  goalIds: z.array(z.string()).optional(),
+  // The version that the form was filled from. Clients that leave it out are not checked.
+  updatedAt: z.string().datetime({ offset: true }).optional()
 })
 
 export default defineEventHandler(async (event) => {
-  const session = await getServerSession(event)
-  if (!session?.user?.id) throw createError({ statusCode: 401, message: 'Unauthorized' })
+  const user = await requireAuth(event, ['goal:write'])
 
   const id = getRouterParam(event, 'id')
   if (!id) throw createError({ statusCode: 400, message: 'Missing event ID' })
@@ -42,46 +45,36 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Invalid input', data: result.error.issues })
   }
 
-  const userId = (session.user as any).id
+  const userId = user.id
 
-  const date = new Date(result.data.date)
-  const endDate = parseEventEndDate(date, result.data.endDate)
+  const { updatedAt, ...input } = result.data
+  const date = new Date(input.date)
+  const endDate = parseEventEndDate(date, input.endDate)
+
+  let { startTime } = input
+  if (startTime !== undefined) {
+    const parsed = parseEventStartTime(startTime)
+    if (parsed === null) {
+      // The forms send the stored value back, which must not block other changes
+      const stored = await prisma.event.findFirst({
+        where: { id, userId },
+        select: { startTime: true }
+      })
+      if (stored?.startTime?.trim() !== startTime.trim()) throw invalidStartTime()
+    } else {
+      startTime = parsed
+    }
+  }
 
   try {
-    // 1. Fetch integration
-    const integration = await prisma.integration.findFirst({
-      where: { userId, provider: 'intervals' }
-    })
-
-    // 2. Update local event
-    const updatedEvent = await keepGoalDeadlines(
+    const updated = await updateEventForUser(
       userId,
-      { id },
-      () =>
-        eventRepository.update(id, userId, {
-          ...result.data,
-          priority: result.data.priority || null,
-          date,
-          endDate,
-          syncStatus: integration ? 'PENDING' : 'LOCAL_ONLY'
-        }),
-      prisma,
-      result.data.goalIds
+      id,
+      { ...input, startTime, priority: input.priority || null, date, endDate },
+      updatedAt ? new Date(updatedAt) : undefined
     )
 
-    let finalEvent = updatedEvent
-
-    // 3. Sync if needed
-    if (integration && updatedEvent.externalId && updatedEvent.source === 'intervals') {
-      const syncResult = await syncEventToIntervals('UPDATE', updatedEvent, userId)
-      if (syncResult.synced) {
-        finalEvent = await eventRepository.update(id, userId, {
-          syncStatus: 'SYNCED'
-        })
-      }
-    }
-
-    return { success: true, event: finalEvent }
+    return { success: true, event: updated }
   } catch (error: any) {
     if (error?.statusCode && error.statusCode < 500) throw error
     if (error?.message?.includes('Not authorized')) {

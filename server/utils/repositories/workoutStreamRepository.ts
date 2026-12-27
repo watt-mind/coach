@@ -1,8 +1,13 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { toPrismaInputJsonValue } from '../prisma-json'
+import { replaceImplausiblePower, WHOLE_NUMBER_OFFSET } from '../stream-plausibility'
+
+type GpsSamples = Array<[number, number] | null>
 
 export type NormalizedStream = {
+  hasVelocity?: boolean
+  hasMapOrHeartRate?: boolean
   id: string
   workoutId: string
   time: number[] | null
@@ -12,7 +17,7 @@ export type NormalizedStream = {
   cadence: number[] | null
   watts: number[] | null
   altitude: number[] | null
-  latlng: [number, number][] | null
+  latlng: GpsSamples | null
   grade: number[] | null
   moving: boolean[] | null
   temp: number[] | null
@@ -36,11 +41,48 @@ export type NormalizedStream = {
 
 function normalizeV2(stream: any): NormalizedStream {
   const { lat, lng, ...rest } = stream
-  const latlng: [number, number][] | null =
-    Array.isArray(lat) && lat.length > 0
-      ? (lat as number[]).map((latVal: number, i: number) => [latVal, (lng as number[])[i] ?? 0])
-      : null
-  return { ...rest, latlng }
+  if (!lat?.length || !lng?.length) return { ...rest, latlng: null }
+
+  // Prisma's numeric arrays cannot contain nulls. Restore the missing samples
+  // before the route is indexed by time, downsampled or combined with sensors.
+  const indices = stream.extrasMeta?.gpsSampleIndices
+  const length = Math.max(stream.time?.length ?? 0, lat.length)
+  const latlng: GpsSamples = new Array(length).fill(null)
+  for (let i = 0; i < lat.length; i++) {
+    const sample = indices?.[i] ?? i
+    if (!Number.isInteger(sample) || sample < 0 || sample >= length) continue
+    if (Number.isFinite(lat[i]) && Number.isFinite(lng[i])) latlng[sample] = [lat[i], lng[i]]
+  }
+  if (indices) {
+    rest.extrasMeta = { ...rest.extrasMeta }
+    delete rest.extrasMeta.gpsSampleIndices
+  }
+  return { ...rest, latlng: latlng.some(Boolean) ? latlng : null }
+}
+
+// Lean reads normally omit metadata. Only a shorter route can require an index lookup.
+async function normalizeV2Rows(rows: any[]): Promise<NormalizedStream[]> {
+  const compact = rows.filter(
+    (row) => row.lat?.length && row.lat.length < row.time?.length && !('extrasMeta' in row)
+  )
+  if (!compact.length) return rows.map(normalizeV2)
+  const metadata = await prisma.workoutStreamV2.findMany({
+    where: { workoutId: { in: compact.map((row) => row.workoutId) } },
+    select: { workoutId: true, extrasMeta: true, updatedAt: true }
+  })
+  const byId = new Map(metadata.map((row) => [row.workoutId, row]))
+  return rows.map((row) => {
+    const saved = byId.get(row.workoutId)
+    if (!saved) return normalizeV2(row)
+    const current = saved.updatedAt?.getTime() === row.updatedAt?.getTime()
+    const normalized = normalizeV2({
+      ...row,
+      lat: current ? row.lat : null,
+      extrasMeta: saved.extrasMeta
+    })
+    Reflect.deleteProperty(normalized, 'extrasMeta')
+    return normalized
+  })
 }
 
 function hasUsableStreamData(stream: NormalizedStream | null): stream is NormalizedStream {
@@ -77,7 +119,7 @@ export function sanitizeFloatStreamArray(values: readonly unknown[] | null | und
   return values.map((value) => {
     if (value == null || !Number.isFinite(Number(value))) return 0
     const n = Number(value)
-    return Number.isInteger(n) ? n + 1e-9 : n
+    return Number.isInteger(n) ? n + WHOLE_NUMBER_OFFSET : n
   })
 }
 
@@ -95,13 +137,15 @@ export function sanitizeBooleanStreamArray(values: boolean[] | null | undefined)
 export function splitLatlngPoints(latlng: readonly unknown[] | null | undefined): {
   lat: number[]
   lng: number[]
+  gpsSampleIndices?: number[]
 } {
   if (!latlng?.length) return { lat: [], lng: [] }
 
   const lat: number[] = []
   const lng: number[] = []
 
-  for (const point of latlng) {
+  let gpsSampleIndices: number[] | undefined
+  for (const [index, point] of latlng.entries()) {
     if (!Array.isArray(point) || point.length < 2) continue
 
     const latVal = point[0]
@@ -109,11 +153,15 @@ export function splitLatlngPoints(latlng: readonly unknown[] | null | undefined)
     if (latVal == null || lngVal == null) continue
     if (!Number.isFinite(Number(latVal)) || !Number.isFinite(Number(lngVal))) continue
 
+    if (index !== lat.length) {
+      gpsSampleIndices ??= lat.map((_, i) => i)
+      gpsSampleIndices.push(index)
+    }
     lat.push(Number(latVal))
     lng.push(Number(lngVal))
   }
 
-  return { lat, lng }
+  return gpsSampleIndices ? { lat, lng, gpsSampleIndices } : { lat, lng }
 }
 
 /**
@@ -133,7 +181,7 @@ const V2_ARRAY_WRITE_SANITIZERS: Record<string, (values: any) => Array<number | 
   velocity: sanitizeFloatStreamArray,
   heartrate: sanitizeIntStreamArray,
   cadence: sanitizeIntStreamArray,
-  watts: sanitizeIntStreamArray,
+  watts: (values) => sanitizeIntStreamArray(values && replaceImplausiblePower(values)),
   altitude: sanitizeFloatStreamArray,
   grade: sanitizeFloatStreamArray,
   moving: sanitizeBooleanStreamArray,
@@ -253,8 +301,28 @@ export type WorkoutStreamSeriesField =
   | 'lapSplits'
   | 'hrZoneTimes'
   | 'powerZoneTimes'
+  | 'extrasMeta'
+
+type ZoneSeries = {
+  time: number[] | null
+  heartrate: number[] | null
+  watts: number[] | null
+  extrasMeta?: unknown
+}
 
 export interface FindManyByWorkoutIdsOptions {
+  /**
+   * Throw when the database could not answer, for callers that conclude something from a missing
+   * recording. A row that can't be decoded is still left out: another attempt would not read it.
+   */
+  throwOnFailure?: boolean
+
+  /**
+   * Reads through this transaction. Only for `fields: []`. A failed query aborts the transaction, so
+   * use it with `throwOnFailure`.
+   */
+  tx?: Prisma.TransactionClient
+
   /**
    * Extra columns to fetch beyond the mandatory baseline. When omitted
    * (undefined), every column is fetched -- this is the original/default
@@ -369,7 +437,7 @@ function buildV1Select(
  * The columns below drive a raw-SQL fallback read that repairs those rows on
  * the way out with `array_replace(col, NULL, 0)`.
  *
- * **NULL element -> 0, never dropped.** Every series in a WorkoutStreamV2 row
+ * GPS uses JSON to preserve missing positions. Other NULL elements become 0. Every series in a WorkoutStreamV2 row
  * is index-aligned with `time`; `array_remove()` would shorten one series and
  * silently shift every later sample against the clock, corrupting the chart
  * rather than patching it. Coercing to 0 keeps the alignment and follows the
@@ -449,6 +517,7 @@ function v2RepairColumnSql(column: string): Prisma.Sql {
   if (V2_INT_ARRAY_COLUMN_SET.has(column)) {
     return Prisma.sql`array_replace(${ref}, NULL::integer, 0) AS ${ref}`
   }
+  if (column === 'lat' || column === 'lng') return Prisma.sql`array_to_json(${ref}) AS ${ref}`
   if (V2_FLOAT_ARRAY_COLUMN_SET.has(column)) {
     return Prisma.sql`array_replace(${ref}, NULL::double precision, 0::double precision) AS ${ref}`
   }
@@ -527,14 +596,14 @@ async function readV2WithNullRepair(
  * infrastructure error (pool timeout, statement timeout, connection reset)
  * degrades immediately to the pre-CW-453 behaviour of returning nothing.
  * Without that gate a single unhealthy database would fan a 200-id chunk out
- * into 200 concurrent `findUnique` calls -- and `findManyByWorkoutIds` runs its
- * chunks through `Promise.all`, so a 1000-id read would answer a database that
- * just reported itself unhealthy with ~1000 simultaneous pool acquisitions.
+ * into 200 extra `findUnique` calls.
  */
 async function readV2Chunk(
   workoutIds: readonly string[],
   select: Record<string, true> | undefined,
-  operation: string
+  operation: string,
+  numericJson = false,
+  throwOnFailure = false
 ): Promise<any[]> {
   if (workoutIds.length === 0) return []
   const findManyArgs = {
@@ -543,12 +612,16 @@ async function readV2Chunk(
   }
 
   try {
+    if (numericJson && select) return await readNumericSeries(workoutIds, Object.keys(select))
     return await (prisma as any).workoutStreamV2.findMany(findManyArgs)
   } catch (error) {
     logStreamReadFailure(operation, 'WorkoutStreamV2', workoutIds, error)
     // Not a decode failure -> there is nothing for the repair read to fix, and
     // retrying a struggling database harder is the last thing it needs.
-    if (extractDecodeColumn(error) === null) return []
+    if (extractDecodeColumn(error) === null) {
+      if (throwOnFailure) throw error
+      return []
+    }
   }
 
   const columns = select ? Object.keys(select) : ALL_V2_COLUMNS
@@ -558,22 +631,24 @@ async function readV2Chunk(
     logStreamReadFailure(`${operation}:null-repair`, 'WorkoutStreamV2', workoutIds, error)
     // Same gate: per-row isolation only earns its N queries when the failure is
     // a decode error that a subset of the rows may not share.
-    if (extractDecodeColumn(error) === null) return []
+    if (extractDecodeColumn(error) === null) {
+      if (throwOnFailure) throw error
+      return []
+    }
   }
 
-  const rows = await Promise.all(
-    workoutIds.map(async (workoutId) => {
-      try {
-        return await (prisma as any).workoutStreamV2.findUnique({
-          where: { workoutId },
-          ...(select ? { select } : {})
-        })
-      } catch (error) {
-        logStreamReadFailure(`${operation}:per-row`, 'WorkoutStreamV2', [workoutId], error)
-        return null
-      }
-    })
-  )
+  const rows = await readInPairs(workoutIds, async (workoutId) => {
+    try {
+      return await (prisma as any).workoutStreamV2.findUnique({
+        where: { workoutId },
+        ...(select ? { select } : {})
+      })
+    } catch (error) {
+      logStreamReadFailure(`${operation}:per-row`, 'WorkoutStreamV2', [workoutId], error)
+      if (throwOnFailure && extractDecodeColumn(error) === null) throw error
+      return null
+    }
+  })
   return rows.filter((row) => row != null)
 }
 
@@ -588,6 +663,16 @@ function powerVersion(table: 'v1' | 'v2', updatedAt: Date) {
  * of how many workouts a caller asks for at once.
  */
 const WORKOUT_ID_CHUNK_SIZE = 200
+
+// Leave connections in the default ten-slot pool for other requests, even
+// when both stream versions are needed. Keep the order of the input chunks.
+async function readInPairs<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = []
+  for (let i = 0; i < items.length; i += 2) {
+    results.push(...(await Promise.all(items.slice(i, i + 2).map(read))))
+  }
+  return results
+}
 
 function chunkArray<T>(items: readonly T[], size: number): T[][] {
   if (items.length <= size) return [items as T[]]
@@ -604,6 +689,8 @@ type StreamPresenceRow = {
   workoutId: string
   createdAt: Date
   updatedAt: Date
+  hasVelocity: boolean
+  hasMapOrHeartRate: boolean
   hasData: boolean | null
 }
 
@@ -613,13 +700,17 @@ type StreamPresenceRow = {
  * `latlng` (normalizeV2 derives latlng from lat/lng). Each disjunct is written
  * so it can only be TRUE/FALSE per column -- the outer COALESCE then turns the
  * all-NULL case (row exists, every probed column NULL) into FALSE.
+ *
+ * pg_column_size() instead of array_length(), which would read and decompress
+ * the whole series: an empty array takes up to 16 bytes, one with an element at
+ * least 25.
  */
 const V2_HAS_DATA_SQL = Prisma.sql`COALESCE(
-  COALESCE(array_length("time", 1), 0) > 0
-  OR COALESCE(array_length("heartrate", 1), 0) > 0
-  OR COALESCE(array_length("watts", 1), 0) > 0
-  OR COALESCE(array_length("velocity", 1), 0) > 0
-  OR COALESCE(array_length("lat", 1), 0) > 0
+  COALESCE(pg_column_size("time"), 0) > 16
+  OR COALESCE(pg_column_size("heartrate"), 0) > 16
+  OR COALESCE(pg_column_size("watts"), 0) > 16
+  OR COALESCE(pg_column_size("velocity"), 0) > 16
+  OR COALESCE(pg_column_size("lat"), 0) > 16
   OR ("hrZoneTimes" IS NOT NULL AND jsonb_typeof("hrZoneTimes") <> 'null')
   OR ("powerZoneTimes" IS NOT NULL AND jsonb_typeof("powerZoneTimes") <> 'null'),
   false
@@ -655,6 +746,8 @@ function toPresenceStream(row: StreamPresenceRow): NormalizedStream {
     workoutId: row.workoutId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    hasVelocity: row.hasVelocity,
+    hasMapOrHeartRate: row.hasMapOrHeartRate,
     time: null,
     distance: null,
     velocity: null,
@@ -700,25 +793,30 @@ function toPresenceStream(row: StreamPresenceRow): NormalizedStream {
 async function findStreamPresenceByWorkoutIds(
   workoutIds: string[],
   /** Collects the workouts whose usable data is in the legacy V1 table. */
-  v1Ids?: Set<string>
+  v1Ids?: Set<string>,
+  throwOnFailure = false,
+  db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma
 ): Promise<Map<string, NormalizedStream>> {
   const result = new Map<string, NormalizedStream>()
 
-  const v2Chunks = await Promise.all(
-    chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-      prisma
-        .$queryRaw<StreamPresenceRow[]>(
-          Prisma.sql`
-            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData"
+  const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+    db
+      .$queryRaw<StreamPresenceRow[]>(
+        Prisma.sql`
+            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData",
+              COALESCE(pg_column_size("velocity"), 0) > 16 AS "hasVelocity",
+              (COALESCE(pg_column_size("heartrate"), 0) > 16 OR
+                (COALESCE(pg_column_size("lat"), 0) > 16 AND COALESCE(pg_column_size("lng"), 0) > 16)
+              ) AS "hasMapOrHeartRate"
             FROM "WorkoutStreamV2"
             WHERE "workoutId" IN (${Prisma.join(chunk)})
           `
-        )
-        .catch((error) => {
-          logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStreamV2', chunk, error)
-          return [] as StreamPresenceRow[]
-        })
-    )
+      )
+      .catch((error) => {
+        logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStreamV2', chunk, error)
+        if (throwOnFailure) throw error
+        return [] as StreamPresenceRow[]
+      })
   )
 
   const missingIds: string[] = []
@@ -737,21 +835,26 @@ async function findStreamPresenceByWorkoutIds(
 
   if (missingIds.length === 0) return result
 
-  const v1Chunks = await Promise.all(
-    chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-      prisma
-        .$queryRaw<StreamPresenceRow[]>(
-          Prisma.sql`
-            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData"
+  const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+    db
+      .$queryRaw<StreamPresenceRow[]>(
+        Prisma.sql`
+            SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData",
+              COALESCE(jsonb_typeof("velocity") = 'array' AND "velocity" <> '[]'::jsonb,false) AS "hasVelocity",
+              COALESCE(
+                (jsonb_typeof("heartrate") = 'array' AND "heartrate" <> '[]'::jsonb) OR
+                (jsonb_typeof("latlng") = 'array' AND "latlng" <> '[]'::jsonb),
+                false
+              ) AS "hasMapOrHeartRate"
             FROM "WorkoutStream"
             WHERE "workoutId" IN (${Prisma.join(chunk)})
           `
-        )
-        .catch((error) => {
-          logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStream', chunk, error)
-          return [] as StreamPresenceRow[]
-        })
-    )
+      )
+      .catch((error) => {
+        logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStream', chunk, error)
+        if (throwOnFailure) throw error
+        return [] as StreamPresenceRow[]
+      })
   )
 
   for (const row of v1Chunks.flat()) {
@@ -769,14 +872,19 @@ export const workoutStreamRepository = {
     options?: FindManyByWorkoutIdsOptions
   ): Promise<NormalizedStream | null> {
     if (options?.series) {
-      const map = await this.findSeriesByWorkoutIds([workoutId], options.series)
+      const map = await this.findSeriesByWorkoutIds([workoutId], options.series, options)
       return map.get(workoutId) ?? null
     }
 
     const baselineOnly = options?.baselineOnly === true
     const fields = baselineOnly ? [] : options?.fields
     if (!baselineOnly && fields !== undefined && fields.length === 0) {
-      const presence = await findStreamPresenceByWorkoutIds([workoutId])
+      const presence = await findStreamPresenceByWorkoutIds(
+        [workoutId],
+        undefined,
+        options?.throwOnFailure,
+        options?.tx
+      )
       return presence.get(workoutId) ?? null
     }
 
@@ -784,17 +892,17 @@ export const workoutStreamRepository = {
     // readV2Chunk() falls back to the NULL-repairing raw read, so a row with
     // NULL array elements yields usable series instead of dropping through to
     // the (production-empty) V1 table and returning null. CW-453.
-    const [v2] = await readV2Chunk([workoutId], v2Select, 'findByWorkoutId')
-    if (v2) {
-      const normalized = normalizeV2(v2)
-      if (hasUsableStreamData(normalized)) return normalized
-    }
+    const [v2] = await normalizeV2Rows(
+      await readV2Chunk([workoutId], v2Select, 'findByWorkoutId', false, options?.throwOnFailure)
+    )
+    if (v2 && hasUsableStreamData(v2)) return v2
 
     const v1Select = buildV1Select(fields) as any
     const v1 = await prisma.workoutStream
       .findUnique({ where: { workoutId }, ...(v1Select ? { select: v1Select } : {}) })
       .catch((error) => {
         logStreamReadFailure('findByWorkoutId', 'WorkoutStream', [workoutId], error)
+        if (options?.throwOnFailure) throw error
         return null
       })
     if (!v1) return null
@@ -827,7 +935,7 @@ export const workoutStreamRepository = {
     if (workoutIds.length === 0) return result
 
     if (options?.series) {
-      return this.findSeriesByWorkoutIds(workoutIds, options.series)
+      return this.findSeriesByWorkoutIds(workoutIds, options.series, options)
     }
 
     // `baselineOnly` wins over `fields`: it means "the mandatory baseline and
@@ -840,25 +948,30 @@ export const workoutStreamRepository = {
     // it in SQL instead of hauling six per-second arrays per workout across
     // the wire (CW-296).
     if (!baselineOnly && fields !== undefined && fields.length === 0) {
-      return findStreamPresenceByWorkoutIds(workoutIds)
+      return findStreamPresenceByWorkoutIds(
+        workoutIds,
+        undefined,
+        options?.throwOnFailure,
+        options?.tx
+      )
     }
 
     const v2Select = buildV2Select(fields)
 
-    const v2Chunks = await Promise.all(
-      chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds')
+    const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds', false, options?.throwOnFailure).then(
+        normalizeV2Rows
       )
     )
-    const v2Records: any[] = v2Chunks.flat()
+    const v2Records = v2Chunks.flat()
 
     const missingIds: string[] = []
-    for (const r of v2Records) {
-      const normalized = normalizeV2(r)
+    for (const normalized of v2Records) {
+      const id = normalized.workoutId
       if (hasUsableStreamData(normalized)) {
-        result.set(r.workoutId, normalized)
+        result.set(id, normalized)
       } else {
-        missingIds.push(r.workoutId)
+        missingIds.push(id)
       }
     }
 
@@ -869,18 +982,17 @@ export const workoutStreamRepository = {
 
     if (missingIds.length > 0) {
       const v1Select = buildV1Select(fields) as any
-      const v1Chunks = await Promise.all(
-        chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-          prisma.workoutStream
-            .findMany({
-              where: { workoutId: { in: chunk } },
-              ...(v1Select ? { select: v1Select } : {})
-            })
-            .catch((error) => {
-              logStreamReadFailure('findManyByWorkoutIds', 'WorkoutStream', chunk, error)
-              return []
-            })
-        )
+      const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+        prisma.workoutStream
+          .findMany({
+            where: { workoutId: { in: chunk } },
+            ...(v1Select ? { select: v1Select } : {})
+          })
+          .catch((error) => {
+            logStreamReadFailure('findManyByWorkoutIds', 'WorkoutStream', chunk, error)
+            if (options?.throwOnFailure) throw error
+            return []
+          })
       )
       const v1Records = v1Chunks.flat()
       for (const r of v1Records) {
@@ -903,16 +1015,19 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<WorkoutStreamSeriesField>
+    series: ReadonlyArray<WorkoutStreamSeriesField>,
+    options: { numericJson?: boolean; throwOnFailure?: boolean } = {}
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 
     const v1Ids = new Set<string>()
-    const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids)
+    const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids, options.throwOnFailure)
     const v2Select: Record<string, true> = { workoutId: true }
     const v1Select: Record<string, true> = { workoutId: true }
     for (const column of series) {
       if (column === 'latlng') {
+        v2Select.time = true
+        v2Select.extrasMeta = true
         v2Select.lat = true
         v2Select.lng = true
         v1Select.latlng = true
@@ -924,21 +1039,24 @@ export const workoutStreamRepository = {
 
     const v2Ids = [...streams.keys()].filter((id) => !v1Ids.has(id))
     const [v2Chunks, v1Chunks] = await Promise.all([
-      Promise.all(
-        chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-          readV2Chunk(chunk, v2Select, 'findSeriesByWorkoutIds')
+      readInPairs(chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+        readV2Chunk(
+          chunk,
+          v2Select,
+          'findSeriesByWorkoutIds',
+          options.numericJson,
+          options.throwOnFailure
         )
       ),
       v1Ids.size
-        ? Promise.all(
-            chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-              prisma.workoutStream
-                .findMany({ where: { workoutId: { in: chunk } }, select: v1Select as any })
-                .catch((error) => {
-                  logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
-                  return []
-                })
-            )
+        ? readInPairs(chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+            prisma.workoutStream
+              .findMany({ where: { workoutId: { in: chunk } }, select: v1Select as any })
+              .catch((error) => {
+                logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
+                if (options.throwOnFailure) throw error
+                return []
+              })
           )
         : Promise.resolve([] as any[][])
     ])
@@ -948,15 +1066,9 @@ export const workoutStreamRepository = {
       const stream = streams.get(row.workoutId)
       if (!stream) continue
       if (wantsLatlng) {
-        const { lat, lng, ...rest } = row
-        const latlng: [number, number][] | null =
-          Array.isArray(lat) && lat.length > 0
-            ? (lat as number[]).map((latVal: number, i: number) => [
-                latVal,
-                (lng as number[])[i] ?? 0
-              ])
-            : null
-        Object.assign(stream, rest, { latlng })
+        const { time, extrasMeta: _meta, ...rest } = normalizeV2(row)
+        Object.assign(stream, rest)
+        if (series.includes('time')) stream.time = time
       } else {
         Object.assign(stream, row)
       }
@@ -981,27 +1093,23 @@ export const workoutStreamRepository = {
     }
     if (workoutIds.length === 0) return result
 
-    const v2Chunks = await Promise.all(
-      chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+    const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
           SELECT "workoutId", "updatedAt" FROM "WorkoutStreamV2"
           WHERE "workoutId" IN (${Prisma.join(chunk)}) AND cardinality("watts") > 0
         `)
-      )
     )
     collect('v2', v2Chunks.flat())
 
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
 
-    const v1Chunks = await Promise.all(
-      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
+    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.$queryRaw<Array<{ workoutId: string; updatedAt: Date }>>(Prisma.sql`
           SELECT "workoutId", "updatedAt" FROM "WorkoutStream"
           WHERE "workoutId" IN (${Prisma.join(chunk)})
             AND jsonb_typeof("watts") = 'array' AND "watts" <> '[]'::jsonb
         `)
-      )
     )
     collect('v1', v1Chunks.flat())
 
@@ -1022,7 +1130,8 @@ export const workoutStreamRepository = {
    * `version` names the row the series came from, as findPowerVersionsByWorkoutIds does.
    */
   async findWattsByWorkoutIds(
-    workoutIds: string[]
+    workoutIds: string[],
+    options: { numericJson?: boolean } = {}
   ): Promise<Map<string, { watts: number[]; time: number[] | null; version?: string }>> {
     const result = new Map<string, { watts: number[]; time: number[] | null; version?: string }>()
     type PowerRow = { workoutId: string; watts: unknown; time: unknown; updatedAt?: Date }
@@ -1041,13 +1150,12 @@ export const workoutStreamRepository = {
 
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
 
-    const v2Chunks = await Promise.all(
-      chunks.map((chunk) =>
-        readV2Chunk(
-          chunk,
-          { workoutId: true, watts: true, time: true, updatedAt: true },
-          'findWattsByWorkoutIds'
-        )
+    const v2Chunks = await readInPairs(chunks, (chunk) =>
+      readV2Chunk(
+        chunk,
+        { workoutId: true, watts: true, time: true, updatedAt: true },
+        'findWattsByWorkoutIds',
+        options.numericJson
       )
     )
 
@@ -1056,18 +1164,16 @@ export const workoutStreamRepository = {
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
 
-    const v1Chunks = await Promise.all(
-      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.workoutStream
-          .findMany({
-            where: { workoutId: { in: chunk } },
-            select: { workoutId: true, watts: true, time: true, updatedAt: true }
-          })
-          .catch((error) => {
-            logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
-            return []
-          })
-      )
+    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.workoutStream
+        .findMany({
+          where: { workoutId: { in: chunk } },
+          select: { workoutId: true, watts: true, time: true, updatedAt: true }
+        })
+        .catch((error) => {
+          logStreamReadFailure('findWattsByWorkoutIds', 'WorkoutStream', chunk, error)
+          return []
+        })
     )
 
     collect('v1', v1Chunks.flat() as PowerRow[])
@@ -1097,10 +1203,8 @@ export const workoutStreamRepository = {
 
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
 
-    const v2Chunks = await Promise.all(
-      chunks.map((chunk) =>
-        readV2Chunk(chunk, { workoutId: true, extrasMeta: true }, 'findExtrasMetaByWorkoutIds')
-      )
+    const v2Chunks = await readInPairs(chunks, (chunk) =>
+      readV2Chunk(chunk, { workoutId: true, extrasMeta: true }, 'findExtrasMetaByWorkoutIds')
     )
 
     for (const record of v2Chunks.flat() as Array<{ workoutId: string; extrasMeta: unknown }>) {
@@ -1112,18 +1216,16 @@ export const workoutStreamRepository = {
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
 
-    const v1Chunks = await Promise.all(
-      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.workoutStream
-          .findMany({
-            where: { workoutId: { in: chunk } },
-            select: { workoutId: true, extrasMeta: true }
-          })
-          .catch((error) => {
-            logStreamReadFailure('findExtrasMetaByWorkoutIds', 'WorkoutStream', chunk, error)
-            return []
-          })
-      )
+    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.workoutStream
+        .findMany({
+          where: { workoutId: { in: chunk } },
+          select: { workoutId: true, extrasMeta: true }
+        })
+        .catch((error) => {
+          logStreamReadFailure('findExtrasMetaByWorkoutIds', 'WorkoutStream', chunk, error)
+          return []
+        })
     )
 
     for (const record of v1Chunks.flat() as Array<{ workoutId: string; extrasMeta: unknown }>) {
@@ -1148,11 +1250,11 @@ export const workoutStreamRepository = {
     const select = { workoutId: true, hrZoneTimes: true, powerZoneTimes: true } as const
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
 
-    const v2Chunks = await Promise.all(
-      chunks.map((chunk) => readV2Chunk(chunk, select, 'findZoneTimesByWorkoutIds'))
+    const v2Chunks = await readInPairs(chunks, (chunk) =>
+      readV2Chunk(chunk, select, 'findZoneTimesByWorkoutIds')
     )
 
-    const hasValidZones = (val: unknown) => Array.isArray(val) && val.length >= 5
+    const hasValidZones = (val: unknown) => Array.isArray(val) && val.length > 0
     for (const record of v2Chunks.flat() as Array<{
       workoutId: string
       hrZoneTimes: unknown
@@ -1169,18 +1271,16 @@ export const workoutStreamRepository = {
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
 
-    const v1Chunks = await Promise.all(
-      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.workoutStream
-          .findMany({
-            where: { workoutId: { in: chunk } },
-            select
-          })
-          .catch((error) => {
-            logStreamReadFailure('findZoneTimesByWorkoutIds', 'WorkoutStream', chunk, error)
-            return []
-          })
-      )
+    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.workoutStream
+        .findMany({
+          where: { workoutId: { in: chunk } },
+          select
+        })
+        .catch((error) => {
+          logStreamReadFailure('findZoneTimesByWorkoutIds', 'WorkoutStream', chunk, error)
+          return []
+        })
     )
 
     for (const record of v1Chunks.flat() as Array<{
@@ -1202,30 +1302,26 @@ export const workoutStreamRepository = {
   /**
    * Lean fallback series read for zone distribution when cached zone times are missing.
    * Reads only `time` plus the requested `heartrate` and/or `watts` arrays (never GPS/velocity).
+   * Power comes with `extrasMeta`, which tells where the meter was off.
    */
   async findZoneFallbackSeriesByWorkoutIds(
     workoutIds: string[],
     options: { heartrate?: boolean; watts?: boolean }
-  ): Promise<
-    Map<string, { time: number[] | null; heartrate: number[] | null; watts: number[] | null }>
-  > {
-    const result = new Map<
-      string,
-      { time: number[] | null; heartrate: number[] | null; watts: number[] | null }
-    >()
+  ): Promise<Map<string, ZoneSeries>> {
+    const result = new Map<string, ZoneSeries>()
     if (workoutIds.length === 0 || (!options.heartrate && !options.watts)) return result
 
     const select: Record<string, true> = { workoutId: true, time: true }
     if (options.heartrate) select.heartrate = true
-    if (options.watts) select.watts = true
+    if (options.watts) select.watts = select.extrasMeta = true
 
     const hasRequestedSeries = (record: any) =>
       (options.heartrate && Array.isArray(record.heartrate) && record.heartrate.length > 0) ||
       (options.watts && Array.isArray(record.watts) && record.watts.length > 0)
 
     const chunks = chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE)
-    const v2Chunks = await Promise.all(
-      chunks.map((chunk) => readV2Chunk(chunk, select, 'findZoneFallbackSeriesByWorkoutIds'))
+    const v2Chunks = await readInPairs(chunks, (chunk) =>
+      readV2Chunk(chunk, select, 'findZoneFallbackSeriesByWorkoutIds')
     )
 
     for (const record of v2Chunks.flat() as any[]) {
@@ -1233,7 +1329,8 @@ export const workoutStreamRepository = {
         result.set(record.workoutId, {
           time: Array.isArray(record.time) ? record.time : null,
           heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
-          watts: Array.isArray(record.watts) ? record.watts : null
+          watts: Array.isArray(record.watts) ? record.watts : null,
+          ...(options.watts && { extrasMeta: record.extrasMeta })
         })
       }
     }
@@ -1241,23 +1338,16 @@ export const workoutStreamRepository = {
     const missingIds = workoutIds.filter((id) => !result.has(id))
     if (missingIds.length === 0) return result
 
-    const v1Chunks = await Promise.all(
-      chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        prisma.workoutStream
-          .findMany({
-            where: { workoutId: { in: chunk } },
-            select: select as any
-          })
-          .catch((error) => {
-            logStreamReadFailure(
-              'findZoneFallbackSeriesByWorkoutIds',
-              'WorkoutStream',
-              chunk,
-              error
-            )
-            return []
-          })
-      )
+    const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
+      prisma.workoutStream
+        .findMany({
+          where: { workoutId: { in: chunk } },
+          select: select as any
+        })
+        .catch((error) => {
+          logStreamReadFailure('findZoneFallbackSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
+          return []
+        })
     )
 
     for (const record of v1Chunks.flat() as any[]) {
@@ -1265,7 +1355,8 @@ export const workoutStreamRepository = {
         result.set(record.workoutId, {
           time: Array.isArray(record.time) ? record.time : null,
           heartrate: Array.isArray(record.heartrate) ? record.heartrate : null,
-          watts: Array.isArray(record.watts) ? record.watts : null
+          watts: Array.isArray(record.watts) ? record.watts : null,
+          ...(options.watts && { extrasMeta: record.extrasMeta })
         })
       }
     }
@@ -1330,7 +1421,7 @@ export const workoutStreamRepository = {
       cadence?: number[] | null
       watts?: number[] | null
       altitude?: number[] | null
-      latlng?: [number, number][] | null
+      latlng?: GpsSamples | null
       grade?: number[] | null
       moving?: boolean[] | null
       temp?: number[] | null
@@ -1369,7 +1460,27 @@ export const workoutStreamRepository = {
       targetPower,
       ...meta
     } = data
-    const { lat, lng } = splitLatlngPoints(latlng)
+    const { lat, lng, gpsSampleIndices } = splitLatlngPoints(latlng)
+    if (latlng !== undefined) {
+      // Trailing gaps can be reconstructed from the time stream alone.
+      const extras =
+        meta.extrasMeta === undefined
+          ? (
+              await prisma.workoutStreamV2.findUnique({
+                where: { workoutId },
+                select: { extrasMeta: true }
+              })
+            )?.extrasMeta
+          : meta.extrasMeta
+      const previous =
+        extras && typeof extras === 'object' && !Array.isArray(extras)
+          ? (extras as Record<string, unknown>)
+          : {}
+      if (gpsSampleIndices || 'gpsSampleIndices' in previous) {
+        const { gpsSampleIndices: _old, ...rest } = previous
+        meta.extrasMeta = gpsSampleIndices ? { ...rest, gpsSampleIndices } : rest
+      }
+    }
 
     const rawSeries: Record<string, unknown> = {
       lat,
@@ -1412,6 +1523,13 @@ export const workoutStreamRepository = {
       if (column in updateData) updateData[column] = writeData[column]
     }
 
+    const channels = THRESHOLD_CHANNELS.filter(
+      (channel) => time?.length && writeData[channel].some((value: number) => value > 0)
+    )
+    const stored =
+      channels.length > 0 ? await readThresholdChannels(workoutId).catch(() => channels) : []
+    const hasNewChannel = channels.some((channel) => !stored.includes(channel))
+
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
         where: { workoutId },
@@ -1420,7 +1538,7 @@ export const workoutStreamRepository = {
           ...writeData
         },
         update: { ...updateData, updatedAt: new Date() },
-        select: { id: true, workoutId: true }
+        select: { id: true, workoutId: true, updatedAt: true }
       })
 
     // Retrying once handles any concurrent unique-key race on workoutId (CW-1053).
@@ -1447,6 +1565,53 @@ export const workoutStreamRepository = {
       })
     }
 
+    if (hasNewChannel) {
+      const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
+      await thresholdDetectionService.detectFromLateStreams(workoutId)
+    }
+
     return saved
   }
+}
+
+/** The channels that tell a threshold of the athlete. */
+const THRESHOLD_CHANNELS = ['heartrate', 'watts', 'velocity'] as const
+
+/** Which of them a stored recording has readings of. A missing sensor can be stored as zeros. */
+async function readThresholdChannels(workoutId: string) {
+  const [row] = await prisma.$queryRaw<Record<string, boolean | null>[]>`
+    SELECT 0 < ANY("heartrate") AS "heartrate", 0 < ANY("watts") AS "watts",
+      0 < ANY("velocity") AS "velocity"
+    FROM "WorkoutStreamV2"
+    WHERE "workoutId" = ${workoutId} AND cardinality("time") > 0`
+  return THRESHOLD_CHANNELS.filter((channel) => row?.[channel])
+}
+
+// Avoid a Prisma conversion per sample. Postgres quotes non-finite floats in JSON.
+async function readNumericSeries(ids: readonly string[], columns: string[]) {
+  const numeric = columns.filter(
+    (k) => V2_INT_ARRAY_COLUMN_SET.has(k) || V2_FLOAT_ARRAY_COLUMN_SET.has(k)
+  )
+  const fields = columns.map((k) => {
+    if (!V2_COLUMN_SET.has(k)) throw new Error('Invalid recording column')
+    const column = Prisma.raw('"' + k + '"')
+    return numeric.includes(k) ? Prisma.sql`array_to_json(${column})::text AS ${column}` : column
+  })
+  const rows = await prisma.$queryRaw<Record<string, unknown>[]>(
+    Prisma.sql`SELECT ${Prisma.join(fields)} FROM "WorkoutStreamV2" WHERE "workoutId" IN (${Prisma.join([...ids])})`
+  )
+  for (const row of rows) {
+    for (const k of numeric) {
+      const raw = row[k]
+      if (typeof raw !== 'string') continue
+      const samples = JSON.parse(raw)
+      for (let i = 0; i < samples.length; i++) {
+        if (samples[i] === null && (k === 'lat' || k === 'lng')) continue
+        if (samples[i] === null) samples[i] = 0
+        else if (typeof samples[i] === 'string') samples[i] = Number(samples[i])
+      }
+      row[k] = samples
+    }
+  }
+  return rows
 }

@@ -76,7 +76,7 @@
                         {{ workout.title }}
                       </div>
                       <div class="flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">
-                        <span>{{ formatDay(workout.date) }}</span>
+                        <span>{{ formatDay(workout) }}</span>
                         <span v-if="workout.durationSec">
                           {{ formatDuration(workout.durationSec) }}
                         </span>
@@ -86,6 +86,7 @@
                     <MiniWorkoutChart
                       v-if="workout.structuredWorkout"
                       :workout="workout"
+                      :sport-settings="workout.chartThresholds"
                       class="h-10 w-20 shrink-0"
                     />
                     <UIcon
@@ -107,6 +108,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
+  import { publicPlanDay } from '~/components/plans/publicPlanDay'
 
   const { t } = useTranslate('share')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -181,9 +183,14 @@
     return formatLocalizedDate(d, { month: 'short', day: 'numeric', timeZone: 'UTC' })
   }
 
-  function formatDay(d: string | Date) {
-    if (!d) return ''
-    return formatLocalizedDate(d, { weekday: 'short', timeZone: 'UTC' })
+  function formatDay(workout: any) {
+    const day = publicPlanDay(workout)
+    if (day === undefined) return ''
+    // 2024-01-01 was a Monday
+    return formatLocalizedDate(new Date(Date.UTC(2024, 0, 1 + day)), {
+      weekday: 'short',
+      timeZone: 'UTC'
+    })
   }
 
   function formatDuration(seconds: number) {

@@ -1,4 +1,9 @@
-import { findAdjustedHandSetLoad, markHandSetLoad } from '../server/utils/template-load'
+import {
+  findAdjustedHandSetLoad,
+  isTemplateSessionEdited,
+  markHandSetLoad
+} from '../server/utils/template-load'
+import { strengthSessionTss } from '../shared/strength-load'
 import { plannedStepReps } from '../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
@@ -10,9 +15,13 @@ import { formatPromptDistanceUnitRule } from '../server/utils/ai-prompt-format'
 import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { findShownFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
+import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -31,6 +40,8 @@ import {
   buildPlannedWorkoutGenerationContext
 } from './utils/workout-targeting'
 import { buildStructurePublishFields } from '../server/utils/planned-workout-structure-sync'
+import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
+import { resolvePreservedPlannedDurationSec } from '../server/utils/planned-workout-manual-structure-edit'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import {
   failStructureGenerationTaskFromPayload,
@@ -76,6 +87,7 @@ import {
   normalizeStructuredWorkoutForPersistence,
   selectStepIntensity,
   settleStepLength,
+  collectStrengthExercises,
   computeStrengthExerciseMetrics,
   hasRenderableStructure
 } from '../server/utils/structured-workout-persistence'
@@ -609,7 +621,8 @@ function validateStructuredCoverage(params: {
     }
   }
 
-  if (looksLikeIntervalWorkout(workout)) {
+  // Strength sessions have no interval steps, whatever their title says.
+  if (!isStrengthWorkoutType(workout.type) && looksLikeIntervalWorkout(workout)) {
     const workBlocks = countWorkBlocks(steps)
     const repeated = hasRepeatBlock(steps)
     if (!repeated && workBlocks < 3) {
@@ -638,7 +651,7 @@ type AdjustStructuredWorkoutPayload = {
 
 export async function runAdjustStructuredWorkout(
   payload: AdjustStructuredWorkoutPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { plannedWorkoutId, workoutTemplateId, adjustments } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -744,6 +757,14 @@ export async function runAdjustStructuredWorkout(
       durationSec: workout.durationSec
     })
 
+    // The requested changes are written into `workout` below, so what was stored is kept apart.
+    const storedSession = structuredClone({
+      type: workout.type,
+      durationSec: workout.durationSec,
+      workIntensity: workout.workIntensity,
+      structuredWorkout: workout.structuredWorkout
+    })
+
     const requestedGeneratorMode = resolveStructureGeneratorModeForWorkout(workout.type || '')
     const generatorMode = payload.generatorOverride ?? requestedGeneratorMode
     console.log('[AdjustStructuredWorkout] Generator mode resolved', {
@@ -762,12 +783,22 @@ export async function runAdjustStructuredWorkout(
 
     // A run takes one unit of the allowance, so only its first successful call is counted.
     let countedUsageId: string | null = null
+    const discardResult = async () => {
+      if (countedUsageId) {
+        await releaseRunUsage({
+          userId: workout.userId,
+          operation: 'adjust_structured_workout',
+          usageId: countedUsageId
+        })
+      }
+      return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
+    }
     let hasCountedCall = await hasRetriedRunUsage({
       userId: workout.userId,
       entityId: entityId!,
       operation: 'adjust_structured_workout',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
 
     if (!payload.quotaCheckedAtEnqueue && !hasCountedCall) {
@@ -810,9 +841,10 @@ export async function runAdjustStructuredWorkout(
     logStage('subscription-check-passed', { effectiveTier })
 
     // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type,
+      workout.user.ftp
     )
     const {
       targetPolicy,
@@ -845,8 +877,8 @@ export async function runAdjustStructuredWorkout(
       intensity: workout.workIntensity
     })
 
-    const userAge = calculateAge(workout.user.dob)
     const timezone = await getUserTimezone(workout.userId)
+    const userAge = calculateAge(workout.user.dob, timezone)
     logStage('resolved-timezone', { timezone, userAge: userAge || null })
 
     const contextProfile = resolveStructureContextProfile({
@@ -866,7 +898,8 @@ export async function runAdjustStructuredWorkout(
 
     // Resolve Metrics
     // 0 means unknown: never invent an FTP.
-    const ftp: number = sportSettings?.ftp || workout.user.ftp || 0
+    const ftp: number =
+      (await findShownFtp(workout.userId, workout, sportSettings?.ftp || workout.user.ftp)) || 0
     const targetFormatPolicy = ftp
       ? configuredFormatPolicy
       : {
@@ -1172,11 +1205,9 @@ OUTPUT JSON matching the schema.`
       })
 
       totals = calculateTotals(structure.steps || [])
-      const strengthExercisesForMetrics = Array.isArray(structure?.blocks)
-        ? structure.blocks.flatMap((b: any) => (Array.isArray(b?.steps) ? b.steps : []))
-        : structure.exercises
+      const strengthExercisesForMetrics = collectStrengthExercises(structure)
       const validationStrengthMetrics =
-        Array.isArray(strengthExercisesForMetrics) && strengthExercisesForMetrics.length > 0
+        strengthExercisesForMetrics.length > 0
           ? computeStrengthExerciseMetrics(strengthExercisesForMetrics)
           : { durationSec: 0, tss: 0, workIntensity: null }
       const validationDurationSec = totals.duration + validationStrengthMetrics.durationSec
@@ -1457,23 +1488,11 @@ OUTPUT JSON matching the schema.`
     const totalDistance = computedTotals.distance
     let totalDuration = computedTotals.duration
     let totalTSS = computedTotals.tss
-    if (Array.isArray(structure.exercises) && structure.exercises.length > 0) {
-      const strengthMetrics = computeStrengthExerciseMetrics(structure.exercises)
+    const strengthExercises = collectStrengthExercises(structure)
+    if (strengthExercises.length > 0) {
+      const strengthMetrics = computeStrengthExerciseMetrics(strengthExercises)
       totalDuration += strengthMetrics.durationSec
       totalTSS += strengthMetrics.tss
-    }
-    if (Array.isArray(structure.blocks) && structure.blocks.length > 0) {
-      let blockDuration = 0
-      for (const block of structure.blocks) {
-        const blockSteps = Array.isArray(block?.steps) ? block.steps : []
-        for (const step of blockSteps) {
-          blockDuration += Number(step?.durationSeconds || step?.duration || 0)
-        }
-      }
-      totalDuration += blockDuration
-      if (blockDuration > 0 && totalTSS === 0) {
-        totalTSS += (blockDuration / 3600) * 40
-      }
     }
     logStage('structure-normalized', {
       totalDistance,
@@ -1546,9 +1565,24 @@ OUTPUT JSON matching the schema.`
         zoneProfileSnapshot: canonicalStructure.zoneProfileSnapshot,
         expectedGenerationRevision: payload.generationRevision,
         syncStatus: workout.syncStatus,
-        refs: { ftp, lthr, maxHr, thresholdPace },
+        refs: {
+          ...resolveSportLoadTargeting(sportSettings).refs,
+          ftp,
+          lthr,
+          maxHr,
+          thresholdPace
+        },
         fallbackOrder: targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
-        preservePlannedDuration: workout.durationSec,
+        // The duration that was asked for is only met roughly; what counts is that of the steps.
+        preservePlannedDuration: resolvePreservedPlannedDurationSec({
+          canonical: canonicalStructure,
+          existingDurationSec: workout.durationSec,
+          refs: { ftp, lthr, maxHr, thresholdPace },
+          fallbackOrder: targetPolicy.fallbackOrder as Array<
+            'power' | 'heartRate' | 'pace' | 'rpe'
+          >,
+          workoutType: workout.type
+        }),
         extra: {
           ...(adjustments.intensity
             ? { workIntensity: getIntensityScore(adjustments.intensity) }
@@ -1561,20 +1595,16 @@ OUTPUT JSON matching the schema.`
             : {})
         }
       })
-      if (write.stale) {
-        if (countedUsageId) {
-          await releaseRunUsage({
-            userId: workout.userId,
-            operation: 'adjust_structured_workout',
-            usageId: countedUsageId
-          })
-        }
-        return finalizeAndReturn({ success: false, stale: true, entityId, entityType })
-      }
+      if (write.stale) return discardResult()
       const updatedWorkout = await prisma.plannedWorkout.findUnique({
         where: { id: plannedWorkoutId! }
       })
       if (!updatedWorkout) throw new Error('Planned workout disappeared during adjustment')
+      await refreshStoredFuelingPlans(
+        updatedWorkout.userId,
+        [updatedWorkout.date],
+        'AdjustStructure'
+      )
       await publishActivityEvent(updatedWorkout.userId, {
         scope: 'calendar',
         entityType: 'planned_workout',
@@ -1666,26 +1696,38 @@ OUTPUT JSON matching the schema.`
       const current = await (prisma as any).workoutTemplate.findUnique({
         where: { id: workoutTemplateId! }
       })
-      const handSetLoad = current
-        ? await findAdjustedHandSetLoad(current, canonicalStructure, [workout.userId])
-        : null
-      const updatedTemplate = await (prisma as any).workoutTemplate.update({
-        where: { id: workoutTemplateId! },
-        data: {
-          structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
-          durationSec: adjustments.durationMinutes
-            ? adjustments.durationMinutes * 60
-            : totalDuration > 0
-              ? totalDuration
-              : null,
-          tss: handSetLoad ?? (totalTSS > 0 ? Math.round(totalTSS) : null),
-          workIntensity: adjustments.intensity
-            ? getIntensityScore(adjustments.intensity)
-            : totalTSS > 0 && totalDuration > 0
-              ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))
-              : null
-        }
-      })
+      if (!current || isTemplateSessionEdited(storedSession, current)) return discardResult()
+      const handSetLoad = await findAdjustedHandSetLoad(current, canonicalStructure, [
+        workout.userId
+      ])
+      // A strength session is rated by its length, which the athlete just chose.
+      const calculatedTss =
+        adjustments.durationMinutes && !structure.steps?.length
+          ? strengthSessionTss(adjustments.durationMinutes * 60)
+          : Math.round(totalTSS)
+      const updatedTemplate = await (prisma as any).workoutTemplate
+        .update({
+          where: { id: workoutTemplateId!, updatedAt: current.updatedAt },
+          data: {
+            structuredWorkout: markHandSetLoad(canonicalStructure, handSetLoad !== null),
+            durationSec: adjustments.durationMinutes
+              ? adjustments.durationMinutes * 60
+              : totalDuration > 0
+                ? totalDuration
+                : null,
+            tss: handSetLoad ?? (calculatedTss > 0 ? calculatedTss : null),
+            workIntensity: adjustments.intensity
+              ? getIntensityScore(adjustments.intensity)
+              : totalTSS > 0 && totalDuration > 0
+                ? parseFloat(Math.sqrt((36 * totalTSS) / totalDuration).toFixed(2))
+                : null
+          }
+        })
+        .catch((error: any) => {
+          if (error?.code === 'P2025') return null
+          throw error
+        })
+      if (!updatedTemplate) return discardResult()
       logStage('template-updated', {
         updatedDurationSec: updatedTemplate.durationSec,
         updatedTss: updatedTemplate.tss,
@@ -1708,7 +1750,7 @@ export const adjustStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: AdjustStructuredWorkoutPayload, { ctx }) =>
-    runAdjustStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runAdjustStructuredWorkout(payload, { runId: ctx.run.id, ctx })
 })
 
 function getIntensityScore(intensity: string): number {

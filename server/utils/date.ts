@@ -1,6 +1,10 @@
+import { getStartOfLocalDateUTC } from '../../shared/local-day'
+import { dateForFormat } from '../../shared/clock-time'
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { addDays, startOfDay, endOfDay, subDays, startOfYear, differenceInYears } from 'date-fns'
 import { prisma } from './db'
+import { startOfWeekUtc } from '../../shared/calendar-week'
+import { calendarDaysBetween } from '../../shared/event-dates'
+import { ageOn } from '../../shared/age'
 
 export const DEFAULT_TIMEZONE = 'UTC'
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -15,11 +19,13 @@ const WEEKDAY_INDEX: Record<string, number> = {
 }
 
 /**
- * Calculate age from Date of Birth
+ * The athlete's age today, in their timezone
  */
-export function calculateAge(dob: Date | null | undefined): number | null {
-  if (!dob) return null
-  return differenceInYears(new Date(), new Date(dob))
+export function calculateAge(
+  dob: Date | string | null | undefined,
+  timezone?: string | null
+): number | null {
+  return ageOn(dob, getUserLocalDate(timezone || DEFAULT_TIMEZONE))
 }
 
 /**
@@ -44,37 +50,14 @@ export async function getUserTimezone(userId: string): Promise<string> {
  * will return 15:00 UTC previous day (00:00 Tokyo).
  */
 export function getStartOfDayUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    // Convert UTC date to Zoned Time
-    const zonedDate = toZonedTime(date, timezone)
-    // Get start of day in that zone (keeps the "face value" time but is just a Date struct)
-    const zonedStart = startOfDay(zonedDate)
-    // Convert that "face value" start time back to a real UTC timestamp
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return new Date(new Date(date).setUTCHours(0, 0, 0, 0))
-  }
+  return getStartOfLocalDateUTC(timezone, formatUserDate(date, timezone))
 }
 
 /**
  * Get the end of the day in UTC for a specific timezone.
  */
 export function getEndOfDayUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const zonedEnd = endOfDay(zonedDate)
-    const result = fromZonedTime(zonedEnd, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return new Date(new Date(date).setUTCHours(23, 59, 59, 999))
-  }
+  return getEndOfLocalDateUTC(timezone, formatUserDate(date, timezone))
 }
 
 /**
@@ -85,33 +68,16 @@ export function getStartOfDaysAgoUTC(
   days: number,
   date: Date = new Date()
 ): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const pastDate = subDays(zonedDate, days)
-    const zonedStart = startOfDay(pastDate)
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    return startOfDay(subDays(date, days))
-  }
+  const day = shiftUtcCalendarDate(getUserLocalDate(timezone, date), -days)
+  return getStartOfLocalDateUTC(timezone, formatDateUTC(day))
 }
 
 /**
  * Get the start of the current year in UTC for a specific timezone.
  */
 export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const zonedStart = startOfYear(zonedDate)
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    return startOfYear(date)
-  }
+  const year = getUserLocalDate(timezone, date).getUTCFullYear()
+  return getStartOfLocalDateUTC(timezone, `${year}-01-01`)
 }
 
 /**
@@ -119,13 +85,13 @@ export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Da
  */
 export function formatUserTime(date: Date, timezone: string, formatStr: string = 'HH:mm'): string {
   try {
-    return format(toZonedTime(date, timezone), formatStr)
+    return format(dateForFormat(date, timezone, formatStr), formatStr)
   } catch (e) {
     return format(date, formatStr)
   }
 }
 
-const NAIVE_LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
+const NAIVE_LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/
 const TIME_ONLY_RE = /^\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/
 
 /**
@@ -175,9 +141,9 @@ export function formatUserDate(
   formatStr: string = 'yyyy-MM-dd'
 ): string {
   try {
-    return format(toZonedTime(date, timezone), formatStr)
+    return format(dateForFormat(date, timezone, formatStr), formatStr)
   } catch (e) {
-    return format(date, formatStr)
+    return formatDateUTC(date, formatStr)
   }
 }
 
@@ -215,8 +181,7 @@ export function toStoredDay(date: Date, timezone: string): Date {
 
 /** Calendar days from the athlete's today to a stored day, matching the printed date. */
 export function daysUntilStoredDay(date: Date, timezone: string, now: Date = new Date()): number {
-  const day = Date.parse(formatStoredDay(date, timezone))
-  return Math.round((day - Date.parse(formatUserDate(now, timezone))) / (24 * 60 * 60 * 1000))
+  return calendarDaysBetween(formatUserDate(now, timezone), formatStoredDay(date, timezone))
 }
 
 export function parseCalendarDate(dateStr: string): Date | null {
@@ -283,6 +248,9 @@ const resolveWeekdayReference = (
     if (delta <= 0) delta += 7
   } else if (qualifier === 'last') {
     if (delta >= 0) delta -= 7
+  } else {
+    // "This Sunday" is the end of the current week, which starts on Monday.
+    delta = ((targetDay + 6) % 7) - ((currentDay + 6) % 7)
   }
 
   return shiftUtcCalendarDate(baseDate, delta)
@@ -388,7 +356,7 @@ export function adjustCalendarDate(baseDateInput: string, amount: number) {
     }
   }
 
-  const resolvedDate = addDays(baseDate, amount)
+  const resolvedDate = shiftUtcCalendarDate(baseDate, amount)
   return {
     success: true as const,
     resolvedDate,
@@ -418,15 +386,20 @@ export function buildZonedDateTimeFromUtcDate(
     if (typeof m === 'number' && Number.isFinite(m)) minute = m
   }
 
+  if (hour >= 24) {
+    if (hour !== 24 || minute !== 0) return new Date(NaN)
+    return getStartOfLocalDateUTC(timezone, formatDateUTC(shiftUtcCalendarDate(date, 1)))
+  }
+
   const dateStr = formatDateUTC(date, 'yyyy-MM-dd')
   const hh = String(hour).padStart(2, '0')
   const mm = String(minute).padStart(2, '0')
-  const localDate = new Date(`${dateStr}T${hh}:${mm}:00`)
+  const localDate = `${dateStr}T${hh}:${mm}:00`
 
   try {
     return fromZonedTime(localDate, timezone)
   } catch (e) {
-    return localDate
+    return new Date(localDate)
   }
 }
 
@@ -441,56 +414,43 @@ export function getUserLocalDate(timezone: string = 'UTC', date: Date = new Date
   } catch (e) {
     // Fallback using provided date or now
     const d = date || new Date()
-    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
   }
 }
 
 /**
  * Parse the date of a completed workout, which is stored as an instant. A calendar date
- * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone.
+ * (YYYY-MM-DD) has no time, so it becomes noon of that day in the user's timezone. A time
+ * without an offset is the user's clock time; with one it stays as it is.
  */
 export function parseWorkoutInstant(value: string, timezone: string): Date {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? fromZonedTime(`${value}T12:00:00`, timezone)
+  if (ISO_DATE_RE.test(value)) return fromZonedTime(`${value}T12:00:00`, timezone)
+  return NAIVE_LOCAL_DATETIME_RE.test(value)
+    ? (parseDateTimeInTimezone(value, timezone) ?? new Date(Number.NaN))
     : new Date(value)
 }
 
-/**
- * Convert a calendar date string (YYYY-MM-DD) to a UTC timestamp
- * representing the start of that day in the user's timezone.
- */
-export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date {
-  try {
-    const result = fromZonedTime(`${dateStr}T00:00:00`, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
-      throw new RangeError('Invalid time value')
-    }
-    return result
-  } catch (e) {
-    return new Date(`${dateStr}T00:00:00Z`)
-  }
-}
+export { getStartOfLocalDateUTC }
 
 /**
  * Convert a calendar date string (YYYY-MM-DD) to a UTC timestamp
  * representing the end of that day in the user's timezone.
  */
 export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
-  try {
-    const result = fromZonedTime(`${dateStr}T23:59:59.999`, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
-      throw new RangeError('Invalid time value')
-    }
-    return result
-  } catch (e) {
-    return new Date(`${dateStr}T23:59:59.999Z`)
-  }
+  const day = parseCalendarDate(dateStr)
+  if (!day) return new Date(Number.NaN)
+  const tomorrow = formatDateUTC(shiftUtcCalendarDate(day, 1))
+  return new Date(getStartOfLocalDateUTC(timezone, tomorrow).getTime() - 1)
 }
 
 /** When something entered now for a calendar day (UTC midnight) happened: this time on that day. */
 export function getEntryTimeOnDay(day: Date, timezone: string, now: Date = new Date()): Date {
   if (getTimestampDateKey(now, timezone) === formatDateUTC(day)) return now
   return buildZonedDateTimeFromUtcDate(day, formatUserTime(now, timezone), timezone)
+}
+
+export function adminWeekStarts(today: Date) {
+  const thisWeekStart = startOfWeekUtc(today)
+  const lastWeekStart = getStartOfDaysAgoUTC('UTC', 7, thisWeekStart)
+  return { thisWeekStart, lastWeekStart }
 }

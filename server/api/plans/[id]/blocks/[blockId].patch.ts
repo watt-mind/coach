@@ -4,7 +4,8 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import {
   findPlanWorkoutIds,
   relinkPlanWorkouts,
-  shiftPlanDates
+  shiftPlanDates,
+  trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -17,11 +18,13 @@ import {
   calculateWeekTargets,
   countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek
+  isAddedWeekRecovery,
+  rhythmWeeks
 } from '../../../../utils/plans/week-targets'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const updateBlockSchema = z.object({
   name: z.string().optional(),
@@ -68,7 +71,9 @@ export default defineEventHandler(async (event) => {
 
   let movedPublishedIds: string[] = []
   let queuedRemovals = 0
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -76,7 +81,19 @@ export default defineEventHandler(async (event) => {
       blockId!,
       {
         include: {
-          plan: { select: { recoveryRhythm: true, weeklyVolumeMinutes: true } },
+          plan: {
+            select: {
+              recoveryRhythm: true,
+              weeklyVolumeMinutes: true,
+              blocks: {
+                select: {
+                  type: true,
+                  order: true,
+                  weeks: { select: { isRecovery: true, weekNumber: true } }
+                }
+              }
+            }
+          },
           weeks: { orderBy: { weekNumber: 'asc' } }
         }
       },
@@ -105,14 +122,29 @@ export default defineEventHandler(async (event) => {
           volumeMinutes: (block.plan as any).weeklyVolumeMinutes,
           today
         })
-        const recoveryRhythm =
-          recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
+        // Null removes the block's override, which only an omitted field keeps.
+        const override =
+          recoveryWeekIndex === undefined ? block.recoveryWeekIndex : recoveryWeekIndex
+        const recoveryRhythm = override || (block.plan as any).recoveryRhythm || 4
 
         const planWeeks = await tx.trainingWeek.findMany({
           where: { block: { trainingPlanId: planId } },
-          select: { isRecovery: true, startDate: true, endDate: true }
+          select: {
+            isRecovery: true,
+            volumeTargetMinutes: true,
+            tssTarget: true,
+            startDate: true,
+            endDate: true
+          }
         })
         let loadingWeekOrdinal = countLoadingWeeks(planWeeks, today, lastWeek.endDate)
+
+        const planBlocks: Parameters<typeof rhythmWeeks>[0] = (block.plan as any).blocks
+        const before = rhythmWeeks([
+          ...planBlocks.filter((b) => b.order < block.order),
+          { ...block, type: blockType }
+        ])
+        const [next] = rhythmWeeks(planBlocks.filter((b) => b.order > block.order))
 
         for (let i = 1; i <= deltaWeeks; i++) {
           const newWeekNumber = block.durationWeeks + i
@@ -122,7 +154,13 @@ export default defineEventHandler(async (event) => {
           const endDate = new Date(startDate)
           endDate.setUTCDate(endDate.getUTCDate() + 6)
 
-          const isRecovery = isRecoveryWeek(newWeekNumber, recoveryRhythm, blockType)
+          const isRecovery = isAddedWeekRecovery({
+            before,
+            next: i === deltaWeeks ? next : undefined,
+            recoveryRhythm,
+            blockType
+          })
+          before.push({ isRecovery, blockType })
           if (!isRecovery && endDate >= today) loadingWeekOrdinal++
           const targets = calculateWeekTargets({
             blockType,
@@ -180,7 +218,9 @@ export default defineEventHandler(async (event) => {
     )
 
     return updatedBlock
-  })
+  }, USER_LOCK_TRANSACTION)
+
+  await refreshFueling()
 
   await processQueuedRemovals(queuedRemovals)
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)

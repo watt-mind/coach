@@ -9,6 +9,11 @@ describe('isMutatingChatTool', () => {
     expect(isMutatingChatTool('adjust_planned_workout')).toBe(true)
   })
 
+  it('starts one profile report per request (CW-1437)', () => {
+    expect(isMutatingChatTool('generate_athlete_profile')).toBe(true)
+    expect(isMutatingChatTool('generate_report')).toBe(true)
+  })
+
   it('keeps existing mutating tools classified as mutating', () => {
     expect(isMutatingChatTool('create_planned_workout')).toBe(true)
     expect(isMutatingChatTool('log_nutrition_meal')).toBe(true)

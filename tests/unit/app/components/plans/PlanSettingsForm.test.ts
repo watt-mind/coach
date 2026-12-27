@@ -2,6 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import PlanSettingsForm from '../../../../../app/components/plans/PlanSettingsForm.vue'
@@ -82,12 +83,12 @@ describe('PlanSettingsForm (CW-1218)', () => {
   it('saves open availability changes first, and stops when that fails', async () => {
     const { wrapper, vm, fetchMock } = await mountForm()
     const days = [{ dayOfWeek: 1, slots: [] }]
-    vm.availabilityForm = { getAvailability: () => days }
+    vm.availabilityForm = { getChangedDays: () => days }
     fetchMock.mockRejectedValueOnce(new Error('offline'))
 
     await vm.save(true)
     expect(fetchMock.mock.calls).toEqual([
-      ['/api/availability', { method: 'POST', body: { availability: days } }]
+      ['/api/availability', { method: 'PATCH', body: { availability: days } }]
     ])
     expect(wrapper.emitted('saved')).toBeUndefined()
 
@@ -96,9 +97,45 @@ describe('PlanSettingsForm (CW-1218)', () => {
     expect(wrapper.emitted('saved')).toEqual([[true]])
   })
 
+  it('keeps availability changes while the editor is collapsed', async () => {
+    const { vm, fetchMock } = await mountForm()
+    fetchMock.mockResolvedValueOnce([])
+    await vm.toggleAvailability()
+    await flushPromises()
+    const days = [{ dayOfWeek: 1, slots: [] }]
+    vm.availabilityForm.getChangedDays = () => days
+    await vm.toggleAvailability()
+    await flushPromises()
+
+    await vm.save(false)
+    expect(fetchMock.mock.calls[1]).toEqual([
+      '/api/availability',
+      { method: 'PATCH', body: { availability: days } }
+    ])
+  })
+
   it('does not accept an emptied volume', async () => {
     const { vm } = await mountForm()
     vm.volumeHours = ''
     expect(vm.isValid).toBe(false)
+  })
+
+  it('locks the fields while the settings are saved', async () => {
+    const pending = Promise.withResolvers<unknown>()
+    vi.stubGlobal('$fetch', () => pending.promise)
+    const wrapper = await mountSuspended(PlanSettingsForm, { props: { plan } })
+    const saving = (wrapper.vm as any).save(false)
+    await nextTick()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('fieldset').find('textarea').exists()).toBe(true)
+    // Browsers send pointerdown inside a disabled fieldset, which opens a select
+    const selects = wrapper.findAll('fieldset [role="combobox"]')
+    expect(selects).toHaveLength(2)
+    for (const select of selects) expect(select.attributes('disabled')).toBeDefined()
+
+    pending.resolve({})
+    await saving
+    await nextTick()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined()
   })
 })

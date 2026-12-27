@@ -48,12 +48,19 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { endLabelsPlugin } from '~/utils/chart-end-labels'
-  import { recoveryStatus, usualRange, type UsualRange } from '~/utils/recovery-baseline'
+  import {
+    baselineStart,
+    minimumBaselineReadings,
+    recoveryStatus,
+    usualRange,
+    type UsualRange
+  } from '~/utils/recovery-baseline'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
   import { getWellnessEventsForDate, type WellnessOverlayEvent } from '~/utils/wellness-events'
 
   const props = defineProps<{
+    history?: any[]
     wellnessData: any[]
     wellnessEvents?: WellnessOverlayEvent[]
     loading: boolean
@@ -68,6 +75,7 @@
   const { formatLocalizedDate } = useLocalizedDate()
   const userStore = useUserStore()
   const theme = useTheme()
+  const { dayKey: athleteDay } = useAthleteDay()
 
   const defaultSettings = {
     type: 'line',
@@ -100,38 +108,75 @@
     })
   })
 
-  const chartWellnessData = computed(() =>
-    [...props.wellnessData]
-      .filter((w) => w.hrv && w.restingHr)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-  )
+  /** A line reaches over two missed days; a longer break stays open. */
+  const MAX_BRIDGED_DAYS = 3
 
-  const chartDateKeys = computed(() =>
-    chartWellnessData.value.map((w) => new Date(w.date).toISOString().slice(0, 10))
-  )
+  const dayKey = (value: string | Date) => new Date(value).toISOString().slice(0, 10)
 
-  const labels = computed(() =>
-    chartWellnessData.value.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  // Every calendar day, so that a break in the readings and what happened in it keep their place.
+  const chartWellnessData = computed(() => {
+    const byDay = new Map(props.wellnessData.map((w) => [dayKey(w.date), w]))
+    const days = props.wellnessData
+      .filter((w) => w.hrv || w.restingHr)
+      .map((w) => dayKey(w.date))
+      .sort()
+    if (!days.length) return []
+
+    // Up to today, for what was logged after the last reading
+    const today = athleteDay.value
+    let last = days.at(-1)!
+    for (const event of filteredWellnessEvents.value) {
+      const end = dayKey(event.endAt) < today ? dayKey(event.endAt) : today
+      if (end > last) last = end
+    }
+
+    const rows: any[] = []
+    for (let day = +new Date(days[0]!); day <= +new Date(last); day += 86_400_000) {
+      const key = dayKey(new Date(day))
+      rows.push(byDay.get(key) ?? { date: new Date(day).toISOString() })
+    }
+    return rows
+  })
+
+  const chartDateKeys = computed(() => chartWellnessData.value.map((w) => dayKey(w.date)))
+
+  const labels = computed(() => {
+    const days = chartDateKeys.value
+    const spansYears = days[0]?.slice(0, 4) !== days.at(-1)?.slice(0, 4)
+    return days.map((date) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: spansYears ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
     )
-  )
+  })
 
   // The usual range as it stood on each day.
   function rangesOf(key: 'hrv' | 'restingHr') {
     const size = settings.value.baselineDays || 30
-    const data = chartWellnessData.value
-    return data.map((_, index) =>
-      usualRange(
-        data.slice(Math.max(0, index - size + 1), index + 1).map((w) => w[key]),
-        settings.value.stdDevMultiplier || 1
-      )
-    )
+    const history = [...(props.history ?? props.wellnessData)]
+      .filter((w) => w[key])
+      .sort((a, b) => +new Date(a.date) - +new Date(b.date))
+    let start = 0
+    let end = 0
+    return chartWellnessData.value.map((w) => {
+      const day = +new Date(w.date)
+      while (end < history.length && +new Date(history[end].date) <= day) end++
+      const from = baselineStart(day, size)
+      while (start < end && +new Date(history[start].date) < from) start++
+      const readings = history.slice(start, end).map((record) => record[key])
+      return readings.length >= minimumBaselineReadings(size)
+        ? usualRange(readings, settings.value.stdDevMultiplier || 1)
+        : null
+    })
   }
 
-  function band(ranges: UsualRange[]) {
+  function band(ranges: (UsualRange | null)[]) {
     if (!settings.value.showBand) return []
-    const edge = (values: number[], fill: string | false) => ({
-      data: values.map(Math.round),
+    const edge = (values: (number | undefined)[], fill: string | false) => ({
+      data: values.map((value) => (value == null ? null : Math.round(value))),
       isBand: true,
       borderColor: 'transparent',
       backgroundColor: theme.colors.value.chartGrid,
@@ -143,14 +188,30 @@
     })
     return [
       edge(
-        ranges.map((range) => range.high),
+        ranges.map((range) => range?.high),
         false
       ),
       edge(
-        ranges.map((range) => range.low),
+        ranges.map((range) => range?.low),
         '-1'
       )
     ]
+  }
+
+  const reading = (value: number | null | undefined) => (value ? Math.round(value) : null)
+
+  /** Whether no line reaches this reading, which then needs a point to be seen. */
+  function isAlone(values: (number | null)[], index: number) {
+    const near = [
+      ...values.slice(Math.max(0, index - MAX_BRIDGED_DAYS), index),
+      ...values.slice(index + 1, index + 1 + MAX_BRIDGED_DAYS)
+    ]
+    return values[index] != null && near.every((value) => value == null)
+  }
+
+  const breakLongGaps = {
+    borderColor: (line: { p0DataIndex: number; p1DataIndex: number }) =>
+      line.p1DataIndex - line.p0DataIndex > MAX_BRIDGED_DAYS ? 'transparent' : undefined
   }
 
   const hrvRanges = computed(() => rangesOf('hrv'))
@@ -158,17 +219,20 @@
   const hrvData = computed(() => {
     const data = chartWellnessData.value
 
+    const values = data.map((w) => reading(w.hrv))
+
     // Only days below the usual range get a point; everything else is just the line.
-    const pointColors = data.map((w, i) =>
-      w.hrv < hrvRanges.value[i]!.low ? chartColors.red : 'transparent'
-    )
+    const pointColors = data.map((w, i) => {
+      if (w.hrv && w.hrv < (hrvRanges.value[i]?.low ?? 0)) return chartColors.red
+      return isAlone(values, i) ? chartColors.blue : 'transparent'
+    })
 
     const datasets: any[] = [
       {
         type: 'bar',
         order: 3,
         label: t.value('chart_sleep_title'),
-        data: data.map((w) => w.sleepHours || 0),
+        data: data.map((w) => w.sleepHours ?? null),
         backgroundColor: chartAlpha('blue', theme.isDark.value ? 0.1 : 0.05),
         borderColor: 'transparent',
         borderWidth: 0,
@@ -180,7 +244,7 @@
       {
         type: settings.value.type || 'line',
         label: t.value('chart_hrv_title'),
-        data: data.map((w) => Math.round(w.hrv)),
+        data: values,
         borderColor: chartColors.blue,
         backgroundColor: settings.value.type === 'bar' ? chartColors.blue : 'transparent',
         fill: false,
@@ -193,6 +257,7 @@
         pointRadius: settings.value.type === 'bar' ? 0 : 3,
         pointHoverRadius: 7,
         spanGaps: true,
+        segment: breakLongGaps,
         // Metadata for tooltips/annotations
         metadata: data.map((w, i) => {
           const events = []
@@ -208,7 +273,7 @@
               w.injury?.toLowerCase().includes('sick'))
           )
             events.push(`🤒 ${t.value('hrv_chart_event_sickness')}`)
-          if (settings.value.showSleep && w.sleepHours > 0 && w.sleepHours < 6)
+          if (settings.value.showSleep && w.sleepHours != null && w.sleepHours < 6)
             events.push(`😴 ${t.value('hrv_chart_event_poor_sleep')}`)
 
           // High Strain: Check if TSS is high relative to baseline (CTL)
@@ -226,23 +291,30 @@
     return { labels: labels.value, datasets: [...datasets, ...band(hrvRanges.value)] }
   })
 
-  const rhrData = computed(() => ({
-    labels: labels.value,
-    datasets: [
-      {
-        label: t.value('chart_rhr_title'),
-        data: chartWellnessData.value.map((w) => Math.round(w.restingHr)),
-        borderColor: chartColors.red,
-        borderWidth: 2,
-        tension: settings.value.smooth ? 0.4 : 0,
-        pointRadius: 0,
-        pointHoverRadius: 6,
-        order: 1,
-        endLabel: (value: number) => `${value}`
-      },
-      ...band(rangesOf('restingHr'))
-    ]
-  }))
+  const rhrData = computed(() => {
+    const values = chartWellnessData.value.map((w) => reading(w.restingHr))
+
+    return {
+      labels: labels.value,
+      datasets: [
+        {
+          label: t.value('chart_rhr_title'),
+          data: values,
+          borderColor: chartColors.red,
+          borderWidth: 2,
+          tension: settings.value.smooth ? 0.4 : 0,
+          pointRadius: values.map((_, i) => (isAlone(values, i) ? 3 : 0)),
+          pointBackgroundColor: chartColors.red,
+          pointHoverRadius: 6,
+          spanGaps: true,
+          segment: breakLongGaps,
+          order: 1,
+          endLabel: (value: number) => `${value}`
+        },
+        ...band(rangesOf('restingHr'))
+      ]
+    }
+  })
 
   // Both plots use the same axis width, so a day sits at the same place in each.
   const axisWidth = (scale: { width: number }) => {
@@ -276,7 +348,9 @@
         },
         tooltip: {
           ...theme.colors.value.chartTooltip,
-          filter: (item: any) => !item.dataset.isBand,
+          // A night without a reading has no bar and no line in the tooltip
+          filter: (item: any) =>
+            !item.dataset.isBand && !(item.dataset.yAxisID === 'y2' && item.raw === null),
           callbacks: tooltip
         }
       },
@@ -333,8 +407,9 @@
           const hrvItem = items.find((i) => i.dataset.label === t.value('chart_hrv_title'))
           if (!hrvItem) return ''
 
-          const hrv = hrvItem.parsed.y
           const dataIndex = hrvItem.dataIndex
+          // The stored reading, not the rounded point, as the tile classifies it
+          const hrv = chartWellnessData.value[dataIndex]!.hrv
           const range = hrvRanges.value[dataIndex]
 
           const lines = []

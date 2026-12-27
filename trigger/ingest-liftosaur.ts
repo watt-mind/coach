@@ -1,9 +1,18 @@
+import { importedStrengthLoad } from '../shared/strength-load'
 import './init'
 import { createHash } from 'node:crypto'
 import { logger, task } from '@trigger.dev/sdk/v3'
+import { strengthImportLoads } from './utils/strength-import-loads'
 import { prisma } from '../server/utils/db'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../server/utils/outdated-adherence'
-import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
+import {
+  discardAdherenceIfRemeasured,
+  discardAdherenceIfSetsChanged,
+  readRecordedSets
+} from '../server/utils/outdated-adherence'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
+import { keepManualEdits } from '../server/utils/workout-edits'
+import { lockImportedWorkout } from '../server/utils/lock-imported-workout'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,
@@ -20,6 +29,7 @@ import { bodyMeasurementService } from '../server/utils/services/bodyMeasurement
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { roundToTwoDecimals } from '../server/utils/number'
 import { userIngestionQueue } from './queues'
+import { withSyncFollowUps } from '../server/utils/sync-follow-ups'
 import type { IngestionResult } from './types'
 
 type LiftosaurMeasurementDay = {
@@ -32,6 +42,18 @@ type LiftosaurMeasurementDay = {
 function exerciseExternalId(name: string, equipment: string | null) {
   const identity = `${name.trim().toLowerCase()}|${equipment?.trim().toLowerCase() || ''}`
   return `liftosaur:${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`
+}
+
+/** Whether the stored sets come from a text that could not be read in full. */
+function hasIncompleteSets(rawJson: unknown) {
+  const stored = (rawJson as any)?.liftosaur
+  // `keptSets`: the text was replaced by one that can't be read, but not the sets.
+  if (!stored || stored.keptSets) return false
+  try {
+    return parseLiftosaurWorkout(String(stored.text)).hasUnreadSets
+  } catch {
+    return false
+  }
 }
 
 function inDateWindow(value: Date, startDate: Date, endDate: Date) {
@@ -94,15 +116,17 @@ function providerError(error: unknown, integrationId: string) {
   return error
 }
 
+type Payload = {
+  userId: string
+  startDate: string
+  endDate: string
+}
+
 export const ingestLiftosaurTask = task({
   id: 'ingest-liftosaur',
   queue: userIngestionQueue,
   maxDuration: 900,
-  run: async (payload: {
-    userId: string
-    startDate: string
-    endDate: string
-  }): Promise<IngestionResult> => {
+  run: withSyncFollowUps('IngestLiftosaur', async (payload: Payload): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
     const rangeStart = new Date(startDate)
     const rangeEnd = new Date(endDate)
@@ -132,6 +156,7 @@ export const ingestLiftosaurTask = task({
     let skipped = 0
     let wellnessCount = 0
 
+    const loads = strengthImportLoads(userId)
     try {
       if (ingestWorkouts) {
         const records = await fetchAllLiftosaurHistory(integration.accessToken, {
@@ -141,28 +166,67 @@ export const ingestLiftosaurTask = task({
         logger.log(`[Liftosaur] Fetched ${records.length} history records`)
 
         for (const record of records) {
+          if (record?.id == null || !String(record.id).trim() || typeof record.text !== 'string') {
+            skipped++
+            continue
+          }
+          let parsed
           try {
-            const parsed = parseLiftosaurWorkout(record.text)
+            parsed = parseLiftosaurWorkout(record.text)
             if (parsed.exercises.length === 0) {
               throw new Error('Liftosaur workout contains no parseable exercises.')
             }
-            const externalId = String(record.id)
-            const existing = await prisma.workout.findUnique({
+          } catch (error) {
+            skipped++
+            logger.warn(`[Liftosaur] Skipped history record ${String(record.id)}`, {
+              error: error instanceof Error ? error.message : String(error)
+            })
+            continue
+          }
+          const externalId = String(record.id)
+
+          const { saved, existing, isAnalysisOutdated } = await prisma.$transaction(async (tx) => {
+            // First, as in a merge of copies: that one locks the sets before this workout
+            await lockUser(tx, userId)
+            // Read under the locks: a correction or another import can have saved it meanwhile
+            const existing = await lockImportedWorkout(tx, userId, 'liftosaur', externalId)
+            const storedSets = existing ? await readRecordedSets(existing.id, tx) : null
+            // A text that can't be read in full must not replace the sets of one that could. Sets
+            // that were incomplete already follow the new text, or later corrections would never
+            // arrive.
+            const keepStoredSets =
+              parsed.hasUnreadSets &&
+              !hasIncompleteSets(existing?.rawJson) &&
+              !!storedSets?.some((exercise) => exercise.sets.length > 0)
+
+            const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
               },
-              select: { id: true, manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
-            })
-
-            const saved = await prisma.$transaction(async (tx) => {
-              const workout = await tx.workout.upsert({
-                where: {
-                  userId_source_externalId: { userId, source: 'liftosaur', externalId }
-                },
-                create: {
-                  userId,
-                  source: 'liftosaur',
-                  externalId,
+              create: {
+                userId,
+                source: 'liftosaur',
+                externalId,
+                date: parsed.date,
+                title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
+                description: parsed.program
+                  ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
+                  : parsed.dayName,
+                type: 'WeightTraining',
+                durationSec: parsed.durationSec,
+                ...importedStrengthLoad(parsed.durationSec),
+                rawJson: {
+                  liftosaur: {
+                    id: record.id,
+                    text: record.text,
+                    metadata: parsed.metadata,
+                    warnings: parsed.warnings,
+                    exercises: parsed.exercises
+                  }
+                }
+              },
+              update: keepManualEdits(
+                {
                   date: parsed.date,
                   title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
                   description: parsed.program
@@ -170,103 +234,95 @@ export const ingestLiftosaurTask = task({
                     : parsed.dayName,
                   type: 'WeightTraining',
                   durationSec: parsed.durationSec,
+                  ...importedStrengthLoad(parsed.durationSec, existing),
                   rawJson: {
                     liftosaur: {
                       id: record.id,
                       text: record.text,
                       metadata: parsed.metadata,
                       warnings: parsed.warnings,
-                      exercises: parsed.exercises
+                      exercises: parsed.exercises,
+                      ...(keepStoredSets && { keptSets: true })
                     }
                   }
                 },
-                update: keepManualEdits(
-                  {
-                    date: parsed.date,
-                    title: parsed.dayName || parsed.program || 'Liftosaur Strength Workout',
-                    description: parsed.program
-                      ? `${parsed.program}${parsed.dayName ? ` — ${parsed.dayName}` : ''}`
-                      : parsed.dayName,
-                    type: 'WeightTraining',
-                    durationSec: parsed.durationSec,
-                    rawJson: {
-                      liftosaur: {
-                        id: record.id,
-                        text: record.text,
-                        metadata: parsed.metadata,
-                        warnings: parsed.warnings,
-                        exercises: parsed.exercises
-                      }
-                    }
-                  },
-                  existing
-                )
-              })
-
-              await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
-
-              for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
-                const externalExerciseId = exerciseExternalId(
-                  parsedExercise.name,
-                  parsedExercise.equipment
-                )
-                const exercise = await tx.exercise.upsert({
-                  where: { externalId: externalExerciseId },
-                  create: {
-                    externalId: externalExerciseId,
-                    title: parsedExercise.equipment
-                      ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                      : parsedExercise.name,
-                    type: 'strength',
-                    secondaryMuscles: []
-                  },
-                  update: {
-                    title: parsedExercise.equipment
-                      ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                      : parsedExercise.name
-                  }
-                })
-
-                const workoutExercise = await tx.workoutExercise.create({
-                  data: {
-                    workoutId: workout.id,
-                    exerciseId: exercise.id,
-                    order: exerciseOrder,
-                    notes: parsedExercise.target
-                      ? `Liftosaur target: ${parsedExercise.target}`
-                      : null
-                  }
-                })
-
-                if (parsedExercise.sets.length > 0) {
-                  await tx.workoutSet.createMany({
-                    data: parsedExercise.sets.map((set, setOrder) => ({
-                      workoutExerciseId: workoutExercise.id,
-                      order: setOrder,
-                      type: set.type,
-                      reps: set.reps,
-                      weight: set.weight,
-                      weightUnit: set.weightUnit,
-                      durationSec: set.durationSec,
-                      rpe: set.rpe
-                    }))
-                  })
-                }
-              }
-              return workout
+                existing
+              )
             })
-            await discardAdherenceIfRemeasured(existing, saved)
 
-            if (!existing) newWorkouts++
-            if (parsed.warnings.length > 0) {
-              logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
-                warningCount: parsed.warnings.length
-              })
+            await discardAdherenceIfRemeasured(existing, workout, tx)
+            const isRemeasured = await workoutRepository.markAnalysisOutdatedIfRemeasured(
+              existing,
+              workout,
+              tx
+            )
+            if (keepStoredSets) {
+              return { saved: workout, existing, isAnalysisOutdated: isRemeasured }
             }
-          } catch (error) {
-            skipped++
-            logger.warn(`[Liftosaur] Skipped history record ${String(record.id)}`, {
-              error: error instanceof Error ? error.message : String(error)
+
+            await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+
+            // All athletes share these rows: every import takes them in the same order, or two
+            // could each wait for a row of the other.
+            const titles = new Map<string, string>()
+            for (const { name, equipment } of parsed.exercises) {
+              titles.set(
+                exerciseExternalId(name, equipment),
+                equipment ? `${name}, ${equipment}` : name
+              )
+            }
+            const exerciseIds = new Map<string, string>()
+            for (const [externalId, title] of [...titles].sort(([a], [b]) => (a < b ? -1 : 1))) {
+              const exercise = await tx.exercise.upsert({
+                where: { externalId },
+                create: { externalId, title, type: 'strength', secondaryMuscles: [] },
+                update: { title }
+              })
+              exerciseIds.set(externalId, exercise.id)
+            }
+
+            for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
+              const workoutExercise = await tx.workoutExercise.create({
+                data: {
+                  workoutId: workout.id,
+                  exerciseId: exerciseIds.get(
+                    exerciseExternalId(parsedExercise.name, parsedExercise.equipment)
+                  )!,
+                  order: exerciseOrder,
+                  notes: parsedExercise.target ? `Liftosaur target: ${parsedExercise.target}` : null
+                }
+              })
+
+              if (parsedExercise.sets.length > 0) {
+                await tx.workoutSet.createMany({
+                  data: parsedExercise.sets.map((set, setOrder) => ({
+                    workoutExerciseId: workoutExercise.id,
+                    order: setOrder,
+                    type: set.type,
+                    reps: set.reps,
+                    weight: set.weight,
+                    weightUnit: set.weightUnit,
+                    durationSec: set.durationSec,
+                    rpe: set.rpe
+                  }))
+                })
+              }
+            }
+            const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            return {
+              saved: workout,
+              existing,
+              isAnalysisOutdated: isRemeasured || haveSetsChanged
+            }
+          }, USER_LOCK_TRANSACTION)
+          if (isAnalysisOutdated) await workoutRepository.announceUpdate(saved)
+          loads.record(existing, saved)
+
+          if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)
+            newWorkouts++
+          if (parsed.warnings.length > 0) {
+            logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
+              warningCount: parsed.warnings.length
             })
           }
         }
@@ -373,6 +429,8 @@ export const ingestLiftosaurTask = task({
         }
       })
       throw normalizedError
+    } finally {
+      await loads.refresh()
     }
-  }
+  })
 })

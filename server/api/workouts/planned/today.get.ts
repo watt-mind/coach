@@ -1,33 +1,67 @@
+import type { Prisma } from '@prisma/client'
+import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { getUserTimezone, getUserLocalDate } from '../../../utils/date'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
 
 defineRouteMeta({
   openAPI: {
     tags: ['Workouts'],
-    summary: "Get today's planned workout",
-    description: 'Returns the planned workout for the current date.',
+    summary: "Get today's planned workouts",
+    description:
+      "Returns the planned workouts of the athlete's current date, completed ones included and notes left out, earliest first. A day without any gives an empty array.",
     responses: {
       200: {
         description: 'Success',
         content: {
           'application/json': {
             schema: {
-              type: 'object',
-              nullable: true,
-              properties: {
-                id: { type: 'string' },
-                title: { type: 'string' },
-                description: { type: 'string' },
-                durationSec: { type: 'number' },
-                tss: { type: 'number' },
-                type: { type: 'string' },
-                structuredWorkout: { type: 'object' },
-                completedWorkouts: {
-                  type: 'array',
-                  description: 'The recorded activity, once the workout is done.'
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  userId: { type: 'string' },
+                  externalId: { type: 'string' },
+                  date: { type: 'string', format: 'date-time' },
+                  startTime: { type: 'string', nullable: true },
+                  title: { type: 'string' },
+                  description: { type: 'string', nullable: true },
+                  type: { type: 'string', nullable: true },
+                  category: { type: 'string', nullable: true },
+                  durationSec: { type: 'integer', nullable: true },
+                  distanceMeters: { type: 'number', nullable: true },
+                  tss: { type: 'number', nullable: true },
+                  workIntensity: { type: 'number', nullable: true },
+                  completed: { type: 'boolean', nullable: true },
+                  completionStatus: { type: 'string' },
+                  structuredWorkout: { type: 'object', nullable: true },
+                  lastGenerationSettingsSnapshot: { type: 'object', nullable: true },
+                  createdFromSettingsSnapshot: { type: 'object', nullable: true },
+                  fuelingStrategy: { type: 'string', nullable: true },
+                  targetArea: { type: 'string', nullable: true },
+                  managedBy: { type: 'string' },
+                  trainingWeekId: { type: 'string', nullable: true },
+                  syncStatus: { type: 'string', nullable: true },
+                  modifiedLocally: { type: 'boolean' },
+                  completedWorkouts: {
+                    type: 'array',
+                    description: 'The recorded activity, once the workout is done.',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        type: { type: 'string', nullable: true },
+                        durationSec: { type: 'integer' },
+                        tss: { type: 'number', nullable: true },
+                        trainingLoad: { type: 'number', nullable: true },
+                        hrLoad: { type: 'number', nullable: true },
+                        trimp: { type: 'number', nullable: true }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -47,8 +81,21 @@ export default defineEventHandler(async (event) => {
   const timezone = await getUserTimezone(userId)
   const today = getUserLocalDate(timezone)
 
-  const workouts = await plannedWorkoutRepository.list(userId, {
-    where: { date: today },
+  const completedWorkouts = {
+    where: { isDuplicate: false },
+    select: {
+      id: true,
+      type: true,
+      durationSec: true,
+      ...WORKOUT_LOAD_SELECT
+    },
+    orderBy: { date: 'desc' }
+  } as const
+  type WithRecordings = Prisma.PlannedWorkoutGetPayload<{
+    include: { completedWorkouts: typeof completedWorkouts }
+  }>
+  const workouts = (await plannedWorkoutRepository.list(userId, {
+    where: { date: today, ...NOT_NOTE_WHERE },
     orderBy: [{ startTime: 'asc' }, { tss: 'desc' }],
     select: {
       id: true,
@@ -75,13 +122,12 @@ export default defineEventHandler(async (event) => {
       trainingWeekId: true,
       syncStatus: true,
       modifiedLocally: true,
-      completedWorkouts: {
-        where: { isDuplicate: false },
-        select: { id: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
-        orderBy: { date: 'desc' }
-      }
+      completedWorkouts
     }
-  })
+  })) as WithRecordings[]
 
-  return workouts
+  return workouts.map((plan) => ({
+    ...plan,
+    completedWorkouts: plan.completedWorkouts.map(withTssOrigin)
+  }))
 })

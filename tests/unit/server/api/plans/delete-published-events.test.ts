@@ -17,6 +17,7 @@ vi.mock('../../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: 
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
     $queryRaw: h.findDrafts,
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     trainingPlan: { findFirst: vi.fn(), delete: h.deletePlan, deleteMany: h.deletePlan },
     integration: { findFirst: async () => ({ id: 'int-1' }) },
@@ -55,7 +56,11 @@ vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () =>
     create: async () => ({ id: 'plan-2' })
   }
 }))
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/repositories/availabilityRepository', () => ({
+  availabilityRepository: { getFullSchedule: async () => [] }
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: async () => 'UTC',
   getUserLocalDate: (_timezone: string, date: Date) => date
 }))
@@ -94,6 +99,16 @@ describe('deleting draft plans', () => {
     const handler = (await import('../../../../../server/api/plans/[id].delete')).default as any
     await handler({})
     expectRemoval()
+  })
+
+  it('keeps a draft that was activated since it was read (CW-1479)', async () => {
+    // The lock of the user, and then no row that is still a draft
+    h.findDrafts.mockResolvedValueOnce([{ id: 'user-1' }]).mockResolvedValueOnce([])
+    const handler = (await import('../../../../../server/api/plans/[id].delete')).default as any
+
+    await expect(handler({})).rejects.toMatchObject({ statusCode: 400 })
+    expect(h.rows).toEqual([published])
+    expect(h.deletePlan).not.toHaveBeenCalled()
   })
 
   it('removes the published events of replaced drafts', async () => {

@@ -15,6 +15,7 @@ vi.mock('../../../server/utils/db', () => {
       if (key === 'OR') return value.some(matches)
       if (key === 'userId_date') return true
       if (value?.in) return value.in.includes(db.row[key])
+      if (value?.gte) return db.row[key] >= value.gte && db.row[key] <= value.lte
       if (value?.equals) return JSON.stringify(value.equals) === JSON.stringify(db.row[key])
       return db.row[key] === value
     })
@@ -151,6 +152,32 @@ describe('late retry of a daily check-in', () => {
     expect(db.row.questions).toEqual(answered)
   })
 
+  it.each([false, true])(
+    'claims a recovered row only if answers are unchanged (edited: %s)',
+    async (edited) => {
+      const old = questions('Rested?').questions
+      const job = {
+        ...payload,
+        checkinId: 'row',
+        force: true,
+        expectedQuestions: old,
+        expectedUpdatedAt: '2026-03-15T10:00:00Z'
+      }
+      db.row = {
+        id: 'row',
+        userId: 'user',
+        status: 'COMPLETED',
+        updatedAt: new Date('2026-03-15T10:02Z'),
+        questions: edited ? [{ ...old[0], answer: 'YES' }] : old
+      }
+      mocks.generate.mockResolvedValueOnce(questions('New question?'))
+      await runGenerateDailyCheckin(job, onRedis(1))
+      expect(mocks.generate).toHaveBeenCalledTimes(edited ? 0 : 1)
+      if (edited) expect(db.row.questions[0].answer).toBe('YES')
+      else expect(db.row.questions[0].text).toBe('New question?')
+    }
+  )
+
   it('stores a slow regeneration that a read had put back to its old questions', async () => {
     const old = questions('Old question?').questions
     db.row = { id: 'row', userId: 'user', status: 'COMPLETED', questions: old }
@@ -237,6 +264,56 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     expect(mocks.publish).toHaveBeenCalledTimes(published)
   })
 
+  it('runs one of two queued jobs', async () => {
+    mocks.generate.mockResolvedValue(analysis('First'))
+
+    // The second job starts once while the first one works and once after it
+    mocks.generate.mockImplementationOnce(async () => {
+      await expect(run(at(1))).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+      expect(db.row.aiAnalysisStatus).toBe('PROCESSING')
+      return analysis('First')
+    })
+    await expect(run(at(1))).resolves.toMatchObject({
+      success: true,
+      [name === 'nutrition' ? 'nutritionId' : 'workoutId']: 'row'
+    })
+    await expect(run(at(1))).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(mocks.generate).toHaveBeenCalledTimes(1)
+    expect(db.row.aiAnalysisStatus).toBe('COMPLETED')
+  })
+
+  it.skipIf(name === 'nutrition').each(['NOT_STARTED', 'QUOTA_EXCEEDED'])(
+    'still answers the athlete after an older automatic job ended without an analysis: %s',
+    async (status) => {
+      db.row.aiAnalysisStatus = status
+      mocks.generate.mockResolvedValueOnce(analysis('Asked for'))
+
+      await run(at(1))
+
+      expect(db.row.aiAnalysisStatus).toBe('COMPLETED')
+    }
+  )
+
+  it.skipIf(name === 'nutrition')('does not start after the athlete cancelled it', async () => {
+    db.row.aiAnalysisStatus = 'FAILED'
+
+    await expect(run(at(1))).resolves.toMatchObject({ reason: 'SUPERSEDED' })
+
+    expect(mocks.generate).not.toHaveBeenCalled()
+  })
+
+  it('continues a job whose worker died', async () => {
+    db.row.aiAnalysisStatus = 'PROCESSING'
+    mocks.generate.mockResolvedValueOnce(analysis('Restarted'))
+    const context = at(1)
+    Object.assign(context.ctx?.attempt ?? context, { isRestart: true })
+
+    await run(context)
+
+    expect(db.row.aiAnalysisStatus).toBe('COMPLETED')
+  })
+
   it.each(['PENDING', 'COMPLETED'])('drops its result once the row is %s', async (status) => {
     db.row.aiAnalysisStatus = 'PROCESSING'
     mocks.generate.mockImplementationOnce(async () => {
@@ -247,6 +324,20 @@ describe.each(analyses)('late retry of an analysis: %s', (name, notFound, run, a
     await run(at(2))
 
     expect(db.row).toMatchObject({ aiAnalysisStatus: status, aiAnalysis: 'newer' })
+    expect(mocks.publish).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(name === 'nutrition')('keeps but does not announce an outdated answer', async () => {
+    mocks.generate.mockImplementationOnce(async () => {
+      db.row.plannedWorkoutId = 'other-plan'
+      return analysis('Before the change')
+    })
+    db.row.plannedWorkoutId = 'plan'
+
+    await expect(run(at(1))).resolves.toMatchObject({ outdated: true, skipped: true })
+
+    expect(db.row).toMatchObject({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
+    expect(db.row.aiAnalysisJson.title).toBe('Before the change')
     expect(mocks.publish).not.toHaveBeenCalled()
   })
 

@@ -2,7 +2,8 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { triggerWorkoutDeduplicationIfEnabled } from '../server/utils/trigger-workout-deduplication'
-import { getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import { getStartOfDaysAgoUTC, getUserLocalDate, getUserTimezone } from '../server/utils/date'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { getSyncEnd, getSyncStart } from '../server/utils/sync-range'
 import { INSIGHT_RUN_LIMIT_MS } from '../shared/onboarding-status'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
@@ -40,7 +41,8 @@ export const ingestAllTask = task({
     // We do this first so external systems are up-to-date before we fetch from them.
     try {
       logger.log('📤 Triggering Sync Queue Processing (Push)...')
-      const queueRun = await dispatchTaskAndWait('process-sync-queue', {})
+      // Only the athlete starts this sync, also when the coach does it for them in the chat.
+      const queueRun = await dispatchTaskAndWait('process-sync-queue', { retryUserId: userId })
       if (!queueRun.ok) {
         throw new Error(`Sync queue processing failed: ${String(queueRun.error)}`)
       }
@@ -88,7 +90,8 @@ export const ingestAllTask = task({
       const taskPayload = {
         userId,
         startDate: providerStartDate.toISOString(),
-        endDate: providerEndDate
+        endDate: providerEndDate,
+        partOfSyncAll: true
       }
 
       switch (integration.provider) {
@@ -131,10 +134,8 @@ export const ingestAllTask = task({
           })
           break
         case 'fitbit':
-          tasksTrigger.push({
-            taskId: 'ingest-fitbit',
-            payload: taskPayload
-          })
+          // Google turned the Fitbit API off on 2 November 2026. Old connections stay until the
+          // athlete removes them.
           break
         case 'hevy':
           tasksTrigger.push({
@@ -210,7 +211,6 @@ export const ingestAllTask = task({
         if (item.taskId === 'ingest-withings' && i.provider === 'withings') return true
         if (item.taskId === 'ingest-intervals' && i.provider === 'intervals') return true
         if (item.taskId === 'ingest-yazio' && i.provider === 'yazio') return true
-        if (item.taskId === 'ingest-fitbit' && i.provider === 'fitbit') return true
         if (item.taskId === 'ingest-hevy' && i.provider === 'hevy') return true
         if (item.taskId === 'ingest-liftosaur' && i.provider === 'liftosaur') return true
         if (item.taskId === 'ingest-polar' && i.provider === 'polar') return true
@@ -372,6 +372,14 @@ export const ingestAllTask = task({
     let profileTriggered = false
     if (newWorkoutsIngested && !(await userAllowsAutomaticAi(userId))) {
       logger.log('ℹ️ Skipping Athlete Profile Generation: AI permission withdrawn.')
+    } else if (
+      newWorkoutsIngested &&
+      // The profile describes the last 30 days, so older history alone gives it nothing to judge.
+      !(await workoutRepository.count(userId, {
+        startDate: getStartOfDaysAgoUTC(timezone, 29)
+      }))
+    ) {
+      logger.log('ℹ️ Skipping Athlete Profile Generation: No workouts in the last 30 days.')
     } else if (newWorkoutsIngested) {
       // 5-day freshness check for Athlete Profile to save tokens
       const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)
@@ -470,7 +478,7 @@ export const ingestAllTask = task({
               await dispatchTask(
                 'analyze-nutrition',
                 { nutritionId: record.id, source: 'AUTOMATIC' },
-                { tags: [`user:${userId}`] }
+                { tags: [`user:${userId}`, `nutrition:${record.id}`] }
               )
               // Log the action
               await auditLogRepository.log({

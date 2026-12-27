@@ -5,7 +5,6 @@ import backfillPlannedWorkoutsCommand from './planned-workouts'
 import backfillWorkoutsCommand from './workouts'
 import backfillFeelCommand from './feel'
 import backfillWellnessScoresCommand from './wellness-scores'
-import backfillManagedByCommand from './managed-by'
 import backfillKilojoulesCommand from './kilojoules'
 import backfillCalendarNotesCommand from './calendar-notes'
 import backfillSportSettingsCommand from './sport-settings'
@@ -33,6 +32,7 @@ import backfillMissingLoadsCommand from './missing-loads'
 import backfillFitnessCommand from './fitness'
 import backfillImpossibleLoadsCommand from './impossible-loads'
 import backfillSportRecordsCommand from './sport-records'
+import backfillFitSportsCommand from './fit-sports'
 import backfillRepeatedUploadsCommand from './repeated-uploads'
 
 const backfill = new Command('backfill')
@@ -45,7 +45,6 @@ backfill
   .addCommand(backfillWorkoutsCommand)
   .addCommand(backfillFeelCommand)
   .addCommand(backfillWellnessScoresCommand)
-  .addCommand(backfillManagedByCommand)
   .addCommand(backfillKilojoulesCommand)
   .addCommand(backfillCalendarNotesCommand)
   .addCommand(backfillSportSettingsCommand)
@@ -73,6 +72,7 @@ backfill
   .addCommand(backfillImpossibleLoadsCommand)
   .addCommand(backfillFitnessCommand)
   .addCommand(backfillSportRecordsCommand)
+  .addCommand(backfillFitSportsCommand)
   .addCommand(backfillRepeatedUploadsCommand)
 
 export default backfill

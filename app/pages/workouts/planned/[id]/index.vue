@@ -9,7 +9,7 @@
           <TriggerMonitorButton />
 
           <UButton
-            v-if="workout && isLocalWorkout"
+            v-if="workout && isLocalWorkout && !isNote"
             size="sm"
             icon="i-ph-upload-simple-bold"
             :disabled="!canPublishWorkout"
@@ -87,6 +87,7 @@
                   size="xs"
                   color="neutral"
                   variant="outline"
+                  :disabled="resolvingConflict"
                   @click="
                     () => {
                       void resolveStructureConflict('keep_local')
@@ -98,6 +99,7 @@
                 <UButton
                   size="xs"
                   color="warning"
+                  :disabled="resolvingConflict"
                   @click="
                     () => {
                       void resolveStructureConflict('accept_remote')
@@ -110,6 +112,7 @@
                   size="xs"
                   color="neutral"
                   variant="ghost"
+                  :disabled="resolvingConflict"
                   @click="
                     () => {
                       void resolveStructureConflict('regenerate')
@@ -221,10 +224,18 @@
             </h1>
             <div class="flex flex-wrap items-center gap-x-2 text-sm text-muted">
               <span>{{ activityTypeLabel(workout.type) }}</span>
-              <span aria-hidden="true">·</span>
-              <span :class="workout.completed && 'text-success'">
-                {{ workout.completed ? t('detail_completed') : t('detail_planned') }}
-              </span>
+              <template v-if="!isNote">
+                <span aria-hidden="true">·</span>
+                <span :class="workout.completed && 'text-success'">
+                  {{
+                    workout.completed
+                      ? t('detail_completed')
+                      : isSkipped
+                        ? t('detail_skipped')
+                        : t('detail_planned')
+                  }}
+                </span>
+              </template>
               <span aria-hidden="true">·</span>
               <UButton
                 color="neutral"
@@ -241,15 +252,39 @@
               </UBadge>
             </div>
 
+            <div
+              v-for="activity in linkedActivities"
+              :key="activity.id"
+              class="flex flex-wrap items-center gap-x-2 text-sm"
+            >
+              <UButton
+                :to="`/workouts/${activity.id}`"
+                color="neutral"
+                variant="link"
+                size="sm"
+                class="p-0"
+                icon="i-ph-link-bold"
+                :label="activity.title || activityTypeLabel(activity.type)"
+              />
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="xs"
+                :label="tWorkout('quick_unlink')"
+                @click="activityToUnlink = activity.id"
+              />
+            </div>
+
             <template v-if="workout.description">
               <p
+                ref="descriptionElement"
                 class="mt-3 max-w-prose text-base break-words whitespace-pre-wrap"
-                :class="{ 'line-clamp-3': !showFullDescription }"
+                :class="{ 'line-clamp-3': !showFullDescription && !isNote }"
               >
                 {{ workout.description }}
               </p>
               <UButton
-                v-if="descriptionTooLong"
+                v-if="descriptionTooLong && !isNote"
                 color="neutral"
                 variant="link"
                 size="sm"
@@ -259,7 +294,7 @@
               />
             </template>
 
-            <dl class="mt-4 grid grid-cols-3 gap-3 border-t border-default pt-4">
+            <dl v-if="!isNote" class="mt-4 grid grid-cols-3 gap-3 border-t border-default pt-4">
               <div v-for="kpi in workoutKpis" :key="kpi.label" class="min-w-0">
                 <dt class="truncate text-sm text-muted">{{ kpi.label }}</dt>
                 <dd class="flex items-baseline gap-1">
@@ -291,10 +326,10 @@
             </div>
           </section>
 
-          <div>
+          <div v-if="!isNote">
             <component
-              :is="getWorkoutComponent(workout.type)"
-              v-if="workout.structuredWorkout"
+              :is="workoutViewComponent"
+              v-if="workout.structuredWorkout || isBuildingByHand"
               v-model:steps-tab="activeStepsTab"
               :workout="editedWorkout || workout"
               :user-ftp="userFtp"
@@ -337,6 +372,21 @@
                   "
                 >
                   {{ generating ? t('detail_generating') : t('detail_build_structure') }}
+                </UButton>
+                <UButton
+                  v-if="isStrengthWorkout"
+                  class="ms-2"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :disabled="generating"
+                  @click="
+                    () => {
+                      activeStepsTab = 'edit'
+                    }
+                  "
+                >
+                  {{ t('editor_add_exercise') }}
                 </UButton>
               </div>
             </div>
@@ -719,7 +769,7 @@
     <template #body>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <UButton
-          v-if="isRideExport"
+          v-if="canExport('zwo')"
           block
           color="neutral"
           variant="outline"
@@ -732,6 +782,7 @@
           "
         />
         <UButton
+          v-if="canExport('fit')"
           block
           color="neutral"
           variant="outline"
@@ -782,6 +833,10 @@
           </template>
         </p>
 
+        <p v-if="garminConnected && !garminOffered" class="text-sm text-muted">
+          {{ t('detail_garmin_no_exercises') }}
+        </p>
+
         <!-- Stacked destinations stay fully visible when many integrations are connected. -->
         <div v-if="hasMultiplePublishDestinations" class="space-y-2">
           <p class="text-sm font-medium text-highlighted">{{ t('detail_send_to') }}</p>
@@ -812,7 +867,7 @@
             "
           />
           <UButton
-            v-if="garminConnected"
+            v-if="garminOffered"
             block
             label="Garmin"
             color="neutral"
@@ -950,6 +1005,30 @@
               void deleteWorkout()
             }
           "
+        />
+      </div>
+    </template>
+  </UModal>
+
+  <UModal
+    :open="Boolean(activityToUnlink)"
+    :title="tWorkout('quick_unlink_title')"
+    :description="tWorkout('quick_unlink_description')"
+    @update:open="(open: boolean) => !open && (activityToUnlink = null)"
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          :label="t('detail_cancel')"
+          color="neutral"
+          variant="outline"
+          @click="activityToUnlink = null"
+        />
+        <UButton
+          :label="tWorkout('quick_unlink')"
+          color="error"
+          :loading="unlinkingActivity"
+          @click="unlinkActivity()"
         />
       </div>
     </template>
@@ -1174,9 +1253,10 @@
   </UModal>
 
   <UModal
-    v-model:open="showGenerationWarningModal"
+    :open="showGenerationWarningModal"
     :title="t('detail_check_targets_title')"
     :description="t('detail_check_targets_desc')"
+    @update:open="(open: boolean) => !open && leaveGenerationWarning()"
   >
     <template #body>
       <div class="space-y-4">
@@ -1207,15 +1287,7 @@
 
     <template #footer>
       <div class="flex justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="ghost"
-          @click="
-            () => {
-              showGenerationWarningModal = false
-            }
-          "
-        >
+        <UButton color="neutral" variant="ghost" @click="leaveGenerationWarning()">
           {{ t('detail_go_back') }}
         </UButton>
         <UButton
@@ -1252,6 +1324,7 @@
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
+  import { useResizeObserver } from '@vueuse/core'
   import RideView from '~/components/workouts/planned/RideView.vue'
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
@@ -1261,12 +1334,20 @@
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
-  import { isRideOnlyExportType } from '#shared/workout-support-matrix'
+  import {
+    isRideOnlyExportType,
+    validateCanonicalForDestination
+  } from '#shared/workout-support-matrix'
+  import { isSkippedWorkout } from '~/utils/today-answer'
+  import { formatCompactDuration } from '~/utils/duration'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
+  import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
   import { confirmStructureDiscard, hasStructureDraft } from '~/utils/structure-draft'
 
   const { activityTypeLabel } = useEnumLabel()
   const { serverError, errorText, serverText } = useServerMessage()
   const { t: tCommon } = useTranslate('common')
+  const { t: tWorkout } = useTranslate('workout')
 
   const { t } = useTranslate('planned-workout')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -1298,9 +1379,23 @@
   const showPublishModal = ref(false)
   const showFullDescription = ref(false)
   const activeStepsTab = ref<'view' | 'edit'>('view')
-  const isStrengthWorkout = computed(() =>
-    ['Gym', 'WeightTraining'].includes(String(workout.value?.type || ''))
+  const workoutView = computed(() =>
+    plannedWorkoutView(workout.value?.type, workout.value?.structuredWorkout)
   )
+  const isStrengthWorkout = computed(() => workoutView.value === 'strength')
+  // The strength editor also starts from nothing.
+  const isBuildingByHand = computed(
+    () => isStrengthWorkout.value && activeStepsTab.value === 'edit'
+  )
+  const workoutViewComponent = computed(
+    () =>
+      ({ strength: StrengthView, run: RunView, swim: SwimView, ride: RideView })[workoutView.value]
+  )
+  const isNote = computed(() =>
+    [workout.value?.type, workout.value?.category].some((kind) => kind === 'Note')
+  )
+  const isSkipped = computed(() => Boolean(workout.value && isSkippedWorkout(workout.value)))
+  const linkedActivities = computed<any[]>(() => workout.value?.completedWorkouts || [])
   /**
    * The workout as it was when its editor opened. A refresh in the background must not replace the
    * athlete's edits, and the save has to name the revision those edits started from.
@@ -1315,6 +1410,8 @@
     date: '',
     startTime: ''
   })
+  /** The schedule that the form was opened with. */
+  const seenSchedule = { date: '', startTime: '' }
   const tssForm = reactive({
     tss: 0
   })
@@ -1323,7 +1420,7 @@
     context: ''
   })
   const workout = ref<any>(null)
-  const { previousWorkout, nextWorkout } = usePlannedWorkoutNeighbors(
+  const { previousWorkout, nextWorkout, refreshNeighbors } = usePlannedWorkoutNeighbors(
     computed(() => workout.value?.id)
   )
   const loadError = ref<{ statusCode?: number; message?: string } | null>(null)
@@ -1427,10 +1524,12 @@
     return s ? `${m}m ${s}s` : `${m}m`
   }
 
+  const resolvingConflict = ref(false)
   const updatingFuelingStrategy = ref(false)
   const savingToLibrary = ref(false)
 
   const fuelingPlan = computed(() => {
+    if (isSkipped.value || isNote.value) return null
     if (workoutFuelingPlan.value?.windows?.length) return workoutFuelingPlan.value
 
     const dayPlan = dayNutrition.value?.fuelingPlan
@@ -1492,6 +1591,7 @@
   const STRUCTURE_POLL_TIMEOUT_MS = 180_000
   let structurePollTimer: ReturnType<typeof setInterval> | null = null
   let structurePollStartedAt = 0
+  let isUnmounted = false
 
   function stopStructurePolling() {
     if (structurePollTimer) {
@@ -1503,7 +1603,6 @@
   function isWaitingForStructure() {
     return Boolean(
       workout.value?.id &&
-      !workout.value?.structuredWorkout &&
       (generating.value ||
         adjusting.value ||
         structureGenerationInFlight.value ||
@@ -1511,15 +1610,20 @@
     )
   }
 
+  /** Shows what a structure job left behind, once it has ended. */
   async function refreshWorkoutAfterStructureJob() {
-    await fetchWorkout({ silent: true })
+    stopStructurePolling()
     generating.value = false
     adjusting.value = false
-    stopStructurePolling()
+    structureGenerationInFlight.value = false
+    await fetchWorkout({ silent: true })
+    // A newer job may have replaced the one that ended.
+    showActiveStructureRun()
+    await fetchWorkoutNutrition()
   }
 
   function startStructurePolling() {
-    if (structurePollTimer || !workout.value?.id) return
+    if (structurePollTimer || isUnmounted || !workout.value?.id) return
 
     structurePollStartedAt = Date.now()
     structurePollTimer = setInterval(async () => {
@@ -1537,21 +1641,9 @@
 
       await fetchWorkout({ silent: true })
 
-      if (workout.value?.structuredWorkout) {
-        generating.value = false
-        adjusting.value = false
-        stopStructurePolling()
-        return
-      }
-
-      if (
-        !structureGenerationInFlight.value &&
-        !activeStructureRun.value &&
-        (generating.value || adjusting.value)
-      ) {
-        generating.value = false
-        adjusting.value = false
-        stopStructurePolling()
+      // The old steps stay until the job has saved new ones, so they say nothing about its end.
+      if (structurePollTimer && !structureGenerationInFlight.value && !activeStructureRun.value) {
+        await refreshWorkoutAfterStructureJob()
       }
     }, STRUCTURE_POLL_INTERVAL_MS)
   }
@@ -1681,14 +1773,24 @@
     )
   )
   const isRideExport = computed(() => isRideOnlyExportType(workout.value?.type))
-  const rouvyOffered = computed(() => rouvyConnected.value && isRideExport.value)
+  /** Files and watches take steps only, so a list of exercises cannot go there. */
+  function canExport(destination: 'zwo' | 'fit' | 'garmin' | 'rouvy') {
+    if (['zwo', 'rouvy'].includes(destination) && !isRideExport.value) return false
+    return !validateCanonicalForDestination(
+      workout.value?.structuredWorkout || {},
+      workout.value?.type,
+      destination
+    ).some(({ path }) => path === 'exercises' || path === 'blocks')
+  }
+  const garminOffered = computed(() => garminConnected.value && canExport('garmin'))
+  const rouvyOffered = computed(() => rouvyConnected.value && canExport('rouvy'))
   const publishModalTitle = computed(() => {
-    if (garminConnected.value || rouvyOffered.value) return t.value('detail_publish_workout')
+    if (garminOffered.value || rouvyOffered.value) return t.value('detail_publish_workout')
     return isLocalWorkout.value
       ? t.value('detail_publish_intervals')
       : t.value('detail_update_intervals')
   })
-  const hasMultiplePublishDestinations = computed(() => garminConnected.value || rouvyOffered.value)
+  const hasMultiplePublishDestinations = computed(() => garminOffered.value || rouvyOffered.value)
 
   function openPublishModal() {
     if (!canPublishWorkout.value) return
@@ -1739,7 +1841,7 @@
     const items = []
 
     if (workout.value) {
-      if (isLocalWorkout.value) {
+      if (isLocalWorkout.value && !isNote.value) {
         items.push({
           label: t.value('detail_chat'),
           icon: 'i-ph-chat-circle-dots-bold',
@@ -1747,7 +1849,7 @@
             chatAboutWorkout()
           }
         })
-      } else {
+      } else if (!isNote.value) {
         items.push({
           label: t.value('detail_update'),
           icon: 'i-ph-arrows-clockwise-bold',
@@ -1757,17 +1859,29 @@
           }
         })
       }
+      if (!isNote.value) {
+        items.push({
+          label: t.value('detail_save_library'),
+          icon: 'i-ph-bookmark-simple-bold',
+          onSelect: () => {
+            saveToLibrary()
+          }
+        })
+      }
+    }
+
+    if (workout.value?.completed && !linkedActivities.value.length) {
       items.push({
-        label: t.value('detail_save_library'),
-        icon: 'i-ph-bookmark-simple-bold',
+        label: t.value('modal_undo_done'),
+        icon: 'i-ph-arrow-counter-clockwise-bold',
         onSelect: () => {
-          saveToLibrary()
+          void undoCompletion()
         }
       })
     }
 
     // Edit Structure action
-    if (workout.value && (!isStrengthWorkout.value || workout.value.structuredWorkout)) {
+    if (workout.value && !isNote.value) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
         onSelect: () => {
@@ -1779,7 +1893,11 @@
     }
 
     // Download action
-    if (workout.value?.structuredWorkout) {
+    if (
+      workout.value?.structuredWorkout &&
+      !isNote.value &&
+      (canExport('fit') || canExport('zwo'))
+    ) {
       items.push({
         label: t.value('detail_menu_download'),
         onSelect: () => {
@@ -1828,6 +1946,12 @@
 
     await fetchWorkout({ silent: true })
     generatingMessages.value = false
+    if (run.resultUnknown) return
+    if (run.output?.success === false) {
+      if (run.output.reason === 'QUOTA_EXCEEDED') await showMessagesPaywall()
+      else showMessagesFailure()
+      return
+    }
     toast.add({
       title: t.value('detail_messages_ready'),
       description: t.value('detail_messages_ready_desc'),
@@ -1836,12 +1960,74 @@
     })
   })
 
+  onTaskFailed(
+    'generate-workout-messages',
+    (run) => {
+      if (!isRunForWorkout(run, workout.value?.id)) return
+      generatingMessages.value = false
+      showMessagesFailure()
+    },
+    { statuses: [...STRUCTURE_TERMINAL_FAILURE_STATUSES] }
+  )
+
+  async function showMessagesPaywall() {
+    const { showQuotaPaywall } = useQuotaPaywall()
+    await showQuotaPaywall({ operation: 'generate_workout_messages', reason: 'quota_exceeded' })
+  }
+
+  function showMessagesFailure(description?: string) {
+    toast.add({
+      title: t.value('detail_generation_failed'),
+      description: description || t.value('detail_toast_messages_failed'),
+      color: 'error'
+    })
+  }
+
+  /** A job can end normally without a new structure. Returns true, and says why, when it did. */
+  function reportStructureJobWithoutResult(output: any, failedTitle: string) {
+    if (output?.stale) {
+      toast.add({
+        title: t.value('detail_job_replaced'),
+        description: t.value('detail_job_replaced_desc'),
+        color: 'info'
+      })
+      return true
+    }
+    if (output?.skipped || output?.reason === 'FREE_TIER_LIMIT') {
+      toast.add({
+        title: t.value('detail_generation_skipped'),
+        description:
+          output.reason === 'FREE_TIER_LIMIT'
+            ? t.value('detail_free_limit')
+            : output.message || t.value('detail_free_limit'),
+        color: 'warning',
+        icon: 'i-ph-warning-bold'
+      })
+      return true
+    }
+    if (output?.success !== false) return false
+    if (output.reason === 'QUOTA_EXCEEDED') {
+      handleQuotaError(
+        { statusCode: 429, message: t.value('detail_quota_exceeded') },
+        t.value('detail_structured_generation'),
+        t.value('detail_quota_desc')
+      )
+    } else {
+      toast.add({
+        title: failedTitle,
+        description: output.error || t.value('detail_ai_failed'),
+        color: 'error'
+      })
+    }
+    return true
+  }
+
   onTaskCompleted('adjust-structured-workout', async (run) => {
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
-    await fetchWorkout({ silent: true })
-    adjusting.value = false
-    stopStructurePolling()
+    await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
+    if (reportStructureJobWithoutResult(run.output, t.value('detail_adjust_failed'))) return
     toast.add({
       title: t.value('detail_adjust_complete'),
       description: t.value('detail_adjust_complete_desc'),
@@ -1853,37 +2039,9 @@
   onTaskCompleted('generate-structured-workout', async (run) => {
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
-    await fetchWorkout({ silent: true })
-    generating.value = false
-    stopStructurePolling()
-
-    const output = run.output as any
-    if (output?.skipped || output?.reason === 'FREE_TIER_LIMIT') {
-      toast.add({
-        title: t.value('detail_generation_skipped'),
-        description: output?.message || t.value('detail_free_limit'),
-        color: 'warning',
-        icon: 'i-ph-warning-bold'
-      })
-      return
-    }
-    if (output?.success === false) {
-      if (output.reason === 'QUOTA_EXCEEDED') {
-        handleQuotaError(
-          { statusCode: 429, message: t.value('detail_quota_exceeded') },
-          t.value('detail_structured_generation'),
-          t.value('detail_quota_desc')
-        )
-      } else {
-        toast.add({
-          title: t.value('detail_generation_failed'),
-          description: output.error || t.value('detail_ai_failed'),
-          color: 'error'
-        })
-      }
-      return
-    }
-
+    await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
+    if (reportStructureJobWithoutResult(run.output, t.value('detail_generation_failed'))) return
     toast.add({
       title: t.value('detail_structure_generated'),
       description: t.value('detail_structure_ready'),
@@ -1938,10 +2096,22 @@
     )
   })
 
-  const descriptionTooLong = computed(() => {
-    const description = workout.value?.description
-    return typeof description === 'string' && description.length > 180
-  })
+  const descriptionElement = ref<HTMLElement | null>(null)
+  const descriptionTooLong = ref(false)
+  function measureDescription() {
+    const element = descriptionElement.value
+    // Without the clamp nothing is cut off, so the last answer stands.
+    if (!element || showFullDescription.value) return
+    descriptionTooLong.value = element.scrollHeight > element.clientHeight
+  }
+  useResizeObserver(descriptionElement, measureDescription)
+  watch(
+    [descriptionElement, showFullDescription, () => workout.value?.description],
+    measureDescription,
+    {
+      flush: 'post'
+    }
+  )
 
   const trainingContextSummary = computed(() => {
     const week = workout.value?.trainingWeek
@@ -1988,20 +2158,19 @@
     )
   })
 
+  function showActiveStructureRun() {
+    const run = activeStructureRun.value
+    if (!run) return false
+    adjusting.value = run.taskIdentifier === 'adjust-structured-workout'
+    generating.value = !adjusting.value
+    startStructurePolling()
+    return true
+  }
+
   watch(
     activeStructureRun,
-    (run, previousRun) => {
-      if (run) {
-        if (run.taskIdentifier === 'adjust-structured-workout') {
-          adjusting.value = true
-          generating.value = false
-        } else {
-          generating.value = true
-          adjusting.value = false
-        }
-        startStructurePolling()
-        return
-      }
+    (_run, previousRun) => {
+      if (showActiveStructureRun()) return
 
       if (previousRun && (generating.value || adjusting.value)) {
         void refreshWorkoutAfterStructureJob()
@@ -2447,6 +2616,9 @@
     }
   }
 
+  /** Tells the server which description lines the athlete changed above the steps. */
+  let openedStructureText = ''
+
   async function editStructure() {
     if (!workout.value) return
     const request = ++structureTextRequest
@@ -2461,6 +2633,7 @@
       )) as { intervalsDescription: string; structureRevision?: number }
       if (request !== structureTextRequest) return
       structureText.value = response?.intervalsDescription || ''
+      openedStructureText = structureText.value
       structureTextRevision.value = response?.structureRevision
       isLoadingStructureText.value = false
     } catch (error: any) {
@@ -2475,19 +2648,32 @@
     }
   }
 
+  /** A change can be saved here while Intervals.icu still has to get it. */
+  function showSaved(response: any, titleKey: string, descriptionKey: string) {
+    const pendingKey = pendingSyncTextKey(response)
+    toast.add({
+      title: t.value(titleKey),
+      description: t.value(pendingKey ?? descriptionKey),
+      color: pendingKey ? 'warning' : 'success'
+    })
+  }
+
   async function saveStructure() {
     if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
-      await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
-        method: 'PATCH',
-        body: { text: structureText.value, structureRevision: structureTextRevision.value }
-      })
-      toast.add({
-        title: t.value('detail_toast_structure_updated'),
-        description: t.value('detail_toast_structure_updated_desc'),
-        color: 'success'
-      })
+      const response = await ($fetch as any)(
+        `/api/workouts/planned/${workout.value.id}/structure`,
+        {
+          method: 'PATCH',
+          body: {
+            text: structureText.value,
+            openedText: openedStructureText,
+            structureRevision: structureTextRevision.value
+          }
+        }
+      )
+      showSaved(response, 'detail_toast_structure_updated', 'detail_toast_structure_updated_desc')
       showStructureModal.value = false
       // Refresh workout data
       await Promise.all([fetchWorkout(), fetchIntegrationStatus()])
@@ -2515,18 +2701,17 @@
     if (!workout.value?.id || isSavingStructure.value) return
     isSavingStructure.value = true
     try {
-      await ($fetch as any)(`/api/workouts/planned/${workout.value.id}/structure`, {
-        method: 'PATCH',
-        body: {
-          ...(isStrengthWorkout.value ? payload : { steps: payload }),
-          structureRevision: (editedWorkout.value || workout.value).structureRevision
+      const response = await ($fetch as any)(
+        `/api/workouts/planned/${workout.value.id}/structure`,
+        {
+          method: 'PATCH',
+          body: {
+            ...(isStrengthWorkout.value ? payload : { steps: payload }),
+            structureRevision: (editedWorkout.value || workout.value).structureRevision
+          }
         }
-      })
-      toast.add({
-        title: t.value('detail_toast_structure_updated'),
-        description: t.value('detail_toast_changes_saved'),
-        color: 'success'
-      })
+      )
+      showSaved(response, 'detail_toast_structure_updated', 'detail_toast_changes_saved')
       activeStepsTab.value = 'view'
       await fetchWorkout()
     } catch (error: any) {
@@ -2559,6 +2744,10 @@
   })
 
   let latestWorkoutRequest = 0
+  // Background loads share the request above, so their order is kept apart.
+  let sentWorkoutFetches = 0
+  let shownWorkoutFetch = 0
+  let latestNutritionRequest = 0
 
   /** Nutrition for the workout date. */
   async function fetchWorkoutNutrition(
@@ -2569,6 +2758,7 @@
     }
   ) {
     if (!nutritionEnabled.value || !workout.value?.date) return
+    const nutritionRequest = ++latestNutritionRequest
     try {
       const dateStr = formatDateUTC(new Date(workout.value.date), 'yyyy-MM-dd')
       const [nData, sData, wFueling] = (await Promise.all([
@@ -2578,7 +2768,7 @@
           ($fetch as any)(`/api/workouts/planned/${workout.value.id}/fueling`).catch(() => null)
       ])) as [any, any, any]
 
-      if (requestId !== latestWorkoutRequest) return
+      if (requestId !== latestWorkoutRequest || nutritionRequest !== latestNutritionRequest) return
 
       if (nData) {
         dayNutrition.value = nData
@@ -2592,9 +2782,17 @@
     }
   }
 
+  /** After a change of the schedule, what is shown belongs to the old time. */
+  function reloadWorkoutNutrition() {
+    workoutFuelingPlan.value = null
+    dayNutrition.value = null
+    void fetchWorkoutNutrition()
+  }
+
   async function fetchWorkout(options: { silent?: boolean } = {}) {
     const workoutId = route.params.id
     const requestId = options.silent ? latestWorkoutRequest : ++latestWorkoutRequest
+    const sent = ++sentWorkoutFetches
 
     if (!options.silent) {
       loading.value = true
@@ -2617,19 +2815,26 @@
 
     try {
       const data: any = await ($fetch as any)(`/api/workouts/planned/${workoutId}`)
-      if (!options.silent && requestId !== latestWorkoutRequest) return
-      workout.value = data.workout
-      loadError.value = null
+      // Also in the background: the page may show another workout by now.
+      if (requestId !== latestWorkoutRequest) return
+      // A slow answer can be older than what is already shown.
+      const isOutdated = sent < shownWorkoutFetch
+      if (isOutdated && options.silent) return
+      if (!isOutdated) {
+        shownWorkoutFetch = sent
+        workout.value = data.workout
+        userFtp.value = data.userFtp
+        llmUsageId.value = data.llmUsageId
+        initialFeedback.value = data.initialFeedback
+        initialFeedbackText.value = data.initialFeedbackText
+        sportSettings.value = data.sportSettings
+        settingsStaleness.value = data.settingsStaleness
+        structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
+        workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      }
+      if (workout.value) loadError.value = null
       // The page was cleared for this load, so the editor starts again from the new workout.
-      if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
-      userFtp.value = data.userFtp
-      llmUsageId.value = data.llmUsageId
-      initialFeedback.value = data.initialFeedback
-      initialFeedbackText.value = data.initialFeedbackText
-      sportSettings.value = data.sportSettings
-      settingsStaleness.value = data.settingsStaleness
-      structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
-      workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      if (!options.silent && editedWorkout.value) editedWorkout.value = workout.value
 
       if (!options.silent) {
         void fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
@@ -2654,10 +2859,13 @@
       ensureStructurePolling()
     } catch (error) {
       console.error('Failed to fetch workout', error)
-      if (options.silent && workout.value) return
-      if (!options.silent && requestId !== latestWorkoutRequest) return
-      workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
+      // A background load that fails keeps the page, unless the workout is gone.
+      if (options.silent && workout.value && statusCode !== 404) return
+      if (requestId !== latestWorkoutRequest || sent < shownWorkoutFetch) return
+      // Gone for good: an earlier answer that is still on its way must not bring it back
+      if (statusCode === 404) shownWorkoutFetch = sent
+      workout.value = null
       const message = errorText(error)
       loadError.value = { statusCode, message }
     } finally {
@@ -2666,6 +2874,27 @@
       }
     }
   }
+
+  /** Follows a change made elsewhere, such as a move on another device. */
+  async function refreshChangedWorkout() {
+    const before = workout.value
+    if (!before) return
+    await fetchWorkout({ silent: true })
+    const after = workout.value
+    if (!after || after.id !== before.id) return
+    if (after.date === before.date && after.startTime === before.startTime) return
+    reloadWorkoutNutrition()
+  }
+
+  useActivityRealtime(refreshChangedWorkout, (event) => {
+    if (event.entityType === 'planned_workout') return event.entityId === route.params.id
+    return event.entityType !== 'calendar_note'
+  })
+  // A change of any other session can change which ones come before and after this one
+  useActivityRealtime(
+    refreshNeighbors,
+    (event) => event.entityType === 'planned_workout' || event.entityType === 'bulk'
+  )
 
   function openAdjustModal() {
     adjustForm.feedback = ''
@@ -2690,12 +2919,28 @@
   async function resolveStructureConflict(
     resolution: 'keep_local' | 'accept_remote' | 'regenerate'
   ) {
-    if (!workout.value?.id) return
+    if (!workout.value?.id || resolvingConflict.value) return
+    resolvingConflict.value = true
     try {
-      await $fetch<any, string & {}>(`/api/workouts/planned/${workout.value.id}/conflict`, {
-        method: 'POST',
-        body: { resolution }
-      })
+      const response = await $fetch<any, string & {}>(
+        `/api/workouts/planned/${workout.value.id}/conflict`,
+        {
+          method: 'POST',
+          body: {
+            resolution,
+            structureRevision: workout.value.structureRevision,
+            remoteStructureHash: workout.value.remoteStructureHash
+          }
+        }
+      )
+      if (response?.success === false) {
+        toast.add({
+          title: t.value('detail_generation_failed'),
+          description: t.value('detail_toast_generate_failed'),
+          color: 'error'
+        })
+        return
+      }
       toast.add({
         title:
           resolution === 'regenerate'
@@ -2705,11 +2950,17 @@
       })
       await fetchWorkout()
     } catch (error: any) {
+      const isOutdated = error?.data?.data?.code === 'structure_changed'
       toast.add({
         title: t.value('detail_toast_conflict_failed'),
-        description: errorText(error) || tCommon.value('please_try_again'),
+        description: isOutdated
+          ? t.value('detail_conflict_changed')
+          : errorText(error) || tCommon.value('please_try_again'),
         color: 'error'
       })
+      if (isOutdated) await fetchWorkout()
+    } finally {
+      resolvingConflict.value = false
     }
   }
 
@@ -2765,6 +3016,7 @@
   function openTimeModal() {
     timeForm.date = workout.value?.date ? formatDateUTC(workout.value.date, 'yyyy-MM-dd') : ''
     timeForm.startTime = workout.value?.startTime || ''
+    Object.assign(seenSchedule, timeForm)
     showTimeModal.value = true
   }
 
@@ -2779,22 +3031,32 @@
     try {
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
-        body: { date: timeForm.date, startTime: timeForm.startTime }
-      })) as { workout?: any }
+        body: {
+          date: timeForm.date,
+          startTime: timeForm.startTime,
+          sourceDate: seenSchedule.date || undefined,
+          sourceStartTime: seenSchedule.startTime
+        }
+      })) as { workout?: any; syncStatus?: string }
       workout.value.date = response?.workout?.date || workout.value.date
       workout.value.startTime = response?.workout?.startTime || timeForm.startTime
-      toast.add({
-        title: t.value('detail_toast_schedule_updated'),
-        description: t.value('detail_toast_schedule_updated_desc'),
-        color: 'success'
-      })
+      reloadWorkoutNutrition()
+      showSaved(response, 'detail_toast_schedule_updated', 'detail_toast_schedule_updated_desc')
       showTimeModal.value = false
+      // The move can also change its week, its neighbours and its state.
+      await Promise.all([fetchWorkout({ silent: true }), refreshNeighbors()])
     } catch (error: any) {
       toast.add({
         title: t.value('detail_toast_update_failed'),
         description: serverError(error) || t.value('detail_toast_schedule_failed'),
         color: 'error'
       })
+      // The page is out of date, so another try from it would fail as well.
+      if (error?.statusCode === 409) {
+        showTimeModal.value = false
+        await Promise.all([fetchWorkout({ silent: true }), refreshNeighbors()])
+        reloadWorkoutNutrition()
+      }
     } finally {
       updatingTime.value = false
     }
@@ -2818,14 +3080,14 @@
       const response = (await ($fetch as any)(`/api/planned-workouts/${workout.value.id}`, {
         method: 'PATCH',
         body: { tss: nextTss }
-      })) as { workout?: any }
+      })) as { workout?: any; syncStatus?: string }
 
-      workout.value.tss = response?.workout?.tss ?? nextTss
-      toast.add({
-        title: t.value('detail_toast_tss_updated'),
-        description: t.value('detail_toast_tss_updated_desc'),
-        color: 'success'
+      const { tss, syncStatus, syncError, syncConflict } = response?.workout || {}
+      Object.assign(workout.value, {
+        tss: tss ?? nextTss,
+        ...(syncStatus && { syncStatus, syncError, syncConflict })
       })
+      showSaved(response, 'detail_toast_tss_updated', 'detail_toast_tss_updated_desc')
       showTssModal.value = false
     } catch (error: any) {
       toast.add({
@@ -2862,15 +3124,10 @@
     } catch (error: any) {
       generatingMessages.value = false
       if ((error?.statusCode ?? error?.status) === 429) {
-        const { showQuotaPaywall } = useQuotaPaywall()
-        await showQuotaPaywall({ operation: 'generate_workout_messages', reason: 'quota_exceeded' })
+        await showMessagesPaywall()
         return
       }
-      toast.add({
-        title: t.value('detail_generation_failed'),
-        description: serverError(error) || t.value('detail_toast_messages_failed'),
-        color: 'error'
-      })
+      showMessagesFailure(serverError(error))
     }
   }
 
@@ -2880,6 +3137,8 @@
 
     if (warnings.length > 0) {
       pendingStructureAction.value = 'adjust'
+      // Two dialogs at once: the later one would open behind the first.
+      showAdjustModal.value = false
       showGenerationWarningModal.value = true
       return
     }
@@ -2941,6 +3200,12 @@
     }
 
     return issues
+  }
+
+  function leaveGenerationWarning() {
+    showGenerationWarningModal.value = false
+    if (pendingStructureAction.value === 'adjust') showAdjustModal.value = true
+    pendingStructureAction.value = null
   }
 
   async function confirmStructureAction() {
@@ -3015,6 +3280,8 @@
       showAdjustModal.value = false
     } catch (error: any) {
       adjusting.value = false
+      // After the warning it is closed, and the athlete's text is still in the form.
+      showAdjustModal.value = true
       toast.add({
         title: t.value('detail_adjust_failed'),
         description: serverError(error) || t.value('detail_toast_adjust_submit_failed'),
@@ -3075,6 +3342,57 @@
     }
   }
 
+  const activityToUnlink = ref<string | null>(null)
+  const unlinkingActivity = ref(false)
+
+  async function unlinkActivity() {
+    if (!activityToUnlink.value || unlinkingActivity.value) return
+    unlinkingActivity.value = true
+    try {
+      await ($fetch as any)(`/api/workouts/${activityToUnlink.value}/unlink`, {
+        method: 'POST',
+        body: { plannedWorkoutId: workout.value?.id }
+      })
+      toast.add({
+        title: tWorkout.value('quick_unlinked'),
+        description: tWorkout.value('quick_unlinked_desc'),
+        color: 'success'
+      })
+      activityToUnlink.value = null
+      await fetchWorkout({ silent: true })
+      await fetchWorkoutNutrition()
+    } catch (error: any) {
+      toast.add({
+        title: tWorkout.value('quick_unlink_failed'),
+        description: serverError(error) || tCommon.value('please_try_again'),
+        color: 'error'
+      })
+      // The activity belongs to another planned workout by now
+      if (error?.statusCode === 409) {
+        activityToUnlink.value = null
+        await fetchWorkout({ silent: true })
+      }
+    } finally {
+      unlinkingActivity.value = false
+    }
+  }
+
+  /** Takes back "Mark as done" of a workout without an activity. */
+  async function undoCompletion() {
+    if (!workout.value?.id) return
+    try {
+      await ($fetch as any)(`/api/planned-workouts/${workout.value.id}/reopen`, { method: 'POST' })
+    } catch (error: any) {
+      toast.add({
+        title: t.value('modal_undo_done_failed'),
+        description: serverError(error) || tCommon.value('please_try_again'),
+        color: 'error'
+      })
+    }
+    await fetchWorkout({ silent: true })
+    await fetchWorkoutNutrition()
+  }
+
   async function updateFuelingStrategy(strategy: string) {
     if (!workout.value?.id || !strategy || strategy === workout.value?.fuelingStrategy) return
 
@@ -3129,6 +3447,7 @@
 
   function formatDuration(seconds: number | null | undefined) {
     if (!seconds) return '0m'
+    if (seconds < 60) return formatCompactDuration(seconds)
     const hours = Math.floor(seconds / 3600)
     const mins = Math.floor((seconds % 3600) / 60)
 
@@ -3136,23 +3455,6 @@
       return mins ? `${hours}h ${mins}m` : `${hours}h`
     }
     return `${mins}m`
-  }
-
-  function getWorkoutComponent(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return RideView
-      case 'Run':
-        return RunView
-      case 'Swim':
-        return SwimView
-      case 'Gym':
-      case 'WeightTraining':
-        return StrengthView
-      default:
-        return RideView
-    }
   }
 
   useHead(() => ({
@@ -3168,6 +3470,7 @@
   })
 
   onUnmounted(() => {
+    isUnmounted = true
     stopStructurePolling()
   })
 
@@ -3177,6 +3480,7 @@
       if (!newId || newId === oldId) return
       activeStepsTab.value = 'view'
       showStructureModal.value = false
+      activityToUnlink.value = null
       stopStructurePolling()
       generating.value = false
       adjusting.value = false

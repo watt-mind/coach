@@ -1,7 +1,8 @@
 import { toSafeLinkUrl } from '../../shared/safe-url'
 import { isPlanFullyPublic } from '../../shared/public-plans'
 import { canViewPublicPage, resolveCoachPublicProfile } from './public-presence'
-import { sanitizeSharedPlanWorkout } from './share-response'
+import { planWeekday } from './plans/template-dates'
+import { sanitizePublicPlanWorkout } from './share-response'
 
 function sortWeeks(weeks: any[]) {
   return [...(weeks || [])].sort((a, b) => a.weekNumber - b.weekNumber)
@@ -15,6 +16,18 @@ function sortWorkouts(workouts: any[]) {
   return [...(workouts || [])].sort((a, b) => a.dayIndex - b.dayIndex)
 }
 
+/**
+ * In a plan on the calendar the date tells the weekday. A template has only the weekday: its date is
+ * a placeholder, so none is given.
+ */
+function withWeekdays(plan: any, workouts: any[]) {
+  return workouts.map((workout) => ({
+    ...workout,
+    dayIndex: planWeekday(plan, workout),
+    ...(plan.isTemplate === true ? { date: null } : {})
+  }))
+}
+
 function flattenWeeks(plan: any) {
   return sortBlocks(plan.blocks || []).flatMap((block) =>
     sortWeeks(block.weeks || []).map((week) => ({
@@ -26,8 +39,8 @@ function flattenWeeks(plan: any) {
 }
 
 export function getPlanLengthWeeks(plan: any) {
-  return sortBlocks(plan.blocks || []).reduce(
-    (sum, block) => sum + sortWeeks(block.weeks || []).length,
+  return (plan.blocks || []).reduce(
+    (sum: number, block: any) => sum + (block._count?.weeks ?? block.weeks?.length ?? 0),
     0
   )
 }
@@ -97,8 +110,8 @@ export function buildPublicPlanDetail(plan: any, accessMode: 'preview' | 'full' 
         .filter((week) => fullAccess || sampleWeekIdSet.has(week.id))
         .map((week) => ({
           ...week,
-          workouts: sortWorkouts(week.workouts || []).map((workout) =>
-            sanitizeSharedPlanWorkout({ ...workout, shareToken: undefined })
+          workouts: sortWorkouts(withWeekdays(plan, week.workouts || [])).map((workout) =>
+            sanitizePublicPlanWorkout({ ...workout, shareToken: undefined })
           )
         }))
     }))

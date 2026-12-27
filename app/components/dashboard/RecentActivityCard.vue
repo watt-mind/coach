@@ -21,7 +21,7 @@
     </template>
 
     <!-- Loading state -->
-    <div v-if="activityStore.loading" class="text-center py-8">
+    <div v-if="activityStore.loading && !activityStore.recentActivity" class="text-center py-8">
       <UIcon name="i-ph-circle-notch-bold" class="w-6 h-6 animate-spin inline text-primary" />
       <p class="text-sm text-muted mt-2">{{ t('recent_activity_loading') }}</p>
     </div>
@@ -74,7 +74,7 @@
   const activityStore = useActivityStore()
   const integrationStore = useIntegrationStore()
   const userStore = useUserStore()
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { timezone, localDay, dayKey } = useAthleteDay()
   const { trackWidgetClick } = useAnalytics()
 
   const isOnboarded = computed(() => {
@@ -105,28 +105,13 @@
   // Format date for timeline display
   function getDateLabel(date: string | Date, type?: string): string {
     if (!date) return ''
-    const activityDate = new Date(date)
-    const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-
-    // Create day-only strings for comparison
-    // Use UTC for date-only fields (wellness, nutrition)
-    const isDateOnly = type === 'wellness' || type === 'nutrition'
-    const activityDateStr = isDateOnly
-      ? formatDateUTC(activityDate, 'yyyy-MM-dd')
-      : formatDate(activityDate, 'yyyy-MM-dd')
-
-    const todayStr = formatDateUTC(today, 'yyyy-MM-dd')
-    const yesterdayStr = formatDateUTC(yesterday, 'yyyy-MM-dd')
-
-    if (activityDateStr === todayStr) {
-      return t.value('recent_activity_today')
-    } else if (activityDateStr === yesterdayStr) {
+    const zone = type === 'wellness' || type === 'nutrition' ? 'UTC' : timezone.value
+    const activityDay = formatUserDate(date, zone)
+    if (activityDay === dayKey.value) return t.value('recent_activity_today')
+    const yesterday = new Date(localDay.value.getTime() - 86_400_000)
+    if (activityDay === yesterday.toISOString().slice(0, 10))
       return t.value('recent_activity_yesterday')
-    } else {
-      return isDateOnly ? formatDateUTC(activityDate, 'MMM d') : formatDate(activityDate, 'MMM d')
-    }
+    return formatUserDate(date, zone, 'MMM d')
   }
 
   // Logic to split items

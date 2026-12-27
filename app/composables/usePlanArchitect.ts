@@ -2,17 +2,49 @@ import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTranslate } from '@tolgee/vue'
 import { useToast } from '#imports'
+import {
+  getStructuredWorkoutStepDurationSec,
+  hasOnlySteps,
+  scaleStructureToDuration
+} from '#shared/planned-step-scaling'
+import { isMovedToOtherSport } from '#shared/workout-support-matrix'
+import {
+  isUnchangedLegacyPublication,
+  isUnusablePlanSlug,
+  missingPublicationFields
+} from '#shared/public-plans'
+import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
+import { missingPublicationText } from '~/utils/plan-publication'
+import { structureKeysDroppedBySport } from '~/utils/template-steps'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
 export type PlanItemKind = 'workout' | 'note'
+
+/** Null for no load, which counts with an estimate; 0 is a load of its own. */
+function toLoad(value: unknown) {
+  return value === null || value === undefined || value === '' ? null : Number(value) || 0
+}
+
+/**
+ * A session with steps can hold a 0 that stands for no load; an entered one is marked. A saved
+ * session keeps its 0, but a copy of it must not make it an entered one.
+ */
+const isUnsetZero = (session: any) =>
+  Boolean(session.structuredWorkout) &&
+  Number(session.tss) === 0 &&
+  !session.structuredWorkout.isLoadHandSet
+
+const copiedLoad = (workout: any) => (workout.hasUnsetZero && !workout.tss ? null : workout.tss)
 
 export function usePlanArchitect(planId: string) {
   const toast = useToast()
   const { t } = useTranslate('library')
   const { serverError } = useServerMessage()
   const { t: tPlans } = useTranslate('plans')
+  const { t: tWorkout } = useTranslate('workout')
   const router = useRouter()
+  const { getUserLocalDate, formatDateUTC } = useFormat()
   const { source: librarySource } = useLibrarySource(`plan-architect:${planId}`)
 
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -30,6 +62,12 @@ export function usePlanArchitect(planId: string) {
   // Initialize draftPlan synchronously if data exists (for SSR)
   const draftPlan = ref<any | null>(planResponse.value ? normalizePlan(planResponse.value) : null)
   const lastSavedSnapshot = ref(draftPlan.value ? serializePlan(draftPlan.value) : '')
+
+  // Of the stored plan that the draft is based on, so not of a response that the draft ignored
+  let baseRevision: string | undefined = planResponse.value?.revision
+
+  /** The last save, when it failed without saying whether the plan was saved. */
+  let unansweredSave: any | null = null
 
   const workoutTemplates = ref<any[]>([])
   const workoutTemplateStatus = ref<'idle' | 'pending' | 'success' | 'error'>('idle')
@@ -119,6 +157,8 @@ export function usePlanArchitect(planId: string) {
         const normalized = normalizePlan(value)
         draftPlan.value = normalized
         lastSavedSnapshot.value = serializePlan(normalized)
+        baseRevision = value.revision
+        unansweredSave = null
       }
     },
     { immediate: true }
@@ -232,7 +272,8 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || '',
             type: workout.type || 'Workout',
             durationSec: workout.durationSec || 0,
-            tss: workout.tss || 0,
+            tss: toLoad(workout.tss),
+            hasUnsetZero: toLoad(workout.tss) === 0 && isUnsetZero(workout),
             category: workout.category || 'Workout'
           }))
         }))
@@ -249,6 +290,8 @@ export function usePlanArchitect(planId: string) {
 
   function buildArchitectPayload(plan: any) {
     return {
+      // A 0 in this payload is an entered load; a missing one is null
+      sendsNullLoads: true,
       name: plan.name,
       description: plan.description,
       coachNotes: plan.coachNotes,
@@ -274,6 +317,7 @@ export function usePlanArchitect(planId: string) {
 
     return {
       visibility: plan.visibility,
+      teamId: plan.visibility === 'TEAM' ? (plan.teamId ?? null) : null,
       accessState: plan.accessState,
       slug: plan.slug || null,
       primarySport: plan.primarySport || null,
@@ -309,6 +353,7 @@ export function usePlanArchitect(planId: string) {
           weekNumber: weekIndex + 1,
           volumeTargetMinutes: Number(week.volumeTargetMinutes) || 0,
           tssTarget: Number(week.tssTarget) || 0,
+          isRecovery: week.isRecovery,
           focus: week.focus || null,
           workouts: orderedWorkouts(week).map((workout: any) => ({
             id: workout.id,
@@ -318,9 +363,13 @@ export function usePlanArchitect(planId: string) {
             description: workout.description || null,
             type: workout.type || null,
             durationSec: Number(workout.durationSec) || 0,
-            tss: Number(workout.tss) || 0,
+            tss: toLoad(workout.tss),
             category: workout.category || null,
+            distanceMeters: workout.distanceMeters ?? null,
+            workIntensity: workout.workIntensity ?? null,
             structuredWorkout: workout.structuredWorkout || null,
+            startTime: workout.startTime || null,
+            fuelingStrategy: workout.fuelingStrategy || null,
             libraryTemplateId: workout.libraryTemplateId
           }))
         }))
@@ -456,33 +505,53 @@ export function usePlanArchitect(planId: string) {
     toast.add({ title: t.value('architect_draft_week_added'), color: 'success' })
   }
 
+  /** A week of an active plan that has begun keeps its place, as on the server. */
+  function hasWeekBegun(week: any) {
+    if (draftPlan.value?.isTemplate !== false || !week.startDate) return false
+    const start = String(week.startDate).slice(0, 10)
+    const today = getUserLocalDate().toISOString().slice(0, 10)
+    return start < today || (start === today && week.workouts?.some((w: any) => w.completed))
+  }
+
   function duplicateWeek(blockId: string, weekId: string) {
     if (!draftPlan.value) return
-    const block = draftPlan.value.blocks.find((entry: any) => entry.id === blockId)
-    const source = block?.weeks.find((entry: any) => entry.id === weekId)
-    if (!block || !source) return
-    const clone = clonePlain(source)
+    const source = draftPlan.value.blocks
+      .find((entry: any) => entry.id === blockId)
+      ?.weeks.find((entry: any) => entry.id === weekId)
+    if (!source) return
+    // The copy is still to be trained, so it comes after the weeks that have begun.
+    const previous = orderedPlanWeeks.value.findLast(
+      (week: any) => week.id === weekId || hasWeekBegun(week)
+    )
+    const block = draftPlan.value.blocks.find((entry: any) =>
+      entry.weeks.some((week: any) => week.id === previous.id)
+    )
+    const { startDate: _startDate, endDate: _endDate, ...clone } = clonePlain(source)
     clone.id = tempId('week')
-    clone.weekNumber = source.weekNumber + 1
+    clone.weekNumber = previous.weekNumber + 1
     clone.focus = source.focus
       ? tPlans.value('architect_default_copy', { name: source.focus })
       : tPlans.value('architect_default_week_copy')
     clone.workouts = (clone.workouts || []).map((workout: any) => ({
       ...workout,
       id: tempId('workout'),
+      tss: copiedLoad(workout),
+      hasUnsetZero: false,
+      completed: false,
+      completionStatus: 'PENDING',
       weekIndex: clone.weekNumber,
       // A copy within the plan is not another use of the library session
       libraryTemplateId: undefined
     }))
-    const sourceIndex = block.weeks.findIndex((entry: any) => entry.id === weekId)
-    block.weeks.splice(sourceIndex + 1, 0, clone)
+    const previousIndex = block.weeks.findIndex((entry: any) => entry.id === previous.id)
+    block.weeks.splice(previousIndex + 1, 0, clone)
     renumberPlan()
     toast.add({ title: t.value('architect_draft_week_duplicated'), color: 'success' })
   }
 
   function createPlanItem(week: any, dayIndex: number, kind: PlanItemKind, source: any = {}) {
     const isNote = kind === 'note'
-    const hasTss = source.tss !== undefined && source.tss !== null && source.tss !== ''
+    const hasTss = toLoad(source.tss) !== null && !isUnsetZero(source)
     const item = {
       id: tempId('workout'),
       dayIndex,
@@ -494,8 +563,9 @@ export function usePlanArchitect(planId: string) {
       type: source.type || (isNote ? 'Note' : 'Workout'),
       durationSec: isNote ? 0 : Number(source.durationSec) || 1800,
       // Without a TSS of its own, a structured session is estimated from its steps on save.
-      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? 0 : 20,
+      tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? null : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
+      workIntensity: isNote ? null : source.workIntensity,
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
       libraryTemplateId: source.id as string | undefined
@@ -628,6 +698,56 @@ export function usePlanArchitect(planId: string) {
     }
   })
 
+  function droppedByTypeChange(original: any, edited: any) {
+    if (!edited.type || edited.type === original.type) return []
+    return structureKeysDroppedBySport(original.structuredWorkout, original.type, edited.type)
+  }
+
+  /** Duration, load and steps of a workout after its edit: another duration changes all three. */
+  function editedSession(original: any, edited: any) {
+    if (edited.category === 'Note' || edited.type === 'Note') {
+      return { durationSec: 0, tss: 0, structuredWorkout: null }
+    }
+    const oldDurationSec = original.durationSec || 0
+    const session = {
+      durationSec: oldDurationSec,
+      tss: toLoad(edited.tss),
+      structuredWorkout: original.structuredWorkout ?? null
+    }
+    const dropped = droppedByTypeChange(original, edited)
+    if (dropped.length) {
+      const rest = clonePlain(session.structuredWorkout)
+      for (const key of dropped) Reflect.deleteProperty(rest, key)
+      const hasContent = ['steps', 'blocks', 'exercises'].some((key) => rest[key]?.length)
+      session.structuredWorkout = hasContent ? rest : null
+    }
+    const minutes = Number(edited.durationMinutes) || 0
+    // The field shows whole minutes, so seconds stay until the minutes are changed.
+    if (minutes === Math.round(oldDurationSec / 60)) return session
+    session.durationSec = minutes * 60
+    if (!session.durationSec) return session
+    // A load entered in the same edit counts as it is.
+    const isLoadKept = session.tss === toLoad(original.tss)
+    if (
+      isLoadKept &&
+      session.tss &&
+      isStrengthRoutine(session.structuredWorkout) &&
+      session.tss === strengthSessionTss(oldDurationSec)
+    ) {
+      session.tss = strengthSessionTss(session.durationSec)
+    }
+    if (!hasOnlySteps(session.structuredWorkout)) return session
+
+    const steps = clonePlain(session.structuredWorkout)
+    const fromSec = oldDurationSec || getStructuredWorkoutStepDurationSec(steps)
+    session.structuredWorkout =
+      scaleStructureToDuration(steps, oldDurationSec, session.durationSec) ?? steps
+    if (fromSec && session.tss && isLoadKept) {
+      session.tss = Math.max(1, Math.round((session.tss * session.durationSec) / fromSec))
+    }
+    return session
+  }
+
   function applyWorkoutEditor() {
     if (!editingWorkout.value || !editingWorkoutTarget.value) return
 
@@ -659,6 +779,26 @@ export function usePlanArchitect(planId: string) {
       (entry: any) => entry.id === editingWorkoutTarget.value?.workoutId
     )
     if (!workout) return
+    const isNoteEdit =
+      editingWorkout.value.category === 'Note' || editingWorkout.value.type === 'Note'
+    if (
+      !isNoteEdit &&
+      droppedByTypeChange(workout, editingWorkout.value).length &&
+      !window.confirm(tWorkout.value('template_confirm_drop_structure'))
+    ) {
+      return
+    }
+    const session = editedSession(workout, editingWorkout.value)
+    if (isMovedToOtherSport(workout.type, editingWorkout.value.type)) {
+      workout.distanceMeters = null
+      workout.workIntensity = null
+    } else if (
+      session.structuredWorkout &&
+      session.durationSec !== (Number(workout.durationSec) || 0)
+    ) {
+      // The steps were scaled, so the server works their distance out again
+      workout.distanceMeters = null
+    }
     workout.title = editingWorkout.value.title || tPlans.value('architect_default_untitled')
     workout.description = editingWorkout.value.description || ''
     workout.type = editingWorkout.value.type || 'Workout'
@@ -668,14 +808,57 @@ export function usePlanArchitect(planId: string) {
       workout.type === 'Note' ||
       editingWorkout.value.category === 'Note' ||
       editingWorkout.value.type === 'Note'
-    workout.durationSec = isNote ? 0 : (Number(editingWorkout.value.durationMinutes) || 0) * 60
-    workout.tss = isNote ? 0 : Number(editingWorkout.value.tss) || 0
-    workout.structuredWorkout = isNote ? null : (workout.structuredWorkout ?? null)
+    Object.assign(workout, session)
     closeWorkoutEditor()
     toast.add({
       title: t.value(isNote ? 'architect_draft_note_updated' : 'architect_draft_workout_updated'),
       color: 'success'
     })
+  }
+
+  /** Workouts on their way to the library, so that a second click does not add them again. */
+  const copyingWorkoutIds = ref<string[]>([])
+
+  async function saveToLibrary(workout: any, messages: { saved: string; failed: string }) {
+    const { id } = workout
+    if (copyingWorkoutIds.value.includes(id)) return
+    copyingWorkoutIds.value.push(id)
+    try {
+      await fetchAny('/api/library/workouts', {
+        method: 'POST',
+        body: {
+          title: workout.title,
+          description: workout.description || undefined,
+          type: workout.type,
+          category: workout.category,
+          durationSec: workout.durationSec,
+          tss: copiedLoad(workout) ?? undefined,
+          structuredWorkout: workout.structuredWorkout || null
+        }
+      })
+      await refreshWorkoutTemplates()
+      toast.add({ title: t.value(messages.saved), color: 'success' })
+    } catch {
+      toast.add({ title: t.value(messages.failed), color: 'error' })
+    } finally {
+      copyingWorkoutIds.value = copyingWorkoutIds.value.filter((entry) => entry !== id)
+    }
+  }
+
+  function copyWorkoutToLibrary(workout: any) {
+    return saveToLibrary(workout, {
+      saved: 'architect_toast_copied',
+      failed: 'architect_toast_copy_failed'
+    })
+  }
+
+  async function saveEditingWorkoutToLibrary() {
+    if (!editingWorkout.value) return
+    const original = workoutEditorSnapshot.value ?? editingWorkout.value
+    await saveToLibrary(
+      { ...editingWorkout.value, ...editedSession(original, editingWorkout.value) },
+      { saved: 'architect_toast_saved', failed: 'architect_toast_save_failed' }
+    )
   }
 
   function findWeek(weekId: string) {
@@ -724,28 +907,106 @@ export function usePlanArchitect(planId: string) {
     remap(workoutEditorSnapshot.value, 'id')
   }
 
+  const showPublicationErrors = ref(false)
+
+  /** What keeps the publishing settings from being saved, or undefined. Marks the fields. */
+  function publicationProblem(publication = buildPublicationPayload(draftPlan.value)) {
+    const saved = JSON.parse(lastSavedSnapshot.value).publication
+    let problem: string | undefined
+    if (JSON.stringify(saved) !== JSON.stringify(publication)) {
+      if (publication.slug !== saved.slug && isUnusablePlanSlug(publication.slug)) {
+        problem = tPlans.value('public_slug_invalid')
+      } else if (!isUnchangedLegacyPublication(publication, saved)) {
+        // The server makes an address from the name when there is none.
+        const missing = missingPublicationFields(publication).filter((field) => field !== 'slug')
+        problem = missingPublicationText((key, params) => tPlans.value(key, params), missing)
+      }
+    }
+    showPublicationErrors.value = !!problem
+    return problem
+  }
+
+  /** Closes the details of the plan, unless something is missing in them. */
+  function applyPlanDetails() {
+    const problem = publicationProblem()
+    if (problem) toast.add({ title: problem, color: 'error' })
+    else isPlanEditorOpen.value = false
+  }
+
+  /**
+   * Saves the blocks and texts of the plan. `sent` gets the database IDs of its new items. A repeat
+   * of an unanswered save must be the same request: the server tells from it whether it saved it.
+   */
+  async function sendArchitect(sent: any, repeated = false) {
+    const body = repeated ? sent.architect : { ...sent.architect, revision: baseRevision }
+    let result: any
+    try {
+      result = await fetchAny(`/api/library/plans/${planId}/architect`, { method: 'PATCH', body })
+    } catch (error: any) {
+      const status = Number(error?.statusCode ?? error?.status) || 0
+      // Signing in again or waiting helps with these, so the first save is still open.
+      const isStillOpen = !status || [401, 429, 502, 503, 504].includes(status)
+      if (repeated) {
+        if (!isStillOpen) unansweredSave = null
+      } else if (!status || status >= 500) {
+        unansweredSave = clonePlain(body)
+      }
+      throw error
+    }
+    unansweredSave = null
+    baseRevision = result?.revision
+    applyPersistedIds(result?.idMap || {}, sent)
+    // The architecture is committed from here on, even if publication fails
+    const { revision: _revision, ...architect } = sent.architect
+    lastSavedSnapshot.value = JSON.stringify({
+      architect,
+      publication: JSON.parse(lastSavedSnapshot.value).publication
+    })
+    return result
+  }
+
   async function savePlan() {
-    if (!draftPlan.value) return
+    if (!draftPlan.value || saving.value) return
     saving.value = true
     try {
+      let result = unansweredSave
+        ? await sendArchitect({ architect: clonePlain(unansweredSave) }, true)
+        : null
       // Deep copy, so edits made while saving are never counted as saved
       const sent = JSON.parse(serializePlan(draftPlan.value))
-      const result = await fetchAny(`/api/library/plans/${planId}/architect`, {
-        method: 'PATCH',
-        body: sent.architect
-      })
-      applyPersistedIds(result?.idMap || {}, sent)
-      // The architecture is committed from here on, even if publication fails
-      lastSavedSnapshot.value = JSON.stringify({
-        architect: sent.architect,
-        publication: JSON.parse(lastSavedSnapshot.value).publication
-      })
-      await fetchAny(`/api/library/plans/${planId}/publication`, {
-        method: 'PATCH',
-        body: sent.publication
-      })
+      const saved = JSON.parse(lastSavedSnapshot.value)
+      if (!result || JSON.stringify(sent.architect) !== JSON.stringify(saved.architect)) {
+        const { raceBeforeLastWeek } = result ?? {}
+        result = { raceBeforeLastWeek, ...(await sendArchitect(sent)) }
+      }
+      const previousPublication = saved.publication
+      const problem = publicationProblem(sent.publication)
+      if (problem) {
+        isPlanEditorOpen.value = true
+        toast.add({
+          title: t.value('architect_publication_not_saved'),
+          description: problem,
+          color: 'error'
+        })
+        return
+      }
+      if (JSON.stringify(previousPublication) !== JSON.stringify(sent.publication)) {
+        await fetchAny(`/api/library/plans/${planId}/publication`, {
+          method: 'PATCH',
+          body: sent.publication
+        })
+      }
       lastSavedSnapshot.value = JSON.stringify(sent)
       toast.add({ title: t.value('architect_draft_saved'), color: 'success' })
+      if (result?.raceBeforeLastWeek) {
+        toast.add({
+          title: t.value('architect_race_before_end'),
+          description: t.value('architect_race_before_end_desc', {
+            date: formatDateUTC(result.raceBeforeLastWeek)
+          }),
+          color: 'warning'
+        })
+      }
       await refresh()
     } catch (error: any) {
       toast.add({
@@ -809,8 +1070,13 @@ export function usePlanArchitect(planId: string) {
     openWorkoutEditor,
     applyWorkoutEditor,
     cancelWorkoutEditor,
+    copyingWorkoutIds,
+    copyWorkoutToLibrary,
+    saveEditingWorkoutToLibrary,
     workoutEditorMode,
     savePlan,
+    showPublicationErrors,
+    applyPlanDetails,
     findWeek,
     findBlock,
     orderedWeeks,

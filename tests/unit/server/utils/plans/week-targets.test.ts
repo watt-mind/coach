@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
+  countLoadingWeeks,
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
+  isAddedWeekRecovery,
   isRecoveryWeek,
+  rhythmWeeksBefore,
   computeRampBaseMinutes,
   applyRampCap,
   scaleTssTargetToVolume,
@@ -253,6 +256,27 @@ describe('recalculateUpcomingWeeks (CW-1218)', () => {
     ).toEqual([])
   })
 
+  it('counts a new rhythm from the last recovery week and not from the start of the plan', () => {
+    const build = {
+      type: 'BUILD',
+      order: 2,
+      durationWeeks: 4,
+      weeks: [5, 6, 7, 8].map((n) =>
+        week(n, { id: `w${n}`, weekNumber: n - 4, isRecovery: n === 8 })
+      )
+    }
+    // In week 6, with a recovery week in week 4
+    const changed = recalculateUpcomingWeeks({
+      blocks: [...blocks, build],
+      today: day(36),
+      recoveryRhythm: 3
+    })
+    expect(changed.map((w) => [w.id, w.isRecovery])).toEqual([
+      ['w7', true],
+      ['w8', false]
+    ])
+  })
+
   it('leaves targets alone when neither changes', () => {
     expect(recalculateUpcomingWeeks({ blocks, today })).toEqual([])
   })
@@ -278,5 +302,66 @@ describe('deriveBaseVolumeMinutesFromWeeks with a chosen volume (CW-1218)', () =
     const past = { volumeTargetMinutes: 600, endDate: new Date('2026-03-01T00:00:00Z') }
     expect(derive([past, ...weeks], 480)).toBe(290)
     expect(derive([past], 480)).toBe(480)
+  })
+})
+
+describe('rhythmWeeksBefore', () => {
+  const blocks = [
+    { type: 'BASE', order: 1, durationWeeks: 8 },
+    { type: 'BUILD', order: 2, durationWeeks: 6 },
+    { type: 'PEAK', order: 3, durationWeeks: 2 },
+    { type: 'BASE', order: 4, durationWeeks: 4 }
+  ]
+
+  it('runs the recovery rhythm on across loading blocks', () => {
+    const offset = rhythmWeeksBefore(blocks, 2)
+    expect(offset).toBe(8)
+    const recovery = [1, 2, 3, 4, 5, 6].filter((week) => isRecoveryWeek(offset + week, 3, 'BUILD'))
+    expect(recovery.map((week) => offset + week)).toEqual([9, 12])
+  })
+
+  it('starts the rhythm again after a taper', () => {
+    expect(rhythmWeeksBefore(blocks, 4)).toBe(0)
+  })
+})
+
+describe('isAddedWeekRecovery', () => {
+  const weeks = (pattern: string, blockType = 'BASE') =>
+    [...pattern].map((w) => ({ isRecovery: w === 'R', blockType }))
+  const added = (before: ReturnType<typeof weeks>, next?: { isRecovery: boolean }) =>
+    isAddedWeekRecovery({
+      before,
+      next: next && { ...next, blockType: 'BUILD' },
+      recoveryRhythm: 4,
+      blockType: 'BUILD'
+    })
+
+  it('counts from the last stored recovery week', () => {
+    expect(added(weeks('LLLRLLL'))).toBe(true)
+    // The 8th week of the plan, right after a recovery week
+    expect(added(weeks('LLLLLLR'))).toBe(false)
+  })
+
+  it('starts again after a race', () => {
+    expect(added([...weeks('LLL'), ...weeks('LL', 'PEAK'), ...weeks('LL')])).toBe(false)
+  })
+
+  it('leaves the recovery to a stored week that follows', () => {
+    expect(added(weeks('LLL'), { isRecovery: true })).toBe(false)
+    expect(added(weeks('LLL'), { isRecovery: false })).toBe(true)
+  })
+})
+
+describe('countLoadingWeeks', () => {
+  it('leaves out a week set to 0 hours', () => {
+    const week = (volumeTargetMinutes: number, tssTarget: number) => ({
+      isRecovery: false,
+      volumeTargetMinutes,
+      tssTarget,
+      startDate: new Date('2026-01-05'),
+      endDate: new Date('2026-01-11')
+    })
+    const today = new Date('2026-01-05')
+    expect(countLoadingWeeks([week(0, 0), week(300, 250)], today, new Date('2026-02-01'))).toBe(1)
   })
 })

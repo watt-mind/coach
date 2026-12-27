@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { UI_LOCALES } from '../../../../shared/ui-locale'
 import { coachNotice } from '../../../../server/utils/coach-notices'
-import { findProactiveAlerts, type AlertInputs } from '../../../../server/utils/proactive-alerts'
+import {
+  findProactiveAlerts,
+  isUnwellDay,
+  sessionsDoneUnlinked,
+  type AlertInputs
+} from '../../../../server/utils/proactive-alerts'
 
 const today = new Date('2026-06-15T00:00:00Z')
 const daysAgo = (days: number) => new Date(today.getTime() - days * 86_400_000)
@@ -24,6 +29,13 @@ const session = (days: number, extra = {}) => ({
   workIntensity: 0.8,
   ...extra
 })
+const unplanned = (days: number, extra = {}) => ({
+  day: daysAgo(days).toISOString().slice(0, 10),
+  type: 'Ride',
+  durationSec: 5400,
+  tss: 85,
+  ...extra
+})
 const loads = (usual: number, week: number, tsb = -25) => [
   ...Array.from({ length: 28 }, () => ({ tss: usual / 7, tsb: 0 })),
   ...Array.from({ length: 7 }, () => ({ tss: week / 7, tsb }))
@@ -42,7 +54,7 @@ const find = (inputs: Partial<AlertInputs>) =>
     wellness: [],
     openSessions: [],
     trainedDays: new Set(['2026-06-14']),
-    unplannedDays: new Set(),
+    unplannedWorkouts: [],
     daysOff: new Set(),
     ...inputs
   })
@@ -89,10 +101,38 @@ describe('proactive alerts (CW-1383)', () => {
   it('takes a session that was moved by a day as done', () => {
     const openSessions = [session(2), session(4), session(6)]
     // One unplanned workout stands in for one session only
-    const unplannedDays = new Set(['2026-06-12'])
-    expect(find({ openSessions, unplannedDays })).toEqual([{ kind: 'missed', count: 2 }])
-    unplannedDays.add('2026-06-08')
-    expect(find({ openSessions, unplannedDays })).toEqual([])
+    const unplannedWorkouts = [unplanned(3)]
+    expect(find({ openSessions, unplannedWorkouts })).toEqual([{ kind: 'missed', count: 2 }])
+    unplannedWorkouts.push(unplanned(7))
+    expect(find({ openSessions, unplannedWorkouts })).toEqual([])
+  })
+
+  it('counts a workout once, and only one like the session', () => {
+    const openSessions = [7, 6, 5].map((days) => session(days, { type: 'Run' }))
+    const missed = (workout: object) => {
+      const [alert] = find({ openSessions, unplannedWorkouts: [unplanned(6, workout)] })
+      return alert?.kind === 'missed' ? alert.count : 0
+    }
+    expect(missed({ type: 'Swim', durationSec: 600, tss: 8 })).toBe(3)
+    expect(missed({ type: 'Swim', durationSec: 5400, tss: null, trainingLoad: 60 })).toBe(2)
+    expect(missed({ type: 'TrailRun', durationSec: 2400, tss: 30 })).toBe(2)
+  })
+
+  it('counts a workout for the other session of its day first', () => {
+    const openSessions = [
+      session(2, { type: 'Run', tss: 30 }),
+      session(3, { type: 'Run' }),
+      session(5)
+    ]
+    const unplannedWorkouts = [unplanned(2, { type: 'Run', tss: 30 })]
+    expect(find({ openSessions, unplannedWorkouts })).toEqual([{ kind: 'missed', count: 2 }])
+  })
+
+  it('takes a session as done only by a workout of its sport on its day', () => {
+    const run = session(0, { type: 'Run' })
+    expect(sessionsDoneUnlinked([run], [unplanned(0, { type: 'Swim' })])).toEqual([])
+    expect(sessionsDoneUnlinked([run], [unplanned(1, { type: 'Run' })])).toEqual([])
+    expect(sessionsDoneUnlinked([run], [unplanned(0, { type: 'Run' })])).toEqual([run])
   })
 
   it('does not compare the two HRV measures with each other', () => {
@@ -118,7 +158,7 @@ describe('proactive alerts (CW-1383)', () => {
 
   it('does not blame athletes who trained that day, stopped, or were ill or away', () => {
     const openSessions = [session(2), session(4)]
-    expect(find({ openSessions, trainedDays: new Set(['2026-06-13']) })).toEqual([])
+    expect(find({ openSessions, unplannedWorkouts: [unplanned(2)] })).toEqual([])
     expect(find({ openSessions, trainedDays: new Set() })).toEqual([])
     expect(find({ openSessions, daysOff: new Set(['2026-06-12']) })).toEqual([])
     for (const day of [{ tags: 'Sick' }, { tags: 'legs, illness' }, { injury: 'INJURED' }]) {
@@ -148,5 +188,36 @@ describe('coach notices', () => {
   it('formats numbers for the language and falls back to English', () => {
     expect(coachNotice('de', { kind: 'sleep', hours: 5.2 }).message).toContain('5,2 Stunden')
     expect(coachNotice(null, { kind: 'missed', count: 2 }).title).toBe('2 key sessions missed')
+  })
+})
+
+describe('isUnwellDay', () => {
+  it.each(['SICK', 'INJURED', '3', '4', 'knee pain', 'Zerrung', 'Knieschmerzen', 'nose bleed'])(
+    'reads the injury "%s"',
+    (injury) => {
+      expect(isUnwellDay({ tags: null, injury })).toBe(true)
+    }
+  )
+  it.each([
+    null,
+    '',
+    ' ',
+    'HEALTHY',
+    'none',
+    'No',
+    '-',
+    '0',
+    '1',
+    '2',
+    'No injury',
+    'Not injured',
+    'keine',
+    'Aucune blessure',
+    'nincs',
+    'ninguna',
+    'нет',
+    'なし'
+  ])('reads "%s" as no injury', (injury) => {
+    expect(isUnwellDay({ tags: null, injury })).toBe(false)
   })
 })

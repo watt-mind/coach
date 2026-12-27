@@ -1,6 +1,8 @@
 import { createError } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { findRaceIds, isAthleteRace } from './planned-sessions'
 
 /** Matches planned workouts that count as not done, neither by status nor by a visible activity. */
 export const NOT_COMPLETED = {
@@ -10,7 +12,8 @@ export const NOT_COMPLETED = {
 } satisfies Prisma.PlannedWorkoutWhereInput
 
 /**
- * Moves the upcoming workouts of these weeks. Completed and past ones keep the date they had.
+ * Moves the upcoming workouts of these weeks, which belong to one plan. Completed and past ones
+ * keep the date they had, and so do the races of the athlete.
  *
  * @param today The athlete's local day
  * @returns The ids of the moved workouts
@@ -23,14 +26,33 @@ export async function shiftUpcomingWorkouts(
 ): Promise<string[]> {
   if (weekIds.length === 0) return []
 
-  const workouts = await tx.plannedWorkout.findMany({
+  // Completing a workout waits for this change, or was saved before the check below.
+  await tx.$queryRaw`
+    SELECT "id" FROM "PlannedWorkout"
+    WHERE "trainingWeekId" = ANY(${weekIds})
+    ORDER BY "id" FOR UPDATE`
+  const upcoming = await tx.plannedWorkout.findMany({
     where: {
       trainingWeekId: { in: weekIds },
       date: { gte: today },
       ...NOT_COMPLETED
     },
-    select: { id: true, date: true }
+    select: {
+      id: true,
+      date: true,
+      userId: true,
+      externalId: true,
+      category: true,
+      managedBy: true
+    }
   })
+  if (upcoming.length === 0) return []
+  const raceIds = await findRaceIds(
+    tx,
+    upcoming[0]!.userId,
+    upcoming.map((workout) => workout.externalId)
+  )
+  const workouts = upcoming.filter((workout) => !isAthleteRace(workout, raceIds))
   if (workouts.length === 0) return []
 
   // Workouts moved into the past would stay there, also when the change is undone.
@@ -165,3 +187,42 @@ export async function shiftPlanDates(
 
 // calculateWeekTargets moved to server/utils/plans/week-targets.ts (CW-318),
 // which accounts for the athlete's chosen volume, recovery weeks, and taper.
+
+/**
+ * Call it before a change of a plan's timeline, and the returned function after it: that one
+ * refreshes, once, the stored targets of the days which upcoming workouts left or landed on,
+ * today or later. Neither fails the change.
+ *
+ * @param today The athlete's local day
+ */
+export async function trackPlanFueling(userId: string, planId: string, today: Date) {
+  const readDates = async (where: Prisma.PlannedWorkoutWhereInput) => {
+    try {
+      const rows = await prisma.plannedWorkout.findMany({
+        where: { ...where, userId },
+        select: { id: true, date: true }
+      })
+      return new Map(rows.map((row) => [row.id, row.date]))
+    } catch (error) {
+      console.error('[PlanChange] Failed to read the planned workout dates:', error)
+      return null
+    }
+  }
+
+  const before = await readDates({
+    date: { gte: today },
+    trainingWeek: { block: { trainingPlanId: planId } }
+  })
+
+  return async () => {
+    if (!before?.size) return
+    const after = await readDates({ id: { in: [...before.keys()] } })
+    if (!after) return
+    const changed = [...before].flatMap(([id, date]) => {
+      const now = after.get(id)
+      if (now?.getTime() === date.getTime()) return []
+      return now ? [date, now] : [date]
+    })
+    if (changed.length > 0) await refreshStoredFuelingPlans(userId, changed, 'PlanChange')
+  }
+}

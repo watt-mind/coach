@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getUserLocalDate } from '../../../../../server/utils/date'
 import { prisma } from '../../../../../server/utils/db'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
@@ -61,6 +62,39 @@ describe('GET /api/performance/weight-evolution', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', weight: 85 } as any)
   })
 
+  it("groups timed measurements by the athlete's day and wellness entries by theirs", async () => {
+    vi.mocked(requireAuth).mockResolvedValue({
+      id: 'user-1',
+      weight: 85,
+      timezone: 'Asia/Tokyo'
+    } as any)
+    const at = (recordedAt: string) => ({ recordedAt: new Date(recordedAt) })
+
+    const data = await run([
+      entry('', 69, { ...fromWellness('w-1'), ...at('2026-03-09T00:00:00Z') }),
+      // 07:00 on March 8 and 20:00 on March 7 in Tokyo
+      entry('', 70, at('2026-03-07T22:00:00Z')),
+      entry('', 71, at('2026-03-07T11:00:00Z'))
+    ])
+
+    expect(data).toEqual([
+      ['2026-03-07', 71],
+      ['2026-03-08', 70],
+      ['2026-03-09', 69]
+    ])
+  })
+
+  it('starts a year of weight history on February 28 when today is leap day', async () => {
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2028-02-29'))
+    try {
+      expect(await run([entry('2027-02-28', 78), entry('2027-02-27', 79)])).toEqual([
+        ['2027-02-28', 78]
+      ])
+    } finally {
+      vi.mocked(getUserLocalDate).mockReset()
+    }
+  })
+
   it('moves a point to its corrected date', async () => {
     const data = await run(
       [entry('2026-03-02', 80, fromWellness('w-1'))],
@@ -116,4 +150,22 @@ describe('GET /api/performance/weight-evolution', () => {
       ['2026-03-10', 85]
     ])
   })
+})
+
+it('gives the summary in pounds to an athlete who uses them', async () => {
+  vi.clearAllMocks()
+  vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1', weightUnits: 'Pounds' } as any)
+  vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([
+    entry('2026-03-09', 76),
+    entry('2026-03-01', 80)
+  ] as any)
+  vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue(entry('2026-03-09', 76) as any)
+  vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({ dashboardSettings: {} } as any)
+  const { default: handler } =
+    await import('../../../../../server/api/performance/weight-evolution.get')
+
+  const { summary } = await (handler as any)({})
+
+  expect(summary).toMatchObject({ starting: 176.4, current: 167.6, change: -8.8, unit: 'Pounds' })
 })

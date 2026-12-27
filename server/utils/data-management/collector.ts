@@ -115,8 +115,15 @@ export class UserUniverseCollector {
             include: {
               weeks: true
             }
-          }
+          },
+          sampleWeeks: true
         }
+      }),
+      planFolders: await this.prisma.trainingPlanFolder.findMany({
+        where: { userId: this.userId }
+      }),
+      favoritePlans: await this.prisma.favoriteTrainingPlan.findMany({
+        where: { userId: this.userId }
       }),
       weeklyTrainingPlans: this.rows('weeklyTrainingPlan', DOCUMENT_BATCH_SIZE)
     }
@@ -142,6 +149,9 @@ export class UserUniverseCollector {
   async collectActivities() {
     return {
       workouts: this.workoutBatches(),
+      workoutTemplates: this.rows('workoutTemplate', DOCUMENT_BATCH_SIZE),
+      workoutTemplateFolders: this.rows('workoutTemplateFolder'),
+      calendarNotes: this.rows('calendarNote', DOCUMENT_BATCH_SIZE),
       fitFiles: this.rows('fitFile', FIT_FILE_BATCH_SIZE),
       plannedWorkouts: this.rows('plannedWorkout', DOCUMENT_BATCH_SIZE, { publishTargets: true }),
       metricHistory: this.rows('metricHistory'),
@@ -201,7 +211,8 @@ export class UserUniverseCollector {
       rooms: this.roomBatches(),
       recommendations: this.rows('recommendation', DOCUMENT_BATCH_SIZE),
       activityRecommendations: this.rows('activityRecommendation', DOCUMENT_BATCH_SIZE),
-      reports: this.rows('report', DOCUMENT_BATCH_SIZE),
+      reports: this.rows('report', DOCUMENT_BATCH_SIZE, { workouts: true, nutrition: true }),
+      planProposals: this.rows('planProposal', DOCUMENT_BATCH_SIZE),
       scoreTrendExplanations: this.rows('scoreTrendExplanation', DOCUMENT_BATCH_SIZE),
       llmUsage: this.rows('llmUsage'),
       memories
@@ -220,6 +231,23 @@ export class UserUniverseCollector {
       ),
       // The token is what opens the link.
       shareTokens: shareTokens.map(({ token, ...share }: Record<string, unknown>) => share),
+      // Tickets and contact form messages, as the athlete sees them: without the staff's triage
+      // data and internal notes.
+      bugReports: await this.prisma.bugReport.findMany({
+        where: { userId: this.userId },
+        omit: { metadata: true },
+        include: {
+          comments: {
+            where: { type: 'MESSAGE' },
+            select: { id: true, content: true, isAdmin: true, createdAt: true, updatedAt: true },
+            orderBy: { createdAt: 'asc' }
+          }
+        }
+      }),
+      supportMessages: await this.prisma.supportMessage.findMany({
+        where: { userId: this.userId },
+        omit: { autotaskTicketId: true, autotaskTicketNumber: true }
+      }),
       notifications: this.rows('userNotification'),
       syncQueue: this.rows('syncQueue', DOCUMENT_BATCH_SIZE),
       auditLogs: this.rows('auditLog')

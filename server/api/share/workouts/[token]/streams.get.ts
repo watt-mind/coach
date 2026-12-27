@@ -1,9 +1,14 @@
+import { withPlanOfLeg } from '../../../../utils/plan-leg'
 import { defineEventHandler, createError, getRouterParam } from 'h3'
 import { prisma } from '../../../../utils/db'
 import { workoutStreamRepository } from '../../../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
-import { formatPromptPace } from '../../../../utils/ai-prompt-format'
-import { analyzePacingStrategy, withLapPaceUnits } from '../../../../utils/pacing'
+import {
+  analyzePacingStrategy,
+  calculateSplitPaceVariability,
+  lapSplitsForAthlete,
+  providerLapSplits
+} from '../../../../utils/pacing'
 import {
   buildWorkoutAnalysisFactsV2,
   type WorkoutAnalysisFactsV2
@@ -93,6 +98,9 @@ export default defineEventHandler(async (event) => {
       plannedWorkout: true,
       user: {
         select: {
+          ftp: true,
+          lthr: true,
+          maxHr: true,
           distanceUnits: true,
           weight: true,
           weightUnits: true,
@@ -138,7 +146,7 @@ export default defineEventHandler(async (event) => {
         sportSettings: ownerId
           ? await sportSettingsRepository.getForActivityType(ownerId, workout.type || '')
           : null,
-        plannedWorkout: workout.plannedWorkout,
+        plannedWorkout: (await withPlanOfLeg(workout as any)).workout.plannedWorkout,
         userProfile: workout.user || undefined
       })
     } catch (factsError) {
@@ -148,8 +156,9 @@ export default defineEventHandler(async (event) => {
   }
 
   if (workoutStream) {
-    // The shared page draws no map, so the coordinates stay out.
-    const { latlng: _latlng, ...publicStream } = workoutStream
+    // The shared page draws no map, so the coordinates stay out. The file details hold the serial
+    // numbers of the athlete's devices.
+    const { latlng: _latlng, extrasMeta: _extrasMeta, ...publicStream } = workoutStream
 
     // Return actual time-series stream data, with the split-strategy verdict re-graded on the
     // shared gate and the split pace text in the owner's unit. The split values and the raw
@@ -158,7 +167,7 @@ export default defineEventHandler(async (event) => {
     if (workoutStream.lapSplits && Array.isArray(workoutStream.lapSplits)) {
       return {
         ...publicStream,
-        lapSplits: withLapPaceUnits(workoutStream.lapSplits, workout.user?.distanceUnits),
+        lapSplits: lapSplitsForAthlete(workoutStream, workout.user?.distanceUnits, workout.type),
         pacingStrategy: analyzePacingStrategy(
           workoutStream.lapSplits,
           await resolveAnalysisFactsV2()
@@ -172,52 +181,15 @@ export default defineEventHandler(async (event) => {
   // Fallback: Extract pacing data from rawJson splits (for backwards compatibility)
   if (workout.rawJson && typeof workout.rawJson === 'object') {
     const rawData = workout.rawJson as any
-    const splits = rawData.splits_metric || rawData.splits_standard
+    const lapSplits = providerLapSplits(rawData, workout.user?.distanceUnits, workout.type)
 
-    if (splits && Array.isArray(splits) && splits.length > 0) {
-      // Transform Strava splits into component-expected format
-      const measured = splits.filter(
-        (s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0
-      )
-      const lapSplits = measured.map((split: any, index: number) => {
-        const time = split.moving_time || split.elapsed_time
-        const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
-
-        // Format pace respecting the workout owner's distance unit preference
-        const paceFormatted = formatPromptPace(paceSeconds, workout.user?.distanceUnits)
-
-        return {
-          lap: index + 1,
-          distance: split.distance,
-          time: time,
-          pace: paceFormatted,
-          paceSeconds: paceSeconds,
-          averageHeartRate: split.average_heartrate,
-          averageSpeed: split.average_speed
-        }
-      })
-
+    if (lapSplits) {
       // Calculate basic metrics from splits
-      const totalDistance = measured.reduce((sum: number, s: any) => sum + s.distance, 0)
-      const totalTime = measured.reduce(
-        (sum: number, s: any) => sum + (s.moving_time || s.elapsed_time),
-        0
-      )
+      const totalDistance = lapSplits.reduce((sum, s) => sum + s.distance, 0)
+      const totalTime = lapSplits.reduce((sum, s) => sum + s.time, 0)
       const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
-      const paceSeconds = lapSplits.map((s: any) => s.paceSeconds).filter((p: number) => p > 0)
-      const avgPaceSecondsValue = paceSeconds.length
-        ? paceSeconds.reduce((sum: number, p: number) => sum + p, 0) / paceSeconds.length
-        : 0
-      const paceVariability =
-        paceSeconds.length > 1
-          ? Math.sqrt(
-              paceSeconds.reduce(
-                (sum: number, p: number) => sum + Math.pow(p - avgPaceSecondsValue, 2),
-                0
-              ) / paceSeconds.length
-            )
-          : 0
+      const paceVariability = calculateSplitPaceVariability(lapSplits)
 
       // Use the shared utility, exactly as the owner's endpoint does for this same fallback.
       // It applies `resolveSplitPacingVerdictApplicability` internally, so the owner view and

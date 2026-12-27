@@ -30,7 +30,8 @@ vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
 vi.mock('../../../../../../server/utils/plan-logic', () => ({
   shiftPlanDates: vi.fn(async () => []),
   findPlanWorkoutIds: vi.fn(async () => []),
-  relinkPlanWorkouts: vi.fn()
+  relinkPlanWorkouts: vi.fn(),
+  trackPlanFueling: vi.fn(async () => vi.fn())
 }))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
   trainingBlockRepository: {

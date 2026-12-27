@@ -7,20 +7,27 @@ import {
 } from './performance-metrics'
 import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
+import { hasFtpOfItsSport } from '../../shared/workout-support-matrix'
 import {
   formatCadenceWithUnit,
+  getLapCadenceScale,
   getWorkoutFamily,
   isRunningCadenceFamily,
   toCanonicalCadence
 } from '../../shared/cadence'
+import { currentZoneTimes } from '../../shared/zone-times'
+import { WHOLE_NUMBER_OFFSET } from './stream-plausibility'
 import { toIntensityFactorFromTarget } from './structured-workout-persistence'
 import {
+  calculateAerobicDecoupling,
+  decouplingWarmupMinutes,
   detectIntervals,
   hasReadings,
   resolveHrWorkThreshold,
   normalizePlannedStepType,
   resolvePlannedStepTypes,
   resolveProviderIntervalTypes,
+  PROVIDER_RECOVERY_TOKENS,
   smoothData,
   toInclusiveProviderEndIndex,
   type Interval
@@ -33,6 +40,10 @@ import {
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
 import { formatPromptPace } from './ai-prompt-format'
+import {
+  estimateDistanceStepSeconds,
+  targetDistanceStepSeconds
+} from '../../shared/planned-step-distance'
 import {
   listExecutablePlannedSteps,
   plannedStepDurationSeconds
@@ -266,7 +277,7 @@ interface BuildWorkoutAnalysisFactsOptions {
     weight?: number | null
     weightUnits?: string | null
     language?: string | null
-  }
+  } & AthleteThresholds
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -766,22 +777,13 @@ function deriveDecoupling(
   const workload = usePower ? power : paceProxy
 
   if (time.length > 0 && workload.length === time.length && hr.length === time.length) {
-    const startIndex = time.findIndex((value) => value >= warmupExcludedMinutes * 60)
-    const effectiveStartIndex = startIndex >= 0 ? startIndex : 0
-    const samples = time
-      .map((_, index) => ({ hr: hr[index]!, work: workload[index]! }))
-      .slice(effectiveStartIndex)
-      .filter((sample) => sample.hr > 0 && sample.work > 0)
+    const drift = calculateAerobicDecoupling(time, workload, hr, {
+      skipSeconds: warmupExcludedMinutes * 60,
+      ...(usePower ? {} : { workAbove: MOVING_SPEED })
+    })
 
-    if (samples.length >= 120) {
-      const midpoint = Math.floor(samples.length / 2)
-      const firstHalf = samples.slice(0, midpoint) as Array<{ hr: number; work: number }>
-      const secondHalf = samples.slice(midpoint) as Array<{ hr: number; work: number }>
-      const avgRatio = (segment: Array<{ hr: number; work: number }>) =>
-        segment.reduce((sum, sample) => sum + sample.work / sample.hr, 0) / segment.length
-      const firstRatio = avgRatio(firstHalf)
-      const secondRatio = avgRatio(secondHalf)
-      const effective = round(((firstRatio - secondRatio) / firstRatio) * 100, 1)
+    if (drift !== null) {
+      const effective = round(drift * 100, 1)
       const direction =
         effective === null
           ? ('unknown' as const)
@@ -1060,7 +1062,7 @@ export function buildWorkoutAnalysisFacts({
 
   const motionPattern = deriveMotionPattern(workout)
 
-  const warmupExcludedMinutes = clamp(Number(sportSettings?.warmupTime || 10), 10, 15)
+  const warmupExcludedMinutes = decouplingWarmupMinutes(sportSettings)
   const decoupling = deriveDecoupling(
     workout,
     hrStats.usable,
@@ -1397,6 +1399,8 @@ function buildPromptDecisions(facts: WorkoutAnalysisFacts): Record<string, Promp
 type FlattenedPlannedStep = {
   type: string
   durationSeconds: number
+  /** Only for a step planned by distance alone, whose duration is an estimate. */
+  distanceMeters?: number
   metric: 'power' | 'pace' | 'heartRate' | 'rpe' | null
   targetValue: number | null
   targetUnits: string | null
@@ -1414,6 +1418,8 @@ type FlattenedPlannedStep = {
 type ActualInterval = {
   type: string
   durationSeconds: number
+  /** As the lap says it. Detected intervals do not have it. */
+  distanceMeters?: number
   avgPower: number | null
   avgHr: number | null
   avgSpeed: number | null
@@ -1446,7 +1452,7 @@ type ActualInterval = {
   plannedStepIndex?: number
 }
 
-type AnalysisRefs = {
+export type AnalysisRefs = {
   ftp: number
   lthr: number
   maxHr: number
@@ -1460,32 +1466,45 @@ type PlannedStepMetric = MetricTarget
 
 export type ActualIntervalForAnalysis = ActualInterval
 
+type AthleteThresholds = { ftp?: number | null; lthr?: number | null; maxHr?: number | null }
+
 /**
- * Resolve the reference values (FTP / LTHR / max HR / threshold pace) used by
- * interval detection and source arbitration.
- *
- * Callers that already hold the athlete's sport settings (e.g.
- * `buildWorkoutAnalysisFactsV2`) should always pass `refs` — those are the
- * profile-level references. The fallback below only exists for the exported
- * helpers that are still called from scripts/tasks without sport settings.
- *
- * Note on `workout.maxHr`: that is the SESSION max HR recorded for this single
- * activity, not the athlete's profile max, so it is deliberately the last
- * resort — it is only used when no profile value is available at all.
+ * The athlete's reference values for a workout, the same for the page and for every analysis: the
+ * workout's own FTP, then the settings of the sport, then the profile. An FTP of cycling that is
+ * stored with another sport comes after the settings. The highest heart rate of the workout itself is
+ * no reference, it would drift from session to session.
+ */
+export function resolveIntervalRefs(
+  workout: any,
+  sportSettings: any,
+  athlete: AthleteThresholds | null | undefined = workout?.user
+): AnalysisRefs {
+  return {
+    ftp: Number(
+      (hasFtpOfItsSport(workout ?? {}) && workout?.ftp) ||
+        sportSettings?.ftp ||
+        workout?.ftp ||
+        athlete?.ftp ||
+        0
+    ),
+    lthr: Number(sportSettings?.lthr ?? athlete?.lthr ?? 0),
+    maxHr: Number(sportSettings?.maxHr ?? athlete?.maxHr ?? 0),
+    // In m/s
+    thresholdPace: Number(sportSettings?.thresholdPace || 0),
+    hrZones: sportSettings?.hrZones || [],
+    powerZones: sportSettings?.powerZones || [],
+    paceZones: sportSettings?.paceZones || []
+  }
+}
+
+/**
+ * The given references, or for scripts without sport settings those that the workout carries. Only
+ * there the highest heart rate of the workout is the last resort.
  */
 function resolveAnalysisRefs(workout: any, refs?: AnalysisRefs): AnalysisRefs {
   if (refs) return refs
-
-  return {
-    ftp: Number(workout?.sportSettings?.ftp || workout?.user?.ftp || workout?.ftp || 0),
-    lthr: Number(workout?.sportSettings?.lthr || workout?.user?.lthr || 0),
-    // Profile max HR first; session max HR (`workout.maxHr`) only as a last-resort fallback.
-    maxHr: Number(workout?.sportSettings?.maxHr || workout?.user?.maxHr || workout?.maxHr || 0),
-    thresholdPace: Number(workout?.sportSettings?.thresholdPace || 0),
-    hrZones: workout?.sportSettings?.hrZones || [],
-    powerZones: workout?.sportSettings?.powerZones || [],
-    paceZones: workout?.sportSettings?.paceZones || []
-  }
+  const carried = resolveIntervalRefs(workout, workout?.sportSettings)
+  return { ...carried, maxHr: carried.maxHr || Number(workout?.maxHr || 0) }
 }
 
 function getPromptFactValueByPath(value: unknown, path: string) {
@@ -1620,7 +1639,7 @@ function inferPaceConfidence(
   return 'low'
 }
 
-function getStructuredSteps(structuredWorkout: any): any[] {
+export function getStructuredSteps(structuredWorkout: any): any[] {
   if (Array.isArray(structuredWorkout)) return structuredWorkout
   if (
     structuredWorkout &&
@@ -1630,6 +1649,25 @@ function getStructuredSteps(structuredWorkout: any): any[] {
     return structuredWorkout.steps
   }
   return []
+}
+
+/** The steps of a plan. One that is planned by distance alone gets the time it takes at its target. */
+function getTimedPlanSteps(plan: any, refs: AnalysisRefs, workoutType?: string | null): any[] {
+  const context = { refs, workoutType: plan?.type || workoutType }
+  const addTime = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    if (Array.isArray(step.steps) && step.steps.length > 0) {
+      return { ...step, steps: step.steps.map(addTime) }
+    }
+    if (plannedStepDurationSeconds(step) > 0 || !(Number(step.distance) > 0)) return step
+    return {
+      ...step,
+      durationSeconds: estimateDistanceStepSeconds(step, context),
+      isTimeEstimated: true,
+      isSpeedUnknown: targetDistanceStepSeconds(step, context) === null
+    }
+  }
+  return getStructuredSteps(plan?.structuredWorkout).map(addTime)
 }
 
 function getTargetValue(target: any): number | null {
@@ -1766,6 +1804,7 @@ function flattenPlannedSteps(
       type: stepType,
       stepIndex: index,
       durationSeconds,
+      ...(step.isTimeEstimated ? { distanceMeters: Number(step.distance) } : {}),
       metric,
       targetValue,
       targetUnits:
@@ -1788,7 +1827,7 @@ function flattenPlannedSteps(
   return flattened
 }
 
-function getRawIntervals(workout: any): any[] {
+export function getRawIntervals(workout: any): any[] {
   const raw = workout?.rawJson as any
   if (Array.isArray(raw?.icu_intervals)) {
     return raw.icu_intervals.map((interval: any) => ({
@@ -1875,33 +1914,42 @@ function toSampleIndex(value: unknown): number | null {
   return Math.floor(numeric)
 }
 
+/** How long a lap or a detected interval took without its pauses, 0 when it does not say. */
+export function intervalMovingSeconds(interval: any): number {
+  const known = [
+    interval?.moving_time,
+    interval?.moving_duration,
+    interval?.elapsed_time,
+    interval?.duration,
+    interval?.durationSeconds
+  ]
+  return Number(known.find((seconds) => seconds != null)) || 0
+}
+
+/** Factor from the cadence of the intervals to the canonical convention, one for the recording. */
+export function getIntervalCadenceScale(workout: any, intervals: ActualInterval[]): 1 | 2 {
+  return getLapCadenceScale(
+    workout?.streams?.cadence,
+    intervals.map(({ avgCadence }) => avgCadence),
+    workout?.type
+  )
+}
+
 function mapIntervalsToActual(intervals: any[]): ActualInterval[] {
   const hasPower = intervals.some((i) => (i?.average_watts ?? i?.avg_power) > 0)
   return intervals
     .map((interval) => {
       const type = String(interval?.type || 'INTERVAL')
       const lower = type.toLowerCase()
-      const classification =
-        lower.includes('rest') ||
-        lower.includes('recovery') ||
-        lower.includes('warm') ||
-        lower.includes('cool') ||
-        lower.includes('recuperación') ||
-        lower.includes('enfriamiento')
-          ? ('recovery' as const)
-          : ('work' as const)
+      const classification = PROVIDER_RECOVERY_TOKENS.some((token) => lower.includes(token))
+        ? ('recovery' as const)
+        : ('work' as const)
       const watts = interval?.average_watts ?? interval?.avg_power
       const plannedStepIndex = /^step-(\d+)$/.exec(String(interval?.planned_step_id ?? ''))?.[1]
       return {
         type,
-        durationSeconds:
-          Number(
-            interval?.moving_time ??
-              interval?.elapsed_time ??
-              interval?.duration ??
-              interval?.durationSeconds ??
-              0
-          ) || 0,
+        durationSeconds: intervalMovingSeconds(interval),
+        ...(Number(interval?.distance) > 0 ? { distanceMeters: Number(interval.distance) } : {}),
         avgPower: hasPower && watts === 0 ? 0 : positiveOrNull(Number(watts)),
         avgHr: positiveOrNull(Number(interval?.average_heartrate ?? interval?.avg_heartrate)),
         avgSpeed: positiveOrNull(Number(interval?.average_speed ?? interval?.avg_pace)),
@@ -2060,6 +2108,41 @@ function resolveComparableTargetValue(
 }
 
 /**
+ * The steps of a plan one after the other, repeats written out, with the middle of the power target
+ * in watts. Null for a step without a power target.
+ */
+export function getPlannedPowerSteps(plannedWorkout: any, refs: AnalysisRefs) {
+  const steps = listExecutablePlannedSteps(
+    getStructuredSteps(plannedWorkout?.structuredWorkout)
+  ).map(({ step }) => step)
+  const types = classifyPlannedSteps(steps, refs)
+
+  return steps.flatMap((step, index) => {
+    const durationSeconds = plannedStepDurationSeconds(step)
+    if (durationSeconds <= 0) return []
+    const target = {
+      metric: 'power',
+      targetValue: getTargetValue(step.power),
+      targetRange: step.power?.range,
+      targetUnits:
+        String(step.power?.units || '')
+          .trim()
+          .toLowerCase() || null
+    } as FlattenedPlannedStep
+    const bounds = resolveComparableTargetBounds(target, refs)
+    const watts = bounds
+      ? (bounds.start + bounds.end) / 2
+      : resolveComparableTargetValue(target, refs)
+    return {
+      type: types[index] ?? 'WORK',
+      label: step.name as string | undefined,
+      durationSeconds,
+      watts: watts === null ? null : Math.round(watts)
+    }
+  })
+}
+
+/**
  * The engine's segmentation of a workout, in the shape `detectIntervals` returns it.
  *
  * `metric` is the stream the segmentation was actually derived from, so a caller
@@ -2127,12 +2210,19 @@ export function buildDetectedIntervalCandidate(
   // CW-402 RECOVERY -> WORK promotion for absolute targets and the `hr` / `duration_s`
   // key aliases. The endpoint used to hand `structuredWorkout.steps` to the engine raw
   // and silently missed all three (CW-435, folded into CW-434).
-  const plannedSteps = toDetectionPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
-    ),
-    refs
+  const timedSteps = getTimedPlanSteps(
+    plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+    refs,
+    workout?.type
   )
+  const plannedSteps = toDetectionPlannedSteps(timedSteps, refs)
+  // By pace or heart rate, a step of unknown length before the last one would put the later steps in
+  // the wrong place. By power the efforts are found around the estimated times, and without the plan
+  // sweet spot intervals would melt together with their recoveries.
+  const isPlaceable = !listExecutablePlannedSteps(timedSteps)
+    .slice(0, -1)
+    .some(({ step }) => step.isSpeedUnknown)
+  const placeableSteps = isPlaceable ? plannedSteps : []
 
   // Pace leads for runs — the CW-434 decision — and for swims, which the intervals
   // endpoint has always segmented on velocity. Deliberately NOT the whole
@@ -2161,7 +2251,7 @@ export function buildDetectedIntervalCandidate(
         velocity,
         'pace',
         thresholdPace,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence
       )
@@ -2201,7 +2291,7 @@ export function buildDetectedIntervalCandidate(
         hr,
         'heartrate',
         hrWorkThreshold,
-        plannedSteps,
+        placeableSteps,
         undefined,
         cadence,
         // Zone reference, kept separate from the work bar above (CW-400).
@@ -2298,18 +2388,33 @@ function isSameKind(planned: FlattenedPlannedStep, actual: ActualInterval): bool
   return Boolean(planned.isPriming) || planned.classification === actual.classification
 }
 
+/** The lengths of a step and a segment to compare: metres for a step planned by distance, else seconds. */
+function comparableLengths(
+  planned: FlattenedPlannedStep,
+  actual: ActualInterval
+): [planned: number, actual: number] {
+  const covered = actual.distanceMeters ?? (actual.avgSpeed ?? 0) * actual.durationSeconds
+  return planned.distanceMeters && covered > 0
+    ? [planned.distanceMeters, covered]
+    : [planned.durationSeconds, actual.durationSeconds]
+}
+
+function lengthSimilarity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
+  const lengths = comparableLengths(planned, actual)
+  const longest = Math.max(...lengths)
+  return longest > 0 ? Math.min(...lengths) / longest : 0
+}
+
 /**
  * How well one planned step and one actual segment go together. Positive means
  * pairing them is better than leaving both unpaired.
  *
  * Classification dominates - a work rep must never be scored against a recovery
- * lap - and duration breaks the ties between candidate reps.
+ * lap - and length breaks the ties between candidate reps.
  */
 function scorePlannedActualAffinity(planned: FlattenedPlannedStep, actual: ActualInterval): number {
   const classificationScore = isSameKind(planned, actual) ? 1 : -1.5
-  const longest = Math.max(planned.durationSeconds, actual.durationSeconds)
-  const durationRatio =
-    longest > 0 ? Math.min(planned.durationSeconds, actual.durationSeconds) / longest : 0
+  const durationRatio = lengthSimilarity(planned, actual)
   // Without this a skipped interval would be taken for the last one of the same length
   const detectedAsStep =
     planned.stepIndex !== undefined && planned.stepIndex === actual.plannedStepIndex ? 0.3 : 0
@@ -2447,9 +2552,7 @@ function scoreIntervalStructure(
     if (!actual) continue
     score += isSameKind(planned, actual) ? 1.5 : -1
 
-    const durationRatio =
-      Math.min(planned.durationSeconds, actual.durationSeconds) /
-      Math.max(planned.durationSeconds, actual.durationSeconds)
+    const durationRatio = lengthSimilarity(planned, actual)
     score += durationRatio
 
     if (planned.metric === 'power' && actual.avgPower !== null && actual.avgPower > 0) {
@@ -2553,9 +2656,7 @@ function scoreHardRepeatDurationAccuracy(
   for (let index = 0; index < pairs; index++) {
     const planned = plannedHard[index]!
     const actual = actualHard[index]!
-    const durationRatio =
-      Math.min(planned.durationSeconds, actual.durationSeconds) /
-      Math.max(planned.durationSeconds, actual.durationSeconds)
+    const durationRatio = lengthSimilarity(planned, actual)
     score += durationRatio * 3
 
     if (
@@ -2601,9 +2702,14 @@ function chooseActualIntervalsSource(
   return detectedScore >= rawScore ? 'detected' : 'raw'
 }
 
-function hasTerminalRecoveryPhase(workout: any, plannedWorkout: any, refs: AnalysisRefs): boolean {
+function hasTerminalRecoveryPhase(
+  workout: any,
+  plannedWorkout: any,
+  refs: AnalysisRefs,
+  actualIntervals: ActualInterval[]
+): boolean {
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs
   )
   const lastPlannedStep = plannedSteps.at(-1)
@@ -2611,44 +2717,18 @@ function hasTerminalRecoveryPhase(workout: any, plannedWorkout: any, refs: Analy
     return true
   }
 
-  const lastActualInterval = extractActualIntervals(workout, plannedWorkout, refs).at(-1)
+  const lastActualInterval = actualIntervals.at(-1)
   return Boolean(
     lastActualInterval?.classification === 'recovery' &&
     (lastActualInterval.durationSeconds || 0) >= 120
   )
 }
 
-function extractActualIntervals(
-  workout: any,
-  plannedWorkout?: any,
-  refsInput?: AnalysisRefs
-): ActualInterval[] {
-  const refs = resolveAnalysisRefs(workout, refsInput)
-  const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
-  const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
-
-  if (rawActual.length === 0) return detectedActual
-  if (detectedActual.length === 0) return rawActual
-
-  const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
-    ),
-    refs
-  )
-
-  if (plannedSteps.length === 0) return rawActual
-
-  const source = chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
-  return source === 'detected' ? detectedActual : rawActual
-}
-
 export function getPlannedWorkIntervalsForAnalysis(
   plannedWorkout: any,
   refs: AnalysisRefs
 ): FlattenedPlannedStep[] {
-  const steps = getStructuredSteps(plannedWorkout?.structuredWorkout)
+  const steps = getTimedPlanSteps(plannedWorkout, refs)
   return flattenPlannedSteps(steps, refs).filter((s) => s.classification === 'work')
 }
 
@@ -2657,32 +2737,49 @@ export function getActualIntervalsForAnalysis(
   plannedWorkout?: any,
   refs?: AnalysisRefs
 ): ActualIntervalForAnalysis[] {
-  return extractActualIntervals(workout, plannedWorkout, refs)
+  return resolveActualIntervals(workout, plannedWorkout, refs).intervals
 }
 
 export function getActualIntervalsSourceForAnalysis(
   workout: any,
   plannedWorkout?: any,
-  refsInput?: AnalysisRefs
+  refsInput?: AnalysisRefs,
+  /** What `buildDetectedIntervalCandidate` found, when the caller already has it. */
+  detected?: Interval[]
 ): 'raw' | 'detected' | 'none' {
+  return resolveActualIntervals(workout, plannedWorkout, refsInput, detected).source
+}
+
+export function resolveActualIntervals(
+  workout: any,
+  plannedWorkout?: any,
+  refsInput?: AnalysisRefs,
+  detected?: Interval[]
+): { intervals: ActualInterval[]; source: 'raw' | 'detected' | 'none' } {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
   const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
-  const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
+  const detectedActual = detected
+    ? mapIntervalsToActual(detected)
+    : buildDetectedIntervals(workout, plannedWorkout, refs)
 
-  if (rawActual.length === 0) return detectedActual.length > 0 ? 'detected' : 'none'
-  if (detectedActual.length === 0) return 'raw'
+  if (rawActual.length === 0)
+    return { intervals: detectedActual, source: detectedActual.length ? 'detected' : 'none' }
+  if (detectedActual.length === 0) return { intervals: rawActual, source: 'raw' }
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
+    getTimedPlanSteps(
+      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+      refs,
+      workout?.type
     ),
     refs
   )
 
-  if (plannedSteps.length === 0) return 'raw'
-
-  return chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
+  const source = plannedSteps.length
+    ? chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
+    : 'raw'
+  return { source, intervals: source === 'detected' ? detectedActual : rawActual }
 }
 
 /**
@@ -2703,7 +2800,7 @@ export function formatActualIntervalsForPrompt(
 
   const workoutType = workout?.type
   const family = getWorkoutFamily(workoutType)
-  const isRunningFamily = family === 'run'
+  const cadenceScale = getIntervalCadenceScale(workout, intervals)
   // Pace is the leading metric for runs and useful for the other distance
   // sports; it is noise for indoor/strength work and for power-primary rides.
   const paceCapable = family !== 'ride' && family !== 'strength'
@@ -2715,10 +2812,8 @@ export function formatActualIntervalsForPrompt(
       const duration = `${minutes}m ${seconds}s`
       const avgPower = interval.avgPower != null ? `${Math.round(interval.avgPower)}W` : 'N/A'
       const avgHr = interval.avgHr != null ? `${Math.round(interval.avgHr)}bpm` : 'N/A'
-      // Doubled here (once) so a run's legs read as steps per minute, matching
-      // the unit label and the session-level cadence line.
       const avgCadence = formatCadenceWithUnit(
-        toCanonicalCadence(interval.avgCadence, isRunningFamily),
+        interval.avgCadence && interval.avgCadence * cadenceScale,
         workoutType,
         ''
       )
@@ -2974,6 +3069,7 @@ function detectRaceContext(workout: any, plannedWorkout: any): boolean {
 }
 
 function classifyArchetype(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   family: ReturnType<typeof getWorkoutFamily>
   analysisMode: AnalysisMode
@@ -2999,11 +3095,11 @@ function classifyArchetype(params: {
   const virtualContext =
     `${workout?.source || ''} ${workout?.type || ''} ${workout?.deviceName || ''} ${workout?.title || ''} ${workout?.description || ''}`.toLowerCase()
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs
   )
   const workSteps = plannedSteps.filter((step) => step.classification === 'work')
-  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const { actualIntervals } = params
   const actualWorkIntervals = actualIntervals.filter(
     (interval) => interval.classification === 'work'
   )
@@ -3264,32 +3360,6 @@ function getTimeAboveThresholdPct(zoneTimes: unknown): number | null {
   return round((aboveThreshold / total) * 100, 1)
 }
 
-function computeZoneTimesFromSamples(samples: unknown, zones: any[] | null | undefined) {
-  const values = asNumberArray(samples)
-  if (values.length === 0 || !Array.isArray(zones) || zones.length === 0) return null
-
-  const normalizedZones = zones
-    .map((zone) => ({
-      min: Number(zone?.min),
-      max: Number(zone?.max)
-    }))
-    .filter((zone) => Number.isFinite(zone.min) && Number.isFinite(zone.max))
-
-  if (normalizedZones.length === 0) return null
-
-  const zoneTimes = new Array(normalizedZones.length).fill(0)
-
-  for (const value of values) {
-    const zoneIndex = normalizedZones.findIndex((zone, index) => {
-      const isLast = index === normalizedZones.length - 1
-      return value >= zone.min && (value <= zone.max || (isLast && value > zone.max))
-    })
-    if (zoneIndex >= 0) zoneTimes[zoneIndex] += 1
-  }
-
-  return zoneTimes.some((value) => value > 0) ? zoneTimes : null
-}
-
 function computeAverage(values: number[]): number | null {
   if (values.length === 0) return null
   return values.reduce((sum, value) => sum + value, 0) / values.length
@@ -3547,6 +3617,7 @@ type RepScope = {
 }
 
 function resolveRepScope(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   plannedWorkout?: any
   family: ReturnType<typeof getWorkoutFamily>
@@ -3554,7 +3625,7 @@ function resolveRepScope(params: {
   archetype: WorkoutAnalysisFactsV2['guardrails']['archetype']
 }): RepScope {
   const { workout, plannedWorkout, family, refs, archetype } = params
-  const allActualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const allActualIntervals = params.actualIntervals
   // The same shapes `deriveDecouplingV2` refuses to interpret session-wide.
   const active = ['intervalled', 'stochastic'].includes(archetype.sessionSteadiness)
 
@@ -3570,8 +3641,10 @@ function resolveRepScope(params: {
   }
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(
-      plannedWorkout?.structuredWorkout || workout?.plannedWorkout?.structuredWorkout
+    getTimedPlanSteps(
+      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
+      refs,
+      workout?.type
     ),
     refs
   )
@@ -3741,14 +3814,13 @@ type SportSpecificGates = {
 function deriveDurabilitySignals(params: {
   workout: any
   family: ReturnType<typeof getWorkoutFamily>
-  plannedWorkout?: any
-  refs: AnalysisRefs
+  suppressLateFade: boolean
   repScope: RepScope
 }): {
   durability: WorkoutAnalysisFactsV2['performanceSignals']['durability']
   gates: DurabilityGates
 } {
-  const { workout, family, plannedWorkout, refs, repScope } = params
+  const { workout, family, suppressLateFade, repScope } = params
   const time = asNumberArray(workout?.streams?.time)
   const power = asNumberArray(workout?.streams?.watts)
   const hr = asNumberArray(workout?.streams?.heartrate)
@@ -3757,7 +3829,6 @@ function deriveDurabilitySignals(params: {
   const actualIntervals = repScope.allActualIntervals.filter(
     (interval) => interval.classification === 'work'
   )
-  const suppressLateFade = hasTerminalRecoveryPhase(workout, plannedWorkout, refs)
   const gates: DurabilityGates = {
     lateSessionFade: OPEN_GATE,
     executionStability: OPEN_GATE,
@@ -3787,8 +3858,10 @@ function deriveDurabilitySignals(params: {
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && family === 'run' && speed.length >= 120) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) lateSessionFadePct = round(((first - last) / first) * 100, 1)
   } else if (!suppressLateFade && power.length >= 120 && hr.length >= 120) {
     const fatigue = calculateFatigueSensitivity(
@@ -3973,8 +4046,10 @@ function deriveSportSpecificSignals(params: {
 
   if (speed.length >= 120 && paceDriftApplicable) {
     const chunk = Math.max(1, Math.floor(speed.length * 0.2))
-    const first = computeAverage(speed.slice(0, chunk).filter((value) => value > 0))
-    const last = computeAverage(speed.slice(-chunk).filter((value) => value > 0))
+    const first = computeAverage(
+      speed.slice(0, chunk).filter((value) => value > WHOLE_NUMBER_OFFSET)
+    )
+    const last = computeAverage(speed.slice(-chunk).filter((value) => value > WHOLE_NUMBER_OFFSET))
     if (first && last && first > 0) pacingDriftPct = round(((first - last) / first) * 100, 1)
   }
 
@@ -4142,7 +4217,54 @@ function hasUnclaimedEffort(
   return effortSamples * secondsPerSample >= missedSeconds / 2
 }
 
+/** How much longer or shorter than its step an effort can be and still be that interval. */
+const INTERVAL_MAX_DURATION_RATIO = 1.5
+const INTERVAL_MIN_DURATION_RATIO = 0.5
+/** A break between two efforts is at most this share of their power, speed or heart rate. */
+const BREAK_MAX_EFFORT_SHARE = 0.9
+/** What an interval has measured for the metric of a target. */
+const MEASURED_BY = {
+  power: 'avgPower',
+  pace: 'avgSpeed',
+  heartRate: 'avgHr',
+  rpe: 'avgPower'
+} as const
+
+/**
+ * Whether the efforts matched to the plan are its intervals and not parts of another session,
+ * such as a steady ride cut along the plan: about as long as planned (the last one may have been
+ * cut short), with an easier stretch wherever the plan has a recovery between them (CW-1364).
+ */
+function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boolean {
+  const done = pairs.flatMap(({ planned, actual }, index) =>
+    planned.classification === 'work' && actual ? [{ planned, actual, index }] : []
+  )
+  // Speed says little on hills, so it counts only when the plan is by pace
+  const isEasier = (
+    rest: ActualInterval,
+    effort: ActualInterval,
+    metric: FlattenedPlannedStep['metric']
+  ) =>
+    ([MEASURED_BY[metric ?? 'power'], 'avgPower'] as const).some((key) => {
+      const [easy, hard] = [rest[key], effort[key]]
+      return easy !== null && hard !== null && easy <= hard * BREAK_MAX_EFFORT_SHARE
+    })
+  return done.every(({ planned, actual, index }, position) => {
+    const next = done[position + 1]
+    const [plannedLength, actualLength] = comparableLengths(planned, actual)
+    const ratio = plannedLength > 0 ? actualLength / plannedLength : 1
+    if (ratio >= INTERVAL_MAX_DURATION_RATIO) return false
+    if (!next) return true
+    if (ratio < INTERVAL_MIN_DURATION_RATIO) return false
+    if (!pairs.slice(index, next.index).some((pair) => isPlannedRecovery(pair.planned))) return true
+    return actualSegments
+      .slice(actualSegments.indexOf(actual) + 1, actualSegments.indexOf(next.actual))
+      .some((segment) => isEasier(segment, actual, planned.metric))
+  })
+}
+
 function deriveAdherence(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   plannedWorkout: any
   family: ReturnType<typeof getWorkoutFamily>
@@ -4181,12 +4303,12 @@ function deriveAdherence(params: {
     durationVsPlanPct !== null ? round(clamp(durationVsPlanPct, 0, 140), 1) : null
 
   const plannedSteps = flattenPlannedSteps(
-    getStructuredSteps(plannedWorkout?.structuredWorkout),
+    getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs,
     metricOrder,
     demotedMetrics
   )
-  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const { actualIntervals } = params
   // One alignment for every comparison below: work steps, recovery steps and
   // cadence targets all read the same pairs, so they cannot disagree about
   // which executed segment a given planned step belongs to (CW-386).
@@ -4321,6 +4443,8 @@ function deriveAdherence(params: {
     actual !== null &&
     !result.comparable &&
     (planned.metric === 'rpe' ||
+      // A distance without a target is done when it was covered
+      (planned.metric === null && planned.distanceMeters !== undefined) ||
       (planned.metric !== null &&
         resolveComparableTargetValue(planned, refs) === null &&
         !resolveComparableTargetBounds(planned, refs)))
@@ -4408,6 +4532,7 @@ function deriveAdherence(params: {
     if (result.hit) recoveryHits++
   }
 
+  const cadenceScale = getIntervalCadenceScale(workout, actualIntervals)
   // Cadence reads the same aligned pairs as the loops above. It used to walk
   // `plannedSteps[i]` against `actualIntervals[i]` with no classification
   // filter at all, so rep 1 of the plan was routinely scored against the
@@ -4424,9 +4549,8 @@ function deriveAdherence(params: {
     if (measuredCadence === null) continue
     const tolerance = planned.ramp ? 8 : 5
     // Run plans and recordings may each be per leg or in steps per minute.
-    const isRun = family === 'run'
     const delta =
-      toCanonicalCadence(measuredCadence, isRun)! - toCanonicalCadence(planned.cadence, isRun)!
+      measuredCadence * cadenceScale - toCanonicalCadence(planned.cadence, family === 'run')!
     if (Math.abs(delta) <= tolerance) cadenceHits++
   }
 
@@ -4464,14 +4588,32 @@ function deriveAdherence(params: {
   const doneWork = alignment.pairs.filter(
     ({ planned, actual }) => planned.classification === 'work' && actual
   )
+  const doneHits = doneWork.filter(({ planned, actual }) => pairMetric(planned, actual).hit).length
   const stoppedEarly =
-    actualWork.length <= doneWork.length &&
-    doneWork.length > 0 &&
-    doneWork.every(({ planned, actual }) => pairMetric(planned, actual).hit)
+    actualWork.length <= doneWork.length && doneHits > 0 && doneHits === doneWork.length
   const followedPlan =
     hasSkippedWork && (skippedWork.length <= plannedWork.length / 2 || stoppedEarly)
+  // A recording that ends before the plan does, with the intervals until then done as planned
+  // (CW-1364). It has to be shorter by at least half of what is missing, because laps that
+  // join two intervals leave intervals over too
+  const missingWork = alignment.pairs.filter(
+    ({ planned, actual }) => planned.classification === 'work' && !actual
+  )
+  const secondsOf = (steps: FlattenedPlannedStep[]) =>
+    steps.reduce((total, step) => total + step.durationSeconds, 0)
+  const missingSeconds = (plannedDuration || secondsOf(plannedSteps)) - actualDuration
+  const endedEarly =
+    missingSeconds > 0 &&
+    missingSeconds >= secondsOf(missingWork.map(({ planned }) => planned)) / 2 &&
+    (stoppedEarly ||
+      (actualWork.length <= doneWork.length &&
+        missingWork.length <= plannedWork.length / 2 &&
+        doneHits > 0 &&
+        doneHits >= doneWork.length / 2)) &&
+    hasPlannedShape(alignment)
   const structureMatched =
     followedPlan ||
+    endedEarly ||
     (plannedWork.length > 0 &&
       actualWork.length > 0 &&
       Math.abs(plannedWork.length - actualWork.length) <= 1 &&
@@ -4497,7 +4639,12 @@ function deriveAdherence(params: {
 
   let executionClassification: ExecutionClassification = 'as_prescribed'
   if (!structureMatched) executionClassification = 'unstructured_substitution'
-  else if ((durationVsPlanPct ?? 100) < 85 || hasSkippedWork) executionClassification = 'shortened'
+  else if (
+    (durationVsPlanPct ?? 100) < 85 ||
+    hasSkippedWork ||
+    (endedEarly && missingWork.length > 0)
+  )
+    executionClassification = 'shortened'
   else if (plannedWork.length > 0 && scorableWorkSteps === 0)
     executionClassification = 'not_assessable'
   else if ((targetUndershootPct ?? 0) >= 8 && isMostlyBelow)
@@ -4901,26 +5048,14 @@ export function buildWorkoutAnalysisFactsV2({
     hasPace,
     analysisMode
   } = deriveSharedAnalysisSignals(workout)
-  // Reference values come from the athlete's sport settings (profile-level), not from the
-  // session row. They are resolved before archetype/interval work so every downstream
-  // consumer — including interval detection and raw-vs-detected arbitration — sees the
-  // same real FTP / LTHR / max HR / threshold pace instead of zeroed placeholders.
-  const refs: AnalysisRefs = {
-    ftp: Number(sportSettings?.ftp || workout?.ftp || 0),
-    lthr: Number(sportSettings?.lthr || 0),
-    // Profile max HR only; `workout.maxHr` is this session's max and would understate a
-    // fitter athlete's true ceiling, so it is not used as a stand-in here.
-    maxHr: Number(sportSettings?.maxHr || 0),
-    thresholdPace: Number(sportSettings?.thresholdPace || 0),
-    hrZones: sportSettings?.hrZones || [],
-    powerZones: sportSettings?.powerZones || [],
-    paceZones: sportSettings?.paceZones || []
-  }
-  const warmupExcludedMinutes = clamp(Number(sportSettings?.warmupTime || 10), 10, 15)
+  const refs = resolveIntervalRefs(workout, sportSettings, userProfile ?? workout?.user)
+  const warmupExcludedMinutes = decouplingWarmupMinutes(sportSettings)
   const erg = detectErg(workout, plannedWorkout)
   const lrBalance = deriveLrBalance(workout)
   const motionPattern = deriveMotionPattern(workout)
+  const { intervals: actualIntervals } = resolveActualIntervals(workout, plannedWorkout, refs)
   const archetype = classifyArchetype({
+    actualIntervals,
     workout,
     family,
     analysisMode,
@@ -4971,6 +5106,7 @@ export function buildWorkoutAnalysisFactsV2({
     pace: hasPace && mayPaceLeadTheAnalysis(family)
   }
   const adherence = deriveAdherence({
+    actualIntervals,
     workout,
     plannedWorkout,
     family,
@@ -4998,12 +5134,24 @@ export function buildWorkoutAnalysisFactsV2({
   // One comparable-rep resolution, shared by every rep-scoped signal, so the
   // durability and sport-specific blocks cannot disagree about which segments
   // count as this session's reps (CW-393).
-  const repScope = resolveRepScope({ workout, plannedWorkout, family, refs, archetype })
+  const repScope = resolveRepScope({
+    actualIntervals,
+    workout,
+    plannedWorkout,
+    family,
+    refs,
+    archetype
+  })
   if (repScope.active && repScope.reason) {
     suppressedMetrics.push(repScope.reason)
   }
 
-  const plannedRecoveryTail = hasTerminalRecoveryPhase(workout, plannedWorkout, refs)
+  const plannedRecoveryTail = hasTerminalRecoveryPhase(
+    workout,
+    plannedWorkout,
+    refs,
+    actualIntervals
+  )
 
   // Only relevant while fade is read off the tail of the session. A rep-scoped
   // fade compares rep to rep and never looks at the cooldown, so repeating this
@@ -5017,8 +5165,7 @@ export function buildWorkoutAnalysisFactsV2({
   const { durability, gates: durabilityGates } = deriveDurabilitySignals({
     workout,
     family,
-    plannedWorkout,
-    refs,
+    suppressLateFade: plannedRecoveryTail,
     repScope
   })
   const { sportSpecific, gates: sportSpecificGates } = deriveSportSpecificSignals({
@@ -5037,26 +5184,18 @@ export function buildWorkoutAnalysisFactsV2({
     sportSpecific,
     gates: { ...durabilityGates, ...sportSpecificGates }
   })
-  const currentPowerZoneTimes =
-    computeZoneTimesFromSamples(workout?.streams?.watts, refs.powerZones) ??
-    workout?.streams?.powerZoneTimes
-  const currentHrZoneTimes = !hrStats.usable
-    ? null
-    : (computeZoneTimesFromSamples(
-        // 0 bpm is a sensor gap
-        asNumberArray(workout?.streams?.heartrate).filter((value) => value > 0),
-        refs.hrZones
-      ) ?? workout?.streams?.hrZoneTimes)
+  const zoneTimes = currentZoneTimes(workout?.streams ?? {}, refs)
+  const currentHrZoneTimes = hrStats.usable ? zoneTimes.hrZoneTimes : null
 
   const performanceSignals: WorkoutAnalysisFactsV2['performanceSignals'] = {
     applicability,
     decoupling,
     durability,
     zones: {
-      dominantPowerZone: getZoneDominance(currentPowerZoneTimes, 'Z'),
+      dominantPowerZone: getZoneDominance(zoneTimes.powerZoneTimes, 'Z'),
       dominantHrZone: getZoneDominance(currentHrZoneTimes, 'HRZ'),
       timeAboveThresholdPct:
-        getTimeAboveThresholdPct(currentPowerZoneTimes) ??
+        getTimeAboveThresholdPct(zoneTimes.powerZoneTimes) ??
         getTimeAboveThresholdPct(currentHrZoneTimes)
     },
     sportSpecific

@@ -1,3 +1,5 @@
+import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
+import { openCliDatabase } from '../database'
 import { Command } from 'commander'
 import chalk from 'chalk'
 import 'dotenv/config'
@@ -11,6 +13,7 @@ pbCheckCommand
   .argument('[url]', 'Optional URL of the workout or workout ID')
   .option('--prod', 'Use production database')
   .option('--id <workoutId>', 'Filter by workout ID')
+  .option('--apply', 'Save detected personal bests (default previews candidates)')
   .action(async (url, options) => {
     let workoutId = options.id
     let isProd = options.prod
@@ -30,13 +33,7 @@ pbCheckCommand
       process.exit(1)
     }
 
-    const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
-    if (isProd) {
-      process.env.DATABASE_URL = connectionString
-      console.log(chalk.yellow('Using PRODUCTION database.'))
-    }
-
-    const { prisma } = await import('../../server/utils/db')
+    const { prisma, close } = openCliDatabase(isProd)
 
     try {
       console.log(chalk.gray(`Fetching workout ${workoutId}...`))
@@ -48,7 +45,8 @@ pbCheckCommand
 
       if (!workout) {
         console.error(chalk.red(`Workout not found: ${workoutId}`))
-        process.exit(1)
+        process.exitCode = 1
+        return
       }
 
       console.log('')
@@ -63,15 +61,29 @@ User:     ${workout.user?.name} (${workout.user?.email})
 
       console.log(chalk.gray('Running PB detection logic...'))
 
-      const results = await pbDetectionService.detectPBs(workoutId, prisma)
+      const streams = await workoutStreamRepository.findByWorkoutId(workoutId)
+      if (!streams) {
+        console.log('No streams found.')
+        return
+      }
+      const input = { ...workout, streams }
+      const results = options.apply
+        ? await pbDetectionService.detectPBs(input, prisma)
+        : pbDetectionService.collectCandidates(input)
 
       if (!results || results.length === 0) {
-        console.log(chalk.yellow('No new Personal Bests detected for this workout.'))
+        console.log(chalk.yellow('No personal bests to report.'))
         return
       }
 
       console.log('')
-      console.log(chalk.bold.green('🏆 NEW PERSONAL BESTS DETECTED!'))
+      console.log(
+        chalk.bold.green(
+          options.apply
+            ? 'Personal bests saved'
+            : 'Dry run: candidate efforts only. Use --apply to save records.'
+        )
+      )
 
       results.forEach((pb) => {
         const isPace = pb.unit === 's'
@@ -89,11 +101,11 @@ User:     ${workout.user?.name} (${workout.user?.email})
         )
       })
     } catch (e: any) {
+      process.exitCode = 1
       console.error('')
       console.error(chalk.red('Error during detection:'), e)
     } finally {
-      const { prisma: db } = await import('../../server/utils/db')
-      await db.$disconnect()
+      await close()
     }
   })
 

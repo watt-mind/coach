@@ -153,7 +153,8 @@
       const p2 = data[i + 1]
       if (!p1.lat || !p1.lng || !p2.lat || !p2.lng) continue
 
-      const val = (p1.y + p2.y) / 2
+      // Without a reading the segment takes the color of its other end, or the lowest
+      const val = ((p1.y ?? p2.y ?? min) + (p2.y ?? p1.y ?? min)) / 2
       const normalized = Math.max(0, Math.min(1, (val - min) / range))
 
       // Low to high

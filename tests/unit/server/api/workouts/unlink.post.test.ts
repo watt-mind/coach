@@ -4,6 +4,8 @@ import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 import unlinkHandler from '../../../../../server/api/workouts/[id]/unlink.post'
+import linkHandler from '../../../../../server/api/workouts/[id]/link.post'
+import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import completeHandler from '../../../../../server/api/planned-workouts/[id]/complete.post'
 import {
@@ -12,6 +14,9 @@ import {
 } from '../../../../../server/utils/planned-workout-linking'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
+const markAnalysisOutdated = vi.hoisted(() =>
+  vi.fn(async (_id: string, _statuses?: string[]) => true)
+)
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
@@ -30,6 +35,9 @@ vi.mock('../../../../../server/utils/session', () => ({
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
     Object.entries(where).every(([key, value]: [string, any]) => {
+      if (key === 'NOT') return !matches(row, value)
+      if (value?.has) return row[key]?.includes(value.has) ?? false
+      if (value?.equals) return JSON.stringify(row[key]) === JSON.stringify(value.equals)
       if (key === 'OR') return value.some((clause: any) => matches(row, clause))
       if (value?.gte) return row[key] >= value.gte && row[key] <= value.lte
       if (value?.in) return value.in.includes(row[key])
@@ -39,7 +47,10 @@ vi.mock('../../../../../server/utils/db', () => {
   const client: any = {
     workout: {
       findUnique: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
-      findFirst: vi.fn(async ({ where }) => db.workouts.find((w) => matches(w, where)) ?? null),
+      findFirst: vi.fn(async ({ where }) => {
+        const row = db.workouts.find((w) => matches(w, where))
+        return row ? { ...row } : null
+      }),
       findMany: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where))),
       count: vi.fn(async ({ where }) => db.workouts.filter((w) => matches(w, where)).length),
       update: vi.fn(async ({ where, data }) =>
@@ -55,8 +66,13 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     personalBest: { updateMany: vi.fn() },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
+      findFirst: vi.fn(async () => ({ ...db.planned, date: new Date('2026-03-28') })),
       findMany: vi.fn(async () => (db.planned.completed ? [] : [db.planned])),
       findUnique: vi.fn(async () => db.planned),
       update: vi.fn(async ({ data }) => Object.assign(db.planned, data)),
@@ -66,7 +82,7 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     }
   }
-  client.$queryRaw = vi.fn(async () => [])
+  client.$queryRaw = vi.fn(async () => [db.planned])
   client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })
@@ -84,6 +100,7 @@ vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () 
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
+    markAnalysisOutdated,
     getById: vi.fn(async (id: string) => db.workouts.find((w) => w.id === id) ?? null),
     update: vi.fn(async (id: string, { plannedWorkout, ...data }: any) =>
       Object.assign(
@@ -95,9 +112,11 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC'),
-  formatUserDate: vi.fn((date: Date) => date.toISOString().slice(0, 10))
+  formatUserDate: vi.fn((date: Date) => date.toISOString().slice(0, 10)),
+  formatDateUTC: vi.fn((date: Date) => date.toISOString().slice(0, 10))
 }))
 
 vi.mock('../../../../../server/utils/activity-realtime', () => ({
@@ -123,14 +142,63 @@ const workout = (id: string, plannedWorkoutId: string | null) => ({
   date: new Date('2026-03-28T12:00:00Z')
 })
 
-const unlink = (id: string) => (unlinkHandler as any)({ context: { params: { id } } })
+const unlink = (id: string, body?: object) =>
+  (unlinkHandler as any)({ context: { params: { id } }, body })
 
 describe('POST /api/workouts/[id]/unlink', () => {
   beforeEach(() => {
     vi.mocked(prisma.plannedWorkout.update).mockClear()
+    markAnalysisOutdated.mockClear()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked(isNutritionTrackingEnabled).mockResolvedValue(false)
     db.planned = { id: 'plan-1', completed: true, completionStatus: 'COMPLETED' }
+  })
+
+  it('protects a manual pairing until its plan is deleted and allows subsequent provider changes', async () => {
+    db.workouts = [
+      { ...workout('a', 'chosen'), manuallyEditedFields: ['title', 'plannedWorkoutId'] }
+    ]
+    const pair = (id: string) => linkWorkoutToPairedPlannedWorkout('user-1', 'a', id)
+    await pair('plan-1')
+    expect(db.workouts[0].plannedWorkoutId).toBe('chosen')
+    db.workouts[0].plannedWorkoutId = null
+    await pair('plan-1')
+    expect(db.workouts[0]).toMatchObject({
+      plannedWorkoutId: 'plan-1',
+      manuallyEditedFields: ['title']
+    })
+    expect(markAnalysisOutdated).not.toHaveBeenCalled()
+    await pair('plan-2')
+    expect(db.workouts[0].plannedWorkoutId).toBe('plan-2')
+    expect(markAnalysisOutdated.mock.calls).toEqual([['a', ['COMPLETED']]])
+  })
+
+  it('keeps the athlete’s plan when a manual merge is followed by provider pairing', async () => {
+    db.workouts = [
+      { ...workout('a', null), manuallyEditedFields: ['title'] },
+      { ...workout('b', 'plan-1'), manuallyEditedFields: ['plannedWorkoutId'] }
+    ]
+    await (mergeHandler as any)({ body: { primaryWorkoutId: 'a', secondaryWorkoutId: 'b' } })
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'a', 'plan-2')
+    expect(db.workouts[0]).toMatchObject({
+      plannedWorkoutId: 'plan-1',
+      manuallyEditedFields: ['title', 'plannedWorkoutId']
+    })
+  })
+
+  it('keeps a session ticked off without a recording complete after linking and unlinking', async () => {
+    db.planned = {
+      id: 'plan-1',
+      date: new Date('2026-03-01'),
+      completed: false,
+      completionStatus: 'PENDING'
+    }
+    db.workouts = [workout('a', null)]
+    await (completeHandler as any)({ context: { params: { id: 'plan-1' } }, body: {} })
+    await linkWorkoutToPairedPlannedWorkout('user-1', 'a', 'plan-1')
+    expect(db.workouts[0].plannedWorkoutId).toBe('plan-1')
+    await unlink('a')
+    expect(db.planned).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
   })
 
   it('reopens the plan after merging a linked duplicate and unlinking the primary', async () => {
@@ -140,6 +208,19 @@ describe('POST /api/workouts/[id]/unlink', () => {
     await unlink('a')
 
     expect(db.planned).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+  })
+
+  it('refuses to unlink from another plan than the one the athlete saw', async () => {
+    db.workouts = [workout('a', 'plan-1')]
+
+    await expect(unlink('a', { plannedWorkoutId: 'plan-0' })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(db.workouts[0]).toMatchObject({ plannedWorkoutId: 'plan-1', autoLinkDisabledAt: null })
+    expect(db.planned.completed).toBe(true)
+
+    await unlink('a', { plannedWorkoutId: 'plan-1' })
+    expect(db.workouts[0].plannedWorkoutId).toBeNull()
   })
 
   it('locks the plan before it counts what is still linked', async () => {
@@ -154,6 +235,36 @@ describe('POST /api/workouts/[id]/unlink', () => {
     )
   })
 
+  it('marks the analyses of the activity and its linked copy outdated', async () => {
+    db.workouts = [
+      workout('a', 'plan-1'),
+      { ...workout('b', 'plan-1'), isDuplicate: true, duplicateOf: 'a' },
+      { ...workout('c', null), isDuplicate: true, duplicateOf: 'a' }
+    ]
+
+    await unlink('a')
+
+    expect(markAnalysisOutdated.mock.calls).toEqual([
+      ['a', ['COMPLETED']],
+      ['b', ['COMPLETED']]
+    ])
+  })
+
+  it.each([
+    ['another', 'plan-0', 1],
+    ['a first', null, 0],
+    ['the same', 'plan-1', 0]
+  ])('completing %s plan (before: %s) marks %i analyses outdated', async (_name, before, count) => {
+    db.workouts = [workout('a', before)]
+
+    await (completeHandler as any)({
+      context: { params: { id: 'plan-1' } },
+      body: { workoutId: 'a' }
+    })
+
+    expect(markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
   it('drops the comparison with the plan', async () => {
     db.workouts = [workout('a', 'plan-1')]
 
@@ -162,6 +273,23 @@ describe('POST /api/workouts/[id]/unlink', () => {
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledWith({
       where: { workoutId: 'a', plannedWorkoutId: 'plan-1' }
     })
+  })
+
+  it('tells other open pages about the activity and its plan (CW-1441)', async () => {
+    vi.mocked(publishActivityEvent).mockClear()
+    db.workouts = [workout('a', 'plan-1')]
+    const published = () =>
+      vi.mocked(publishActivityEvent).mock.calls.map(([, event]) => event.entityId)
+
+    await unlink('a')
+    expect(published()).toEqual(['a', 'plan-1'])
+
+    vi.mocked(publishActivityEvent).mockClear()
+    await (linkHandler as any)({
+      context: { params: { id: 'a' } },
+      body: { plannedWorkoutId: 'plan-1' }
+    })
+    expect(published()).toEqual(['a', 'plan-1'])
   })
 
   it('keeps the plan completed while another visible workout is linked', async () => {

@@ -12,6 +12,8 @@ import {
   parseWorkoutInstant
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
+import { sportTypeFilter } from '../../../shared/sport-family'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -22,7 +24,9 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        schema: { type: 'integer', default: 30 }
+        description:
+          "Number of days including today, 'YTD', or 'all' (also 3650) for the whole history.",
+        schema: { type: ['integer', 'string'], default: 30 }
       },
       {
         name: 'sport',
@@ -79,6 +83,10 @@ defineRouteMeta({
   }
 })
 
+const DAY_MS = 86_400_000
+/** For the whole history: a longer break between two workouts is left out of the chart. */
+const MAX_EMPTY_DAYS = 366
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -118,7 +126,20 @@ export default defineEventHandler(async (event) => {
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
-  if (query.days === 'YTD') {
+  const allTime = isAllTime(query.days)
+
+  if (allTime) {
+    // Back to the first workout of the choice, however old
+    const [oldest] = await workoutRepository.getForUser(userId, {
+      endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
+      tags,
+      where: sportTypeFilter(sport),
+      orderBy: { date: 'asc' },
+      limit: 1,
+      select: { date: true }
+    })
+    if (oldest) firstDay.setTime(Date.parse(getTimestampDateKey(oldest.date, timezone)))
+  } else if (query.days === 'YTD') {
     firstDay.setUTCMonth(0, 1)
   } else {
     const daysRequested = parseInt(query.days as string) || 30
@@ -130,7 +151,7 @@ export default defineEventHandler(async (event) => {
     startDate: getStartOfLocalDateUTC(timezone, formatDateUTC(firstDay)),
     endDate: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate)),
     tags,
-    where: sport ? { type: sport } : undefined,
+    where: sportTypeFilter(sport),
     orderBy: { date: 'asc' },
     select: {
       id: true,
@@ -145,15 +166,24 @@ export default defineEventHandler(async (event) => {
 
   // Fill in missing days for smoother trends
   const filledWorkouts = []
-  // The athlete's calendar days, as keys
-  const allDays: string[] = []
-  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
-    allDays.push(formatDateUTC(day))
-  }
   const workoutsByDay = new Map<string, typeof workouts>()
   for (const workout of workouts) {
     const key = getTimestampDateKey(workout.date, timezone)
     workoutsByDay.set(key, [...(workoutsByDay.get(key) || []), workout])
+  }
+  // The athlete's calendar days, as keys
+  const allDays: string[] = []
+  let dayIndex = 0
+  const laterWorkoutDays = [...workoutsByDay.keys()]
+  for (const day = new Date(firstDay); day <= endDate; day.setUTCDate(day.getUTCDate() + 1)) {
+    const key = formatDateUTC(day)
+    allDays.push(key)
+    if (!allTime || key !== laterWorkoutDays[dayIndex]) continue
+
+    // A single import with a wrong date, such as 1970, would add many thousands of empty days
+    dayIndex++
+    const next = Date.parse(laterWorkoutDays[dayIndex] ?? formatDateUTC(endDate))
+    if (next - day.getTime() > MAX_EMPTY_DAYS * DAY_MS) day.setTime(next - DAY_MS)
   }
 
   const noScores = {

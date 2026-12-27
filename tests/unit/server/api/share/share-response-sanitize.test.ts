@@ -100,7 +100,7 @@ describe('share response sanitizers (CW-147)', () => {
       updatedAt: '2026-07-28T11:00:00.000Z',
       dateRangeStart: '2026-07-01T00:00:00.000Z',
       dateRangeEnd: '2026-07-28T00:00:00.000Z',
-      analysisJson,
+      analysisJson: { ...analysisJson, record_figures: { 'workout-1': ['Ride', 3600] } },
       markdown: '# Profile',
       suggestions: [{ text: 'Sleep more' }],
       overallScore: 78,

@@ -5,16 +5,42 @@
 
     <template v-else>
       <SharePageHeader
-        :byline="t('profile_owner', { name: sharedData?.user?.name || t('common_default_user') })"
+        :byline="byline"
         :image="sharedData?.user?.image || null"
         :name="sharedData?.user?.name || t('common_user')"
-        :title="profile.analysisJson?.title || t('profile_title')"
+        :title="
+          profile.analysisJson?.title ||
+          (isReport ? reportText('default_title') : t('profile_title'))
+        "
       >
         <span>{{ t('profile_generated', { date: formatDate(profile.createdAt) }) }}</span>
       </SharePageHeader>
 
       <div class="public-wrap py-6 lg:py-10">
-        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <div v-if="hasReportBody" class="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+          <div
+            v-if="profile.analysisJson.executive_summary"
+            class="rounded-xl border border-default bg-default p-4 sm:p-6"
+          >
+            <h2 class="text-lg font-semibold text-highlighted">
+              {{ t('profile_executive_summary') }}
+            </h2>
+            <p class="mt-3 text-lg leading-relaxed text-highlighted">
+              {{ profile.analysisJson.executive_summary }}
+            </p>
+          </div>
+          <ReportBody
+            :analysis="profile.analysisJson"
+            :distance-units="sharedData.user?.distanceUnits"
+          />
+        </div>
+        <article
+          v-else-if="profile.markdown && (isReport || !profile.analysisJson)"
+          class="mx-auto max-w-3xl rounded-xl border border-default bg-default p-4 sm:p-8"
+        >
+          <PublicRichText :text="profile.markdown" />
+        </article>
+        <div v-else class="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
           <div class="space-y-6 lg:col-span-2">
             <div
               v-if="profile.analysisJson?.executive_summary"
@@ -290,6 +316,7 @@
   import { serializeJsonLd } from '~/utils/publicRichText'
 
   const { t } = useTranslate('share')
+  const { t: reportText } = useTranslate('report')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const route = useRoute()
@@ -321,6 +348,24 @@
     { watch: [token] }
   )) as any
 
+  const isReport = computed(
+    () =>
+      sharedData.value?.resourceType === 'REPORT' &&
+      sharedData.value.data?.type !== 'ATHLETE_PROFILE'
+  )
+  /** A report with sections reads like on its own page. */
+  const hasReportBody = computed(
+    () =>
+      isReport.value &&
+      Boolean(
+        profile.value?.analysisJson?.sections?.length ||
+        profile.value?.analysisJson?.recommendations?.length
+      )
+  )
+  const byline = computed(() => {
+    const name = sharedData.value?.user?.name || t.value('common_default_user')
+    return isReport.value ? name : t.value('profile_owner', { name })
+  })
   const profile = computed(() => {
     if (
       sharedData.value?.resourceType === 'REPORT' ||
@@ -336,10 +381,15 @@
     if (event) setResponseStatus(event, error.value?.statusCode ?? 404)
   }
 
+  const reportTitle = computed(
+    () => profile.value?.analysisJson?.title || reportText.value('default_title')
+  )
   const pageTitle = computed(() =>
-    profile.value
-      ? `${t.value('profile_owner', { name: sharedData.value?.user?.name || t.value('profile_athlete') })} | Coach Watts`
-      : `${t.value('profile_meta_title_fallback')} | Coach Watts`
+    isReport.value
+      ? `${reportTitle.value} | Coach Watts`
+      : profile.value
+        ? `${t.value('profile_owner', { name: sharedData.value?.user?.name || t.value('profile_athlete') })} | Coach Watts`
+        : `${t.value('profile_meta_title_fallback')} | Coach Watts`
   )
   const pageDescription = computed(() => {
     if (profile.value?.analysisJson?.executive_summary) {
@@ -350,11 +400,13 @@
 
   useHead({
     title: () =>
-      profile.value
-        ? t.value('profile_owner', {
-            name: sharedData.value?.user?.name || t.value('profile_athlete')
-          })
-        : t.value('profile_meta_title_fallback'),
+      isReport.value
+        ? reportTitle.value
+        : profile.value
+          ? t.value('profile_owner', {
+              name: sharedData.value?.user?.name || t.value('profile_athlete')
+            })
+          : t.value('profile_meta_title_fallback'),
     meta: [
       { name: 'description', content: pageDescription },
       { property: 'og:title', content: pageTitle },

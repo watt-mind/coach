@@ -10,13 +10,20 @@ import {
   type ZoneProfileSnapshot
 } from '../../shared/structured-workout-contract'
 import { validateCanonicalSemantics } from '../../shared/workout-canonical-validation'
+import { moveMessagesWithSteps } from './planned-workout-structure-sync'
 import { nameStepsOutOfRange, unresolvedPaceMessage } from './step-issue-message'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { indoorPowerRanges, withIndoorFtp } from '../../shared/indoor-ftp'
 
 /**
  * The thresholds and zones that the targets of a template refer to: those captured with the
  * template, else the athlete's settings for its sport.
  */
-function mergeTemplateSettings(settings: any, snapshot?: ZoneProfileSnapshot | null) {
+function mergeTemplateSettings(
+  settings: any,
+  workoutType: string,
+  snapshot?: ZoneProfileSnapshot | null
+) {
   const captured = <T>(ranges: T[] | undefined, live: unknown): any =>
     ranges?.length ? ranges : live || []
   return {
@@ -25,7 +32,10 @@ function mergeTemplateSettings(settings: any, snapshot?: ZoneProfileSnapshot | n
     maxHr: Number(settings?.maxHr || 0),
     thresholdPace: Number(snapshot?.pace?.thresholdMps || settings?.thresholdPace || 0),
     paceZones: captured(snapshot?.pace?.ranges, settings?.paceZones),
-    powerZones: captured(snapshot?.power?.ranges, settings?.powerZones),
+    powerZones: captured(
+      indoorPowerRanges(snapshot?.power, workoutType, settings?.indoorFtp),
+      settings?.powerZones
+    ),
     hrZones: captured(snapshot?.heartRate?.ranges, settings?.hrZones)
   }
 }
@@ -35,8 +45,11 @@ export async function resolveTemplateSportSettings(
   workoutType: string,
   structure?: unknown
 ) {
-  const settings = await sportSettingsRepository.getForActivityType(userId, workoutType)
-  return mergeTemplateSettings(settings, (structure as any)?.zoneProfileSnapshot)
+  const settings = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(userId, workoutType),
+    workoutType
+  )
+  return mergeTemplateSettings(settings, workoutType, (structure as any)?.zoneProfileSnapshot)
 }
 
 function assertNoIssues(issues: Array<{ message: string }>) {
@@ -63,8 +76,15 @@ export async function prepareTemplateSteps(
 ) {
   assertNoIssues(validateStructuredWorkoutLimits(structure))
   const { ownerUserId, workoutType, previous } = options
-  const settings: any = await sportSettingsRepository.getForActivityType(ownerUserId, workoutType)
-  const refs = mergeTemplateSettings(settings, (options.capturedFrom as any)?.zoneProfileSnapshot)
+  const settings: any = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(ownerUserId, workoutType),
+    workoutType
+  )
+  const refs = mergeTemplateSettings(
+    settings,
+    workoutType,
+    (options.capturedFrom as any)?.zoneProfileSnapshot
+  )
   if (!refs.ftp) {
     const owner = await prisma.user.findUnique({
       where: { id: ownerUserId },
@@ -107,7 +127,7 @@ export async function prepareTemplateSteps(
   ])
   // The canonical fields replace their old values; the description and coach texts stay.
   const { diagnostics: _diagnostics, ...kept } = normalized
-  return { ...kept, ...canonical }
+  return moveMessagesWithSteps(previous, { ...kept, ...canonical })
 }
 
 /** Whether two structures have the same steps, apart from the ids that the editor and charts add. */
@@ -117,6 +137,14 @@ export function hasSameSteps(first: any, second: any): boolean {
       JSON.stringify(structure?.steps ?? null, (key, value) => (key === 'uid' ? undefined : value))
     )
   return isDeepStrictEqual(comparable(first), comparable(second))
+}
+
+/** Where the type has intervals, its steps count, and exercises left from another sport do not. */
+export function withoutLeftoverExercises(structure: any, type: string) {
+  const sport = normalizeWorkoutSport(type)
+  if (!['ride', 'run', 'swim'].includes(sport) || !structure?.steps?.length) return structure
+  const { blocks: _blocks, exercises: _exercises, ...intervals } = structure
+  return intervals
 }
 
 export function hasTemplateSteps(structure: any): boolean {

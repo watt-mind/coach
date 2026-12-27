@@ -1,7 +1,9 @@
+import { readAverageSpeed } from '../../../shared/units'
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
-import { formatPromptPace } from '../ai-prompt-format'
+import { isSwimActivity } from '../../../shared/swim-pace'
+import { formatSplitPace } from '../pacing'
 import { buildHeartRateChartSvg } from './hr-chart'
 import { buildStaticMapSvg } from './static-map'
 
@@ -208,7 +210,9 @@ export const imageGenerator = {
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {
     const ratioScale = ratio === 'square' ? 0.74 : ratio === 'post' ? 0.86 : 1
     const miles = workout.distanceUnits === 'Miles'
-    const distance = ((workout.distanceMeters || 0) / (miles ? 1609.344 : 1000)).toFixed(1)
+    const distance = workout.distanceMeters
+      ? (workout.distanceMeters / (miles ? 1609.344 : 1000)).toFixed(1)
+      : '--'
     const paceStr = getPaceString(workout)
     const fittedTitle = fitTitle(workout.title || 'Untitled Activity')
     const heroScale = getHeroScale(distance)
@@ -222,7 +226,7 @@ export const imageGenerator = {
       heroUnit: miles ? 'MI' : 'KM',
       stat1Label: 'Avg Pace',
       stat1Value: paceStr,
-      stat1Unit: miles ? '/MI' : '/KM',
+      stat1Unit: isSwimActivity(workout.type) ? '/100 M' : miles ? '/MI' : '/KM',
       stat2Label: 'Heart Rate',
       stat2Value: workout.averageHr ? Math.round(workout.averageHr) : '--',
       stat2Unit: 'BPM',
@@ -910,16 +914,9 @@ function scaleFontByRatio(value: number, ratioScale = 1) {
 }
 
 function getPaceString(workout: WorkoutData) {
-  const speed =
-    workout.averageSpeed && workout.averageSpeed > 0
-      ? workout.averageSpeed
-      : workout.durationSec > 0
-        ? (workout.distanceMeters || 0) / workout.durationSec
-        : 0
-  return formatPromptPace(speed > 0 ? 1000 / speed : null, workout.distanceUnits).replace(
-    /\/(km|mi)$/,
-    ''
-  )
+  const speed = readAverageSpeed(workout)
+  if (!speed || speed <= 0) return 'N/A'
+  return formatSplitPace(1000 / speed, workout.distanceUnits, workout.type).split('/')[0]!
 }
 
 function hasWorkoutMap(workout: WorkoutData) {

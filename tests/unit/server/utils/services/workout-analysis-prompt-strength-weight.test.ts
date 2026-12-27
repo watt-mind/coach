@@ -36,4 +36,24 @@ describe('workout analysis prompt strength set weights', () => {
     expect(promptKg).toContain('83.9 kg x 5')
     expect(promptKg).not.toContain('185.0 kg')
   })
+
+  it('keeps the weight of an assisted set recorded in pounds', () => {
+    const assisted = {
+      ...workout,
+      exercises: [
+        {
+          ...workout.exercises[0]!,
+          sets: [{ type: 'NORMAL', weight: -25, weightUnit: 'lb', reps: 8 }]
+        }
+      ]
+    }
+    const prompt = buildWorkoutAnalysisPrompt(
+      buildWorkoutAnalysisData(assisted),
+      'UTC',
+      'Supportive',
+      undefined,
+      { weightUnits: 'Pounds' }
+    )
+    expect(prompt).toContain('-25.0 lbs x 8')
+  })
 })

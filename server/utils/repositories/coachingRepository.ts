@@ -1,12 +1,14 @@
-import { readinessPercent, type ReadinessOrigin } from '../../../shared/readiness'
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { createError } from 'h3'
+import { getReadinessScore, getReadinessStatus } from '../../../shared/readiness'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
-import { notEndedEventWhere, startOfUtcToday } from '../event-schedule'
+import { notEndedEventWhere } from '../event-schedule'
 import { getUserLocalDate } from '../date'
 import { prisma } from '../db'
-import { PLANNED_SESSION_WHERE } from '../planned-sessions'
+import { countDueSessions, dueSessionWhere, PLANNED_SESSION_WHERE } from '../planned-sessions'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { getReadinessScale, getReadinessScales } from '../readiness-scale'
+import { applyMeasurementCorrections } from '../services/bodyMeasurementService'
 import { sportSettingsRepository } from './sportSettingsRepository'
 import {
   addDays,
@@ -23,32 +25,6 @@ import {
 
 const NOT_COMPLETED_WHERE: Prisma.PlannedWorkoutWhereInput = {
   OR: [{ completed: false }, { completed: null }]
-}
-
-function getReadinessScore(
-  wellness:
-    (ReadinessOrigin & { readiness?: number | null; recoveryScore?: number | null }) | undefined,
-  readinessScale: string | null | undefined
-) {
-  const { readiness, recoveryScore } = wellness ?? {}
-  if (typeof readiness === 'number' && Number.isFinite(readiness)) {
-    const percent = readinessPercent(readiness, { ...wellness, readinessScale })
-    return Math.max(0, Math.min(100, percent))
-  }
-
-  if (typeof recoveryScore === 'number' && Number.isFinite(recoveryScore)) {
-    return Math.max(0, Math.min(100, recoveryScore))
-  }
-
-  return null
-}
-
-function getReadinessStatus(score: number | null) {
-  if (score === null) return 'Unknown'
-  if (score >= 80) return 'High'
-  if (score >= 60) return 'Moderate'
-  if (score >= 40) return 'Strained'
-  return 'Low'
 }
 
 async function getCoachInviteWithCoachByCode(code: string) {
@@ -158,16 +134,22 @@ async function withdrawPendingConsent(
 
 type RelationshipParty = 'coach' | 'athlete'
 
+type AthleteDay = { today: Date; userId: { in: string[] } }
+
 /** In two steps, because `distinct` would read the whole history of every athlete. */
-async function getLatestWellness(athleteIds: string[]) {
+async function getLatestWellness(days: AthleteDay[]) {
   const latest = await prisma.wellness.groupBy({
     by: ['userId'],
-    where: { userId: { in: athleteIds } },
+    where: { OR: days.map(({ userId, today }) => ({ userId, date: { lte: today } })) },
     _max: { date: true }
   })
-  if (latest.length === 0) return []
+  return getReadinessRows(latest.map(({ userId, _max }) => ({ userId, date: _max.date! })))
+}
+
+function getReadinessRows(rows: { userId: string; date: Date }[]) {
+  if (!rows.length) return []
   return prisma.wellness.findMany({
-    where: { OR: latest.map(({ userId, _max }) => ({ userId, date: _max.date! })) },
+    where: { OR: rows },
     select: {
       userId: true,
       date: true,
@@ -180,17 +162,28 @@ async function getLatestWellness(athleteIds: string[]) {
 }
 
 /** The advice for today, or yesterday's where there is none yet. */
-function getCurrentRecommendations(athleteIds: string[]) {
+function getCurrentRecommendations(days: AthleteDay[]) {
   return prisma.activityRecommendation.findMany({
     where: {
-      userId: { in: athleteIds },
       status: 'COMPLETED',
-      date: { gte: addDays(startOfUtcToday(), -1) }
+      OR: days.map(({ userId, today }) => ({
+        userId,
+        date: { gte: addDays(today, -1), lte: today }
+      }))
     },
     distinct: ['userId'],
     orderBy: [{ userId: 'asc' }, { date: 'desc' }, { createdAt: 'desc' }],
     select: { id: true, userId: true, date: true, recommendation: true }
   })
+}
+
+const ACTIVE_STAFF = {
+  status: 'ACTIVE',
+  role: { in: ['OWNER', 'ADMIN', 'COACH'] }
+} satisfies Prisma.TeamMemberWhereInput
+
+function adherenceWindow(today: Date) {
+  return { gte: addDays(today, -6), lte: today }
 }
 
 export const coachingRepository = {
@@ -207,7 +200,7 @@ export const coachingRepository = {
 
   /** The coach's athletes with the figures of their cards, optionally only some of them. */
   async getAthletesForCoach(coachId: string, onlyIds?: string[]) {
-    const today = startOfUtcToday()
+    const now = new Date()
     const relationships = await prisma.coachingRelationship.findMany({
       where: { coachId, status: 'ACTIVE', ...(onlyIds && { athleteId: { in: onlyIds } }) },
       include: {
@@ -227,9 +220,14 @@ export const coachingRepository = {
     if (relationships.length === 0) return []
 
     const athleteIds = relationships.map(({ athlete }) => athlete.id)
-    const ofAthletes = { userId: { in: athleteIds } }
-    const sevenDaysAgo = addDays(today, -7)
-    const thirtyDaysAgo = addDays(today, -30)
+    // At most three local dates, even for a roster spanning the date line.
+    const byDay = new Map<number, string[]>()
+    for (const { athlete } of relationships) {
+      const day = getUserLocalDate(athlete.timezone || 'UTC', now).getTime()
+      if (!byDay.has(day)) byDay.set(day, [])
+      byDay.get(day)!.push(athlete.id)
+    }
+    const days = Array.from(byDay, ([day, ids]) => ({ today: new Date(day), userId: { in: ids } }))
 
     // One query each for all athletes: a coach can have many, and every page asks for this list.
     const [
@@ -243,20 +241,18 @@ export const coachingRepository = {
     ] = await Promise.all([
       loadRowsForUsers(athleteIds, prisma),
       prisma.plannedWorkout.groupBy({
-        by: ['userId', 'completed'],
+        by: ['userId', 'completed', 'date'],
         where: {
-          ...ofAthletes,
           ...PLANNED_SESSION_WHERE,
-          date: { gte: sevenDaysAgo, lte: new Date() }
+          OR: days.map(({ userId, today }) => ({ userId, date: adherenceWindow(today) }))
         },
         _count: { _all: true }
       }),
-      getLatestWellness(athleteIds),
+      getLatestWellness(days),
       prisma.plannedWorkout.findMany({
         where: {
-          ...ofAthletes,
+          OR: days.map(({ userId, today }) => ({ userId, date: { gte: today } })),
           AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
-          date: { gte: today },
           completionStatus: { not: 'SKIPPED' }
         },
         distinct: ['userId'],
@@ -264,12 +260,15 @@ export const coachingRepository = {
         select: { id: true, userId: true, date: true, title: true, type: true, tss: true }
       }),
       prisma.event.findMany({
-        where: { ...ofAthletes, ...notEndedEventWhere(today), priority: 'A' },
+        where: {
+          OR: days.map(({ userId, today }) => ({ userId, ...notEndedEventWhere(today) })),
+          priority: 'A'
+        },
         distinct: ['userId'],
         orderBy: [{ userId: 'asc' }, { date: 'asc' }],
         select: { id: true, userId: true, date: true, title: true }
       }),
-      getCurrentRecommendations(athleteIds),
+      getCurrentRecommendations(days),
       getReadinessScales(athleteIds)
     ])
 
@@ -282,19 +281,23 @@ export const coachingRepository = {
 
     return Promise.all(
       relationships.map(async (rel) => {
-        const { timezone: zone, ...athlete } = rel.athlete
-        const timezone = zone ?? 'UTC'
+        const { athlete } = rel
+        const timezone = athlete.timezone || 'UTC'
         const rows = loadRows.get(athlete.id)!
-        const counts = plannedCounts.filter(({ userId }) => userId === athlete.id)
-        const plannedCount = counts.reduce((sum, { _count }) => sum + _count._all, 0)
-        const completedCount = counts.find(({ completed }) => completed)?._count._all ?? 0
+        const athleteToday = getUserLocalDate(timezone, now)
+        const thirtyDaysAgo = addDays(athleteToday, -30)
+        const { plannedCount, completedCount, openTodayCount } = countDueSessions(
+          plannedCounts.filter(({ userId }) => userId === athlete.id),
+          athleteToday,
+          adherenceWindow(athleteToday).gte
+        )
         const latest = wellnessOf.get(athlete.id)
         const readinessScore = getReadinessScore(latest, readinessScales.get(athlete.id))
 
         const [wellnessHistory, performanceSummary] = await Promise.all([
           correctWellnessLoads(
             athlete.id,
-            rows.wellness.filter(({ date }) => date >= thirtyDaysAgo),
+            rows.wellness.filter(({ date }) => date >= thirtyDaysAgo && date <= athleteToday),
             { timezone, rows }
           ),
           getCurrentFitnessSummary(athlete.id, undefined, {
@@ -331,6 +334,7 @@ export const coachingRepository = {
                 plannedCount > 0 ? Math.round((completedCount / plannedCount) * 100) : null,
               completedCount,
               plannedCount,
+              openTodayCount,
               wellnessHistory: applySummaryDay(wellnessHistory, performanceSummary) // For sparkline
             }
           }
@@ -356,37 +360,6 @@ export const coachingRepository = {
             timezone: true,
             currentFitnessScore: true,
             profileLastUpdated: true,
-            wellness: {
-              select: {
-                id: true,
-                date: true,
-                ctl: true,
-                atl: true,
-                readiness: true,
-                recoveryScore: true,
-                sleepScore: true,
-                hrv: true,
-                restingHr: true,
-                weight: true
-              },
-              orderBy: { date: 'desc' },
-              take: 30
-            },
-            plannedWorkouts: {
-              where: {
-                date: { gte: new Date(new Date().setHours(0, 0, 0, 0)) },
-                ...PLANNED_SESSION_WHERE
-              },
-              orderBy: { date: 'asc' },
-              take: 5
-            },
-            events: {
-              where: {
-                ...notEndedEventWhere(startOfUtcToday())
-              },
-              orderBy: { date: 'asc' },
-              take: 3
-            },
             workouts: {
               where: {
                 isDuplicate: false
@@ -413,9 +386,27 @@ export const coachingRepository = {
 
     const athlete = relationship.athlete
     const athleteIdStr = athlete.id
-    const latestWellness = athlete.wellness[0] ?? null
     const today = getUserLocalDate(athlete.timezone || 'UTC')
-    const sevenDaysAgo = addDays(today, -7)
+    const days = [{ today, userId: { in: [athleteIdStr] } }]
+    const rows = await prisma.wellness.findMany({
+      where: { userId: athleteIdStr, date: { lte: today } },
+      select: {
+        id: true,
+        date: true,
+        ctl: true,
+        atl: true,
+        readiness: true,
+        recoveryScore: true,
+        sleepScore: true,
+        hrv: true,
+        restingHr: true,
+        weight: true
+      },
+      orderBy: { date: 'desc' },
+      take: 30
+    })
+    const athleteWellness = await applyMeasurementCorrections(athleteIdStr, rows)
+    const latestWellness = athleteWellness[0] ?? null
     const nonTemplateWhere = {
       NOT: {
         trainingWeek: {
@@ -430,6 +421,8 @@ export const coachingRepository = {
 
     // Add stats similar to the dashboard card
     const [
+      plannedWorkouts,
+      events,
       completedPlanned,
       recentPlanned,
       overduePlanned,
@@ -439,12 +432,28 @@ export const coachingRepository = {
       defaultSport,
       recommendations,
       [latestReadiness],
-      readinessScale
+      readinessScale,
+      openTodayCount
     ] = await Promise.all([
+      prisma.plannedWorkout.findMany({
+        where: {
+          userId: athleteIdStr,
+          date: { gte: today },
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          completionStatus: { not: 'SKIPPED' }
+        },
+        orderBy: { date: 'asc' },
+        take: 5
+      }),
+      prisma.event.findMany({
+        where: { userId: athleteIdStr, ...notEndedEventWhere(today) },
+        orderBy: { date: 'asc' },
+        take: 3
+      }),
       prisma.plannedWorkout.count({
         where: {
           userId: athleteIdStr,
-          date: { gte: sevenDaysAgo, lte: today },
+          date: adherenceWindow(today),
           ...PLANNED_SESSION_WHERE,
           ...nonTemplateWhere,
           completed: true
@@ -453,7 +462,8 @@ export const coachingRepository = {
       prisma.plannedWorkout.count({
         where: {
           userId: athleteIdStr,
-          date: { gte: sevenDaysAgo, lte: today },
+          date: adherenceWindow(today),
+          ...dueSessionWhere(today),
           ...PLANNED_SESSION_WHERE,
           ...nonTemplateWhere
         }
@@ -470,18 +480,29 @@ export const coachingRepository = {
       getCurrentFitnessSummary(athleteIdStr, undefined, {
         adjustForTodayUncompletedPlannedTSS: true
       }),
-      correctWellnessLoads(athleteIdStr, athlete.wellness),
+      correctWellnessLoads(athleteIdStr, athleteWellness),
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
-      getCurrentRecommendations([athleteIdStr]),
-      getLatestWellness([athleteIdStr]),
-      getReadinessScale(athleteIdStr)
+      getCurrentRecommendations(days),
+      getReadinessRows(latestWellness ? [{ userId: athleteIdStr, date: latestWellness.date }] : []),
+      getReadinessScale(athleteIdStr),
+      prisma.plannedWorkout.count({
+        where: {
+          userId: athleteIdStr,
+          date: today,
+          AND: [...PLANNED_SESSION_WHERE.AND, NOT_COMPLETED_WHERE],
+          ...nonTemplateWhere
+        }
+      })
     ])
 
     const readinessScore = getReadinessScore(latestReadiness, readinessScale)
 
     return {
       ...athlete,
+      workouts: athlete.workouts?.map(withTssOrigin),
+      plannedWorkouts,
+      events,
       recommendations,
       wellness: applySummaryDay(wellness, performanceSummary),
       performanceSummary: {
@@ -513,13 +534,15 @@ export const coachingRepository = {
           recentPlanned > 0 ? Math.round((completedPlanned / recentPlanned) * 100) : null,
         completedCount: completedPlanned,
         plannedCount: recentPlanned,
+        openTodayCount,
         overduePlannedCount: overduePlanned
       }
     }
   },
 
+  /** `sharedTeams`: teams in which the coach reads the athlete's training as staff. */
   async getCoachesForAthlete(athleteId: string) {
-    return (prisma as any).coachingRelationship.findMany({
+    const relationships = await prisma.coachingRelationship.findMany({
       where: { athleteId, status: 'ACTIVE' },
       include: {
         coach: {
@@ -532,6 +555,25 @@ export const coachingRepository = {
         }
       }
     })
+    if (relationships.length === 0) return []
+
+    const teams = await prisma.team.findMany({
+      where: { members: { some: { userId: athleteId, status: 'ACTIVE', role: 'ATHLETE' } } },
+      select: {
+        id: true,
+        name: true,
+        members: {
+          where: { userId: { in: relationships.map(({ coachId }) => coachId) }, ...ACTIVE_STAFF },
+          select: { userId: true }
+        }
+      }
+    })
+    return relationships.map((relationship) => ({
+      ...relationship,
+      sharedTeams: teams
+        .filter((team) => team.members.some(({ userId }) => userId === relationship.coachId))
+        .map(({ id, name }) => ({ id, name }))
+    }))
   },
 
   async checkRelationship(coachId: string, athleteId: string) {
@@ -545,7 +587,8 @@ export const coachingRepository = {
     return !!relationship
   },
 
-  async removeRelationship(coachId: string, athleteId: string) {
+  /** `leaveTeams`: the athlete also leaves the teams in which this coach is staff. */
+  async removeRelationship(coachId: string, athleteId: string, { leaveTeams = false } = {}) {
     return await prisma.$transaction(async (tx) => {
       await lockPendingCoachingRequests(tx, coachId, athleteId)
 
@@ -569,6 +612,23 @@ export const coachingRepository = {
           }
         })
         await withdrawPendingConsent(tx, coachId, athleteId, relationship?.createdAt ?? new Date())
+      }
+      if (removed.count > 0) {
+        const team = { members: { some: { userId: coachId, ...ACTIVE_STAFF } } }
+        const asAthlete = { members: { some: { userId: athleteId, role: 'ATHLETE' as const } } }
+        // Coaches can put their athletes into groups of teams that these never joined.
+        const notJoined = { members: { none: { userId: athleteId } } }
+        await tx.athleteGroupMember.deleteMany({
+          where: {
+            athleteId,
+            group: {
+              team: { AND: [team, { OR: leaveTeams ? [notJoined, asAthlete] : [notJoined] }] }
+            }
+          }
+        })
+        if (leaveTeams) {
+          await tx.teamMember.deleteMany({ where: { userId: athleteId, role: 'ATHLETE', team } })
+        }
       }
 
       return removed
@@ -726,9 +786,11 @@ export const coachingRepository = {
     coachId: string
     athleteId: string
     answers: any[]
+    /** Without it a request that is still waiting is kept, and this one is refused. */
+    replacePending?: boolean
     athleteSnapshot?: Record<string, any> | null
   }) {
-    const { coachId, athleteId, answers, athleteSnapshot } = input
+    const { coachId, athleteId, answers, replacePending, athleteSnapshot } = input
 
     if (coachId === athleteId) {
       throw new Error('You cannot request coaching from yourself')
@@ -778,6 +840,9 @@ export const coachingRepository = {
         status: 'PENDING'
       }
     })
+    if (existingPending && !replacePending) {
+      throw new Error('You already have a pending request with this coach')
+    }
 
     const activeCoaches = athlete.coaches.map((rel: any) => ({
       id: rel.coach.id,
@@ -927,11 +992,11 @@ export const coachingRepository = {
     })
 
     if (!coach) {
-      throw new Error('Coach account not found')
+      throw createError({ statusCode: 404, message: 'Coach account not found' })
     }
 
     if (normalizedEmail && coach.email.toLowerCase() === normalizedEmail) {
-      throw new Error('You cannot invite your own email address')
+      throw createError({ statusCode: 400, message: 'You cannot invite your own email address' })
     }
 
     const existingRelationship = normalizedEmail
@@ -947,7 +1012,7 @@ export const coachingRepository = {
       : null
 
     if (existingRelationship) {
-      throw new Error('This athlete is already connected to you')
+      throw createError({ statusCode: 409, message: 'This athlete is already connected to you' })
     }
 
     if (normalizedEmail) {

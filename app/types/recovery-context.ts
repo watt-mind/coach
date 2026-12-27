@@ -25,6 +25,10 @@ export interface RecoveryContextItem {
   icon: string
   overlayStyle: RecoveryContextOverlayStyle
   origin: string
+  /** Names the English `origin` of an item from the server. */
+  originKey?: 'imported_calendar' | 'imported_wellness' | 'manual' | 'daily_checkin'
+  /** The server repeats `origin` when the athlete wrote no description. */
+  hasDefaultDescription?: boolean
   category: string | null
   rawAnswerSummary?: RecoveryContextQuestionSummary[]
   userNotes?: string | null

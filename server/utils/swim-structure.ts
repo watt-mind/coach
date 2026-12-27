@@ -13,20 +13,24 @@ type SwimStepLike = {
 
 /** The "100m" of a pace such as "1:40/100m" is not a distance. */
 const SWIM_DISTANCE_TOKEN_RE =
-  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b(\d+(?:\.\d+)?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
+  /(?<!:\d{2}-?\s*(?:min\s*)?\/\s*|\S\/|\bper\s*)(?<![\d.])\b([1-9],\d{3}(?=\s*(?:m(?!i)|y))|\d+(?:\.\d+|,\d{1,2})?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/gi
 
 const METERS_PER_YARD = 0.9144
 
+/** Whole centimetres, as in a FIT file. A yard pool has no whole metres. */
+const toCentimeters = (meters: number) => Math.round(meters * 100) / 100
+
 function toDistanceMeters(rawValue: string, rawUnit: string) {
-  const value = Number.parseFloat(rawValue)
+  // "1,500" metres are a thousand and more, any other comma is a decimal one.
+  const value = Number.parseFloat(rawValue.replace(',', /,\d{3}$/.test(rawValue) ? '' : '.'))
   if (!Number.isFinite(value) || value <= 0) return null
   const normalizedUnit = rawUnit.toLowerCase()
-  if (normalizedUnit.startsWith('y')) return Math.round(value * METERS_PER_YARD)
+  if (normalizedUnit.startsWith('y')) return toCentimeters(value * METERS_PER_YARD)
   if (normalizedUnit === 'km') return Math.round(value * 1000)
-  if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return Math.round(value)
+  if (normalizedUnit === 'mtr' || normalizedUnit === 'mtrs') return toCentimeters(value)
   if (normalizedUnit === 'm') {
     // In swim text, bare "m" is ambiguous. Treat it as distance only for realistic pool lengths.
-    if (value >= 25) return Math.round(value)
+    if (value >= 25 || value === 12.5) return toCentimeters(value)
     return null
   }
   return null
@@ -38,16 +42,17 @@ function cleanLabel(text: string) {
 
 export function extractSwimDistanceFromText(text?: string | null) {
   if (!text) return null
-  const match = text.match(SWIM_DISTANCE_TOKEN_RE)
-  if (!match) return null
-
-  const distance = toDistanceMeters(match[1] || '', match[2] || '')
-  if (!distance) return null
-
-  return {
-    distance,
-    strippedText: cleanLabel(text.replace(match[0], ' '))
+  for (const match of text.matchAll(SWIM_DISTANCE_TOKEN_RE)) {
+    const distance = toDistanceMeters(match[1]!, match[2]!)
+    // A duration such as 10m can come before the first pool length.
+    if (!distance) continue
+    const end = match.index + match[0].length
+    return {
+      distance,
+      strippedText: cleanLabel(text.slice(0, match.index) + ' ' + text.slice(end))
+    }
   }
+  return null
 }
 
 export function normalizeSwimStep(step: SwimStepLike): SwimStepLike {
@@ -140,7 +145,7 @@ export function shouldReparseSwimDescription(
   structuredWorkout: { steps?: SwimStepLike[] } | null | undefined,
   description?: string | null
 ) {
-  if (!description || !SWIM_DISTANCE_TOKEN_RE.test(description)) return false
+  if (!description || description.search(SWIM_DISTANCE_TOKEN_RE) === -1) return false
 
   const stats = getSwimStructureStats(structuredWorkout)
   return stats.leafDistanceSteps === 0 || stats.maxLeafDurationWithoutDistance >= 60 * 60

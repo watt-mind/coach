@@ -1,6 +1,7 @@
 import { applyTargetFormatPolicyToStep } from '../../trigger/utils/workout-targeting'
 import { normalizeTargetFormatPolicy } from './workout-target-format-policy'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as detection from './interval-detection'
 import {
   alignPlannedToActualIntervals,
   buildDetectedIntervalCandidate,
@@ -1692,15 +1693,15 @@ describe('planned-to-actual alignment (CW-386)', () => {
         plannedWorkout: cadencePlan
       })
 
-    it('compares per-leg and steps-per-minute run cadence in the same unit', () => {
+    it.each([85, 170])('compares a run recorded at %i with per-leg and total plans', (cadence) => {
       const facts = buildWorkoutAnalysisFactsV2({
         workout: makeWorkout({
           type: 'Run',
           durationSec: 600,
           rawJson: {
             icu_intervals: [
-              { type: 'WORK', moving_time: 300, average_cadence: 170, intensity: 100 },
-              { type: 'WORK', moving_time: 300, average_cadence: 85, intensity: 100 }
+              { type: 'WORK', moving_time: 300, average_cadence: cadence, intensity: 100 },
+              { type: 'WORK', moving_time: 300, average_cadence: cadence, intensity: 100 }
             ]
           }
         }),
@@ -4639,4 +4640,194 @@ it('uses speed to measure drift when the power channel has no readings', () => {
     }
   })
   expect(buildWorkoutAnalysisFacts({ workout }).physiology.decouplingEffective).toBeGreaterThan(0)
+})
+
+describe('plans with steps by distance alone', () => {
+  const reps = (step: object, rest: object) => ({
+    steps: [
+      {
+        reps: 4,
+        steps: [
+          { type: 'Active', ...step },
+          { type: 'Rest', ...rest }
+        ]
+      }
+    ]
+  })
+  const adherence = (type: string, laps: any[], structuredWorkout: any, thresholdPace: number) =>
+    buildWorkoutAnalysisFactsV2({
+      workout: {
+        type,
+        durationSec: laps.reduce((sum, lap) => sum + lap.moving_time, 0),
+        averageSpeed: 1.2,
+        rawJson: { icu_intervals: laps }
+      },
+      plannedWorkout: { type, structuredWorkout },
+      sportSettings: { thresholdPace }
+    } as any).adherence
+  const lap = (type: string, distance: number, moving_time: number) => ({
+    type,
+    distance,
+    moving_time,
+    average_speed: distance / moving_time,
+    intensity: type === 'WORK' ? 100 : 50
+  })
+
+  it('compares swim repetitions with their laps', () => {
+    const plan = reps(
+      { distance: 100, pace: { value: 1.25, units: 'm/s' } },
+      { durationSeconds: 30 }
+    )
+    const laps = [80, 82, 81, 100].flatMap((seconds) => [
+      lap('WORK', 100, seconds),
+      { ...lap('RECOVERY', 5, 30) }
+    ])
+
+    expect(adherence('Swim', laps, plan, 1.25)).toMatchObject({
+      adherenceAssessable: true,
+      structureMatched: true,
+      workIntervalHitRate: 75
+    })
+  })
+
+  it('matches track repetitions by distance, however long they took', () => {
+    const plan = reps(
+      { distance: 400, pace: { value: 5, units: 'm/s' } },
+      { distance: 200, pace: { value: 2.5, units: 'm/s' } }
+    )
+    const laps = Array.from({ length: 4 }).flatMap(() => [
+      lap('WORK', 400, 81),
+      lap('RECOVERY', 200, 160)
+    ])
+
+    expect(adherence('Run', laps, plan, 4.5)).toMatchObject({
+      structureMatched: true,
+      workIntervalHitRate: 100,
+      recoveryHitRate: 0
+    })
+  })
+
+  it('does not call repetitions without a target missed', () => {
+    const laps = [80, 82, 81, 90].flatMap((seconds) => [
+      lap('WORK', 100, seconds),
+      lap('RECOVERY', 5, 30)
+    ])
+
+    expect(
+      adherence('Swim', laps, reps({ distance: 100 }, { durationSeconds: 30 }), 1.25)
+    ).toMatchObject({ structureMatched: true, workIntervalHitRate: null })
+  })
+
+  it.each([
+    ['at the target', { value: 5, units: 'm/s' }],
+    ['without a target', undefined]
+  ])('finds track repetitions %s in a recording without laps', (_name, pace) => {
+    const velocity = [
+      ...new Array(600).fill(2.9),
+      ...Array.from({ length: 6 }).flatMap(() => [
+        ...new Array(87).fill(4.6),
+        ...new Array(90).fill(2)
+      ]),
+      ...new Array(480).fill(2.8)
+    ]
+    const intervals = getActualIntervalsForAnalysis(
+      { type: 'Run', streams: { time: velocity.map((_, index) => index), velocity } },
+      {
+        type: 'Run',
+        structuredWorkout: {
+          steps: [
+            { type: 'Warmup', durationSeconds: 600, pace: { value: 0.65, units: 'pace' } },
+            {
+              reps: 6,
+              steps: [
+                { type: 'Active', distance: 400, ...(pace && { pace }) },
+                { type: 'Rest', durationSeconds: 90, pace: { value: 0.4, units: 'pace' } }
+              ]
+            },
+            { type: 'Cooldown', durationSeconds: 480, pace: { value: 0.65, units: 'pace' } }
+          ]
+        }
+      },
+      { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4.5 }
+    )
+
+    const fast = intervals.filter(({ avgSpeed }) => avgSpeed! > 4)
+    expect(fast).toHaveLength(6)
+    for (const { durationSeconds } of fast) expect(Math.abs(durationSeconds - 87)).toBeLessThan(12)
+  })
+  const sweetSpot = {
+    reps: 4,
+    steps: [
+      { type: 'Active', name: 'Rep', durationSeconds: 480, power: { value: 0.85, units: '%ftp' } },
+      { type: 'Rest', name: 'Easy', durationSeconds: 240, power: { value: 0.72, units: '%ftp' } }
+    ]
+  }
+  it.each([
+    ['warm-up', { type: 'Warmup', distance: 5000 }, { type: 'Cooldown', durationSeconds: 600 }],
+    ['cool-down', { type: 'Warmup', durationSeconds: 600 }, { type: 'Cooldown', distance: 5000 }]
+  ])('keeps the intervals of a ride with a %s by distance', (_name, warmup, cooldown) => {
+    const watts = [
+      ...new Array(600).fill(125),
+      ...Array.from({ length: 4 }).flatMap(() => [
+        ...new Array(480).fill(212),
+        ...new Array(240).fill(180)
+      ]),
+      ...new Array(600).fill(120)
+    ]
+    const intervals = getActualIntervalsForAnalysis(
+      { type: 'Ride', streams: { time: watts.map((_, index) => index), watts } },
+      { type: 'Ride', structuredWorkout: { steps: [warmup, sweetSpot, cooldown] } },
+      { ftp: 250, lthr: 0, maxHr: 0, thresholdPace: 0 }
+    )
+
+    const work = intervals.filter(({ classification }) => classification === 'work')
+    expect(work).toHaveLength(4)
+    for (const { avgPower } of work) expect(Math.abs(avgPower! - 212)).toBeLessThan(5)
+  })
+
+  it('keeps the plan of a run that ends with a distance without a pace', () => {
+    const velocity = [
+      ...new Array(600).fill(3),
+      ...new Array(1200).fill(4.4),
+      ...new Array(500).fill(2.8)
+    ]
+    const pace = { value: 0.98, units: 'pace' }
+    const intervals = getActualIntervalsForAnalysis(
+      { type: 'Run', streams: { time: velocity.map((_, index) => index), velocity } },
+      {
+        type: 'Run',
+        structuredWorkout: {
+          steps: [
+            { type: 'Warmup', durationSeconds: 600 },
+            { type: 'Active', durationSeconds: 1200, pace },
+            { type: 'Cooldown', distance: 1400 }
+          ]
+        }
+      },
+      { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4.5 }
+    )
+
+    expect(intervals.map(({ plannedStepIndex }: any) => plannedStepIndex)).toEqual([0, 1, 2])
+  })
+})
+
+it('detects intervals once for all signals in the same workout analysis', () => {
+  const time = Array.from({ length: 3600 }, (_, i) => i)
+  const workout = makeWorkout({
+    durationSec: 3600,
+    ftp: 250,
+    streams: { time, watts: time.map((t) => (t % 600 < 300 ? 285 : 120)) }
+  })
+  const plannedWorkout = {
+    durationSec: 3600,
+    structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 3600 }] }
+  }
+  const detect = vi.spyOn(detection, 'detectIntervals')
+  try {
+    const facts = buildWorkoutAnalysisFactsV2({ workout, plannedWorkout })
+    expect(facts.adherence.planLinked).toBe(true)
+    expect(detect).toHaveBeenCalledTimes(1)
+  } finally {
+    detect.mockRestore()
+  }
 })

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
 import { prisma } from '../../../../../server/utils/db'
+import { buildTemplateStructureWriteData } from '../../../../../server/utils/canonical-planned-workout-write'
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('readBody', async (event: any) => event.body)
@@ -16,6 +18,10 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
 vi.mock('../../../../../server/utils/canonical-planned-workout-write', () => ({
   buildTemplateStructureWriteData: vi.fn(() => ({ data: { durationSec: 1200, tss: 20 } }))
 }))
+
+const actual = await vi.importActual<any>(
+  '../../../../../server/utils/canonical-planned-workout-write'
+)
 
 const workout = (title: string, extra: Record<string, unknown>) => ({
   title,
@@ -52,6 +58,7 @@ describe('POST /api/plans/:id/save-template', () => {
               weekNumber: 1,
               workouts: [
                 workout('targets', {
+                  startTime: '18:30',
                   durationSec: 3600,
                   tss: 50,
                   distanceMeters: 25000,
@@ -63,7 +70,12 @@ describe('POST /api/plans/:id/save-template', () => {
                   distanceMeters: null,
                   workIntensity: null
                 }),
-                workout('structured', { durationSec: 3600, tss: 50, structuredWorkout: {} })
+                workout('structured', {
+                  durationSec: 3600,
+                  tss: 50,
+                  distanceMeters: 30000,
+                  structuredWorkout: {}
+                })
               ]
             }
           ]
@@ -77,6 +89,7 @@ describe('POST /api/plans/:id/save-template', () => {
 
     const [targets, zero, structured] = create.mock.calls.map((call) => call[0].data)
     expect(targets).toMatchObject({
+      startTime: '18:30',
       durationSec: 3600,
       tss: 50,
       distanceMeters: 25000,
@@ -88,8 +101,7 @@ describe('POST /api/plans/:id/save-template', () => {
       distanceMeters: null,
       workIntensity: null
     })
-    expect(structured).toMatchObject({ durationSec: 1200, tss: 20 })
-    expect(structured).not.toHaveProperty('distanceMeters')
+    expect(structured).toMatchObject({ durationSec: 1200, tss: 20, distanceMeters: 30000 })
   })
 
   it('saves templates as private and computes dayIndex using UTC weekday', async () => {
@@ -134,5 +146,69 @@ describe('POST /api/plans/:id/save-template', () => {
     } finally {
       getDaySpy.mockRestore()
     }
+  })
+
+  it('copies the sports, the recovery rhythm and the fueling strategy', async () => {
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      activityTypes: ['Run'],
+      recoveryRhythm: 3,
+      blocks: [
+        { weeks: [{ weekNumber: 1, workouts: [workout('low', { fuelingStrategy: 'TRAIN_LOW' })] }] }
+      ]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+
+    expect(createPlan).toHaveBeenCalledWith({
+      data: expect.objectContaining({ activityTypes: ['Run'], recoveryRhythm: 3 })
+    })
+    expect(create.mock.calls[0]![0].data.fuelingStrategy).toBe('TRAIN_LOW')
+  })
+
+  it('keeps a load that was entered by hand and calculates the others', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockImplementation(
+      actual.buildTemplateStructureWriteData
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 200 } as any)
+    // An hour at 70% comes to 49 TSS.
+    const structuredWorkout = {
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' } }]
+    }
+    const session = { durationSec: 3600, workIntensity: 0.7, structuredWorkout }
+    const marked = { ...structuredWorkout, isLoadHandSet: true }
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [
+        {
+          weeks: [
+            {
+              weekNumber: 1,
+              workouts: [
+                workout('entered', { ...session, tss: 90 }),
+                workout('zero', { ...session, tss: 0, structuredWorkout: marked }),
+                workout('calculated', { ...session, tss: 49 }),
+                workout('no steps', { tss: 30, structuredWorkout: { description: 'Easy' } }),
+                workout('other thresholds', { ...session, tss: 80, workIntensity: 0.9 })
+              ]
+            }
+          ]
+        }
+      ]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+
+    const [entered, zero, calculated, noSteps, other] = create.mock.calls.map(
+      (call) => call[0].data
+    )
+    expect(entered.tss).toBe(90)
+    expect(zero.tss).toBe(0)
+    expect(zero.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(calculated.tss).toBeCloseTo(49, 0)
+    expect(noSteps.tss).toBe(30)
+    expect(other.tss).toBeCloseTo(49, 0)
   })
 })

@@ -1,6 +1,8 @@
+import { withStravaOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
-import { pbDetectionService } from './pbDetectionService'
+import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
+import { USER_LOCK_TRANSACTION } from '../user-lock'
 import { shouldIngestActivities } from '../integration-settings'
 import { dispatchTask } from '../task-dispatcher'
 import { registerTaskHandler } from '../task-registry'
@@ -12,8 +14,11 @@ import {
   normalizeStravaActivity,
   normalizeStravaSportType
 } from '../strava'
+import { refreshCompletedDays } from '../nutrition/refresh-stored-fueling'
+import { withSyncFollowUps } from '../sync-follow-ups'
 import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
+import { withProviderSnapshots } from '../repositories/providerSnapshots'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
@@ -33,7 +38,15 @@ const STRAVA_SUMMARY_FIELDS = [
   'total_elevation_gain',
   'commute',
   'private',
-  'gear_id'
+  'gear_id',
+  'trainer',
+  'average_watts',
+  'weighted_average_watts',
+  'max_watts',
+  'device_watts',
+  'has_heartrate',
+  'average_heartrate',
+  'max_heartrate'
 ] as const
 
 /**
@@ -41,7 +54,9 @@ const STRAVA_SUMMARY_FIELDS = [
  * corrections and values taken over from copies.
  */
 function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any): boolean {
-  const previous = existing.rawJson as Record<string, unknown> | null | undefined
+  const raw = existing.rawJson as Record<string, unknown> | null | undefined
+  const snapshot = raw?.stravaListSummary as Record<string, unknown> | undefined
+  const previous = snapshot ?? raw
   if (!previous || typeof previous !== 'object') return false
 
   const comparable = (value: unknown) => {
@@ -50,8 +65,7 @@ function hasStravaSummaryChanged(existing: { rawJson?: unknown }, activity: any)
   }
   return STRAVA_SUMMARY_FIELDS.some(
     (field) =>
-      field in previous &&
-      field in activity &&
+      (snapshot || field in activity) &&
       (comparable(previous[field]) || null) !== (comparable(activity[field]) || null)
   )
 }
@@ -139,47 +153,31 @@ export async function runIngestStrava(payload: {
     let detailsFetched = 0
     const queuedRepairWorkoutIds = new Set<string>()
 
-    // Drain the list so completed activity summaries are eligible for GC during long syncs.
-    while (activities.length > 0) {
-      const activity = activities.shift()!
-      const activityDate = new Date(activity.start_date)
-      const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
-      const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
-
-      const similarFromIntervals = await prisma.workout.findMany({
-        where: {
-          userId,
-          source: 'intervals',
-          date: {
-            gte: fiveMinutesBefore,
-            lte: fiveMinutesAfter
-          },
-          durationSec: {
-            gte: activity.moving_time - 30,
-            lte: activity.moving_time + 30
-          }
-        }
-      })
-      const existingFromIntervals = similarFromIntervals.some(
-        (workout) =>
+    async function* unmatchedActivities() {
+      for await (const { item: activity, match, recheck } of withStravaOverlaps(
+        userId,
+        activities,
+        (workout, activity) =>
           !areConsecutiveSports(workout, {
             date: activity.start_date,
             durationSec: activity.moving_time,
+            distanceMeters: activity.distance,
             type: activity.sport_type || activity.type
           })
-      )
+      )) {
+        if (match) {
+          workoutsSkipped++
+          continue
+        }
 
-      if (existingFromIntervals) {
-        workoutsSkipped++
-        continue
+        yield { id: activity.id, activity, recheck }
       }
+    }
 
-      const existingStrava = await workoutRepository.getByExternalId(
-        userId,
-        'strava',
-        String(activity.id)
-      )
-
+    for await (const {
+      item: { activity, recheck },
+      existing: existingStrava
+    } of withProviderSnapshots(userId, 'strava', unmatchedActivities())) {
       if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue
@@ -187,8 +185,25 @@ export async function runIngestStrava(payload: {
 
       const detailedActivity = await fetchStravaActivityDetails(updatedIntegration, activity.id)
       detailsFetched++
+      if (detailsFetched % 5 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
 
-      const workout = normalizeStravaActivity(detailedActivity, userId)
+      if (await recheck()) {
+        workoutsSkipped++
+        continue
+      }
+
+      // Detail values can differ from list values even when nothing has changed.
+      const workout = {
+        ...normalizeStravaActivity(detailedActivity, userId),
+        rawJson: {
+          ...detailedActivity,
+          stravaListSummary: Object.fromEntries(
+            STRAVA_SUMMARY_FIELDS.map((field) => [field, activity[field] ?? null])
+          )
+        }
+      }
 
       const { isNew, record: upsertedWorkout } = await workoutRepository.upsert(
         userId,
@@ -215,6 +230,7 @@ export async function runIngestStrava(payload: {
           })) || updatedIntegration
 
         await ingestStravaStreamsForWorkout({
+          workoutType: upsertedWorkout.type,
           userId,
           workoutId: upsertedWorkout.id,
           activityId: activity.id,
@@ -229,10 +245,6 @@ export async function runIngestStrava(payload: {
 
         await buildStravaStreamRepairTrigger(userId, upsertedWorkout.id, activity.id)
         queuedRepairWorkoutIds.add(upsertedWorkout.id)
-      }
-
-      if (detailsFetched % 5 === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
       }
     }
 
@@ -363,6 +375,9 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
 
       let recalculateFrom: Date | null = null
       let pbTypes: string[] = []
+      let promotedId: string | undefined
+      let clearedMarker: ClearedBackfillMarker | undefined
+      let changedDays: Date[] = []
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -378,16 +393,23 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           return { handled: true, message: `Workout ${object_id} not found in DB` }
         }
 
-        recalculateFrom = await promoteBestDuplicate(tx, workout)
+        changedDays = [workout.date]
+        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
+          promotedId = promoted
+          if (shownOn) changedDays.push(shownOn)
+        })
         pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
         const { plannedWorkoutId } = await tx.workout.delete({
           where: { id: workout.id, userId }
         })
         await resetPlanWithoutActivities(tx, plannedWorkoutId)
+        if (pbTypes.length > 0 || promotedId) {
+          clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
+        }
         return { handled: true, message: `Deleted workout ${workout.id}` }
-      })
+      }, USER_LOCK_TRANSACTION)
 
-      await pbDetectionService.rebuildPBs(userId, pbTypes)
+      await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
       if (recalculateFrom) {
         try {
@@ -396,6 +418,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           console.error('[StravaService] Failed to recalculate training load after delete:', error)
         }
       }
+      if (changedDays.length) await refreshCompletedDays(userId, changedDays, 'StravaWebhook')
       return result
     }
   } else if (object_type === 'athlete') {
@@ -435,4 +458,4 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
 }
 
 // Register task handler for Redis worker execution
-registerTaskHandler('ingest-strava', runIngestStrava)
+registerTaskHandler('ingest-strava', withSyncFollowUps('IngestStrava', runIngestStrava))

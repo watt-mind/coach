@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const {
   prismaWellnessFindUnique,
   prismaWellnessUpdate,
@@ -25,6 +30,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: prismaUserFindUnique
     },
+    bodyMeasurementEntry: { findMany: vi.fn().mockResolvedValue([]) },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     plannedWorkout: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -334,8 +340,9 @@ describe('analyzeWellness sleep duration', () => {
     { sleepHours: null, sleepSecs: 28800, expected: 8 },
     { sleepHours: 7.5, sleepSecs: null, expected: 7.5 },
     { sleepHours: 6, sleepSecs: 28800, expected: 6 },
-    { sleepHours: 0, sleepSecs: 28800, expected: 0 },
-    { sleepHours: null, sleepSecs: 0, expected: 0 }
+    { sleepHours: 0, sleepSecs: 28800, expected: 8 },
+    { sleepHours: null, sleepSecs: 0, expected: null },
+    { sleepHours: 0, sleepSecs: 0, expected: null }
   ])(
     'analyzes hours=$sleepHours seconds=$sleepSecs as $expected hours',
     async ({ sleepHours, sleepSecs, expected }) => {
@@ -348,7 +355,7 @@ describe('analyzeWellness sleep duration', () => {
       expect(checkQuotaMock).toHaveBeenCalledWith('user-1', 'wellness_analysis')
       expect(generateStructuredAnalysisMock).toHaveBeenCalledTimes(1)
       expect(generateStructuredAnalysisMock.mock.calls[0][0]).toContain(
-        `- Sleep: ${expected} hours`
+        expected == null ? '- Sleep: N/A (Score:' : `- Sleep: ${expected} hours`
       )
       expect(prismaWellnessUpdate).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -358,10 +365,10 @@ describe('analyzeWellness sleep duration', () => {
     }
   )
 
-  it('projects seconds and uses hours-first durations in history and averages, including zero', async () => {
+  it('projects seconds and uses hours-first durations in history and averages, excluding withdrawn nights', async () => {
     prismaWellnessFindUnique.mockResolvedValue({ ...record, sleepSecs: 28800 })
     historyMock.mockResolvedValue([
-      { ...record, date: new Date('2026-03-06'), sleepSecs: 28800 },
+      { ...record, date: new Date('2026-03-06'), sleepSecs: 28800, recoveryScore: 0 },
       { ...record, date: new Date('2026-03-07'), sleepHours: 6, sleepSecs: 36000 },
       { ...record, date: new Date('2026-03-08'), sleepHours: 0, sleepSecs: 36000 },
       { ...record, date: new Date('2026-03-09'), sleepHours: 7 },
@@ -378,12 +385,12 @@ describe('analyzeWellness sleep duration', () => {
       })
     )
     const prompt = generateStructuredAnalysisMock.mock.calls[0][0]
-    expect(prompt).toContain('- 2026-03-06: Sleep:8.0h')
+    expect(prompt).toContain('- 2026-03-06: Sleep:8.0h Rec:0%')
     expect(prompt).toContain('- 2026-03-07: Sleep:6.0h')
-    expect(prompt).toContain('- 2026-03-08: Sleep:0.0h')
+    expect(prompt).toContain('- 2026-03-08: Sleep:10.0h')
     expect(prompt).toContain('- 2026-03-09: Sleep:7.0h')
     expect(prompt).not.toContain('- 2026-03-10: Sleep:')
-    expect(prompt).toContain('Average Sleep: 5.3 hours')
+    expect(prompt).toContain('Average Sleep: 7.8 hours')
   })
 
   it('keeps truly empty records skipped before quota or analysis', async () => {
@@ -488,6 +495,61 @@ describe('analyzeWellness publication of superseded runs', () => {
     expect(await checkin()).toHaveBeenCalled()
   })
 
+  const earlier = (date: string, history: any[] = []) => ({
+    id: date,
+    date: new Date(date),
+    history
+  })
+  const hrvEdit = { source: 'manual_edit', changedFields: ['hrv'] }
+  it.each([
+    ['yesterday', '2026-03-08', hrvEdit, false],
+    ['a day that is no longer listed', '2026-03-04', hrvEdit, true],
+    ['yesterday by an import', '2026-03-08', { source: 'garmin', changes: { hrv: {} } }, true],
+    ['an injury of last week', '2026-03-01', { ...hrvEdit, changedFields: ['injury'] }, false]
+  ])('checks for a correction of %s during the model call', async (_name, date, entry, stored) => {
+    prismaWellnessFindUnique.mockResolvedValue(snapshot)
+    historyMock.mockResolvedValue([earlier(date)])
+    generateStructuredAnalysisMock.mockImplementation(async () => {
+      historyMock.mockResolvedValue([earlier(date, [entry])])
+      return { status: 'READY' }
+    })
+
+    expect((await run()).success).toBe(stored)
+    expect(prismaWellnessUpdate).toHaveBeenCalledTimes(stored ? 1 : 0)
+  })
+
+  it('leaves the newer run alone when a tag was added during the model call', async () => {
+    prismaWellnessFindUnique.mockResolvedValue({
+      ...snapshot,
+      tags: 'Sick',
+      history: [{ source: 'manual_edit', changedFields: ['tags'] }]
+    })
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+    expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+  })
+
+  it('drops the answer when the athlete changed the note of a tag during the model call', async () => {
+    const sick = { ...snapshot, tags: 'Sick', comments: 'A cold' }
+    prismaWellnessFindUnique
+      .mockReset()
+      .mockResolvedValueOnce(sick)
+      .mockResolvedValue({
+        ...sick,
+        comments: 'Fever',
+        history: [{ source: 'manual_edit', changedFields: ['comments'] }]
+      })
+
+    expect(await run()).toMatchObject({ success: false, reason: 'INPUTS_CHANGED' })
+  })
+
+  it('analyzes a day that only has an SDNN reading', async () => {
+    const day = { ...snapshot, sleepHours: null, hrvSdnn: 55 }
+    prismaWellnessFindUnique.mockReset().mockResolvedValue(day)
+
+    expect(await run()).toMatchObject({ success: true, analysis: { status: 'READY' } })
+  })
+
   it('leaves a record edited during the model call alone', async () => {
     prismaWellnessFindUnique.mockResolvedValue(userEdit)
 
@@ -528,5 +590,49 @@ describe('analyzeWellness publication of superseded runs', () => {
 
     await expect(run()).rejects.toThrow('model down')
     expect(prismaWellnessUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('analyzeWellness missing measurements', () => {
+  it('calls them N/A instead of null or zero', async () => {
+    vi.clearAllMocks()
+    checkQuotaMock.mockResolvedValue(undefined)
+    prismaWellnessFindUnique.mockResolvedValue({
+      id: 'wellness-1',
+      date: new Date('2026-03-09T00:00:00.000Z'),
+      readiness: 8
+    })
+    historyMock.mockResolvedValueOnce([])
+    generateStructuredAnalysisMock.mockResolvedValue({})
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+
+    await analyzeWellness('wellness-1', 'user-1')
+
+    const prompt = generateStructuredAnalysisMock.mock.calls[0]![0]
+    expect(prompt).not.toMatch(/null|undefined/)
+    expect(prompt).toContain('Recovery Score: N/A')
+    expect(prompt).toContain('Average HRV (rMSSD): N/A')
+    expect(prompt).toContain('Average Sleep: N/A')
+  })
+
+  it('averages 30 days with today among them, and lists the last five days alone', async () => {
+    const { analyzeWellness } =
+      await import('../../../../../server/utils/services/wellness-analysis')
+    historyMock.mockResolvedValue([
+      { date: new Date('2026-02-08T00:00:00.000Z'), hrv: 100 },
+      { date: new Date('2026-03-09T00:00:00.000Z'), hrv: 40 }
+    ])
+
+    await analyzeWellness('wellness-1', 'user-1')
+
+    expect(historyMock).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2026-02-08T00:00:00.000Z') })
+    )
+    const prompt = generateStructuredAnalysisMock.mock.lastCall![0]
+    const recent = prompt.split('RECENT DAILY HISTORY')[1].split('30-DAY AVERAGES')[0]
+    expect(recent).toContain('2026-03-09')
+    expect(recent).not.toContain('2026-02-08')
   })
 })

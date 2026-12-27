@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
 import { formatReadiness } from '../../../../../shared/readiness'
+import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -18,18 +19,24 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
 
+vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
+  recalculateStressAfterDate: vi.fn(async () => 1)
+}))
+
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
     bodyMeasurementEntry: {
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn()
     },
     wellness: {
       findUnique: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      updateMany: vi.fn()
     }
   }
 }))
@@ -44,6 +51,7 @@ describe('PATCH /api/wellness/:id', () => {
     vi.resetAllMocks()
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(prisma))
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([])
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
       id: '11111111-1111-4111-8111-111111111111',
       date: new Date('2026-03-04T00:00:00Z'),
@@ -106,6 +114,58 @@ describe('PATCH /api/wellness/:id', () => {
     })
   })
 
+  it.each([
+    ['a new illness tag', { hrv: 60 }, { tags: 'Sick' }, true],
+    [
+      'another description of an event',
+      { tags: 'Sick', comments: 'cold' },
+      { comments: 'fever' },
+      true
+    ],
+    ['a removed tag', { tags: 'Injured' }, { tags: null }, true],
+    ['a comment on a day without events', { hrv: 60 }, { comments: 'nice day' }, false]
+  ])('resets the stored analysis after %s: %#', async (_label, stored, body, isReset) => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      date: new Date('2026-03-04T00:00:00Z'),
+      userId: 'user-1',
+      aiAnalysisStatus: 'COMPLETED',
+      ...stored
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id: '11111111-1111-4111-8111-111111111111' }, body } as any)
+
+    const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0] as any
+    expect(data.aiAnalysisStatus).toBe(isReset ? 'NOT_STARTED' : undefined)
+  })
+
+  it.each([
+    [82, 1],
+    [72, 0]
+  ])('compares a weight of %i with the one corrected in Measurements', async (weight, updates) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const date = new Date('2026-03-04T00:00:00Z')
+    const row = { id, date, userId: 'user-1', weight: 82 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany)
+      .mockResolvedValueOnce([
+        {
+          sourceRefId: id,
+          metricKey: 'weight',
+          value: 72,
+          recordedAt: date,
+          customMetrics: { userEdited: true, previousValues: [82] }
+        }
+      ] as any)
+      .mockResolvedValue([])
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body: { weight } } as any)
+
+    expect(prisma.wellness.update).toHaveBeenCalledTimes(updates)
+  })
+
   it('normalizes fractional SpO2 payloads before saving', async () => {
     const handler = await getHandler()
 
@@ -128,6 +188,21 @@ describe('PATCH /api/wellness/:id', () => {
         }
       })
     })
+  })
+  it('keeps the other custom metrics of an edit that sends one', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      date: new Date('2026-03-04T00:00:00Z'),
+      userId: 'user-1',
+      customMetrics: { a: 3, b: 2 }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body: { customMetrics: { b: 4 } } } as any)
+
+    const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0] as any
+    expect(data.customMetrics).toEqual({ a: 3, b: 4 })
   })
   // What Prisma reports with the current driver adapter, the previous one, and the classic engine.
   it.each([
@@ -284,6 +359,24 @@ describe('PATCH /api/wellness/:id', () => {
     await handler({ params: { id }, body: { weight: 70, sleepHours: 8 } } as any)
 
     expect(prisma.bodyMeasurementEntry.create).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { weight: 610 },
+    { weight: 6.1 },
+    { sleepHours: 99 },
+    { systolic: 80, diastolic: 120 },
+    { systolic: 60 }
+  ])('rejects %j', async (body) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const record = { id, userId: 'user-1', date: new Date('2026-03-04'), diastolic: 75 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(record as any)
+    const handler = await getHandler()
+
+    await expect(handler({ params: { id }, body } as any)).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(prisma.wellness.update).not.toHaveBeenCalled()
   })
 
   it.each([0, -70])('lets other edits through when the stored weight is %s', async (weight) => {
@@ -478,6 +571,30 @@ describe('PATCH /api/wellness/:id', () => {
       where: { id },
       data: expect.objectContaining(saved)
     })
+  })
+
+  it.each([
+    ['fitness', { ctl: 42 }, ['2026-03-04']],
+    ['fatigue, cleared', { atl: null }, ['2026-03-04']],
+    ['the date to a later one', { date: '2026-03-09' }, ['2026-03-04']],
+    ['the date to an earlier one', { date: '2026-03-01' }, ['2026-03-01']],
+    ['something else', { hrv: 50 }, []]
+  ])('recalculates the later workouts after an edit of %s', async (_name, body, from) => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    const row = { id, userId: 'user-1', date: new Date('2026-03-04'), ctl: 1, atl: 6 }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row as any)
+    vi.mocked(prisma.wellness.update).mockImplementation((async ({ data }: any) => ({
+      ...row,
+      ...data
+    })) as any)
+    vi.mocked(recalculateStressAfterDate).mockRejectedValue(new Error('Transaction timed out'))
+
+    const handler = await getHandler()
+    expect(await handler({ params: { id }, body } as any)).toMatchObject({ success: true })
+
+    expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual(
+      from.map((day) => ['user-1', new Date(day)])
+    )
   })
 
   it('starts again from the new row when an import wrote in between', async () => {

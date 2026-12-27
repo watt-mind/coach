@@ -2,20 +2,35 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
+import { isIntervalsEventId } from '../../../utils/intervals'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
+import { HIDDEN_RACE } from '../../../utils/hidden-race'
+import { eventLastDay } from '../../../../shared/event-dates'
 import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 
 const bodySchema = z.object({
   startDate: z.string().date(), // YYYY-MM-DD
   endDate: z.string().date(), // YYYY-MM-DD
   source: z.enum(['all', 'intervals', 'coach-wattz']).optional().default('all'),
   keyword: z.string().optional(), // Optional title filter
-  preview: z.boolean().default(false)
+  preview: z.boolean().default(false),
+  // The items of the preview. Only these are deleted, not what was added since.
+  ids: z
+    .object({
+      plannedWorkouts: z.array(z.string()),
+      events: z.array(z.string()),
+      notes: z.array(z.string())
+    })
+    .optional()
 })
 
 type BulkDeleteSource = z.infer<typeof bodySchema>['source']
@@ -74,7 +89,8 @@ export function buildBulkDeleteEventWhere(
   if (source === 'intervals') {
     where.source = 'intervals'
   } else if (source === 'coach-wattz') {
-    where.source = { not: 'intervals' }
+    // Races added by hand have no source, which `not` alone doesn't match in SQL.
+    where.OR = [{ source: null }, { source: { not: 'intervals' } }]
   }
   const title = buildTitleFilter(keyword)
   if (title) {
@@ -149,9 +165,6 @@ export default defineEventHandler(async (event) => {
   const noteWhere = buildBulkDeleteNoteWhere(userId, start, end, body.source, body.keyword)
 
   const loadPlannedIdsForSource = async (): Promise<string[]> => {
-    if (body.source === 'all') {
-      return []
-    }
     const candidates = await prisma.plannedWorkout.findMany({
       where: plannedWorkoutWhere,
       select: { id: true, externalId: true }
@@ -159,31 +172,12 @@ export default defineEventHandler(async (event) => {
     return selectPlannedWorkoutIdsForSource(candidates, body.source)
   }
 
-  // Preview Mode: Just Count (same selection rules as deletion)
+  // Preview Mode: Just Read (same selection rules as deletion)
   if (body.preview) {
-    if (body.source === 'all') {
-      const [plannedWorkouts, events, notes] = await Promise.all([
-        prisma.plannedWorkout.count({ where: plannedWorkoutWhere }),
-        prisma.event.count({ where: eventWhere }),
-        prisma.calendarNote.count({ where: noteWhere })
-      ])
-
-      return {
-        success: true,
-        preview: true,
-        counts: {
-          plannedWorkouts,
-          events,
-          notes,
-          total: plannedWorkouts + events + notes
-        }
-      }
-    }
-
     const [plannedIds, events, notes] = await Promise.all([
       loadPlannedIdsForSource(),
-      prisma.event.count({ where: eventWhere }),
-      prisma.calendarNote.count({ where: noteWhere })
+      prisma.event.findMany({ where: eventWhere, select: { id: true } }),
+      prisma.calendarNote.findMany({ where: noteWhere, select: { id: true } })
     ])
 
     return {
@@ -191,36 +185,97 @@ export default defineEventHandler(async (event) => {
       preview: true,
       counts: {
         plannedWorkouts: plannedIds.length,
-        events,
-        notes,
-        total: plannedIds.length + events + notes
+        events: events.length,
+        notes: notes.length,
+        total: plannedIds.length + events.length + notes.length
+      },
+      ids: {
+        plannedWorkouts: plannedIds,
+        events: events.map((row) => row.id),
+        notes: notes.map((row) => row.id)
       }
     }
   }
 
   // Execute Deletions in Transaction (same selection rules as preview)
   try {
+    const previewed = body.ids && new Set(body.ids.plannedWorkouts)
     const plannedDeleteWhere: Prisma.PlannedWorkoutWhereInput =
       body.source === 'all'
-        ? plannedWorkoutWhere
-        : { ...plannedWorkoutWhere, id: { in: await loadPlannedIdsForSource() } }
+        ? { ...plannedWorkoutWhere, ...(body.ids && { id: { in: body.ids.plannedWorkouts } }) }
+        : {
+            ...plannedWorkoutWhere,
+            id: {
+              in: (await loadPlannedIdsForSource()).filter((id) => !previewed || previewed.has(id))
+            }
+          }
+    if (body.ids) {
+      eventWhere.id = { in: body.ids.events }
+      noteWhere.id = { in: body.ids.notes }
+    }
 
-    const removedDates = await findPlannedWorkoutDates(plannedDeleteWhere)
+    const today = formatDateUTC(getUserLocalDate(await getUserTimezone(userId)))
+    // A race fuels its day also without a planned workout.
+    const removedDates = [
+      ...(await findPlannedWorkoutDates(plannedDeleteWhere)),
+      ...(await prisma.event.findMany({ where: eventWhere, select: { date: true } })).map(
+        ({ date }) => date
+      )
+    ]
 
-    const [deletedWorkouts, deletedEvents, deletedNotes] = await prisma.$transaction(
-      async (tx) =>
-        [
-          await deletePlannedWorkoutsAndQueueRemovals(tx, userId, plannedDeleteWhere),
-          await keepGoalDeadlines(
+    const [deletedWorkouts, deletedEvents, deletedNotes, queuedRaces] = await prisma.$transaction(
+      async (tx) => {
+        await lockUser(tx, userId)
+        const races = await tx.event.findMany({
+          where: { userId, source: 'intervals' },
+          select: { externalId: true, date: true, endDate: true }
+        })
+        const pastRaceIds = races
+          .filter((race) => eventLastDay(race) < today)
+          .flatMap(({ externalId }) => externalId ?? [])
+        const workouts = await deletePlannedWorkoutsAndQueueRemovals(
+          tx,
+          userId,
+          plannedDeleteWhere,
+          { keptEventIds: pastRaceIds }
+        )
+        // Or the next import would bring them back. A coming race is removed from Intervals.icu, as
+        // when it is deleted on its own. Past ones are the athlete's history there and only stay away.
+        const importedRaces = await tx.event.findMany({
+          where: { AND: [eventWhere, { source: 'intervals' }] },
+          select: { id: true, externalId: true, date: true, endDate: true }
+        })
+        const raceRemovals = importedRaces
+          .filter(({ externalId }) => isIntervalsEventId(externalId))
+          .map(({ id, externalId, ...days }) => ({
             userId,
-            eventWhere,
-            () => tx.event.deleteMany({ where: eventWhere }),
-            tx
-          ),
-          await tx.calendarNote.deleteMany({ where: noteWhere })
-        ] as const
+            entityId: id,
+            payload: { id, externalId },
+            attempts: 0,
+            ...(eventLastDay(days) < today
+              ? { ...HIDDEN_RACE, completedAt: new Date() }
+              : { entityType: 'racing_event', operation: 'DELETE', status: 'PENDING' })
+          }))
+        if (raceRemovals.length > 0) await tx.syncQueue.createMany({ data: raceRemovals })
+        const events = await keepGoalDeadlines(
+          userId,
+          eventWhere,
+          () => tx.event.deleteMany({ where: eventWhere }),
+          tx
+        )
+        await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+        const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
+        const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
+        return [workouts, events, notes, queued] as const
+      },
+      USER_LOCK_TRANSACTION
     )
-    await processQueuedRemovals(deletedWorkouts.queued)
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
+    await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')
 

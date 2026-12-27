@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { coveredDays } from '../../utils/report-period'
 
 defineRouteMeta({
   openAPI: {
@@ -48,6 +49,8 @@ defineRouteMeta({
                   updatedAt: { type: 'string', format: 'date-time' },
                   dateRangeStart: { type: 'string', format: 'date-time' },
                   dateRangeEnd: { type: 'string', format: 'date-time' },
+                  coveredFrom: { type: 'string', format: 'date-time' },
+                  coveredTo: { type: 'string', format: 'date-time' },
                   modelVersion: { type: 'string', nullable: true },
                   analysisJson: { type: 'object', nullable: true }
                 }
@@ -112,17 +115,27 @@ export default defineEventHandler(async (event) => {
       dateRangeStart: true,
       dateRangeEnd: true,
       modelVersion: true,
+      nutrition: { select: { nutrition: { select: { date: true } } } },
       // The athlete profile requests one historical report and renders its full analysis.
       analysisJson: type === 'ATHLETE_PROFILE' && limit === 1
     }
   })
 
-  // Fetch LLM usage for these reports
   const reportIds = reports.map((r) => r.id)
+  // Only this value, since the analyses of a page are large
+  const zones = reportIds.length
+    ? await prisma.$queryRaw<{ id: string; timezone: string | null }[]>`
+        SELECT "id", "analysisJson"->>'timezone' AS "timezone"
+        FROM "Report" WHERE "id" = ANY(${reportIds})`
+    : []
+  const zoneOf = new Map(zones.map(({ id, timezone }) => [id, timezone]))
+
+  // Fetch LLM usage for these reports
   const llmUsages = await prisma.llmUsage.findMany({
     where: {
       entityId: { in: reportIds },
-      entityType: 'Report'
+      entityType: 'Report',
+      success: true
     },
     // The map below keeps the last row of an entry, so the newest one.
     orderBy: { createdAt: 'asc' },
@@ -138,10 +151,11 @@ export default defineEventHandler(async (event) => {
   const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))
 
   // Attach usage data to reports
-  return reports.map((report) => {
+  return reports.map(({ nutrition, ...report }) => {
     const usage = usageMap.get(report.id)
     return {
       ...report,
+      ...coveredDays(report, nutrition, zoneOf.get(report.id)),
       llmUsageId: usage?.id,
       feedback: usage?.feedback,
       feedbackText: usage?.feedbackText

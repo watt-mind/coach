@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { formatInTimeZone } from 'date-fns-tz'
+import { describe, expect, it, vi } from 'vitest'
 import {
   calculateGlycogenState,
   calculateEnergyTimeline,
@@ -148,4 +149,94 @@ describe('a water total set by hand', () => {
       ])
     ).toBe(fluid([drink(2000, { setsHydrationTotal: true })]))
   })
+})
+
+vi.mock('date-fns-tz', async (original) => {
+  const lib = await original<typeof import('date-fns-tz')>()
+  return { ...lib, formatInTimeZone: vi.fn(lib.formatInTimeZone) }
+})
+it('formats each simulation step once across the repeated local hour', () => {
+  vi.mocked(formatInTimeZone).mockClear()
+  const points = calculateEnergyTimeline(
+    { date: '2026-10-25', carbsGoal: 180 },
+    [],
+    { bmr: 1600, weight: 75 },
+    'Europe/Berlin',
+    undefined,
+    { now: new Date('2026-10-25T18:00Z') }
+  )
+  const calls = vi
+    .mocked(formatInTimeZone)
+    .mock.calls.filter(
+      (c) =>
+        c[0] instanceof Date && ['HH:mm', 'H', 'yyyy-MM-dd-HH', 'yyyy-MM-dd-HH:mm'].includes(c[2])
+    )
+  expect(calls).toHaveLength(points.length)
+  expect(points.filter((p) => p.time === '02:30')).toHaveLength(2)
+})
+
+describe('the water assumed with a meal', () => {
+  const wave = (waterMl: number, day: object) =>
+    calculateEnergyTimeline({ date: '2026-02-20', waterMl, ...day }, [], {}, 'UTC', undefined, {
+      now: new Date('2026-02-21T12:00:00Z'),
+      startingFluidDeficit: 8000
+    })
+  const dinner = [{ name: 'Pasta', carbs: 80, logged_at: '2026-02-20T19:00:00Z' }]
+  const at = (points: ReturnType<typeof wave>, time: string) =>
+    points.find((point) => point.time === time)!
+
+  it('is drunk with the meal and not at midnight', () => {
+    const points = wave(400, { dinner })
+
+    expect(points[0]!.event).toBeUndefined()
+    expect(at(points, '19:00')).toMatchObject({
+      event: 'Pasta + Assumed Hydration',
+      eventCarbs: 80,
+      eventFluid: 400,
+      eventProvenance: 'logged',
+      eventIcon: 'i-ph-fork-knife-bold'
+    })
+    expect(at(points, '19:00').fluidDeficit - at(points, '19:15').fluidDeficit).toBeGreaterThan(400)
+  })
+
+  it('leaves other water of the day at its start', () => {
+    const points = wave(1000, { dinner })
+    expect(points[0]).toMatchObject({ event: 'Hydration', eventFluid: 600 })
+    expect(at(points, '19:00').eventFluid).toBe(400)
+  })
+
+  it('is never more than the total holds', () => {
+    const points = wave(150, { dinner })
+    expect(points[0]!.event).toBeUndefined()
+    expect(at(points, '19:00').eventFluid).toBe(150)
+  })
+})
+
+it('keeps the previous evening out of the energy curve when midnight is skipped', () => {
+  const timeline = (date: string) =>
+    calculateEnergyTimeline({ date }, [], { bmr: 1600, weight: 75 }, 'America/Santiago')
+  const before = timeline('2027-09-04')
+  const after = timeline('2027-09-05')
+  expect(before).toHaveLength(24 * 4 + 1)
+  expect(after).toHaveLength(23 * 4 + 1)
+  expect(after[0]!.time).toBe('01:00')
+})
+
+it.each([
+  ['America/Santiago', '2026-09-06', '00:00'],
+  ['America/Havana', '2027-03-14', '00:30'],
+  ['Asia/Beirut', '2027-03-28', '00:00'],
+  ['Africa/Cairo', '2027-04-30', '00:30']
+])('keeps a planned ride at a skipped midnight in %s', (zone, date, startTime) => {
+  const ride = { date, startTime, title: 'Ride', type: 'Ride', completed: false, durationSec: 3600 }
+  const timeline = (time: string) =>
+    calculateEnergyTimeline(
+      { date },
+      [{ ...ride, startTime: time }],
+      { bmr: 1600, weight: 75 },
+      zone
+    )
+  const points = timeline(startTime)
+  expect(points[0]).toMatchObject({ time: '01:00', eventType: 'workout', event: 'Ride' })
+  expect(points[4]!.kcalBalance).toBe(timeline('01:00')[4]!.kcalBalance)
 })

@@ -139,10 +139,24 @@ describe('Fit Utils', () => {
       expect(workout.elevationGain).toBe(500)
       expect(workout.averageWatts).toBe(200)
       expect(workout.averageHr).toBe(150)
-      expect(workout.type).toBe('Cycling')
+      expect(workout.type).toBe('Ride')
       expect(workout.externalId).toContain('fit_')
       expect(workout.externalId).toContain('morning_ride')
       expect(workout.title).toBe('morning ride')
+    })
+
+    it('keeps the temperature', () => {
+      const start_time = new Date('2023-01-01T10:00:00Z')
+      const { avgTemp } = normalizeFitSession({ start_time, avg_temperature: 0 }, 'u', 'a.fit')
+      expect(avgTemp).toBe(0)
+
+      const records = [{}, { temperature: 21 }, {}, { temperature: 23 }].map((record, i) => ({
+        ...record,
+        timestamp: new Date(start_time.getTime() + i * 1000),
+        elapsed_time: i
+      }))
+      expect(extractFitStreams(records).temp).toEqual([21, 21, 21, 23])
+      expect(reconstructSessionFromRecords(records)!.avg_temperature).toBe(22)
     })
 
     it('prefers the provided activity name over the filename', () => {

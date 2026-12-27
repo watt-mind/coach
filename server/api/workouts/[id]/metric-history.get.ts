@@ -1,23 +1,33 @@
-import { getStressScore } from '../../../../shared/training-load'
+import { readAverageSpeed } from '../../../../shared/units'
+import { workoutCadenceScale } from '../../../../shared/cadence'
+import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
+import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
+import {
+  getEffectiveTss,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { recordedActivityTypes } from '../../../../shared/ski-types'
+import { getCanonicalActivityType, storedSportTypes } from '../../../../app/utils/activity-types'
 
-const SESSION_SUMMARY_METRIC_KEYS = new Set([
-  'elapsed time',
-  'timer time',
-  'total distance',
-  'total ascent',
-  'total descent',
-  'total calories',
-  'training stress score'
-])
+/** Where the FIT session summary holds each of these metrics. */
+const SESSION_SUMMARY_FIELDS: Record<string, string> = {
+  'elapsed time': 'totalElapsedTime',
+  'timer time': 'totalTimerTime',
+  'total distance': 'totalDistance',
+  'total ascent': 'totalAscent',
+  'total descent': 'totalDescent',
+  'total calories': 'totalCalories',
+  'training stress score': 'trainingStressScore'
+}
 
 const METRIC_HISTORY_WORKOUT_SELECT = {
   id: true,
   date: true,
   title: true,
+  type: true,
   durationSec: true,
   distanceMeters: true,
   elevationGain: true,
@@ -37,7 +47,6 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   polarizationIndex: true,
   lrBalance: true,
   strainScore: true,
-  hrLoad: true,
   workAboveFtp: true,
   wBalDepletion: true,
   wPrime: true,
@@ -48,14 +57,15 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   rpe: true,
   sessionRpe: true,
   feel: true,
-  trimp: true,
   avgTemp: true,
-  trainingLoad: true,
-  tss: true,
+  ...WORKOUT_LOAD_SELECT,
   intensity: true,
   calories: true,
   kilojoules: true
 } as const
+
+/** The longest period that the modal compares with. A day more, as it counts in the local time zone. */
+const PERIOD_MS = 46 * 24 * 60 * 60 * 1000
 
 function normalizeMetricKey(metricKey: string) {
   return metricKey.trim().toLowerCase()
@@ -65,14 +75,12 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   const sessionSummary = workout?.streams?.extrasMeta?.sessionSummary
   if (!sessionSummary || typeof sessionSummary !== 'object') return null
 
-  if (key === 'elapsed time') return Number(sessionSummary.totalElapsedTime) || null
-  if (key === 'timer time') return Number(sessionSummary.totalTimerTime) || null
-  if (key === 'total distance') return Number(sessionSummary.totalDistance) || null
-  if (key === 'total ascent') return Number(sessionSummary.totalAscent) || null
-  if (key === 'total descent') return Number(sessionSummary.totalDescent) || null
-  if (key === 'total calories') return Number(sessionSummary.totalCalories) || null
-  if (key === 'training stress score') return Number(sessionSummary.trainingStressScore) || null
-  return null
+  const field = SESSION_SUMMARY_FIELDS[key]
+  const value = field ? sessionSummary[field] : null
+  // A device writes a load of 0 when it had nothing to work it out from
+  if (key === 'training stress score') return Number(value) || null
+  // A recorded 0, such as no climbing, is a value
+  return value === null || value === undefined ? null : Number(value)
 }
 
 function extractMetricValue(workout: any, metricKey: string): number | null {
@@ -84,12 +92,10 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'elevation') return workout.elevationGain ?? null
   if (key === 'average pace') {
     // Seconds per kilometer
-    if (workout.averageSpeed > 0) return 1000 / workout.averageSpeed
-    return workout.distanceMeters > 0 && workout.durationSec > 0
-      ? workout.durationSec / (workout.distanceMeters / 1000)
-      : null
+    const speed = readAverageSpeed(workout)
+    return speed ? 1000 / speed : null
   }
-  if (key === 'average speed' || key === 'avg speed') return workout.averageSpeed ?? null
+  if (key === 'average speed' || key === 'avg speed') return readAverageSpeed(workout)
   if (key === 'max power') return workout.maxWatts ?? null
   if (key === 'normalized power' || key === 'norm power') return workout.normalizedPower ?? null
   if (key === 'weighted avg power') return workout.weightedAvgWatts ?? null
@@ -115,7 +121,12 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'carbs used') return workout.carbsUsed ?? null
   if (key === 'ctl (fitness)' || key === 'fitness (ctl)') return workout.ctl ?? null
   if (key === 'atl (fatigue)' || key === 'fatigue (atl)') return workout.atl ?? null
-  if (key === 'ftp at time') return workout.ftp ?? null
+  if (key === 'form (tsb)') {
+    return workout.ctl == null || workout.atl == null ? null : workout.ctl - workout.atl
+  }
+  if (key === 'ftp at time') {
+    return hasFtpOfItsSport(workout) ? (workout.ftp ?? null) : null
+  }
   if (key === 'rpe') return workout.rpe ?? null
   if (key === 'session rpe') return workout.sessionRpe ?? null
   if (key === 'feel') return workout.feel ?? null
@@ -123,7 +134,8 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'avg temp' || key === 'avg temperature') return workout.avgTemp ?? null
   if (key === 'training load') return workout.trainingLoad || null
   if (key === 'tss (load)' || key === 'tss') {
-    return getStressScore(workout) || null
+    // TRIMP is a scale of its own
+    return getStressScoreUnit(workout) === 'TRIMP' ? null : getEffectiveTss(workout)
   }
   if (key === 'intensity (if)') return workout.intensity ?? null
   if (key === 'calories') return readWorkoutEnergy(workout).calories
@@ -204,20 +216,41 @@ export default defineEventHandler(async (event) => {
     return { metricKey, activityType: null, points: [] }
   }
 
-  const candidateRecords = await prisma.workout.findMany({
-    where: {
-      userId: workout.userId,
-      isDuplicate: false,
-      type: { in: recordedActivityTypes(workout.type) },
-      id: { not: workout.id },
-      date: { lt: workout.date }
-    },
-    orderBy: { date: 'desc' },
-    take: limit * 3,
-    select: METRIC_HISTORY_WORKOUT_SELECT
-  })
+  // History is implicit: older Strava recordings used the plain type.
+  const canonical = getCanonicalActivityType(workout.type)
+  const family = sportFamily(canonical)
+  const variants = family ? expandSportTypes([family]) : []
+  const sports = variants.includes(canonical) ? variants : [canonical]
+  // Its own spelling too, in case the lists of the sport do not hold it
+  const types = [...new Set([workout.type, ...storedSportTypes(sports)])]
+  const where = {
+    userId: workout.userId,
+    isDuplicate: false,
+    type: { in: types },
+    id: { not: workout.id }
+  }
+  // The list shows a few activities, the averages need all of the period
+  const [latestRecords, periodRecords] = await Promise.all([
+    prisma.workout.findMany({
+      where: { ...where, date: { lt: workout.date } },
+      orderBy: { date: 'desc' },
+      take: limit * 3,
+      select: METRIC_HISTORY_WORKOUT_SELECT
+    }),
+    prisma.workout.findMany({
+      where: {
+        ...where,
+        date: { gte: new Date(workout.date.getTime() - PERIOD_MS), lt: workout.date }
+      },
+      orderBy: { date: 'desc' },
+      select: METRIC_HISTORY_WORKOUT_SELECT
+    })
+  ])
+  const candidateRecords = [
+    ...new Map([...latestRecords, ...periodRecords].map((record) => [record.id, record])).values()
+  ]
 
-  const needsSessionSummary = SESSION_SUMMARY_METRIC_KEYS.has(normalizeMetricKey(metricKey))
+  const needsSessionSummary = normalizeMetricKey(metricKey) in SESSION_SUMMARY_FIELDS
   const extrasMetaByWorkoutId =
     needsSessionSummary && candidateRecords.length > 0
       ? await workoutStreamRepository.findExtrasMetaByWorkoutIds(
@@ -225,32 +258,32 @@ export default defineEventHandler(async (event) => {
         )
       : new Map()
 
-  const candidates = candidateRecords.map((candidate) => {
-    const extrasMeta = extrasMetaByWorkoutId.get(candidate.id)
-    return { ...candidate, streams: extrasMeta == null ? null : { extrasMeta } }
-  })
-
-  const points = candidates
-    .map((item) => {
+  const isCadence = normalizeMetricKey(metricKey).includes('cadence')
+  const toPoints = (records: typeof candidateRecords) =>
+    records.flatMap((record) => {
+      const extrasMeta = extrasMetaByWorkoutId.get(record.id)
+      const item = { ...record, streams: extrasMeta == null ? null : { extrasMeta } }
       const value = extractMetricValue(item, metricKey)
-      if (value === null || value === undefined || !Number.isFinite(Number(value))) return null
-
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
       return {
-        workoutId: item.id,
-        date: item.date,
-        title: item.title,
+        workoutId: record.id,
+        date: record.date,
+        title: record.title,
+        ...(isCadence && { cadenceScale: workoutCadenceScale(item, Number(value)) }),
         value: Number(value)
       }
     })
-    .filter((item): item is { workoutId: string; date: Date; title: string; value: number } =>
-      Boolean(item)
-    )
-    .slice(0, limit)
+
+  const points = toPoints(latestRecords).slice(0, limit)
+  const periodPoints = toPoints(periodRecords).map(
+    ({ workoutId: _workoutId, title: _title, ...point }) => point
+  )
 
   return {
     metricKey,
     activityType: workout.type,
     currentDate: workout.date,
-    points
+    points,
+    periodPoints
   }
 })

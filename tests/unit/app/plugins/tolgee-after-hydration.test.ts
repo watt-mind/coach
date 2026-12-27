@@ -26,6 +26,13 @@ vi.mock('@tolgee/web', () => {
 })
 vi.mock('@tolgee/vue', () => ({ VueTolgee: {} }))
 
+const { coaching, locale, impersonation } = vi.hoisted(() => ({
+  coaching: { isCoachingMode: false },
+  locale: { value: 'hu' },
+  impersonation: { value: null as null | { impersonatedUserId: string } }
+}))
+mockNuxtImport('useCookie', () => (name: string) => (name === 'cw_locale' ? locale : impersonation))
+mockNuxtImport('useCoachingStore', () => () => coaching)
 mockNuxtImport('onNuxtReady', () => (callback: () => void) => ready.push(callback))
 mockNuxtImport('useAuth', () => () => ({ data: { value: null } }))
 mockNuxtImport('useUserStore', () => () => ({
@@ -36,6 +43,9 @@ mockNuxtImport('useUserStore', () => () => ({
 describe('tolgee plugin start-up (CW-530)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    locale.value = 'hu'
+    coaching.isCoachingMode = false
+    impersonation.value = null
     ready.length = 0
   })
 
@@ -60,4 +70,40 @@ describe('tolgee plugin start-up (CW-530)', () => {
     expect(tolgee.run).toHaveBeenCalledTimes(1)
     expect(tolgee.changeLanguage).toHaveBeenCalledWith('es')
   })
+})
+
+it.each(['coach', 'admin'])(
+  'keeps the signed-in %s language while viewing another account',
+  async (mode) => {
+    const { default: plugin } = await import('../../../../app/plugins/tolgee')
+    ready.length = 0
+    vi.clearAllMocks()
+    locale.value = 'hu'
+    coaching.isCoachingMode = mode === 'coach'
+    impersonation.value = mode === 'admin' ? { impersonatedUserId: 'athlete' } : null
+    await (plugin as any)({ vueApp: { use: vi.fn() } })
+    ready.forEach((run) => run())
+    await Promise.resolve()
+    expect(tolgee.changeLanguage).not.toHaveBeenCalled()
+    expect(locale.value).toBe('hu')
+  }
+)
+
+it('registers only the resolved locale after the page modules for SSR', async () => {
+  const { default: plugin } = await import('../../../../app/plugins/tolgee')
+  for (const language of ['de', 'ja']) {
+    locale.value = language
+    const modules = new Set<string>()
+    const hooks: Record<string, () => void> = {}
+    await (plugin as any)({
+      ssrContext: { modules },
+      hook: (name: string, callback: () => void) => {
+        hooks[name] = callback
+      },
+      vueApp: { use: vi.fn() }
+    })
+    modules.add('pages/dashboard.vue')
+    hooks['app:rendered']!()
+    expect([...modules]).toEqual(['pages/dashboard.vue', `locale-messages/${language}.ts`])
+  }
 })

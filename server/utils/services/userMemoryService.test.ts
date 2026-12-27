@@ -28,7 +28,7 @@ vi.mock('../db', () => {
   return { prisma }
 })
 
-const { buildMemoryCandidate, normalizeMemoryKey, userMemoryService } =
+const { buildMemoryCandidate, isSameMemory, normalizeMemoryKey, userMemoryService } =
   await import('./userMemoryService')
 
 describe('userMemoryService helpers', () => {
@@ -57,11 +57,22 @@ describe('userMemoryService helpers', () => {
     expect(keys[0]).not.toBe(keys[1])
   })
 
+  it.each([
+    ['Run < 5 km, walk 2 km', 'Run 5 km, walk < 2 km', false],
+    ['Ride at 200 W, max >300 W', 'Ride at >200 W, max 300 W', false],
+    ['Run < 5 km, walk 2 km', 'run <5 km; walk 2 km.', true]
+  ])('compares "%s" with "%s"', (first, second, same) => {
+    const [left, right] = [first, second].map((content) =>
+      buildMemoryCandidate({ content, source: 'AUTO' })
+    )
+    expect(left!.normalizedKey).toBe(right!.normalizedKey)
+    expect(isSameMemory(left!, right!)).toBe(same)
+  })
+
   it('keeps one record when a non-Latin memory is repeated (CW-897)', async () => {
     const rows: any[] = []
-    prismaMocks.userMemoryFindFirst.mockImplementation(
-      async ({ where }: any) =>
-        rows.find((row) => row.normalizedKey === where.normalizedKey) ?? null
+    prismaMocks.userMemoryFindMany.mockImplementation(async ({ where }: any) =>
+      rows.filter((row) => row.normalizedKey === where.normalizedKey)
     )
     prismaMocks.userMemoryCreate.mockImplementation(async ({ data }: any) => {
       const row = { id: `m${rows.length}`, ...data }

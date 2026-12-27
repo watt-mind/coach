@@ -8,11 +8,17 @@ export interface TriggerRun {
   error?: any
   isTest?: boolean
   tags?: string[]
+  /** When this tab learned that the run had ended, if that was later than the end itself. */
+  noticedAt?: number
+  /** It has ended, but how is no longer stored: reload what it works on, announce nothing. */
+  resultUnknown?: boolean
 }
 
 export const ACTIVE_STATUSES = [
   'EXECUTING',
   'QUEUED',
+  'DEQUEUED',
+  'WAITING',
   'WAITING_FOR_DEPLOY',
   'REATTEMPTING',
   'FROZEN',
@@ -33,15 +39,23 @@ export function pruneRunsForCurrentUser(
   userId: string | null,
   now = Date.now()
 ): TriggerRun[] {
-  return runsList
-    .filter((run) => {
-      if (!runBelongsToUser(run, userId)) return false
-      if (ACTIVE_STATUSES.includes(run.status)) return true
-      if (!run.finishedAt) return false
-      return now - new Date(run.finishedAt).getTime() < COMPLETED_RUN_TTL_MS
-    })
-    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+  const endedAt = (run: TriggerRun) =>
+    Math.max(new Date(run.finishedAt!).getTime(), run.noticedAt ?? 0)
+  const mine = runsList.filter((run) => runBelongsToUser(run, userId))
+  const active = mine.filter((run) => ACTIVE_STATUSES.includes(run.status))
+  // Only the history is limited, by when a run ended: one that just ended is always kept.
+  const ended = mine
+    .filter(
+      (run) =>
+        !ACTIVE_STATUSES.includes(run.status) &&
+        run.finishedAt &&
+        now - endedAt(run) < COMPLETED_RUN_TTL_MS
+    )
+    .sort((a, b) => endedAt(b) - endedAt(a))
     .slice(0, 50)
+  return [...active, ...ended].sort(
+    (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+  )
 }
 
 export function mergeActiveRunsFromApi(
@@ -68,6 +82,13 @@ export function mergeActiveRunsFromApi(
       mergedRunsMap.set(run.id, run)
     }
   })
+
+  // The server lists an ended run for a shorter time than it is kept here
+  for (const run of existingRuns) {
+    if (!mergedRunsMap.has(run.id) && !ACTIVE_STATUSES.includes(run.status)) {
+      mergedRunsMap.set(run.id, run)
+    }
+  }
 
   return Array.from(mergedRunsMap.values())
 }

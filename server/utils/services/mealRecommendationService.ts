@@ -3,6 +3,7 @@ import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
 import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
+import { windowWorkoutIds } from '../../../shared/window-keys'
 import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
 
 export interface MealRecommendationOptions {
@@ -48,6 +49,20 @@ export function mapWindowTypeToCatalogType(windowType?: string): string | undefi
   return base
 }
 
+/** Portions need a weight. An assumed one is marked, so that it is never told as the athlete's. */
+export function athleteWeight(weightKg?: number | null) {
+  return weightKg ? { weightKg } : { weightKg: 75, weightIsAssumed: true }
+}
+
+/** The most carbohydrate in one sitting (g/kg). */
+const SITTING_CARB_CAP_PER_KG = 2.0
+
+/** An option may differ from its target by this share, or by a few grams for a small target. */
+const CARB_TOLERANCE = 0.2
+const MIN_CARB_TOLERANCE_G = 5
+/** Eggs, meat and vegetables hold a few grams, also in a meal for a day with no room left. */
+const TRACE_CARBS_G = 4
+
 function normalizeTarget(value?: number): number | undefined {
   if (typeof value !== 'number') return undefined
   if (!Number.isFinite(value) || value <= 0) return undefined
@@ -63,7 +78,8 @@ function getScoringWeights(windowType?: string) {
 
 /**
  * Finds the window a recommendation is for. Several windows of the same type can exist on one day,
- * so an exact key match is tried before falling back to the type.
+ * so an exact key match is tried before falling back to the type, where the first one that has not
+ * ended counts. A window that is named but not there is never replaced by another one.
  */
 function findWindow(targetContext: any, windowType?: string) {
   if (!windowType) return targetContext?.nextFuelingWindow
@@ -74,8 +90,10 @@ function findWindow(targetContext: any, windowType?: string) {
 
   return (
     progress.find((entry) => entry?.windowKey === windowType) ||
-    progress.find((entry) => entry?.type === windowType) ||
-    targetContext?.nextFuelingWindow
+    progress.find(
+      (entry) => entry?.type === windowType && !(new Date(entry.endTime).getTime() < Date.now())
+    ) ||
+    progress.find((entry) => entry?.type === windowType)
   )
 }
 
@@ -94,8 +112,45 @@ function roundQuantity(value: number): number {
  * How much carbohydrate the day still has room for, if the context knows.
  */
 function getDayRemainingCarbs(targetContext: any): number | undefined {
-  const remaining = Number(targetContext?.dailyCarbStatus?.remaining)
+  const remaining = Number(targetContext?.dailyCarbStatus?.remaining ?? NaN)
   return Number.isFinite(remaining) && remaining >= 0 ? Math.round(remaining) : undefined
+}
+
+/**
+ * The carbohydrate to suggest for a window. Zero is a target of its own, for a window that is only
+ * for drinking or already covered. It is never more than the day still has room for: planning each
+ * window in isolation could add up to a day well past its own target.
+ */
+function resolveTargetCarbs(targetContext: any, window: any, requested?: number | null): number {
+  const target = [
+    requested,
+    // Also counts what was eaten shortly before the window
+    window?.requiredCarbs,
+    window?.unmetCarbs,
+    targetContext?.suggestedIntakeNow?.carbs
+  ].find((value) => typeof value === 'number' && Number.isFinite(value))
+  return Math.min(
+    Math.max(0, Math.round(target ?? 0)),
+    getDayRemainingCarbs(targetContext) ?? Infinity
+  )
+}
+
+/**
+ * Hourly portions for a window during a workout, which is eaten little by little. A meal at any
+ * other time is one portion.
+ */
+function resolvePortionCount(window: any, windowType?: string, durationHours?: number): number {
+  if (mapWindowTypeToCatalogType(window?.type || windowType) !== 'INTRA') return 1
+  const hours =
+    durationHours ??
+    (new Date(window?.endTime).getTime() - new Date(window?.startTime).getTime()) / 3_600_000
+  // A few minutes more than a full hour need no portion of their own
+  return Number.isFinite(hours) ? Math.max(1, Math.ceil(hours - 0.1)) : 1
+}
+
+/** Tells the athlete how a suggestion for a long workout is divided. */
+function portionFields(portions: number, carbs: number) {
+  return portions > 1 ? { portions, portionCarbs: Math.round(carbs / portions) } : {}
 }
 
 /**
@@ -120,6 +175,48 @@ function withSafeSubstitutions(option: any, constraints: any) {
   }
 }
 
+/** The tag a template needs under the liquid rescue strategy, by catalog window. */
+const RESCUE_TAGS: Record<string, string> = { PRE: 'LIQUID-ONLY', INTRA: 'LOW-FIBER' }
+
+/** Whether a catalog template may be suggested to this athlete, under the strategy of the window. */
+export function isTemplateAllowed(template: any, constraints: any, strategy?: string): boolean {
+  const tags = toUpperStringArray(template.constraintTags)
+  const hasConflict = tags.some(
+    (tag) =>
+      constraints.foodAllergies.includes(tag) ||
+      constraints.lifestyleExclusions.includes(tag) ||
+      constraints.foodIntolerances.includes(tag)
+  )
+  if (hasConflict || violatesConstraints(template, constraints)) return false
+
+  const rescueTag = strategy === 'LOW_FIBER_LIQUID' && RESCUE_TAGS[template.windowType]
+  if (rescueTag && !tags.includes(rescueTag)) return false
+
+  const buckets = toUpperStringArray(template.dietaryBuckets)
+  // Vegan food is vegetarian too, which stored templates don't say
+  if (buckets.includes('VEGAN')) buckets.push('VEGETARIAN')
+  return (constraints.dietaryProfile || []).every((profile: string) => buckets.includes(profile))
+}
+
+/** Whether a meal holds clearly more carbohydrate than its target allows. */
+export function exceedsCarbTarget(carbs: number, target: number): boolean {
+  return carbs - target > Math.max(target * CARB_TOLERANCE, MIN_CARB_TOLERANCE_G)
+}
+
+/** The carbohydrate of one gel, as the ride checklist counts them. */
+const GEL_CARBS_G = 30
+
+const isGel = (ingredient: any) =>
+  /energy gel/i.test(String(ingredient?.item)) && ingredient?.unit === 'piece'
+
+/** Whether gels are all the carbohydrate of a template, so that whole gels set its amounts. */
+function isGelTemplate(ingredients: any[]) {
+  return (
+    ingredients.some(isGel) &&
+    ingredients.every((entry) => isGel(entry) || /^water$/i.test(String(entry?.item)))
+  )
+}
+
 const MACRO_KEYS = ['carbs', 'protein', 'fat', 'kcal'] as const
 
 /**
@@ -140,12 +237,20 @@ function getFixedPortion(ingredients: any[]) {
   return { macros, scaleAll }
 }
 
-/** Drops options whose carbohydrate lands nowhere near what was asked for. */
-function missesTarget(option: any, targetCarbs?: number): boolean {
-  if (!targetCarbs || targetCarbs <= 0) return false
+/** Drops options that break the limits the model was given. */
+function missesTarget(
+  option: any,
+  targetCarbs: number,
+  dayRemaining = Infinity,
+  maxCarbs = Infinity
+): boolean {
   const carbs = Number(option?.totals?.carbs || 0)
-  if (!Number.isFinite(carbs) || carbs <= 0) return true
-  return Math.abs(carbs - targetCarbs) / targetCarbs > 0.4
+  if (!Number.isFinite(carbs) || carbs < 0) return true
+  // The tolerance around the target never stretches these two limits
+  if (carbs > Math.max(dayRemaining, TRACE_CARBS_G) || carbs > maxCarbs) return true
+  if (targetCarbs > 0 && carbs === 0) return true
+  const tolerance = Math.max(targetCarbs * CARB_TOLERANCE, MIN_CARB_TOLERANCE_G)
+  return Math.abs(carbs - targetCarbs) > tolerance
 }
 
 function sanitizeMealTitle(value: unknown): string {
@@ -270,7 +375,11 @@ export const mealRecommendationService = {
   /**
    * Generates meal recommendations for a specific user, date, and optionally a window.
    */
-  async getRecommendations(userId: string, date: Date, options: MealRecommendationOptions) {
+  async getRecommendations(
+    userId: string,
+    date: Date,
+    options: MealRecommendationOptions
+  ): Promise<any> {
     const {
       scope,
       windowType,
@@ -285,6 +394,45 @@ export const mealRecommendationService = {
 
     try {
       const targetContext = await metabolicService.getMealTargetContext(userId, date)
+      const next: any = targetContext?.nextFuelingWindow
+      if (!windowType && next?.planDate) {
+        // Around midnight the next window can be planned with the day before or after, where its
+        // key names another window than on this day.
+        const result: any = await this.getRecommendations(userId, new Date(next.planDate), {
+          ...options,
+          windowType: next.windowKey,
+          recommendationId: recommendation.id
+        })
+        return { ...result, date: next.planDate }
+      }
+      const found = findWindow(targetContext, windowType)
+      const windowKey: string | undefined = found?.windowKey
+      const plannedWorkoutIds = windowWorkoutIds(found)
+      const offeredWindow = {
+        windowKey,
+        // The key can pass to another session before a meal is saved
+        ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
+      }
+      const window = windowKey ?? windowType
+
+      // With targets of its own the caller needs nothing from the window but its type
+      const available: any[] = targetContext?.windowProgress ?? []
+      if (windowType && !found && targetCarbs == null && available.length > 0) {
+        const unavailable = {
+          status: 'error',
+          message: `This day has no ${windowType} window. Choose one of its windows: ${available.map((entry) => entry.windowKey || entry.type).join(', ')}.`,
+          availableWindows: available.map((entry) => ({
+            windowKey: entry.windowKey,
+            type: entry.type,
+            startTime: entry.startTime
+          }))
+        }
+        await prisma.nutritionRecommendation.update({
+          where: { id: recommendation.id },
+          data: { status: 'FAILED', resultJson: unavailable as any, runId: runId || undefined }
+        })
+        return { recommendationId: recommendation.id, runId: runId || null, ...unavailable }
+      }
 
       const settings = await prisma.userNutritionSettings.findUnique({
         where: { userId },
@@ -312,9 +460,7 @@ export const mealRecommendationService = {
           foodIntolerances: toUpperStringArray(settings?.foodIntolerances),
           lifestyleExclusions: toUpperStringArray(settings?.lifestyleExclusions)
         },
-        athlete: {
-          weightKg: effectiveWeight.value || 75
-        }
+        athlete: athleteWeight(effectiveWeight.value)
       }
 
       await prisma.nutritionRecommendation.update({
@@ -325,9 +471,9 @@ export const mealRecommendationService = {
             // Kept so a repeat request for the same window and targets can reuse this result
             // instead of paying for another model run.
             requestedTargets: {
-              carbs: Number(targetCarbs || 0),
-              protein: Number(targetProtein || 0),
-              kcal: Number(targetKcal || 0)
+              carbs: targetCarbs ?? null,
+              protein: targetProtein ?? null,
+              kcal: targetKcal ?? null
             }
           } as any,
           runId: runId || undefined
@@ -335,7 +481,7 @@ export const mealRecommendationService = {
       })
 
       if (!forceLlm) {
-        const catalogOptions = await this.selectFromCatalog(context, scope, windowType, {
+        const catalogOptions = await this.selectFromCatalog(context, scope, window, {
           carbs: targetCarbs,
           protein: targetProtein,
           kcal: targetKcal
@@ -355,23 +501,17 @@ export const mealRecommendationService = {
           return {
             recommendationId: recommendation.id,
             runId: runId || null,
+            ...offeredWindow,
             ...result
           }
         }
       }
 
-      const llmResult = await this.generateLlmRecommendation(
-        userId,
-        date,
-        context,
-        scope,
-        windowType,
-        {
-          carbs: targetCarbs,
-          protein: targetProtein,
-          kcal: targetKcal
-        }
-      )
+      const llmResult = await this.generateLlmRecommendation(userId, date, context, scope, window, {
+        carbs: targetCarbs,
+        protein: targetProtein,
+        kcal: targetKcal
+      })
 
       await prisma.nutritionRecommendation.update({
         where: { id: recommendation.id },
@@ -385,6 +525,7 @@ export const mealRecommendationService = {
       return {
         recommendationId: recommendation.id,
         runId: runId || null,
+        ...offeredWindow,
         ...llmResult
       }
     } catch (error) {
@@ -413,27 +554,22 @@ export const mealRecommendationService = {
     context: any,
     scope: string,
     windowType?: string,
-    targetOverrides?: { carbs?: number; protein?: number; kcal?: number },
+    targetOverrides?: {
+      carbs?: number
+      protein?: number
+      kcal?: number
+      durationHours?: number
+      strategy?: string
+    },
     preloadedCatalog?: any[]
   ) {
     const { targetContext, constraints, athlete } = context
 
     const window = findWindow(targetContext, windowType)
 
-    const requestedCarbs = Math.round(
-      normalizeTarget(targetOverrides?.carbs)
-        ? normalizeTarget(targetOverrides?.carbs)!
-        : window?.unmetCarbs || targetContext.suggestedIntakeNow?.carbs || 0
-    )
-
-    // Never suggest more than the day still has room for. Without this, planning each window in
-    // isolation could add up to a day well past its own target.
-    const dayRemaining = getDayRemainingCarbs(targetContext)
-    const targetCarbs =
-      dayRemaining !== undefined && dayRemaining > 0
-        ? Math.min(requestedCarbs, dayRemaining)
-        : requestedCarbs
-
+    const targetCarbs = resolveTargetCarbs(targetContext, window, targetOverrides?.carbs)
+    const portions = resolvePortionCount(window, windowType, targetOverrides?.durationHours)
+    const portionTarget = targetCarbs / portions
     const targetProtein = normalizeTarget(targetOverrides?.protein)
     const targetKcal = normalizeTarget(targetOverrides?.kcal)
     const resolvedWindowType = window?.type || windowType
@@ -451,25 +587,11 @@ export const mealRecommendationService = {
           where: mappedType ? { windowType: mappedType } : {}
         })
 
-    const dietaryProfile = constraints.dietaryProfile || []
+    const strategy = targetOverrides?.strategy ?? window?.fuelingStrategy
 
     const options = candidates
       .map((template) => {
-        const normalizedConstraintTags = toUpperStringArray(template.constraintTags)
-        const normalizedDietaryBuckets = toUpperStringArray(template.dietaryBuckets)
-
-        const hasConflict = normalizedConstraintTags.some(
-          (tag) =>
-            constraints.foodAllergies.includes(tag) ||
-            constraints.lifestyleExclusions.includes(tag) ||
-            constraints.foodIntolerances.includes(tag)
-        )
-        if (hasConflict || violatesConstraints(template, constraints)) return null
-
-        const violatesDietaryProfile =
-          dietaryProfile.length > 0 &&
-          dietaryProfile.some((profile: string) => !normalizedDietaryBuckets.includes(profile))
-        if (violatesDietaryProfile) return null
+        if (!isTemplateAllowed(template, constraints, strategy)) return null
 
         const baseMacros = template.baseMacros as any
         const baseCarbs = Number(baseMacros?.carbs || 0)
@@ -480,27 +602,40 @@ export const mealRecommendationService = {
         const scalableCarbs = baseCarbs - fixed.macros.carbs
         if (scalableCarbs <= 0) return null
 
-        const requestedScaleFactor = (targetCarbs - fixed.macros.carbs) / scalableCarbs
+        const requestedScaleFactor = (portionTarget - fixed.macros.carbs) / scalableCarbs
         if (requestedScaleFactor > 2.5 || requestedScaleFactor < 0.4) return null
 
-        const carbCap = 2.0 * athlete.weightKg
-        const finalCarbs = Math.min(targetCarbs, carbCap)
+        const carbCap = SITTING_CARB_CAP_PER_KG * athlete.weightKg
+        let finalCarbs = Math.min(portionTarget, carbCap)
+        const usesGels = isGelTemplate(templateIngredients)
+        const gels = usesGels ? Math.round((finalCarbs * portions) / GEL_CARBS_G) : 0
+        if (usesGels) {
+          const gelCarbs = gels * GEL_CARBS_G
+          const target = finalCarbs * portions
+          if (!gels || Math.abs(gelCarbs - target) > Math.max(target * CARB_TOLERANCE, 5)) {
+            return null
+          }
+          finalCarbs = gelCarbs / portions
+        }
         const finalScaleFactor = (finalCarbs - fixed.macros.carbs) / scalableCarbs
         if (finalScaleFactor <= 0) return null
-        const splitRequired = targetCarbs > carbCap
-        const postWorkoutDebtCarbs = Math.max(0, Math.round(targetCarbs - finalCarbs))
+        const splitRequired = portionTarget > carbCap
+        const postWorkoutDebtCarbs = Math.max(0, Math.round(targetCarbs - finalCarbs * portions))
 
         const ingredients = templateIngredients.map(({ macros, ...ingredient }) => ({
           ...ingredient,
-          quantity:
-            ingredient.isScalable || fixed.scaleAll
-              ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor)
-              : ingredient.quantity
+          quantity: isGel(ingredient)
+            ? gels || ingredient.quantity
+            : ingredient.isScalable || fixed.scaleAll
+              ? roundQuantity(Number(ingredient.quantity || 0) * finalScaleFactor * portions)
+              : portions > 1
+                ? roundQuantity(Number(ingredient.quantity || 0) * portions)
+                : ingredient.quantity
         }))
 
         const scaleMacro = (key: (typeof MACRO_KEYS)[number]) => {
           const scalable = Math.max(0, Number(baseMacros?.[key] || 0) - fixed.macros[key])
-          return Math.round(fixed.macros[key] + scalable * finalScaleFactor)
+          return Math.round((fixed.macros[key] + scalable * finalScaleFactor) * portions)
         }
 
         return normalizeOptionShape({
@@ -514,12 +649,13 @@ export const mealRecommendationService = {
             kcal: scaleMacro('kcal')
           },
           scaleFactor: Number(finalScaleFactor.toFixed(4)),
+          ...portionFields(portions, scaleMacro('carbs')),
           splitRequired,
           postWorkoutDebtCarbs,
           absorptionType: template.absorptionType,
           prepMinutes: template.prepMinutes,
           reasoningText: splitRequired
-            ? `Capped to ${Math.round(carbCap)}g carbs for one sitting; ${postWorkoutDebtCarbs}g remains to place elsewhere.`
+            ? `Capped to ${Math.round(carbCap)}g carbs for one sitting${athlete.weightIsAssumed ? ` (assuming ${athlete.weightKg}kg, as no weight is set)` : ''}; ${postWorkoutDebtCarbs}g remains to place elsewhere.`
             : undefined
         })
       })
@@ -560,35 +696,44 @@ export const mealRecommendationService = {
     const { targetContext, constraints, athlete } = context
     const window = findWindow(targetContext, windowType)
 
-    const requestedCarbs = Math.round(
-      normalizeTarget(targetOverrides?.carbs)
-        ? normalizeTarget(targetOverrides?.carbs)!
-        : window?.unmetCarbs || targetContext.suggestedIntakeNow?.carbs || 0
+    const dayRemaining = getDayRemainingCarbs(targetContext)
+    const portions = resolvePortionCount(window, windowType)
+    const carbCap = SITTING_CARB_CAP_PER_KG * athlete.weightKg
+    const targetCarbs = Math.min(
+      resolveTargetCarbs(targetContext, window, targetOverrides?.carbs),
+      Math.floor(carbCap * portions)
     )
 
-    const dayRemaining = getDayRemainingCarbs(targetContext)
-    const targetCarbs =
-      dayRemaining !== undefined && dayRemaining > 0
-        ? Math.min(requestedCarbs, dayRemaining)
-        : requestedCarbs
-
-    const targetProtein = normalizeTarget(targetOverrides?.protein)
-    const targetKcal = normalizeTarget(targetOverrides?.kcal)
+    const targetProtein =
+      normalizeTarget(targetOverrides?.protein) ?? normalizeTarget(window?.targetProtein)
+    const targetKcal = normalizeTarget(targetOverrides?.kcal) ?? normalizeTarget(window?.targetKcal)
     const targetFat = normalizeTarget(targetOverrides?.fat) ?? normalizeTarget(window?.targetFat)
     const resolvedWindowType = window?.type || windowType || 'General'
+
+    // Nothing to eat here, so there is nothing to ask the model for
+    if (targetCarbs <= 0 && !targetProtein) return buildRecommendationResult('llm', [])
+
+    const portionNote =
+      portions > 1
+        ? `\n- This is fuel during a workout: ${portions} equal portions, one per hour, of about ${Math.round(targetCarbs / portions)}g carbohydrate each. Totals and quantities are for all portions together.`
+        : ''
 
     const buildPrompt = (repairNote?: string) => `You are an elite sports performance nutritionist.
 Generate 3 personalized meal options for an endurance athlete based on their current metabolic window.
 
 ATHLETE CONTEXT:
-- Weight: ${athlete.weightKg}kg
+- Weight: ${athlete.weightIsAssumed ? 'unknown (do not state or assume a body weight)' : `${athlete.weightKg}kg`}
 - Target Carbs for this window: ${targetCarbs}g
 - Target Protein for this window: ${targetProtein ?? 'not specified'}g
 - Target Fat for this window: ${targetFat ?? 'not specified'}g
 - Target Calories for this window: ${targetKcal ?? 'not specified'} kcal
 - Window Type: ${resolvedWindowType}
-- Carbohydrate remaining in the athlete's day: ${dayRemaining ?? 'not specified'}g
-- Current Tank: ${targetContext?.currentTank?.percentage ?? 0}% (${targetContext?.currentTank?.advice || 'No advice available'})
+- Carbohydrate remaining in the athlete's day: ${dayRemaining ?? 'not specified'}g${portionNote}
+- Current Tank: ${targetContext?.currentTank?.percentage ?? 0}% (${targetContext?.currentTank?.advice || 'No advice available'})${
+      window?.fuelingStrategy === 'LOW_FIBER_LIQUID'
+        ? '\n- Low-fiber, liquid fueling is required for this window: only low-fiber food and drinks, and before a session only drinks.'
+        : ''
+    }
 
 CONSTRAINTS (MUST FOLLOW):
 - Dietary Profile: ${joinOrNone(constraints.dietaryProfile)}
@@ -603,7 +748,7 @@ GUIDELINES:
    - For PRE/INTRA/POST: carbs first, protein second, kcal third.
 3. Carbohydrate totals must be within 20% of the target. Do not exceed the day's remaining carbohydrate.
 4. Choose the appropriate absorption type (RAPID, FAST, BALANCED, DENSE, HYPER_LOAD) based on the window.
-5. If the target carbs exceed ${2.0 * athlete.weightKg}g, cap the meal at that limit and note it in the reasoning.
+5. Never put more than ${Math.floor(carbCap)}g carbohydrate into one ${portions > 1 ? 'portion' : 'meal'}.
 6. Meal titles must be plain dish names only.
    - Do NOT include list labels or prefixes such as "Option 1:", "Option 2 -", "Daily Base:", "Meal 1:", or equivalents in any language.
 7. Use "items" for ingredient rows and keep them suitable for a future grocery list aggregation flow.
@@ -634,8 +779,14 @@ Return the options in a structured JSON format.`
       options
         .map((option) => normalizeOptionShape(option))
         .filter((option) => !violatesConstraints(option, constraints))
-        .filter((option) => !missesTarget(option, targetCarbs))
-        .map((option) => withSafeSubstitutions(option, constraints))
+        .filter(
+          (option) =>
+            !missesTarget(option, targetCarbs, dayRemaining, Math.floor(carbCap) * portions)
+        )
+        .map((option) => ({
+          ...withSafeSubstitutions(option, constraints),
+          ...portionFields(portions, Number(option.totals.carbs))
+        }))
 
     try {
       let accepted = screen(await requestOptions())
@@ -662,6 +813,7 @@ Return the options in a structured JSON format.`
         })
         return {
           status: 'error',
+          reason: 'NO_MATCH',
           message: 'Could not generate a meal that fits your targets and dietary constraints.'
         }
       }

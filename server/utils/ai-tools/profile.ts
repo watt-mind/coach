@@ -1,15 +1,24 @@
+import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { userRepository } from '../repositories/userRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
-import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
+import {
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC,
+  getUserLocalDate,
+  formatDateUTC
+} from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { profileUpdateService } from '../services/profileUpdateService'
 import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport-zone-update'
 import type { AiSettings } from '../ai-user-settings'
+import { bodyMetricResolver } from '../services/bodyMetricResolver'
+import type { McpToolRuntimeContext } from '../mcp/types'
+import type { ChatToolExecutionContext } from '../chat/turns'
 
 /** Tells the coach which zones did not follow a new threshold. */
 function unmovedZonesNote(before: any, after: any) {
@@ -17,11 +26,60 @@ function unmovedZonesNote(before: any, after: any) {
   if (zones.length === 0) return {}
   return {
     zones_not_moved: zones,
-    warning: `The ${zones.join(' and ')} zones did NOT follow the new threshold: they are custom, so they still have their old bounds. Tell the athlete, and that they can recalculate them in Settings under Sports.`
+    warning: `The ${zones.join(' and ')} zones did NOT follow the new threshold: they are custom, so they still have their old bounds. They can be recalculated in Settings under Sports.`
   }
 }
 
-export const profileTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+/**
+ * The preferred units can change while an approval is open, so the chat model has to name the unit.
+ * MCP clients may not send it yet.
+ */
+const requiresUnits = <T extends z.ZodTypeAny>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  schema: T
+) =>
+  (mcpContext
+    ? schema
+    : schema.superRefine((input, ctx) => {
+        for (const field of ['weight', 'height'] as const) {
+          const unitField = `${field}_unit`
+          if (input[field] === undefined || input[unitField] !== undefined) continue
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [unitField],
+            message: `${field} needs ${unitField}: the unit of the number you pass`
+          })
+        }
+      })) as unknown as T
+
+const effectiveDateInput = z
+  .string()
+  .optional()
+  .describe(
+    'YYYY-MM-DD. Pass it only when the athlete says the new value applies from a day other than today ("from last Monday"); leave it out otherwise. Values can only be changed as of today, so such a call saves nothing.'
+  )
+
+/** There is no history to write a value into, so another day is refused rather than saved as today. */
+function refuseOtherDay(effectiveDate: string | undefined, timezone: string) {
+  const today = formatDateUTC(getUserLocalDate(timezone))
+  const day = effectiveDate?.trim().toLowerCase()
+  if (!day || day === 'today' || day.slice(0, 10) === today) return null
+  return refuseWrite({
+    success: false,
+    error: `Profile values and thresholds can only be changed as of today (${today}), not from ${effectiveDate}. Nothing was saved. Ask the athlete whether to apply the new value from today instead.`
+  })
+}
+
+/** An action that waited for approval was for the day it was prepared on, which can be over by now. */
+const isApproved = (options: unknown) =>
+  !!(options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context?.isApproved
+
+export const profileTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_user_profile: tool({
     description:
       'Get user profile details like FTP, Max HR, Weight, Age. `weight` is always in kilograms and `height` always in centimeters; `weightUnits` and `heightUnits` are only the units the athlete prefers to read. Quote `weight_display` and `height_display` to the athlete.',
@@ -51,6 +109,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         }
       })
       if (!user) return { error: 'Profile not found' }
+      user.weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
       return {
         name: user.name,
         ftp: user.ftp,
@@ -80,18 +139,18 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   generate_athlete_profile: tool({
     description:
-      'Recalculate your athlete profile, FTP, and heart rate zones based on your most recent training data. Use this when the user says their fitness has changed or they want to update their zones.',
+      'Start a new athlete profile report: a written assessment and scores (fitness, recovery, consistency) from the training data of the last 30 days. It does not change the FTP, thresholds or zones; use update_user_profile or update_sport_settings for those.',
     inputSchema: z.object({}),
     needsApproval: false,
     execute: async () => {
-      // Create a report record for tracking
+      const now = new Date()
       const report = await prisma.report.create({
         data: {
           userId,
           type: 'ATHLETE_PROFILE',
           status: 'PENDING',
-          dateRangeStart: getStartOfDaysAgoUTC(timezone, 30),
-          dateRangeEnd: getEndOfDayUTC(timezone, new Date())
+          dateRangeStart: getStartOfDaysAgoUTC(timezone, 29, now),
+          dateRangeEnd: getEndOfDayUTC(timezone, now)
         }
       })
 
@@ -110,7 +169,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
         return {
           success: true,
           message:
-            'Athlete profile update has been started. Your zones and fitness metrics will be updated shortly.',
+            'A new athlete profile report has been started. It updates the written assessment and the scores, not the FTP or the zones.',
           job_type: 'report',
           job_id: report.id,
           report_id: report.id
@@ -125,48 +184,66 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_user_profile: tool({
     description:
-      'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP".',
-    inputSchema: z.object({
-      weight: z
-        .number()
-        .optional()
-        .describe(
-          'Weight in the `weightUnits` of this call or, without them, in the preferred `weightUnits` of the profile. Not always kilograms: convert a stored `weight` first if the athlete prefers Pounds.'
-        ),
-      height: z
-        .number()
-        .optional()
-        .describe(
-          'Height in centimeters, or in total inches (5 ft 11 in = 71) if the preferred `heightUnits` of the profile are ft/in'
-        ),
-      ftp: z.number().optional().describe('Functional Threshold Power in Watts'),
-      maxHr: z.number().optional().describe('Maximum Heart Rate in bpm'),
-      restingHr: z.number().optional().describe('Resting Heart Rate in bpm'),
-      lthr: z.number().optional().describe('Lactate Threshold Heart Rate in bpm'),
-      city: z.string().optional(),
-      state: z.string().optional(),
-      country: z.string().optional(),
-      language: z.string().optional(),
-      sex: z
-        .enum(['Male', 'Female', 'Other', 'M', 'F'])
-        .optional()
-        .describe('Sex assigned at birth / profile sex value'),
-      gender: z
-        .enum(['Male', 'Female', 'Other', 'M', 'F'])
-        .optional()
-        .describe('Alias for sex to support natural user wording'),
-      aiPersona: z
-        .string()
-        .optional()
-        .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
-      distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
-      weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
-      temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional()
-    }),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
+      'Update user profile details like weight, height, FTP, resting HR, max HR, and location settings. Use this when the user says "Change my weight to X" or "Update my FTP". Pass a `warning` in the result on to the athlete.',
+    inputSchema: requiresUnits(
+      mcpContext,
+      z.object({
+        weight: z
+          .number()
+          .optional()
+          .describe(
+            'Weight in `weight_unit`. Without that, it is read in the `weightUnits` of this call or else in the preferred `weightUnits` of the profile.'
+          ),
+        weight_unit: z
+          .enum(['kg', 'lb'])
+          .optional()
+          .describe(
+            'The unit of `weight`: always pass it with `weight`. If the athlete named no unit, it is the preferred one of the profile. It does not change the preferred unit.'
+          ),
+        height: z
+          .number()
+          .optional()
+          .describe(
+            'Height in `height_unit`, feet as total inches (5 ft 11 in = 71). Without that, it is read in inches if the preferred `heightUnits` of the profile are ft/in, else in centimeters.'
+          ),
+        height_unit: z
+          .enum(['cm', 'in'])
+          .optional()
+          .describe('The unit of `height`: always pass it with `height`'),
+        ftp: z.number().optional().describe('Functional Threshold Power in Watts'),
+        maxHr: z.number().optional().describe('Maximum Heart Rate in bpm'),
+        restingHr: z.number().optional().describe('Resting Heart Rate in bpm'),
+        lthr: z.number().optional().describe('Lactate Threshold Heart Rate in bpm'),
+        city: z.string().optional(),
+        state: z.string().optional(),
+        country: z.string().optional(),
+        language: z.string().optional(),
+        sex: z
+          .enum(['Male', 'Female', 'Other', 'M', 'F'])
+          .optional()
+          .describe('Sex assigned at birth / profile sex value'),
+        gender: z
+          .enum(['Male', 'Female', 'Other', 'M', 'F'])
+          .optional()
+          .describe('Alias for sex to support natural user wording'),
+        aiPersona: z
+          .string()
+          .optional()
+          .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
+        distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
+        weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
+        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
+        effective_date: effectiveDateInput
+      })
+    ),
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+    execute: async (data, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(data.effective_date, timezone)
+      if (refusal) return refusal
+
       try {
-        const { gender, sex, ...rest } = data
+        const { gender, sex, weight_unit, height_unit, effective_date, ...rest } = data
         const normalizedSex = sex ?? gender
         const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
 
@@ -182,16 +259,15 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
           // Convert Weight to KG if provided in Pounds
           if (payload.weight !== undefined) {
-            const weightUnits = payload.weightUnits || user?.weightUnits || 'Kilograms'
-            if (weightUnits === 'Pounds') {
+            const preferred = payload.weightUnits || user?.weightUnits
+            if (weight_unit ? weight_unit === 'lb' : preferred === 'Pounds') {
               payload.weight = payload.weight * LBS_TO_KG
             }
           }
 
           // Convert Height to CM if provided in Feet
           if (payload.height !== undefined) {
-            const heightUnits = payload.heightUnits || user?.heightUnits || 'cm'
-            if (heightUnits === 'ft/in') {
+            if (height_unit ? height_unit === 'in' : user?.heightUnits === 'ft/in') {
               payload.height = payload.height * 2.54
             }
           }
@@ -199,13 +275,22 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
         const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
         const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
-        await profileUpdateService.updateProfile(userId, payload)
-        const after = before ? await sportSettingsRepository.getDefault(userId) : null
+        // Other MCP clients can send a whole profile back, with the weight they read in it.
+        const isWholeProfile =
+          mcpContext && Object.keys(payload).some((key) => !['weight', 'weightUnits'].includes(key))
+        await profileUpdateService.updateProfile(userId, payload, {
+          isWeighIn: payload.weight !== undefined && !isWholeProfile
+        })
+        const after = before
+          ? await sportSettingsRepository.getDefault(userId).catch(() => null)
+          : null
         return {
           success: true,
           message: 'Profile updated successfully.',
           updated_fields: Object.keys(payload),
-          ...unmovedZonesNote(before, after)
+          ...(before && !after
+            ? { warning: 'Profile saved. The updated training zones could not be verified.' }
+            : unmovedZonesNote(before, after))
         }
       } catch (e: any) {
         return { error: `Failed to update profile: ${e.message}` }
@@ -230,6 +315,9 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
           max_hr: s.maxHr,
           lthr: s.lthr,
           threshold_pace: s.thresholdPace,
+          power_zones_watts: s.powerZones,
+          hr_zones_bpm: s.hrZones,
+          pace_zones_mps: s.paceZones,
           source: s.source
         }))
       }
@@ -238,7 +326,7 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
 
   update_sport_settings: tool({
     description:
-      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds; `zones_not_moved` in the result names the zones that did not.',
+      'Update or create a sport-specific profile. Use this to change FTP, heart rate thresholds, or threshold pace for a specific sport like Cycling or Running. Calculated zones follow the thresholds; `zones_not_moved` in the result names the zones that did not: tell the athlete about them.',
     inputSchema: z.object({
       id: z.string().optional().describe('Profile ID if updating existing, omit for new'),
       name: z.string().optional().describe('Name of the profile (e.g. Cycling, Running)'),
@@ -247,16 +335,23 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
       maxHr: z.number().optional(),
       lthr: z.number().optional(),
       thresholdPace: z.number().optional().describe('Pace in m/s'),
-      restingHr: z.number().optional()
+      restingHr: z.number().optional(),
+      effective_date: effectiveDateInput
     }),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+    execute: async ({ effective_date, ...data }, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(effective_date, timezone)
+      if (refusal) return refusal
+
       try {
         const existing = data.id
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)
           : undefined
         if (data.id && !existing) {
-          return { error: 'No sport profile has this ID. Get the IDs with get_sport_settings.' }
+          return refuseWrite({
+            error: 'No sport profile has this ID. Get the IDs with get_sport_settings.'
+          })
         }
 
         const newPace =

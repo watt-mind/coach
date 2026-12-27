@@ -24,6 +24,9 @@
           />
         </UFormField>
 
+        <UFormField v-if="visibility === 'PUBLIC'" :label="t('public_access')">
+          <USelect v-model="accessState" :items="accessOptions" />
+        </UFormField>
         <UAlert
           v-if="visibility === 'PUBLIC'"
           color="info"
@@ -75,6 +78,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { missingPublicationText } from '~/utils/plan-publication'
 
   const { serverError } = useServerMessage()
 
@@ -91,8 +95,14 @@
   const visibility = ref(props.plan?.visibility || 'PRIVATE')
   const teamId = ref(props.plan?.teamId || null)
   const saving = ref(false)
-  const teams = ref<any[]>([])
-  const loadingTeams = ref(false)
+  const { teams, loadingTeams, fetchTeams } = usePlanTeams(() => props.plan?.id)
+  const accessState = ref('FREE')
+  const accessOptions = computed(() =>
+    ['FREE', 'RESTRICTED'].map((value) => ({
+      value,
+      label: t.value(`public_option_${value.toLowerCase()}`)
+    }))
+  )
 
   const visibilityOptions = computed(() =>
     ['PRIVATE', 'TEAM', 'PUBLIC'].map((value) => ({
@@ -101,23 +111,6 @@
     }))
   )
 
-  async function fetchTeams() {
-    loadingTeams.value = true
-    try {
-      const data: any = await $fetch<any, string & {}>('/api/coaching/teams')
-      teams.value = (Array.isArray(data) ? data : [])
-        .filter((entry: any) => entry?.team?.id || entry?.id)
-        .map((entry: any) => ({
-          id: entry.team?.id ?? entry.id,
-          label: entry.team?.name ?? entry.name
-        }))
-    } catch (e) {
-      console.error('Failed to fetch teams', e)
-    } finally {
-      loadingTeams.value = false
-    }
-  }
-
   async function save() {
     saving.value = true
     try {
@@ -125,6 +118,7 @@
         method: 'PATCH',
         body: {
           visibility: visibility.value,
+          accessState: visibility.value === 'PUBLIC' ? accessState.value : 'PRIVATE',
           teamId: visibility.value === 'TEAM' ? teamId.value : null
         }
       })
@@ -133,7 +127,13 @@
     } catch (error: any) {
       useToast().add({
         title: t.value('library_save_failed'),
-        description: serverError(error) || t.value('library_visibility_failed'),
+        description:
+          missingPublicationText(
+            (key, params) => t.value(key, params),
+            error?.data?.data?.missing
+          ) ||
+          serverError(error) ||
+          t.value('library_visibility_failed'),
         color: 'error'
       })
     } finally {
@@ -143,6 +143,7 @@
 
   watch(isOpen, (val) => {
     if (val) {
+      accessState.value = props.plan?.accessState === 'RESTRICTED' ? 'RESTRICTED' : 'FREE'
       visibility.value = props.plan?.visibility || 'PRIVATE'
       teamId.value = props.plan?.teamId || null
       void fetchTeams()

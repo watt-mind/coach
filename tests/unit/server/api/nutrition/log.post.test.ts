@@ -191,6 +191,69 @@ describe('POST /api/nutrition/:id/log', () => {
     }
   )
 
+  it('counts every drink of the session up to the logged one (CW-1391)', async () => {
+    const drink = (logged_at: string, waterMl: number) => ({
+      name: 'Water',
+      calories: 0,
+      entryType: 'HYDRATION',
+      waterMl,
+      logged_at
+    })
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [drink('2026-07-21T10:20:00.000Z', 200), drink('2026-07-21T10:30:00.000Z', 100)]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+      id: 'n1',
+      snacks: [
+        { name: 'Water', entryType: 'HYDRATION', water_ml: 900, logged_at: '2026-07-21T08:00:00Z' },
+        { name: 'Water', entryType: 'HYDRATION', water_ml: 200, logged_at: '2026-07-21T10:10:00Z' }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockImplementation(
+      async (_id: string, _at: Date, data: any) => data
+    )
+    vi.mocked(metabolicService.calculateFuelingPlanForDate).mockResolvedValueOnce({
+      plan: {
+        windows: [
+          {
+            type: 'INTRA_WORKOUT',
+            startTime: '2026-07-21T10:00:00Z',
+            endTime: '2026-07-21T11:00:00Z',
+            targetFluid: 1000
+          }
+        ]
+      }
+    } as any)
+
+    const result = await (
+      await getHandler()
+    )({ params: { id: '2026-07-21' }, body: { query: 'two sips' } } as any)
+
+    expect(result.hydration![0].intraWorkout).toMatchObject({ loggedMl: 500 })
+  })
+
+  it.each([
+    ['a drink of the same meal', '08:10', undefined, 500],
+    ['a small drink of the same meal', '08:10', 150, 400],
+    ['a drink without a time', undefined, undefined, 500],
+    ['a drink hours later', '15:00', undefined, 900]
+  ])('counts %s once with the water assumed for food (CW-1391)', async (_, at, ml, total) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        { name: 'Porridge', calories: 300, mealType: 'breakfast', logged_at: '08:00' },
+        { name: 'Water', calories: 0, entryType: 'HYDRATION', waterMl: ml ?? 500, logged_at: at }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    await (
+      await getHandler()
+    )({ params: { id: '2026-07-21' }, body: { query: 'food' } } as any)
+
+    expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0].waterMl).toBe(total)
+  })
+
   it('returns a 409 conflict instead of silently dropping a concurrent log entry', async () => {
     const existing = {
       id: 'n1',
@@ -214,6 +277,52 @@ describe('POST /api/nutrition/:id/log', () => {
       } as any)
     ).rejects.toMatchObject({ statusCode: 409 })
   })
+  it('answers with the items as saved, and keeps a chosen meal (CW-1460)', async () => {
+    const entryId = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    const result: any = await (
+      await getHandler()
+    )({
+      params: { id: '2026-07-21' },
+      body: { query: 'ate a banana', mealType: 'breakfast', mealChosen: true, entryId }
+    } as any)
+
+    const saved: any = vi.mocked(nutritionRepository.create).mock.calls[0]![0]
+    expect(result.itemsAdded).toEqual(saved.breakfast)
+    expect(result.itemsAdded).toMatchObject([
+      { id: `${entryId}-1`, source: 'ai', mealChosen: true }
+    ])
+  })
+
+  it('keeps a sports drink in the meal that the athlete named', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        {
+          name: 'Sports drink',
+          calories: 160,
+          carbs: 40,
+          entryType: 'HYDRATION',
+          waterMl: 500,
+          mealType: 'dinner',
+          mealStated: true,
+          logged_at: '00:30'
+        }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id: '2026-07-21' }, body: { query: 'for dinner' } } as any)
+
+    expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0]).toMatchObject({
+      dinner: [{ name: 'Sports drink', carbs: 40 }],
+      snacks: []
+    })
+  })
+
   describe.each(['create', 'update'] as const)('%s beverage logs', (mode) => {
     it.each([
       { name: 'Sports drink', calories: 160, protein: 0, carbs: 40, fat: 0 },
@@ -689,5 +798,64 @@ describe('POST /api/nutrition/:id/log', () => {
 
     expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0].waterMl).toBeGreaterThan(0)
     expect(result.hydration[0].fluidMl).toBe(ml)
+  })
+
+  it.each([
+    ['the chosen meal wins over a guessed one', true, false, 'dinner', true],
+    ['a meal named in the text wins over the chosen one', true, true, 'breakfast', true],
+    ['a meal named in the text counts as chosen (CW-1460)', false, true, 'breakfast', true],
+    ['a guessed meal wins over a default one', false, false, 'breakfast', undefined],
+    [
+      'a guessed meal wins for clients that do not say who chose',
+      undefined,
+      false,
+      'breakfast',
+      undefined
+    ]
+  ])('%s', async (_, mealChosen, mealStated, meal, isChosen) => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        { name: 'Oatmeal', calories: 300, mealType: 'breakfast', mealStated, logged_at: '08:00' }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+
+    await (
+      await getHandler()
+    )({
+      params: { id: '2026-07-21' },
+      body: { query: 'oatmeal', mealType: 'dinner', mealChosen }
+    } as any)
+
+    const data = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
+    expect(data[meal]).toHaveLength(1)
+    expect(data[meal][0]).not.toHaveProperty('mealStated')
+    expect(data[meal][0].mealChosen).toBe(isChosen)
+  })
+
+  it('reads and saves an entry that is sent again only once (CW-1428)', async () => {
+    const entryId = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    const handler = await getHandler()
+    const send = () =>
+      handler({ params: { id: '2026-07-21' }, body: { query: 'banana', entryId } } as any)
+    await send()
+    const day = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
+
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(day)
+    vi.mocked(nutritionPlanService.reconcileLoggedMealsForDate).mockClear()
+    await expect(send()).resolves.toMatchObject({ success: true, itemsAdded: day.lunch })
+    // The first request may have stopped before it got that far
+    expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledOnce()
+    expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    expect(assertQuotaAllowed).toHaveBeenCalledTimes(1)
+
+    // The first request was still being read when the second one came in
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValueOnce(null)
+    await expect(send()).resolves.toMatchObject({ success: true })
+    expect(nutritionRepository.create).toHaveBeenCalledTimes(1)
+    expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 })

@@ -1370,6 +1370,61 @@ describe('easy steps of a plan that are typed as work (CW-1182)', () => {
     expect(typesOf([240, 1.1], [300, 0.65], [240, 1.1])).toEqual(['WORK', 'RECOVERY', 'WORK'])
   })
 
+  it('takes the longer easy part of a repeat as recovery (CW-1363)', () => {
+    const [hard, easy]: Array<[number, number]> = [
+      [720, 0.976],
+      [360, 0.558]
+    ]
+    const pattern = ['WORK', 'RECOVERY']
+    expect(typesOf([900, 0.55, 'Warmup'], hard, easy, hard, easy, hard, easy)).toEqual([
+      'WARMUP',
+      ...pattern,
+      ...pattern,
+      ...pattern
+    ])
+    expect(typesOf(hard, easy, [540, 1], easy, [360, 1.05])).toEqual([
+      ...pattern,
+      ...pattern,
+      'WORK'
+    ])
+    // Sweet spot and tempo between harder steps, a longer block, and a block after one effort
+    expect(typesOf([720, 1], [360, 0.88], [720, 1])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([720, 1.05], [360, 0.8], [720, 1.05])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([720, 0.95], [360, 0.75], [720, 0.95])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([300, 1], [360, 0.65], [300, 1])).toEqual(Array(3).fill('WORK'))
+    expect(typesOf([720, 1], [600, 0.68])).toEqual(Array(2).fill('WORK'))
+    for (const [effort, block] of [
+      [
+        [720, 1.05],
+        [360, 0.78]
+      ],
+      [
+        [1200, 1],
+        [1200, 0.68]
+      ],
+      [
+        [1800, 0.92],
+        [1800, 0.65]
+      ]
+    ] as Array<[[number, number], [number, number]]>) {
+      expect(typesOf(effort, block, effort, block, effort)).toEqual(Array(5).fill('WORK'))
+    }
+    // An easy part a little longer than the effort, and an effort of two steps
+    expect(typesOf([300, 1.1], [360, 0.56], [300, 1.1], [360, 0.56])).toEqual([
+      ...pattern,
+      ...pattern
+    ])
+    const split: Array<[number, number]> = [
+      [480, 0.95],
+      [240, 1.05],
+      [360, 0.56]
+    ]
+    expect(typesOf(...split, ...split)).toEqual([
+      ...['WORK', 'WORK', 'RECOVERY'],
+      ...['WORK', 'WORK', 'RECOVERY']
+    ])
+  })
+
   it('treats every recovery of a set alike, including the last one', () => {
     const set = (reps: number, effort: [number, number], easy: [number, number]) =>
       typesOf(...Array.from({ length: reps }, () => [effort, easy]).flat(), [600, 0.5])
@@ -1770,4 +1825,17 @@ describe('stream math parity and stack safety (Finding 17)', () => {
 it('uses power alone to detect coasting without cadence or velocity samples', async () => {
   const { calculateCoastingStats } = await import('../../../../server/utils/interval-detection')
   expect(calculateCoastingStats([0, 1, 2, 3], [180, 0, 0, 180], [], []).totalTime).toBe(2)
+})
+
+describe('recordings with a changing sample rate', () => {
+  it('averages an interval over its time, not over its samples', () => {
+    const time: number[] = []
+    for (let t = 0; t < 1800; t += t >= 900 && t < 1200 ? 5 : 1) time.push(t)
+    const watts = time.map((t) => (t < 600 || t >= 1200 ? 100 : t < 900 ? 320 : 280))
+    const work = detectIntervals(time, watts, 'power', 250).find((i) => i.type === 'WORK')!
+
+    expect(work.end_time - work.start_time).toBeGreaterThan(570)
+    // Over the samples it would be 313 W
+    expect(Math.abs(work.avg_power! - 300)).toBeLessThan(4)
+  })
 })

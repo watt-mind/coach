@@ -1,33 +1,40 @@
 import {
   buildHrZonesFromThreshold,
+  legacySettingsHrZones,
   buildPaceZonesFromThreshold,
   buildPowerZonesFromFtp
 } from '../../shared/sport-zones'
 import {
   calculateHrZones,
+  legacyHrZones,
   calculatePaceZones,
   calculatePowerZones,
   calculateProfileHrZones
 } from './zones'
 
-const sameZones = (a: any, b: any) =>
+export const sameZones = (a: any, b: any) =>
   Array.isArray(a) &&
   Array.isArray(b) &&
   a.length === b.length &&
   a.every((zone, i) => zone?.min === b[i]?.min && zone?.max === b[i]?.max)
 
 type ZoneList = { name: string; min: number; max: number }[]
-type ZoneModel = (setting: any) => ZoneList
+type ZoneModel = (setting: any, legacy?: boolean) => ZoneList
 
 const POWER_ZONE_MODELS: ZoneModel[] = [
   ({ ftp }) => (ftp ? calculatePowerZones(ftp) : []),
   ({ ftp }) => (ftp ? buildPowerZonesFromFtp(ftp) : [])
 ]
 const HR_ZONE_MODELS: ZoneModel[] = [
-  ({ lthr, maxHr }) => calculateProfileHrZones(lthr, maxHr),
+  ({ lthr, maxHr }, legacy) =>
+    legacy
+      ? legacyHrZones(lthr || (maxHr ? Math.round(maxHr * 0.9) : null), maxHr)
+      : calculateProfileHrZones(lthr, maxHr),
   // The max HR model, stored for profiles without a threshold heart rate
-  ({ lthr, maxHr }) => calculateHrZones(lthr ?? null, maxHr ?? null),
-  ({ lthr, maxHr }) => (lthr || maxHr ? buildHrZonesFromThreshold(lthr, maxHr) : [])
+  ({ lthr, maxHr }, legacy) =>
+    (legacy ? legacyHrZones : calculateHrZones)(lthr ?? null, maxHr ?? null),
+  ({ lthr, maxHr }, legacy) =>
+    (legacy ? legacySettingsHrZones : buildHrZonesFromThreshold)(lthr, maxHr)
 ]
 
 /**
@@ -36,8 +43,12 @@ const HR_ZONE_MODELS: ZoneModel[] = [
  */
 const IMPORTED_POWER_BOUNDS = ({ ftp }: any): number[] =>
   ftp ? [55, 75, 90, 105, 120, 150, 999].map((percent) => Math.round((percent / 100) * ftp)) : []
-const IMPORTED_HR_BOUNDS = ({ lthr, maxHr }: any): number[] =>
-  lthr ? buildHrZonesFromThreshold(lthr, maxHr).map((zone) => zone.max) : []
+const IMPORTED_HR_BOUNDS = ({ lthr, maxHr }: any, legacy = false): number[] =>
+  lthr
+    ? (legacy ? legacySettingsHrZones : buildHrZonesFromThreshold)(lthr, maxHr).map(
+        (zone) => zone.max
+      )
+    : []
 
 /** In m/s; the tolerance is how far stored bounds may be from the calculated ones. */
 const PACE_ZONE_MODELS: { build: (pace: number) => ZoneList; tolerance: number }[] = [
@@ -58,13 +69,15 @@ function moveCalculatedZones(models: ZoneModel[], stored: any, existing: any, th
     if (stored.length !== old.length) continue
     const isRenamed: boolean[] = stored.map((zone, i) => zone?.name !== old[i]!.name)
     // Zones saved with older rounding can be off by one. In a renamed set that may be a typed bound.
-    const tolerance: number = isRenamed.includes(true) ? 0 : 1
+    const clearingPower = models === POWER_ZONE_MODELS && thresholds.ftp == null
+    const tolerance: number = clearingPower || isRenamed.includes(true) ? 0 : 1
     const isCalculated = stored.every(
       (zone, i) =>
         Math.abs(Number(zone?.min) - old[i]!.min) <= tolerance &&
         Math.abs(Number(zone?.max) - old[i]!.max) <= tolerance
     )
-    if (!isCalculated) continue
+    if (!isCalculated && !(models === HR_ZONE_MODELS && sameZones(stored, model(existing, true))))
+      continue
     const moved = model(thresholds)
     if (tolerance === 1 || moved.length === 0) return moved
     // With another number of zones the names would belong to other efforts.
@@ -89,13 +102,19 @@ function moveImportedZones(
 ) {
   if (!Array.isArray(stored) || stored.length === 0) return undefined
   const old = bounds(existing)
-  const isImported =
-    stored.length === old.length &&
+  const tolerance = bounds === IMPORTED_POWER_BOUNDS && thresholds.ftp == null ? 0 : 1
+  const matches = (expected: number[], margin: number) =>
+    stored.length === expected.length &&
     stored.every(
       (zone, i) =>
-        zone?.min === (i === 0 ? 0 : stored[i - 1].max) && Math.abs(zone.max - old[i]!) <= 1
+        zone?.min === (i === 0 ? 0 : stored[i - 1].max) &&
+        Math.abs(zone.max - expected[i]!) <= margin
     )
-  if (!isImported) return undefined
+  if (
+    !matches(old, tolerance) &&
+    !(bounds === IMPORTED_HR_BOUNDS && matches(IMPORTED_HR_BOUNDS(existing, true), 0))
+  )
+    return undefined
   const moved = bounds(thresholds)
   if (moved.length === 0) return []
   let min = 0
@@ -105,6 +124,47 @@ function moveImportedZones(
     min = max
     return next
   })
+}
+
+const ZONE_THRESHOLDS = {
+  powerZones: ['ftp'],
+  hrZones: ['lthr', 'maxHr'],
+  paceZones: ['thresholdPace']
+} as const
+type ZoneKey = keyof typeof ZONE_THRESHOLDS
+
+/**
+ * The profile to calculate new zones from. Zones that went away with their threshold are kept in
+ * `zoneConfiguration.clearedZones` with the thresholds they belonged to, so that a threshold entered
+ * again brings back their model and names.
+ */
+function withClearedZones(existing: any, key: ZoneKey) {
+  const cleared = existing.zoneConfiguration?.clearedZones?.[key]
+  return cleared && !existing[key]?.length ? { ...existing, ...cleared } : existing
+}
+
+/**
+ * The `zoneConfiguration` to store with updated zones, or undefined to leave it. `clearedZones`
+ * belongs to the server: clients send back the one they loaded, which can be older.
+ */
+export function resolveZoneConfiguration(
+  existing: any,
+  setting: any,
+  zones: Partial<Record<ZoneKey, any>>
+) {
+  const { clearedZones: before, ...stored } = existing?.zoneConfiguration ?? {}
+  const cleared: Record<string, any> = {}
+  for (const key of Object.keys(ZONE_THRESHOLDS) as ZoneKey[]) {
+    if (zones[key]?.length !== 0 || !existing?.[key]?.length) continue
+    const thresholds = ZONE_THRESHOLDS[key].map((name) => [name, existing[name] ?? null])
+    cleared[key] = { [key]: existing[key], ...Object.fromEntries(thresholds) }
+  }
+  const sent = setting.zoneConfiguration
+  if (!sent && Object.keys(cleared).length === 0) return undefined
+
+  const { clearedZones: _loaded, ...configuration } = sent || stored
+  const clearedZones = { ...before, ...cleared }
+  return Object.keys(clearedZones).length > 0 ? { ...configuration, clearedZones } : configuration
 }
 
 /** Which zones of a profile stayed where they were although their threshold changed. */
@@ -131,15 +191,19 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
     (thresholds[key] ?? null) !== (existing[key] ?? null)
 
   const resolve = (
-    sent: any,
-    stored: any,
+    key: 'powerZones' | 'hrZones',
     models: ZoneModel[],
     importedBounds: (setting: any) => number[],
     isChanged: boolean
   ) => {
-    if (!isChanged || (sent && !sameZones(sent, stored))) return sent || undefined
-    const calculated = (moveCalculatedZones(models, stored, existing, thresholds) ??
-      moveImportedZones(importedBounds, stored, existing, thresholds)) as ZoneList | undefined
+    const sent = setting[key]
+    const stored = existing[key]
+    if (!isChanged || (sent && !sameZones(sent, stored ?? []))) return sent || undefined
+    const base = withClearedZones(existing, key)
+    const calculated = (moveCalculatedZones(models, base[key], base, thresholds) ??
+      moveImportedZones(importedBounds, base[key], base, thresholds) ??
+      // Nothing is stored, so there are no zones of the athlete to keep
+      (base === existing ? undefined : models[0]!(thresholds))) as ZoneList | undefined
     if (!calculated) return sent || undefined
     // `sent` has the stored bounds here, but it may carry new names.
     return calculated.map((zone, i) =>
@@ -148,16 +212,9 @@ export function resolveZonesForUpdate(existing: any, setting: any) {
   }
 
   return {
-    powerZones: resolve(
-      setting.powerZones,
-      existing.powerZones,
-      POWER_ZONE_MODELS,
-      IMPORTED_POWER_BOUNDS,
-      changed('ftp')
-    ),
+    powerZones: resolve('powerZones', POWER_ZONE_MODELS, IMPORTED_POWER_BOUNDS, changed('ftp')),
     hrZones: resolve(
-      setting.hrZones,
-      existing.hrZones,
+      'hrZones',
       HR_ZONE_MODELS,
       IMPORTED_HR_BOUNDS,
       changed('lthr') || changed('maxHr')
@@ -172,7 +229,8 @@ function resolvePaceZones(existing: any, { thresholdPace, paceZones: sent }: any
     Math.abs((thresholdPace ?? 0) - (existing.thresholdPace ?? 0)) > 0.001
   if (!isChanged || (sent && !sameZones(sent, existing.paceZones ?? []))) return sent || undefined
   // `sent` has the stored bounds here, but it may carry new names.
-  const profile = { ...existing, paceZones: sent ?? existing.paceZones }
+  const base = withClearedZones(existing, 'paceZones')
+  const profile = { ...base, paceZones: sent?.length ? sent : base.paceZones }
   return movePaceZones(profile, thresholdPace) ?? (sent || undefined)
 }
 

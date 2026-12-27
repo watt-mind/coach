@@ -134,7 +134,7 @@ const seedCatalogCommand = new Command('seed-catalog')
         windowType: 'INTRA',
         absorptionType: 'RAPID',
         dietaryBuckets: ['VEGAN', 'DAIRY_FREE', 'GLUTEN_FREE'],
-        baseMacros: { carbs: 50, protein: 0, fat: 0, kcal: 200 },
+        baseMacros: { carbs: 60, protein: 0, fat: 0, kcal: 240 },
         keyIngredient: 'Energy Gel',
         ingredients: [
           { item: 'Energy Gel', quantity: 2, unit: 'piece', isScalable: true },

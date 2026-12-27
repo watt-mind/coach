@@ -249,15 +249,13 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   import WorkoutTemplateEditor from '~/components/workouts/WorkoutTemplateEditor.vue'
   import WorkoutTemplatePreview from '~/components/workouts/WorkoutTemplatePreview.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
-  import RideView from '~/components/workouts/planned/RideView.vue'
-  import RunView from '~/components/workouts/planned/RunView.vue'
-  import SwimView from '~/components/workouts/planned/SwimView.vue'
-  import StrengthView from '~/components/workouts/planned/StrengthView.vue'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
 
   const { serverError, errorText } = useServerMessage()
@@ -308,7 +306,7 @@
     }
   })
 
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState()
+  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
   const { runs, refresh: refreshRuns } = useUserRuns()
 
   async function fetchTemplate() {
@@ -352,23 +350,6 @@
     return `${mins}m`
   }
 
-  function getWorkoutComponent(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return RideView
-      case 'Run':
-        return RunView
-      case 'Swim':
-        return SwimView
-      case 'Gym':
-      case 'WeightTraining':
-        return StrengthView
-      default:
-        return RideView
-    }
-  }
-
   async function generateStructure() {
     generating.value = true
     try {
@@ -397,7 +378,9 @@
   }
 
   async function handleSaveStructure(payload: any) {
-    const isStrength = ['Gym', 'WeightTraining'].includes(String(template.value?.type || ''))
+    // The view that was edited decides what the payload holds
+    const isStrength =
+      plannedWorkoutView(template.value?.type, template.value?.structuredWorkout) === 'strength'
     const structuredWorkout = {
       ...(template.value?.structuredWorkout || {}),
       ...(isStrength
@@ -412,6 +395,7 @@
         },
         body: {
           structuredWorkout,
+          expectedUpdatedAt: template.value?.updatedAt,
           ...(isStrength && Number(payload?.durationSec) > 0
             ? { durationSec: Number(payload.durationSec) }
             : {}),
@@ -500,10 +484,17 @@
       : t.value('workout_generating_running')
   })
 
+  /** The template was edited while the AI worked, so its result was not saved. */
+  function showDiscardedToast() {
+    toast.add({ title: t.value('workout_toast_edits_kept'), color: 'warning' })
+  }
+
   onTaskCompleted('generate-structured-workout', async (run) => {
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       generating.value = false
+      if (run.resultUnknown) return
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_ready'),
         description: t.value('workout_toast_ready_desc'),
@@ -516,6 +507,8 @@
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       adjusting.value = false
+      if (run.resultUnknown) return
+      if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_updated'),
         description: t.value('workout_toast_adjusted_desc'),
@@ -524,27 +517,37 @@
     }
   })
 
-  onTaskFailed('generate-structured-workout', async (run) => {
-    if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
-      return
-    generating.value = false
-    toast.add({
-      title: t.value('workout_toast_generation_failed'),
-      description: run.error?.message || t.value('workout_toast_generate_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'generate-structured-workout',
+    async (run) => {
+      if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
+        return
+      generating.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('workout_toast_generation_failed'),
+        description: run.error?.message || t.value('workout_toast_generate_failed_desc'),
+        color: 'error'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('adjust-structured-workout', async (run) => {
-    if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
-      return
-    adjusting.value = false
-    toast.add({
-      title: t.value('workout_toast_adjust_failed'),
-      description: run.error?.message || t.value('workout_toast_adjust_failed_desc'),
-      color: 'error'
-    })
-  })
+  onTaskFailed(
+    'adjust-structured-workout',
+    async (run) => {
+      if (!Array.isArray(run.tags) || !run.tags.includes(`workout-template:${route.params.id}`))
+        return
+      adjusting.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('workout_toast_adjust_failed'),
+        description: run.error?.message || t.value('workout_toast_adjust_failed_desc'),
+        color: 'error'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function openViewModal() {
     showViewModal.value = true

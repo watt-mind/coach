@@ -10,7 +10,7 @@
           :key="workout.id"
           :workout="workout"
           :start-time="window.startTime"
-          :fuel-state="getWorkoutFuelState(workout)"
+          :fuel-state="fuelState"
           :compact="compact"
         />
       </template>
@@ -32,10 +32,10 @@
         :meals="window.meals"
         :is-locked="isLocked"
         :compact="compact"
-        :fuel-state="getWorkoutFuelState(window.workout)"
+        :fuel-state="fuelState"
         :settings="chartSettings"
         :dietary-constraints="dietaryConstraints ?? null"
-        @add="$emit('add', $event)"
+        @add="$emit('add', { ...$event, startTime: slotStart(window) })"
         @add-ai="$emit('addAi', $event)"
         @edit="$emit('edit', $event)"
       />
@@ -54,6 +54,8 @@
   const props = defineProps<{
     windows: FuelingTimelineWindow[]
     isLocked?: boolean
+    /** The state the day was calculated with. */
+    fuelState?: number
     /** Only name, time and amount per window, for a page where the day is one of several things. */
     compact?: boolean
     /** Chart display options, not the athlete's nutrition settings. */
@@ -63,6 +65,11 @@
   }>()
 
   defineEmits(['add', 'addAi', 'edit'])
+
+  /** When a slot begins. The time between slots of a day without a plan has no time of its own. */
+  function slotStart(window: FuelingTimelineWindow & { slotName?: string }) {
+    return window.type !== 'DAILY_BASE' || window.slotName ? window.startTime : undefined
+  }
 
   const chartSettings = computed(() => ({
     sortLatestFirst: false,
@@ -100,13 +107,5 @@
       /^(PRE|INTRA|POST)_WORKOUT$/.test(window.type) &&
       hasMissingPlannedWorkoutStartTime(window.workout)
     )
-  }
-
-  function getWorkoutFuelState(workout: any) {
-    if (!workout) return 1
-    const intensity = workout.workIntensity || workout.intensityFactor || 0.65
-    if (intensity > 0.85) return 3
-    if (intensity > 0.6) return 2
-    return 1
   }
 </script>

@@ -53,7 +53,8 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     user: {
       findUnique: vi.fn()
-    }
+    },
+    $queryRaw: vi.fn(async () => [])
   }
 }))
 
@@ -218,6 +219,29 @@ describe('GET /api/performance/pmc', () => {
     expect(await requestedStartDate(query)).toBe(expected)
   })
 
+  it('starts all time at the first record of a longer history (CW-1458)', async () => {
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce([
+      { date: new Date('2014-05-04T00:00:00Z'), isWorkout: true }
+    ])
+    const { getUserLocalDate } = await import('../../../../../server/utils/date')
+    const { calculatePMCForDateRange, getCurrentFitnessSummary, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(
+      (_timezone, date) => new Date(date ?? '2026-03-09T00:00:00Z')
+    )
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 } as any)
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([])
+
+    await (
+      await getHandler()
+    )({ query: { days: '3650' } } as any)
+
+    expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
+      new Date('2014-05-04T00:00:00Z')
+    )
+  })
+
   it.each(['0', '-5', '1.5', '30abc', 'abc', '', [['7', '30']]])(
     'rejects days=%j before any repository call',
     async (days) => {
@@ -245,5 +269,46 @@ describe('GET /api/performance/pmc', () => {
     expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
       new Date('2026-01-01T00:00:00Z')
     )
+  })
+
+  it('counts the last seven days for the weekly TSS when the year has just started', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2027-01-01T00:00:00Z'))
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    const point = (day: string, tss: number) => ({ date: new Date(day), ctl: 0, atl: 0, tss })
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      point('2026-12-31', 100),
+      point('2027-01-01', 20)
+    ] as any)
+
+    const { data, summary } = await handler({ query: { days: 'YTD' } } as any)
+
+    expect(vi.mocked(calculatePMCForDateRange).mock.calls[0]![0]).toEqual(
+      new Date('2026-12-26T00:00:00Z')
+    )
+    expect(summary.weeklyTSS).toBe(120)
+    expect(data).toHaveLength(1)
+    expect(summary.avgTSS).toBe(0)
+  })
+
+  it('leaves workouts with TRIMP alone out of the values called TSS', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    const date = new Date('2026-03-09T00:00:00Z')
+    const day = { date, ctl: 5, atl: 9, tsb: -4, tss: 140, workoutCount: 2 }
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      { ...day, trimpLoad: 60, trimpWorkoutCount: 1 }
+    ])
+
+    const { data, summary } = await handler({ query: { days: '7' } } as any)
+
+    expect(summary).toMatchObject({ weeklyTSS: 80, avgTSS: 80 })
+    expect(data[0]).toMatchObject({ ctl: 5, tss: 80, workoutCount: 1 })
   })
 })

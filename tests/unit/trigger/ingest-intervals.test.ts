@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   integrationFindUnique,
   integrationUpdate,
+  settingsRows,
   syncPlannedWorkouts,
   syncActivities,
   syncWellness,
@@ -25,10 +26,16 @@ const {
   registerTaskHandler,
   loggerError,
   plannedFindMany,
-  refreshStoredFuelingPlans
+  refreshStoredFuelingPlans,
+  refreshFuelingAfterImport,
+  getCurrentTaskExecution,
+  dispatchTaskAndWait
 } = vi.hoisted(() => ({
+  getCurrentTaskExecution: vi.fn(),
+  dispatchTaskAndWait: vi.fn(async () => ({ ok: true })),
   integrationFindUnique: vi.fn(),
   integrationUpdate: vi.fn(),
+  settingsRows: vi.fn(),
   syncPlannedWorkouts: vi.fn(),
   syncActivities: vi.fn(),
   syncWellness: vi.fn(),
@@ -41,7 +48,10 @@ const {
   registerTaskHandler: vi.fn(),
   loggerError: vi.fn(),
   plannedFindMany: vi.fn(async (): Promise<any[]> => []),
-  refreshStoredFuelingPlans: vi.fn()
+  refreshStoredFuelingPlans: vi.fn(),
+  refreshFuelingAfterImport: vi.fn((_userId: string, _action: string, runImport: () => unknown) =>
+    runImport()
+  )
 }))
 
 vi.mock('../../../trigger/init', () => ({}))
@@ -55,15 +65,16 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), warn: vi.fn(), error: loggerError }
 }))
 
-vi.mock('../../../server/utils/db', () => ({
-  prisma: {
-    plannedWorkout: { findMany: plannedFindMany },
-    integration: {
-      findUnique: integrationFindUnique,
-      update: integrationUpdate
+vi.mock('../../../server/utils/db', () => {
+  const integration = { findUnique: integrationFindUnique, update: integrationUpdate }
+  return {
+    prisma: {
+      plannedWorkout: { findMany: plannedFindMany },
+      integration,
+      $transaction: (run: any) => run({ $queryRaw: settingsRows, integration })
     }
   }
-}))
+})
 
 vi.mock('../../../server/utils/services/intervalsService', () => ({
   IntervalsService: {
@@ -89,12 +100,18 @@ vi.mock('../../../server/utils/integration-settings', () => ({ shouldIngestWelln
 vi.mock('../../../server/utils/nutrition/feature', () => ({ isNutritionTrackingEnabled }))
 
 vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
-  refreshStoredFuelingPlans
+  refreshStoredFuelingPlans,
+  refreshFuelingAfterImport
 }))
 
 vi.mock('../../../server/utils/task-runtime', () => ({ yieldTaskHeartbeat }))
 
-vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler }))
+vi.mock('../../../server/utils/task-registry', () => ({
+  registerTaskHandler,
+  getCurrentTaskExecution
+}))
+
+vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTaskAndWait }))
 
 const PAYLOAD = {
   userId: 'user-1',
@@ -124,6 +141,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     vi.resetModules()
 
     integrationFindUnique.mockResolvedValue(INTEGRATION)
+    settingsRows.mockResolvedValue([{ settings: {} }])
     integrationUpdate.mockResolvedValue(INTEGRATION)
     syncPlannedWorkouts.mockResolvedValue({ plannedWorkouts: 1, events: 2, notes: 3 })
     syncActivities.mockResolvedValue(4)
@@ -132,6 +150,27 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     shouldIngestWellness.mockReturnValue(false)
     isNutritionTrackingEnabled.mockResolvedValue(false)
     yieldTaskHeartbeat.mockResolvedValue(undefined)
+  })
+
+  it.each([
+    ['sent before an import that the athlete starts', { manualSync: true }, 1, 1],
+    ['left alone when the import is repeated', { manualSync: true }, 2, 0],
+    ['left to a sync of all providers', { manualSync: true, partOfSyncAll: true }, 1, 0],
+    ['left alone by an automatic import', {}, 1, 0]
+  ])('has the waiting changes %s', async (_name, payload, attemptNumber, runs) => {
+    getCurrentTaskExecution.mockReturnValue({ attemptNumber })
+    const { runIngestIntervals } = await importTask()
+    await runIngestIntervals({ ...PAYLOAD, ...payload })
+
+    expect(dispatchTaskAndWait).toHaveBeenCalledTimes(runs)
+    if (runs) {
+      expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', {
+        retryUserId: 'user-1'
+      })
+      expect(dispatchTaskAndWait.mock.invocationCallOrder[0]).toBeLessThan(
+        syncPlannedWorkouts.mock.invocationCallOrder[0]!
+      )
+    }
   })
 
   it('exits cleanly without throwing when the integration no longer exists', async () => {
@@ -157,7 +196,8 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
   it('does not throw when the row is deleted between the fetch and the finally update', async () => {
     // The initial SYNCING write lands; the finalizing write finds the row gone.
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -168,13 +208,29 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
       success: true,
       counts: { workouts: 4, plannedWorkouts: 1, events: 2 }
     })
-    expect(integrationUpdate).toHaveBeenCalledTimes(2)
+    expect(integrationUpdate).toHaveBeenCalledTimes(3)
+  })
+
+  it('notes a long range until a run has brought it in', async () => {
+    syncActivities.mockRejectedValueOnce(new Error('Intervals.icu API returned 502'))
+    const { runIngestIntervals } = await importTask()
+
+    await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow()
+    const noted = { historySyncStart: PAYLOAD.startDate, historySyncTries: 1 }
+    expect(integrationUpdate.mock.calls[0]![0].data.settings).toEqual(noted)
+
+    settingsRows.mockResolvedValue([{ settings: noted }])
+    integrationUpdate.mockClear()
+    await runIngestIntervals(PAYLOAD)
+    const saved = integrationUpdate.mock.calls.map(([args]) => args.data.settings).filter(Boolean)
+    expect(saved.at(-1)).toEqual({})
   })
 
   it('skips instead of failing when the row was deleted during a failing run', async () => {
     syncActivities.mockRejectedValue(new Error('Intervals.icu API returned 502'))
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -186,6 +242,7 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
   })
 
   it('skips the sync when the row is deleted before the SYNCING status write', async () => {
+    settingsRows.mockResolvedValue([]) // the row to lock is gone
     integrationUpdate.mockRejectedValueOnce(recordNotFoundError())
 
     const { runIngestIntervals } = await importTask()
@@ -210,7 +267,8 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const realError = new Error('Intervals.icu API returned 502')
     syncActivities.mockRejectedValue(realError)
     integrationUpdate
-      .mockResolvedValueOnce(INTEGRATION)
+      .mockResolvedValueOnce(INTEGRATION) // SYNCING
+      .mockResolvedValueOnce(INTEGRATION) // the history to bring in
       .mockRejectedValueOnce(new Error('connection terminated unexpectedly'))
 
     const { runIngestIntervals } = await importTask()
@@ -233,7 +291,29 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     const { runIngestIntervals } = await importTask()
     await runIngestIntervals(PAYLOAD)
 
+    // The import of completed workouts refreshes their days (CW-1391)
+    expect(refreshFuelingAfterImport).toHaveBeenCalledWith(
+      PAYLOAD.userId,
+      'IngestIntervals',
+      expect.any(Function)
+    )
     const [, dates] = refreshStoredFuelingPlans.mock.calls[0]!
     expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
+  })
+
+  it('refreshes them also when a later step of the sync fails', async () => {
+    const row = (durationSec: number) => ({
+      id: 'ride',
+      date: new Date('2026-01-16T00:00:00Z'),
+      durationSec
+    })
+    plannedFindMany.mockResolvedValueOnce([row(3600)]).mockResolvedValueOnce([row(7200)])
+    integrationUpdate.mockResolvedValue(INTEGRATION)
+    syncActivities.mockRejectedValue(new Error('Intervals.icu is down'))
+
+    const { runIngestIntervals } = await importTask()
+    await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow('Intervals.icu is down')
+
+    expect(refreshStoredFuelingPlans.mock.calls[0]![1]).toContainEqual(row(3600).date)
   })
 })

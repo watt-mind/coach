@@ -1,6 +1,18 @@
-import { computeStructuredWorkoutMetrics } from './structured-workout-persistence'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  computeStructuredWorkoutMetrics,
+  hasRenderableStructure
+} from './structured-workout-persistence'
+import {
+  getTargetMidpoint,
+  markImportedLengths,
+  splitPaceTarget,
+  targetDistanceStepSeconds
+} from '../../shared/planned-step-distance'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { resolveWorkoutTargeting } from '../../trigger/utils/workout-targeting'
+import { resolveSportLoadTargeting } from './sport-load-targeting'
 
 /**
  * Marks a structure whose template has a load that was entered by hand. Its steps can later come to
@@ -12,27 +24,99 @@ export function markHandSetLoad(structure: unknown, isHandSet: boolean): any {
   return isHandSet ? { ...rest, isLoadHandSet: true } : rest
 }
 
+type TemplateSession = {
+  type: string
+  durationSec?: number | null
+  workIntensity?: number | null
+  structuredWorkout?: unknown
+}
+
+/**
+ * Whether the session of a template was edited between two reads. A load set by hand, a new title or
+ * folder do not count: AI results leave those as they are.
+ */
+export function isTemplateSessionEdited(before: TemplateSession, now: TemplateSession) {
+  const session = (template: TemplateSession) => [
+    template.type,
+    template.durationSec ?? null,
+    template.workIntensity ?? null,
+    markHandSetLoad(template.structuredWorkout, false) ?? null
+  ]
+  return !isDeepStrictEqual(session(before), session(now))
+}
+
 type Targeting = Parameters<typeof computeStructuredWorkoutMetrics>[1]
+
+/** A stored load can also come from a release that calculated it without the zones. */
+function withoutZones(targeting: Targeting): Targeting {
+  const { ftp, lthr, maxHr, thresholdPace } = targeting.refs
+  return { ...targeting, refs: { ftp, lthr, maxHr, thresholdPace } }
+}
+
+/**
+ * The metrics as calculated before CW-1435: a target across zones counted as the zone in its middle,
+ * the last power zone up to its placeholder limit, a swim without a pace of its own had no intensity,
+ * and the send-off of a set of several swims was not read.
+ */
+function computeFormerMetrics(structure: unknown, targeting: Targeting) {
+  const steps = (structure as any)?.steps
+  if (!Array.isArray(steps)) return null
+  const isSwim = normalizeWorkoutSport(targeting.workoutType) === 'swim'
+
+  const formerTarget = (target: any) => {
+    const isZone = String(target?.units || '')
+      .toLowerCase()
+      .includes('zone')
+    const middle = isZone && target.range ? getTargetMidpoint(target) : null
+    return middle === null ? target : { ...target, range: undefined, value: middle }
+  }
+  const formerStep = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    const { cssPercent: _css, ...former } = step
+    for (const metric of ['power', 'heartRate', 'pace']) {
+      if (former[metric]) former[metric] = formerTarget(former[metric])
+    }
+    if (step.steps?.length) {
+      if (step.steps.length > 1) delete former.sendoffSeconds
+      return { ...former, steps: step.steps.map(formerStep) }
+    }
+    if (isSwim && splitPaceTarget(former)) {
+      // The split gave the time of the swim, but no intensity.
+      const seconds = targetDistanceStepSeconds(former, targeting)
+      delete former.targetSplit
+      if (seconds) {
+        delete former.distance
+        former.durationSeconds = seconds
+      }
+    }
+    return former
+  }
+
+  const { powerZones } = targeting.refs as { powerZones?: unknown[] }
+  // An empty zone at the end leaves the one before it without a cap.
+  const refs = { ...targeting.refs, ...(powerZones?.length && { powerZones: [...powerZones, {}] }) }
+  const marked = markImportedLengths(structure as any)
+  return computeStructuredWorkoutMetrics(
+    { ...marked, steps: marked.steps.map(formerStep) },
+    { ...targeting, refs }
+  )
+}
 
 /**
  * The thresholds a stored load may have been calculated with: those of the given users, in that
- * order, and none.
+ * order, with and without their zones, and none.
  */
 async function targetingsFor(userIds: string[], workoutType: string): Promise<Targeting[]> {
   const settings = await Promise.all(
     [...new Set(userIds)].map((id) => sportSettingsRepository.getForActivityType(id, workoutType))
   )
-  return [...settings, null].map((entry: any) => ({
-    refs: {
-      ftp: Number(entry?.ftp || 0),
-      lthr: Number(entry?.lthr || 0),
-      maxHr: Number(entry?.maxHr || 0),
-      thresholdPace: Number(entry?.thresholdPace || 0)
-    },
-    fallbackOrder: resolveWorkoutTargeting(entry || {}).targetPolicy
-      .fallbackOrder as Targeting['fallbackOrder'],
-    workoutType
-  }))
+  return [...settings, null].flatMap((entry: any) => {
+    const targeting = {
+      ...resolveSportLoadTargeting(withIndoorFtp(entry, workoutType)),
+      workoutType
+    }
+    return entry ? [targeting, withoutZones(targeting)] : [targeting]
+  })
 }
 
 /**
@@ -45,11 +129,17 @@ function isCalculated(
   load: number,
   intensity: number | null | undefined,
   structure: unknown,
-  targetings: Targeting[]
+  targetings: Targeting[],
+  sessionDurationSec?: number | null
 ) {
   if ((structure as any)?.isLoadHandSet) return false
-  const metrics = targetings.map((targeting) =>
-    computeStructuredWorkoutMetrics(structure, targeting)
+  // The load of a strength session used to be that of its sets, whatever its length.
+  const metrics = targetings.flatMap((targeting) =>
+    [
+      computeStructuredWorkoutMetrics(structure, { ...targeting, sessionDurationSec }),
+      computeStructuredWorkoutMetrics(structure, targeting),
+      computeFormerMetrics(structure, targeting) ?? []
+    ].flat()
   )
   if (metrics.some(({ tss }) => Math.abs(tss - load) <= 1)) return true
   // Steps without targets have no intensity that could contradict the stored one.
@@ -61,33 +151,39 @@ function isCalculated(
   )
 }
 
+/** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
+export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
+  load === 0 && Boolean((structure as any)?.isLoadHandSet)
+
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */
 export async function isHandSetLoad(
   load: number | null | undefined,
   intensity: number | null | undefined,
   structure: unknown,
   workoutType: string,
-  userIds: string[]
+  userIds: string[],
+  sessionDurationSec?: number | null
 ) {
-  if (!load || load <= 0) return false
-  return !isCalculated(load, intensity, structure, await targetingsFor(userIds, workoutType))
+  if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
+  const targetings = await targetingsFor(userIds, workoutType)
+  return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
 
-/**
- * The load of a template that was set by hand, for writers that replace its steps; else null.
- */
-export async function findHandSetLoad(
-  template: {
-    tss?: number | null
-    workIntensity?: number | null
-    durationSec?: number | null
-    type: string
-    structuredWorkout?: unknown
-  },
-  userIds: string[]
-) {
-  const { tss, workIntensity, durationSec, type, structuredWorkout } = template
-  if (!tss) return null
+type LoadedSession = {
+  tss?: number | null
+  workIntensity?: number | null
+  durationSec?: number | null
+  structuredWorkout?: unknown
+  /** The event on Intervals.icu, for a planned workout. */
+  rawJson?: unknown
+}
+
+function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
+  const { tss, workIntensity, durationSec, structuredWorkout } = session
+  if (!tss) return isZeroLoadHandSet(tss, structuredWorkout) ? 0 : null
+  // Intervals.icu calculates this one from the steps, in its own way.
+  const remoteLoad = Number((session.rawJson as any)?.icu_training_load)
+  if (remoteLoad > 0 && Math.abs(remoteLoad - tss) <= 0.1) return null
   const structure = structuredWorkout as any
   // The AI jobs rate strength work at 40 TSS per hour of their own duration estimate, which the
   // metrics of the steps need not come to.
@@ -98,8 +194,46 @@ export async function findHandSetLoad(
     Math.abs(((durationSec || 0) / 3600) * 40 - tss) <= 1
   )
     return null
-  const isHandSet = await isHandSetLoad(tss, workIntensity, structure, type, userIds)
+  const isHandSet = tss > 0 && !isCalculated(tss, workIntensity, structure, targetings, durationSec)
   return isHandSet ? tss : null
+}
+
+/**
+ * The load of a template that was set by hand, for writers that replace its steps; else null.
+ */
+export async function findHandSetLoad(
+  template: LoadedSession & { type: string },
+  userIds: string[]
+) {
+  return handSetLoadOf(template, await targetingsFor(userIds, template.type))
+}
+
+function scaleLoad(load: number, before: unknown, after: unknown, targeting: Targeting) {
+  if (load === 0) return 0
+  const old = computeStructuredWorkoutMetrics(before, targeting).tss
+  const now = computeStructuredWorkoutMetrics(after, targeting).tss
+  return old > 0 && now > 0 ? Math.max(1, Math.round((load * now) / old)) : load
+}
+
+/**
+ * The load of a planned session after its steps were edited, when it was set by hand; else null. An
+ * edit by the athlete keeps it, one by the AI changes it by as much as the calculated load. A load
+ * planned before there were steps is an estimate, which the first steps replace.
+ */
+export function findEditedSessionLoad(
+  previous: LoadedSession | null | undefined,
+  next: unknown,
+  targeting: Targeting,
+  mode: 'keep' | 'scale'
+) {
+  if (previous?.tss == null || !hasRenderableStructure(previous.structuredWorkout)) return null
+  const load = handSetLoadOf(previous, [
+    targeting,
+    withoutZones(targeting),
+    { ...targeting, refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 } }
+  ])
+  if (load === null || mode === 'keep') return load
+  return scaleLoad(load, previous.structuredWorkout, next, targeting)
 }
 
 /**
@@ -114,9 +248,7 @@ export async function findAdjustedHandSetLoad(
   const load = await findHandSetLoad(existing, userIds)
   if (load === null) return null
   const [targeting] = await targetingsFor(userIds, existing.type)
-  const before = computeStructuredWorkoutMetrics(existing.structuredWorkout, targeting!).tss
-  const after = computeStructuredWorkoutMetrics(adjusted, targeting!).tss
-  return before > 0 && after > 0 ? Math.max(1, Math.round((load * after) / before)) : load
+  return scaleLoad(load, existing.structuredWorkout, adjusted, targeting!)
 }
 
 /**
@@ -127,10 +259,11 @@ export async function recalculateTemplateLoad(
   existing: {
     tss?: number | null
     workIntensity?: number | null
+    durationSec?: number | null
     type: string
     structuredWorkout?: unknown
   },
-  next: { type: string; structuredWorkout: unknown },
+  next: { type: string; structuredWorkout: unknown; durationSec?: number | null },
   userIds: string[]
 ) {
   // The first of each is the owner's, whose thresholds the new load is calculated with.
@@ -138,15 +271,28 @@ export async function recalculateTemplateLoad(
     targetingsFor(userIds, existing.type),
     targetingsFor(userIds, next.type)
   ])
-  const metrics = computeStructuredWorkoutMetrics(next.structuredWorkout, after[0]!)
-  const { tss, workIntensity, structuredWorkout } = existing
-  const isHandSet = Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before)
+  const { tss, workIntensity, structuredWorkout, durationSec } = existing
+  const ratePrevious = (targeting: Targeting) =>
+    computeStructuredWorkoutMetrics(structuredWorkout, {
+      ...targeting,
+      sessionDurationSec: durationSec
+    })
+  const rateNext = (targeting: Targeting) =>
+    computeStructuredWorkoutMetrics(next.structuredWorkout, {
+      ...targeting,
+      sessionDurationSec: next.durationSec
+    })
+  const metrics = rateNext(after[0]!)
+  const isHandSet = tss
+    ? !isCalculated(tss, workIntensity, structuredWorkout, before, durationSec)
+    : isZeroLoadHandSet(tss, structuredWorkout)
   const unchanged = before.every((targeting, index) => {
-    const old = computeStructuredWorkoutMetrics(structuredWorkout, targeting)
-    const now = computeStructuredWorkoutMetrics(next.structuredWorkout, after[index]!)
+    const old = ratePrevious(targeting)
+    const now = rateNext(after[index]!)
     return old.tss === now.tss && old.workIntensity === now.workIntensity
   })
-  if (unchanged) return { isHandSet, load: null }
+  // A template can be without a load that its steps come to.
+  if (unchanged && (tss || isHandSet || !metrics.tss)) return { isHandSet, load: null }
   // The intensity follows the steps, also next to a load entered by hand.
   const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
   return { isHandSet, load }

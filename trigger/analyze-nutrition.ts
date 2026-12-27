@@ -4,6 +4,7 @@ import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { metabolicService } from '../server/utils/services/metabolicService'
 import { userAnalysisQueue } from './queues'
 import {
   getUserTimezone,
@@ -15,6 +16,10 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { releaseRunUsage } from '../server/utils/quotas/run-usage'
+import { holdsNutrients } from '../server/utils/nutrition/totals'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { hasLoggedIntake, INTAKE_FIELDS, knownIntake } from '../shared/nutrition-intake'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
@@ -55,19 +60,21 @@ interface NutritionAnalysis {
   }>
   strengths: string[]
   areas_for_improvement: string[]
-  scores: {
-    overall: number
-    overall_explanation: string
-    macro_balance: number
-    macro_balance_explanation: string
-    quality: number
-    quality_explanation: string
-    adherence: number
-    adherence_explanation: string
-    hydration: number
-    hydration_explanation: string
-  }
+  /** Only the scores that the data of the day supports. */
+  scores?: Partial<Record<ScoreKey, number> & Record<`${ScoreKey}_explanation`, string>>
 }
+
+const SCORES = {
+  overall: 'Holistic assessment of nutrition quality (consider all factors and data completeness)',
+  macro_balance: 'Appropriateness of protein/carbs/fat ratios for an athlete',
+  quality: 'Food quality, variety, and nutrient density',
+  adherence: 'How well did they stick to their goals and targets?',
+  hydration: 'Adequacy of water intake'
+}
+type ScoreKey = keyof typeof SCORES
+const SCORE_KEYS = Object.keys(SCORES) as ScoreKey[]
+const scoreName = (key: ScoreKey) =>
+  key.replace(/(^|_)(\w)/g, (_match, gap, letter) => (gap && ' ') + letter.toUpperCase())
 
 // Analysis schema for nutrition
 const nutritionAnalysisSchema = {
@@ -273,13 +280,58 @@ const nutritionAnalysisSchema = {
   required: ['type', 'title', 'executive_summary', 'data_completeness', 'sections', 'scores']
 }
 
+const mealItemsOf = (day: any, meal: string): any[] =>
+  // Plain drinks are saved with the snacks. They count in the water of the day, not as a meal.
+  (Array.isArray(day[meal]) ? day[meal] : []).filter(
+    (item: any) => item?.entryType !== 'HYDRATION' || holdsNutrients(item)
+  )
+
+/** The scores that what was logged on the day can support. */
+function getSupportedScores(day: any): ScoreKey[] {
+  const macros = ['protein', 'carbs', 'fat'] as const
+  const fields = ['calories', ...macros] as const
+  const hasFoods = MEALS.some((meal) => mealItemsOf(day, meal).length > 0)
+  const isSupported: Record<ScoreKey, boolean> = {
+    overall: hasFoods || fields.some((field) => knownIntake(day, field) !== null),
+    macro_balance: macros.every((macro) => knownIntake(day, macro) !== null),
+    quality: hasFoods,
+    adherence: fields.some(
+      (field) => knownIntake(day, field) !== null && (day[`${field}_goal`] ?? 0) > 0
+    ),
+    hydration: day.water_ml > 0
+  }
+  return SCORE_KEYS.filter((key) => isSupported[key])
+}
+
+function buildAnalysisSchema(supported: ScoreKey[]) {
+  const { scores, ...properties } = nutritionAnalysisSchema.properties
+  if (supported.length === 0) {
+    const required = nutritionAnalysisSchema.required.filter((key) => key !== 'scores')
+    return { ...nutritionAnalysisSchema, properties, required }
+  }
+  const keys = supported.flatMap((key) => [key, `${key}_explanation` as const])
+  return {
+    ...nutritionAnalysisSchema,
+    properties: {
+      ...properties,
+      scores: {
+        ...scores,
+        properties: Object.fromEntries(keys.map((key) => [key, scores.properties[key]])),
+        required: keys
+      }
+    }
+  }
+}
+
 // NOT_STARTED is left out: it means the entry was reset while this run was generating
 const RESULT_STATUSES = ANALYSIS_RESULT_STATUSES.filter((status) => status !== 'NOT_STARTED')
 
 const intakeRevision = (nutrition: any) =>
-  JSON.stringify(
-    ['breakfast', 'lunch', 'dinner', 'snacks', 'waterMl', 'calories'].map((key) => nutrition[key])
-  )
+  JSON.stringify(INTAKE_FIELDS.map((key) => nutrition[key]))
+
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks']
+
+const OPERATION = 'nutrition_analysis'
 
 export async function runAnalyzeNutrition(
   payload: { nutritionId: string; source?: 'AUTOMATIC' },
@@ -289,17 +341,30 @@ export async function runAnalyzeNutrition(
 
   logger.log('Starting nutrition analysis', { nutritionId })
 
+  // An edit during the run resets the status, which must then stay as it is
+  const endWithStatus = (aiAnalysisStatus: string) =>
+    nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], { aiAnalysisStatus })
+
+  // An attempt that ends without a saved analysis takes nothing from the allowance
+  let usage: { userId: string; usageId: string } | undefined
+  const releaseUsage = async () => {
+    if (usage) await releaseRunUsage({ ...usage, operation: OPERATION })
+    usage = undefined
+  }
+
   try {
-    if (
-      isRetryAttempt(context) &&
-      !(await nutritionRepository.updateAnalysis(
-        nutritionId,
-        getStartableAnalysisStatuses(context),
-        {
-          aiAnalysisStatus: 'PROCESSING'
-        }
-      ))
-    ) {
+    // Only a later attempt of the same job may continue what is PROCESSING. Another queued job finds
+    // the entry claimed or done, and stops before it costs a call to the model. NOT_STARTED is an
+    // automatic run, or an entry whose food changed while the job was waiting.
+    const claimed = await nutritionRepository.updateAnalysis(
+      nutritionId,
+      isRetryAttempt(context) ? getStartableAnalysisStatuses(context) : ['NOT_STARTED', 'PENDING'],
+      { aiAnalysisStatus: 'PROCESSING' }
+    )
+    if (!claimed) {
+      if (!isRetryAttempt(context) && !(await nutritionRepository.getByIdInternal(nutritionId))) {
+        throw new AbortTaskRunError('Nutrition record not found')
+      }
       logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
       return SUPERSEDED_RUN_RESULT
     }
@@ -311,15 +376,17 @@ export async function runAnalyzeNutrition(
       throw new AbortTaskRunError('Nutrition record not found')
     }
 
-    if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(nutrition.userId))) {
-      logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
-      // A first attempt has written nothing, and the athlete may have started one themselves.
-      if (isRetryAttempt(context)) {
-        await nutritionRepository.updateAnalysis(nutritionId, ['PROCESSING'], {
-          aiAnalysisStatus: 'NOT_STARTED'
-        })
+    if (payload.source === 'AUTOMATIC') {
+      if (!(await userAllowsAutomaticAi(nutrition.userId))) {
+        logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
+        await endWithStatus('NOT_STARTED')
+        return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
       }
-      return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+      // Turned off while the run was waiting.
+      if (!(await getUserAiSettings(nutrition.userId)).aiAutoAnalyzeNutrition) {
+        await endWithStatus('NOT_STARTED')
+        return { success: true, skipped: true, reason: 'TURNED_OFF' }
+      }
     }
 
     const timezone = await getUserTimezone(nutrition.userId)
@@ -332,63 +399,56 @@ export async function runAnalyzeNutrition(
         date: nutrition.date,
         today
       })
-      await nutritionRepository.updateStatus(nutritionId, 'NOT_STARTED')
+      await endWithStatus('NOT_STARTED')
       return { success: true, skipped: true, reason: 'FUTURE_DATE' }
     }
 
     // 2. Check for data presence (nutrition, water, notes)
     const hasNutritionData =
-      (nutrition.calories || 0) > 0 ||
-      (nutrition.waterMl || 0) > 0 ||
+      hasLoggedIntake(nutrition) ||
       (nutrition.breakfast && (nutrition.breakfast as any[]).length > 0) ||
       (nutrition.lunch && (nutrition.lunch as any[]).length > 0) ||
       (nutrition.dinner && (nutrition.dinner as any[]).length > 0) ||
       (nutrition.snacks && (nutrition.snacks as any[]).length > 0) ||
       nutrition.notes
 
-    if (!hasNutritionData) {
-      // Also check for workouts on this day
-      const dayKey = formatDateUTC(nutrition.date)
-      const workoutCount = await prisma.workout.count({
-        where: {
-          userId: nutrition.userId,
-          date: {
-            gte: getStartOfLocalDateUTC(timezone, dayKey),
-            lte: getEndOfLocalDateUTC(timezone, dayKey)
-          },
-          isDuplicate: false
-        }
-      })
+    const dayKey = formatDateUTC(nutrition.date)
+    const workouts = await prisma.workout.findMany({
+      where: {
+        userId: nutrition.userId,
+        date: {
+          gte: getStartOfLocalDateUTC(timezone, dayKey),
+          lte: getEndOfLocalDateUTC(timezone, dayKey)
+        },
+        isDuplicate: false
+      },
+      orderBy: { date: 'asc' },
+      select: { title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
+    })
 
-      if (workoutCount === 0) {
-        logger.log('Skipping nutrition analysis for empty day', {
-          nutritionId,
-          date: nutrition.date
-        })
-        // Use a specific status for empty days so they don't keep getting picked up
-        await nutritionRepository.updateStatus(nutritionId, 'SKIPPED_EMPTY')
-        return { success: true, skipped: true, reason: 'EMPTY_DAY' }
-      }
+    if (!hasNutritionData && workouts.length === 0) {
+      logger.log('Skipping nutrition analysis for empty day', {
+        nutritionId,
+        date: nutrition.date
+      })
+      // Use a specific status for empty days so they don't keep getting picked up
+      await endWithStatus('SKIPPED_EMPTY')
+      return { success: true, skipped: true, reason: 'EMPTY_DAY' }
     }
 
     // Check Quota
     try {
-      await checkQuota(nutrition.userId, 'nutrition_analysis')
+      await checkQuota(nutrition.userId, OPERATION)
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
         logger.warn('Nutrition analysis quota exceeded', {
           userId: nutrition.userId,
           nutritionId
         })
-        await nutritionRepository.updateStatus(nutritionId, 'QUOTA_EXCEEDED')
+        await endWithStatus('QUOTA_EXCEEDED')
         return { success: false, reason: 'QUOTA_EXCEEDED' }
       }
       throw quotaError
-    }
-
-    // Update nutrition status to PROCESSING (a later attempt has done so above)
-    if (!isRetryAttempt(context)) {
-      await nutritionRepository.updateStatus(nutritionId, 'PROCESSING')
     }
 
     logger.log('Nutrition data fetched', {
@@ -410,7 +470,7 @@ export async function runAnalyzeNutrition(
         nutritionId,
         userId: nutrition.userId
       })
-      await nutritionRepository.updateStatus(nutritionId, 'NOT_STARTED')
+      await endWithStatus('NOT_STARTED')
       return {
         success: true,
         skipped: true,
@@ -425,10 +485,17 @@ export async function runAnalyzeNutrition(
 
     // Build comprehensive nutrition data for analysis
     const nutritionData = buildNutritionAnalysisData(nutrition)
+    if (nutritionData.water_ml) {
+      nutritionData.water_goal_ml = await dailyFluidTarget(nutrition)
+    }
+
+    nutritionData.workouts = workouts
+    const supportedScores = getSupportedScores(nutritionData)
 
     // Generate the prompt
     const prompt = buildNutritionAnalysisPrompt(
       nutritionData,
+      supportedScores,
       timezone,
       aiSettings.aiPersona,
       user?.language || 'English',
@@ -440,15 +507,41 @@ export async function runAnalyzeNutrition(
     // Generate structured JSON analysis
     const structuredAnalysis = await generateStructuredAnalysis<NutritionAnalysis>(
       prompt,
-      nutritionAnalysisSchema,
+      buildAnalysisSchema(supportedScores),
       aiSettings.aiModelPreference,
       {
         userId: nutrition.userId,
-        operation: 'nutrition_analysis',
+        operation: OPERATION,
         entityType: 'Nutrition',
-        entityId: nutrition.id
+        entityId: nutrition.id,
+        onUsageLogged: (usageId) => {
+          usage = { userId: nutrition.userId, usageId }
+        }
       }
     )
+
+    // The schema allows an empty text, which must not replace an earlier analysis.
+    if (!structuredAnalysis.executive_summary?.trim()) {
+      throw new Error('The AI returned an empty nutrition analysis')
+    }
+
+    // The model can answer with a score that it was not asked for.
+    const scoreOf = (key: ScoreKey) =>
+      supportedScores.includes(key) ? (structuredAnalysis.scores?.[key] ?? null) : null
+    const explanationOf = (key: ScoreKey) =>
+      supportedScores.includes(key)
+        ? (structuredAnalysis.scores?.[`${key}_explanation`] ?? null)
+        : null
+    if (structuredAnalysis.scores) {
+      structuredAnalysis.scores = Object.fromEntries(
+        supportedScores
+          .flatMap((key) => [
+            [key, scoreOf(key)],
+            [`${key}_explanation`, explanationOf(key)]
+          ])
+          .filter(([, value]) => value !== null)
+      )
+    }
 
     // Also generate markdown for fallback/export
     const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)
@@ -463,6 +556,7 @@ export async function runAnalyzeNutrition(
     const current = await nutritionRepository.getByIdInternal(nutritionId)
     if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
       logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+      await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }
 
@@ -472,24 +566,26 @@ export async function runAnalyzeNutrition(
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',
       aiAnalyzedAt: new Date(),
-      // Store scores for easy querying and tracking
-      overallScore: structuredAnalysis.scores?.overall,
-      macroBalanceScore: structuredAnalysis.scores?.macro_balance,
-      qualityScore: structuredAnalysis.scores?.quality,
-      adherenceScore: structuredAnalysis.scores?.adherence,
-      hydrationScore: structuredAnalysis.scores?.hydration,
+      // Store scores for easy querying and tracking. Null takes away that of an earlier analysis.
+      overallScore: scoreOf('overall'),
+      macroBalanceScore: scoreOf('macro_balance'),
+      qualityScore: scoreOf('quality'),
+      adherenceScore: scoreOf('adherence'),
+      hydrationScore: scoreOf('hydration'),
       // Store explanations for user guidance
-      nutritionalBalanceExplanation: structuredAnalysis.scores?.overall_explanation,
-      calorieAdherenceExplanation: structuredAnalysis.scores?.adherence_explanation,
-      macroDistributionExplanation: structuredAnalysis.scores?.macro_balance_explanation,
-      hydrationStatusExplanation: structuredAnalysis.scores?.hydration_explanation,
-      timingOptimizationExplanation: structuredAnalysis.scores?.quality_explanation
+      nutritionalBalanceExplanation: explanationOf('overall'),
+      calorieAdherenceExplanation: explanationOf('adherence'),
+      macroDistributionExplanation: explanationOf('macro_balance'),
+      hydrationStatusExplanation: explanationOf('hydration'),
+      timingOptimizationExplanation: explanationOf('quality')
     })
     if (!saved) {
       logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+      await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }
 
+    usage = undefined
     logger.log('Analysis saved to database')
 
     return {
@@ -500,6 +596,7 @@ export async function runAnalyzeNutrition(
     }
   } catch (error) {
     logger.error('Error analyzing nutrition', { error, nutritionId })
+    await releaseUsage()
 
     if (nutritionId) {
       await nutritionRepository
@@ -527,6 +624,23 @@ export const analyzeNutritionTask = task({
   }
 })
 
+/** The fluid goal of the day, as the day's page shows it. */
+async function dailyFluidTarget(nutrition: any): Promise<number | undefined> {
+  const stored = Number(nutrition.fuelingPlan?.dailyTotals?.fluid)
+  if (stored > 0) return stored
+  try {
+    const computed = await metabolicService.calculateFuelingPlanForDate(
+      nutrition.userId,
+      nutrition.date,
+      { persist: false }
+    )
+    return Number((computed.plan as any)?.dailyTotals?.fluid) || undefined
+  } catch (error) {
+    logger.warn('No fluid target for the nutrition analysis', { nutritionId: nutrition.id, error })
+    return undefined
+  }
+}
+
 function buildNutritionAnalysisData(nutrition: any) {
   const data: any = {
     id: nutrition.id,
@@ -541,7 +655,8 @@ function buildNutritionAnalysisData(nutrition: any) {
     fat_goal: nutrition.fatGoal,
     fiber: nutrition.fiber,
     sugar: nutrition.sugar,
-    water_ml: nutrition.waterMl
+    water_ml: nutrition.waterMl,
+    notes: nutrition.notes
   }
 
   // Extract meal data
@@ -553,8 +668,27 @@ function buildNutritionAnalysisData(nutrition: any) {
   return data
 }
 
+/** The portion of a logged item, in the words of the app or import that logged it. */
+function describePortion(item: any): string {
+  const quantity = String(item.quantity ?? '').trim()
+  if (!(Number(item.amount) > 0)) {
+    return quantity || (Number(item.water_ml) > 0 ? `${item.water_ml} ml` : '')
+  }
+  if (item.unit) return `${item.amount} ${item.unit}`
+  // Yazio counts the servings of a product apart; its amount is their weight
+  if (item.product_id) {
+    const servings =
+      item.serving && item.serving_quantity ? `${item.serving_quantity} x ${item.serving}, ` : ''
+    return `${servings}${item.amount} g`
+  }
+  if (item.serving) return `${item.amount} ${item.serving}`
+  if (item.type === 'recipe_portion') return `${item.amount} servings`
+  return quantity || `${item.amount} g`
+}
+
 function buildNutritionAnalysisPrompt(
   nutritionData: any,
+  supportedScores: ScoreKey[],
   timezone: string,
   persona: string = 'Supportive',
   language: string = 'English',
@@ -562,6 +696,11 @@ function buildNutritionAnalysisPrompt(
 ): string {
   const formatMetric = (value: any, decimals = 1) => {
     return value !== undefined && value !== null ? Number(value).toFixed(decimals) : 'N/A'
+  }
+
+  const formatMacro = (field: 'protein' | 'carbs' | 'fat') => {
+    const value = knownIntake(nutritionData, field)
+    return value === null ? 'Not tracked' : `${formatMetric(value, 0)}g`
   }
 
   const dateStr = formatDateUTC(nutritionData.date, 'yyyy-MM-dd')
@@ -577,9 +716,9 @@ ${formatAthleteIdentity(athlete)}
 
 ### Daily Totals
 - **Calories**: ${nutritionData.calories || 'Not tracked'}${nutritionData.calories_goal ? ` / ${nutritionData.calories_goal} kcal goal` : ''}
-- **Protein**: ${nutritionData.protein ? formatMetric(nutritionData.protein, 0) + 'g' : 'Not tracked'}${nutritionData.protein_goal ? ` / ${formatMetric(nutritionData.protein_goal, 0)}g goal` : ''}
-- **Carbohydrates**: ${nutritionData.carbs ? formatMetric(nutritionData.carbs, 0) + 'g' : 'Not tracked'}${nutritionData.carbs_goal ? ` / ${formatMetric(nutritionData.carbs_goal, 0)}g goal` : ''}
-- **Fat**: ${nutritionData.fat ? formatMetric(nutritionData.fat, 0) + 'g' : 'Not tracked'}${nutritionData.fat_goal ? ` / ${formatMetric(nutritionData.fat_goal, 0)}g goal` : ''}
+- **Protein**: ${formatMacro('protein')}${nutritionData.protein_goal ? ` / ${formatMetric(nutritionData.protein_goal, 0)}g goal` : ''}
+- **Carbohydrates**: ${formatMacro('carbs')}${nutritionData.carbs_goal ? ` / ${formatMetric(nutritionData.carbs_goal, 0)}g goal` : ''}
+- **Fat**: ${formatMacro('fat')}${nutritionData.fat_goal ? ` / ${formatMetric(nutritionData.fat_goal, 0)}g goal` : ''}
 `
 
   if (nutritionData.fiber) {
@@ -591,24 +730,20 @@ ${formatAthleteIdentity(athlete)}
   }
 
   if (nutritionData.water_ml) {
-    prompt += `- **Water**: ${formatMetric(nutritionData.water_ml / 1000, 1)}L (target: 2-3L daily)\n`
+    const goal = nutritionData.water_goal_ml
+    prompt += `- **Water**: ${formatMetric(nutritionData.water_ml / 1000, 1)}L${goal ? ` / ${formatMetric(goal / 1000, 1)}L goal of this day` : ''}\n`
   }
 
   // Meal breakdown
   prompt += '\n### Meal Breakdown\n'
 
-  const meals = ['breakfast', 'lunch', 'dinner', 'snacks']
   let mealCount = 0
   let totalItems = 0
 
-  for (const meal of meals) {
-    if (
-      nutritionData[meal] &&
-      Array.isArray(nutritionData[meal]) &&
-      nutritionData[meal].length > 0
-    ) {
+  for (const meal of MEALS) {
+    const mealItems = mealItemsOf(nutritionData, meal)
+    if (mealItems.length > 0) {
       mealCount++
-      const mealItems = nutritionData[meal]
       totalItems += mealItems.length
 
       prompt += `\n**${meal.charAt(0).toUpperCase() + meal.slice(1)}** (${mealItems.length} items):\n`
@@ -621,8 +756,8 @@ ${formatAthleteIdentity(athlete)}
 
       // List items with their macros
       mealItems.forEach((item: any, index: number) => {
-        const itemName = item.product_name || item.name || 'Unknown item'
-        const itemAmount = item.amount ? `${item.amount}${item.serving ? item.serving : 'g'}` : ''
+        const itemName = item.name || item.product_name || 'Unknown item'
+        const itemAmount = describePortion(item)
 
         prompt += `  ${index + 1}. ${itemName}`
         if (itemAmount) prompt += ` (${itemAmount})`
@@ -646,9 +781,27 @@ ${formatAthleteIdentity(athlete)}
   }
 
   if (mealCount === 0) {
-    prompt += 'No meal data logged. Only daily totals are available.\n'
+    prompt += supportedScores.includes('overall')
+      ? 'No meal data logged. Only daily totals are available.\n'
+      : 'No meal data logged. What the athlete ate is unknown; it does not mean that they ate nothing.\n'
   } else {
     prompt += `\n**Total Meals Logged**: ${mealCount} meals with ${totalItems} food items\n`
+  }
+
+  if (nutritionData.workouts?.length) {
+    prompt += `\n### Training on This Day\n${nutritionData.workouts
+      .map(
+        (w: any) =>
+          `- ${w.title} (${w.type || 'Workout'}, ${Math.round((w.durationSec || 0) / 60)} min, ${formatStressScore(w) ?? 'load not measured'})`
+      )
+      .join('\n')}\n`
+  }
+
+  if (nutritionData.notes) prompt += `\n### Athlete's Notes\n${nutritionData.notes}\n`
+
+  const unsupported = SCORE_KEYS.filter((key) => !supportedScores.includes(key)).map(scoreName)
+  if (unsupported.length > 0) {
+    prompt += `\n### Not Assessable\nThe log of this day has no basis for: ${unsupported.join(', ')}. Write no section, score or judgement about these, whatever the request below lists.\n`
   }
 
   prompt += `
@@ -703,11 +856,7 @@ Provide structured analysis with these sections:
    - List 2-4 areas for improvement (short phrases, framed positively)
 
 9. **Nutrition Quality Scores** (1-10 scale for tracking progress over time):
-   - **Overall**: Holistic assessment of nutrition quality (consider all factors and data completeness)
-   - **Macro Balance**: Appropriateness of protein/carbs/fat ratios for an athlete
-   - **Quality**: Food quality, variety, and nutrient density
-   - **Adherence**: How well did they stick to their goals and targets?
-   - **Hydration**: Adequacy of water intake (if tracked)
+${supportedScores.map((key) => `   - **${scoreName(key)}**: ${SCORES[key]}`).join('\n') || '   - None for this day'}
    
    Scoring Guidelines:
    - 9-10: Exceptional nutrition practices, elite-level adherence

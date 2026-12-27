@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// No body measurements: the profile weight is the current one
+vi.mock('../../../server/utils/repositories/bodyMeasurementRepository', () => ({
+  bodyMeasurementRepository: { getLatestForMetric: async () => null }
+}))
+
 const mocks = vi.hoisted(() => ({
   workouts: vi.fn(),
   nutrition: vi.fn(),
@@ -59,7 +64,11 @@ describe('custom report', () => {
     mocks.wellness.mockResolvedValue([])
     mocks.nutrition.mockResolvedValue([])
     mocks.workouts.mockResolvedValue([])
-    mocks.generate.mockResolvedValue({ scores: {} })
+    mocks.generate.mockResolvedValue({
+      scores: {},
+      executive_summary: 'Steady',
+      sections: [{ analysis_points: ['Held power'] }]
+    })
   })
 
   it('reports the real macros for the chosen calendar days', async () => {
@@ -106,7 +115,7 @@ describe('custom report', () => {
 
     // The query picks them, however far back: no date floor to lose older ones.
     expect(mocks.workouts.mock.calls[0]?.[1]).toMatchObject({
-      where: { type: { in: ['Run'] } },
+      where: { type: { in: expect.arrayContaining(['Run', 'Running', 'TrailRun']) } },
       limit: 2,
       startDate: undefined
     })

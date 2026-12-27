@@ -18,6 +18,7 @@ const clock = vi.hoisted(() => ({ today: '', timezone: 'America/Los_Angeles' }))
 mockNuxtImport('useFormat', () => () => ({
   getUserLocalDate: () => new Date(`${clock.today}T00:00:00Z`),
   timezone: { value: clock.timezone },
+  formatDateUTC: (date: Date) => date.toISOString().slice(0, 10),
   formatDuration: () => ''
 }))
 
@@ -81,4 +82,28 @@ describe(`plan calendar days (TZ=${process.env.TZ})`, () => {
 
     expect(state.calculateBlockStartDate(1).toISOString()).toBe(day('2027-03-29'))
   })
+})
+
+it('stops showing week one on the first day after a one-week plan', async () => {
+  const state = await strip('2027-01-04', {
+    startDate: day('2026-12-28'),
+    blocks: [{ id: 'a', type: 'BASE', durationWeeks: 1 }]
+  })
+  expect(state.currentWeek).toBeNull()
+  expect(state.todayPosition).toBeNull()
+})
+
+it('keeps the final day when a plan begins at Auckland midnight', async () => {
+  const previous = clock.timezone
+  clock.timezone = 'Pacific/Auckland'
+  try {
+    const state = await strip('2027-01-03', {
+      startDate: '2026-12-27T11:00:00Z',
+      blocks: [{ id: 'a', type: 'BASE', durationWeeks: 1 }]
+    })
+    expect(state.currentWeek).toBe(1)
+    expect(state.todayPosition).toBeCloseTo((6 / 7) * 100)
+  } finally {
+    clock.timezone = previous
+  }
 })

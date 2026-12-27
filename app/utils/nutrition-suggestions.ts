@@ -25,6 +25,8 @@ type Suggestion = {
   generic: string
   /** Constraint values that rule this suggestion out, from the settings vocabulary. */
   conflicts: string[]
+  /** The foods it names, for constraints the athlete typed in their own words. */
+  foods: string[]
 }
 
 const SUGGESTIONS: Suggestion[] = [
@@ -43,21 +45,32 @@ const SUGGESTIONS: Suggestion[] = [
       'FRUCTOSE',
       'NO_REFINED_SUGAR',
       'NO_PROCESSED_FOODS'
-    ]
+    ],
+    foods: ['BAGEL', 'JAM', 'BANANA']
   },
   {
     minCarbs: 40,
     named: 'fueling_suggestion_moderate',
     generic: 'fueling_suggestion_moderate_generic',
-    // oats: gluten (cross-contamination), keto/paleo; honey: not vegan, fructose.
-    conflicts: ['WHEAT', 'GLUTEN_FREE', 'VEGAN', 'KETO', 'PALEO', 'FRUCTOSE']
+    // oats: gluten (cross-contamination), keto/paleo; honey: not vegan, fructose, FODMAP.
+    conflicts: ['WHEAT', 'GLUTEN_FREE', 'VEGAN', 'KETO', 'PALEO', 'LOW_FODMAP', 'FRUCTOSE'],
+    foods: ['OATMEAL', 'HONEY']
   },
   {
     minCarbs: 0,
     named: 'fueling_suggestion_light',
     generic: 'fueling_suggestion_light_generic',
-    // fruit: fructose; gel: processed, sweeteners, keto.
-    conflicts: ['FRUCTOSE', 'KETO', 'NO_PROCESSED_FOODS', 'NO_SWEETENERS', 'SWEETENERS']
+    // fruit: fructose, many are high in FODMAPs; gel: refined sugar, processed, sweeteners, keto.
+    conflicts: [
+      'FRUCTOSE',
+      'LOW_FODMAP',
+      'KETO',
+      'NO_REFINED_SUGAR',
+      'NO_PROCESSED_FOODS',
+      'NO_SWEETENERS',
+      'SWEETENERS'
+    ],
+    foods: ['FRUIT', 'ENERGY_GEL']
   }
 ]
 
@@ -65,7 +78,12 @@ function normalize(values: string[] | null | undefined): string[] {
   if (!Array.isArray(values)) return []
   return values
     .filter((value): value is string => typeof value === 'string')
-    .map((value) => value.trim().toUpperCase())
+    .map((value) =>
+      value
+        .trim()
+        .toUpperCase()
+        .replace(/[\s-]+/g, '_')
+    )
     .filter(Boolean)
 }
 
@@ -95,7 +113,23 @@ export function fuelingSuggestionKey(targetCarbs: number, constraints: DietaryCo
   if (constraints === null || constraints === undefined) return suggestion.generic
 
   const active = flattenConstraints(constraints)
-  const conflicted = suggestion.conflicts.some((conflict) => active.includes(conflict))
+  const conflicted = active.some(
+    (value) =>
+      suggestion.conflicts.includes(value) ||
+      (value.length >= 3 &&
+        suggestion.foods.some((food) => food.includes(value) || value.includes(food)))
+  )
 
   return conflicted ? suggestion.generic : suggestion.named
+}
+
+/** Exclusions that rule out gels, as in the screening of recommendations. */
+const GEL_CONFLICTS = ['NO_REFINED_SUGAR', 'NO_PROCESSED_FOODS']
+
+/** Whether gels can be named. Unknown constraints are not evidence that they can. */
+export function allowsGels(constraints: DietaryConstraints): boolean {
+  if (constraints === null || constraints === undefined) return false
+  return !flattenConstraints(constraints).some(
+    (value) => GEL_CONFLICTS.includes(value) || value === 'GEL' || value === 'GELS'
+  )
 }

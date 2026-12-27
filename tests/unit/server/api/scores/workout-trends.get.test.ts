@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 const getForUser = vi.hoisted(() => vi.fn())
+const query = vi.hoisted(() => ({ days: '3' }))
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
@@ -8,7 +9,7 @@ vi.stubGlobal('defineRouteMeta', () => {})
 vi.mock('h3', async (importOriginal) => ({
   ...(await importOriginal<typeof import('h3')>()),
   defineEventHandler: (fn: any) => fn,
-  getQuery: () => ({ days: '3' })
+  getQuery: () => query
 }))
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: vi.fn(async () => ({ user: { email: 'athlete@example.com' } }))
@@ -66,4 +67,64 @@ describe('GET /api/scores/workout-trends', () => {
       expect.objectContaining({ startDate: new Date('2026-06-08T07:00:00.000Z') })
     )
   })
+
+  it('reaches back to the first workout for all time (CW-1423)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    query.days = 'all'
+    getForUser.mockReset()
+    const old = { id: 'w1', date: new Date('2014-06-10T18:00:00Z'), overallScore: 4 }
+    getForUser.mockResolvedValue([old])
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const result = await handler({})
+    vi.useRealTimers()
+    query.days = '3'
+
+    expect(getForUser.mock.calls[1]![1].startDate).toEqual(new Date('2014-06-10T07:00:00.000Z'))
+    expect(result.summary.total).toBe(1)
+  })
+
+  it('does not fill the decades after a badly dated import (CW-1423)', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-10T20:00:00Z'))
+    query.days = 'all'
+    getForUser.mockReset()
+    getForUser.mockResolvedValue(
+      ['1970-01-02', '2026-06-01', '2026-06-05'].map((day) => ({
+        id: day,
+        date: new Date(`${day}T18:00:00Z`)
+      }))
+    )
+    const handler = (await import('../../../../../server/api/scores/workout-trends.get'))
+      .default as any
+
+    const all = await handler({})
+    getForUser.mockResolvedValue([{ id: 'only', date: new Date('1970-01-02T18:00:00Z') }])
+    const only = await handler({})
+    vi.useRealTimers()
+    query.days = '3'
+
+    // The old one, and every day from June 1 to 10
+    expect(all.workouts).toHaveLength(11)
+    expect(all.workouts.filter((w: any) => !w.isGhost).map((w: any) => w.id)).toEqual([
+      '1970-01-02',
+      '2026-06-01',
+      '2026-06-05'
+    ])
+    expect(only.workouts.map((w: any) => w.isGhost)).toEqual([false, true])
+  })
+})
+
+it('treats the Performance all-time selection as full history with bounded gaps', async () => {
+  query.days = '3650'
+  getForUser
+    .mockReset()
+    .mockResolvedValueOnce([{ date: new Date('2000-01-01') }])
+    .mockResolvedValueOnce([{ id: 'old', date: new Date('2000-01-01'), overallScore: 8 }])
+  const handler = (await import('../../../../../server/api/scores/workout-trends.get')).default
+  const result = await handler({} as any)
+  expect(result.workouts[0]).toMatchObject({ id: 'old', overallScore: 8 })
+  expect(result.workouts.length).toBeLessThan(10)
 })

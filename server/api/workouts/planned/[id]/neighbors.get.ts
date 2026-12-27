@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 
@@ -34,33 +35,35 @@ export default defineEventHandler(async (event) => {
     type: true
   } as const
 
+  const scheduled: Prisma.PlannedWorkoutWhereInput = {
+    userId,
+    // Saved plan templates store their workouts with placeholder dates in January 1970
+    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
+  }
+
+  // The order of the calendar: a session without a start time comes last on its day.
+  const sameDay = await prisma.plannedWorkout.findMany({
+    where: { ...scheduled, date: workout.date },
+    orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+    select
+  })
+  const position = sameDay.findIndex((other) => other.id === workout.id)
+  // The workout of a template has no neighbors on the calendar.
+  if (position === -1) return { previous: null, next: null }
+
   const [previous, next] = await Promise.all([
-    prisma.plannedWorkout.findFirst({
-      where: {
-        userId,
-        OR: [
-          { date: { lt: workout.date } },
-          {
-            AND: [{ date: workout.date }, { id: { lt: workout.id } }]
-          }
-        ]
-      },
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
-      select
-    }),
-    prisma.plannedWorkout.findFirst({
-      where: {
-        userId,
-        OR: [
-          { date: { gt: workout.date } },
-          {
-            AND: [{ date: workout.date }, { id: { gt: workout.id } }]
-          }
-        ]
-      },
-      orderBy: [{ date: 'asc' }, { id: 'asc' }],
-      select
-    })
+    sameDay[position - 1] ??
+      prisma.plannedWorkout.findFirst({
+        where: { ...scheduled, date: { lt: workout.date } },
+        orderBy: [{ date: 'desc' }, { startTime: 'desc' }, { id: 'desc' }],
+        select
+      }),
+    sameDay[position + 1] ??
+      prisma.plannedWorkout.findFirst({
+        where: { ...scheduled, date: { gt: workout.date } },
+        orderBy: [{ date: 'asc' }, { startTime: 'asc' }, { id: 'asc' }],
+        select
+      })
   ])
 
   return { previous, next }

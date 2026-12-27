@@ -1,6 +1,20 @@
 import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from './zones'
 import { paceToMps } from '../../shared/pace-units'
+import {
+  MIN_PAUSE_GAP_SEC,
+  averageByTime,
+  estimatePauseGapSeconds,
+  hasUsableClock,
+  sampleCadenceSeconds,
+  sampleClock,
+  sampleCoverageSeconds
+} from '../../shared/sample-clock'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
+import {
+  powerForBestEfforts,
+  replaceImplausibleHeartRate,
+  WHOLE_NUMBER_OFFSET
+} from './stream-plausibility'
 
 /**
  * Utility for detecting intervals and peak efforts in workout stream data
@@ -12,6 +26,8 @@ export interface Interval {
   start_time: number
   end_time: number
   duration: number
+  /** `duration` without the pauses in the recording, when it has any. The averages cover this time. */
+  moving_duration?: number
   avg_power?: number
   avg_heartrate?: number
   avg_pace?: number
@@ -74,7 +90,7 @@ export function toInclusiveProviderEndIndex<T>(startIndex: unknown, endIndex: T)
   return Math.max(startIndex, endIndex - 1)
 }
 
-const PROVIDER_RECOVERY_TOKENS = [
+export const PROVIDER_RECOVERY_TOKENS = [
   'rest',
   'recover',
   'recuper',
@@ -251,7 +267,7 @@ export interface HrZoneRefs {
 
 /** False for a stream of zeros, which a sensor that is not connected can leave behind. */
 export function hasReadings(values: number[] | null | undefined): boolean {
-  return Boolean(values?.some((value) => value > 0))
+  return Boolean(values?.some((value) => value > WHOLE_NUMBER_OFFSET))
 }
 
 /**
@@ -830,6 +846,12 @@ const LONG_RECOVERY_MAX_SEC = 300
 const LONG_RECOVERY_MIN_GAP = 0.25
 /** Heart rate and pace differ less between effort and recovery than power does. */
 const LONG_RECOVERY_MIN_GAP_HR_PACE = 0.2
+/** The easy part of a repeat can be this long, and up to this fraction of threshold. */
+const REPEAT_RECOVERY_MAX_SEC = 600
+const REPEAT_RECOVERY_MAX_FACTOR = { power: 0.65, heartRate: 0.75, pace: 0.75, rpe: 0.4 }
+/** Only power this low makes it recovery when it is longer than the effort, up to this ratio. */
+const REPEAT_RECOVERY_LONGER_MAX_FACTOR = 0.6
+const REPEAT_RECOVERY_LONGER_MAX_RATIO = 1.5
 /** Targets up to this fraction of threshold (zone 1) are recovery at any length. */
 const EASY_STEP_ZONE_1_FACTOR = 0.55
 /** The same limit for RPE, where 4 out of 10 is already an endurance effort. */
@@ -876,7 +898,8 @@ export type PlannedStepContextEvidence = PlannedStepTypeEvidence & {
  * a recovery label against their neighbours: plans often type the easy part of a
  * repeat `Active`. Such a step is recovery when its target is clearly below a
  * work-intensity step (`PLANNED_WORK_INTENSITY_FACTOR` or more) on both sides, or
- * directly next to one at the start or end of the efforts.
+ * directly next to one at the start or end of the efforts. A longer one is recovery when
+ * it is the easy part of a repeated pattern and not much longer than the effort (CW-1363).
  *
  * A session with a main set of repeated efforts (CW-1298) has more that is not one of
  * its intervals: easy steps and ramps of any length before and after the efforts, and a
@@ -932,24 +955,56 @@ export function resolvePlannedStepTypes(
     return factors[index]! <= limit + 1e-9 && seconds <= maxZone1Seconds
   }
 
+  const longRecoveryMinGap = (index: number) => {
+    const { metric } = steps[index]!
+    return metric === 'heartRate' || metric === 'pace'
+      ? LONG_RECOVERY_MIN_GAP_HR_PACE
+      : LONG_RECOVERY_MIN_GAP
+  }
   const isLongRecovery = (index: number, level: number) => {
-    const { durationSeconds, metric, ramp } = steps[index]!
-    const minGap =
-      metric === 'heartRate' || metric === 'pace'
-        ? LONG_RECOVERY_MIN_GAP_HR_PACE
-        : LONG_RECOVERY_MIN_GAP
+    const { durationSeconds, ramp } = steps[index]!
     return (
       isWork(index) &&
       !ramp &&
       Number(durationSeconds) <= LONG_RECOVERY_MAX_SEC &&
-      isEasyNextTo(index, level, minGap)
+      isEasyNextTo(index, level, longRecoveryMinGap(index))
     )
   }
+
+  // The easy part of a repeat, such as 6 minutes after each of three 12-minute efforts: far
+  // easier than the effort before it, about as long at most, and in a pattern that repeats
+  // (CW-1363)
+  const isEasyPartOfRepeat = (index: number) => {
+    const { durationSeconds, metric, ramp } = steps[index]!
+    const seconds = Number(durationSeconds) || 0
+    const factor = factors[index]
+    if (!isWork(index) || ramp || typeof factor !== 'number' || seconds <= 0) return false
+    // An effort can have several steps, such as 8 minutes and then 4 harder ones
+    let effortSeconds = 0
+    for (let step = index - 1; hardLevels[step]! > 0; step--) {
+      effortSeconds += Number(steps[step]!.durationSeconds) || 0
+    }
+    const isVeryEasy = metric === 'power' && factor <= REPEAT_RECOVERY_LONGER_MAX_FACTOR + 1e-9
+    return (
+      seconds <= REPEAT_RECOVERY_MAX_SEC &&
+      seconds <= effortSeconds * (isVeryEasy ? REPEAT_RECOVERY_LONGER_MAX_RATIO : 1) &&
+      factor <= REPEAT_RECOVERY_MAX_FACTOR[metric ?? 'power'] + 1e-9 &&
+      isEasyNextTo(index, hardLevels[index - 1]!, longRecoveryMinGap(index))
+    )
+  }
+  const easyParts = steps.flatMap((_, index) => (isEasyPartOfRepeat(index) ? [index] : []))
+  const isRepeatRecovery = (index: number) =>
+    easyParts.includes(index) &&
+    ((hardLevels[index + 1]! > 0 && areSameEffort(steps, factors, index - 1, index + 1)) ||
+      easyParts.some((other) => other !== index && areSameEffort(steps, factors, index, other)))
+  const repeatRecoveries = steps.map((_, index) => isRepeatRecovery(index))
 
   const isBetween = steps.map((_, index) => {
     const level = Math.min(hardestBefore[index]!, hardestAfter[index]!)
     return (
-      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) || isLongRecovery(index, level)
+      (isEasyNextTo(index, level) && isCandidate(index, Infinity)) ||
+      isLongRecovery(index, level) ||
+      repeatRecoveries[index]!
     )
   })
   isBetween.forEach((between, index) => {
@@ -2426,6 +2481,7 @@ function detectIntervalsFromPlannedSteps(
       // A pause is not part of the effort that the plan asked for. A recovery can have been spent
       // in one
       if (recorded !== times) {
+        delete interval.moving_duration
         const onRecord = recorded[end]! - recorded[start]!
         // The samples of a step as long as planned are one spacing less apart than its length
         // Up to the next sample, as the pause can come right after the step
@@ -2453,75 +2509,23 @@ function detectIntervalsFromPlannedSteps(
     .filter((interval) => interval.duration > 0)
 }
 
-/** A gap has to be at least this long before it can count as a recording pause. */
-export const MIN_PAUSE_GAP_SEC = 30
+export {
+  MIN_PAUSE_GAP_SEC,
+  averageByTime,
+  estimatePauseGapSeconds,
+  sampleClock,
+  sampleCoverageSeconds
+}
 
-/** ...and also this many times the stream's typical sample spacing. */
-const PAUSE_GAP_MULTIPLE = 4
-
-/** The stream's normal sample spacing: the median step forward, 0 when there is none. */
-function sampleCadenceSeconds(times: number[]): number {
-  const gaps: number[] = []
-  for (let i = 1; i < times.length; i++) {
-    const current = times[i]
-    const previous = times[i - 1]
-    if (!Number.isFinite(current) || !Number.isFinite(previous)) continue
-    const delta = (current as number) - (previous as number)
-    if (delta > 0) gaps.push(delta)
+/** The index at which the second half of the recorded time starts. */
+export function halfTimeIndex(seconds: number[]): number {
+  const half = seconds.reduce((sum, value) => sum + value, 0) / 2
+  let elapsed = 0
+  for (let i = 0; i < seconds.length; i++) {
+    if (elapsed + seconds[i]! / 2 >= half) return i
+    elapsed += seconds[i]!
   }
-
-  if (gaps.length === 0) return 0
-
-  gaps.sort((a, b) => a - b)
-  return gaps[Math.floor(gaps.length / 2)] ?? 0
-}
-
-/**
- * Seconds after which a gap between two consecutive samples is a recording
- * pause rather than a slow sample rate.
- *
- * Derived from the stream itself so that files recorded at 1Hz, with Garmin
- * "smart recording", or at a fixed coarse interval are all judged against their
- * own normal spacing instead of a single hardcoded number.
- */
-export function estimatePauseGapSeconds(times: number[]): number {
-  return Math.max(MIN_PAUSE_GAP_SEC, sampleCadenceSeconds(times) * PAUSE_GAP_MULTIPLE)
-}
-
-/** False when the clock stands still or runs behind for more than a few samples. */
-function hasUsableClock(times: number[]): boolean {
-  let latest = -Infinity
-  let behind = 0
-  let stalled = 0
-  for (const value of times) {
-    if (value > latest) {
-      latest = value
-      stalled = 0
-      continue
-    }
-    if (value < latest) behind++
-    if (++stalled > 10) return false
-  }
-  return behind <= times.length * 0.01
-}
-
-/**
- * The seconds each sample stands for, by the same rules as `findBestWindows`: the time since the
- * previous sample, one normal step for the first and for the one that ends a pause.
- */
-export function sampleCoverageSeconds(times: number[]): number[] {
-  if (!hasUsableClock(times)) return times.map(() => 1)
-
-  const step = sampleCadenceSeconds(times) || 1
-  const pauseAfter = estimatePauseGapSeconds(times)
-  let previous: number | null = null
-
-  return times.map((time) => {
-    if (!Number.isFinite(time) || (previous !== null && time <= previous)) return 0
-    const gap: number = previous === null ? step : time - previous
-    previous = time
-    return gap > pauseAfter ? step : gap
-  })
+  return seconds.length
 }
 
 export interface BestWindow {
@@ -2875,7 +2879,11 @@ export function findPeakEfforts(
 
   const windows = findBestWindows(
     times,
-    values,
+    metric === 'power'
+      ? powerForBestEfforts(values)
+      : metric === 'heartrate'
+        ? replaceImplausibleHeartRate(values)
+        : values,
     durations.map((duration) => duration.sec),
     metric === 'power'
       ? { pauses: 'zero' }
@@ -2978,6 +2986,28 @@ function resolveZoneNumber(value: number, zones: Zone[]): number | undefined {
  * not reach out to the next block's timestamp: adjacent segments are disjoint,
  * so the second between them is claimed by exactly one of them.
  */
+/** How long the recording was paused between two samples. */
+function getPausedSeconds(times: number[], startIdx: number, endIdx: number): number {
+  const gaps: number[] = []
+  for (let i = startIdx + 1; i <= endIdx; i++) {
+    const gap = times[i]! - times[i - 1]!
+    if (gap > MIN_PAUSE_GAP_SEC) gaps.push(gap)
+  }
+  if (gaps.length === 0) return 0
+  const pauseGap = estimatePauseGapSeconds(times)
+  const cadence = sampleCadenceSeconds(times)
+  return gaps.reduce((sum, gap) => (gap > pauseGap ? sum + gap - cadence : sum), 0)
+}
+
+const coverageOf = new WeakMap<number[], number[]>()
+
+/** Kept per recording, because every interval of it asks for the same. */
+function cachedCoverageSeconds(times: number[]): number[] {
+  let seconds = coverageOf.get(times)
+  if (!seconds) coverageOf.set(times, (seconds = sampleCoverageSeconds(times)))
+  return seconds
+}
+
 function createIntervalObj(
   times: number[],
   values: number[],
@@ -2990,6 +3020,7 @@ function createIntervalObj(
   hrRefs?: HrZoneRefs
 ): Interval {
   const end = Math.min(endIdx, values.length - 1)
+  const seconds = cachedCoverageSeconds(times)
   let sum = 0
   let count = 0
   let max = -Infinity
@@ -2999,12 +3030,14 @@ function createIntervalObj(
     // A heart rate of 0 means the sensor sent no reading
     if (isHeartRate && !(raw! > 0)) continue
     const v = raw || 0
-    sum += v
+    const weight = seconds[i] ?? 0
+    sum += v * weight
     if (v > max) max = v
-    count++
+    count += weight
   }
   const isMeasured = count > 0
-  const avg = sum / count
+  // Repeated timestamps cover no time
+  const avg = isMeasured ? sum / count : 0
 
   let avgCadence: number | undefined
   if (cadenceValues) {
@@ -3014,8 +3047,8 @@ function createIntervalObj(
     for (let i = Math.max(0, startIdx); i <= cadEnd; i++) {
       const value = cadenceValues[i]
       if (Number.isFinite(value)) {
-        cadSum += value!
-        cadCount++
+        cadSum += value! * (seconds[i] ?? 0)
+        cadCount += seconds[i] ?? 0
       }
     }
     if (cadCount > 0) avgCadence = cadSum / cadCount
@@ -3039,6 +3072,7 @@ function createIntervalObj(
 
   const startTimeValue = times[startIdx] || 0
   const endTimeValue = times[endIdx] || 0
+  const pausedSeconds = getPausedSeconds(times, startIdx, endIdx)
 
   return {
     start_index: startIdx,
@@ -3046,6 +3080,9 @@ function createIntervalObj(
     start_time: startTimeValue,
     end_time: endTimeValue,
     duration: endTimeValue - startTimeValue,
+    ...(pausedSeconds > 0
+      ? { moving_duration: endTimeValue - startTimeValue - pausedSeconds }
+      : {}),
     ...(metricType === 'power' ? { avg_power: avg, max_power: max } : {}),
     ...(metricType === 'heartrate' && isMeasured ? { avg_heartrate: avg, max_heartrate: max } : {}),
     ...(metricType === 'pace' ? { avg_pace: avg } : {}),
@@ -3069,9 +3106,10 @@ function createIntervalObj(
  */
 export function calculateHeartRateRecovery(
   times: number[],
-  hrValues: number[]
+  recordedHr: number[]
 ): { peakHr: number; peakTime: number; recoveryHr: number; drops: number } | null {
-  if (!hrValues || hrValues.length === 0) return null
+  if (!recordedHr || recordedHr.length === 0) return null
+  const hrValues = replaceImplausibleHeartRate(recordedHr)
 
   // Find max HR index
   let maxHr = -Infinity
@@ -3087,87 +3125,100 @@ export function calculateHeartRateRecovery(
 
   if (maxIdx === -1) return null
 
-  // Look ahead 60 seconds (or closest available)
   const peakTime = times[maxIdx]
   if (peakTime === undefined) return null
 
-  const targetTime = peakTime + 60
+  const recoveryHr = heartRateAfter(times, hrValues, maxIdx, 60, estimatePauseGapSeconds(times))
+  if (recoveryHr === null) return null
+  return { peakHr: maxHr, peakTime, recoveryHr, drops: maxHr - recoveryHr }
+}
 
-  let recoveryIdx = -1
+/**
+ * The reading closest to `offset` seconds after a sample. Null when there is none near that time,
+ * or when the recording paused in between.
+ */
+function heartRateAfter(
+  times: number[],
+  hrValues: number[],
+  fromIndex: number,
+  offset: number,
+  pauseAfter: number
+): number | null {
+  const target = times[fromIndex]! + offset
+  const tolerance = Math.min(10, offset / 4)
+  let closest: number | null = null
+  let distance = Infinity
 
-  for (let i = maxIdx + 1; i < times.length; i++) {
+  for (let i = fromIndex + 1; i < times.length; i++) {
+    const time = times[i]!
+    if (time > target + tolerance || time - times[i - 1]! > pauseAfter) break
     // 0 means the sensor sent no reading
-    if (!(hrValues[i]! > 0)) continue
-    // If the readings end before 60s, this stays the last one
-    const currentTime = times[i]
-    // A reading long after the minute (sensor gap) is not a one-minute recovery
-    if (currentTime !== undefined && currentTime > targetTime + 15) break
-    recoveryIdx = i
-    if (currentTime !== undefined && currentTime >= targetTime) break
-  }
-
-  if (recoveryIdx !== -1) {
-    const recoveryHr = hrValues[recoveryIdx]
-    if (recoveryHr !== undefined) {
-      return {
-        peakHr: maxHr,
-        peakTime,
-        recoveryHr,
-        drops: maxHr - recoveryHr
-      }
+    if (!(hrValues[i]! > 0) || time < target - tolerance) continue
+    if (Math.abs(time - target) < distance) {
+      distance = Math.abs(time - target)
+      closest = hrValues[i]!
     }
   }
+  return closest
+}
 
-  return null
+/** How long the heart rate takes to settle, in minutes. Decoupling is measured after it. */
+export function decouplingWarmupMinutes(
+  sportSettings: { warmupTime?: number | null } | null | undefined
+): number {
+  return Math.min(15, Math.max(10, Number(sportSettings?.warmupTime || 10)))
 }
 
 /**
  * Calculate Aerobic Decoupling (Pw:HR)
  * Measures aerobic endurance by comparing Efficiency Factor (Power/HR)
- * in the first half vs second half of the data.
+ * in the first half vs second half of the data. For a whole workout, `skipSeconds` leaves out its
+ * warm-up. With speed instead of power, `workAbove` is the speed of standing still.
  */
 export function calculateAerobicDecoupling(
   times: number[],
   powerValues: number[],
-  hrValues: number[]
+  hrValues: number[],
+  { skipSeconds = 0, workAbove = 10 }: { skipSeconds?: number; workAbove?: number } = {}
 ): number | null {
-  if (
-    !powerValues ||
-    !hrValues ||
-    powerValues.length !== hrValues.length ||
-    powerValues.length < 600
-  ) {
-    // Need at least 10 minutes of data
-    return null
-  }
+  if (!powerValues || !hrValues || powerValues.length !== hrValues.length) return null
+
+  const covered =
+    times?.length === powerValues.length ? sampleCoverageSeconds(times) : powerValues.map(() => 1)
+  const total = (seconds: number[]) => seconds.reduce((sum, value) => sum + value, 0)
+  // Need at least 10 minutes of data
+  if (total(covered) < 600) return null
 
   // Filter out zeros and non-moving time (simplification: just zeros in power/hr)
-  const validData: { p: number; h: number }[] = []
+  const power: number[] = []
+  const hr: number[] = []
+  const seconds: number[] = []
+  const start = (times?.[0] ?? 0) + skipSeconds
   for (let i = 0; i < powerValues.length; i++) {
+    if (skipSeconds > 0 && (times?.[i] ?? i) < start) continue
     const p = powerValues[i]
     const h = hrValues[i]
-    if (p !== undefined && h !== undefined && p > 10 && h > 40) {
-      validData.push({ p, h })
+    if (p !== undefined && h !== undefined && p > workAbove && h > 40) {
+      power.push(p)
+      hr.push(h)
+      seconds.push(covered[i]!)
     }
   }
 
-  if (validData.length < 300) return null
+  if (total(seconds) < 300) return null
 
-  // Split into two halves
-  const midPoint = Math.floor(validData.length / 2)
-  const firstHalf = validData.slice(0, midPoint)
-  const secondHalf = validData.slice(midPoint)
+  const half = halfTimeIndex(seconds)
 
   // Calculate Efficiency Factor (EF) = AvgPower / AvgHR
-  const getEF = (data: { p: number; h: number }[]) => {
-    if (data.length === 0) return 0
-    const avgP = data.reduce((sum, d) => sum + d.p, 0) / data.length
-    const avgH = data.reduce((sum, d) => sum + d.h, 0) / data.length
-    return avgH > 0 ? avgP / avgH : 0
+  const getEF = (from: number, to?: number) => {
+    const weights = seconds.slice(from, to)
+    const avgP = averageByTime(power.slice(from, to), weights)
+    const avgH = averageByTime(hr.slice(from, to), weights)
+    return avgP && avgH ? avgP / avgH : 0
   }
 
-  const ef1 = getEF(firstHalf)
-  const ef2 = getEF(secondHalf)
+  const ef1 = getEF(0, half)
+  const ef2 = getEF(half)
 
   if (ef1 === 0) return null
 
@@ -3178,19 +3229,28 @@ export function calculateAerobicDecoupling(
 
 /**
  * Calculate Coasting Statistics
- * Measures time spent not pedaling while moving.
+ * Measures time spent not pedaling while moving. Time in which the power meter was off, null in
+ * `powerValues`, only counts while the cadence shows pedalling.
  */
 export function calculateCoastingStats(
   times: number[],
-  powerValues: number[],
+  powerValues: (number | null)[],
   cadenceValues: number[],
-  velocityValues?: number[]
+  velocityValues?: number[],
+  /** For a segment, in which a cadence sensor can read nothing but zeros. */
+  hasCadence = cadenceValues?.some((value) => value > 0)
 ): { totalTime: number; percentTime: number; eventCount: number } {
-  if (!powerValues || powerValues.length === 0) {
+  const length = powerValues?.length || (hasCadence ? cadenceValues.length : 0)
+  if (length === 0) {
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
   }
 
+  const covered = sampleCoverageSeconds(times)
+  const pauseAfter = estimatePauseGapSeconds(times)
+  const hasVelocity = velocityValues && velocityValues.length > 0
+
   let coastingTime = 0
+  let recordedTime = 0
   let coastingEvents = 0
   let inCoasting = false
 
@@ -3199,20 +3259,27 @@ export function calculateCoastingStats(
   const minCadence = 20
   const minVelocity = 2.0 // m/s (~7.2 km/h) - ensuring we are moving, not stopped
 
-  for (let i = 0; i < powerValues.length; i++) {
-    const p = powerValues[i]
-    const c = cadenceValues?.length ? cadenceValues[i] : 0
-    const v = velocityValues?.length ? velocityValues[i] : 5 // Assume moving if no velocity stream
+  for (let i = 0; i < length; i++) {
+    const p = powerValues?.[i]
+    const c = hasCadence ? cadenceValues[i] : undefined
+    const v = hasVelocity ? velocityValues[i] : 5 // Assume moving if no velocity stream
+    const seconds = covered[i] ?? 0
+    // Zero cadence tells nothing here, because it often comes from the same meter
+    if (p === null && !(c !== undefined && c > minCadence)) {
+      inCoasting = false
+      continue
+    }
+    recordedTime += seconds
+    if (i > 0 && times[i]! - times[i - 1]! > pauseAfter) inCoasting = false
 
-    if (p === undefined || c === undefined || v === undefined) continue
+    if (v === undefined || v === null) continue
+    // Cadence tells best whether the rider pedals; without it, power has to do.
+    const reading = c ?? p
+    if (reading === undefined || reading === null) continue
+    const isPedaling = c !== undefined && c !== null ? c > minCadence : reading > minPower
 
-    // Check if moving but not pedaling
-    // If cadence data exists, rely on it primarily. If not, use power < 10W.
-    const isPedaling = cadenceValues?.length ? c > minCadence : p > minPower
-    const isMoving = v > minVelocity
-
-    if (isMoving && !isPedaling) {
-      coastingTime++ // Assuming 1s intervals roughly
+    if (v > minVelocity && !isPedaling) {
+      coastingTime += seconds
 
       if (!inCoasting) {
         inCoasting = true
@@ -3223,13 +3290,9 @@ export function calculateCoastingStats(
     }
   }
 
-  const firstTime = times[0]
-  const lastTime = times[times.length - 1]
-  const totalDuration = firstTime !== undefined && lastTime !== undefined ? lastTime - firstTime : 0
-
   return {
-    totalTime: coastingTime,
-    percentTime: totalDuration > 0 ? (coastingTime / totalDuration) * 100 : 0,
+    totalTime: Math.round(coastingTime),
+    percentTime: recordedTime > 0 ? (coastingTime / recordedTime) * 100 : 0,
     eventCount: coastingEvents
   }
 }
@@ -3239,111 +3302,78 @@ export interface Surge {
   duration: number
   avg_power: number
   max_power: number
-  cost_avg_power: number // Avg power in the 60s AFTER the surge
+  /** Average power in the 60 s after the surge, null when the recording does not cover them. */
+  cost_avg_power: number | null
 }
 
 /**
  * Detect "Matches" (Surges) and their cost
  * Identifies efforts > threshold (e.g. 120% FTP) and analyzes subsequent fade.
  */
-export function detectSurgesAndFades(times: number[], powerValues: number[], ftp: number): Surge[] {
+export function detectSurgesAndFades(
+  times: number[],
+  powerValues: (number | null)[],
+  ftp: number
+): Surge[] {
   if (!powerValues || !ftp || ftp === 0) return []
 
   const surgeThreshold = ftp * 1.2 // 120% FTP
   const minSurgeDuration = 10 // seconds
   const recoveryWindow = 60 // seconds to analyze after surge
 
+  const { seconds, pauses } =
+    times.length === powerValues.length ? sampleClock(times) : sampleClock(powerValues.map(() => 0))
   const surges: Surge[] = []
-  let inSurge = false
-  let startIndex = 0
+  let startIndex = -1
 
-  // 1. Detect candidate segments
-  const candidates: { start: number; end: number }[] = []
-
-  for (let i = 0; i < powerValues.length; i++) {
-    const p = powerValues[i]
-    if (p === undefined) continue
-
-    if (p >= surgeThreshold) {
-      if (!inSurge) {
-        inSurge = true
-        startIndex = i
-      }
-    } else {
-      if (inSurge) {
-        inSurge = false
-        // Check duration (assuming 1s intervals for simplicity, or use times)
-        const tStart = times[startIndex]
-        const tCurrent = times[i]
-
-        if (tStart !== undefined && tCurrent !== undefined) {
-          const duration = tCurrent - tStart
-          if (duration >= minSurgeDuration) {
-            candidates.push({ start: startIndex, end: i })
-          }
-        }
-      }
-    }
-  }
-
-  // Handle surge at end of workout
-  if (inSurge) {
-    const tStart = times[startIndex]
-    const tLast = times[times.length - 1]
-
-    if (tStart !== undefined && tLast !== undefined) {
-      const duration = tLast - tStart
-      if (duration >= minSurgeDuration) {
-        candidates.push({ start: startIndex, end: times.length - 1 })
-      }
-    }
-  }
-
-  // 2. Process Surges
-  // Merge close surges? For now, keep distinct to see repeated attacks.
-
-  candidates.forEach((cand) => {
-    const end = Math.min(cand.end, powerValues.length - 1)
+  const averageAfter = (endIndex: number): number | null => {
+    let elapsed = 0
+    let covered = 0
     let sum = 0
-    let count = 0
-    let max = -Infinity
-    for (let i = Math.max(0, cand.start); i <= end; i++) {
-      const v = powerValues[i] || 0
-      sum += v
-      if (v > max) max = v
-      count++
+    for (let i = endIndex + 1; i < powerValues.length && elapsed < recoveryWindow; i++) {
+      elapsed += pauses[i]!
+      const weight = Math.min(seconds[i]!, recoveryWindow - elapsed)
+      if (weight <= 0) continue
+      elapsed += weight
+      // The power meter was off
+      if (powerValues[i] === null) continue
+      covered += weight
+      sum += (powerValues[i] || 0) * weight
     }
-    const avg = sum / count
+    return covered >= recoveryWindow * 0.9 ? Math.round(sum / covered) : null
+  }
 
-    // Calculate "Cost" - power in the recovery window
-    // Look ahead 60s
-    let costSum = 0
-    let costCount = 0
-    const recoveryEndIndex = Math.min(powerValues.length - 1, cand.end + recoveryWindow)
-
-    for (let k = cand.end + 1; k <= recoveryEndIndex; k++) {
-      const val = powerValues[k]
-      if (val !== undefined) {
-        costSum += val
-        costCount++
-      }
+  const endSurge = (endIndex: number) => {
+    if (startIndex < 0) return
+    let duration = 0
+    let sum = 0
+    let max = 0
+    for (let i = startIndex; i <= endIndex; i++) {
+      duration += seconds[i]!
+      sum += powerValues[i]! * seconds[i]!
+      max = Math.max(max, powerValues[i]!)
     }
-
-    const costAvg = costCount > 0 ? costSum / costCount : 0
-
-    const tStart = times[cand.start]
-    const tEnd = times[cand.end]
-
-    if (tStart !== undefined && tEnd !== undefined) {
+    if (duration >= minSurgeDuration) {
       surges.push({
-        start_time: tStart,
-        duration: tEnd - tStart,
-        avg_power: Math.round(avg),
+        start_time: times[startIndex] ?? startIndex,
+        duration: Math.round(duration),
+        avg_power: Math.round(sum / duration),
         max_power: Math.round(max),
-        cost_avg_power: Math.round(costAvg)
+        cost_avg_power: averageAfter(endIndex)
       })
     }
-  })
+    startIndex = -1
+  }
+
+  for (let i = 0; i < powerValues.length; i++) {
+    if (pauses[i]! > 0) endSurge(i - 1)
+    if (powerValues[i]! >= surgeThreshold) {
+      if (startIndex < 0) startIndex = i
+    } else {
+      endSurge(i - 1)
+    }
+  }
+  endSurge(powerValues.length - 1)
 
   return surges
 }
@@ -3365,44 +3395,37 @@ interface RecoveryRate {
  */
 export function calculateRecoveryRateTrend(
   times: number[],
-  hrStream: number[],
+  recordedHr: number[],
   intervals: Interval[]
 ): RecoveryRate[] {
-  if (!hrStream || hrStream.length === 0 || !intervals) return []
+  if (!recordedHr || recordedHr.length === 0 || !intervals) return []
+  const hrStream = replaceImplausibleHeartRate(recordedHr)
 
   const workIntervals = intervals.filter((i) => i.type === 'WORK')
   const results: RecoveryRate[] = []
+  const pauseAfter = estimatePauseGapSeconds(times)
 
   workIntervals.forEach((interval, idx) => {
     const endIdx = interval.end_index
     const peakHr = hrStream[endIdx]
     const endTime = times[endIdx]
 
-    if (peakHr === undefined || endTime === undefined) return
+    if (!(peakHr! > 0) || endTime === undefined) return
 
-    const getHrAtOffset = (offset: number) => {
-      const targetTime = endTime + offset
-      for (let i = endIdx; i < times.length; i++) {
-        const t = times[i]
-        if (t !== undefined && t >= targetTime) return hrStream[i] || null
-      }
-      return null
-    }
-
-    const hr30s = getHrAtOffset(30)
-    const hr60s = getHrAtOffset(60)
-    const hr90s = getHrAtOffset(90)
+    const [hr30s, hr60s, hr90s] = [30, 60, 90].map((offset) =>
+      heartRateAfter(times, hrStream, endIdx, offset, pauseAfter)
+    ) as [number | null, number | null, number | null]
 
     results.push({
       intervalIndex: idx,
       startTime: endTime,
-      peakHr,
+      peakHr: peakHr!,
       hr30s,
       hr60s,
       hr90s,
-      drop30s: hr30s !== null ? peakHr - hr30s : null,
-      drop60s: hr60s !== null ? peakHr - hr60s : null,
-      drop90s: hr90s !== null ? peakHr - hr90s : null
+      drop30s: hr30s !== null ? peakHr! - hr30s : null,
+      drop60s: hr60s !== null ? peakHr! - hr60s : null,
+      drop90s: hr90s !== null ? peakHr! - hr90s : null
     })
   })
 

@@ -14,6 +14,7 @@ const { state, tx, globalClient } = vi.hoisted(() => {
   const state = { writes: [] as string[], committed: [] as string[], failOn: '' }
   const client = (log: (name: string) => void) => ({
     $queryRaw: async () => [],
+    event: { findMany: async () => [] },
     trainingPlan: {
       findFirst: async () => ({
         id: 'plan-a',

@@ -120,7 +120,7 @@
                   :label="t('team_remove')"
                   @click="
                     () => {
-                      void confirmRemoveCoach(rel.coach)
+                      void confirmRemoveCoach(rel)
                     }
                   "
                 />
@@ -267,8 +267,21 @@
   <UModal
     v-model:open="isRemoveModalOpen"
     :title="t('team_remove_coach')"
-    :description="t('team_remove_coach_desc', { name: coachToRemove?.name ?? '' })"
+    :description="
+      sharedTeamNames
+        ? t('team_remove_coach_shared_desc', {
+            name: coachToRemove?.name ?? '',
+            teams: sharedTeamNames
+          })
+        : t('team_remove_coach_desc', { name: coachToRemove?.name ?? '' })
+    "
   >
+    <template v-if="sharedTeamNames" #body>
+      <UCheckbox
+        v-model="leaveTeams"
+        :label="t('team_remove_leave_teams', { teams: sharedTeamNames })"
+      />
+    </template>
     <template #footer>
       <UButton
         :label="t('team_action_cancel')"
@@ -301,7 +314,11 @@
   >
     <template #body>
       <div class="space-y-4">
-        <UFormField :label="t('team_name_label')" :help="t('team_name_help')">
+        <UFormField
+          :label="t('team_name_label')"
+          :help="t('team_name_help')"
+          :error="teamNameError"
+        >
           <UInput v-model="newTeam.name" :placeholder="t('team_name_placeholder')" class="w-full" />
         </UFormField>
         <UFormField :label="t('group_description_label')" :help="t('team_description_help')">
@@ -355,10 +372,10 @@
           "
         >
           <UInput
-            v-model="joinCode"
+            :model-value="joinCode"
             placeholder="INVITE-CODE"
             class="text-center text-xl w-full"
-            maxlength="10"
+            @update:model-value="joinCode = extractInviteCode(String($event ?? ''))"
           />
         </UFormField>
       </div>
@@ -392,6 +409,7 @@
 <script setup lang="ts">
   import { createReusableTemplate } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
+  import { extractInviteCode } from '~/utils/invite-code'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
   const { serverError } = useServerMessage()
@@ -441,12 +459,27 @@
   const isCreateTeamModalOpen = ref(false)
   const isJoinTeamModalOpen = ref(false)
   const coachToRemove = ref<any>(null)
+  const sharedTeamNames = ref('')
+  const leaveTeams = ref(true)
 
   const newTeam = ref({
     name: '',
     description: ''
   })
   const joinCode = ref('')
+
+  const triedToCreateTeam = ref(false)
+  const teamNameError = computed(() =>
+    triedToCreateTeam.value && newTeam.value.name.trim().length < 2
+      ? t.value('name_too_short')
+      : undefined
+  )
+  // What was typed before Cancel does not come back.
+  watch(isCreateTeamModalOpen, () => {
+    triedToCreateTeam.value = false
+    newTeam.value = { name: '', description: '' }
+  })
+  watch(isJoinTeamModalOpen, () => (joinCode.value = ''))
 
   const toast = useToast()
   const router = useRouter()
@@ -477,7 +510,8 @@
   }
 
   async function createTeam() {
-    if (!newTeam.value.name) return
+    triedToCreateTeam.value = true
+    if (teamNameError.value) return
     creatingTeam.value = true
     try {
       await $fetch<any, string & {}>('/api/coaching/teams', {
@@ -501,7 +535,7 @@
     try {
       await $fetch<any, string & {}>('/api/coaching/teams/accept', {
         method: 'POST',
-        body: { code: joinCode.value.toUpperCase() }
+        body: { code: joinCode.value }
       })
       toast.add({ title: t.value('join_toast_team'), color: 'success' })
       isJoinTeamModalOpen.value = false
@@ -535,8 +569,12 @@
     }
   }
 
-  function confirmRemoveCoach(coach: any) {
-    coachToRemove.value = coach
+  function confirmRemoveCoach(relationship: any) {
+    coachToRemove.value = relationship.coach
+    sharedTeamNames.value = (relationship.sharedTeams || [])
+      .map((team: { name: string }) => team.name)
+      .join(', ')
+    leaveTeams.value = true
     isRemoveModalOpen.value = true
   }
 
@@ -545,7 +583,8 @@
     removingCoach.value = true
     try {
       await $fetch<any, string & {}>(`/api/coaching/coaches/${coachToRemove.value.id}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        query: sharedTeamNames.value && leaveTeams.value ? { leaveTeams: true } : undefined
       })
       toast.add({ title: t.value('team_toast_coach_removed'), color: 'success' })
       // Coaching pages in the menu depend on it

@@ -5,9 +5,10 @@ import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WellnessModal from '../../../../app/components/WellnessModal.vue'
 
-const completed = vi.hoisted(() => new Map<string, () => Promise<void>>())
+const completed = vi.hoisted(() => new Map<string, (run?: unknown) => Promise<void>>())
 mockNuxtImport('useUserRunsState', () => () => ({
-  onTaskCompleted: (task: string, handler: () => Promise<void>) => completed.set(task, handler),
+  onTaskCompleted: (task: string, handler: (run?: unknown) => Promise<void>) =>
+    completed.set(task, handler),
   onTaskFailed: vi.fn()
 }))
 
@@ -19,7 +20,7 @@ vi.mock('@tolgee/vue', () => ({
 const openWith = async (
   wellness: Record<string, unknown>,
   trend: unknown[] = [],
-  { createdOpen = false } = {}
+  initiallyOpen = false
 ) => {
   // The analysis request never settles, which keeps the modal in its analyzing state
   const fetchMock = vi.fn((url: string, options?: { method?: string; body?: object }) => {
@@ -33,12 +34,12 @@ const openWith = async (
   })
   vi.stubGlobal('$fetch', fetchMock)
   const wrapper = await mountSuspended(WellnessModal, {
-    props: { open: createdOpen, date: new Date('2026-01-02T00:00:00Z') },
+    props: { open: initiallyOpen, date: new Date('2026-01-02T00:00:00Z') },
     global: {
       stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
     }
   })
-  if (!createdOpen) await wrapper.setProps({ open: true })
+  await wrapper.setProps({ open: true })
   await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_modal_insights'))
   const card = () =>
     wrapper
@@ -50,6 +51,11 @@ const openWith = async (
 describe('WellnessModal empty-state analysis card', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('loads the selected day on a lazy first mount', async () => {
+    const { fetchMock } = await openWith({ id: 'day' }, [], true)
+    expect(fetchMock).toHaveBeenCalledWith('/api/wellness/2026-01-02')
   })
 
   it('shows a spinner and analyzing text while the analysis runs', async () => {
@@ -70,21 +76,19 @@ describe('WellnessModal empty-state analysis card', () => {
   })
 })
 
-describe('WellnessModal created open (CW-1424)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('loads the day, as the dashboard and the activities page need it', async () => {
-    const { fetchMock } = await openWith({ id: 'wellness-1' }, [], { createdOpen: true })
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/wellness/2026-01-02')
-  })
-})
-
 describe('WellnessModal logs', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('notifies the page once after the save succeeds and never on failure', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'day', mood: 7 })
+    const vm = wrapper.vm as any
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    await vm.saveWellness()
+    expect(wrapper.emitted('saved')).toBeUndefined()
+    await vm.saveWellness()
+    expect(wrapper.emitted('saved')).toEqual([[]])
   })
 
   it('saves only what the athlete changed, more than once', async () => {
@@ -108,6 +112,44 @@ describe('WellnessModal logs', () => {
   })
 })
 
+describe('WellnessModal scores in the middle (CW-1301)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('saves a 5 that the athlete clicked on an empty score only', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: null, stress: 5 })
+    const saveButton = () =>
+      wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('wellness_modal_save_logs'))!
+    const sliders = wrapper.findAll('[role="slider"]')
+    expect(sliders).toHaveLength(4)
+    expect(saveButton().attributes('disabled')).toBeDefined()
+
+    await sliders[1]!.trigger('pointerup')
+    expect(saveButton().attributes('disabled')).toBeDefined()
+
+    await sliders[0]!.trigger('pointerup')
+    await saveButton().trigger('click')
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/wellness/wellness-1',
+        expect.objectContaining({ body: { mood: 5 } })
+      )
+    )
+  })
+
+  it('saves a 5 that the athlete came back to with the keyboard', async () => {
+    const { wrapper } = await openWith({ id: 'wellness-1', mood: null })
+    const slider = wrapper.findAll('[role="slider"]')[0]!
+    await slider.trigger('keydown', { key: 'ArrowRight' })
+    expect((wrapper.vm as any).changedValues).toEqual({ mood: 6 })
+    await slider.trigger('keydown', { key: 'ArrowLeft' })
+    expect((wrapper.vm as any).changedValues).toEqual({ mood: 5 })
+  })
+})
+
 describe('WellnessModal reload after an analysis (CW-1343)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -121,7 +163,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     // The record changed elsewhere in the meantime
     Object.assign(stored, { mood: 9, customMetrics: { a: 1, b: 5 } })
 
-    await completed.get('analyze-wellness')!()
+    await completed.get('analyze-wellness')!({})
     await flushPromises()
     await wrapper
       .findAll('button')
@@ -130,7 +172,8 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
 
     expect(wrapper.find('textarea').element.value).toBe('Slept badly')
     const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')!
-    expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2, b: 5 } })
+    // Only the edited metric is sent, so the server keeps what is stored for the other one
+    expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2 } })
   })
 
   /** Answers the requests for a day only when the test says so. */
@@ -150,7 +193,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     const modal = wrapper.vm as any
     const answers = holdDays(fetchMock)
 
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     modal.localWellness.comments = 'Slept badly'
     await modal.saveWellness()
     answers[0]!.resolve({ id: 'wellness-1', mood: 7 })
@@ -169,7 +212,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     const answers = holdDays(fetchMock)
     modal.localWellness.comments = 'Of the first day'
 
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     await wrapper.setProps({ date: new Date('2026-01-03T00:00:00Z') })
     expect(answers.map(({ url }) => url.slice(-2))).toEqual(['02', '03'])
     answers[1]!.resolve({ id: 'wellness-2', mood: 3 })
@@ -205,7 +248,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
 
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     answers.forEach(({ resolve }) => resolve({ id: 'wellness-1', mood: 7 }))
     await reload
 
@@ -283,5 +326,80 @@ describe('WellnessModal sleep and readiness', () => {
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('+10%'))
     expect(wrapper.text()).toContain('77%')
+  })
+})
+
+describe('WellnessModal editor, trends and advice', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not send back a value that another device changed before the last save', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 4, soreness: 3 })
+    const modal = wrapper.vm as any
+    const normal = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string, options?: any) =>
+      options?.method === 'PATCH'
+        ? Promise.resolve({
+            success: true,
+            wellness: { id: 'wellness-1', mood: 4, soreness: 8, ...options.body }
+          })
+        : normal(url, options)
+    )
+
+    modal.localWellness.mood = 6
+    await modal.saveWellness()
+
+    expect(modal.localWellness.soreness).toBe(8)
+    modal.localWellness.comments = 'Better'
+    expect(modal.changedValues).toEqual({ comments: 'Better' })
+  })
+
+  it('compares a reading with the days before it only', async () => {
+    const day = (date: string, hrv: number) => ({ date: `2026-01-${date}`, hrv })
+    const { wrapper } = await openWith({ id: 'day', hrv: 30, restingHr: 50 }, [
+      day('01', 60),
+      day('02', 30)
+    ])
+    await vi.waitFor(() => expect(wrapper.text()).toContain('-50%'))
+    // Resting HR has no earlier reading, so it has no trend
+    expect(wrapper.findAllComponents({ name: 'TrendIndicator' })).toHaveLength(1)
+  })
+
+  it('advises rest on a low recovery score despite a good HRV and night', async () => {
+    const { wrapper } = await openWith({
+      id: 'day',
+      recoveryScore: 10,
+      hrv: 65,
+      sleepHours: 8
+    })
+    expect(wrapper.text()).toContain('wellness_modal_rec_low')
+    expect(wrapper.text()).not.toContain('wellness_modal_rec_good')
+  })
+})
+
+describe('WellnessModal extras', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['/trend', '/definitions'])('keeps the day when %s fails', async (failing) => {
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url.includes(failing)) throw new Error('offline')
+      if (url.includes('/trend') || url.includes('/definitions')) return []
+      return { id: 'day', mood: 7 }
+    })
+    const wrapper = await mountSuspended(WellnessModal, {
+      props: { open: true, date: new Date('2026-01-02T00:00:00Z') },
+      global: {
+        stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
+      }
+    })
+    await flushPromises()
+
+    expect((wrapper.vm as any).wellnessData?.id).toBe('day')
+    expect((wrapper.vm as any).fetchError).toBeNull()
+    expect(wrapper.text()).toContain('wellness_modal_insights')
+    wrapper.unmount()
   })
 })

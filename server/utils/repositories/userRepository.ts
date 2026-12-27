@@ -1,25 +1,83 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
+import { namedWorkoutSport, usesGeneralFtp } from '../../../shared/workout-support-matrix'
+import { findSportProfile } from '../../../shared/sport-family'
+import { sportSettingsRepository } from './sportSettingsRepository'
 
-/** Parts of the types of sports, besides cycling, in which power is measured. */
-const OTHER_POWER_SPORTS = [
-  'run',
-  'treadmill',
-  'jog',
-  'walk',
-  'hik',
-  'swim',
-  'row',
-  'kayak',
-  'canoe',
-  'paddl',
-  'ski',
-  'elliptical',
-  'stair'
-]
+/** Devices can sync a few days late. */
+const RECENT_WORKOUT_MS = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * What an athlete's FTP of any day follows from, oldest first. For charts that ask it for each of
+ * hundreds of workouts, which would search the whole history several times for each.
+ */
+export async function loadFtpHistory(userId: string) {
+  const [settings, user, workouts, changes] = await Promise.all([
+    sportSettingsRepository.getByUserId(userId),
+    prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } }),
+    prisma.workout.findMany({
+      where: { userId, isDuplicate: false, ftp: { gt: 0 } },
+      orderBy: { date: 'asc' },
+      select: { ftp: true, date: true, type: true, source: true, intensity: true }
+    }),
+    prisma.metricHistory.findMany({
+      where: { userId, type: 'FTP', source: 'MANUAL' },
+      orderBy: { date: 'asc' },
+      select: { value: true, oldValue: true, date: true }
+    })
+  ])
+  return { settings, user, workouts, changes }
+}
+
+export type FtpHistory = Awaited<ReturnType<typeof loadFtpHistory>>
+type DateRange = { gt: Date } | { lte: Date }
+
+/** The row next to a date in rows that are sorted by theirs: the last one up to it or the first after. */
+function findNearest<T extends { date: Date }>(
+  rows: T[],
+  range: DateRange,
+  matches: (row: T) => boolean = () => true
+): T | null {
+  const found =
+    'gt' in range
+      ? rows.find((row) => row.date > range.gt && matches(row))
+      : rows.findLast((row) => row.date <= range.lte && matches(row))
+  return found ?? null
+}
+
+/** The stored activity types that share a threshold power with this one. */
+async function findTypesOfSport(
+  userId: string,
+  activityType: string | null | undefined,
+  sharesFtp: (type: string | null) => boolean,
+  history?: FtpHistory
+) {
+  // An activity that names no sport may be a ride, and a triathlon is measured by the cycling FTP.
+  const sportOf = (type?: string | null) =>
+    usesGeneralFtp(type) ? 'ride' : (namedWorkoutSport(type) ?? 'ride')
+  const sport = sportOf(activityType)
+  const stored = history
+    ? Array.from(new Set(history.workouts.map(({ type }) => type)), (type) => ({ type }))
+    : await prisma.workout.groupBy({
+        by: ['type'],
+        where: { userId, isDuplicate: false, ftp: { gt: 0 } }
+      })
+  return [
+    activityType ?? null,
+    ...stored.flatMap(({ type }) => (sportOf(type) === sport && sharesFtp(type) ? [type] : []))
+  ]
+}
 
 export const userRepository = {
+  async getUiLanguage(userId: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { uiLanguage: true }
+    })
+    return user?.uiLanguage
+  },
+
   /**
    * Get full user details by ID
    */
@@ -49,47 +107,109 @@ export const userRepository = {
   },
 
   /**
-   * Get the effective (cycling) FTP for a user at a specific date.
-   * Strategy:
-   * 1. Look for a workout on or before the given date that has a recorded FTP. Intervals.icu
-   *    records another one on workouts of other sports.
-   * 2. If found, use that workout's FTP (snapshot).
-   * 3. If not found (e.g. date is before first workout), use the current user FTP.
-   * 4. Return null if nothing is set; an assumed FTP would produce a made-up load.
+   * The FTP that an athlete had in a sport on the day of a workout which does not name its own.
+   * An FTP never counts for another sport. In this order:
+   * 1. For a workout of the last days, the one in the sport profile now, or else the general one,
+   *    unless the athlete changed that since.
+   * 2. The last one known up to that day: from a workout of the sport or a change of the general FTP.
+   * 3. The first one known after that day, which is closer to it than today's.
+   * 4. The one in the profile now, as in 1.
+   * Null if nothing is set; an assumed FTP would produce a made-up load.
    */
-  async findFtpForDate(userId: string, date: Date): Promise<number | null> {
-    // 1. Try to find the most recent workout before or on this date with an FTP
-    const workout = await prisma.workout.findFirst({
-      where: {
-        userId,
-        date: { lte: date },
-        ftp: { not: null },
-        OR: [
-          { type: null },
-          {
-            NOT: {
-              OR: OTHER_POWER_SPORTS.map((sport) => ({
-                type: { contains: sport, mode: 'insensitive' }
-              }))
-            }
-          }
-        ]
-      },
-      orderBy: { date: 'desc' },
-      select: { ftp: true }
-    })
-
-    if (workout?.ftp) {
-      return workout.ftp
+  async findFtpForDate(
+    userId: string,
+    date: Date,
+    activityType?: string | null,
+    /** Answers from this instead of the database. */
+    history?: FtpHistory
+  ): Promise<number | null> {
+    const [settings, user] = history
+      ? [history.settings, history.user]
+      : await Promise.all([
+          sportSettingsRepository.getByUserId(userId),
+          prisma.user.findUnique({ where: { id: userId }, select: { ftp: true } })
+        ])
+    const generalFtp = user?.ftp || null
+    /** The profile with an FTP of its own. Null for a sport that has the general one. */
+    const findOwnProfile = (type?: string | null) => {
+      const profile = findSportProfile<any>(settings, type)
+      return !profile?.ftp || profile.isDefault || profile.ftp === generalFtp ? null : profile
+    }
+    const profile = findSportProfile<any>(settings, activityType)
+    const ownProfile = findOwnProfile(activityType)
+    const currentFtp: number | null = profile?.ftp || generalFtp
+    const findWorkout = async (range: DateRange, order: Prisma.SortOrder) => {
+      if (history) {
+        return findNearest(
+          history.workouts,
+          range,
+          ({ type, source, intensity }) =>
+            types.includes(type) && (!ownProfile || source === 'intervals' || intensity !== null)
+        )
+      }
+      return prisma.workout.findFirst({
+        where: {
+          userId,
+          isDuplicate: false,
+          OR: types.map((type) => ({ type })),
+          date: range,
+          ftp: { gt: 0 },
+          // Our calculation used to store the FTP of any sport, and left the intensity empty.
+          ...(ownProfile && {
+            AND: { OR: [{ source: 'intervals' }, { intensity: { not: null } }] }
+          })
+        },
+        orderBy: { date: order },
+        select: { ftp: true, date: true }
+      })
+    }
+    // Only changes of the general FTP are logged. A sport with an FTP of its own does not follow it.
+    const findChange = async (range: DateRange, order: Prisma.SortOrder) => {
+      if (ownProfile) return null
+      return history
+        ? findNearest(history.changes, range)
+        : prisma.metricHistory.findFirst({
+            // Detected values are proposals, which the athlete may not have accepted.
+            where: { userId, type: 'FTP', source: 'MANUAL', date: range },
+            orderBy: { date: order },
+            select: { value: true, oldValue: true, date: true }
+          })
     }
 
-    // 2. Fallback to current user profile FTP
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { ftp: true }
-    })
+    if (currentFtp && Date.now() - date.getTime() < RECENT_WORKOUT_MS) {
+      // A change made since then, such as after a test, counts from its own day on.
+      const change = await findChange({ gt: date }, 'asc')
+      return change?.oldValue ? Math.round(change.oldValue) : currentFtp
+    }
 
-    return user?.ftp || null
+    const types = await findTypesOfSport(
+      userId,
+      activityType,
+      (type) => findOwnProfile(type)?.id === ownProfile?.id,
+      history
+    )
+    const [lastWorkout, lastChange] = await Promise.all([
+      findWorkout({ lte: date }, 'desc'),
+      findChange({ lte: date }, 'desc')
+    ])
+    if (lastChange && lastChange.value > 0) {
+      // A workout after the change can still have been calculated with the FTP from before it.
+      const isOutdated =
+        !lastWorkout ||
+        lastWorkout.date < lastChange.date ||
+        lastWorkout.ftp === lastChange.oldValue
+      if (isOutdated) return Math.round(lastChange.value)
+    }
+    if (lastWorkout) return lastWorkout.ftp
+
+    const [nextWorkout, nextChange] = await Promise.all([
+      findWorkout({ gt: date }, 'asc'),
+      findChange({ gt: date }, 'asc')
+    ])
+    if (nextChange?.oldValue && !(nextWorkout && nextWorkout.date < nextChange.date)) {
+      return Math.round(nextChange.oldValue)
+    }
+    return nextWorkout?.ftp ?? currentFtp
   },
 
   /**

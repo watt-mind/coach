@@ -24,3 +24,30 @@ export function parsePaceText(value: string, unit: PaceDisplayUnit): number | nu
   const speed = Number(raw)
   return speed > 0 ? speed : null
 }
+
+const paceText = (totalSeconds: number) =>
+  `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`
+
+/**
+ * A range of speeds as the paces in `unit`. The ends are rounded inwards, so that both can be
+ * typed and are accepted.
+ */
+export function paceRangeText(minMps: number, maxMps: number, unit: PaceDisplayUnit) {
+  const meters = paceUnitDistanceMeters(unit)
+  return {
+    fastest: paceText(Math.ceil(meters / maxMps)),
+    slowest: paceText(Math.floor(meters / minMps))
+  }
+}
+
+/** The default pace zones end the fastest one at 20 m/s, which no one runs or swims. */
+const OPEN_PACE_ZONE_MPS = 20
+
+/** Which end of a pace zone, with bounds in m/s, is open, and the speed at its other end. */
+export function openPaceZoneEnd(zone: { min?: unknown; max?: unknown } | null | undefined) {
+  const min = Number(zone?.min || 0)
+  const max = Number(zone?.max || 0)
+  if (min <= 0 && max > 0 && max < OPEN_PACE_ZONE_MPS) return { side: 'slower', mps: max } as const
+  if (min > 0 && max >= OPEN_PACE_ZONE_MPS) return { side: 'faster', mps: min } as const
+  return null
+}

@@ -39,10 +39,10 @@ describe('useUserRuns socket ownership', () => {
   let scope: vue.EffectScope
   let fetch: ReturnType<typeof vi.fn>
   let api: ReturnType<typeof load>
-  function load() {
+  function loadModule(name: string) {
     // Execute the production module with Nuxt's client flag and auto-imports supplied.
     // Each load has fresh singleton state; Vue scopes and watchers remain real.
-    const source = readFileSync('app/composables/useUserRuns.ts', 'utf8').replace(
+    const source = readFileSync('app/composables/' + name + '.ts', 'utf8').replace(
       /import\.meta\.client/g,
       'true'
     )
@@ -54,7 +54,11 @@ describe('useUserRuns socket ownership', () => {
       (id: string) => (id === 'vue' ? vue : runUtils),
       exports
     )
-    return exports as {
+    return exports
+  }
+  function load() {
+    vi.stubGlobal('useActingAsUserId', loadModule('useAthleteDay').useActingAsUserId)
+    return loadModule('useUserRuns') as {
       useUserRuns: () => { isConnected: vue.Ref<boolean>; runs: vue.Ref<unknown[]> }
     }
   }
@@ -64,6 +68,9 @@ describe('useUserRuns socket ownership', () => {
     FakeSocket.peers = []
     session = vue.ref({ user: { id: 'A' } })
     fetch = vi.fn(async (url: string) => (url === '/api/websocket-token' ? { token: 'token' } : []))
+    vi.stubGlobal('useCoachingStore', () => ({ actingAsUserId: null }))
+    vi.stubGlobal('computed', vue.computed)
+    vi.stubGlobal('useCookie', () => vue.ref(null))
     vi.stubGlobal('useAuth', () => ({ data: session }))
     vi.stubGlobal('$fetch', fetch)
     vi.stubGlobal('window', { location: { protocol: 'https:', host: 'example.test' } })
@@ -71,10 +78,83 @@ describe('useUserRuns socket ownership', () => {
     api = load()
     scope = vue.effectScope()
   })
+  it('tracks the selected athlete and returns to the coach for all subscribers', async () => {
+    const coaching = vue.reactive<{ actingAsUserId: string | null }>({ actingAsUserId: 'B' })
+    vi.stubGlobal('useCoachingStore', () => coaching)
+    fetch.mockImplementation(async () =>
+      ['A', 'B'].map((id) => ({ id, tags: ['user:' + id], status: 'QUEUED' }))
+    )
+    const state = scope.run(() => api.useUserRuns())!
+    scope.run(() => api.useUserRuns())
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'B' }])
+    coaching.actingAsUserId = null
+    await flush()
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'A' }])
+  })
+  it('gives admin impersonation precedence and switches back on exit', async () => {
+    const meta = vue.ref<{ impersonatedUserId?: string }>({ impersonatedUserId: 'B' })
+    const coaching = vue.reactive<{ actingAsUserId: string | null }>({ actingAsUserId: 'C' })
+    vi.stubGlobal('useCoachingStore', () => coaching)
+    vi.stubGlobal('useCookie', () => meta)
+    fetch.mockImplementation(async () =>
+      ['A', 'B'].map((id) => ({ id, tags: ['user:' + id], status: 'QUEUED' }))
+    )
+    const state = scope.run(() => api.useUserRuns())!
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'B' }])
+    coaching.actingAsUserId = null
+    meta.value = {}
+    await flush()
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'A' }])
+  })
+  it('routes unsuccessful output to the page failure handler', async () => {
+    const completed = vi.fn(),
+      failed = vi.fn()
+    const state = scope.run(() => (api as any).useUserRunsState({ checkOutput: true }))
+    scope.run(() => {
+      state.onTaskCompleted('generate-recommendations', completed)
+      state.onTaskFailed('generate-recommendations', failed)
+    })
+    await flush()
+    state.runs.value = [
+      {
+        id: 'one',
+        taskIdentifier: 'generate-recommendations',
+        status: 'COMPLETED',
+        finishedAt: new Date().toISOString(),
+        output: { success: false, reason: 'QUOTA_EXCEEDED' }
+      }
+    ]
+    await flush()
+    expect(completed).not.toHaveBeenCalled()
+    expect(failed).toHaveBeenCalledOnce()
+  })
   afterEach(() => {
     scope?.stop()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('shows a live notification in the language of the reader', async () => {
+    const add = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ addNotification: () => true }))
+    vi.stubGlobal('useToast', () => ({ add }))
+    vi.stubGlobal('useAppNotificationText', () => (text: string) => `translated: ${text}`)
+    scope.run(() => api.useUserRuns())
+    await flush()
+    FakeSocket.peers[0]!.onmessage?.({
+      data: JSON.stringify({
+        type: 'notification_new',
+        notification: { title: 'Low fuel', message: 'Eat' }
+      })
+    })
+
+    expect(add).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'translated: Low fuel', description: 'translated: Eat' })
+    )
   })
 
   it('keeps B tracked and pinging after delayed A close/open/message callbacks', async () => {
@@ -197,6 +277,61 @@ describe('useUserRuns socket ownership', () => {
     expect(activeCalls()).toBeLessThanOrEqual(5)
   })
 
+  it.each([
+    ['its result', 'EXECUTING', { status: 'COMPLETED', output: { ok: 1 } }, 'COMPLETED'],
+    ['a started run whose result was cleared', 'EXECUTING', null, 'COMPLETED'],
+    ['a run that ended and was cleared while the tab slept', 'QUEUED', null, 'COMPLETED'],
+    ['a postponed run that ran and was cleared', 'DELAYED', null, 'COMPLETED'],
+    ['a run that was cancelled', 'QUEUED', { status: 'CANCELED' }, 'CANCELED']
+  ])(
+    'learns how a run ended that the list no longer names: %s',
+    async (_c, was, answer, status) => {
+      fetch.mockImplementation(async (url: string) => {
+        if (url === '/api/websocket-token') return { token: 'token' }
+        if (url === '/api/runs/active') return []
+        if (!answer) throw Object.assign(new Error('gone'), { statusCode: 404 })
+        return { ...answer, finishedAt: new Date(Date.now() - 20 * 60_000).toISOString() }
+      })
+      const state = scope.run(() => api.useUserRuns())! as any
+      await flush()
+      await FakeSocket.peers[0]!.open()
+      receive(FakeSocket.peers[0]!, {
+        type: 'run_update',
+        runId: 'redis:1',
+        taskIdentifier: 'ingest-all',
+        status: was
+      })
+      await state.refresh()
+      expect(state.runs.value).toEqual([
+        expect.objectContaining({ id: 'redis:1', taskIdentifier: 'ingest-all', status })
+      ])
+      // Only the run that was cleared has an outcome that nobody knows
+      expect(Boolean(state.runs.value[0].resultUnknown)).toBe(!answer)
+    }
+  )
+
+  it('does not show a postponed run as cancelled when a newer one took its place', async () => {
+    const newer = {
+      id: 'redis:2',
+      taskIdentifier: 'deduplicate-workouts',
+      status: 'DELAYED',
+      startedAt: new Date().toISOString()
+    }
+    let active: object[] = []
+    fetch.mockImplementation(async (url: string) => {
+      if (url === '/api/websocket-token') return { token: 'token' }
+      if (url === '/api/runs/active') return active
+      throw Object.assign(new Error('gone'), { statusCode: 404 })
+    })
+    const state = scope.run(() => api.useUserRuns())! as any
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    receive(FakeSocket.peers[0]!, { type: 'run_update', ...newer, runId: 'redis:1' })
+    active = [newer]
+    await state.refresh()
+    expect(state.runs.value.map((run: any) => run.id)).toEqual(['redis:2'])
+  })
+
   it('keeps asking when the server never accepts the socket', async () => {
     fetch.mockImplementation(async (url: string) => {
       if (url === '/api/websocket-token') throw new Error('unavailable')
@@ -264,5 +399,46 @@ describe('useUserRuns socket ownership', () => {
     session.value = { user: { id: 'B' } }
     await flush()
     expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(2)
+  })
+
+  it('reloads once per lost connection, after the server has accepted the new one', async () => {
+    const reload = vi.fn()
+    const refresh = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ reload }))
+    scope.run(() => (api as any).useRealtimeEvents().onReconnect(refresh))
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    receive(FakeSocket.peers[0]!, { type: 'authenticated', userId: 'A' })
+    expect(refresh).not.toHaveBeenCalled()
+
+    FakeSocket.peers[0]!.closed()
+    await vi.advanceTimersByTimeAsync(3000)
+    await FakeSocket.peers[1]!.open()
+    expect(refresh).not.toHaveBeenCalled()
+    receive(FakeSocket.peers[1]!, { type: 'authenticated', userId: 'A' })
+    receive(FakeSocket.peers[1]!, { type: 'authenticated', userId: 'A' })
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('marks the notification of an opened toast as read and follows other devices', async () => {
+    const add = vi.fn()
+    const store = { addNotification: () => true, markAsRead: vi.fn(), applyRead: vi.fn() }
+    vi.stubGlobal('useNotificationStore', () => store)
+    vi.stubGlobal('useToast', () => ({ add }))
+    vi.stubGlobal('useAppNotificationText', () => (text: string) => text)
+    vi.stubGlobal('navigateTo', vi.fn())
+    scope.run(() => api.useUserRuns())
+    await flush()
+    const socket = FakeSocket.peers[0]!
+    receive(socket, {
+      type: 'notification_new',
+      notification: { id: 'n1', title: 'a', message: 'b', link: '/reports' }
+    })
+    add.mock.calls[0]![0].onClick()
+    expect(store.markAsRead).toHaveBeenCalledWith('n1')
+
+    receive(socket, { type: 'notification_read', id: 'n1' })
+    expect(store.applyRead).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }))
   })
 })

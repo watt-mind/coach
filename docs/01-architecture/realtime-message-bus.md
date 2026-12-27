@@ -93,6 +93,14 @@ Typical payload:
 }
 ```
 
+### `notification_read`
+
+Sent when notifications are marked as read, so that other tabs and devices follow.
+
+```ts
+{ type: 'notification_read', channel: 'notification', id: '...' } // or all: true
+```
+
 ### `domain_event`
 
 Used for broad app-level domain changes. V1 uses it for activity/calendar refresh.

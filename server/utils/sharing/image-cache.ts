@@ -3,7 +3,7 @@ import IORedis from 'ioredis'
 import type { WorkoutImageRatio, WorkoutImageStyle, WorkoutImageVariant } from './image-generator'
 
 const REDIS_URL = process.env.REDIS_URL
-const CACHE_VERSION = 'share-image-v2'
+const CACHE_VERSION = 'share-image-v3'
 const DEFAULT_TTL_SECONDS = 60 * 60 * 6
 
 let client: IORedis | null = null
@@ -33,15 +33,8 @@ export function buildWorkoutImageCacheKey(input: CacheKeyInput) {
     averageHr: input.workout.averageHr ?? null,
     averageWatts: input.workout.averageWatts ?? null,
     averageSpeed: input.workout.averageSpeed ?? null,
-    // CW-379: not a Prisma read -- `input.workout` is an already-hydrated
-    // object, and its only producer (server/api/share/workouts/[token]/image.get.ts)
-    // builds it with attachStreamToWorkout(), so these series already come from
-    // WorkoutStreamV2 with the legacy V1 fallback. Left as a plain property
-    // read by design; changing it would just re-fetch what the caller has.
-    streams: {
-      latlng: input.workout.streams?.latlng ?? null,
-      heartrate: input.workout.streams?.heartrate ?? null
-    },
+    recordingId: input.workout.streams?.id ?? null,
+    recordingUpdatedAt: normalizeDate(input.workout.streams?.updatedAt),
     style: input.style,
     variant: input.variant,
     ratio: input.ratio
