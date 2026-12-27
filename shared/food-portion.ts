@@ -15,7 +15,7 @@ const VULGAR_FRACTIONS: Record<string, number> = {
 const VULGAR = Object.keys(VULGAR_FRACTIONS).join('')
 
 /** A number as people write it: "0,5", "1.000", "1/2", "½" or "1 1/2". For use in a pattern. */
-export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*[ \u00a0]?[${VULGAR}]|\d+(?:[.,\u00a0\u202f]\d+)*|[.,]\d+)`
+export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*[ \u00a0]?[${VULGAR}]|[1-9]\d{0,2}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,\u00a0\u202f]\d+)*|[.,]\d+)`
 
 /** Not in the middle of a word or of another number. */
 export const AMOUNT_START = String.raw`(?<![\p{L}\p{N}/⁄])(?<!\p{N}[.,])`
@@ -34,7 +34,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   const vulgar = new RegExp(`^(\\d*)\\s*([${VULGAR}])$`).exec(value)
   if (vulgar) return Number(vulgar[1]) + VULGAR_FRACTIONS[vulgar[2]!]!
 
-  const digits = value.replace(/[\u00a0\u202f]/g, '')
+  const digits = value.replace(/[\u00a0\u202f]|(?<=\d) (?=\d{3}(?:[ .,]|$))/g, '')
   if (!/^(\d+([.,]\d+)*|[.,]\d+)$/.test(digits)) return null
   const separators = digits.match(/[.,]/g) ?? []
   const last = separators.at(-1)

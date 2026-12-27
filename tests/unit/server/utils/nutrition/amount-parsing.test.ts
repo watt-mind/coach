@@ -120,3 +120,8 @@ it('does not scale from an ambiguous stored portion', () => {
     applyItemEdit({ quantity: '1.500 g', calories: 1100 }, { amount: 750, unit: 'g' }).calories
   ).toBe(1100)
 })
+
+it.each(['1 500 ml', '1 500,0 ml'])('logs the entire drink for %s', (quantity) => {
+  expect(normalizeFluidFields({ name: 'Eau', quantity }).fluidMl).toBe(1500)
+  expect(parseQuantity(quantity)).toEqual({ amount: 1500, unit: 'ml' })
+})
