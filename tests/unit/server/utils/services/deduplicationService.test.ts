@@ -3305,3 +3305,26 @@ it.each([40, 80])('checks nearby whole recordings for %i multisport activities',
     covers.mockRestore()
   }
 })
+
+it.each([40, 80])('visits Garmin leg assignments once for %i incomplete activities', (days) => {
+  const workouts = Array.from({ length: days }, (_, day) => {
+    const start = Date.UTC(2026, 0, day + 1, 12)
+    return [0, 1, 2].map((part) => ({
+      id: day + '-' + part,
+      source: 'garmin',
+      externalId: part ? day + '-' + part : String(day),
+      rawJson: part ? { parentSummaryId: String(day) } : null,
+      date: new Date(start + part * 3600000),
+      durationSec: part ? 3600 : 14400
+    }))
+  }).flat()
+  const assignments = deduplicationService.assignFitLegs(workouts)
+  const lookup = vi.spyOn(assignments, 'get')
+  const groups = deduplicationService.findIncompleteGarminActivities(
+    workouts,
+    assignments,
+    () => false
+  )
+  expect(groups.size).toBe(days)
+  expect(lookup.mock.calls.length).toBeLessThanOrEqual(workouts.length)
+})

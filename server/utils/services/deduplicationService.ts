@@ -124,6 +124,16 @@ function splitActivityId(workout: any): string {
   return parentId ? `garmin:${parentId}` : ''
 }
 
+function garminParents(workouts: any[]) {
+  const parents = new Map<string, any>()
+  for (const w of workouts) {
+    if (w.source !== 'garmin') continue
+    const key = `garmin:${w.externalId}`
+    if (!parents.has(key)) parents.set(key, w)
+  }
+  return parents
+}
+
 /** Whether Garmin names the workout as the whole of this multisport activity. */
 function isGarminParent(workout: any, activityId: string): boolean {
   return workout.source === 'garmin' && activityId === `garmin:${workout.externalId}`
@@ -1342,20 +1352,25 @@ export const deduplicationService = {
   ): Map<string, DuplicateGroup> {
     const workoutsById = new Map(workouts.map((w) => [w.id, w]))
     const groups = new Map<string, DuplicateGroup>()
-    for (const activityId of findSplitActivities(workouts)) {
-      const parent = workouts.find((w) => isGarminParent(w, activityId))
+    const splitActivities = findSplitActivities(workouts)
+    if (!splitActivities.size) return groups
+    const parents = garminParents(workouts)
+    if (!parents.size) return groups
+
+    const legsByActivity = Map.groupBy(workouts, splitActivityId)
+    const membersByActivity = Map.groupBy(workouts, (w) => {
+      const leg = legByWorkout.get(w.id)
+      return leg && splitActivityId(leg)
+    })
+    for (const activityId of splitActivities) {
+      const parent = parents.get(activityId)
       if (!parent) continue
-      const legs = workouts
-        .filter((w) => splitActivityId(w) === activityId)
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      const legs = legsByActivity.get(activityId)!
+      legs.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       if (legs.length < 2 || coverGarminParent(legs, parent)) continue
 
-      const legIds = new Set(legs.map((leg) => leg.id))
-      const members = workouts.filter(
-        (w) =>
-          w !== parent &&
-          legIds.has(legByWorkout.get(w.id)?.id) &&
-          !this.isCopyOfWhole(w, parent, legs)
+      const members = (membersByActivity.get(activityId) ?? []).filter(
+        (w) => w !== parent && !this.isCopyOfWhole(w, parent, legs)
       )
       const primary = findVisiblePrimary(parent, workoutsById)
       // Merged into one of its parts before, or kept apart by the athlete
@@ -1397,12 +1412,7 @@ export const deduplicationService = {
     const splitActivities = findSplitActivities(workouts)
     if (!splitActivities.size) return { wholeCopyIds, copiesByLeg, legsToShow }
 
-    const parents = new Map<string, any>()
-    for (const w of workouts) {
-      if (w.source !== 'garmin') continue
-      const key = `garmin:${w.externalId}`
-      if (!parents.has(key)) parents.set(key, w)
-    }
+    const parents = garminParents(workouts)
     const legsByActivity = Map.groupBy(workouts, splitActivityId)
     const allLegIds = new Set(
       workouts.filter((w) => splitActivities.has(splitActivityId(w))).map((w) => w.id)
