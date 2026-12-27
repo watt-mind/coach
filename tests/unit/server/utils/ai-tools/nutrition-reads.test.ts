@@ -52,3 +52,20 @@ it('keeps missing energy and macros unknown over a water-only period', async () 
     averages: { calories: null, protein: null, carbs: null }
   })
 })
+
+it('does not report a 0% minimum at an undefined time without timeline samples', async () => {
+  timeline.mockResolvedValue({
+    points: [],
+    dayWorkouts: [],
+    dayNutrition: null,
+    liveStatus: {
+      percentage: 70,
+      state: 1,
+      breakdown: { replenishment: { value: 0 }, depletion: [] }
+    }
+  })
+  const result = await tools.get_daily_fueling_status.execute!({ date }, {} as any)
+  expect(result).toMatchObject({
+    energy_timeline: { minimum_level: null, summary: null, critical_drop_periods: null }
+  })
+})

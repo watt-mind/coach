@@ -1209,7 +1209,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // 4. Summarize
       const minLevel =
-        energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : 0
+        energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : null
       const minPoint = energyTimeline.find((p) => p.level === minLevel)
 
       const criticalPeriods = energyTimeline.filter(
@@ -1249,8 +1249,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         energy_timeline: {
           minimum_level: minLevel,
           minimum_time: minPoint?.time,
-          critical_drop_periods: criticalTimeRange,
-          summary: `Energy drops to a minimum of ${minLevel}% at ${minPoint?.time}.`
+          critical_drop_periods: minPoint ? criticalTimeRange : null,
+          summary: minPoint
+            ? `Energy drops to a minimum of ${minLevel}% at ${minPoint.time}.`
+            : null
         },
         nutrition_summary: {
           calories: {
