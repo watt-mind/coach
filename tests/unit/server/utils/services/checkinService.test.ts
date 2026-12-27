@@ -27,7 +27,8 @@ vi.mock('../../../../../server/utils/repositories/auditLogRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/date', () => ({
+vi.mock('../../../../../server/utils/date', async (original) => ({
+  ...(await original<typeof import('../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getUserLocalDate: vi.fn().mockReturnValue(new Date('2026-03-15T00:00:00Z')),
   formatDateUTC: vi.fn((date) =>
@@ -405,6 +406,13 @@ describe('days in the check-in prompt', () => {
     expect(formatUserDate).toHaveBeenCalledWith(date, 'America/Los_Angeles', 'yyyy-MM-dd')
     const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
     expect(prompt).toContain('- 2026-03-14: Recovery spin (0 TSS)')
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user',
+      expect.objectContaining({
+        startDate: new Date('2026-03-02T08:00:00Z'),
+        endDate: new Date('2026-03-16T06:59:59.999Z')
+      })
+    )
     expect(prompt).toContain('Sleep Duration: 7.5 hours')
     expect(prompt).toContain('- Readiness Score: 0/10')
     // The weight the athlete has now, not the one in the profile

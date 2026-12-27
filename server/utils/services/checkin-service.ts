@@ -10,6 +10,8 @@ import {
   formatDateUTC,
   formatStoredDay,
   getUserLocalDate,
+  getStartOfDaysAgoUTC,
+  getEndOfLocalDateUTC,
   getUserTimezone,
   calculateAge
 } from '../date'
@@ -293,6 +295,7 @@ export async function runGenerateDailyCheckin(
 
     const aiSettings = await getUserAiSettings(userId)
     const userTimezone = await getUserTimezone(userId)
+    const endOfCheckinDay = getEndOfLocalDateUTC(userTimezone, formatDateUTC(today))
 
     const [
       markedDone,
@@ -318,7 +321,8 @@ export async function runGenerateDailyCheckin(
       wellnessRepository.getByDate(userId, today),
 
       workoutRepository.getForUser(userId, {
-        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
+        startDate: getStartOfDaysAgoUTC(userTimezone, 13, endOfCheckinDay),
+        endDate: endOfCheckinDay,
         orderBy: { date: 'desc' },
         limit: 5,
         select: { date: true, title: true, type: true, ...WORKOUT_LOAD_SELECT },
