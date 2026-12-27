@@ -325,4 +325,68 @@ describe('the list of chats (CW-1508)', () => {
     await vm.createNewChat()
     expect(vm.currentRoomId).toBe('new')
   })
+
+  it('does not open a chat that was deleted just before', async () => {
+    rooms = [room('a'), room('b'), room('c')]
+    const { vm } = await openPage()
+    const list = hold((url, options) => url === '/api/chat/rooms' && !options)
+    const first = vm.deleteRoom('b')
+    await flushPromises()
+    const second = vm.deleteRoom('a')
+    await flushPromises()
+    expect(vm.currentRoomId).toBe('c')
+    list.resolve([room('c')])
+    await Promise.all([first, second])
+  })
+
+  it('opens the new chat although the open one was deleted meanwhile', async () => {
+    rooms = [room('a'), room('b')]
+    const { vm } = await openPage()
+    const creation = hold((url, options) => url === '/api/chat/rooms' && options?.method === 'POST')
+    const opening = vm.createNewChat()
+    await vm.deleteRoom('a')
+    expect(vm.currentRoomId).toBe('b')
+    creation.resolve(room('new'))
+    await opening
+    expect(vm.currentRoomId).toBe('new')
+  })
+
+  it('keeps a new chat, and leaves out a deleted one, when an older list arrives', async () => {
+    rooms = [room('a'), room('b')]
+    const { vm } = await openPage()
+    const older = Promise.withResolvers<any>()
+    api.mockImplementationOnce(() => older.promise)
+    const loading = vm.loadRooms(false)
+    await vm.createNewChat()
+    rooms = [room('new'), room('a')]
+    await vm.deleteRoom('b')
+    older.resolve([room('a'), room('b')])
+    await loading
+    expect(vm.rooms.map((r: any) => r.roomId)).toEqual(['new', 'a'])
+  })
+
+  it('keeps a prefilled text for its own chat when another one was opened', async () => {
+    const creation = hold((url, options) => url === '/api/chat/rooms' && options?.method === 'POST')
+    const { vm } = await openPage({ initialMessage: 'Explain this workout' })
+    await vm.selectRoom('a')
+    creation.resolve(room('new'))
+    await flushPromises()
+    expect(vm.currentRoomId).toBe('a')
+    expect(vm.input).toBe('')
+    await vm.selectRoom('new')
+    expect(vm.input).toBe('Explain this workout')
+  })
+
+  it('keeps a prefilled text when a new chat was asked for while the list was loading', async () => {
+    const list = hold((url, options) => url === '/api/chat/rooms' && !options)
+    const creation = hold((url, options) => url === '/api/chat/rooms' && options?.method === 'POST')
+    const { vm } = await openPage({ initialMessage: 'Explain this workout' })
+    const click = vm.createNewChat()
+    list.resolve([room('a')])
+    await flushPromises()
+    creation.resolve(room('new'))
+    await click
+    await vi.waitFor(() => expect(vm.input).toBe('Explain this workout'))
+    expect(created()).toHaveLength(1)
+  })
 })

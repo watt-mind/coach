@@ -83,6 +83,57 @@ it('applies a plan once, and clears the calendar once', async () => {
   expect(await apply(randomUUID())).toEqual({ deletedCount: 3, createdCount: 2 })
 })
 
+it('recognizes a repeated plan after its first workout was deleted (CW-1508)', async () => {
+  const scheduleId = randomUUID()
+  const apply = async () =>
+    schedulePreparedPlannedWorkouts(
+      userId,
+      await Promise.all(
+        ['2027-03-01', '2027-03-02'].map((date) =>
+          preparePlannedWorkoutForUser(userId, { ...ride, date })
+        )
+      ),
+      { scheduleId }
+    )
+  await apply()
+  await prisma.plannedWorkout.delete({ where: { id: scheduleId } })
+  await apply()
+  expect(await count()).toBe(1)
+})
+
+it('queues the publication that an interrupted request left undone, once (CW-1508)', async () => {
+  const creationId = randomUUID()
+  const queued = () => prisma.syncQueue.findMany({ where: { userId, entityId: creationId } })
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  expect(await queued()).toHaveLength(0)
+
+  await prisma.plannedWorkout.update({
+    where: { id: creationId },
+    data: { syncStatus: 'PENDING' }
+  })
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  expect(await queued()).toMatchObject([{ operation: 'CREATE', status: 'PENDING' }])
+
+  await prisma.syncQueue.deleteMany({ where: { userId } })
+  await prisma.plannedWorkout.update({
+    where: { id: creationId },
+    data: { externalId: '12345' }
+  })
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  expect(await queued()).toHaveLength(0)
+})
+
+it('saves the workout again after it was deleted between the attempts', async () => {
+  const body = { ...ride, creationId: randomUUID() }
+  await createPlannedWorkoutForUser(userId, body)
+  await prisma.plannedWorkout.delete({ where: { id: body.creationId } })
+  const again = await createPlannedWorkoutForUser(userId, body)
+  expect(again).not.toHaveProperty('repeated')
+  expect(await count()).toBe(1)
+})
+
 it('lists a report with the days of the zone it was requested in', async () => {
   const report = (id: string, analysisJson?: object) => ({
     id: `${userId}-${id}`,

@@ -104,3 +104,23 @@ it('repeats a failed creation with its id and starts the next one with another (
   expect(ids[1]).toBe(ids[0])
   expect(ids[2]).not.toBe(ids[0])
 })
+
+it('adds another workout once the panel shows the first one (CW-1508)', async () => {
+  const state = await mountCalendar()
+  const ids: string[] = []
+  fetchMock.mockImplementation(async (url: string, options: any) => {
+    if (options?.method === 'POST') {
+      ids.push(options.body.creationId)
+      throw new Error('offline')
+    }
+    return url.endsWith('/calendar') ? { activities: [{ id: ids[0] }] } : template
+  })
+  const drop = { athleteId: 'a', template, date: new Date(date) }
+  await state.onScheduleTemplate(drop)
+  await state.onScheduleTemplate(drop)
+  expect(ids[1]).toBe(ids[0])
+  state.primaryAthleteId = 'a'
+  await state.fetchPanel('primary')
+  await state.onScheduleTemplate(drop)
+  expect(ids[2]).not.toBe(ids[0])
+})

@@ -158,3 +158,44 @@ it('closes after saving, unless something was typed meanwhile', async () => {
   await vm.submit()
   expect(wrapper.emitted('update:open')).toEqual([[false]])
 })
+
+it('saves what was typed during a save against the questions that are stored now (CW-1508)', async () => {
+  const { vm, request } = await editor()
+  const questions = [...today.questions, { id: 'r', text: 'Sore?', answer: 'NO' }]
+  vm.loadCheckinIntoEditor({ ...today, questions })
+  vm.removeQuestion('r')
+  const saving = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => saving.promise) as any)
+  const ended = vm.submit()
+  vm.userNotes = 'Typed'
+  saving.resolve({ ...today, userNotes: null })
+  await ended
+  request.mockClear()
+  await vm.submit()
+  expect(request.mock.calls[0]).toEqual([
+    '/api/checkin/answer',
+    {
+      method: 'POST',
+      body: {
+        checkinId: 'current',
+        answers: {},
+        questionTexts: { q: 'Rested?' },
+        userNotes: 'Typed'
+      }
+    }
+  ])
+})
+
+it('waits for new questions after another entry was opened during the request (CW-1508)', async () => {
+  const { vm, request } = await editor()
+  const asking = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => asking.promise) as any)
+  const ended = vm.generate(true)
+  vm.loadCheckinIntoEditor({ ...today, id: 'previous', date: '2026-03-28T00:00:00.000Z' })
+  asking.resolve({ ...today, status: 'PENDING' })
+  await ended
+  expect(vm.checkin.id).toBe('previous')
+  // The worker has not touched the completed row yet
+  await vm.fetchToday()
+  expect(vm.checkin).toMatchObject({ id: 'current', status: 'PENDING', questions: [] })
+})

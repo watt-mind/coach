@@ -1100,6 +1100,7 @@
       })
       if (fetchToken !== panelFetchTokens[panel]) return
       panelState[panel].data = data
+      createWorkout.forgetShown(data?.activities)
     } catch (error: any) {
       if (fetchToken !== panelFetchTokens[panel]) return
       panelState[panel].error = error
