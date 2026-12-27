@@ -3,6 +3,9 @@ import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import {
   getEndOfDayUTC,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  formatDateUTC,
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getStartOfYearUTC,
@@ -14,6 +17,7 @@ import {
   getBestPowersByWorkout,
   POWER_CURVE_DURATIONS
 } from '../../utils/analytics/workout-best-powers'
+import { shiftCalendarMonth } from '../../../shared/calendar-month'
 import { sportTypeFilter } from '../../../shared/sport-family'
 
 const IDX_20M = POWER_CURVE_DURATIONS.indexOf(1200)
@@ -136,7 +140,7 @@ export default defineEventHandler(async (event) => {
 
   // Calculate date range
   const endDate = new Date()
-  let startDate = new Date()
+  let startDate: Date
 
   const days = parseInt(query.days as string)
 
@@ -146,11 +150,10 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else if (query.months === '3650' || query.months === 'ALL') {
     startDate = new Date(0)
-  } else if (query.months === '730') {
-    startDate.setFullYear(startDate.getFullYear() - 10)
   } else {
-    const months = parseInt(query.months as string) || 12
-    startDate.setMonth(startDate.getMonth() - months)
+    const months = query.months === '730' ? 120 : parseInt(query.months as string) || 12
+    const first = shiftCalendarMonth(getUserLocalDate(timezone, endDate), -months)
+    startDate = getStartOfLocalDateUTC(timezone, formatDateUTC(first))
   }
 
   const ftpValidationLookbackStart = new Date(endDate)
