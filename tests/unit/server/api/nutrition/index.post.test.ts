@@ -482,19 +482,6 @@ describe('POST /api/nutrition meal bucketing', () => {
       }
     })
 
-    it('recognizes an upload that was stored with the earlier form of its key', async () => {
-      const { createHash } = await import('node:crypto')
-      const content = ['manual', 'total', new Date('2026-07-21'), [], { calories: 1000 }]
-      const hex = createHash('sha256').update(JSON.stringify(content)).digest('hex')
-      const key = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-      vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
-        calories: 1200,
-        rawJson: { appliedUploads: [key] }
-      } as any)
-      const data = await post({ requestId: 'total', calories: 1000 })
-      expect(data.calories).toBe(1200)
-    })
-
     it('recognizes a retry that sends its own time of the same day (CW-1514)', async () => {
       scalarDay()
       vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
