@@ -8,6 +8,7 @@ import {
 } from '../../../../../server/utils/intervals'
 import { IntervalsService } from '../../../../../server/utils/services/intervalsService'
 
+import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
 import { calendarNoteRepository } from '../../../../../server/utils/repositories/calendarNoteRepository'
 import { eventRepository } from '../../../../../server/utils/repositories/eventRepository'
 import {
@@ -186,6 +187,42 @@ describe('calendar reconciliation with skipExisting', () => {
     expect(imported.map(([, { normalizedPlanned }]) => normalizedPlanned.externalId)).toEqual(['1'])
     const notes = vi.mocked(calendarNoteRepository.upsert).mock.calls
     expect(notes.map((call) => call[2])).toEqual(['2'])
+  })
+
+  it('reuses sport settings until a refresh can change them for any sport', async () => {
+    const remote = Array.from({ length: 100 }, (_, id) => ({
+      id: id + 1,
+      name: 'Training',
+      category: 'WORKOUT',
+      type: id === 50 ? 'Ride' : 'Run'
+    }))
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(remote as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.event.findMany).mockResolvedValue([])
+    let refreshed = false
+    const refresh = vi.spyOn(IntervalsService, 'syncProfile').mockImplementation(async () => {
+      refreshed = true
+      return {} as any
+    })
+    vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
+      async () =>
+        ({
+          paceZones: [{ min: 0, max: refreshed ? 5 : 4 }],
+          powerZones: refreshed ? [{ min: 0, max: 250 }] : []
+        }) as any
+    )
+    try {
+      await IntervalsService.syncPlannedWorkouts(userId, start, end)
+      const zones = vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map((call) => call[2])
+      expect(zones.map((z) => z?.pace?.ranges[0]?.max)).toEqual(
+        remote.map((_, i) => (i < 50 ? 4 : 5))
+      )
+      expect(refresh).toHaveBeenCalledTimes(1)
+      expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(4)
+    } finally {
+      refresh.mockRestore()
+    }
   })
 
   it('hands on local exercises in the form in which they are stored', async () => {

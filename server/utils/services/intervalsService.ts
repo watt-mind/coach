@@ -90,14 +90,27 @@ import {
 } from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 
-async function ensureSportSettingsForIntervalsImport(userId: string, workoutType: string) {
+type SportProfile = Awaited<ReturnType<typeof sportSettingsRepository.getForActivityType>>
+
+async function settingsForIntervalsImport(
+  userId: string,
+  workoutType: string,
+  profiles: Map<string, SportProfile>
+) {
+  if (profiles.has(workoutType)) return profiles.get(workoutType)
   const sport = normalizeWorkoutSport(workoutType)
   const profile = await sportSettingsRepository.getForActivityType(userId, workoutType)
   const hasPaceZones = Array.isArray(profile?.paceZones) && profile.paceZones.length > 0
   const hasPowerZones = Array.isArray(profile?.powerZones) && profile.powerZones.length > 0
   const needsPaceProfile = (sport === 'run' || sport === 'swim') && !hasPaceZones
   const needsPowerProfile = sport === 'ride' && !hasPowerZones
-  if (!needsPaceProfile && !needsPowerProfile) return
+  if (!needsPaceProfile && !needsPowerProfile) {
+    profiles.set(workoutType, profile)
+    return profile
+  }
+
+  // A refresh can update zones for every sport, even if it fails partway through.
+  profiles.clear()
 
   try {
     await IntervalsService.syncProfile(userId)
@@ -108,6 +121,7 @@ async function ensureSportSettingsForIntervalsImport(userId: string, workoutType
       error: error instanceof Error ? error.message : String(error)
     })
   }
+  return (await sportSettingsRepository.getForActivityType(userId, workoutType)) || profile
 }
 
 function hasDateForActivityUpsert(activity: any): boolean {
@@ -1947,6 +1961,7 @@ export const IntervalsService = {
     let eventsUpserted = 0
     let notesUpserted = 0
     let plannedIndex = 0
+    const profiles = new Map<string, SportProfile>()
 
     for (const planned of plannedWorkouts) {
       await yieldTaskHeartbeat()
@@ -1995,24 +2010,16 @@ export const IntervalsService = {
         continue
       }
 
-      const plannedSettings = await sportSettingsRepository.getForActivityType(
-        userId,
-        planned.type || ''
-      )
-      await ensureSportSettingsForIntervalsImport(userId, planned.type || '')
-      const refreshedSettings = await sportSettingsRepository.getForActivityType(
-        userId,
-        planned.type || ''
-      )
+      const plannedSettings = await settingsForIntervalsImport(userId, planned.type || '', profiles)
       const normalizedPlanned = normalizeIntervalsPlannedWorkout(
         planned,
         userId,
-        createZoneProfileSnapshot(refreshedSettings || plannedSettings)
+        createZoneProfileSnapshot(plannedSettings)
       )
 
       // Preserve local exercises/instructions if remote has no structure (Text-only sync)
       const existingRecord = existingMap.get(normalizedPlanned.externalId) as any
-      keepLocalExercises(existingRecord, normalizedPlanned, refreshedSettings || plannedSettings)
+      keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
       const isRace = RACING_CATEGORIES.includes(category)
       if (
@@ -2026,7 +2033,7 @@ export const IntervalsService = {
         userId,
         existingRecord,
         normalizedPlanned,
-        sportSettings: refreshedSettings || plannedSettings,
+        sportSettings: plannedSettings,
         seenAt: new Date()
       })
       plannedUpserted++
