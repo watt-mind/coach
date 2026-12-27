@@ -1,3 +1,4 @@
+import { getToolPartStatus } from '../../../../../app/utils/chat-message-state'
 import { expect, it, vi, beforeEach } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
 import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
@@ -16,8 +17,18 @@ const { create, update, weekUpdate, generate, adjust } = vi.hoisted(() => ({
   generate: vi.fn(),
   adjust: vi.fn()
 }))
+const ledger = vi.hoisted(() => ({
+  findUnique: vi.fn(async () => null),
+  findMany: vi.fn(async () => []),
+  upsert: vi.fn(),
+  update: vi.fn()
+}))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { plannedWorkout: { findUnique: async () => null } }
+  prisma: {
+    chatTurnToolExecution: ledger,
+    chatTurnEvent: { create: vi.fn() },
+    plannedWorkout: { findUnique: async () => null }
+  }
 }))
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: {
@@ -117,9 +128,14 @@ it('reports a saved workout and failed generation separately to the approval han
     {} as any
   )
   for (const result of [created, edited]) {
-    expect(getToolResultError(result)).toMatch(/saved/i)
+    expect(getToolResultError(result)).toBeNull()
+    expect(getToolPartStatus({ state: 'result', result })).toBe('success')
     expect(result).toMatchObject({
-      success: false,
+      message: expect.stringMatching(/saved.*failed.*retry/i),
+      retry_tool: 'generate_planned_workout_structure'
+    })
+    expect(result).toMatchObject({
+      success: true,
       workout_id: 'ride',
       structure_generation: 'failed',
       workout_saved: true
@@ -150,7 +166,42 @@ it('does not save a second ride when a call without a stored turn repeats after 
   const save = (toolCallId: string) =>
     wrapped.create_planned_workout!.execute!({ ...ride, generate_structure: true }, { toolCallId })
   const first = await save('one')
-  expect(first).toMatchObject({ success: false, workout_saved: true })
+  expect(first).toMatchObject({ success: true, workout_saved: true })
   expect(await save('two')).toEqual(first)
   expect(create).toHaveBeenCalledTimes(1)
+})
+
+it('records the saved ride as completed when intervals cannot start', async () => {
+  const { wrapChatToolsForExecution } =
+    await import('../../../../../server/utils/chat/tool-execution')
+  generate.mockResolvedValue({ status: 'failed', error: 'queue down' })
+  const wrapped = wrapChatToolsForExecution({
+    create_planned_workout: tools.create_planned_workout
+  })
+  await wrapped.create_planned_workout!.execute!(
+    { ...ride, generate_structure: true },
+    { toolCallId: 'one', context: { turnId: 'turn', lineageId: 'line' } }
+  )
+  expect(ledger.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        status: 'COMPLETED',
+        result: expect.objectContaining({ workout_id: 'ride', structure_generation: 'failed' })
+      })
+    })
+  )
+})
+it('reports failure when a standalone interval job never started', async () => {
+  generate.mockResolvedValue({ status: 'failed', error: 'queue down' })
+  adjust.mockResolvedValue({ status: 'failed', error: 'queue down' })
+  for (const result of [
+    await tools.generate_planned_workout_structure.execute!({ workout_id: 'ride' }, {} as any),
+    await tools.adjust_planned_workout.execute!(
+      { workout_id: 'ride', instructions: 'Easier' },
+      {} as any
+    )
+  ]) {
+    expect(result).toMatchObject({ success: false })
+    expect(getToolPartStatus({ state: 'result', result })).toBe('error')
+  }
 })

@@ -94,7 +94,7 @@ export function wrapChatToolsForExecution(
         const key = `${toolName}:${hashToolArgs(args)}`
         if (unrecordedChanges.has(key)) return unrecordedChanges.get(key)
         const result = await toolDef.execute?.(args, options)
-        if (!getToolResultError(result) || result?.workout_saved === true) {
+        if (!getToolResultError(result)) {
           unrecordedChanges.set(key, result)
         }
         return result

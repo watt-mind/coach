@@ -1,3 +1,4 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import {
   applyStrengthSummaryPatch,
   flattenStrengthBlocksToExercises,
@@ -87,11 +88,10 @@ import {
 function generationOutcome(status: StructureGenerationStatus) {
   if (status !== 'failed') return { success: true }
   return {
-    success: false,
+    success: true,
     workout_saved: true,
     retry_tool: 'generate_planned_workout_structure',
-    error:
-      'The workout was saved, but interval generation failed to start. Retry only the intervals.'
+    message: SERVER_MESSAGES.chat_intervals_failed
   }
 }
 
@@ -1763,7 +1763,6 @@ export const planningTools = (
         }
 
         return {
-          ...generationOutcome(structureStatus),
           workout_id: existingByExternalId.id,
           date: formatDateUTC(existingByExternalId.date),
           start_time: existingByExternalId.startTime,
@@ -1781,7 +1780,8 @@ export const planningTools = (
                 outcome: 'already_exists',
                 requested: shouldGenerate,
                 status: structureStatus
-              })
+              }),
+          ...generationOutcome(structureStatus)
         }
       }
 
@@ -1865,7 +1865,6 @@ export const planningTools = (
       }
 
       return {
-        ...generationOutcome(structureStatus),
         workout_id: workout.id,
         // A later move has to name them, and the start time is often picked here
         date: formatDateUTC(parsedDate.date),
@@ -1899,7 +1898,8 @@ export const planningTools = (
                     outcome: 'created',
                     requested: shouldGenerate,
                     status: structureStatus
-                  })
+                  }),
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -2018,7 +2018,6 @@ export const planningTools = (
       }
 
       return {
-        ...generationOutcome(structureStatus),
         workout_id: workout.id,
         ...(requestedRegenerate ? { structure_generation: structureStatus } : {}),
         ...(regenerationSkippedByPolicy
@@ -2031,7 +2030,8 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        status: toolSyncStatus[syncStatus]
+        status: toolSyncStatus[syncStatus],
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -2219,7 +2219,7 @@ export const planningTools = (
 
   generate_planned_workout_structure: tool({
     description:
-      'Generate or fully regenerate the structured intervals for a planned workout. Use this when no structure exists yet or when a full rebuild is desired. Do NOT use this after create_planned_workout in the same turn — creation already starts structure generation. Do NOT use this for minor edits when patch_planned_workout_structure is sufficient.',
+      'Generate or rebuild intervals. After creation retry only if structure_generation failed. Use patch_planned_workout_structure for minor edits.',
     inputSchema: z.object({
       workout_id: z.string(),
       targeting_override: targetingOverrideSchema.describe(
