@@ -25,7 +25,7 @@ import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
-import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
+import { estimatePauseGapSeconds, sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 const schema = z.object({
   analysis: z.object({
@@ -80,10 +80,6 @@ function formatFieldLabel(field: string) {
 }
 
 /**
- * The average of the last `windowSeconds`, each sample weighted by the time it stands for.
- * Samples without a reading don't count; a window without any has no average.
- */
-/**
  * The sampled points, plus a missing sample wherever sampling would join two readings that have a gap
  * between them.
  */
@@ -111,14 +107,48 @@ function keepGaps<T extends { index?: number }>(
   return all.filter((point) => kept.has(point))
 }
 
-/** A reading with none next to it has no line to show it, so it gets a dot. */
-function pointRadii(points: { y: number | null }[]): number | number[] {
-  const isAlone = points.map(
-    (point, i) => point.y !== null && points[i - 1]?.y == null && points[i + 1]?.y == null
+/**
+ * The sampled points of one series, with the outages that its line must not cross: pairs of readings,
+ * as positions among the points. The line goes on over a shorter gap, such as a lost sample. What is
+ * short depends on how often the device records. A reading that no line reaches gets a dot.
+ */
+function drawSeries<T extends { index?: number }>(
+  sampled: T[],
+  values: (number | null)[],
+  times: number[]
+) {
+  const timeAt = (i: number) => (times.length === values.length ? times[i]! : i)
+  const longestGap = estimatePauseGapSeconds(values.map((_, i) => timeAt(i)))
+  const readings = sampled.flatMap(({ index }, position) =>
+    values[index!] == null ? [] : [{ index: index!, position }]
   )
-  return isAlone.includes(true) ? isAlone.map((alone) => (alone ? 3 : 0)) : 0
+  const crossesOutage = (from: number, to: number) => {
+    let latest = from
+    for (let i = from + 1; i <= to; i++) {
+      if (values[i] == null) continue
+      if (i - latest > 1 && timeAt(i) - timeAt(latest) > longestGap) return true
+      latest = i
+    }
+    return false
+  }
+
+  const outages: [from: number, to: number][] = []
+  const pointRadius = sampled.map(() => 0)
+  let isReached = false
+  readings.forEach(({ index, position }, i) => {
+    const next = readings[i + 1]
+    const reachesNext = Boolean(next) && !crossesOutage(index, next!.index)
+    if (next && !reachesNext) outages.push([position, next.position])
+    if (!isReached && !reachesNext) pointRadius[position] = 3
+    isReached = reachesNext
+  })
+  return { outages, pointRadius: pointRadius.includes(3) ? pointRadius : 0 }
 }
 
+/**
+ * The average of the last `windowSeconds`, each sample weighted by the time it stands for.
+ * Samples without a reading don't count; a window without any has no average.
+ */
 function rollingAverage(
   values: (number | null)[],
   times: number[],
@@ -450,7 +480,7 @@ export default defineEventHandler(async (event) => {
         data: points,
         type: 'line',
         showLine: true,
-        pointRadius: pointRadii(points),
+        ...drawSeries(sampledPrimaryPoints, series.values, rawStreams.time),
         color,
         borderColor: color,
         fill: shouldFill ? 'origin' : false
@@ -471,7 +501,7 @@ export default defineEventHandler(async (event) => {
       data: smoothedPoints,
       type: 'line',
       showLine: true,
-      pointRadius: pointRadii(smoothedPoints),
+      ...drawSeries(sampledPrimaryPoints, smoothed, rawStreams.time),
       borderWidth: 2.5,
       color,
       borderColor: color,

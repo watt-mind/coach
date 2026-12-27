@@ -40,6 +40,8 @@
     fill?: boolean | string
     tension?: number
     borderDash?: number[]
+    /** Pairs of points of a recorded series that no line joins, because the sensor was off. */
+    outages?: [from: number, to: number][]
     overlayMeta?: Record<string, any>
   }
 
@@ -361,6 +363,16 @@
     return color
   }
 
+  /** Hides the part of a line that crosses an outage. */
+  function outageSegment(outages: [from: number, to: number][]) {
+    const hidden = new Set(
+      outages.flatMap(([from, to]) => Array.from({ length: to - from }, (_, i) => from + i))
+    )
+    const color = ({ p0DataIndex }: { p0DataIndex: number }) =>
+      hidden.has(p0DataIndex) ? 'transparent' : undefined
+    return { borderColor: color, backgroundColor: color }
+  }
+
   function normalizeDataset(ds: WidgetDataset, index: number, labelsLength: number) {
     const datasetType =
       visualType.value === 'radar'
@@ -417,7 +429,8 @@
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),
       pointHoverRadius: visualType.value === 'scatter' ? 5 : 4,
       // A recorded sensor series shows its outages; a trend over days connects its points.
-      spanGaps: props.config.analysis?.mode !== 'stream',
+      spanGaps: props.config.analysis?.mode !== 'stream' || Boolean(ds.outages),
+      ...(ds.outages?.length && { segment: outageSegment(ds.outages) }),
       overlayMeta: ds.overlayMeta
     }
   }

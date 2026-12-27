@@ -260,6 +260,16 @@ it('takes the top of a descending ramp for the maximum and the scale', async () 
   expect(run.state.chartMaxPower).toBeGreaterThanOrEqual(1.3)
 })
 
+it.each([WorkoutChart, WorkoutRunChart])(
+  'fills the bar of a range written from high to low up to its lower end',
+  async (component) => {
+    const step = { durationSeconds: 600, power: { range: { start: 0.9, end: 0.6 } } }
+    const { state } = await mountChart(component, [step])
+    const { height } = state.getStepBarStyle(state.normalizedSteps[0])
+    expect(parseFloat(height)).toBeCloseTo((0.6 / state.chartMaxPower) * 100)
+  }
+)
+
 it.each([WorkoutChart, WorkoutRunChart])('calls an open step open', async (component) => {
   const { state } = await mountChart(component, [
     { type: 'Active', durationSeconds: 300, power: { value: 0.7 } },

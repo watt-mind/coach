@@ -1675,7 +1675,7 @@
       return { height: '0%' }
     }
 
-    const val = range ? range.start : intensity
+    const val = range ? Math.min(range.start, range.end) : intensity
     const color = getStepColor(intensity)
     const maxScale = chartMaxPower.value
     const height = (val / maxScale) * 100

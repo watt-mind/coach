@@ -529,6 +529,14 @@ describe('updatePlannedWorkoutForUser with a structured session', () => {
     expect(await edit({ durationSec: 0 })).not.toHaveProperty('durationSec')
   })
 
+  it('gives a rest day that becomes a session a duration', async () => {
+    const rest = { type: 'Rest', durationSec: 0, structuredWorkout: null }
+    expect((await edit({ type: 'Ride' }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 0 }, rest)).durationSec).toBe(3600)
+    expect((await edit({ type: 'Ride', durationSec: 1800 }, rest)).durationSec).toBe(1800)
+    expect(await edit({ type: 'Note' }, rest)).not.toHaveProperty('durationSec')
+  })
+
   it.each([
     ['the same values', { type: 'Ride', durationSec: 3600, title: 'New' }, false],
     ['a form of the same sport', { type: 'VirtualRide' }, false],

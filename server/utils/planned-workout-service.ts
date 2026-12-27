@@ -1140,6 +1140,11 @@ export async function updatePlannedWorkoutForUser(
   const clearsDuration =
     (body.duration_minutes ?? body.durationSec) === 0 &&
     hasNoDuration({ type: body.type || existing.type, category: existing.category })
+  // A rest day that becomes a session counts as an hour until its duration is known, like a new one.
+  const assumesDuration =
+    !existing.durationSec &&
+    hasNoDuration(existing) &&
+    !hasNoDuration({ type: body.type || existing.type, category: existing.category })
 
   const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...structureEdit.fields,
@@ -1151,6 +1156,7 @@ export async function updatePlannedWorkoutForUser(
     ...(body.description !== undefined && { description: body.description }),
     ...(body.type && { type: body.type }),
     ...(body.startTime !== undefined && { startTime: body.startTime || null }),
+    ...(assumesDuration && !body.structuredWorkout && { durationSec: 3600 }),
     ...(body.durationSec && !body.structuredWorkout && { durationSec: body.durationSec }),
     ...(body.duration_minutes &&
       !body.structuredWorkout && { durationSec: body.duration_minutes * 60 }),

@@ -366,9 +366,35 @@ describe('POST /api/analytics/workout-explorer/streams gaps', () => {
     expect(single.datasets[0].pointRadius).toEqual([3])
 
     const among = await chart(
-      { time: [0, 1, 2, 3, 4], heartrate: [140, 141, 0, 150, 0] },
+      { time: [0, 1, 2, 3, 100, 101, 102], heartrate: [140, 141, 142, 0, 150, 0, 0] },
       { field: 'heartrate' }
     )
-    expect(among.datasets[0].pointRadius).toEqual([0, 0, 0, 3, 0])
+    expect(among.datasets[0].pointRadius).toEqual([0, 0, 0, 0, 3, 0, 0])
+  })
+
+  it.each([
+    ['a lost second', 1, [30], []],
+    ['a few lost seconds', 1, [30, 31, 32, 33], []],
+    ['a lost sample of a slow recording', 60, [30], []],
+    ['every other sample', 5, Array.from({ length: 30 }, (_, i) => i * 2 + 1), []],
+    ['a minute without the sensor', 1, Array.from({ length: 60 }, (_, i) => i + 20), [[19, 80]]]
+  ])('joins the line across %s unless it is an outage', async (_, interval, lost, outages) => {
+    const time = Array.from({ length: 101 }, (_, i) => i * interval)
+    const heartrate = time.map((_, i) => ((lost as number[]).includes(i) ? 0 : 140))
+
+    const [raw] = (await chart({ time, heartrate }, { field: 'heartrate' })).datasets
+    expect(raw.outages).toEqual(outages)
+    expect(raw.pointRadius).toBe(0)
+  })
+
+  it('finds an outage between the points of a reduced series', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((i) => (i === 200 || (i >= 500 && i < 560) ? 0 : 140))
+
+    const [raw] = (await chart({ time, heartrate }, { field: 'heartrate', limit: 10 })).datasets
+    expect(raw.outages).toHaveLength(1)
+    const [from, to] = raw.outages[0]
+    expect(raw.data[from].x).toBeLessThan(500)
+    expect(raw.data[to].x).toBeGreaterThanOrEqual(560)
   })
 })
