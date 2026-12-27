@@ -116,6 +116,31 @@ describe('adjust structured workout duration coverage', () => {
     })
   })
 
+  it('accepts 75% coverage for resistance training', async () => {
+    template({ type: 'Resistance Training', title: 'Core', durationSec: 600 })
+    returns({
+      coachInstructions: 'Hold steady.',
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Core',
+          steps: [
+            {
+              name: 'Plank',
+              prescriptionMode: 'duration',
+              loadMode: 'none',
+              defaultRest: '30s',
+              setRows: Array.from({ length: 5 }, () => ({ value: '60' }))
+            }
+          ]
+        }
+      ]
+    })
+    await run()
+    expect(mocks.generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    expect(mocks.templateUpdate.mock.calls.at(-1)![0].data.durationSec).toBe(450)
+  })
+
   it('asks no intervals of a gym session titled after a tempo', async () => {
     template({ type: 'WeightTraining', title: 'Tempo Squats', durationSec: 600 })
     returns({

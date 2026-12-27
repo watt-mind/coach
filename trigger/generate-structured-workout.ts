@@ -651,7 +651,7 @@ function getCoverageBounds(workout: any, plannedDurationSec: number, preserveStr
   }
 
   const workoutType = String(workout?.type || '').toLowerCase()
-  if (workoutType.includes('gym') || workoutType.includes('weight')) {
+  if (isStrengthWorkoutType(workoutType)) {
     const absoluteToleranceRatio = plannedDurationSec > 0 ? 600 / plannedDurationSec : 0
     return {
       minCoverage: 0.7,
