@@ -322,31 +322,64 @@ describe('ChatPlannedWorkoutCard', () => {
     wrapper.unmount()
   })
 
-  it('follows the workout for two more minutes when the run status cannot be read', async () => {
+  it.each([1, 2])(
+    'keeps checking a run after a network failure on read %i and a long hidden period',
+    async (failureAt) => {
+      const live = trackIntervals()
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+      let runCalls = 0
+      let completed = false
+      fetchMock.mockImplementation(async (url: string) => {
+        if (!url.startsWith('/api/runs/')) return structured(completed ? 'Regenerated' : 'Original')
+        runCalls++
+        if (runCalls === failureAt) throw new TypeError('Failed to fetch')
+        if (runCalls === failureAt + 1) throw new DOMException('Timed out', 'TimeoutError')
+        return { status: completed ? 'COMPLETED' : 'EXECUTING' }
+      })
+      const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+      try {
+        await vi.advanceTimersByTimeAsync((failureAt - 1) * 3000)
+        expect(live.size).toBe(2)
+        hidden.mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await vi.advanceTimersByTimeAsync(150_000)
+        expect(runCalls).toBe(failureAt)
+        hidden.mockReturnValue(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await vi.advanceTimersByTimeAsync(130_000)
+        expect(runCalls).toBeGreaterThan(failureAt + 1)
+        expect(live.size).toBe(2)
+        completed = true
+        await vi.advanceTimersByTimeAsync(8000)
+        expect(wrapper.text()).toContain('Regenerated')
+        expect(live.size).toBe(0)
+      } finally {
+        wrapper.unmount()
+      }
+    }
+  )
+
+  it('follows missing steps for two more minutes when the run is gone', async () => {
     const live = trackIntervals()
     let runCalls = 0
     fetchMock.mockImplementation(async (url: string) => {
       if (url.startsWith('/api/runs/')) {
         runCalls++
         if (runCalls === 1) return { status: 'EXECUTING' }
-        throw new Error('run expired')
+        throw Object.assign(new Error('run expired'), { statusCode: 404 })
       }
-      return {
-        workout: {
-          id: 'workout-1',
-          syncStatus: 'SYNCED',
-          structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] }
-        }
-      }
+      return { workout: { id: 'workout-1', syncStatus: 'SYNCED' } }
     })
 
     const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
     await vi.advanceTimersByTimeAsync(0)
     expect(live.size).toBe(2)
-
     await vi.advanceTimersByTimeAsync(3000)
     expect(live.size).toBe(1)
-    await vi.advanceTimersByTimeAsync(130_000)
+    await vi.advanceTimersByTimeAsync(119_000)
+    expect(live.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(runCalls).toBe(2)
     expect(live.size).toBe(0)
     wrapper.unmount()
   })

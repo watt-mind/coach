@@ -43,7 +43,6 @@
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
   const POLL_TIMEOUT_MS = 15_000
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
-  const LOST_RUN_FOLLOW_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -451,10 +450,7 @@
     return shouldContinueForSync || shouldContinueForStructure
   }
 
-  let runLostAt: number | null = null
-  /** Since when the run can't bring the steps any more: it ended, or its status can't be read. */
   let runOverAt: number | null = null
-  const isFollowingLostRun = () => runLostAt !== null && Date.now() - runLostAt < LOST_RUN_FOLLOW_MS
 
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
@@ -471,16 +467,10 @@
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
+      if ((error?.statusCode ?? error?.status) !== 404) return
+      runStatus.value = null
       runError.value = errorText(error) || t.value('planned_run_read_failed')
-      runPoll.stop()
       runOverAt ??= Date.now()
-      // Without the run, only the workout itself can still show the change. A run that is gone
-      // has ended.
-      if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
-      if (!isWorkoutPending() && !isFollowingLostRun()) {
-        workoutPoll.stop()
-        isPolling.value = false
-      }
     }
   }
 
@@ -503,7 +493,8 @@
     const pollingStart = ++latestPollingStart
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
-    runLostAt = null
+    runStatus.value = null
+    runError.value = null
     runOverAt = null
     pollStartedAt.value = Date.now()
 
@@ -530,17 +521,12 @@
       if (isSuperseded()) return
     }
 
-    const runFinished =
-      !hasRun ||
-      Boolean(runError.value) ||
-      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
-
-    if (!runFinished) {
+    if (hasRun && runOverAt === null) {
       runPoll.start(async () => {
         await fetchRunStatus()
         if (isSuperseded()) return
 
-        if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
+        if (runOverAt !== null) {
           runPoll.stop()
           needsFreshWorkout = hasWorkout && runStatus.value === 'COMPLETED'
           await workoutPoll.refresh()
@@ -549,10 +535,7 @@
       }, 3000)
     }
 
-    if (
-      hasWorkout &&
-      (needsFreshWorkout || isWorkoutPending() || runPoll.isActive() || isFollowingLostRun())
-    ) {
+    if (hasWorkout && (needsFreshWorkout || isWorkoutPending() || runPoll.isActive())) {
       workoutPoll.start(async (resumed) => {
         if (resumed) needsFreshWorkout = true
         // Check for a structure delivered while hidden before reporting a timeout.
@@ -566,13 +549,7 @@
         needsFreshWorkout = false
         if (!(await fetchWorkout())) needsFreshWorkout = true
 
-        if (
-          !isSuperseded() &&
-          !needsFreshWorkout &&
-          !isWorkoutPending() &&
-          !runPoll.isActive() &&
-          !isFollowingLostRun()
-        ) {
+        if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending() && !runPoll.isActive()) {
           clearPolling()
         }
       }, 4000)
