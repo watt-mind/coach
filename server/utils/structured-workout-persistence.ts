@@ -555,11 +555,14 @@ export function normalizeStructuredWorkoutForPersistence(
       }
     }
 
+    const typedHeartRate =
+      manualEdit && step.heartRate?.ramp && step.heartRate.units === 'bpm' ? step.heartRate : null
     const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
       keepSingleValues: Boolean(manualEdit)
     })
     if (typedPace) step.pace = typedPace
+    if (typedHeartRate) step.heartRate = typedHeartRate
     applyStepIntentGuard(
       step,
       {

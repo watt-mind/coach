@@ -754,11 +754,12 @@ export const WorkoutParser = {
       step.power = { value: parseInt(wattMatch[1] || '0', 10), units: 'w' }
       text = text.replace(wattMatch[0] || '', '').trim()
     }
-    const bpmRangeMatch = text.match(/(\d+)\s*-\s*(\d+)\s*bpm/i)
+    const bpmRangeMatch = text.match(/(?:ramp\s+)?(\d+)\s*-\s*(\d+)\s*bpm/i)
     const bpmMatch = bpmRangeMatch ? null : text.match(/(\d+)bpm/i)
     if (bpmRangeMatch) {
       step.heartRate = {
         range: { start: Number(bpmRangeMatch[1]), end: Number(bpmRangeMatch[2]) },
+        ...(/^ramp\b/i.test(bpmRangeMatch[0]) && { ramp: true }),
         units: 'bpm'
       }
       text = text.replace(bpmRangeMatch[0], '').trim()

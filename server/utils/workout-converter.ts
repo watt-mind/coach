@@ -1149,6 +1149,9 @@ export const WorkoutConverter = {
           return target.ramp === true ? `ramp ${pct.start}-${pct.end}%` : `${pct.start}-${pct.end}%`
         }
         if (kind === 'hr') {
+          if (units === 'bpm' && workout.exactTargets && target.ramp) {
+            return `ramp ${Math.round(start)}-${Math.round(end)}bpm`
+          }
           if (units === 'bpm') return formatHrZoneFromBpm(Math.round(start), Math.round(end))
           if (isHrZoneUnit) {
             return `${zoneRangeToken(start, end)} HR`

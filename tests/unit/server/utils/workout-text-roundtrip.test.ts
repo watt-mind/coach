@@ -941,3 +941,13 @@ it('schedules relative targets without borrowing the author’s speeds or zone l
   })
   expect(editorText('Run', saved.canonical, recipient)).toBe('- 5m ramp 60-80% Pace')
 })
+
+it('keeps a descending heart rate ramp in beats per minute', () => {
+  const cue = '- Build 10m ramp 155-125bpm'
+  const first = save('Run', cue, settings)
+  const text = editorText('Run', first.structure, settings, true)
+  expect(text).toBe(cue)
+  const second = save('Run', text, settings, first.structure)
+  expect(second.structure.steps[0].heartRate).toEqual(first.structure.steps[0].heartRate)
+  expect(second.structure.steps[0].heartRate.ramp).toBe(true)
+})
