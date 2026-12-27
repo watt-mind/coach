@@ -44,7 +44,12 @@ type WindowAssignment = {
   targetCarbs?: number
   targetProtein?: number
   targetKcal?: number
+  /** The sessions of the window that the athlete saw. Its key alone can pass to another session. */
+  plannedWorkoutIds?: string[]
 }
+
+/** A saved meal as the athlete saw it. */
+type SeenMeal = { id: string; title?: string | null; status?: string | null }
 
 type PlanMealAction = 'complete' | 'skip' | 'unlock' | 'replace'
 
@@ -142,6 +147,35 @@ const mealChangedError = () =>
     statusCode: 409,
     message: 'This nutrition entry was updated elsewhere. Please refresh and try again.'
   })
+
+/**
+ * Whether this meal can give way to the one the athlete chooses now: it is one they saw, unchanged,
+ * or one that nobody has chosen or eaten.
+ */
+function isMealAsSeen(meal: any, seenMeals: SeenMeal[]) {
+  const statusOf = (value: any) => String(value?.status || 'PLANNED').toUpperCase()
+  if (!meal || isUntouchedGeneratedMeal(meal)) return true
+  if (['SKIPPED', 'REPLACED'].includes(statusOf(meal))) return true
+  return seenMeals.some(
+    (seen) =>
+      seen.id === meal.id &&
+      statusOf(seen) === statusOf(meal) &&
+      String(seen.title || '') === String(meal.mealJson?.title || '')
+  )
+}
+
+/** The window of these sessions under this key, or under the one it has now. */
+function windowOfSessions(windows: any[], key: string, sessionIds: string[]) {
+  const type = key.split(/[#:]/)[0]
+  const own = windows.filter((window) => {
+    if (window.type !== type) return false
+    const ids = windowWorkoutIds(window)
+    // Windows of older plans do not name their sessions.
+    if (ids.length === 0) return resolveWindowKey(window) === key
+    return ids.some((id) => sessionIds.includes(id))
+  })
+  return own.find((window) => resolveWindowKey(window) === key) ?? own[0]
+}
 
 const generatedMealJson = (option: any) => ({
   ...option,
@@ -716,7 +750,13 @@ export const nutritionPlanService = {
     for (const plan of readPlans) {
       for (const meal of plan.meals) {
         const dateKey = toDateKey(meal.date)
-        const eatingDate = eatingDateKey(meal.windowType, meal.scheduledAt, dateKey, timezone)
+        const eatingDate = eatingDateKey(
+          meal.windowType,
+          meal.scheduledAt,
+          dateKey,
+          timezone,
+          windowWorkoutIds(meal.targetJson)
+        )
         if (eatingDate < startKey || eatingDate > endKey) continue
 
         const key = `${dateKey}|${meal.windowType}`
@@ -782,7 +822,13 @@ export const nutritionPlanService = {
     const leftByDay = new Map<string, any[]>()
     for (const [date, day] of stored) {
       for (const window of day.fuelingPlan?.windows ?? []) {
-        const eatingDate = eatingDateKey(window.type, window.startTime, date, timezone)
+        const eatingDate = eatingDateKey(
+          window.type,
+          window.startTime,
+          date,
+          timezone,
+          windowWorkoutIds(window)
+        )
         const windows = windowsByDay.get(eatingDate) ?? []
         windows.push(eatingDate === date ? window : { ...window, planDate: date })
         windowsByDay.set(eatingDate, windows)
@@ -837,6 +883,12 @@ export const nutritionPlanService = {
     options?: {
       windowAssignments?: WindowAssignment[]
       windowKey?: string
+      plannedWorkoutIds?: string[]
+      /**
+       * The saved meals that the athlete saw in these windows, empty for none. With it, a meal that
+       * was chosen or changed since is not written over. Older clients do not send it.
+       */
+      seenMeals?: SeenMeal[]
     }
   ) {
     const timezone = await getUserTimezone(userId)
@@ -844,7 +896,14 @@ export const nutritionPlanService = {
     const rawAssignments: WindowAssignment[] =
       Array.isArray(options?.windowAssignments) && options.windowAssignments.length > 0
         ? options.windowAssignments
-        : [{ windowType, slotName, windowKey: options?.windowKey }]
+        : [
+            {
+              windowType,
+              slotName,
+              windowKey: options?.windowKey,
+              plannedWorkoutIds: options?.plannedWorkoutIds
+            }
+          ]
     if (
       rawAssignments.some((assignment) => TARGET_KEYS.some((key) => Number(assignment[key]) < 0))
     ) {
@@ -873,7 +932,9 @@ export const nutritionPlanService = {
         assignment.label,
         assignment.windowKey
       )
+      const sessionIds = windowWorkoutIds(assignment)
       const findOwn = () => {
+        if (sessionIds.length > 0) return windowOfSessions(dayWindows, key, sessionIds)
         if (key !== 'DAILY_BASE') return findWindow(key)
         const slots = dayWindows.filter((window) => window.type === 'DAILY_BASE')
         return slots.length === 1 ? slots[0] : undefined
@@ -902,8 +963,10 @@ export const nutritionPlanService = {
         })
       }
 
-      // The sessions changed since the window was offered. A past day is only recorded.
-      if (!window && dayWindows.length > 0 && dayStartUtc >= getUserLocalDate(timezone)) {
+      // The sessions changed since the window was offered. A past day is only recorded, but not for
+      // another session than the one the meal was chosen for.
+      const isRefused = sessionIds.length > 0 || dayStartUtc >= getUserLocalDate(timezone)
+      if (!window && dayWindows.length > 0 && isRefused) {
         throw createError({
           statusCode: 409,
           message: `This day has no ${key} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: ${dayWindows.map((other) => resolveWindowKey(other)).join(', ')}.`
@@ -993,7 +1056,13 @@ export const nutritionPlanService = {
           ? this.freeWindowKey(window, key, dayMeals, dayWindows)
           : key
 
+      const occupant = dayMeals.find((other) => other.windowType === windowType)
+      if (options?.seenMeals && !isMealAsSeen(occupant, options.seenMeals)) {
+        throw mealChangedError()
+      }
+
       writes.push({
+        occupant,
         where: { planId_date_windowType: { planId: plan.id, date: dayStartUtc, windowType } },
         create: {
           planId: plan.id,
@@ -1021,10 +1090,25 @@ export const nutritionPlanService = {
     }
 
     // A meal for several windows is saved for all of them or for none.
-    const persistedPlanMeals: any[] =
-      writes.length === 1
-        ? [await prisma.nutritionPlanMeal.upsert(writes[0])]
-        : await prisma.$transaction(writes.map((write) => prisma.nutritionPlanMeal.upsert(write)))
+    const save = ({ occupant, ...write }: any) => {
+      if (!options?.seenMeals) return prisma.nutritionPlanMeal.upsert(write)
+      return occupant
+        ? prisma.nutritionPlanMeal.update({
+            where: { id: occupant.id, updatedAt: occupant.updatedAt },
+            data: write.update
+          })
+        : prisma.nutritionPlanMeal.create({ data: write.create })
+    }
+    let persistedPlanMeals: any[]
+    try {
+      persistedPlanMeals =
+        writes.length === 1
+          ? [await save(writes[0])]
+          : await prisma.$transaction(writes.map((write) => save(write)))
+    } catch (error) {
+      if (options?.seenMeals && isWriteConflict(error)) throw mealChangedError()
+      throw error
+    }
 
     // Without its windows the day would show this one meal as all there is to plan.
     if (!summaryDaysOf(plan.summaryJson).some((day) => day.date === dateKey)) {
@@ -1580,7 +1664,8 @@ export const nutritionPlanService = {
   /**
    * Applies what the athlete did to the meal they saw: `payload.mealTitle`, or the one read first.
    * A write that comes in between is retried while it is still that meal, else it is a conflict.
-   * A new meal starts as planned, so for a replacement the status must be the one they saw, too.
+   * A new meal starts as planned and an unlocked one is gone, so for these the status must stay the
+   * same, too, and for every action it must be `payload.mealStatus` or already the wanted one.
    */
   async updatePlanMealStatus(
     userId: string,
@@ -1609,11 +1694,11 @@ export const nutritionPlanService = {
       const title = String(mealJson.title || '')
       expectedTitle ??= title
       if (title !== expectedTitle) throw mealChangedError()
-      if (action === 'replace') {
-        const status = String(existing.status || 'PLANNED').toUpperCase()
-        expectedStatus ??= status
-        if (status !== expectedStatus) throw mealChangedError()
-      }
+      const status = String(existing.status || 'PLANNED').toUpperCase()
+      if (action === 'replace' || action === 'unlock') expectedStatus ??= status
+      const isAlreadyDone =
+        (action === 'complete' && status === 'DONE') || (action === 'skip' && status === 'SKIPPED')
+      if (expectedStatus && status !== expectedStatus && !isAlreadyDone) throw mealChangedError()
 
       if (action === 'unlock') {
         if (!(await deleteMealIfUnchanged(existing))) continue

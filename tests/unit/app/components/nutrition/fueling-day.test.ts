@@ -86,6 +86,48 @@ describe('NextFueling', () => {
   })
 })
 
+describe('NextFueling with a planned meal', () => {
+  const lockedMeal = {
+    title: 'Rice bowl',
+    totals: { carbs: 60 },
+    ingredients: [{ item: 'rice', quantity: 100, unit: 'g' }]
+  }
+  const mount = (window: any, feed = {}) =>
+    mountSuspended(NextFueling, {
+      props: { feed: { dateKey: '2026-07-21', nextWindow: dinner(window), ...feed } }
+    })
+
+  it('shows and replaces only what is left of a meal eaten in part', async () => {
+    const wrapper = await mount({
+      lockedMeal,
+      plannedCarbs: 30,
+      targetProtein: 20,
+      targetKcal: 400
+    })
+    expect(text(wrapper)).toContain('30 g carbs')
+    expect(text(wrapper)).toContain('50g rice')
+
+    ;(wrapper.vm as any).openIdeas()
+    expect(wrapper.emitted('ideas')![0]![0]).toMatchObject({
+      date: '2026-07-21',
+      targetCarbs: 30,
+      targetProtein: 10,
+      targetKcal: 200
+    })
+  })
+
+  it('shows a meal planned with tomorrow although the goal of today is reached', async () => {
+    const wrapper = await mount(
+      { lockedMeal, plannedCarbs: 60, planDate: '2026-07-22' },
+      { dailyCarbStatus: { reached: true } }
+    )
+    expect(wrapper.find('[data-testid="next-fueling"]').attributes('data-state')).toBe('meal')
+
+    ;(wrapper.vm as any).openIdeas()
+    expect(wrapper.emitted('ideas')![0]![0]).toMatchObject({ date: '2026-07-22' })
+  })
+})
+
 describe('NextFueling with a recipe split over two meals (CW-1391)', () => {
   it('shows this meal its own part of the ingredients', async () => {
     const wrapper = await mountSuspended(NextFueling, {
