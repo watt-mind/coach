@@ -233,6 +233,9 @@ it('allows the exact stored time or an empty observation for unreadable legacy t
 
 it.each([
   ['7am', '07:00'],
+  ['7.30 PM', '19:30'],
+  ['7 p.m.', '19:00'],
+  ['19h', '19:00'],
   ['19h30', '19:30'],
   ['7.30', '07:30'],
   ['noon', '12:00']

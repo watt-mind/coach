@@ -149,7 +149,10 @@ function chatStartTime(value: string) {
   const text = value.trim().toLowerCase()
   if (text === 'noon') return '12:00'
   return parseEventStartTime(
-    text.replace(/^(\d{1,2})\s*([ap]m)$/, '$1:00$2').replace(/^(\d{1,2})[h.](\d{2})$/, '$1:$2')
+    text
+      .replace(/^(\d{1,2})\s*([ap]\.?m\.?)$/, '$1:00$2')
+      .replace(/^(\d{1,2})h$/, '$1:00')
+      .replace(/^(\d{1,2})[h.](\d{2})/, '$1:$2')
   )
 }
 
