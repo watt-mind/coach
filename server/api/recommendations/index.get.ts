@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
-import { toRecommendationResponse } from '../../utils/recommendation-response'
+import { toRecommendationResponse, withRatings } from '../../utils/recommendation-response'
 
 defineRouteMeta({
   openAPI: {
@@ -18,7 +18,13 @@ defineRouteMeta({
       { name: 'category', in: 'query', schema: { type: 'string' } },
       { name: 'sourceType', in: 'query', schema: { type: 'string' } },
       { name: 'view', in: 'query', schema: { type: 'string', enum: ['summary'] } },
-      { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } }
+      { name: 'limit', in: 'query', schema: { type: 'integer', default: 50 } },
+      {
+        name: 'page',
+        in: 'query',
+        description: 'From 1. With it, the answer is an object with `recommendations` and `total`.',
+        schema: { type: 'integer', minimum: 1 }
+      }
     ]
   }
 })
@@ -33,15 +39,21 @@ export default defineEventHandler(async (event) => {
   const category = query.category as string | undefined
   const sourceType = query.sourceType as string | undefined
   const limit = parseInt(query.limit as string) || 50
+  const page =
+    query.page === undefined ? undefined : Math.max(1, parseInt(query.page as string) || 1)
 
   const summary = query.view === 'summary'
-  const recommendations = await recommendationRepository.list(user.id, {
+  const filters = {
     status,
     isPinned: query.isPinned !== undefined ? isPinned : undefined,
     metric,
     category,
-    sourceType,
+    sourceType
+  }
+  const rows = await recommendationRepository.list(user.id, {
+    ...filters,
     limit,
+    ...(page ? { skip: (page - 1) * limit } : {}),
     ...(summary
       ? {
           select: {
@@ -61,6 +73,9 @@ export default defineEventHandler(async (event) => {
       : {})
   })
 
-  if (summary) return recommendations
-  return recommendations.map(toRecommendationResponse)
+  const recommendations: any = summary
+    ? await withRatings(user.id, rows)
+    : rows.map(toRecommendationResponse)
+  if (!page) return recommendations
+  return { recommendations, total: await recommendationRepository.count(user.id, filters) }
 })

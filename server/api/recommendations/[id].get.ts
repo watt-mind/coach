@@ -1,7 +1,7 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
-import { toRecommendationResponse } from '../../utils/recommendation-response'
+import { toRecommendationResponse, withRatings } from '../../utils/recommendation-response'
 
 defineRouteMeta({
   openAPI: {
@@ -37,5 +37,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Recommendation not found' })
   }
 
-  return toRecommendationResponse(rec)
+  const [rated] = await withRatings(user.id, [rec])
+  return { ...rated, ...toRecommendationResponse(rec) }
 })

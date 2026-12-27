@@ -69,6 +69,18 @@ export async function createUserNotification(
   }
 }
 
+/** Rewrites the notification of an event that has changed, unless the user has read it. */
+export async function updateUnreadNotification(
+  userId: string,
+  event: string,
+  data: NotificationData
+) {
+  return prisma.userNotification.updateMany({
+    where: { id: notificationEventId(userId, event), userId, read: false },
+    data
+  })
+}
+
 /** Lets the other open tabs and devices of the user follow. The change is saved either way. */
 async function pushRead(userId: string, read: { id: string } | { all: true }) {
   try {
