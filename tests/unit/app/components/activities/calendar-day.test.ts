@@ -175,6 +175,11 @@ describe('a week in the calendar', () => {
     expect((await mountWeek(plan, true)).text()).toMatch(/0\s*\/ 5 h.*0 \/ 300 TSS/s)
   })
 
+  it('leads with the target for a load-only week', async () => {
+    const text = (await mountWeek({ targetTss: 120 })).text()
+    expect(text).toContain('120 TSS')
+    expect(text).not.toContain('0 / 120')
+  })
   it('shows no numbers for a week without any training', async () => {
     expect((await mountWeek({})).text()).toBe('page_week_number 3')
   })

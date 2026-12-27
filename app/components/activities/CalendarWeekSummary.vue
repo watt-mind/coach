@@ -40,7 +40,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import type { getWeekSummary } from '~/composables/useWeekSummary'
+  import { isWeekAhead, type getWeekSummary } from '~/composables/useWeekSummary'
 
   /** The week at a glance: hours and load, against the original plan. */
   const props = defineProps<{
@@ -57,7 +57,7 @@
   const totalDuration = computed(() => props.summary.targetDuration || props.summary.duration)
   const hasPlan = computed(() => props.summary.targetDuration > 0)
   /** Nothing done yet: the plan is the number to show, not a zero. */
-  const isAhead = computed(() => hasPlan.value && !props.isPast && !props.summary.hasCompleted)
+  const isAhead = computed(() => isWeekAhead(props.summary, props.isPast))
   const progress = computed(() =>
     totalDuration.value
       ? Math.min(100, Math.round((props.summary.duration / totalDuration.value) * 100))
