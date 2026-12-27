@@ -474,6 +474,31 @@ describe('workoutStreamRepository', () => {
       expect(call.select.extrasMeta).toBeUndefined()
     })
 
+    it('bounds simultaneous recording queries while preserving V2 and legacy order', async () => {
+      const ids = Array.from({ length: 5000 }, (_, i) => String(i))
+      let active = 0
+      let peak = 0
+      const read =
+        (legacy: boolean) =>
+        async ({ where }: any) => {
+          peak = Math.max(peak, ++active)
+          await Promise.resolve()
+          active--
+          return where.workoutId.in
+            .filter((id: string) => legacy || Number(id) % 2 === 0)
+            .map((workoutId: string) => ({ workoutId, time: [0, 1], watts: [Number(workoutId)] }))
+        }
+      workoutStreamV2.findMany.mockImplementation(read(false))
+      vi.mocked(prisma.workoutStream.findMany).mockImplementation(read(true) as any)
+      const results = await workoutStreamRepository.findManyByWorkoutIds(ids)
+      const ordered = [
+        ...ids.filter((id) => Number(id) % 2 === 0),
+        ...ids.filter((id) => Number(id) % 2 === 1)
+      ]
+      expect([...results.values()].map((row) => row.watts?.[0])).toEqual(ordered.map(Number))
+      expect(peak).toBeLessThanOrEqual(2)
+    })
+
     it('splits a large IN(...) clause into chunks of at most 200 IDs', async () => {
       const workoutIds = Array.from({ length: 450 }, (_, i) => `workout-${i}`)
 
