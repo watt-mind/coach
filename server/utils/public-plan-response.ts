@@ -71,7 +71,7 @@ export function getPublicAuthorSummary(user: any) {
   }
 }
 
-export function buildPublicPlanSummary(plan: any) {
+export function buildPublicPlanSummary(plan: any, author = getPublicAuthorSummary(plan.user)) {
   return {
     id: plan.id,
     slug: plan.slug,
@@ -93,7 +93,7 @@ export function buildPublicPlanSummary(plan: any) {
     equipmentTags: plan.equipmentTags || [],
     updatedAt: plan.updatedAt,
     createdAt: plan.createdAt,
-    author: getPublicAuthorSummary(plan.user)
+    author
   }
 }
 
