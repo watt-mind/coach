@@ -11,7 +11,7 @@ import { normalizeFluidFields } from '../nutrition/totals'
 import { isUntouchedGeneratedMeal } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
-import { hashToolArgs } from './turns'
+import { hashToolArgs, type ChatToolRefusal } from './turns'
 
 type ReadTarget = (userId: string, args: any) => Promise<unknown>
 
@@ -77,13 +77,25 @@ const TARGET_READERS: Record<string, ReadTarget> = {
       select: { trainingWeekId: true }
     })
     return workout?.trainingWeekId ?? null
-  },
+  }
+}
 
-  lock_meal_to_plan: async (userId, { date, window_type }) => {
+/** The record that holds the target of an action, for tools that can check it as they write. */
+const RECORD_READERS: Record<string, ReadTarget> = {
+  lock_meal_to_plan: async (userId, { date }) => {
     const day = parseCalendarDate(String(date))
-    if (!day) return undefined
+    return day && (await nutritionPlanService.findPlanForDate(userId, day))
+  },
+  delete_nutrition_item: (userId, { date }) => readDay(userId, date),
+  delete_hydration: (userId, { date }) => readDay(userId, date),
+  log_hydration_intake: (userId, { date }) => readDay(userId, date)
+}
+
+/** The target within such a record, undefined like in TARGET_READERS. */
+const TARGETS_IN_RECORD: Record<string, (args: any, record: any) => unknown> = {
+  lock_meal_to_plan: ({ date, window_type }, plan) => {
+    if (!parseCalendarDate(String(date))) return undefined
     const [type, slot] = String(window_type).split(':')
-    const plan = await nutritionPlanService.findPlanForDate(userId, day)
     return (plan?.meals || [])
       .filter((meal: any) => {
         // The draft swaps its own picks whenever the targets change. The athlete chose none of them.
@@ -95,13 +107,17 @@ const TARGET_READERS: Record<string, ReadTarget> = {
           (!slot || !mealSlot || mealSlot === slot)
         )
       })
-      .map((meal: any) => [meal.id, meal.mealJson?.title ?? null, meal.status])
+      .map((meal: any) => {
+        const { title = null, savedAt } = meal.mealJson ?? {}
+        // Another portion can have the same title. Older meals have no `savedAt`.
+        return [meal.id, title, meal.status, ...(savedAt ? [savedAt] : [])]
+      })
       .sort()
   },
 
-  delete_nutrition_item: async (userId, { date, meal_type, item_id, item_name }) => {
+  delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
     if (item_id) return undefined
-    const items = ((await readDay(userId, date))?.[meal_type] as any[]) || []
+    const items = (day?.[meal_type] as any[]) || []
     const name = item_name?.toLowerCase()
     return describeItems(
       items.filter((item) =>
@@ -112,9 +128,8 @@ const TARGET_READERS: Record<string, ReadTarget> = {
     )
   },
 
-  delete_hydration: async (userId, { date, item_id, volume_ml }) => {
+  delete_hydration: ({ item_id, volume_ml }, day) => {
     if (item_id) return undefined
-    const day = await readDay(userId, date)
     const drinks = readDrinks(day).filter(
       (item) =>
         !volume_ml ||
@@ -125,51 +140,103 @@ const TARGET_READERS: Record<string, ReadTarget> = {
   },
 
   // SET removes the plain drinks of the day.
-  log_hydration_intake: async (userId, { date, mode }) =>
-    mode === 'SET' ? describeItems(readDrinks(await readDay(userId, date))) : undefined
+  log_hydration_intake: ({ mode }, day) =>
+    mode === 'SET' ? describeItems(readDrinks(day)) : undefined
 }
 
+const hashTarget = (target: unknown) => (target === undefined ? undefined : hashToolArgs(target))
+
 async function readTargetHash(userId: string, toolName: string, args: any) {
-  const target = await TARGET_READERS[toolName]?.(userId, args)
-  return target === undefined ? undefined : hashToolArgs(target)
+  const targetIn = TARGETS_IN_RECORD[toolName]
+  if (!targetIn) return hashTarget(await TARGET_READERS[toolName]?.(userId, args))
+  // The arguments alone tell whether they name the target.
+  if (targetIn(args, null) === undefined) return undefined
+  return hashTarget(targetIn(args, await RECORD_READERS[toolName]!(userId, args)))
+}
+
+type PreparedTarget = {
+  targetHash?: string
+  /** What the action applies to could not be read, so nothing tells whether it has changed. */
+  isTargetUnknown?: boolean
+  /** The sessions of the window that a meal was prepared for. Its key can pass to another one. */
+  plannedWorkoutIds?: string[]
+}
+
+async function readPreparedTarget(
+  userId: string,
+  toolName: string,
+  args: any
+): Promise<PreparedTarget> {
+  const targetHash = await readTargetHash(userId, toolName, args)
+  const day =
+    toolName === 'lock_meal_to_plan' &&
+    !args.planned_workout_ids?.length &&
+    parseCalendarDate(String(args.date))
+  const plannedWorkoutIds = day
+    ? await nutritionPlanService.workoutIdsOfWindow(userId, day, String(args.window_type))
+    : []
+  return {
+    ...(targetHash && { targetHash }),
+    ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
+  }
 }
 
 /** Stores with each prepared action what it would change now, so that approval covers only that. */
 export async function pinApprovalTargets<T extends { toolName: string; args: any }>(
   userId: string,
   approvals: T[]
-): Promise<Array<T & { targetHash?: string }>> {
+): Promise<Array<T & PreparedTarget>> {
   return Promise.all(
     approvals.map(async (approval) => {
+      const read = () => readPreparedTarget(userId, approval.toolName, approval.args)
       try {
-        const targetHash = await readTargetHash(userId, approval.toolName, approval.args)
-        return targetHash ? { ...approval, targetHash } : approval
+        return { ...approval, ...(await read().catch(read)) }
       } catch (error) {
         console.error('[ChatTurn] Reading what an approval applies to failed:', {
           toolName: approval.toolName,
           error: formatErrorForLog(error)
         })
-        return approval
+        return { ...approval, isTargetUnknown: true }
       }
     })
   )
 }
 
+const refuseChanged = (): ChatToolRefusal => ({
+  success: false,
+  error:
+    'The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.'
+})
+
+const refuseUnchecked = (): ChatToolRefusal => ({
+  success: false,
+  error:
+    'The current data could not be read when this was prepared, so it cannot be checked now. Nothing was saved. Ask for the change again.'
+})
+
 /**
  * Refuses an approved action when what it applies to is no longer what the athlete was shown.
- * Approvals that were prepared without a stored target run as before.
+ * Approvals that an older version prepared without a stored target run as before.
  */
 export async function refuseChangedTarget(
   userId: string,
-  approval: { toolName: string; args: any; targetHash?: string }
+  approval: { toolName: string; args: any } & PreparedTarget
+) {
+  const { toolName, args, targetHash, isTargetUnknown } = approval
+  if (isTargetUnknown) return refuseUnchecked()
+  if (!targetHash || targetHash === (await readTargetHash(userId, toolName, args))) return null
+  return refuseChanged()
+}
+
+/** `refuseChangedTarget` for the record as a tool has read it for its write. */
+export function refuseChangedRecord(
+  approval: { toolName: string; args: any; targetHash?: string },
+  record: unknown
 ) {
   const { toolName, args, targetHash } = approval
-  if (!targetHash || targetHash === (await readTargetHash(userId, toolName, args))) return null
-  return {
-    success: false,
-    error:
-      'The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.'
-  }
+  const readTarget = TARGETS_IN_RECORD[toolName]
+  if (!targetHash || !readTarget || targetHash === hashTarget(readTarget(args, record))) return null
+  return refuseChanged()
 }
 
 /**
@@ -195,7 +262,12 @@ export async function runBesideOtherApprovals<T>(
   if (unchanged.length === 0 || getToolResultError(result)) return result
 
   try {
-    const pinned = await pinApprovalTargets(userId, unchanged)
+    const pinned = await Promise.all(
+      unchanged.map(async (approval) => ({
+        ...approval,
+        targetHash: await readTargetHash(userId, approval.toolName, approval.args)
+      }))
+    )
     if (pinned.every(({ targetHash }, index) => targetHash === unchanged[index].targetHash)) {
       return result
     }

@@ -70,6 +70,8 @@ export const CHAT_TURN_TIMEOUT_REASON = {
 export type ChatTurnTimeoutReason =
   (typeof CHAT_TURN_TIMEOUT_REASON)[keyof typeof CHAT_TURN_TIMEOUT_REASON]
 
+export type ChatToolRefusal = { success: false; error: string }
+
 export type ChatToolExecutionContext = {
   turnId: string
   lineageId: string
@@ -79,7 +81,14 @@ export type ChatToolExecutionContext = {
   /** The athlete approved this action when it was prepared, which can be on an earlier day. */
   isApproved?: boolean
   /** Returns the result of a refusal when an approved action may not run any more. */
-  refuseBeforeRun?: () => Promise<{ success: false; error: string } | null>
+  refuseBeforeRun?: () => Promise<ChatToolRefusal | null>
+  /**
+   * The same check on the record that a tool has just read and is about to change: the day of the
+   * food log, or the weekly plan with the meals of the day.
+   */
+  refuseIfChanged?: (record: unknown) => ChatToolRefusal | null
+  /** The sessions of the meal window that an approved meal was prepared for. */
+  plannedWorkoutIds?: string[]
 }
 
 export function isActiveChatTurnStatus(status?: string | null): status is ChatTurnStatus {
@@ -123,6 +132,8 @@ export function isOverwritingChatTool(toolName: string, args: any) {
   if (toolName === 'log_hydration_intake') return args?.mode === 'SET'
   // Appends unless told otherwise
   if (toolName === 'update_workout_notes') return args?.mode === 'REPLACE'
+  // Without an ID every run creates another profile
+  if (toolName === 'update_sport_settings') return !!args?.id
   return (
     toolName === 'lock_meal_to_plan' ||
     toolName === 'patch_nutrition_items' ||

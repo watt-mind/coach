@@ -42,6 +42,7 @@
   "chat_interrupted_retries": "回复中断,且无法恢复。",
   "chat_draft_replaced": "此草稿已被更新的草稿取代。请使用较新的草稿。",
   "chat_approval_outdated": "相关数据在准备之后已被更改。未保存任何内容。请查看当前数据，然后重新提出更改。",
+  "chat_approval_unchecked": "准备时无法读取当前数据，因此现在无法核对。未保存任何内容。请重新提出更改。",
   "chat_change_declined": "已取消，未做任何更改。",
   "chat_tool_done": "已完成：{tool}。",
   "chat_tool_done_named": "已完成：{tool}（{name}）。",

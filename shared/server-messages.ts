@@ -52,6 +52,8 @@ export const SERVER_MESSAGES = {
   chat_draft_replaced: 'This draft was replaced by a newer one. Use the newer draft.',
   chat_approval_outdated:
     'The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.',
+  chat_approval_unchecked:
+    'The current data could not be read when this was prepared, so it cannot be checked now. Nothing was saved. Ask for the change again.',
   chat_change_declined: 'Cancelled. Nothing was changed.',
   chat_tool_done: 'Done: {tool}.',
   chat_tool_done_named: 'Done: {tool} ({name}).',

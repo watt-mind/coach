@@ -29,6 +29,7 @@ import {
 } from '../nutrition-domain/metabolic-simulation'
 import { hasNoDuration } from '../planned-workout-kind'
 import type { AiSettings } from '../ai-user-settings'
+import type { ChatToolExecutionContext, ChatToolRefusal } from '../chat/turns'
 import {
   holdsNutrients,
   normalizeFluidFields,
@@ -86,21 +87,31 @@ const SAVE_CONFLICT = {
   error: 'The nutrition log kept changing while saving. Nothing was saved. Try again.'
 }
 
+/** What the chat passes along with a call. Other callers of the tools pass nothing. */
+const chatContext = (options: unknown) =>
+  (options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context
+
 /** Without the mark, the chat would confirm a refused change as done. */
 const refused = (message: string) => ({ success: false, message })
 
 /**
  * Changes a day's log in one version-checked write. When the day changed since it was read, it is
  * read again and `change` runs on the new state. `change` returns a message to write nothing, which
- * the chat then treats as a refused change.
+ * the chat then treats as a refused change. An approved change is refused when the food it was
+ * approved for is not the same in the state that would be written.
  */
 async function changeNutritionDay(
   userId: string,
   date: Date,
+  options: unknown,
   change: (day: any) => { data: Record<string, any> } | { message: string }
-): Promise<{ saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT }> {
+): Promise<
+  { saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT | ChatToolRefusal }
+> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
+    const refusal = chatContext(options)?.refuseIfChanged?.(day)
+    if (refusal) return { rejected: refuseWrite(refusal) }
     const result = change(day)
     if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
 
@@ -344,7 +355,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       )
     }),
-    execute: async ({ date, meal_type, meal_stated, items }) => {
+    execute: async ({ date, meal_type, meal_stated, items }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, items })
       if ('error' in parsedDate) return parsedDate.error
 
@@ -399,7 +410,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       })
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
@@ -472,7 +483,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     }),
     // SET removes the plain drinks logged so far.
     needsApproval: async (input) => input?.mode === 'SET' && aiSettings.aiRequireToolApproval,
-    execute: async ({ date, volume_ml, mode, logged_at }) => {
+    execute: async ({ date, volume_ml, mode, logged_at }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, volume_ml, mode, logged_at })
       if ('error' in parsedDate) return parsedDate.error
 
@@ -507,7 +518,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         source: 'ai'
       })
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
         const changes: Record<string, any> = {}
         const added: Record<string, any> =
           mode === 'ADD'
@@ -585,7 +596,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ date, item_id, volume_ml }) => {
+    execute: async ({ date, item_id, volume_ml }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, item_id, volume_ml })
       if ('error' in parsedDate) return parsedDate.error
       if (item_id !== undefined && !item_id.trim() && volume_ml === undefined) {
@@ -608,7 +619,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let removedVolume = 0
       let separatedMessage = ''
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const meals = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
@@ -708,7 +719,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe('Unique ID of the item to remove. Use this when you have the ID.')
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ date, meal_type, item_name, item_id }) => {
+    execute: async ({ date, meal_type, item_name, item_id }, options) => {
       const parsedDate = parseToolDateInput('date', date, {
         date,
         meal_type,
@@ -729,7 +740,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let message = ''
       let separatedMessage = ''
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
@@ -877,7 +888,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async ({ date, meal_type, updates }) => {
+    execute: async ({ date, meal_type, updates }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, meal_type, updates })
       if ('error' in parsedDate) return parsedDate.error
 
@@ -905,7 +916,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let updatedCount = 0
       let separatedMessage = ''
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
@@ -1302,9 +1313,15 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .describe(
           'The windowKey from get_meal_recommendations (e.g. PRE_WORKOUT#2), or the window type. For a daily meal name its slot, e.g. DAILY_BASE:lunch.'
         ),
-      meal: z.any().describe('The meal object to lock (from get_meal_recommendations)')
+      meal: z.any().describe('The meal object to lock (from get_meal_recommendations)'),
+      planned_workout_ids: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'The plannedWorkoutIds from get_meal_recommendations, when it has them. The meal then stays with that workout.'
+        )
     }),
-    execute: async ({ date, window_type, meal }) => {
+    execute: async ({ date, window_type, meal, planned_workout_ids }, options) => {
       const parsedDate = parseToolDateInput('date', date, { date, window_type, meal })
       if ('error' in parsedDate) return parsedDate.error
       if (!isUsablePlanMeal(meal)) return refuseWrite({ error: UNUSABLE_MEAL_MESSAGE })
@@ -1313,7 +1330,25 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       targetDate.setUTCHours(12, 0, 0, 0)
 
       try {
-        const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
+        const context = chatContext(options)
+        const plannedWorkoutIds = planned_workout_ids?.length
+          ? planned_workout_ids
+          : context?.plannedWorkoutIds
+        const refuseIfChanged = context?.refuseIfChanged
+        const origin: [
+          slotName?: undefined,
+          options?: Parameters<typeof nutritionPlanService.lockMeal>[5]
+        ] =
+          plannedWorkoutIds || refuseIfChanged
+            ? [undefined, { plannedWorkoutIds, refuseIfChanged }]
+            : []
+        const result = await nutritionPlanService.lockMeal(
+          userId,
+          targetDate,
+          window_type,
+          meal,
+          ...origin
+        )
         return { success: true, planMeal: result }
       } catch (error: any) {
         // A thrown error would end an approved turn without the reason.
@@ -1336,12 +1371,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const endParsed = parseToolDateInput('end_date', end_date, { start_date, end_date })
       if ('error' in endParsed) return endParsed.error
 
-      const result = await nutritionPlanService.generateDraftPlan(
-        userId,
-        startParsed.date,
-        endParsed.date
-      )
-      return { success: true, plan: result }
+      try {
+        const result = await nutritionPlanService.generateDraftPlan(
+          userId,
+          startParsed.date,
+          endParsed.date
+        )
+        return { success: true, plan: result }
+      } catch (error: any) {
+        if (error?.statusCode !== 400) throw error
+        return refuseWrite({ error: error.message })
+      }
     }
   }),
 

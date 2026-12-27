@@ -42,6 +42,7 @@
   "chat_interrupted_retries": "A válasz megszakadt, és nem sikerült helyreállítani.",
   "chat_draft_replaced": "Ezt a tervezetet egy újabb váltotta fel. Az újabbat használd.",
   "chat_approval_outdated": "Az érintett adatok az előkészítés óta megváltoztak. Semmi nem lett elmentve. Nézd meg a jelenlegi adatokat, és kérd újra a módosítást.",
+  "chat_approval_unchecked": "Az előkészítéskor nem sikerült beolvasni az aktuális adatokat, ezért most nem lehet ellenőrizni őket. Semmi nem lett elmentve. Kérd újra a módosítást.",
   "chat_change_declined": "Megszakítva. Semmi sem változott.",
   "chat_tool_done": "Kész: {tool}.",
   "chat_tool_done_named": "Kész: {tool} ({name}).",

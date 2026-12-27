@@ -1,4 +1,4 @@
-import { parseIsoDateOrTimestamp } from '../../utils/date'
+import { getUserLocalDate, getUserTimezone, parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
@@ -30,10 +30,9 @@ export default defineEventHandler(async (event) => {
     return { success: true, start: start.toISOString(), end: end.toISOString(), ...grocery }
   }
 
-  const now = new Date()
   const start = query.start
     ? parseDateOnlyUtc(String(query.start), 'start')
-    : new Date(`${now.toISOString().slice(0, 10)}T00:00:00.000Z`)
+    : getUserLocalDate(await getUserTimezone(userId))
   // `end` went unchecked while `start` was validated, so a malformed end date reached the query as
   // an Invalid Date instead of being rejected.
   const end = query.end

@@ -356,6 +356,7 @@
           :plan-meal-id="recommendationContext.planMealId"
           :plan-meal-title="recommendationContext.planMealTitle"
           :plan-meal-status="recommendationContext.planMealStatus"
+          :plan-meal-saved-at="recommendationContext.planMealSavedAt"
           :planned-workout-ids="recommendationContext.plannedWorkoutIds"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
@@ -564,6 +565,7 @@
     planMealId: null as string | null,
     planMealTitle: '',
     planMealStatus: '',
+    planMealSavedAt: undefined as string | null | undefined,
     plannedWorkoutIds: [] as string[],
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
@@ -812,6 +814,10 @@
     }
   }
 
+  /** Null for a meal without the mark, undefined when the window does not show its meal. */
+  const savedAtOfMeal = (window: any): string | null | undefined =>
+    window.lockedMeal ? (window.lockedMeal.savedAt ?? null) : window.mealSavedAt
+
   function openAiHelper(context: any) {
     syncToday()
     // If we have targetCarbs and windowType, it's a recommendation request
@@ -831,6 +837,7 @@
         planMealId: context.planMealId || null,
         planMealTitle: context.mealTitle || context.lockedMeal?.title || '',
         planMealStatus: context.planMealStatus || '',
+        planMealSavedAt: savedAtOfMeal(context),
         plannedWorkoutIds: context.plannedWorkoutIds || [],
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
@@ -872,6 +879,7 @@
       planMealId: window.planMealId || null,
       planMealTitle: window.mealTitle || window.lockedMeal?.title || '',
       planMealStatus: window.planMealStatus || '',
+      planMealSavedAt: savedAtOfMeal(window),
       plannedWorkoutIds: window.plannedWorkoutIds || [],
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,

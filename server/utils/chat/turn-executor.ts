@@ -38,7 +38,12 @@ import {
 } from '../../api/chat/sanitize-tool-approval'
 import { signChatMessages } from '../chat-files'
 import { denyCancelledApproval, findPendingApproval } from './approval-continuation'
-import { pinApprovalTargets, refuseChangedTarget, runBesideOtherApprovals } from './approval-pins'
+import {
+  pinApprovalTargets,
+  refuseChangedRecord,
+  refuseChangedTarget,
+  runBesideOtherApprovals
+} from './approval-pins'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
@@ -1554,7 +1559,7 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
 
         const { toolName, args } = approvedContinuation
         const prepared = await findPendingApproval(turn.roomId, approvedContinuation.toolCallId)
-        const targetHash = prepared?.approval?.targetHash
+        const { targetHash, isTargetUnknown, plannedWorkoutIds } = prepared?.approval ?? {}
         const directResult = await runBesideOtherApprovals(
           turn.userId,
           prepared?.message ?? null,
@@ -1569,8 +1574,16 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                 userId: turn.userId,
                 actorUserId,
                 isApproved: true,
+                plannedWorkoutIds,
                 refuseBeforeRun: () =>
-                  refuseChangedTarget(turn.userId, { toolName, args, targetHash })
+                  refuseChangedTarget(turn.userId, {
+                    toolName,
+                    args,
+                    targetHash,
+                    isTargetUnknown
+                  }),
+                refuseIfChanged: (record: unknown) =>
+                  refuseChangedRecord({ toolName, args, targetHash }, record)
               }
             })
         )

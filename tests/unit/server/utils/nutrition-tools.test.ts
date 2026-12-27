@@ -1539,3 +1539,61 @@ describe('daily fueling status of a day without stored targets', () => {
     })
   })
 })
+
+describe('approved changes of the nutrition plan and log', () => {
+  const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any) as any
+  const refusal = { success: false, error: 'Changed.' }
+  beforeEach(() => vi.clearAllMocks())
+
+  it('does not clear food that was added while the meal was being cleared', async () => {
+    const oats = { id: 'oats', name: 'Oats', calories: 200 }
+    const day = (breakfast: any[]) => ({ id: 'n', updatedAt: new Date(), breakfast }) as any
+    vi.mocked(nutritionRepository.getByDate)
+      .mockResolvedValueOnce(day([oats]))
+      .mockResolvedValueOnce(day([oats, { id: 'banana', name: 'Banana', calories: 100 }]))
+    vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+      Symbol.for('nutrition-conflict') as any
+    )
+
+    const result = await tools.delete_nutrition_item.execute(
+      { date: '2026-02-16', meal_type: 'breakfast' },
+      { context: { refuseIfChanged: (d: any) => (d.breakfast.length === 1 ? null : refusal) } }
+    )
+
+    expect(result).toEqual(refusal)
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(nutritionRepository.updateWithVersionCheck).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    [{ planned_workout_ids: ['ride-b'] }, { plannedWorkoutIds: ['other'] }, ['ride-b']],
+    [{}, { plannedWorkoutIds: ['ride-b'] }, ['ride-b']]
+  ])('locks a meal to the session it was chosen for: %j, %j', async (args, context, expected) => {
+    await tools.lock_meal_to_plan.execute(
+      {
+        date: '2026-02-16',
+        window_type: 'PRE_WORKOUT#2',
+        meal: { title: 'Oats', carbs: 9 },
+        ...args
+      },
+      { context }
+    )
+
+    expect(vi.mocked(nutritionPlanService.lockMeal).mock.lastCall![5]).toMatchObject({
+      plannedWorkoutIds: expected
+    })
+  })
+
+  it('reports a refused draft range as nothing saved', async () => {
+    ;(nutritionPlanService as any).generateDraftPlan = vi.fn(async () => {
+      throw Object.assign(new Error('Start date must not be after end date'), { statusCode: 400 })
+    })
+    const result = await tools.create_nutrition_plan.execute({
+      start_date: '2026-01-10',
+      end_date: '2026-01-08'
+    })
+
+    expect(result).toEqual({ error: 'Start date must not be after end date' })
+    expect(isWriteRefusal(result)).toBe(true)
+  })
+})

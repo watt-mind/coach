@@ -216,6 +216,7 @@
     /** That meal as the athlete saw it. When it has changed since, it is not replaced. */
     planMealTitle?: string
     planMealStatus?: string
+    planMealSavedAt?: string | null
     /** The sessions of the window, which its key can lose when training changes. */
     plannedWorkoutIds?: string[]
     windowAssignments?: Array<{
@@ -227,7 +228,12 @@
       targetKcal?: number
       plannedWorkoutIds?: string[]
       /** The saved meal that the window shows, if any */
-      seenMeals?: Array<{ id: string; title?: string; status?: string }>
+      seenMeals?: Array<{
+        id: string
+        title?: string
+        status?: string
+        savedAt?: string | null
+      }>
     }>
     /** The figures of the day. Without them the effect on the day is not shown. */
     dayTargetCarbs?: number
@@ -831,7 +837,8 @@
                 action: 'replace',
                 meal: selectedOption.value,
                 mealTitle: props.planMealTitle || undefined,
-                mealStatus: props.planMealStatus || undefined
+                mealStatus: props.planMealStatus || undefined,
+                mealSavedAt: props.planMealSavedAt
               }
             })
           : await $fetch<any, string & {}>('/api/nutrition/plan/meal', {

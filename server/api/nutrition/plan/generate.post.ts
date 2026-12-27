@@ -1,5 +1,5 @@
 import { defineEventHandler, readBody } from 'h3'
-import { parseIsoDateOrTimestamp } from '../../../utils/date'
+import { getUserLocalDate, getUserTimezone, parseIsoDateOrTimestamp } from '../../../utils/date'
 import { requireAuth } from '../../../utils/auth-guard'
 import { nutritionPlanService } from '../../../utils/services/nutritionPlanService'
 
@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
 
   const start = body.startDate
     ? parseDateOnlyUtcStart(body.startDate)
-    : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z')
+    : getUserLocalDate(await getUserTimezone(userId))
   const end = body.endDate
     ? parseDateOnlyUtcEnd(body.endDate)
     : new Date(

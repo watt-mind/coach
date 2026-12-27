@@ -9,7 +9,9 @@ const planMealActionSchema = z.object({
   /** The meal the athlete saw. When another one took its place, nothing is changed. */
   mealTitle: z.string().optional(),
   /** Its status then. A meal completed since is not replaced, skipped or removed. */
-  mealStatus: z.string().optional()
+  mealStatus: z.string().optional(),
+  /** Its `savedAt`, null when it had none. It tells another portion under the same title apart. */
+  mealSavedAt: z.string().nullish()
 })
 
 export default defineEventHandler(async (event) => {
@@ -38,7 +40,8 @@ export default defineEventHandler(async (event) => {
       {
         meal: parsed.data.meal,
         mealTitle: parsed.data.mealTitle,
-        mealStatus: parsed.data.mealStatus
+        mealStatus: parsed.data.mealStatus,
+        mealSavedAt: parsed.data.mealSavedAt
       }
     )
 

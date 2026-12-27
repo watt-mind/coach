@@ -1183,6 +1183,7 @@
       planMealId: window.planMealId || null,
       planMealStatus: window.planMealStatus || null,
       mealTitle: window.mealTitle,
+      mealSavedAt: window.meal?.savedAt ?? null,
       dayTargetCarbs: day?.totalCarbs || 0,
       dayPlannedCarbs: day?.plannedCarbs || 0,
       currentAssignedCarbs: hasAssignedMeal(window) ? mealCarbs(window) : 0,
@@ -1209,7 +1210,8 @@
         body: {
           action,
           mealTitle: window.mealTitle || undefined,
-          mealStatus: window.planMealStatus || undefined
+          mealStatus: window.planMealStatus || undefined,
+          mealSavedAt: window.meal?.savedAt ?? null
         }
       })
       emit('plan-changed')

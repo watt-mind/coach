@@ -1,5 +1,5 @@
 import { defineEventHandler, getQuery, setResponseHeader } from 'h3'
-import { parseIsoDateOrTimestamp } from '../../utils/date'
+import { getUserLocalDate, getUserTimezone, parseIsoDateOrTimestamp } from '../../utils/date'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
 
   const start = query.start
     ? parseDateOnlyUtcStart(query.start as string)
-    : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z')
+    : getUserLocalDate(await getUserTimezone(userId))
   const end = query.end
     ? parseDateOnlyUtcEnd(query.end as string)
     : new Date(

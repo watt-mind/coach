@@ -1128,6 +1128,27 @@ describe('executeChatTurn approval continuation', () => {
     })
   })
 
+  it('gives the tool what the approval was prepared for', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    const messages = await prismaMock.chatMessage.findMany()
+    messages[0].metadata.pendingApprovals = [
+      { ...pendingCall, targetHash: 'shown', isTargetUnknown: true, plannedWorkoutIds: ['ride'] }
+    ]
+    const refusal = { success: false as const, error: 'Changed.' }
+    const refuse = vi.spyOn(approvalPins, 'refuseChangedRecord').mockReturnValue(refusal)
+
+    await executeChatTurn('turn-2', 'run-1')
+
+    const { context } = executeToolMock.mock.calls[0]![1]
+    expect(context.plannedWorkoutIds).toEqual(['ride'])
+    await expect(context.refuseBeforeRun()).resolves.toMatchObject({ success: false })
+    expect(context.refuseIfChanged({ id: 'day' })).toBe(refusal)
+    expect(refuse).toHaveBeenCalledWith(
+      { toolName: pendingCall.toolName, args: pendingCall.args, targetHash: 'shown' },
+      { id: 'day' }
+    )
+  })
+
   it.each([
     ['approved again and refused again', true, 'The day is full.'],
     ['declined', false, 'execution-denied']

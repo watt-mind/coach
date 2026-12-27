@@ -431,7 +431,8 @@
             {
               id: window.planMealId,
               title: window.lockedMeal?.title,
-              status: window.planMealStatus
+              status: window.planMealStatus,
+              savedAt: window.lockedMeal?.savedAt ?? null
             }
           ]
         : []
