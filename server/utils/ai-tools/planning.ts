@@ -5,6 +5,7 @@ import {
 } from '../strength-exercise-library'
 import { parseEventStartTime, invalidStartTime } from '../event-schedule'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
@@ -203,8 +204,23 @@ async function moveUnlessMovedMeanwhile(
 }
 
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
-const completionField = ({ completionStatus }: { completionStatus?: string | null }) =>
-  completionStatus && completionStatus !== 'PENDING' ? { completion_status: completionStatus } : {}
+function sessionStatus(row: {
+  completed?: boolean | null
+  completionStatus?: string | null
+  completedWorkouts?: unknown[]
+}) {
+  return isCompletedPlannedWorkout({
+    completed: row.completed ?? null,
+    completionStatus: row.completionStatus ?? null,
+    completedWorkouts: row.completedWorkouts ?? []
+  })
+    ? 'COMPLETED'
+    : row.completionStatus
+}
+function completionField(row: Parameters<typeof sessionStatus>[0]) {
+  const status = sessionStatus(row)
+  return status && status !== 'PENDING' ? { completion_status: status } : {}
+}
 
 /**
  * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
@@ -227,7 +243,7 @@ async function readLiveWeek(
       durationSec: true,
       tss: true,
       description: true,
-      completionStatus: true
+      ...COMPLETION_FIELDS
     }
   })
   const sessions = rows.filter((row) => !isPlannedNote(row))
@@ -250,7 +266,7 @@ async function readLiveWeek(
   }
 
   // A skipped session stays in the list, but is no training load any more.
-  const live = sessions.filter((session) => session.completionStatus !== 'SKIPPED')
+  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
 
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
@@ -1040,7 +1056,7 @@ export const planningTools = (
             durationSec: true,
             tss: true,
             description: true,
-            completionStatus: true
+            ...COMPLETION_FIELDS
           }
         }),
         prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
@@ -1110,7 +1126,7 @@ export const planningTools = (
             type: true,
             durationSec: true,
             description: true,
-            completionStatus: true
+            ...COMPLETION_FIELDS
           }
         }),
         prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
@@ -1320,6 +1336,7 @@ export const planningTools = (
       const workout = (await plannedWorkoutRepository.getById(workout_id, userId, {
         include: {
           user: { select: { ftp: true } },
+          completedWorkouts: COMPLETION_FIELDS.completedWorkouts,
           trainingWeek: {
             include: {
               block: {
@@ -1356,7 +1373,7 @@ export const planningTools = (
         tss: workout.tss,
         description: workout.description,
         sync_status: workout.syncStatus,
-        completion_status: workout.completionStatus,
+        completion_status: sessionStatus(workout),
         has_structure: hasRenderableStructure(workout.structuredWorkout),
         sync_conflict: operational.sync_conflict,
         has_pending_remote_structure: operational.has_pending_remote_structure,
