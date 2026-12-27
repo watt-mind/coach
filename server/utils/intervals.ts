@@ -421,7 +421,8 @@ export async function upsertIntervalsEvent(
     eventData.duration = durationSec
   }
 
-  if (data.tss) {
+  // A planned load of 0 is sent too; without one, Intervals.icu estimates its own.
+  if (typeof data.tss === 'number') {
     eventData.tss = data.tss
   }
 

@@ -77,3 +77,23 @@ it('gives a carry and a hold of the same length the same share of a strength cha
 
   expect((wrapper.vm as any).strengthSegments.map((s: any) => s.widthPct)).toEqual([50, 50])
 })
+
+describe('MiniWorkoutChart distance steps', () => {
+  it('gives a swim repeat planned by distance its width, not only its rest', async () => {
+    const workout = {
+      type: 'Swim',
+      structuredWorkout: {
+        steps: [{ reps: 6, steps: [{ type: 'Active', distance: 91.44, restSeconds: 20 }] }]
+      }
+    }
+    const wrapper = await mountSuspended(MiniWorkoutChart, {
+      props: { workout } as any,
+      shallow: true
+    })
+    const steps = (wrapper.vm as any).chartSteps
+    const swims = steps.filter((step: any) => step.type === 'Active')
+
+    expect(swims).toHaveLength(6)
+    expect(swims[0].durationSeconds).toBeGreaterThan(60)
+  })
+})

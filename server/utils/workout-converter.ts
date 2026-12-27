@@ -15,7 +15,7 @@ import { readPlannedSteps, stepIntensity } from '../../shared/planned-step-readi
 import { MULTISPORT } from '../../shared/multisport'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
-import { protectNameTargets } from './workout-parser'
+import { protectNameTargets, WorkoutParser } from './workout-parser'
 
 interface WorkoutStep {
   type: 'Warmup' | 'Active' | 'Rest' | 'Cooldown'
@@ -492,6 +492,31 @@ function describeGymSets(rows: GymSetRow[], exercise: any, shared: Omit<GymSetRo
     prescriptionMode: mode,
     setRows
   }
+}
+
+/** Whether a dashed line of a description repeats the steps, which are written from the structure. */
+function isStepInstruction(line: string, workout: WorkoutData) {
+  const text = line.replace(/^-+\s*/, '')
+  if (/^\d+\s*x$/i.test(text)) return true
+  const lengths = new Set<string>()
+  const collect = (steps: any[]) => {
+    for (const step of steps || []) {
+      if (step.steps?.length) collect(step.steps)
+      const seconds = step.durationSeconds || step.durationSec || step.duration
+      if (seconds) lengths.add(`${seconds}s`)
+      if (step.distance) lengths.add(`${step.distance}m`)
+    }
+  }
+  collect(workout.steps)
+  const parsed = WorkoutParser.parseStepOrSet(text, 'Active', { workoutType: workout.type })
+  // "Stay in Z2 on climbs" has a target but no length, and "Eat after 45 min" no step of its length.
+  return parsed.steps.some(
+    (step) =>
+      Boolean(step.durationSeconds || step.distance) &&
+      (Boolean(step.power || step.heartRate || step.pace || step.rpe !== undefined) ||
+        lengths.has(`${step.durationSeconds}s`) ||
+        lengths.has(`${step.distance}m`))
+  )
 }
 
 export const WorkoutConverter = {
@@ -1275,7 +1300,13 @@ export const WorkoutConverter = {
       const cleanPreamble = workout.description
         .split('\n')
         .map((line) => line.trim())
-        .filter((line) => line.length > 0 && !line.startsWith('-'))
+        .flatMap((line) => {
+          if (!line.startsWith('-')) return line || []
+          // The editor reads every line with a dash as a step, so it gets no notes with one.
+          if (workout.exactTargets || isStepInstruction(line, workout)) return []
+          // Without the dash, Intervals.icu does not take the note for a step.
+          return `• ${line.replace(/^-+\s*/, '')}`
+        })
         .join('\n')
 
       if (cleanPreamble) {

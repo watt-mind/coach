@@ -14,6 +14,7 @@ import { serializeCanonicalForIntervals } from '../../../../server/utils/canonic
 import { removeReplacedPlannedWorkoutsFromIntervals } from '../../../../server/utils/intervals-sync'
 import { requeuePendingPublication } from '../../../../server/utils/planned-workout-manual-structure-edit'
 import { hasActiveStructureGenerationRun } from '../../../../server/utils/structure-generation-run'
+import { buildIntervalsSyncPayload } from '../../../../server/utils/planned-workout-sync-payload'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -203,6 +204,18 @@ describe('planned-workout-intervals-publish', () => {
     await publishPlannedWorkoutToIntervals(userId, workoutId)
 
     expect(vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1].durationSec).toBe(sent)
+  })
+
+  it('sends the planned distance, when publishing now and from the queue', async () => {
+    const run = { ...baseWorkout, distanceMeters: 10000, tss: 0 }
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(run as any)
+
+    await publishPlannedWorkoutToIntervals(userId, workoutId)
+    const queued = await buildIntervalsSyncPayload(userId, { ...run, structuredWorkout: null })
+
+    for (const payload of [vi.mocked(createIntervalsPlannedWorkout).mock.calls[0]![1], queued]) {
+      expect(payload).toMatchObject({ distanceMeters: 10000, tss: 0 })
+    }
   })
 
   it('recreates on intervals when update returns 404', async () => {

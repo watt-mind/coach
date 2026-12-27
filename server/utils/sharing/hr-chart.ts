@@ -14,34 +14,52 @@ export function buildHeartRateChartSvg(
   heartrate: Array<number | null | undefined>,
   options: HeartRateChartOptions
 ): string | null {
-  const points = normalizeHeartRate(heartrate)
-  if (points.length < 4) return null
+  const runs = heartRateRuns(heartrate)
+  const values = runs.flatMap((run) => run.map((sample) => sample.value))
+  if (values.length < 4) return null
 
   const width = options.width
   const height = options.height
   const padding = options.padding ?? DEFAULT_PADDING
   const innerWidth = Math.max(width - padding * 2, 1)
   const innerHeight = Math.max(height - padding * 2, 1)
-  if (points.length === 0) return ''
 
-  const minHr = Math.min(...points)
-  const maxHr = Math.max(...points)
+  const minHr = Math.min(...values)
+  const maxHr = Math.max(...values)
   const range = Math.max(maxHr - minHr, 1)
 
-  const chartPoints = points.map((value, index) => {
-    const x = padding + (index / (points.length - 1)) * innerWidth
-    const normalized = (value - minHr) / range
-    const y = height - padding - normalized * innerHeight
-    return `${round(x)},${round(y)}`
-  })
+  // Each sample keeps its place in the recording, so an outage stays as wide as it was
+  const lines = runs.map((run) =>
+    run.map(({ index, value }) => {
+      const x = padding + (index / (heartrate.length - 1)) * innerWidth
+      const y = height - padding - ((value - minHr) / range) * innerHeight
+      return { x: round(x), y: round(y) }
+    })
+  )
 
-  const areaPath = [
-    `M ${chartPoints[0]!.replace(',', ' ')}`,
-    ...chartPoints.slice(1).map((point) => `L ${point.replace(',', ' ')}`),
-    `L ${round(padding + innerWidth)} ${round(height - padding)}`,
-    `L ${round(padding)} ${round(height - padding)}`,
-    'Z'
-  ].join(' ')
+  const bottom = round(height - padding)
+  const areaPath = lines
+    .map((line) =>
+      [
+        `M ${line[0]!.x} ${line[0]!.y}`,
+        ...line.slice(1).map(({ x, y }) => `L ${x} ${y}`),
+        `L ${line.at(-1)!.x} ${bottom}`,
+        `L ${line[0]!.x} ${bottom}`,
+        'Z'
+      ].join(' ')
+    )
+    .join(' ')
+
+  // A single reading between two outages is drawn as a dot by the round line caps
+  const polylines = (attributes: string) =>
+    lines
+      .map((line) => {
+        const points = (line.length > 1 ? line : [line[0]!, line[0]!])
+          .map(({ x, y }) => `${x},${y}`)
+          .join(' ')
+        return `<polyline points="${points}" fill="none" ${attributes} stroke-linecap="round" stroke-linejoin="round" />`
+      })
+      .join('')
 
   const grid = options.transparent
     ? ''
@@ -71,21 +89,32 @@ export function buildHeartRateChartSvg(
     background,
     grid,
     `<path d="${areaPath}" fill="url(#hr-area)" />`,
-    `<polyline points="${chartPoints.join(' ')}" fill="none" stroke="${options.glowColor || 'rgba(239,68,68,0.34)'}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" filter="url(#hr-glow)" />`,
-    `<polyline points="${chartPoints.join(' ')}" fill="none" stroke="${options.lineColor || '#EF4444'}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />`,
+    polylines(
+      `stroke="${options.glowColor || 'rgba(239,68,68,0.34)'}" stroke-width="12" filter="url(#hr-glow)"`
+    ),
+    polylines(`stroke="${options.lineColor || '#EF4444'}" stroke-width="5"`),
     '</svg>'
   ].join('')
 }
 
-function normalizeHeartRate(values: Array<number | null | undefined>) {
-  const valid = values
-    .map((value) => (typeof value === 'number' && Number.isFinite(value) ? value : null))
-    .filter((value): value is number => value != null && value > 0)
+/** The unbroken stretches of readings, thinned to about 240 samples in all. */
+function heartRateRuns(values: Array<number | null | undefined>) {
+  const runs: Array<Array<{ index: number; value: number }>> = []
+  let isOpen = false
+  values.forEach((value, index) => {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+      isOpen = false
+      return
+    }
+    if (!isOpen) runs.push([])
+    isOpen = true
+    runs.at(-1)!.push({ index, value })
+  })
 
-  if (valid.length <= 240) return valid
-
-  const step = Math.ceil(valid.length / 240)
-  return valid.filter((_, index) => index === 0 || index === valid.length - 1 || index % step === 0)
+  const count = runs.reduce((sum, run) => sum + run.length, 0)
+  const step = Math.ceil(count / 240)
+  if (step <= 1) return runs
+  return runs.map((run) => run.filter((_, i) => i === 0 || i === run.length - 1 || i % step === 0))
 }
 
 function round(value: number) {

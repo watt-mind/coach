@@ -88,6 +88,7 @@ export default defineEventHandler(async (event) => {
           image: true,
           distanceUnits: true,
           temperatureUnits: true,
+          timezone: true,
           deactivatedAt: true
         }
       },
