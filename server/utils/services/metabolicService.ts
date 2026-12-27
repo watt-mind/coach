@@ -674,7 +674,13 @@ export const metabolicService = {
     date: Date,
     dayNutrition: any,
     dayWorkouts: any[],
-    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    athlete: {
+      settings: any
+      timezone: string
+      weightKg: number
+      ftp: number
+      sportSettings?: FuelingProfile['sportSettings']
+    },
     projectPlan: boolean,
     now: Date,
     preloadedSevereEvents?: readonly SevereSymptomEvent[],

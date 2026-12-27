@@ -8,7 +8,7 @@ import NutritionHistoryPage from '../../../../app/pages/nutrition/history.vue'
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   refreshNuxtData: vi.fn(),
-  onCompleted: new Map<string, () => Promise<void>>(),
+  onCompleted: new Map<string, (run?: unknown) => Promise<void>>(),
   analyzeAll: {} as object,
   days: [] as object[]
 }))

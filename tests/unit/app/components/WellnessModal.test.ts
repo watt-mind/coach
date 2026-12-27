@@ -5,7 +5,7 @@ import { computed } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import WellnessModal from '../../../../app/components/WellnessModal.vue'
 
-const completed = vi.hoisted(() => new Map<string, () => Promise<void>>())
+const completed = vi.hoisted(() => new Map<string, (run?: unknown) => Promise<void>>())
 mockNuxtImport('useUserRunsState', () => () => ({
   onTaskCompleted: (task: string, handler: (run?: unknown) => Promise<void>) =>
     completed.set(task, handler),

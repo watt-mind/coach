@@ -122,7 +122,7 @@ export const useUserStore = defineStore('user', () => {
 
     // Track the same units that mergeDashboardSettings replaces independently.
     const changes = Object.keys(patch)
-      .flatMap((key) =>
+      .flatMap((key): { key: string; group: string | null }[] =>
         CHART_GROUPS.includes(key) && patch[key]
           ? Object.keys(patch[key]).map((chart) => ({ key: chart, group: key }))
           : [{ key, group: null }]
