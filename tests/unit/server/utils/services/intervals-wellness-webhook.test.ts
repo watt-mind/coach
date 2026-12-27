@@ -14,7 +14,7 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: {
     getForUser: vi.fn(async () => []),
     getByDate: vi.fn(),
-    advanceRevision: vi.fn(),
+    advanceRevision: vi.fn(async () => true),
     upsert: vi.fn(async () => ({
       record: { id: 'w1', date: new Date('2026-12-23') },
       isNew: false
@@ -65,6 +65,18 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
       updated: '2026-12-23T12:00:00Z'
     })
     expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('compares a nutrition change again when the day changed in the meantime', async () => {
+    vi.mocked(wellnessRepository.getByDate)
+      .mockResolvedValueOnce({ rawJson: imported } as any)
+      .mockResolvedValue({ rawJson: { ...imported, restingHR: 40 } } as any)
+    vi.mocked(wellnessRepository.advanceRevision).mockResolvedValueOnce(false)
+
+    await ingest({ ...imported, kcalConsumed: 2100, updated: '2026-12-23T12:00:00Z' })
+
+    expect(wellnessRepository.advanceRevision).toHaveBeenCalledTimes(1)
+    expect(wellnessRepository.upsert).toHaveBeenCalledTimes(1)
   })
 
   it('applies only the newest recent weight of the records, once', async () => {

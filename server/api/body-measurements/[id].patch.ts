@@ -2,6 +2,8 @@ import { z } from 'zod/v3'
 import { athleteMetricsService } from '../../utils/athleteMetricsService'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { isRecordedByNow } from '../../utils/recorded-measurements'
+import { withAnalysesFollowingWeight } from '../../utils/wellness-analysis-reset'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
 import {
   bodyMeasurementService,
@@ -96,7 +98,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const save = async () => {
+  const update = async () => {
     try {
       return await prisma.bodyMeasurementEntry.update({ where: { id }, data: updateData })
     } catch (error) {
@@ -105,10 +107,25 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Measurement not found' })
     }
   }
+  const save = () =>
+    isCorrection && existing.metricKey === 'weight' && existing.sourceRefType === 'wellness'
+      ? withAnalysesFollowingWeight(
+          user.id,
+          existing.sourceRefId,
+          [existing.recordedAt, (updateData.recordedAt as Date | undefined) ?? existing.recordedAt],
+          update
+        )
+      : update()
+  const timezone = user.timezone || 'UTC'
+  const isMovedAhead =
+    updateData.recordedAt instanceof Date &&
+    isRecordedByNow(existing, timezone) &&
+    !isRecordedByNow({ ...existing, recordedAt: updateData.recordedAt }, timezone)
   // Only the readings of these apps are copied into the profile weight.
   const takesSyncedValueBack =
     ['intervals', 'withings', 'liftosaur'].includes(existing.source) &&
     (updateData.isDeleted === true ||
+      isMovedAhead ||
       (updateData.value !== undefined && updateData.value !== existing.value))
   const saveWeight = async () => {
     const saved = await save()

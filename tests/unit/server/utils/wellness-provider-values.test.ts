@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Prisma } from '@prisma/client'
 import { formatReadiness } from '../../../../shared/readiness'
 import { formatPromptSkinTemperature } from '../../../../server/utils/ai-prompt-format'
 import { prisma } from '../../../../server/utils/db'
@@ -23,6 +24,8 @@ const userId = 'user-1'
 const date = new Date('2026-12-20T00:00:00Z')
 const stored = (values: Record<string, unknown>) =>
   ({ id: 'w1', userId, date, updatedAt: date, rawJson: {}, history: [], ...values }) as any
+const conflict = () =>
+  new Prisma.PrismaClientKnownRequestError('Changed', { code: 'P2025', clientVersion: '7' })
 const written = () => vi.mocked(prisma.wellness.update).mock.calls.at(-1)![0].data as any
 
 beforeEach(() => {
@@ -59,8 +62,8 @@ describe('Intervals.icu wellness', () => {
     vi.mocked(prisma.wellness.findUnique).mockResolvedValue(row)
     vi.mocked(prisma.wellness.updateMany).mockResolvedValue({ count: 1 })
 
-    await wellnessRepository.advanceRevision(userId, date, '2026-12-20T10:00:00Z')
-    await wellnessRepository.advanceRevision(userId, date, '2026-12-20T07:00:00Z')
+    await wellnessRepository.advanceRevision(row, '2026-12-20T10:00:00Z')
+    await wellnessRepository.advanceRevision(row, '2026-12-20T07:00:00Z')
 
     expect(prisma.wellness.updateMany).toHaveBeenCalledTimes(1)
     expect(vi.mocked(prisma.wellness.updateMany).mock.calls[0]![0].data.rawJson).toEqual({
@@ -138,6 +141,8 @@ describe('provider imports', () => {
       sleepDeepSecs: 1800,
       hrv: 55
     })
+    // One part alone could pass for a night
+    expect(normalize([part(135, 40), part(120, 55)]).sleepSecs).toBe(255 * 60)
     expect(normalize([part(60, 40), part(80, 45)])).toMatchObject({ sleepSecs: null, hrv: null })
   })
 
@@ -154,6 +159,23 @@ describe('provider imports', () => {
     expect(written()).toMatchObject({ spO2: 97 })
     expect(written()).not.toHaveProperty('aiAnalysisStatus')
     expect(written()).not.toHaveProperty('history')
+  })
+
+  it('counts the Garmin samples that another delivery saved at the same time', async () => {
+    const part = (sum: number) => ({ sum, count: 1 })
+    vi.mocked(prisma.wellness.findUnique)
+      .mockResolvedValueOnce(stored({}))
+      .mockResolvedValue(stored({ spO2: 94, rawJson: { garminSpO2: { 1: part(94) } } }))
+    vi.mocked(prisma.wellness.update).mockRejectedValueOnce(conflict())
+
+    await GarminService.processPulseOx(userId, [
+      { calendarDate: '2026-12-20', startTimeInSeconds: 2, timeOffsetSpo2Values: { 0: 98 } }
+    ])
+
+    expect(written()).toMatchObject({
+      spO2: 96,
+      rawJson: { garminSpO2: { 1: part(94), 2: part(98) } }
+    })
   })
 
   it('stores Garmin oxygen and respiration averaged over the parts of a day', async () => {

@@ -9,7 +9,7 @@ import { userRepository } from '../../../../server/utils/repositories/userReposi
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     user: { findUnique: vi.fn(), update: vi.fn() },
-    wellness: { findUnique: vi.fn(), upsert: vi.fn() },
+    wellness: { findUnique: vi.fn(), upsert: vi.fn(), create: vi.fn(), update: vi.fn() },
     bodyMeasurementEntry: { findFirst: vi.fn(), findMany: vi.fn() },
     goal: { findMany: vi.fn(async () => []) }
   }
@@ -30,7 +30,7 @@ describe('a synced weight the athlete took back', () => {
     await athleteMetricsService.releaseSyncedWeight('user-1', 72)
 
     expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'user-1' },
+      where: { id: 'user-1', weight: 72, weightSourceMode: { not: 'PROFILE_LOCK' } },
       data: { weight: null }
     })
   })
@@ -70,5 +70,6 @@ describe('a synced weight the athlete took back', () => {
 
     expect(prisma.user.update).not.toHaveBeenCalled()
     expect(prisma.wellness.upsert).not.toHaveBeenCalled()
+    expect(prisma.wellness.update).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,6 @@
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
-import type { Integration } from '@prisma/client'
+import type { Integration, Wellness } from '@prisma/client'
 import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
@@ -950,33 +950,41 @@ export const GarminService = {
       if (values.length === 0) values = [record[metric.averageKey]].filter(isReading)
       if (values.length === 0) continue
 
-      const existing = await wellnessRepository.getByDate(userId, utcDate)
-      const raw = existing?.rawJson as Record<string, any> | null | undefined
-      const parts: Record<string, { sum: number; count: number }> = {
-        ...raw?.[metric.rawKey],
-        [String(record.startTimeInSeconds ?? record.summaryId)]: {
-          sum: values.reduce((sum, value) => sum + value, 0),
-          count: values.length
+      const build = (existing: Wellness | null) => {
+        const raw = existing?.rawJson as Record<string, any> | null | undefined
+        const parts: Record<string, { sum: number; count: number }> = {
+          ...raw?.[metric.rawKey],
+          [String(record.startTimeInSeconds ?? record.summaryId)]: {
+            sum: values.reduce((sum, value) => sum + value, 0),
+            count: values.length
+          }
         }
-      }
-      const totals = Object.values(parts).reduce((a, b) => ({
-        sum: a.sum + b.sum,
-        count: a.count + b.count
-      }))
+        const totals = Object.values(parts).reduce((a, b) => ({
+          sum: a.sum + b.sum,
+          count: a.count + b.count
+        }))
 
-      const sampleData: any = {
-        userId,
-        date: utcDate,
-        rawJson: { [metric.rawKey]: parts }
-      }
-      if (!metric.hasSummaryValue(raw ?? null)) {
-        // Garmin measures oxygen in whole percents. A tenth would move with every part of the day,
-        // and each move drops the stored analysis.
-        const precision = metric.field === 'spO2' ? 1 : 10
-        sampleData[metric.field] = Math.round((totals.sum / totals.count) * precision) / precision
+        const sampleData: any = {
+          userId,
+          date: utcDate,
+          rawJson: { [metric.rawKey]: parts }
+        }
+        if (!metric.hasSummaryValue(raw ?? null)) {
+          // Garmin measures oxygen in whole percents. A tenth would move with every part of the day,
+          // and each move drops the stored analysis.
+          const precision = metric.field === 'spO2' ? 1 : 10
+          sampleData[metric.field] = Math.round((totals.sum / totals.count) * precision) / precision
+        }
+
+        return sampleData
       }
 
-      await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin')
+      const stored = await wellnessRepository.getByDate(userId, utcDate)
+      const sampleData = build(stored)
+      await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin', {
+        initialRecord: stored,
+        rebuild: build
+      })
     }
   },
 
@@ -993,51 +1001,67 @@ export const GarminService = {
       if (!utcDate) continue
 
       // An earlier weigh-in can arrive after a later one of the same day.
-      const raw = (await wellnessRepository.getByDate(userId, utcDate))?.rawJson as any
-      // A day stored without these times still holds that of its last weigh-in.
-      const measuredAt: { weight?: number; bodyFat?: number } = {
-        ...(raw?.garminBodyComp ?? {
-          ...(raw?.weightInGrams ? { weight: takenAt(raw) } : {}),
-          ...(raw?.bodyFatInPercent ? { bodyFat: takenAt(raw) } : {})
-        })
-      }
-      const newer = (metric: 'weight' | 'bodyFat', value: number | null) => {
-        if (value === null || (measuredAt[metric] ?? 0) > takenAt(record)) return null
-        measuredAt[metric] = takenAt(record)
-        return value
-      }
-      const weight = newer('weight', record.weightInGrams ? record.weightInGrams / 1000 : null)
-      const bodyFat = newer('bodyFat', record.bodyFatInPercent || null)
-      const hasReading = record.weightInGrams || record.bodyFatInPercent
-      if (hasReading && weight === null && bodyFat === null) continue
+      const build = (existing: Wellness | null) => {
+        const raw = existing?.rawJson as any
+        // A day stored without these times still holds that of its last weigh-in.
+        const measuredAt: { weight?: number; bodyFat?: number } = {
+          ...(raw?.garminBodyComp ?? {
+            ...(raw?.weightInGrams ? { weight: takenAt(raw) } : {}),
+            ...(raw?.bodyFatInPercent ? { bodyFat: takenAt(raw) } : {})
+          })
+        }
+        const newer = (metric: 'weight' | 'bodyFat', value: number | null) => {
+          if (value === null || (measuredAt[metric] ?? 0) > takenAt(record)) return null
+          measuredAt[metric] = takenAt(record)
+          return value
+        }
+        const weight = newer('weight', record.weightInGrams ? record.weightInGrams / 1000 : null)
+        const bodyFat = newer('bodyFat', record.bodyFatInPercent || null)
+        const hasReading = record.weightInGrams || record.bodyFatInPercent
+        if (hasReading && weight === null && bodyFat === null) return null
 
-      const weightData: any = {
-        userId,
-        date: utcDate,
-        weight,
-        bodyFat,
-        rawJson: { ...record, garminBodyComp: measuredAt }
+        return {
+          userId,
+          date: utcDate,
+          weight,
+          bodyFat,
+          rawJson: { ...record, garminBodyComp: measuredAt }
+        }
       }
+
+      const stored = await wellnessRepository.getByDate(userId, utcDate)
+      const weightData: any = build(stored)
+      if (!weightData) continue
 
       const { record: savedRecord } = await wellnessRepository.upsert(
         userId,
         utcDate,
         weightData,
         weightData,
-        'garmin'
+        'garmin',
+        { initialRecord: stored, rebuild: build }
       )
-      await bodyMeasurementService.recordWellnessMetrics(
-        userId,
-        {
-          id: savedRecord.id,
-          date: savedRecord.date,
-          weight: weightData.weight,
-          bodyFat: weightData.bodyFat,
-          rawJson: weightData.rawJson,
-          stored: savedRecord
-        },
-        'garmin'
-      )
+      // Deliveries take turns here, so that Measurements also ends up with the last weigh-in.
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        const day = await tx.wellness.findUnique({ where: { id: savedRecord.id } })
+        const measuredAt = (day?.rawJson as any)?.garminBodyComp
+        const isLast = (metric: 'weight' | 'bodyFat') => measuredAt?.[metric] === takenAt(record)
+        await bodyMeasurementService.recordWellnessMetrics(
+          userId,
+          {
+            id: savedRecord.id,
+            date: savedRecord.date,
+            weight: isLast('weight') && record.weightInGrams ? record.weightInGrams / 1000 : null,
+            bodyFat: isLast('bodyFat') ? record.bodyFatInPercent || null : null,
+            rawJson: record,
+            stored: day ?? savedRecord
+          },
+          'garmin',
+          [],
+          tx
+        )
+      }, USER_LOCK_TRANSACTION)
     }
   },
 

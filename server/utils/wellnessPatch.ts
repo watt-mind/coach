@@ -13,6 +13,7 @@ import {
   applyMeasurementCorrections,
   bodyMeasurementService
 } from './services/bodyMeasurementService'
+import { isRecordedByNow } from './recorded-measurements'
 import { isUniqueConflict } from './unique-conflict'
 import { athleteEditedFields } from './wellness-edits'
 import { resetLaterAnalyses } from './wellness-analysis-reset'
@@ -180,7 +181,7 @@ export async function handleWellnessPatch(
 
   // The form shows these two as corrected in Measurements, so an edit starts from there.
   const [shown] =
-    body.weight !== undefined || body.bodyFat !== undefined
+    body.weight !== undefined || body.bodyFat !== undefined || body.date !== undefined
       ? await applyMeasurementCorrections(user.id, [wellness])
       : [wellness]
 
@@ -225,6 +226,10 @@ export async function handleWellnessPatch(
     throw impossibleWellnessError(impossible)
   }
 
+  // Clients show the answer in place of the record they read, which has these corrections too.
+  const withCorrections = async (record: typeof wellness) =>
+    (await applyMeasurementCorrections(user.id, [record]))[0]
+
   const clearedMetricKeys: Array<'weight' | 'body_fat_pct'> = []
   if (body.weight === null) clearedMetricKeys.push('weight')
   if (body.bodyFat === null) clearedMetricKeys.push('body_fat_pct')
@@ -240,7 +245,7 @@ export async function handleWellnessPatch(
         clearedMetricKeys
       )
     }
-    return { success: true, wellness }
+    return { success: true, wellness: await withCorrections(wellness) }
   }
 
   const existingHistory = Array.isArray(wellness.history) ? wellness.history : []
@@ -308,11 +313,16 @@ export async function handleWellnessPatch(
       return updated
     })
 
+  const isCurrentDay = (recordedAt: Date) =>
+    isRecordedByNow({ recordedAt, sourceRefType: 'wellness' }, user.timezone || 'UTC')
+  const isMovedAhead =
+    updateData.date !== undefined && isCurrentDay(wellness.date) && !isCurrentDay(updateData.date)
+
   const save = async () => {
     const updated = await write()
     // The weight taken back here may be a synced one that was copied into the profile.
     if (
-      updateData.weight !== undefined &&
+      (updateData.weight !== undefined || isMovedAhead) &&
       shown.weight != null &&
       !athleteEditedFields(wellness.history, wellness).has('weight')
     ) {
@@ -338,7 +348,7 @@ export async function handleWellnessPatch(
 
     return {
       success: true,
-      wellness: updated
+      wellness: await withCorrections(updated)
     }
   } catch (error) {
     if (isUniqueConflict(error, 'Wellness_userId_date_key', ['userId', 'date'])) {
