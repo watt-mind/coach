@@ -270,5 +270,6 @@
   "meal_window_gone": "Ce créneau de repas n’existe plus ce jour-là, car vos séances ont changé. Rien n’a été enregistré. Demandez de nouvelles suggestions de repas.",
   "low_fuel_title": "Réserves basses avant une séance difficile",
   "low_fuel_session": "Vos réserves d’énergie estimées sont très basses pour « {title} » le {weekday} {date}. Mangez des glucides avant de commencer.",
-  "low_fuel_session_at": "Vos réserves d’énergie estimées sont très basses pour « {title} » le {weekday} {date} à {time}. Mangez des glucides avant de commencer."
+  "low_fuel_session_at": "Vos réserves d’énergie estimées sont très basses pour « {title} » le {weekday} {date} à {time}. Mangez des glucides avant de commencer.",
+  "sweat_rate_zero": "Le taux de sudation doit être supérieur à 0 l/h."
 }

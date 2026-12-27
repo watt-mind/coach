@@ -270,5 +270,6 @@
   "meal_window_gone": "Dit maaltijdmoment bestaat niet meer op deze dag, omdat je trainingen zijn gewijzigd. Er is niets opgeslagen. Vraag nieuwe maaltijdsuggesties aan.",
   "low_fuel_title": "Weinig brandstof voor een zware training",
   "low_fuel_session": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date}. Eet koolhydraten voordat je begint.",
-  "low_fuel_session_at": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date} om {time}. Eet koolhydraten voordat je begint."
+  "low_fuel_session_at": "Je geschatte energievoorraad is erg laag voor \"{title}\" op {weekday} {date} om {time}. Eet koolhydraten voordat je begint.",
+  "sweat_rate_zero": "De zweetsnelheid moet hoger zijn dan 0 l/u."
 }

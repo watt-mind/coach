@@ -270,5 +270,6 @@
   "meal_window_gone": "由于训练安排有变，这一天已没有该用餐时段。未保存任何内容。请重新获取餐食建议。",
   "low_fuel_title": "高强度训练前能量不足",
   "low_fuel_session": "“{title}”（{date}{weekday}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
-  "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。"
+  "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
+  "sweat_rate_zero": "出汗率必须大于 0 升/小时。"
 }

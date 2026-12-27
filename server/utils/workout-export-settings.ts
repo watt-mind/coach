@@ -1,4 +1,5 @@
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { hasOwnFtp, usesGeneralFtp } from './workout-ftp'
 
 export type PlannedWorkoutExportSource = {
@@ -49,6 +50,11 @@ export function resolveWorkoutExportContext(input: {
   liveUserFtp?: number | null
   explicitFtp?: number | null
 }): WorkoutExportContext {
+  const liveSportSettings = withIndoorFtp(
+    input.liveSportSettings,
+    input.workout?.type || input.type,
+    input.workout?.user?.ftp || input.liveUserFtp
+  )
   const snapshot =
     asSnapshot(input.workout?.lastGenerationSettingsSnapshot) ||
     asSnapshot(input.workout?.createdFromSettingsSnapshot) ||
@@ -63,7 +69,7 @@ export function resolveWorkoutExportContext(input: {
   const ftp =
     ((isGeneral || !profile || hasOwnFtp(profile)) && Number(thresholds.ftp)) ||
     (isGeneral && Number(input.explicitFtp)) ||
-    ((isGeneral || hasOwnFtp(input.liveSportSettings)) && Number(input.liveSportSettings?.ftp)) ||
+    ((isGeneral || hasOwnFtp(liveSportSettings)) && Number(liveSportSettings?.ftp)) ||
     (isGeneral && (Number(input.workout?.user?.ftp) || Number(input.liveUserFtp))) ||
     null
 
@@ -72,25 +78,24 @@ export function resolveWorkoutExportContext(input: {
         loadPreference: snapshot.loadPreference ?? null,
         targetPolicy: snapshot.targetPolicy ?? null,
         intervalsHrRangeTolerancePct: (snapshot as any).intervalsHrRangeTolerancePct ?? null,
-        lthr: thresholds.lthr ?? input.liveSportSettings?.lthr ?? null,
-        maxHr: thresholds.maxHr ?? input.liveSportSettings?.maxHr ?? null,
+        lthr: thresholds.lthr ?? liveSportSettings?.lthr ?? null,
+        maxHr: thresholds.maxHr ?? liveSportSettings?.maxHr ?? null,
         thresholdPace: thresholds.thresholdPace ?? null,
         hrZones: (snapshot.zones as any)?.heartRate || [],
         paceZones: (snapshot.zones as any)?.pace || [],
         powerZones: (snapshot.zones as any)?.power || []
       }
-    : input.liveSportSettings
+    : liveSportSettings
       ? {
-          loadPreference: input.liveSportSettings.loadPreference ?? null,
-          targetPolicy: input.liveSportSettings.targetPolicy ?? null,
-          intervalsHrRangeTolerancePct:
-            input.liveSportSettings.intervalsHrRangeTolerancePct ?? null,
-          lthr: input.liveSportSettings.lthr ?? null,
-          maxHr: input.liveSportSettings.maxHr ?? null,
-          thresholdPace: input.liveSportSettings.thresholdPace ?? null,
-          hrZones: input.liveSportSettings.hrZones || [],
-          paceZones: input.liveSportSettings.paceZones || [],
-          powerZones: input.liveSportSettings.powerZones || []
+          loadPreference: liveSportSettings.loadPreference ?? null,
+          targetPolicy: liveSportSettings.targetPolicy ?? null,
+          intervalsHrRangeTolerancePct: liveSportSettings.intervalsHrRangeTolerancePct ?? null,
+          lthr: liveSportSettings.lthr ?? null,
+          maxHr: liveSportSettings.maxHr ?? null,
+          thresholdPace: liveSportSettings.thresholdPace ?? null,
+          hrZones: liveSportSettings.hrZones || [],
+          paceZones: liveSportSettings.paceZones || [],
+          powerZones: liveSportSettings.powerZones || []
         }
       : null
 

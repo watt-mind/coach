@@ -340,7 +340,8 @@ export const SERVER_MESSAGES = {
   low_fuel_session:
     'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}). Eat carbohydrates before you start.',
   low_fuel_session_at:
-    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.'
+    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.',
+  sweat_rate_zero: 'Sweat rate must be above 0 L/h.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

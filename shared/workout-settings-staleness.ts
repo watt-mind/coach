@@ -1,3 +1,4 @@
+import { withIndoorFtp } from './indoor-ftp'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 export type SettingsStalenessReason =
@@ -37,38 +38,39 @@ export function assessWorkoutSettingsStaleness(input: {
   const snapshot = (input.lastGenerationSettingsSnapshot ||
     input.createdFromSettingsSnapshot ||
     null) as any
-  if (!snapshot || !input.liveSportSettings) {
+  const live = withIndoorFtp(input.liveSportSettings, input.workoutType, input.liveUserFtp)
+  if (!snapshot || !live) {
     return {
       stale: false,
       reasons: [],
       snapshotProfileId: snapshot?.profile?.id || null,
-      liveProfileId: input.liveSportSettings?.id || null
+      liveProfileId: live?.id || null
     }
   }
 
   const reasons: SettingsStalenessReason[] = []
   const sport = normalizeWorkoutSport(input.workoutType)
   const snapshotProfileId = snapshot?.profile?.id || null
-  const liveProfileId = input.liveSportSettings?.id || null
+  const liveProfileId = live?.id || null
   if (snapshotProfileId && liveProfileId && snapshotProfileId !== liveProfileId) {
     reasons.push('profile_changed')
   }
 
   const snapshotThresholds = snapshot?.thresholds || {}
   const snapshotFtp = finiteNumber(snapshotThresholds.ftp)
-  const liveFtp = finiteNumber(input.liveSportSettings?.ftp) || finiteNumber(input.liveUserFtp)
+  const liveFtp = finiteNumber(live?.ftp) || finiteNumber(input.liveUserFtp)
   if (snapshotFtp && liveFtp && Math.abs(snapshotFtp - liveFtp) >= 1) {
     reasons.push('ftp_changed')
   }
 
   const snapshotLthr = finiteNumber(snapshotThresholds.lthr)
-  const liveLthr = finiteNumber(input.liveSportSettings?.lthr)
+  const liveLthr = finiteNumber(live?.lthr)
   if (snapshotLthr && liveLthr && Math.abs(snapshotLthr - liveLthr) >= 1) {
     reasons.push('lthr_changed')
   }
 
   const snapshotThresholdPace = finiteNumber(snapshotThresholds.thresholdPace)
-  const liveThresholdPace = finiteNumber(input.liveSportSettings?.thresholdPace)
+  const liveThresholdPace = finiteNumber(live?.thresholdPace)
   if (
     snapshotThresholdPace &&
     liveThresholdPace &&
@@ -79,18 +81,14 @@ export function assessWorkoutSettingsStaleness(input: {
 
   const snapshotZones = snapshot?.zones || {}
   if (sport === 'run' || sport === 'swim') {
-    if (zonesSignature(snapshotZones.pace) !== zonesSignature(input.liveSportSettings?.paceZones)) {
+    if (zonesSignature(snapshotZones.pace) !== zonesSignature(live?.paceZones)) {
       reasons.push('zones_changed')
     }
   } else if (sport === 'ride') {
-    if (
-      zonesSignature(snapshotZones.power) !== zonesSignature(input.liveSportSettings?.powerZones)
-    ) {
+    if (zonesSignature(snapshotZones.power) !== zonesSignature(live?.powerZones)) {
       reasons.push('zones_changed')
     }
-  } else if (
-    zonesSignature(snapshotZones.heartRate) !== zonesSignature(input.liveSportSettings?.hrZones)
-  ) {
+  } else if (zonesSignature(snapshotZones.heartRate) !== zonesSignature(live?.hrZones)) {
     reasons.push('zones_changed')
   }
 

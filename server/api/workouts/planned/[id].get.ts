@@ -1,6 +1,7 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
+import { indoorFtpFor, withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { assessWorkoutSettingsStaleness } from '../../../../shared/workout-settings-staleness'
 import { hasActiveStructureGenerationRun } from '../../../utils/structure-generation-run'
 import { hasRenderableStructure } from '../../../utils/structured-workout-persistence'
@@ -115,11 +116,11 @@ export default defineEventHandler(async (event) => {
 
   return {
     workout,
-    userFtp: user.ftp,
+    userFtp: indoorFtpFor(workout.type, sportSettings) ?? user.ftp,
     llmUsageId: llmUsage?.id,
     initialFeedback: llmUsage?.feedback,
     initialFeedbackText: llmUsage?.feedbackText,
-    sportSettings,
+    sportSettings: withIndoorFtp(sportSettings, workout.type, user.ftp),
     settingsStaleness,
     structureGenerationInFlight,
     hasRenderableStructure: hasRenderableStructure(workout.structuredWorkout)

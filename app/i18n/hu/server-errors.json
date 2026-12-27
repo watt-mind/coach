@@ -270,5 +270,6 @@
   "meal_window_gone": "Ez az étkezési időablak már nincs meg ezen a napon, mert változtak az edzéseid. Semmit nem mentettünk el. Kérj új étkezési javaslatokat.",
   "low_fuel_title": "Alacsony energiaszint egy kemény edzés előtt",
   "low_fuel_session": "A becsült energiaraktáraid nagyon alacsonyak ehhez: „{title}” ({date}, {weekday}). Egyél szénhidrátot indulás előtt.",
-  "low_fuel_session_at": "A becsült energiaraktáraid nagyon alacsonyak ehhez: „{title}” ({date}, {weekday}, {time}). Egyél szénhidrátot indulás előtt."
+  "low_fuel_session_at": "A becsült energiaraktáraid nagyon alacsonyak ehhez: „{title}” ({date}, {weekday}, {time}). Egyél szénhidrátot indulás előtt.",
+  "sweat_rate_zero": "Az izzadási aránynak 0 l/óra felett kell lennie."
 }

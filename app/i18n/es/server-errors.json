@@ -270,5 +270,6 @@
   "meal_window_gone": "Esta ventana de comida ya no existe en este día porque tus entrenamientos han cambiado. No se ha guardado nada. Pide nuevas recomendaciones de comida.",
   "low_fuel_title": "Poca energía antes de una sesión dura",
   "low_fuel_session": "Tus reservas de energía estimadas están muy bajas para «{title}» el {weekday}, {date}. Come carbohidratos antes de empezar.",
-  "low_fuel_session_at": "Tus reservas de energía estimadas están muy bajas para «{title}» el {weekday}, {date} a las {time}. Come carbohidratos antes de empezar."
+  "low_fuel_session_at": "Tus reservas de energía estimadas están muy bajas para «{title}» el {weekday}, {date} a las {time}. Come carbohidratos antes de empezar.",
+  "sweat_rate_zero": "La tasa de sudoración debe ser superior a 0 l/h."
 }

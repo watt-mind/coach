@@ -17,7 +17,10 @@ mockNuxtImport('useAuth', () => () => ({
   data: ref(null),
   status: ref('unauthenticated')
 }))
-mockNuxtImport('useFormat', () => () => ({ formatDateUTC: vi.fn(() => '') }))
+mockNuxtImport('useFormat', () => () => ({
+  formatDateUTC: vi.fn(() => ''),
+  timezone: ref('Pacific/Honolulu')
+}))
 const addToast = vi.hoisted(() => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: addToast }))
 
@@ -226,4 +229,13 @@ it('prevents an invalid weight save and explains the field error', async () => {
   vm.saveProfile()
   expect(form.emitted('update:modelValue')).toBeUndefined()
   expect(vm.errors.weight).toBeTruthy()
+})
+
+describe('BasicSettings effective weight', () => {
+  it('dates a weighing by the day it was for the athlete', async () => {
+    const source = { source: 'manual', date: '2026-07-11T06:00:00.000Z' }
+    const vm = (await mountForm({ ...base, effectiveWeightSource: source })).vm as any
+
+    expect(vm.effectiveWeightDate).toBe('2026-07-10')
+  })
 })

@@ -270,5 +270,6 @@
   "meal_window_gone": "Dieses Essensfenster gibt es an diesem Tag nicht mehr, weil sich dein Training geändert hat. Es wurde nichts gespeichert. Hol dir neue Essensvorschläge.",
   "low_fuel_title": "Wenig Energiereserven vor einer harten Einheit",
   "low_fuel_session": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date}. Iss vor dem Start Kohlenhydrate.",
-  "low_fuel_session_at": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date} um {time} Uhr. Iss vor dem Start Kohlenhydrate."
+  "low_fuel_session_at": "Deine geschätzten Energiespeicher sind sehr niedrig für „{title}“ am {weekday}, {date} um {time} Uhr. Iss vor dem Start Kohlenhydrate.",
+  "sweat_rate_zero": "Die Schweißrate muss über 0 l/h liegen."
 }

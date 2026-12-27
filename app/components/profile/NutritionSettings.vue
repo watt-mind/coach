@@ -851,7 +851,7 @@
             v-model.number="localSettings.sweatRate"
             type="number"
             :step="0.1"
-            :min="0"
+            :min="0.1"
             :max="5.0"
             class="w-full"
           >
@@ -1523,18 +1523,27 @@
     loading.value = true
     try {
       const sent = JSON.parse(JSON.stringify(localSettings.value))
-      const payload = {
+      const values: Record<string, any> = {
         ...sent,
         quickAddVolumes: normalizeQuickAddVolumes(sent.quickAddVolumes),
         mealPattern: sent.mealPattern?.length ? sent.mealPattern : undefined
       }
+      // Only what was changed here: another device may have saved the rest since
+      const changed = new Set(
+        Object.keys(sent).filter((key) => JSON.stringify(sent[key]) !== serverValues[key])
+      )
+      // The adjustment belongs to its goal
+      if (changed.has('goalProfile') || changed.has('targetAdjustmentPercent')) {
+        changed.add('goalProfile').add('targetAdjustmentPercent')
+      }
+      const payload = Object.fromEntries([...changed].map((key) => [key, values[key]]))
       const response = (await ($fetch as any)('/api/profile/nutrition', {
         method: 'POST',
         body: payload
       })) as { settings?: Record<string, any>; recalculationFailed?: boolean }
 
       for (const key in sent) serverValues[key] = JSON.stringify(sent[key])
-      applyServerSettings(response?.settings ?? { quickAddVolumes: payload.quickAddVolumes })
+      applyServerSettings(response?.settings ?? { quickAddVolumes: values.quickAddVolumes })
 
       recalculationFailed.value = Boolean(response?.recalculationFailed)
 
