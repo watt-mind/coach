@@ -318,6 +318,12 @@ export interface FindManyByWorkoutIdsOptions {
   throwOnFailure?: boolean
 
   /**
+   * Reads through this transaction. Only for `fields: []`. A failed query aborts the transaction, so
+   * use it with `throwOnFailure`.
+   */
+  tx?: Prisma.TransactionClient
+
+  /**
    * Extra columns to fetch beyond the mandatory baseline. When omitted
    * (undefined), every column is fetched -- this is the original/default
    * behavior and should be kept for callers that need full-fidelity stream
@@ -782,13 +788,14 @@ async function findStreamPresenceByWorkoutIds(
   workoutIds: string[],
   /** Collects the workouts whose usable data is in the legacy V1 table. */
   v1Ids?: Set<string>,
-  throwOnFailure = false
+  throwOnFailure = false,
+  db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma
 ): Promise<Map<string, NormalizedStream>> {
   const result = new Map<string, NormalizedStream>()
 
   const v2Chunks = await Promise.all(
     chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-      prisma
+      db
         .$queryRaw<StreamPresenceRow[]>(
           Prisma.sql`
             SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData",
@@ -826,7 +833,7 @@ async function findStreamPresenceByWorkoutIds(
 
   const v1Chunks = await Promise.all(
     chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-      prisma
+      db
         .$queryRaw<StreamPresenceRow[]>(
           Prisma.sql`
             SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData",
@@ -873,7 +880,8 @@ export const workoutStreamRepository = {
       const presence = await findStreamPresenceByWorkoutIds(
         [workoutId],
         undefined,
-        options?.throwOnFailure
+        options?.throwOnFailure,
+        options?.tx
       )
       return presence.get(workoutId) ?? null
     }
@@ -938,7 +946,12 @@ export const workoutStreamRepository = {
     // it in SQL instead of hauling six per-second arrays per workout across
     // the wire (CW-296).
     if (!baselineOnly && fields !== undefined && fields.length === 0) {
-      return findStreamPresenceByWorkoutIds(workoutIds, undefined, options?.throwOnFailure)
+      return findStreamPresenceByWorkoutIds(
+        workoutIds,
+        undefined,
+        options?.throwOnFailure,
+        options?.tx
+      )
     }
 
     const v2Select = buildV2Select(fields)
