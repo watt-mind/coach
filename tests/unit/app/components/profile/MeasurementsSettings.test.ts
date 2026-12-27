@@ -120,6 +120,34 @@ it('gives custom names in other scripts their own keys and keeps older ones', as
   wrapper.unmount()
 })
 
+it('gives two names that lead to the same key separate histories', async () => {
+  const entry = (metricKey: string, displayName: string | null) => ({ metricKey, displayName })
+  const fetch = vi.fn().mockResolvedValue({
+    items: [],
+    latestByMetric: {
+      'custom:arm_l': entry('custom:arm_l', 'Arm-L'),
+      'custom:calf_r': entry('custom:calf_r', 'Calf R'),
+      'custom:calf_r_2': entry('custom:calf_r_2', 'Calf-R'),
+      'custom:neck': entry('custom:neck', null)
+    }
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  const keyFor = (name: string) => {
+    vm.customName = name
+    return vm.buildMetricKey()
+  }
+
+  await vi.waitFor(() => expect(keyFor('Arm L')).toBe('custom:arm_l_2'))
+  expect(keyFor(' arm-l')).toBe('custom:arm_l')
+  expect(keyFor('Calf-R')).toBe('custom:calf_r_2')
+  expect(keyFor('Calf/R')).toBe('custom:calf_r_3')
+  expect(keyFor('Neck')).toBe('custom:neck')
+  wrapper.unmount()
+})
+
 it('sends an entry again with its id and locks the form while saving', async () => {
   let fail: (error: Error) => void = () => {}
   const fetch = vi.fn((_url: string, options?: any) =>
