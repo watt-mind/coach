@@ -1,6 +1,7 @@
 import type { LlmTrackingContext } from '../../server/utils/gemini'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
 import type { TargetPolicy } from '../../server/utils/workout-target-policy'
+import { formatPromptPace } from '../../server/utils/ai-prompt-format'
 import { formatCompactTargetingBlock } from './workout-targeting'
 
 const AI_CONTEXT_MAX_CHARS = 500
@@ -180,13 +181,8 @@ export function buildCompactZoneDefinitions(params: {
   if (sportSettings?.thresholdPace) {
     const metersPerSecond = Number(sportSettings.thresholdPace)
     if (metersPerSecond > 0) {
-      const secondsPerKm = 1000 / metersPerSecond
-      const minutes = Math.floor(secondsPerKm / 60)
-      const seconds = Math.round(secondsPerKm % 60)
       parts.push(
-        `Reference Threshold Pace: ${metersPerSecond} m/s (${minutes}:${seconds
-          .toString()
-          .padStart(2, '0')}/km)`
+        `Reference Threshold Pace: ${metersPerSecond} m/s (${formatPromptPace(1000 / metersPerSecond)})`
       )
     }
   }

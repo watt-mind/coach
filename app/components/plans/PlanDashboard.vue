@@ -384,6 +384,8 @@
     <div v-if="selectedWeek" class="rounded-xl border border-default bg-default">
       <WeeklyZoneSummary
         class="border-t-0"
+        :user-ftp="userFtp"
+        :can-generate="visibleWorkouts.some(canGenerateStructure)"
         :workouts="visibleWorkouts.filter((w: any) => w.completionStatus !== 'SKIPPED')"
         :loading="generatingAllStructures"
         @generate="generateAllStructureForWeek"
