@@ -296,6 +296,33 @@ describe('POST /api/nutrition/:id/log', () => {
     ])
   })
 
+  it('keeps a sports drink in the meal that the athlete named', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      items: [
+        {
+          name: 'Sports drink',
+          calories: 160,
+          carbs: 40,
+          entryType: 'HYDRATION',
+          waterMl: 500,
+          mealType: 'dinner',
+          mealStated: true,
+          logged_at: '00:30'
+        }
+      ]
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({ id: 'n1' } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id: '2026-07-21' }, body: { query: 'for dinner' } } as any)
+
+    expect(vi.mocked(nutritionRepository.create).mock.calls[0]![0]).toMatchObject({
+      dinner: [{ name: 'Sports drink', carbs: 40 }],
+      snacks: []
+    })
+  })
+
   describe.each(['create', 'update'] as const)('%s beverage logs', (mode) => {
     it.each([
       { name: 'Sports drink', calories: 160, protein: 0, carbs: 40, fat: 0 },

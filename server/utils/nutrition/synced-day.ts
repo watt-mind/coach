@@ -129,8 +129,9 @@ export function keepIndependentTotals(
     const beyondItems = Math.max(0, Number(lastSync?.[key] ?? 0) - ofLastItems[key])
     const total = Number(stored[key] ?? 0)
     let independent: number | undefined
-    // One more than the known food can be rounding
-    if (total > ofItems[key] + beyondItems + 1) {
+    // One more than the known food can be rounding. Up to what the provider reported is its own:
+    // the stored items of a day can hold less than its figure.
+    if (total > Math.max(ofItems[key] + beyondItems, Number(lastSync?.[key] ?? 0)) + 1) {
       independent = total
     } else if (
       last?.kept[key] !== undefined &&

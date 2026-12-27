@@ -656,7 +656,7 @@
 
   // Listeners
   onTaskCompleted('analyze-nutrition', async () => {
-    await fetchNutrition()
+    await Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')])
     analyzingNutrition.value = false
     toast.add({
       title: t.value('history_analysis_complete_title'),

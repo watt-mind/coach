@@ -213,3 +213,11 @@ describe('applyItemEdit with an amount and a quantity text but no unit', () => {
     })
   })
 })
+
+describe('a corrected quantity with the unit spelled out', () => {
+  it.each(['200 g', '200 grams', '200 gr'])('scales 100 g to %s', (quantity) => {
+    const stored = { name: 'Rice', amount: 100, unit: 'g', calories: 150, carbs: 30 }
+
+    expect(applyItemEdit(stored, { quantity })).toMatchObject({ calories: 300, carbs: 60 })
+  })
+})

@@ -187,6 +187,8 @@ export interface SerializedFuelingWindow {
   label?: string
   slotName?: string
   status: 'PENDING' | 'HIT' | 'MISSED' | 'PARTIAL'
+  /** The completed sessions that this window's targets were already raised for. */
+  boostedWorkoutIds?: string[]
   supplements?: string[]
   plannedWorkoutId?: string
   /**
