@@ -1,6 +1,7 @@
 import { applyTargetFormatPolicyToStep } from '../../trigger/utils/workout-targeting'
 import { normalizeTargetFormatPolicy } from './workout-target-format-policy'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as detection from './interval-detection'
 import {
   alignPlannedToActualIntervals,
   buildDetectedIntervalCandidate,
@@ -4808,4 +4809,25 @@ describe('plans with steps by distance alone', () => {
 
     expect(intervals.map(({ plannedStepIndex }: any) => plannedStepIndex)).toEqual([0, 1, 2])
   })
+})
+
+it('detects intervals once for all signals in the same workout analysis', () => {
+  const time = Array.from({ length: 3600 }, (_, i) => i)
+  const workout = makeWorkout({
+    durationSec: 3600,
+    ftp: 250,
+    streams: { time, watts: time.map((t) => (t % 600 < 300 ? 285 : 120)) }
+  })
+  const plannedWorkout = {
+    durationSec: 3600,
+    structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 3600 }] }
+  }
+  const detect = vi.spyOn(detection, 'detectIntervals')
+  try {
+    const facts = buildWorkoutAnalysisFactsV2({ workout, plannedWorkout })
+    expect(facts.adherence.planLinked).toBe(true)
+    expect(detect).toHaveBeenCalledTimes(1)
+  } finally {
+    detect.mockRestore()
+  }
 })

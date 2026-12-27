@@ -2702,7 +2702,12 @@ function chooseActualIntervalsSource(
   return detectedScore >= rawScore ? 'detected' : 'raw'
 }
 
-function hasTerminalRecoveryPhase(workout: any, plannedWorkout: any, refs: AnalysisRefs): boolean {
+function hasTerminalRecoveryPhase(
+  workout: any,
+  plannedWorkout: any,
+  refs: AnalysisRefs,
+  actualIntervals: ActualInterval[]
+): boolean {
   const plannedSteps = flattenPlannedSteps(
     getTimedPlanSteps(plannedWorkout, refs, workout?.type),
     refs
@@ -2712,7 +2717,7 @@ function hasTerminalRecoveryPhase(workout: any, plannedWorkout: any, refs: Analy
     return true
   }
 
-  const lastActualInterval = extractActualIntervals(workout, plannedWorkout, refs).at(-1)
+  const lastActualInterval = actualIntervals.at(-1)
   return Boolean(
     lastActualInterval?.classification === 'recovery' &&
     (lastActualInterval.durationSeconds || 0) >= 120
@@ -3081,6 +3086,7 @@ function detectRaceContext(workout: any, plannedWorkout: any): boolean {
 }
 
 function classifyArchetype(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   family: ReturnType<typeof getWorkoutFamily>
   analysisMode: AnalysisMode
@@ -3110,7 +3116,7 @@ function classifyArchetype(params: {
     refs
   )
   const workSteps = plannedSteps.filter((step) => step.classification === 'work')
-  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const { actualIntervals } = params
   const actualWorkIntervals = actualIntervals.filter(
     (interval) => interval.classification === 'work'
   )
@@ -3628,6 +3634,7 @@ type RepScope = {
 }
 
 function resolveRepScope(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   plannedWorkout?: any
   family: ReturnType<typeof getWorkoutFamily>
@@ -3635,7 +3642,7 @@ function resolveRepScope(params: {
   archetype: WorkoutAnalysisFactsV2['guardrails']['archetype']
 }): RepScope {
   const { workout, plannedWorkout, family, refs, archetype } = params
-  const allActualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const allActualIntervals = params.actualIntervals
   // The same shapes `deriveDecouplingV2` refuses to interpret session-wide.
   const active = ['intervalled', 'stochastic'].includes(archetype.sessionSteadiness)
 
@@ -3824,14 +3831,13 @@ type SportSpecificGates = {
 function deriveDurabilitySignals(params: {
   workout: any
   family: ReturnType<typeof getWorkoutFamily>
-  plannedWorkout?: any
-  refs: AnalysisRefs
+  suppressLateFade: boolean
   repScope: RepScope
 }): {
   durability: WorkoutAnalysisFactsV2['performanceSignals']['durability']
   gates: DurabilityGates
 } {
-  const { workout, family, plannedWorkout, refs, repScope } = params
+  const { workout, family, suppressLateFade, repScope } = params
   const time = asNumberArray(workout?.streams?.time)
   const power = asNumberArray(workout?.streams?.watts)
   const hr = asNumberArray(workout?.streams?.heartrate)
@@ -3840,7 +3846,6 @@ function deriveDurabilitySignals(params: {
   const actualIntervals = repScope.allActualIntervals.filter(
     (interval) => interval.classification === 'work'
   )
-  const suppressLateFade = hasTerminalRecoveryPhase(workout, plannedWorkout, refs)
   const gates: DurabilityGates = {
     lateSessionFade: OPEN_GATE,
     executionStability: OPEN_GATE,
@@ -4276,6 +4281,7 @@ function hasPlannedShape({ pairs, actualSegments }: PlannedActualAlignment): boo
 }
 
 function deriveAdherence(params: {
+  actualIntervals: ActualInterval[]
   workout: any
   plannedWorkout: any
   family: ReturnType<typeof getWorkoutFamily>
@@ -4319,7 +4325,7 @@ function deriveAdherence(params: {
     metricOrder,
     demotedMetrics
   )
-  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const { actualIntervals } = params
   // One alignment for every comparison below: work steps, recovery steps and
   // cadence targets all read the same pairs, so they cannot disagree about
   // which executed segment a given planned step belongs to (CW-386).
@@ -5064,7 +5070,9 @@ export function buildWorkoutAnalysisFactsV2({
   const erg = detectErg(workout, plannedWorkout)
   const lrBalance = deriveLrBalance(workout)
   const motionPattern = deriveMotionPattern(workout)
+  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
   const archetype = classifyArchetype({
+    actualIntervals,
     workout,
     family,
     analysisMode,
@@ -5115,6 +5123,7 @@ export function buildWorkoutAnalysisFactsV2({
     pace: hasPace && mayPaceLeadTheAnalysis(family)
   }
   const adherence = deriveAdherence({
+    actualIntervals,
     workout,
     plannedWorkout,
     family,
@@ -5142,12 +5151,24 @@ export function buildWorkoutAnalysisFactsV2({
   // One comparable-rep resolution, shared by every rep-scoped signal, so the
   // durability and sport-specific blocks cannot disagree about which segments
   // count as this session's reps (CW-393).
-  const repScope = resolveRepScope({ workout, plannedWorkout, family, refs, archetype })
+  const repScope = resolveRepScope({
+    actualIntervals,
+    workout,
+    plannedWorkout,
+    family,
+    refs,
+    archetype
+  })
   if (repScope.active && repScope.reason) {
     suppressedMetrics.push(repScope.reason)
   }
 
-  const plannedRecoveryTail = hasTerminalRecoveryPhase(workout, plannedWorkout, refs)
+  const plannedRecoveryTail = hasTerminalRecoveryPhase(
+    workout,
+    plannedWorkout,
+    refs,
+    actualIntervals
+  )
 
   // Only relevant while fade is read off the tail of the session. A rep-scoped
   // fade compares rep to rep and never looks at the cooldown, so repeating this
@@ -5161,8 +5182,7 @@ export function buildWorkoutAnalysisFactsV2({
   const { durability, gates: durabilityGates } = deriveDurabilitySignals({
     workout,
     family,
-    plannedWorkout,
-    refs,
+    suppressLateFade: plannedRecoveryTail,
     repScope
   })
   const { sportSpecific, gates: sportSpecificGates } = deriveSportSpecificSignals({
