@@ -893,3 +893,51 @@ it.each(['Recovery', 'Cooldown'])('keeps both typed run targets on %s', (name) =
     })
   }
 })
+
+it('schedules relative targets without borrowing the author’s speeds or zone limits', async () => {
+  const { scheduledStructure, buildTemplateStructureWriteData } =
+    await import('../../../../server/utils/canonical-planned-workout-write')
+  const steps = [
+    { pace: { value: 0.8, units: 'Pace' } },
+    { pace: { value: 2, units: 'pace_zone' } },
+    { power: { value: 2, units: 'power_zone' } },
+    { heartRate: { value: 2, units: 'hr_zone' } }
+  ].map((target) => ({ type: 'Active', durationSeconds: 300, ...target }))
+  const source = adaptStructuredWorkout(
+    { steps },
+    {
+      source: 'TEMPLATE',
+      zoneProfileSnapshot: createZoneProfileSnapshot({ ...settings, thresholdPace: 5 })
+    }
+  )
+  const recipient = { paceZones: [{ min: 2, max: 3 }] }
+  const { canonical } = buildTemplateStructureWriteData({
+    structure: scheduledStructure(source, recipient),
+    sportSettings: recipient,
+    workoutType: 'Run'
+  })
+  const published = editorText('Run', canonical, recipient)
+  expect(published.split('\n')).toEqual(['- 5m 80% Pace', '- 5m Z2 Pace', '- 5m Z2', '- 5m Z2 HR'])
+  expect(canonical.steps[0].pace).not.toHaveProperty('rangeMps')
+  expect(canonical.steps[1].pace).not.toHaveProperty('rangeMps')
+  const { buildCanonicalPlannedWorkoutWriteData } =
+    await import('../../../../server/utils/canonical-planned-workout-write')
+  const ramp = adaptStructuredWorkout(
+    {
+      steps: [
+        {
+          type: 'Active',
+          durationSeconds: 300,
+          pace: { units: 'Pace', range: { start: 0.6, end: 0.8 }, ramp: true }
+        }
+      ]
+    },
+    { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) }
+  )
+  const saved = buildCanonicalPlannedWorkoutWriteData({
+    source: 'MANUAL_EDIT',
+    workoutType: 'Run',
+    structure: scheduledStructure(ramp, recipient)
+  })
+  expect(editorText('Run', saved.canonical, recipient)).toBe('- 5m ramp 60-80% Pace')
+})

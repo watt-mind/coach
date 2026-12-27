@@ -1177,7 +1177,8 @@ export const WorkoutConverter = {
         }
         if (units && units.includes('/')) return `${start}-${end}${units}`
         const pct = toRangePct(start, end)
-        return `${pct.start}-${pct.end}% Pace`
+        const ramp = target.kind === 'relative' && target.ramp ? 'ramp ' : ''
+        return `${ramp}${pct.start}-${pct.end}% Pace`
       }
 
       if (target.range) return formatRange(target.range.start ?? 0, target.range.end ?? 0)

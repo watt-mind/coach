@@ -167,13 +167,24 @@ export function scheduledStructure(structure: unknown, settings: any) {
     const share = pace?.relativeToThreshold
     const prescription =
       pace?.kind === 'relative' && share
-        ? { units: 'Pace', range: { start: share.min, end: share.max } }
+        ? {
+            units: 'Pace',
+            ...(share.min === share.max
+              ? { value: share.min }
+              : { range: { start: share.min, end: share.max } })
+          }
         : pace?.kind === 'zone' && pace.zone
           ? { units: 'pace_zone', value: pace.zone }
           : null
     if (prescription) {
       const { target } = paceTargetToCanonical(prescription, snapshot)
-      if (target) copy.pace = { ...pace, ...target }
+      if (target) {
+        copy.pace = { ...pace, ...target }
+        delete copy.pace.value
+      } else {
+        const { rangeMps: _speed, range: _range, value: _value, ...relative } = pace
+        copy.pace = { ...relative, ...prescription }
+      }
     }
     return copy
   }
