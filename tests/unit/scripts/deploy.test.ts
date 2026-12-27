@@ -57,11 +57,13 @@ describe('a blue-green release on the Compose host', () => {
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
   function run(command: string, faults: Record<string, string> = {}, listener = 'cat') {
-    const line = `bash "$0" dev 2>&1 | ${listener}; exit "\${PIPESTATUS[0]}"`
-    const { status, stdout } = spawnSync('bash', ['-c', line, script], {
+    const line = 'bash "$SCRIPT" dev 2>&1 | "$LISTENER"; exit "${PIPESTATUS[0]}"'
+    const { status, stdout } = spawnSync('bash', ['-c', line], {
       encoding: 'utf8',
       env: {
         PATH: `${root}/bin:${process.env.PATH}`,
+        SCRIPT: script,
+        LISTENER: listener,
         DEPLOY_ROOT: root,
         SSH_ORIGINAL_COMMAND: command,
         START_TRIES: '2',
