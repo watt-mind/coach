@@ -98,9 +98,10 @@ export const libraryTools = (
         if (args.type) where.type = args.type
         if (args.category) where.category = args.category
 
-        const templates = await (prisma as any).workoutTemplate.findMany({
+        const limit = 10
+        const matches = await (prisma as any).workoutTemplate.findMany({
           where,
-          take: 10,
+          take: limit + 1,
           orderBy: { updatedAt: 'desc' },
           select: {
             id: true,
@@ -113,11 +114,13 @@ export const libraryTools = (
           }
         })
 
+        const templates = matches.slice(0, limit)
         if (templates.length === 0) {
           return { message: 'No matching workout templates found in your library.' }
         }
 
         return {
+          has_more: matches.length > limit,
           templates:
             scope === 'all' && actorUserId !== userId
               ? groupLibraryItemsByOwner(
