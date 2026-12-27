@@ -81,3 +81,9 @@ it('reloads shared plans and favorites when the plan tab changes', async () => {
     })
   }
 })
+
+it('identifies both years of a week spanning New Year in the toolbar', async () => {
+  const state = await mountCalendar()
+  state.setPanelDate('primary', new Date('2027-01-01'))
+  expect(state.toolbarLabel).toMatch(/2026.*2027/)
+})
