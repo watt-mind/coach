@@ -95,38 +95,57 @@ describe.each(['plan', 'workout'] as const)('%s folder moves', (kind) => {
   })
 })
 
-it('keeps positions on rename and repairs tied positions on a move', async () => {
-  const patch = (await routes.workout()).default as any
-  folders.splice(
-    0,
-    folders.length,
-    ...['Alpha', 'Zulu', 'Last'].map((name, i) => ({
-      name,
-      id: name,
-      parentId: null,
-      userId: 'user-1',
-      order: i === 1 ? 0 : i
-    }))
-  )
-  const spy = vi.spyOn(db.workoutTemplateFolder, 'update')
-  await patch({ id: 'Last', body: { name: 'End' } })
-  expect(spy).toHaveBeenCalledTimes(1)
-  await patch({ id: 'Zulu', body: { parentId: null, beforeId: 'Alpha' } })
-  expect(folders.map((f) => f.order)).toEqual([1, 0, 2])
-  expect(spy).toHaveBeenCalledTimes(2)
-  spy.mockRestore()
-})
-it('moves a child before a root folder', async () => {
-  const patch = (await routes.workout()).default as any
-  folders.splice(
-    0,
-    folders.length,
-    { id: 'a', name: 'A', order: 0, parentId: null, userId: 'user-1' },
-    { id: 'b', name: 'B', order: 0, parentId: 'a', userId: 'user-1' }
-  )
-  await patch({ id: 'b', body: { parentId: null, beforeId: 'a' } })
-  expect(folders.map((f) => [f.parentId, f.order])).toEqual([
-    [null, 1],
-    [null, 0]
-  ])
+describe.each(['plan', 'workout'] as const)('%s folder order', (kind) => {
+  it('keeps positions on rename and repairs tied positions on a move', async () => {
+    const patch = (await routes[kind]()).default as any
+    folders.splice(
+      0,
+      folders.length,
+      ...['Alpha', 'Zulu', 'Last'].map((name, i) => ({
+        name,
+        id: name,
+        parentId: null,
+        userId: 'user-1',
+        order: i === 1 ? 0 : i
+      }))
+    )
+    const spy = vi.spyOn(db.workoutTemplateFolder, 'update')
+    await patch({ id: 'Last', body: { name: 'End' } })
+    expect(spy).toHaveBeenCalledTimes(1)
+    await patch({ id: 'Zulu', body: { parentId: null, beforeId: 'Alpha' } })
+    expect(folders.map((f) => f.order)).toEqual([1, 0, 2])
+    expect(spy).toHaveBeenCalledTimes(2)
+    spy.mockRestore()
+  })
+  it('moves a child before a root folder', async () => {
+    const patch = (await routes[kind]()).default as any
+    folders.splice(
+      0,
+      folders.length,
+      { id: 'a', name: 'A', order: 0, parentId: null, userId: 'user-1' },
+      { id: 'b', name: 'B', order: 0, parentId: 'a', userId: 'user-1' }
+    )
+    await patch({ id: 'b', body: { parentId: null, beforeId: 'a' } })
+    expect(folders.map((f) => [f.parentId, f.order])).toEqual([
+      [null, 1],
+      [null, 0]
+    ])
+  })
+
+  it('moves a folder up among its siblings and keeps it there', async () => {
+    const patch = (await routes[kind]()).default as any
+    folders.splice(
+      0,
+      folders.length,
+      ...['Alpha', 'Zulu'].map((name, order) => ({
+        name,
+        id: name,
+        parentId: null,
+        userId: 'user-1',
+        order
+      }))
+    )
+    await patch({ id: 'Zulu', body: { parentId: null, beforeId: 'Alpha' } })
+    expect(folders.map((f) => f.order)).toEqual([1, 0])
+  })
 })
