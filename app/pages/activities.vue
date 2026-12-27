@@ -1455,6 +1455,7 @@
   )
 
   useActivityRealtime(async () => {
+    void refreshQuickView()
     await safeRefresh()
     if (showEnergy.value) {
       try {
@@ -1932,6 +1933,41 @@
     }
   }
 
+  /** The open dialog holds its own copy, which has to follow changes made elsewhere. */
+  async function refreshQuickView() {
+    const views = [
+      {
+        open: showPlannedWorkoutModal,
+        selected: selectedPlannedWorkout,
+        url: (id: string) => `/api/planned-workouts/${id}`
+      },
+      {
+        open: showWorkoutModal,
+        selected: selectedWorkout,
+        url: (id: string) => `/api/workouts/${id}?includeStreams=false`
+      },
+      {
+        open: showCalendarNoteModal,
+        selected: selectedCalendarNote,
+        url: (id: string) => `/api/calendar/notes/${id}`
+      }
+    ]
+    await Promise.all(
+      views.map(async ({ open, selected, url }) => {
+        const id = open.value ? selected.value?.id : null
+        if (!id) return
+        try {
+          const fresh = await $fetch<any, string & {}>(url(id))
+          if (open.value && selected.value?.id === id) selected.value = fresh
+        } catch (error: any) {
+          if (error?.statusCode !== 404 || selected.value?.id !== id) return
+          open.value = false
+          selected.value = null
+        }
+      })
+    )
+  }
+
   async function openWorkoutModal(workoutId: string) {
     const request = ++latestQuickView
     try {
@@ -2214,8 +2250,9 @@
         description: serverError(error) || t.value('page_toast_reschedule_failed_description'),
         color: 'error'
       })
-      // It is on another day by now
-      if (error?.statusCode === 409) await safeRefresh()
+      // It is on another day by now, or the move was saved before the request failed. Without any
+      // answer, the calendar is reloaded when the connection is back.
+      if (error?.statusCode === 409 || error?.statusCode >= 500) await safeRefresh()
     } finally {
       reschedulingIds.delete(activity.id)
     }
@@ -2654,11 +2691,11 @@
 
     if (tableSearch.value) {
       const q = tableSearch.value.toLowerCase()
-      result = result.filter(
-        (a) =>
-          (a.title || '').toLowerCase().includes(q) ||
-          (a.type || '').toLowerCase().includes(q) ||
-          (a.status || '').toLowerCase().includes(q)
+      // The stored values and the labels that the list shows.
+      result = result.filter((a) =>
+        [a.title, a.type, activityTypeLabel(a.type), a.status, enumLabel(a.status)].some((text) =>
+          (text || '').toLowerCase().includes(q)
+        )
       )
     }
 

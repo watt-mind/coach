@@ -857,9 +857,8 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC, getUserDateFromLocal, getUserLocalDate } = useFormat(
-    useAthleteDay().timezone
-  )
+  const { timezone, localDay } = useAthleteDay()
+  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat(timezone)
   const toast = useToast()
 
   const props = withDefaults(
@@ -1142,8 +1141,7 @@
 
   const isOnFutureDay = computed(
     () =>
-      Boolean(props.plannedWorkout?.date) &&
-      new Date(props.plannedWorkout.date) > getUserLocalDate()
+      Boolean(props.plannedWorkout?.date) && new Date(props.plannedWorkout.date) > localDay.value
   )
 
   /** Takes back "Mark as done" of a workout without an activity. */

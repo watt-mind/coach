@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runs } from '@trigger.dev/sdk/v3'
 import {
   cancelTaskRun,
+  wasTaskRunCanceled,
   dispatchTask,
   dispatchTaskAndWait,
   getTaskDriver,
@@ -500,9 +501,19 @@ describe('Task Dispatcher Framework', () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const queuedJob = redisJob({ getState: vi.fn().mockResolvedValue('waiting') })
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(queuedJob as any)
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        pipeline: () => ({ zrem: vi.fn(), exec: vi.fn() }),
+        zrem: vi.fn()
+      } as any)
 
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({ canceled: true })
       expect(queuedJob.remove).toHaveBeenCalledWith({ removeChildren: true })
+      // The job is gone, but its owner can still learn that it was cancelled.
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'u1')).resolves.toBe(true)
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'someone-else')).resolves.toBe(false)
 
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(redisJob() as any)
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({

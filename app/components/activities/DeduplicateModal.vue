@@ -395,7 +395,7 @@
 
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
 
-  import { useUserRuns } from '~/composables/useUserRuns'
+  import { trackStartedRun, useUserRuns } from '~/composables/useUserRuns'
 
   const { t } = useTranslate('activities')
   const { t: tWorkout } = useTranslate('workout')
@@ -444,10 +444,10 @@
     selectedGroups.value = new Set(selectedGroups.value)
   }
 
-  // Watch for run completion
+  // Watch for run completion. The run can end before the request that started it has answered.
   watch(
-    runs,
-    (newRuns) => {
+    [runs, currentTaskId],
+    ([newRuns]) => {
       if (!currentTaskId.value) return
 
       // Only monitor if we are in a waiting state
@@ -505,6 +505,7 @@
       })
 
       if (res.success && res.taskId) {
+        trackStartedRun(res.taskId, 'deduplicate-workouts')
         currentTaskId.value = res.taskId
         // Watcher will handle the rest
       }
@@ -559,6 +560,7 @@
       })
 
       if (res.success && res.taskId) {
+        trackStartedRun(res.taskId, 'deduplicate-workouts')
         currentTaskId.value = res.taskId
         // Watcher will handle the rest
       }

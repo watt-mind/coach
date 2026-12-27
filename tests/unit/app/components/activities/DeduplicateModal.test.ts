@@ -21,7 +21,8 @@ vi.mock('../../../../../app/composables/useFormat', () => ({
   useFormat: () => ({ formatDateUTC: () => 'Jan 1', timezone: ref('Pacific/Auckland') })
 }))
 vi.mock('../../../../../app/composables/useUserRuns', () => ({
-  useUserRuns: () => ({ runs: mocks.runs })
+  useUserRuns: () => ({ runs: mocks.runs }),
+  trackStartedRun: vi.fn()
 }))
 let wrapper: ReturnType<typeof mount>
 let fetchMock: ReturnType<typeof vi.fn>
@@ -148,4 +149,17 @@ it('leaves uncertain manual matches unchecked when confirming the scan', async (
   expect(wrapper.text()).toContain('Check before merging')
   await click('Merge 1 groups')
   expect(fetchMock.mock.lastCall![1].body.targetBestWorkoutIds).toEqual(['recorded'])
+})
+
+it('shows a scan that ended before the request that started it answered', async () => {
+  let answer!: (value: unknown) => void
+  fetchMock.mockReset()
+  fetchMock.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  await click('Scan for duplicates')
+  await complete('scan', { duplicateGroups: [group('quick')] })
+
+  answer({ success: true, taskId: 'scan' })
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('Merge 1 groups')
 })

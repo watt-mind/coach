@@ -33,6 +33,9 @@ let pingInterval: ReturnType<typeof setInterval> | null = null
 let sessionWatcherScope: EffectScope | null = null
 let visibilityListener: (() => void) | null = null
 const realtimeListeners = new Set<(event: RealtimeDomainEvent) => void>()
+const reconnectListeners = new Set<() => void>()
+/** A connection was lost, so what happened since then was never sent to this tab. */
+let missedUpdates = false
 let lastPollAt = 0
 
 const FAST_POLL_INTERVAL_MS = 5000
@@ -71,12 +74,6 @@ async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<Trigger
     }
   } catch (error: any) {
     if ((error?.statusCode ?? error?.status) !== 404) return run
-    const finishedAt = new Date().toISOString()
-    // Only a run that has not started can be cancelled. A started one has ended, and its result was
-    // cleared since, so nobody may be told that it failed.
-    if (run.status === 'EXECUTING') {
-      return { ...run, status: 'COMPLETED', output: null, finishedAt }
-    }
     // A newer request can take the place of a postponed run, which is removed then.
     const isReplaced =
       run.status === 'DELAYED' &&
@@ -85,8 +82,9 @@ async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<Trigger
           other.taskIdentifier === run.taskIdentifier && ACTIVE_STATUSES.includes(other.status)
       )
     if (isReplaced) return null
-    // A run that was cancelled while it waited is removed.
-    return { ...run, status: 'CANCELED', finishedAt }
+    // The server still answers for a cancelled run. This one has ended and its result was cleared
+    // since: how it went is unknown, so what it works on is reloaded and nothing is called failed.
+    return { ...run, status: 'COMPLETED', output: null, finishedAt: new Date().toISOString() }
   }
 }
 
@@ -126,6 +124,7 @@ function cleanupUserRunsConnection() {
 
   isConnected.value = false
   isReceivingUpdates = false
+  missedUpdates = false
   initPromise = null
   stopPolling()
   stopPing()
@@ -263,10 +262,17 @@ export function useUserRuns() {
           isReceivingUpdates = true
           // A run may have ended since the last answer, without an update for this socket.
           void fetchActiveRuns()
+          if (missedUpdates) {
+            missedUpdates = false
+            reconnectListeners.forEach((listener) => listener())
+            void useNotificationStore().reload()
+          }
         } else if (data.type === 'run_update') {
           handleRunUpdate(data)
         } else if (data.type === 'domain_event') {
           realtimeListeners.forEach((listener) => listener(data))
+        } else if (data.type === 'notification_read') {
+          useNotificationStore().applyRead(data)
         } else if (data.type === 'notification_new') {
           const notificationStore = useNotificationStore()
           const inserted = notificationStore.addNotification(data.notification)
@@ -282,6 +288,7 @@ export function useUserRuns() {
               color: 'primary',
               onClick: () => {
                 if (data.notification.link) {
+                  void notificationStore.markAsRead(data.notification.id)
                   navigateTo(data.notification.link)
                 }
               }
@@ -297,6 +304,7 @@ export function useUserRuns() {
       if (ws !== socket) return
       isConnected.value = false
       isReceivingUpdates = false
+      missedUpdates = true
       ws = null
       stopPing()
       if (activeSubscribers > 0 && hasUserSession.value) {
@@ -449,8 +457,24 @@ export function useRealtimeEvents() {
     return dispose
   }
 
+  /** Called when the connection is back: reload what the events would have kept current. */
+  const onReconnect = (callback: () => void) => {
+    reconnectListeners.add(callback)
+
+    const dispose = () => {
+      reconnectListeners.delete(callback)
+    }
+
+    if (getCurrentScope()) {
+      onScopeDispose(dispose)
+    }
+
+    return dispose
+  }
+
   return {
-    onEvent
+    onEvent,
+    onReconnect
   }
 }
 

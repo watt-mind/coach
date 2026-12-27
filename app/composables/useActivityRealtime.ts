@@ -1,21 +1,21 @@
 import { getCurrentScope, onScopeDispose } from 'vue'
-import { useRealtimeEvents } from '~/composables/useUserRuns'
+import { useRealtimeEvents, type RealtimeDomainEvent } from '~/composables/useUserRuns'
 
-export function useActivityRealtime(onRefresh: () => void | Promise<void>) {
+export function useActivityRealtime(
+  onRefresh: () => void | Promise<void>,
+  /** Leaves out events that cannot change what the page shows. */
+  isRelevant: (event: NonNullable<RealtimeDomainEvent['event']>) => boolean = () => true
+) {
   const config = useRuntimeConfig()
 
   if (!config.public.realtimeBusEnabled) {
     return
   }
 
-  const { onEvent } = useRealtimeEvents()
+  const { onEvent, onReconnect } = useRealtimeEvents()
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
-  onEvent((message) => {
-    if (message.channel !== 'activity') return
-    if (!message.event) return
-    if (message.event.scope !== 'activity' && message.event.scope !== 'calendar') return
-
+  function scheduleRefresh() {
     if (refreshTimer) {
       clearTimeout(refreshTimer)
     }
@@ -26,7 +26,15 @@ export function useActivityRealtime(onRefresh: () => void | Promise<void>) {
         console.error('[useActivityRealtime] refresh failed', error)
       })
     }, 400)
+  }
+
+  onEvent((message) => {
+    if (message.channel !== 'activity') return
+    if (!message.event) return
+    if (message.event.scope !== 'activity' && message.event.scope !== 'calendar') return
+    if (isRelevant(message.event)) scheduleRefresh()
   })
+  onReconnect(scheduleRefresh)
 
   if (getCurrentScope()) {
     onScopeDispose(() => {

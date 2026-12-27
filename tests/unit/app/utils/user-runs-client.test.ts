@@ -73,3 +73,33 @@ describe('user-runs-client', () => {
     expect(pruned.map((run) => run.id)).toEqual(['fresh-complete'])
   })
 })
+
+it('keeps every active run and the one that just ended, however old it is', () => {
+  const now = Date.now()
+  const at = (ms: number) => new Date(ms).toISOString()
+  const run = (id: string, status: string, startedAt: number, finishedAt?: number): TriggerRun => ({
+    id,
+    taskIdentifier: 'ingest-fit-file',
+    status,
+    startedAt: at(startedAt),
+    ...(finishedAt ? { finishedAt: at(finishedAt) } : {})
+  })
+  const newer = Array.from({ length: 60 }, (_, i) =>
+    run(`new-${i}`, 'COMPLETED', now - 60_000 + i, now - 30_000)
+  )
+
+  const active = pruneRunsForCurrentUser(
+    [...newer, run('long', 'EXECUTING', now - 600_000)],
+    'u',
+    now
+  )
+  expect(active.map((r) => r.id)).toContain('long')
+
+  const ended = pruneRunsForCurrentUser(
+    [...newer, run('long', 'COMPLETED', now - 600_000, now)],
+    'u',
+    now
+  )
+  expect(ended).toHaveLength(50)
+  expect(ended.map((r) => r.id)).toContain('long')
+})
