@@ -915,6 +915,13 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
 
     if (queueItem.entityType === 'planned_workout') {
       if (currentWorkout) {
+        if ((queueItem.structureRevision ?? null) !== queuedStructureRevision) {
+          // Once the workout has an event, a retry sees no first publication in this item anymore.
+          await prisma.syncQueue.updateMany({
+            where: claimWhere,
+            data: { structureRevision: queueItem.structureRevision }
+          })
+        }
         currentWorkout = await withAdoptedEvent(currentWorkout)
         // The workout may have been edited, or published by a later edit, since it was queued.
         payload = {
