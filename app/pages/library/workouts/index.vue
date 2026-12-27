@@ -903,6 +903,7 @@
   const sessionTemplate = ref<any>(null)
   const useSessionDate = ref('')
   const schedulingSession = ref(false)
+  const createWorkout = createRepeatable()
   // The calendar written to is the signed-in one, which is the athlete's while acting as them.
   const useSessionDescription = computed(() => {
     const name = sessionTemplate.value?.title || ''
@@ -926,21 +927,25 @@
 
     schedulingSession.value = true
     try {
-      await $fetch<any, string & {}>('/api/planned-workouts', {
-        method: 'POST',
-        body: {
-          date: useSessionDate.value,
-          title: template.title,
-          description: template.description,
-          type: template.type,
-          category: template.category,
-          durationSec: template.durationSec,
-          tss: template.tss,
-          workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout,
-          libraryTemplateId: template.id
-        }
-      })
+      const date = useSessionDate.value
+      await createWorkout(`${template.id}:${date}`, (creationId) =>
+        $fetch<any, string & {}>('/api/planned-workouts', {
+          method: 'POST',
+          body: {
+            creationId,
+            date,
+            title: template.title,
+            description: template.description,
+            type: template.type,
+            category: template.category,
+            durationSec: template.durationSec,
+            tss: template.tss,
+            workIntensity: template.workIntensity,
+            structuredWorkout: template.structuredWorkout,
+            libraryTemplateId: template.id
+          }
+        })
+      )
       void refresh()
       isUseSessionModalOpen.value = false
       toast.add({ title: t.value('library_use_session_done'), color: 'success' })

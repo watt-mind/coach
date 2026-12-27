@@ -250,3 +250,27 @@ describe('convertStructuredToMarkdown', () => {
     expect(markdown).not.toContain('Total Distance')
   })
 })
+
+it.each([
+  ['Pacific/Honolulu', '2026-01-01', '2025-12-26T10:00:00.000Z'],
+  // Jobs queued by older releases do not name one
+  [undefined, '2026-01-02', '2025-12-26T11:00:00.000Z']
+])('counts the days in the zone of the request, %s (CW-1508)', async (zone, today, start) => {
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    id: 'u1',
+    timezone: 'Pacific/Auckland'
+  } as any)
+  vi.mocked(workoutRepository.getForUser).mockClear().mockResolvedValue([])
+  vi.mocked(attachStreamsToWorkouts).mockResolvedValue([])
+
+  const context = await fetchReportContext(
+    'u1',
+    { sources: [{ entity: 'workout', key: 'workouts', range: { type: 'days', value: 7 } }] },
+    new Date('2026-01-02T09:59:59.999Z'),
+    zone
+  )
+
+  expect(context.current_date).toBe(today)
+  const { startDate } = vi.mocked(workoutRepository.getForUser).mock.calls[0]![1] as any
+  expect(startDate.toISOString()).toBe(start)
+})

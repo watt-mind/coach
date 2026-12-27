@@ -2324,6 +2324,7 @@
 
   /** The templates being scheduled, with their days: a double click must not add one twice. */
   const schedulingTemplates = ref(new Set<string>())
+  const createWorkout = createRepeatable()
   const isSchedulingTemplate = computed(() => schedulingTemplates.value.size > 0)
 
   /** Tells whether the workout is on its day now. */
@@ -2334,21 +2335,24 @@
     schedulingTemplates.value.add(key)
 
     try {
-      await $fetch<any, string & {}>('/api/planned-workouts', {
-        method: 'POST',
-        body: {
-          date: formatDateUTC(date, 'yyyy-MM-dd'),
-          title: template.title,
-          description: template.description,
-          type: template.type,
-          category: template.category,
-          durationSec: template.durationSec,
-          tss: template.tss,
-          workIntensity: template.workIntensity,
-          structuredWorkout: template.structuredWorkout,
-          libraryTemplateId: template.id
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>('/api/planned-workouts', {
+          method: 'POST',
+          body: {
+            creationId,
+            date: formatDateUTC(date, 'yyyy-MM-dd'),
+            title: template.title,
+            description: template.description,
+            type: template.type,
+            category: template.category,
+            durationSec: template.durationSec,
+            tss: template.tss,
+            workIntensity: template.workIntensity,
+            structuredWorkout: template.structuredWorkout,
+            libraryTemplateId: template.id
+          }
+        })
+      )
 
       await refresh()
 

@@ -17,21 +17,30 @@ const nutritionFigures = (day: any): Figures => [day.calories, day.protein, day.
 /**
  * The analysis of a report with the figures of the records it describes. Every sync, analysis and
  * fueling plan moves `updatedAt` of a record, so only the figures tell whether one was changed.
+ * `timezone` is the one its period was counted in, which the athlete may leave later.
  */
 export function withRecordFigures<T extends object>(
   analysis: T,
-  { workouts = [], nutrition = [] }: { workouts?: any[]; nutrition?: any[] }
+  {
+    workouts = [],
+    nutrition = [],
+    timezone
+  }: { workouts?: any[]; nutrition?: any[]; timezone?: string }
 ) {
   const record_figures: Record<string, Figures> = {}
   for (const workout of workouts) record_figures[workout.id] = workoutFigures(workout)
   for (const day of nutrition) record_figures[day.id] = nutritionFigures(day)
-  return { ...analysis, record_figures }
+  return { ...analysis, record_figures, ...(timezone && { timezone }) }
 }
 
 /** The analysis as clients get it. */
 export function withoutRecordFigures(analysis: unknown) {
-  if (!analysis || typeof analysis !== 'object' || !('record_figures' in analysis)) return analysis
-  const { record_figures: _figures, ...rest } = analysis
+  if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) return analysis
+  const {
+    record_figures: _figures,
+    timezone: _timezone,
+    ...rest
+  } = analysis as Record<string, unknown>
   return rest
 }
 

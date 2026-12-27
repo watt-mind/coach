@@ -1543,7 +1543,13 @@
     await loadMessages(currentRoomId.value)
   }
 
+  let creatingChat = false
+
   async function createNewChat() {
+    // Two quick clicks ask for one chat
+    if (creatingChat) return
+    creatingChat = true
+    const roomBefore = currentRoomId.value
     try {
       const newRoom = await ($fetch as any)('/api/chat/rooms', {
         method: 'POST'
@@ -1554,6 +1560,9 @@
 
       // Track session start
       trackChatSessionStart(newRoom.roomId)
+
+      // Another chat was opened meanwhile
+      if (currentRoomId.value !== roomBefore) return
 
       // Switch to new room without fetching messages (a freshly created room is empty)
       await selectRoom(newRoom.roomId, { skipLoad: true })
@@ -1568,33 +1577,26 @@
         description: errorText(err) || t.value('toast_new_chat_failed_desc'),
         color: 'error'
       })
+    } finally {
+      creatingChat = false
     }
   }
 
   async function deleteRoom(roomId: string) {
     try {
-      // If we are in the room being deleted, we need to clear state immediately
-      const wasCurrentRoom = currentRoomId.value === roomId
-
-      // Determine the next room to select if we are deleting the current one
-      let nextRoomId = ''
-      if (wasCurrentRoom) {
-        const currentIndex = rooms.value.findIndex((r) => r.roomId === roomId)
-        if (currentIndex !== -1 && rooms.value.length > 1) {
-          // Select next room, or previous if deleting the last one
-          const nextRoom = rooms.value[currentIndex + 1] || rooms.value[currentIndex - 1]
-          nextRoomId = nextRoom.roomId
-        }
-      }
-
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
         method: 'DELETE'
       })
       setQueuedOutgoingMessages(roomId, [])
 
-      if (wasCurrentRoom) {
-        if (nextRoomId) {
-          await selectRoom(nextRoomId)
+      // Another room may have been opened while the request ran
+      if (currentRoomId.value === roomId) {
+        // Select next room, or previous if the last one was deleted
+        const index = rooms.value.findIndex((r) => r.roomId === roomId)
+        const others = rooms.value.filter((r) => r.roomId !== roomId)
+        const nextRoom = others[Math.min(Math.max(index, 0), others.length - 1)]
+        if (nextRoom) {
+          await selectRoom(nextRoom.roomId)
           await loadRooms(false)
         } else {
           // No more rooms left, create a fresh one

@@ -746,6 +746,7 @@
   const showTemplateCalendarPicker = ref(false)
   const scheduling = ref(false)
   const pendingCreates = new Set<string>()
+  const createWorkout = createRepeatable()
   const calendarPickerTemplate = ref<any | null>(null)
   const calendarPickerAthleteId = ref<string | null>(null)
   const calendarPickerDate = ref<any>(null)
@@ -1149,21 +1150,24 @@
     if (pendingCreates.has(key)) return
     pendingCreates.add(key)
     try {
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}/planned-workouts`, {
-        method: 'POST',
-        body: {
-          date: day,
-          title: template.title,
-          description: template.description || '',
-          type: template.type || template.category || 'Ride',
-          category: template.category || 'Workout',
-          durationSec: template.durationSec || 0,
-          tss: template.tss ?? null,
-          workIntensity: template.workIntensity ?? null,
-          structuredWorkout: template.structuredWorkout ?? undefined,
-          libraryTemplateId: template.id
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>(`/api/coaching/athletes/${athleteId}/planned-workouts`, {
+          method: 'POST',
+          body: {
+            creationId,
+            date: day,
+            title: template.title,
+            description: template.description || '',
+            type: template.type || template.category || 'Ride',
+            category: template.category || 'Workout',
+            durationSec: template.durationSec || 0,
+            tss: template.tss ?? null,
+            workIntensity: template.workIntensity ?? null,
+            structuredWorkout: template.structuredWorkout ?? undefined,
+            libraryTemplateId: template.id
+          }
+        })
+      )
 
       await refreshAffectedPanel(athleteId)
       toast.add({
@@ -1210,21 +1214,24 @@
         throw new Error('Source workout not found')
       }
 
-      await $fetch<any, string & {}>(`/api/coaching/athletes/${targetAthleteId}/planned-workouts`, {
-        method: 'POST',
-        body: {
-          date: day,
-          startTime: sourceWorkout.startTime ?? undefined,
-          title: sourceWorkout.title,
-          description: sourceWorkout.description || '',
-          type: sourceWorkout.type || sourceWorkout.category || 'Ride',
-          category: sourceWorkout.category || 'Workout',
-          durationSec: sourceWorkout.durationSec || 0,
-          tss: sourceWorkout.tss ?? null,
-          workIntensity: sourceWorkout.workIntensity ?? null,
-          structuredWorkout: sourceWorkout.structuredWorkout ?? undefined
-        }
-      })
+      await createWorkout(key, (creationId) =>
+        $fetch<any, string & {}>(`/api/coaching/athletes/${targetAthleteId}/planned-workouts`, {
+          method: 'POST',
+          body: {
+            creationId,
+            date: day,
+            startTime: sourceWorkout.startTime ?? undefined,
+            title: sourceWorkout.title,
+            description: sourceWorkout.description || '',
+            type: sourceWorkout.type || sourceWorkout.category || 'Ride',
+            category: sourceWorkout.category || 'Workout',
+            durationSec: sourceWorkout.durationSec || 0,
+            tss: sourceWorkout.tss ?? null,
+            workIntensity: sourceWorkout.workIntensity ?? null,
+            structuredWorkout: sourceWorkout.structuredWorkout ?? undefined
+          }
+        })
+      )
 
       await refreshAffectedPanel(targetAthleteId)
       toast.add({

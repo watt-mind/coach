@@ -236,12 +236,16 @@ export const analyzeLast7NutritionTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 300, // 5 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }, context) => {
+  run: async (
+    /** `timezone`: the one the athlete had at the request. Older jobs have none. */
+    payload: { userId: string; reportId: string; timezone?: string },
+    context
+  ) => {
     const { userId, reportId } = payload
 
     logger.log('Starting Last 7 Days Nutrition analysis', { userId, reportId })
 
-    const timezone = await getUserTimezone(userId)
+    const timezone = payload.timezone ?? (await getUserTimezone(userId))
 
     // Update report status to PROCESSING
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT

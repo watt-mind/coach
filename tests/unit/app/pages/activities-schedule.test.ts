@@ -111,6 +111,21 @@ describe('calendar page (CW-1410)', () => {
     expect(calls('POST')).toHaveLength(3)
   })
 
+  it('repeats a failed creation with its id, for that day only (CW-1508)', async () => {
+    const vm = await mountPage()
+    const template = { id: 't1', title: 'Tempo' }
+    const drop = { template, date: new Date('2026-12-20') }
+    respond = () => Promise.reject(new Error('offline'))
+    await vm.onScheduleTemplate(drop)
+    respond = () => ({})
+    await vm.onScheduleTemplate({ template, date: new Date('2026-12-21') })
+    await vm.onScheduleTemplate(drop)
+    await vm.onScheduleTemplate(drop)
+    const ids = calls('POST').map(([, options]: any) => options.body.creationId)
+    expect(ids[2]).toBe(ids[0])
+    expect(new Set(ids).size).toBe(3)
+  })
+
   it('sends the day a dragged workout was on and warns while it is unpublished', async () => {
     const vm = await mountPage()
     respond = () => ({ syncStatus: 'pending', workout: {} })

@@ -279,3 +279,50 @@ it('keeps what was typed while a prefilled chat was opening (CW-1428)', async ()
   open()
   await vi.waitFor(() => expect(vm.input).toBe('Explain this workout\n\nIt felt hard'))
 })
+
+describe('the list of chats (CW-1508)', () => {
+  function hold(matches: (url: string, options?: any) => boolean) {
+    const held = Promise.withResolvers<any>()
+    const answer = api.getMockImplementation()!
+    api.mockImplementation((url: string, options?: any) =>
+      matches(url, options) ? held.promise : answer(url, options)
+    )
+    return held
+  }
+
+  it('stays in the chat that was opened while another one was deleted', async () => {
+    rooms = [room('a'), room('b'), room('c')]
+    const { vm } = await openPage()
+    const deletion = hold((_url, options) => options?.method === 'DELETE')
+    const ended = vm.deleteRoom('a')
+    await vm.selectRoom('c')
+    deletion.resolve({})
+    await ended
+    expect(vm.currentRoomId).toBe('c')
+  })
+
+  it('opens the next chat after the open one was deleted, or the previous one', async () => {
+    rooms = [room('a'), room('b'), room('c')]
+    const { vm } = await openPage()
+    await vm.deleteRoom('a')
+    expect(vm.currentRoomId).toBe('b')
+    await vm.selectRoom('c')
+    await vm.deleteRoom('c')
+    expect(vm.currentRoomId).toBe('b')
+  })
+
+  it('creates one chat on a double click and leaves the one opened meanwhile', async () => {
+    rooms = [room('a'), room('b')]
+    const { vm } = await openPage()
+    const creation = hold((url, options) => url === '/api/chat/rooms' && options?.method === 'POST')
+    const clicks = [vm.createNewChat(), vm.createNewChat()]
+    expect(created()).toHaveLength(1)
+    await vm.selectRoom('b')
+    creation.resolve(room('new'))
+    await Promise.all(clicks)
+    expect(vm.currentRoomId).toBe('b')
+    expect(vm.rooms.map((r: any) => r.roomId)).toEqual(['new', 'a', 'b'])
+    await vm.createNewChat()
+    expect(vm.currentRoomId).toBe('new')
+  })
+})
