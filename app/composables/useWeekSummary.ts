@@ -1,3 +1,4 @@
+import { isPlannedNote } from '~~/shared/planned-note'
 import { getTssLoad } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 
@@ -12,7 +13,8 @@ export function getLinkedPlans(
   )
   for (const activity of loaded) {
     const plan = activity.linkedPlannedWorkout
-    if (activity.source !== 'completed' || !plan) continue
+    if (activity.source !== 'completed' || !plan || plan.type === 'Rest' || isPlannedNote(plan))
+      continue
     const inWeek =
       plan.date && days.size
         ? days.has(plan.date.slice(0, 10))
@@ -52,17 +54,21 @@ export function getWeekSummary(
             lastATL = act.atl
             atlAt = at
           }
-        } else if (act.source === 'planned' && !linked.has(act.id) && act.status !== 'skipped') {
+        } else if (
+          act.source === 'planned' &&
+          !linked.has(act.id) &&
+          act.status !== 'skipped' &&
+          act.status !== 'note' &&
+          act.type !== 'Rest'
+        ) {
           acc.targetDuration += act.plannedDuration || 0
           acc.targetDistance += act.plannedDistance || 0
           acc.targetTss += act.plannedTss || 0
           if (act.isDoneElsewhere) return
           if (act.status === 'completed_plan') {
-            // Marked done without an activity: it was done as planned. A past rest day has the status too.
-            if (act.type !== 'Rest') {
-              acc.hasCompleted = true
-              acc.markedDone.push(act)
-            }
+            // Marked done without an activity: it was done as planned.
+            acc.hasCompleted = true
+            acc.markedDone.push(act)
             acc.duration += act.plannedDuration || 0
             acc.distance += act.plannedDistance || 0
             acc.tss += act.plannedTss || 0

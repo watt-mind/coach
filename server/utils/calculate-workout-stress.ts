@@ -3,7 +3,7 @@
  * This ensures training stress metrics are always up-to-date
  */
 
-import { getStressScore } from '../../shared/training-load'
+import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
 import { prisma } from './db'
 import {
   calculateCTL,
@@ -110,13 +110,9 @@ async function updateDailyLoads(
         select: {
           id: true,
           date: true,
-          tss: true,
-          trainingLoad: true,
-          hrLoad: true,
-          trimp: true,
+          ...WORKOUT_LOAD_SELECT,
           ctl: true,
-          atl: true,
-          source: true
+          atl: true
         }
       })
 

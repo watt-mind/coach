@@ -6,7 +6,12 @@ import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-da
 import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
 import { wellnessFieldSql, wellnessTableSql } from '../analytics/wellness-values'
-import { getStressScoreFields } from '../../../shared/training-load'
+import { workoutTssSql } from '../workout-load-sql'
+import {
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT,
+  withTssOrigin
+} from '../../../shared/training-load'
 
 export interface AnalyticsQueryOptions {
   source: 'workouts' | 'wellness' | 'nutrition'
@@ -199,11 +204,6 @@ function toSeriesValue(
   return normalizeNumber(value) ?? (aggregation === 'sum' || aggregation === 'count' ? 0 : null)
 }
 
-/** `getTssLoad` in SQL, but null for a workout without a TSS; TRIMP is a field of its own. */
-const STRESS_SCORE_SQL = `COALESCE("tss", ${['trainingLoad', 'hrLoad']
-  .map((field) => `CASE WHEN "${field}" > 0 THEN "${field}" END`)
-  .join(', ')})`
-
 const NUMBER_PATTERN = '^\\s*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\s*$'
 
 /** SQL for a numeric field of a source; only allowlisted and owned custom fields get through. */
@@ -243,7 +243,7 @@ function toFieldExpression(
   // Stored in joules, shown in kJ.
   if (field === 'workAboveFtp') return Prisma.raw('("workAboveFtp" / 1000.0)')
   if (source === 'workouts' && field === 'tss') {
-    return Prisma.raw(STRESS_SCORE_SQL)
+    return workoutTssSql
   }
 
   // Without a power meter or a heart rate strap there is no measurement, not a zero.
@@ -659,18 +659,15 @@ export const analyticsRepository = {
           averageWatts: true,
           normalizedPower: true,
           averageHr: true,
-          tss: true,
+          ...WORKOUT_LOAD_SELECT,
           intensity: true,
           calories: true,
-          trainingLoad: true,
           efficiencyFactor: true,
           decoupling: true,
           powerHrRatio: true,
           elapsedTimeSec: true,
           kilojoules: true,
           variabilityIndex: true,
-          trimp: true,
-          hrLoad: true,
           workAboveFtp: true,
           customMetrics: true,
           user: {
@@ -689,9 +686,9 @@ export const analyticsRepository = {
 
     return workoutIds
       .map((id) => byId.get(id))
-      .filter(Boolean)
-      .map((workout: any) => ({
-        ...workout,
+      .filter((workout) => workout !== undefined)
+      .map((workout) => ({
+        ...withTssOrigin(workout),
         _allowedCustomFields: allowedCustomFields
       }))
   },

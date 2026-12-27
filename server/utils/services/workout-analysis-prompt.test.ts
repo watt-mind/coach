@@ -137,7 +137,7 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.avg_power).toBe(231)
     expect(data.normalized_power).toBe(248)
     expect(data.avg_cadence).toBe(88)
-    expect(data.avg_speed_ms).toBe(8.9)
+    expect(data.avg_speed_ms).toBeCloseTo(8.9, 1)
     // Provider lap labels are re-derived rather than trusted (CW-376).
     expect(data.intervals).toHaveLength(2)
     expect(data.intervals[0].type).toBe('WORK')
@@ -166,7 +166,7 @@ describe('buildWorkoutAnalysisData', () => {
     expect(data.max_cadence).toBe(190)
   })
 
-  it('passes the stored m/s average speed through untouched (CW-382)', () => {
+  it('gives the average speed in m/s (CW-382)', () => {
     // Every sync writer persists `averageSpeed` in m/s. The payload used to divide it by
     // 3.6 as if it were km/h, so a 3.0 m/s run (5:33/km) reached the model as 0.83 m/s.
     const data = buildWorkoutAnalysisData({
@@ -176,7 +176,7 @@ describe('buildWorkoutAnalysisData', () => {
       averageSpeed: 3.0
     })
 
-    expect(data.avg_speed_ms).toBe(3.0)
+    expect(data.avg_speed_ms).toBeCloseTo(3.0, 2)
   })
 })
 

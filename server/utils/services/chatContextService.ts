@@ -1,8 +1,9 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
 import {
-  getStressScore,
+  getEffectiveTss,
   getStressScoreUnit,
   WORKOUT_LOAD_SELECT
 } from '../../../shared/training-load'
@@ -213,6 +214,9 @@ export async function buildAthleteContext(
         normalizedPower: true,
         averageHr: true,
         ...WORKOUT_LOAD_SELECT,
+        source: true,
+        manuallyEditedFields: true,
+        tssEstimate: true,
         intensity: true,
         rpe: true,
         feel: true,
@@ -251,6 +255,7 @@ export async function buildAthleteContext(
         hrv: true,
         restingHr: true,
         sleepHours: true,
+        sleepSecs: true,
         sleepScore: true,
         readiness: true,
         lastSource: true,
@@ -546,8 +551,8 @@ export async function buildAthleteContext(
       if (workout.distanceMeters)
         athleteContext += ` | Distance: ${formatPromptDistance(workout.distanceMeters, userProfile?.distanceUnits)}`
       if (workout.averageWatts) athleteContext += ` | Avg Power: ${workout.averageWatts}W`
-      const load = getStressScore(workout)
-      if (load > 0) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
+      const load = getEffectiveTss(workout)
+      if (load != null) athleteContext += ` | ${getStressScoreUnit(workout)}: ${Math.round(load)}`
       if (workout.overallScore) athleteContext += ` | Score: ${workout.overallScore}/10`
       athleteContext += '\n'
 
@@ -600,7 +605,8 @@ export async function buildAthleteContext(
       if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
       if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
-      if (wellness.sleepHours) metrics.push(`Sleep: ${wellness.sleepHours}h`)
+      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
+      if (hours != null) metrics.push(`Sleep: ${hours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {
           // Db stores 0-100, but user wants 1-10. Convert back.

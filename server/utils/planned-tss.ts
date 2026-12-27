@@ -19,11 +19,11 @@ export const plannedTss = (workout: {
   durationSec?: number | null
   type?: string | null
 }) => {
+  if (/^(rest|note)\b/i.test(workout.type || '')) return 0
+
   if (typeof workout.tss === 'number' && Number.isFinite(workout.tss)) {
     return workout.tss
   }
-
-  if (/^rest\b/i.test(workout.type || '')) return 0
 
   if (typeof workout.durationSec === 'number' && workout.durationSec > 0) {
     return estimateTssFromWorkoutType(workout.durationSec / 60, workout.type)

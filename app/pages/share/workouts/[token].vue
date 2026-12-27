@@ -316,7 +316,7 @@
 
 <script setup lang="ts">
   import { formatCadenceWithUnit, workoutCadence } from '#shared/cadence'
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { getEffectiveTss, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { getGarminCredit } from '#shared/garmin'
   import { hasPowerStream, hasPowerSummary } from '#shared/power-use'
@@ -549,7 +549,7 @@
       {
         key: 'load',
         label: t.value('workout_training_load'),
-        value: getStressScore(w) ? formatNumber(getStressScore(w)) : '',
+        value: getEffectiveTss(w) != null ? formatNumber(getStressScore(w)) : '',
         unit: getStressScoreUnit(w) === 'TRIMP' ? 'TRIMP' : undefined,
         hint: tt.value('training_load')
       },

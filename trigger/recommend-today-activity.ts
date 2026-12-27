@@ -1,3 +1,4 @@
+import { toSleepHours } from '../shared/sleep-quality'
 import {
   dailyRecommendationCopy,
   dailyRecommendationLocale
@@ -951,7 +952,7 @@ ${analysis.recommendations ? 'Recommendations:\n' + analysis.recommendations.map
       history: enrichedTodayMetric?.history,
       rawJson: enrichedTodayMetric?.rawJson,
       hrv: enrichedTodayMetric?.hrv,
-      sleepHours: enrichedTodayMetric?.sleepHours,
+      sleepHours: toSleepHours(enrichedTodayMetric?.sleepHours, enrichedTodayMetric?.sleepSecs),
       sleepQuality: enrichedTodayMetric?.sleepQuality,
       sleepScore: enrichedTodayMetric?.sleepScore,
       atl: currentFitness?.atl,
@@ -1132,7 +1133,7 @@ ${
 - HRV (rMSSD): ${enrichedTodayMetric.hrv ?? 'Unknown'} ms
 - HRV (SDNN): ${enrichedTodayMetric.hrvSdnn ?? 'Unknown'} ms
 - Resting HR: ${enrichedTodayMetric.restingHr ?? 'Unknown'} bpm
-- Sleep: ${enrichedTodayMetric.sleepHours?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
+- Sleep: ${toSleepHours(enrichedTodayMetric.sleepHours, enrichedTodayMetric.sleepSecs)?.toFixed(1) ?? 'Unknown'} hours (Score: ${enrichedTodayMetric.sleepScore ?? 'Unknown'}%)
 ${enrichedTodayMetric.spO2 ? `- SpO2: ${enrichedTodayMetric.spO2}%` : ''}
 - Subjective:
   * Stress: ${enrichedTodayMetric.stress ? enrichedTodayMetric.stress + '/10' : 'N/A'} (${getStressLabel(enrichedTodayMetric.stress)})

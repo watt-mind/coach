@@ -701,7 +701,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       averageWatts: true,
       normalizedPower: true,
       ...WORKOUT_LOAD_SELECT,
-      source: true,
       ftp: true,
       kilojoules: true,
       calories: true,

@@ -1,3 +1,4 @@
+import { hasEditedTss } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { readTarget } from '../../shared/planned-step-reading'
@@ -104,6 +105,7 @@ export function sanitizeSharedWorkout(record: Record<string, unknown>) {
       : {})
   }
   const shared: Record<string, any> = pickFields(workout, SHARED_WORKOUT_FIELDS)
+  if (workout.tss === 0) shared.tssEdited = hasEditedTss(workout)
   shared.hasStreams = Boolean(workout.streams)
   // The page offers the pacing chart by this; the readings come from the streams endpoint
   shared.hasVelocity = workout.streams?.hasVelocity === true

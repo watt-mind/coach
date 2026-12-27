@@ -180,7 +180,7 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss || formatStressScore(workout)"
+                v-if="workout.plannedWorkout.tss || getEffectiveTss(workout) != null"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
@@ -364,7 +364,12 @@
 
 <script setup lang="ts">
   import { formatDuration } from '~/composables/useFormat'
-  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import {
+    getEffectiveTss,
+    formatStressScore,
+    getStressScore,
+    getStressScoreUnit
+  } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -522,6 +527,7 @@
     const workout = props.workout
     if (!workout) return []
     const { kilojoules } = readWorkoutEnergy(workout)
+    const load = getEffectiveTss(workout)
     return [
       {
         label: t.value('quick_duration'),
@@ -529,8 +535,7 @@
       },
       {
         label: getStressScoreUnit(workout),
-        // As text, so that a measured 0 is not filtered out with the missing values
-        value: formatStressScore(workout) ? String(Math.round(getStressScore(workout))) : null
+        value: load != null ? Math.round(load) : null
       },
       {
         label: t.value('quick_distance'),
@@ -548,7 +553,7 @@
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }
-    ].filter((stat) => stat.value)
+    ].filter((stat) => stat.value || (stat.label === 'TSS' && load === 0))
   })
 
   function getComplianceColor(

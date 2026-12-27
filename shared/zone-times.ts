@@ -1,5 +1,5 @@
 import { measuredPower } from './power-gaps'
-import { sampleCoverageSeconds } from './sample-clock'
+import { hasUsableClock, sampleCoverageSeconds } from './sample-clock'
 
 export interface Zone {
   name: string
@@ -25,7 +25,7 @@ export function getZoneIndex(value: number, zones: Zone[]): number {
 
 /**
  * Seconds spent in each zone: each reading counts the time it covers, and recording pauses count
- * nothing. Without a matching time stream each reading is one second.
+ * nothing. Without a usable time stream each reading is one second.
  */
 export function calculateZoneSeconds(
   times: unknown,
@@ -35,7 +35,7 @@ export function calculateZoneSeconds(
 ): number[] {
   const seconds = new Array<number>(zones.length).fill(0)
   const covered =
-    Array.isArray(times) && times.length === values.length
+    Array.isArray(times) && times.length >= values.length * 0.95 && hasUsableClock(times)
       ? sampleCoverageSeconds(times as number[])
       : null
 
@@ -43,7 +43,7 @@ export function calculateZoneSeconds(
     if (value === null || value === undefined || !isReading(value)) return
     const zoneIndex = getZoneIndex(value, zones)
     if (zoneIndex < 0) return
-    seconds[zoneIndex]! += covered ? covered[index]! : 1
+    seconds[zoneIndex]! += covered ? (covered[index] ?? 0) : 1
   })
 
   return seconds

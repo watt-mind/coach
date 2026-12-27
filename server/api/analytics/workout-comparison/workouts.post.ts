@@ -1,4 +1,4 @@
-import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
       if (!workout) return null
 
       return {
-        ...workout,
+        ...withTssOrigin(workout),
         athleteName: workout.user?.name || 'Athlete'
       }
     })

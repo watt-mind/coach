@@ -1,3 +1,4 @@
+import { readAverageSpeed } from '../../../../shared/units'
 import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
@@ -82,14 +83,6 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   if (key === 'training stress score') return Number(value) || null
   // A recorded 0, such as no climbing, is a value
   return value === null || value === undefined ? null : Number(value)
-}
-
-/** Like the workout page, from distance and duration, which the athlete can correct. */
-function readAverageSpeed(workout: any): number | null {
-  const { distanceMeters, durationSec, averageSpeed } = workout
-  return distanceMeters > 0 && durationSec > 0
-    ? distanceMeters / durationSec
-    : (averageSpeed ?? null)
 }
 
 function extractMetricValue(workout: any, metricKey: string): number | null {

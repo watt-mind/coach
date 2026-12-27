@@ -1,3 +1,4 @@
+import { athleteWeek } from '../../../fixtures/athlete-week'
 import { beforeAll, expect, it, vi } from 'vitest'
 
 const extrasMeta = vi.hoisted(() => new Map<string, any>())
@@ -149,7 +150,7 @@ const historyOf = (row: Record<string, unknown>) =>
   })
 
 it.each([
-  ['TSS (Load)', { tss: 0, trainingLoad: null }, [0]],
+  ['TSS (Load)', { tss: 0, trainingLoad: null, manuallyEditedFields: ['tss'] }, [0]],
   ['TSS (Load)', { tss: null, trainingLoad: null }, []],
   [
     'Calories',
@@ -176,4 +177,38 @@ it.each([
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points } = await (handler as any)({})
   expect(points.map((point: any) => point.value)).toEqual(expected)
+})
+
+it('includes an explicit zero in the TSS history and its averages', async () => {
+  metricKey = 'TSS'
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => ({ ...workout, type: 'Ride' }),
+      findMany: async () => [
+        athleteWeek.ride,
+        {
+          ...athleteWeek.ride,
+          id: 'provider',
+          manuallyEditedFields: [],
+          tss: 0,
+          trainingLoad: null,
+          hrLoad: 48
+        },
+        {
+          ...athleteWeek.ride,
+          id: 'missing',
+          manuallyEditedFields: [],
+          tss: 0,
+          trainingLoad: null,
+          trimp: null
+        },
+        { ...athleteWeek.ride, id: 'unknown', tss: null, trainingLoad: null, trimp: null }
+      ]
+    }
+  })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points, periodPoints } = await (handler as any)({})
+  expect(points.map(({ value }: any) => value)).toEqual([0, 48])
+  expect(periodPoints.map(({ value }: any) => value)).toEqual([0, 48])
 })

@@ -19,6 +19,12 @@ const baseWorkout = {
 }
 
 describe('workout image template selection', () => {
+  it('uses corrected distance for image pace', () => {
+    expect(
+      imageGenerator.prepareImageData({ ...baseWorkout, type: 'Run', distanceMeters: 10000 })
+        .stat1Value
+    ).toBe('6:00')
+  })
   it('uses the map template when route coordinates exist', () => {
     const template = selectWorkoutImageTemplate({
       ...baseWorkout,

@@ -1254,7 +1254,7 @@ export const workoutStreamRepository = {
       readV2Chunk(chunk, select, 'findZoneTimesByWorkoutIds')
     )
 
-    const hasValidZones = (val: unknown) => Array.isArray(val) && val.length >= 5
+    const hasValidZones = (val: unknown) => Array.isArray(val) && val.length > 0
     for (const record of v2Chunks.flat() as Array<{
       workoutId: string
       hrZoneTimes: unknown

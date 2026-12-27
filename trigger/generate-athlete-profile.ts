@@ -1,3 +1,4 @@
+import { toSleepHours } from '../shared/sleep-quality'
 import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
@@ -749,8 +750,8 @@ Average HRV (SDNN): ${avgHRVSdnn ? avgHRVSdnn.toFixed(0) + ' ms' : 'N/A'}
 Recent sleep: ${recentWellness
       .slice(0, 7)
       .map((w) => {
-        const hours = w.sleepHours ?? (w.sleepSecs != null ? w.sleepSecs / 3600 : null)
-        return `${hours?.toFixed(1) || 'N/A'}h`
+        const hours = toSleepHours(w.sleepHours, w.sleepSecs)
+        return hours == null ? 'N/A' : `${hours.toFixed(1)}h`
       })
       .join(', ')}`
 

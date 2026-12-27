@@ -4,6 +4,7 @@ import { prisma } from '../../../../../server/utils/db'
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    integration: { findMany: async () => [], findUnique: async () => null },
     coachingRelationship: { findFirst: vi.fn(), findMany: vi.fn() },
     plannedWorkout: {
       count: vi.fn(),
@@ -57,6 +58,69 @@ describe('coachingRepository.getEnrichedAthleteForCoach overdue planned count', 
     })
     vi.mocked((prisma as any).plannedWorkout.count).mockResolvedValue(0)
     vi.mocked((prisma as any).activityRecommendation.findMany).mockResolvedValue([])
+  })
+
+  it('filters future wellness before selecting the last thirty readings', async () => {
+    await coachingRepository.getEnrichedAthleteForCoach('coach', 'athlete-1')
+    expect(prisma.wellness.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'athlete-1', date: { lte: new Date('2026-06-09') } },
+        take: 30,
+        orderBy: { date: 'desc' }
+      })
+    )
+  })
+  it('keeps tomorrow out of coach readiness on both screens', async () => {
+    const db = prisma as any
+    const today = new Date('2026-06-09')
+    const tomorrow = new Date('2026-06-10')
+    const athlete = {
+      id: 'west',
+      timezone: 'America/New_York',
+      wellness: [
+        { date: tomorrow, hrv: 20 },
+        { date: today, hrv: 62 }
+      ]
+    }
+    db.coachingRelationship.findMany.mockResolvedValueOnce([{ athlete }])
+    db.coachingRelationship.findFirst.mockResolvedValueOnce({ athlete })
+    const latest = async ({ where }: any) => [
+      { userId: 'west', _max: { date: where.OR?.[0].date.lte ?? tomorrow } }
+    ]
+    db.wellness.groupBy.mockImplementationOnce(latest)
+    const row = async ({ where }: any) => [
+      { userId: 'west', date: where.OR[0].date, readiness: +where.OR[0].date === +today ? 8 : 2 }
+    ]
+    db.wellness.findMany
+      .mockImplementationOnce(row)
+      .mockImplementationOnce(async ({ where, take }: any) =>
+        athlete.wellness.filter((w) => w.date <= where.date.lte).slice(0, take)
+      )
+      .mockImplementationOnce(row)
+    const [listed] = await coachingRepository.getAthletesForCoach('coach')
+    const detail = await coachingRepository.getEnrichedAthleteForCoach('coach', 'west')
+    expect(listed!.athlete.readinessSummary).toMatchObject({ date: today, score: 80 })
+    expect(detail!.readinessSummary).toMatchObject({ date: today, score: 80, hrv: 62 })
+  })
+
+  it('limits advice to local today and yesterday on both coach screens', async () => {
+    const db = prisma as any
+    db.coachingRelationship.findMany.mockResolvedValueOnce([
+      { athlete: { id: 'athlete-1', timezone: 'America/New_York' } }
+    ])
+    const advice = [
+      { userId: 'athlete-1', date: new Date('2026-06-10') },
+      { userId: 'athlete-1', date: new Date('2026-06-08') }
+    ]
+    const latest = async ({ where }: any) => {
+      const { gte, lte } = where.OR?.[0].date ?? where.date
+      return advice.filter(({ date }) => date >= gte && (!lte || date <= lte)).slice(0, 1)
+    }
+    db.activityRecommendation.findMany.mockImplementation(latest)
+    const [listed] = await coachingRepository.getAthletesForCoach('coach')
+    const detail = await coachingRepository.getEnrichedAthleteForCoach('coach', 'athlete-1')
+    expect(listed!.athlete.recommendations).toEqual([advice[1]])
+    expect(detail!.recommendations).toEqual([advice[1]])
   })
 
   it('uses each local day for the next session, event and seven inclusive dates', async () => {

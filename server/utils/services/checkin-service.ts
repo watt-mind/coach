@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
@@ -9,9 +10,10 @@ import {
   formatDateUTC,
   formatStoredDay,
   getUserLocalDate,
+  getStartOfDaysAgoUTC,
+  getEndOfLocalDateUTC,
   getUserTimezone,
-  calculateAge,
-  getEndOfDayUTC
+  calculateAge
 } from '../date'
 import { auditLogRepository } from '../repositories/auditLogRepository'
 import { generateStructuredAnalysis } from '../gemini'
@@ -304,6 +306,7 @@ export async function runGenerateDailyCheckin(
 
     const aiSettings = await getUserAiSettings(userId)
     const userTimezone = await getUserTimezone(userId)
+    const endOfCheckinDay = getEndOfLocalDateUTC(userTimezone, formatDateUTC(today))
 
     const [
       markedDone,
@@ -329,9 +332,8 @@ export async function runGenerateDailyCheckin(
       wellnessRepository.getByDate(userId, today),
 
       workoutRepository.getForUser(userId, {
-        startDate: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000),
-        // An activity dated after today is not completed training.
-        endDate: getEndOfDayUTC(userTimezone),
+        startDate: getStartOfDaysAgoUTC(userTimezone, 13, endOfCheckinDay),
+        endDate: endOfCheckinDay,
         orderBy: { date: 'desc' },
         limit: 5,
         select: { date: true, title: true, type: true, ...WORKOUT_LOAD_SELECT },
@@ -559,7 +561,8 @@ ${formatAthleteIdentity(aiSettings)}
 `
     if (todayMetric) {
       if (todayMetric.sleepScore) prompt += `- Sleep Score: ${todayMetric.sleepScore}/100\n`
-      if (todayMetric.sleepHours) prompt += `- Sleep Duration: ${todayMetric.sleepHours} hours\n`
+      const hours = toSleepHours(todayMetric.sleepHours, todayMetric.sleepSecs)
+      if (hours != null) prompt += `- Sleep Duration: ${hours} hours\n`
       if (todayMetric.hrv) prompt += `- HRV: ${todayMetric.hrv} ms\n`
       if (todayMetric.readiness != null) {
         const origin = {

@@ -15,3 +15,14 @@ export function sleepQualityPercent(quality: number | null | undefined): number 
   if (quality == null) return null
   return isSleepEfficiency(quality) ? quality : quality * 10
 }
+
+/** A 0 means no recorded night, unless the athlete entered it. */
+export const toSleepHours = (
+  sleepHours: number | null | undefined,
+  sleepSecs: number | null | undefined,
+  source?: string | null
+) => {
+  if (sleepHours != null && sleepHours > 0) return sleepHours
+  if (sleepSecs != null && sleepSecs > 0) return Math.round((sleepSecs / 3600) * 10) / 10
+  return source === 'manual' && (sleepHours ?? sleepSecs) === 0 ? 0 : null
+}

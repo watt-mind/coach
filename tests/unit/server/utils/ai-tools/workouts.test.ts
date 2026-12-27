@@ -176,6 +176,26 @@ describe('workoutTools', () => {
   })
 
   describe('get_workout_details', () => {
+    it('gives chat the effective load without the edit history', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        userId,
+        date: new Date('2023-01-01'),
+        source: 'garmin',
+        tss: 0,
+        hrLoad: 48,
+        manuallyEditedFields: ['title'],
+        tssEstimate: null
+      } as any)
+      const result = await tools.get_workout_details.execute(
+        { workout_id: 'w1' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({ tss: 48 })
+      expect(result).not.toHaveProperty('manuallyEditedFields')
+      expect(result).not.toHaveProperty('tssEstimate')
+    })
+
     it('should return workout details when found', async () => {
       const mockWorkout = {
         id: 'w1',
@@ -540,6 +560,7 @@ describe('workoutTools', () => {
         userId: 'user-123',
         date: new Date('2026-12-01T10:00:00Z'),
         type: 'Ride',
+        averageSpeed: 2.5,
         durationSec: 3000,
         distanceMeters: 10000
       }
@@ -567,6 +588,7 @@ describe('workoutTools', () => {
       )
 
       expect(result.streams.powerZoneTimes).toEqual([0, 0, 3])
+      expect(result.averageSpeed).toBeCloseTo(10000 / 3000)
       expect(result.streams.avgPacePerKm).toBe(5)
     })
   })

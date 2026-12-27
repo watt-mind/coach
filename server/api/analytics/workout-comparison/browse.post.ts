@@ -3,7 +3,7 @@ import {
   selectedSportTypes,
   sportTypeFilter
 } from '../../../../shared/sport-family'
-import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
 import type { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -99,7 +99,6 @@ export default defineEventHandler(async (event) => {
         date: true,
         title: true,
         type: true,
-        source: true,
         durationSec: true,
         distanceMeters: true,
         averageWatts: true,
@@ -161,6 +160,6 @@ export default defineEventHandler(async (event) => {
         isSelf: athlete.id === user.id
       }))
     ],
-    workouts
+    workouts: workouts.map((workout) => ({ ...withTssOrigin(workout), source: workout.source }))
   }
 })

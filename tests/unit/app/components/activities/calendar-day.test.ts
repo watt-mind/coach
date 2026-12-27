@@ -1,5 +1,6 @@
 // @vitest-environment nuxt
 
+import { athleteWeek } from '../../../fixtures/athlete-week'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { computed } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
@@ -72,6 +73,13 @@ const mountPanel = (activities: any[]) =>
   })
 
 describe('a day in the calendar', () => {
+  it('shows an entered zero in the grid and the opened day, and leaves missing load blank', async () => {
+    const ride = workout('ride', athleteWeek.ride)
+    for (const mount of [mountCell, mountPanel]) {
+      expect((await mount([ride])).text()).toContain('0 TSS')
+      expect((await mount([workout('missing', { tss: null })])).text()).not.toContain('TSS')
+    }
+  })
   it('shows its workouts and leaves recovery and nutrition to the opened day', async () => {
     const text = (await mountCell([workout('a')])).text()
 
@@ -167,6 +175,11 @@ describe('a week in the calendar', () => {
     expect((await mountWeek(plan, true)).text()).toMatch(/0\s*\/ 5 h.*0 \/ 300 TSS/s)
   })
 
+  it('leads with the target for a load-only week', async () => {
+    const text = (await mountWeek({ targetTss: 120 })).text()
+    expect(text).toContain('120 TSS')
+    expect(text).not.toContain('0 / 120')
+  })
   it('shows no numbers for a week without any training', async () => {
     expect((await mountWeek({})).text()).toBe('page_week_number 3')
   })

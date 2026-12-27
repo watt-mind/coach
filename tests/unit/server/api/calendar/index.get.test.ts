@@ -1,3 +1,5 @@
+import { athleteWeek } from '../../../fixtures/athlete-week'
+import { getWeekSummary } from '../../../../../app/composables/useWeekSummary'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
@@ -32,6 +34,7 @@ vi.mock('../../../../../server/utils/session', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    integration: { findUnique: async () => null },
     user: {
       findUnique: vi.fn()
     },
@@ -643,5 +646,103 @@ describe('GET /api/calendar threshold milestones', () => {
 
     const { startDate } = vi.mocked(calendarNoteRepository.getForUser).mock.calls[0]![1] as any
     expect(startDate).toEqual(new Date('2026-07-16T00:00:00.000Z'))
+  })
+
+  it('prefers sleep recorded in seconds over the secondary daily value', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { date, sleepHours: null, sleepSecs: 27000 }
+    ] as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([{ date, hoursSlept: 5 }] as any)
+    const { wellnessByDate } = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(wellnessByDate[athleteWeek.sunday].hoursSlept).toBe(7.5)
+  })
+
+  it('labels readiness of 45 as strained like the coach list', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([{ date, readiness: 45 }] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(result.daySummaries[athleteWeek.sunday].readinessStatus).toBe('strained')
+  })
+
+  it('uses the recorded readiness scale before falling back to recovery', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    const history = [{ source: 'manual_edit', changes: { readiness: { old: null, new: 8 } } }]
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ id: 'reading', history }])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'reading', date, readiness: 8, recoveryScore: 81 }
+    ] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(result.daySummaries[athleteWeek.sunday]).toMatchObject({
+      readinessScore: 8,
+      readinessStatus: 'low'
+    })
+    expect(result.wellnessByDate[athleteWeek.sunday].recoveryScore).toBe(81)
+  })
+
+  async function springSunday() {
+    const { timezone, ride, plans, sunday } = athleteWeek
+    const date = new Date(sunday)
+    const dates = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    vi.mocked(getTimestampDateKey).mockImplementation(dates.getTimestampDateKey)
+    vi.mocked(getStartOfLocalDateUTC).mockImplementation(dates.getStartOfLocalDateUTC)
+    vi.mocked(getEndOfLocalDateUTC).mockImplementation(dates.getEndOfLocalDateUTC)
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-03-09'))
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone,
+      nutritionTrackingEnabled: false
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([ride] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      plans.map((p) => ({ ...p, date })) as any
+    )
+    const { activities, daySummaries } = await (
+      await getHandler()
+    )({ query: { startDate: sunday, endDate: sunday } } as any)
+    return { day: daySummaries[sunday], week: getWeekSummary([{ date, activities }]) }
+  }
+
+  it.each([{ type: 'Note' }, { type: 'Other', category: 'Note' }])(
+    'keeps a linked note out of both targets %o',
+    async (note) => {
+      const date = new Date(athleteWeek.sunday)
+      vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+        { ...athleteWeek.ride, date, plannedWorkout: { id: 'note', date, tss: 20, ...note } }
+      ] as any)
+      const { activities, daySummaries } = await (
+        await getHandler()
+      )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+      expect(daySummaries[athleteWeek.sunday].plannedTss).toBe(0)
+      expect(getWeekSummary([{ date, activities }]).targetTss).toBe(0)
+    }
+  )
+  it('includes a session marked done without a recording in the day load', async () => {
+    const { day, week } = await springSunday()
+    expect(day.completedTss).toBe(week.tss)
+  })
+
+  it('excludes notes, rest and skipped sessions from weekly targets just like the day', async () => {
+    const { day, week } = await springSunday()
+    expect(day).toMatchObject({ plannedCount: 1, completedCount: 1, plannedTss: 35 })
+    expect(week).toMatchObject({
+      targetTss: day.plannedTss,
+      targetDuration: 2400,
+      duration: 5100,
+      tss: 35,
+      plannedTss: 0
+    })
   })
 })

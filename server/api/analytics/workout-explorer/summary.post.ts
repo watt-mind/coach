@@ -1,3 +1,4 @@
+import { readAverageSpeed } from '../../../../shared/units'
 import { z } from 'zod/v3'
 import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -14,7 +15,11 @@ import { percentCompleteAxis } from '../../../utils/analytics/percent-complete'
 import { workoutCadence } from '../../../../shared/cadence'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
-import { getStressScoreFields, type WorkoutLoad } from '../../../../shared/training-load'
+import {
+  getStressScoreFields,
+  WORKOUT_LOAD_SELECT,
+  type WorkoutLoad
+} from '../../../../shared/training-load'
 import {
   averageByTime,
   calculateAerobicDecoupling,
@@ -511,8 +516,7 @@ export default defineEventHandler(async (event) => {
         where: { id: workoutId, userId: ownerId },
         select: {
           id: true,
-          trainingLoad: true,
-          tss: true,
+          ...WORKOUT_LOAD_SELECT,
           kilojoules: true,
           calories: true,
           elevationGain: true,
@@ -522,7 +526,6 @@ export default defineEventHandler(async (event) => {
           averageHr: true,
           maxHr: true,
           averageCadence: true,
-          source: true,
           averageSpeed: true,
           intensity: true,
           efficiencyFactor: true,
@@ -532,8 +535,6 @@ export default defineEventHandler(async (event) => {
           durationSec: true,
           elapsedTimeSec: true,
           distanceMeters: true,
-          trimp: true,
-          hrLoad: true,
           workAboveFtp: true
         }
       })
@@ -554,11 +555,13 @@ export default defineEventHandler(async (event) => {
         normalizeWorkoutMetricValue(
           field,
           // A segment comes with its cadence already converted
-          field === 'averageCadence' && !range
-            ? workoutCadence(owner, (workout as any)[field])
-            : field === 'tss' && !range
-              ? getStressScoreFields(workout as WorkoutLoad).tss
-              : (workout as any)[field]
+          field === 'averageSpeed' && !range
+            ? readAverageSpeed(workout)
+            : field === 'averageCadence' && !range
+              ? workoutCadence(owner, (workout as any)[field])
+              : field === 'tss' && !range
+                ? getStressScoreFields(workout as WorkoutLoad).tss
+                : (workout as any)[field]
         )
       ]
     })),

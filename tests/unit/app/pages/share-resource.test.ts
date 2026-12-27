@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { expect, it, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
@@ -85,6 +86,13 @@ it.each([
   expect(views.filter((name) => html.includes(`<${name}-stub`))).toEqual([view])
   expect(html).toContain('45s')
 })
+it('shows manual zero TSS when sharing the workout', async () => {
+  const ride = athleteWeek.ride
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ ...ride, date: ride.date.toISOString() }))
+  const { vm } = await mountSuspended(SharedWorkout, { shallow: true })
+  expect((vm as any).keyStats).toContainEqual(expect.objectContaining({ key: 'load', value: '0' }))
+})
+
 it('never shows a lower maximum than average cadence for a Garmin run', async () => {
   const data = { type: 'Run', source: 'garmin', averageCadence: 85, maxCadence: 110 }
   const workout = { id: 'w', title: 'Run', date: '2026-03-10T00:00:00Z', durationSec: 600, ...data }

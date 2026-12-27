@@ -1,3 +1,4 @@
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { describe, expect, it } from 'vitest'
 import { planResult } from '../../../../app/utils/plan-vs-done'
 
@@ -47,4 +48,23 @@ describe('planResult of another sport (CW-1455)', () => {
   ])('compares a planned run with a recorded %s', (type, result) => {
     expect(planResult(run, { type, durationSec: 3600, tss: 60 })).toBe(result)
   })
+})
+
+it('uses heart rate load when the provider sent an unedited zero', () => {
+  const done = {
+    durationSec: 3600,
+    source: 'garmin',
+    manuallyEditedFields: [],
+    tss: 0,
+    hrLoad: 48,
+    trimp: 60
+  }
+  const target = { durationSec: 3600, tss: 55 }
+  expect(planResult(target, done)).toBe('as_planned')
+  expect(planResult(target, { ...done, manuallyEditedFields: ['tss'] })).toBe('easier')
+})
+it('compares a zero load with the plan but makes no claim for missing load', () => {
+  const target = { durationSec: athleteWeek.ride.durationSec, tss: 55 }
+  expect(planResult(target, athleteWeek.ride)).toBe('easier')
+  expect(planResult(target, { durationSec: target.durationSec })).toBe('as_planned')
 })

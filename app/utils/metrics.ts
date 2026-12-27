@@ -1,10 +1,9 @@
 import { formatNumber } from './number-format'
 import { isSwimActivity, SWIM_PACE_METERS, swimPaceText } from '#shared/swim-pace'
-import { MPS_TO_KPH } from '#shared/units'
+import { MPS_TO_KPH, MPS_TO_MPH } from '#shared/units'
 
 export const KG_TO_LBS = 2.20462262185
 export const LBS_TO_KG = 0.45359237
-const MPS_TO_MPH = 2.2369362921
 const KM_TO_MILE_PACE_FACTOR = 1.609344
 const METERS_TO_FEET = 3.28084
 

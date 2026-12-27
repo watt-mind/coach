@@ -20,13 +20,12 @@ describe('activity load in the list and table (CW-1221)', () => {
     )
   })
   it('counts the same load as the calendar cells and week totals', () => {
-    expect(calendarText).toContain('getStressScore(activity) || activity.plannedTss')
+    expect(calendarText).toContain(
+      "activity.source === 'completed') return formatStressScore(activity)"
+    )
     expect(page).toContain('calendarText.loadText(activity)')
-    expect(page).toContain('getStressScore(row.original) || row.original.plannedTss')
-    // An entered 0 is a load, not a missing one
-    expect(page).toContain('row.original.tss === 0')
+    expect(page).toContain('calendarText.loadText(row.original)')
     expect(page).not.toMatch(/(activity|row\.original)\.tss \|\|/)
-    expect(page).toContain(`v-if="getStressScoreUnit(row.original) === 'TRIMP'">TRIMP`)
   })
 })
 
