@@ -726,6 +726,27 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
     deleteSpy.mockRestore()
   })
 
+  it('deletes nothing that the athlete does not synchronize', async () => {
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      ingestWorkouts: false,
+      settings: { importPlannedWorkouts: false }
+    } as any)
+    const deletions = [
+      vi.spyOn(IntervalsService, 'deletePlannedWorkouts').mockResolvedValue(undefined as any),
+      vi.spyOn(IntervalsService, 'deleteActivity').mockResolvedValue(undefined as any)
+    ]
+
+    await IntervalsService.processWebhookEvent(userId, 'CALENDAR_UPDATED', {
+      deleted_events: [{ id: 102317301 }]
+    })
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
+
+    for (const deletion of deletions) {
+      expect(deletion).not.toHaveBeenCalled()
+      deletion.mockRestore()
+    }
+  })
+
   it('does not refresh Intervals sport settings during calendar webhook import', async () => {
     const syncProfileSpy = vi.spyOn(IntervalsService, 'syncProfile').mockResolvedValue({} as any)
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])

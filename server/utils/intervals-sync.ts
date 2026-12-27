@@ -22,6 +22,11 @@ import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPu
 /** Why a queued change failed while the athlete was disconnected. */
 export const NO_INTEGRATION_ERROR = 'No Intervals.icu integration found'
 
+/** Whether the athlete lets planned workouts be sent. Removals do not depend on this setting. */
+function isPlannedWorkoutSyncOn({ settings }: Pick<Integration, 'settings'>) {
+  return (settings as Record<string, any> | null)?.importPlannedWorkouts !== false
+}
+
 /**
  * Remembers what was deleted while the athlete was disconnected, so that an import after the next
  * connection does not bring it back.
@@ -179,6 +184,13 @@ export async function syncPlannedWorkoutToIntervals(
 
     if (operation === 'DELETE') {
       return await publishWorkoutChange(integration, operation, workoutData, userId)
+    }
+    if (!isPlannedWorkoutSyncOn(integration)) {
+      return {
+        success: true,
+        synced: false,
+        message: 'Saved locally. The sync of planned workouts with Intervals.icu is off.'
+      }
     }
     return await withPlannedWorkoutPublishLock(workoutData.id, async () => {
       const current = await prisma.plannedWorkout.findUnique({ where: { id: workoutData.id } })
@@ -353,10 +365,7 @@ export async function autoUploadPlannedWorkoutToIntervalsIfEnabled(
     return { attempted: false, synced: false }
   }
 
-  const settings = (integration.settings as Record<string, any> | null) || {}
-  const importPlannedWorkouts = settings.importPlannedWorkouts !== false
-
-  if (!importPlannedWorkouts) {
+  if (!isPlannedWorkoutSyncOn(integration)) {
     return { attempted: false, synced: false }
   }
 
@@ -817,6 +826,12 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
       return false
     }
 
+    if (currentWorkout && !isPlannedWorkoutSyncOn(integration)) {
+      // Nothing was tried, so the item waits with its attempts until the athlete turns it on again.
+      await prisma.syncQueue.updateMany({ where: claimWhere, data: { status: 'PENDING' } })
+      return false
+    }
+
     // Attempt sync
     let payload = queueItem.payload
     let publishedEvent: any
@@ -890,6 +905,11 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
       }
     }
 
+    // Before the item is completed: when this is interrupted, the item is tried again.
+    if (currentWorkout) {
+      await markPublished(currentWorkout, publishedEvent, new Date())
+    }
+
     // Mark as completed
     const completed = await prisma.syncQueue.updateMany({
       where: claimWhere,
@@ -903,11 +923,6 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
     })
 
     if (completed.count === 0) return false
-
-    // Update entity sync status
-    if (currentWorkout) {
-      await markPublished(currentWorkout, publishedEvent, new Date())
-    }
 
     console.log(`Successfully synced ${queueItem.entityType} ${queueItem.entityId}`)
     return true

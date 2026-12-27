@@ -41,7 +41,10 @@ export const ingestAllTask = task({
     // We do this first so external systems are up-to-date before we fetch from them.
     try {
       logger.log('📤 Triggering Sync Queue Processing (Push)...')
-      const queueRun = await dispatchTaskAndWait('process-sync-queue', {})
+      const queueRun = await dispatchTaskAndWait(
+        'process-sync-queue',
+        manualSync ? { retryUserId: userId } : {}
+      )
       if (!queueRun.ok) {
         throw new Error(`Sync queue processing failed: ${String(queueRun.error)}`)
       }
