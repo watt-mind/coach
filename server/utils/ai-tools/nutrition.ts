@@ -584,7 +584,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .number()
         .optional()
         .describe(
-          'Only without an item ID: the volume in ml (above 0) of the one entry to remove. If both are omitted, ALL hydration for the day is cleared.'
+          'Volume in ml (above 0) of the entry to remove. When given with an ID, both must match. If both are omitted, ALL hydration for the day is cleared.'
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
@@ -639,6 +639,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             return {
               message: `No hydration entry has the ID "${item_id}". Use delete_nutrition_item for food and drinks logged with a meal.`
             }
+          }
+          if (
+            volume_ml !== undefined &&
+            Math.round(contributionMl(targets[0])) !== Math.round(volume_ml)
+          ) {
+            return { message: SERVER_MESSAGES.nutrition_changed_refresh }
           }
         } else if (volume_ml) {
           targets = targets.filter((i) => Math.abs(contributionMl(i) - volume_ml) < 1)

@@ -72,3 +72,17 @@ it('keeps the replacement when a food changed name while deletion awaited approv
   expect(isWriteRefusal(result)).toBe(true)
   expect(save).not.toHaveBeenCalled()
 })
+
+it('keeps the drink when its volume changed after the deletion request', async () => {
+  read.mockResolvedValueOnce({
+    id: 'day',
+    snacks: [{ id: 'bottle', name: 'Water', entryType: 'HYDRATION', water_ml: 750 }],
+    waterMl: 750
+  })
+  const result = await tools.delete_hydration.execute!(
+    { date, item_id: 'bottle', volume_ml: 250 },
+    {} as any
+  )
+  expect(isWriteRefusal(result)).toBe(true)
+  expect(save).not.toHaveBeenCalled()
+})
