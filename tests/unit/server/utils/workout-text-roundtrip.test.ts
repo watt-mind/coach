@@ -995,14 +995,22 @@ it.each(['Run', 'Swim'])('never turns a single %s pace into a ramp name', (type)
 })
 
 it('never treats an unresolved pace share as a device or distance speed', async () => {
-  const { scheduledStructure } = await import('../../../../server/utils/canonical-planned-workout-write')
-  const { inferStepSpeedMps, targetDistanceStepSeconds } = await import('../../../../shared/planned-step-distance')
+  const { scheduledStructure } =
+    await import('../../../../server/utils/canonical-planned-workout-write')
+  const { inferStepSpeedMps, targetDistanceStepSeconds } =
+    await import('../../../../shared/planned-step-distance')
   const [parsed] = WorkoutParser.parseIntervalsICU('- 400mtr 80% Pace', { workoutType: 'Swim' })
-  expect(targetDistanceStepSeconds(parsed, { refs: { thresholdPace: 0 }, workoutType: 'Swim' })).toBeNull()
+  expect(
+    targetDistanceStepSeconds(parsed, { refs: { thresholdPace: 0 }, workoutType: 'Swim' })
+  ).toBeNull()
   const source = adaptStructuredWorkout(
-    { steps: [ { value: 0.8 }, { range: { start: 0.7, end: 0.9 } } ].map((target) => ({
-      type: 'Active', distance: 400, pace: { ...target, units: 'Pace' }
-    })) },
+    {
+      steps: [{ value: 0.8 }, { range: { start: 0.7, end: 0.9 } }].map((target) => ({
+        type: 'Active',
+        distance: 400,
+        pace: { ...target, units: 'Pace' }
+      }))
+    },
     { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) }
   )
   const structure = scheduledStructure(source, {}) as any
@@ -1015,21 +1023,28 @@ it('never treats an unresolved pace share as a device or distance speed', async 
   }
   fitMessages.length = 0
   serializeCanonicalDownload({ ...options, format: 'fit' })
-  expect(fitMessages.filter((m) => m.name === 'workout_step').map((m) => m.data.target_type)).toEqual(['open', 'open'])
+  expect(
+    fitMessages.filter((m) => m.name === 'workout_step').map((m) => m.data.target_type)
+  ).toEqual(['open', 'open'])
   for (const format of ['erg', 'mrc', 'zwo'] as const) {
     expect(() => serializeCanonicalDownload({ ...options, format })).toThrow()
   }
 })
 
-it.each(['Ride', 'Rowing', 'Run'])('preserves both recovery targets under either primary for %s', (type) => {
-  for (const primaryMetric of ['power', 'heartRate']) {
-    const sport = { ...settings, targetPolicy: { primaryMetric, strictPrimary: true } }
-    const saved = save(type, '- Recovery 3m 50% 75% LTHR', sport)
-    expect(saved.structure.steps[0]).toMatchObject({
-      primaryTarget: primaryMetric, heartRate: { value: 0.75 }, power: { value: 0.5 }
-    })
+it.each(['Ride', 'Rowing', 'Run'])(
+  'preserves both recovery targets under either primary for %s',
+  (type) => {
+    for (const primaryMetric of ['power', 'heartRate']) {
+      const sport = { ...settings, targetPolicy: { primaryMetric, strictPrimary: true } }
+      const saved = save(type, '- Recovery 3m 50% 75% LTHR', sport)
+      expect(saved.structure.steps[0]).toMatchObject({
+        primaryTarget: primaryMetric,
+        heartRate: { value: 0.75 },
+        power: { value: 0.5 }
+      })
+    }
   }
-})
+)
 
 it.each([
   ['Z2 - 90rpm', { power: { value: 2 } }],
@@ -1042,10 +1057,13 @@ it.each([
 })
 
 it('keeps an active zero power step active', () => {
-  const original = { steps: [{ type: 'Active', durationSeconds: 180, power: { value: 0, units: '%' } }] }
+  const original = {
+    steps: [{ type: 'Active', durationSeconds: 180, power: { value: 0, units: '%' } }]
+  }
   const text = editorText('Ride', original, settings, true)
   expect(save('Ride', text, settings, original).structure.steps[0]).toMatchObject({
-    type: 'Active', power: { value: 0 }
+    type: 'Active',
+    power: { value: 0 }
   })
 })
 
@@ -1054,7 +1072,8 @@ it.each(['0% 80% Pace', '80% Pace 0%'])('keeps the pace beside zero power in %s'
   const text = editorText('Run', saved.structure, settings, true)
   expect(text).toContain('0% 80% Pace')
   expect(save('Run', text, settings, saved.structure).structure.steps[0]).toMatchObject({
-    pace: { relativeToThreshold: { min: 0.8, max: 0.8 } }, power: { value: 0 }
+    pace: { relativeToThreshold: { min: 0.8, max: 0.8 } },
+    power: { value: 0 }
   })
 })
 
@@ -1073,13 +1092,162 @@ it('retains the ramp on a progressive warmup pace', () => {
 it.each(['ramp 155-125bpm', 'ramp 90-70% LTHR'])('keeps a power range beside %s', (hr) => {
   const saved = save('Ride', '- Build 5m 50-70% ' + hr, settings)
   expect(saved.structure.steps[0]).toMatchObject({
-    power: { range: { start: 0.5, end: 0.7 } }, heartRate: { ramp: true }
+    power: { range: { start: 0.5, end: 0.7 } },
+    heartRate: { ramp: true }
   })
   expect(editorText('Ride', saved.structure, settings, true)).toContain('50-70% ' + hr)
 })
 
 it('keeps watts in the editor when effort is primary', () => {
   const sport = { ...settings, targetPolicy: { primaryMetric: 'rpe', strictPrimary: true } }
-  const stored = { steps: [{ type: 'Active', durationSeconds: 180, power: { value: 200, units: 'w' }, rpe: 8 }] }
+  const stored = {
+    steps: [{ type: 'Active', durationSeconds: 180, power: { value: 200, units: 'w' }, rpe: 8 }]
+  }
   expect(editorText('Ride', stored, sport, true)).toBe('- 3m 200w RPE 8')
 })
+
+function storedSteps(type: string) {
+  const power = !['Swim', 'Strength'].includes(type)
+  const pace = !['Ride', 'Strength'].includes(type)
+  const hr = type !== 'Strength'
+  const step = (targets: object, type = 'Active') => ({ type, durationSeconds: 180, ...targets })
+  const share = { value: 0.8, units: 'Pace' }
+  const pulse = { value: 0.75, units: 'LTHR' }
+  const range = { start: 0.7, end: 0.9 }
+  return [
+    step(
+      pace ? { pace: share } : power ? { power: { range, units: '%', ramp: true } } : { rpe: 3 },
+      'Warmup'
+    ),
+    step({ rpe: 7 }),
+    ...(power
+      ? [
+          step({ power: { value: 0, units: '%' } }),
+          step({ power: { value: 200, units: 'w' }, rpe: 8 }),
+          step({ power: { value: 2, units: 'power_zone' }, cadence: 90 }),
+          step({
+            power: { range, units: '%' },
+            heartRate: { range: { start: 155, end: 125 }, units: 'bpm', ramp: true }
+          }),
+          step({
+            power: { value: 0.8, units: '%' },
+            cadence: 80,
+            cadenceRange: { start: 75, end: 85 }
+          })
+        ]
+      : []),
+    ...(hr
+      ? [
+          step({ heartRate: { value: 136, units: 'bpm' } }),
+          step({ heartRate: { value: 0.8, units: 'HR' } }),
+          step({ heartRate: { value: 2, units: 'hr_zone' } }),
+          step({ heartRate: { range, units: 'LTHR', ramp: true } })
+        ]
+      : []),
+    ...(pace
+      ? [
+          step({ pace: { value: 2, units: 'pace_zone' } }),
+          step({ pace: { value: type === 'Swim' ? 1 : 4, units: 'm/s' } }),
+          step({ pace: { range, units: 'Pace', ramp: true } }),
+          step({ pace: share, heartRate: pulse }),
+          step({ pace: share, rpe: 6 }),
+          ...(power ? [step({ power: { value: 0, units: '%' }, pace: share })] : [])
+        ]
+      : []),
+    {
+      type: 'Repeat',
+      reps: 3,
+      steps: [
+        step({ rpe: 6 }),
+        step(
+          power
+            ? { power: { value: 0.5, units: '%' }, heartRate: pulse }
+            : hr
+              ? { heartRate: pulse }
+              : { rpe: 2 },
+          'Rest'
+        )
+      ]
+    },
+    step(pace ? { pace: share } : hr ? { heartRate: pulse } : { rpe: 2 }, 'Cooldown')
+  ]
+}
+
+function targetShape(steps: any[]): any[] {
+  const target = (t: any) => {
+    if (!t) return null
+    return {
+      units: t.units,
+      kind: t.kind,
+      zone: t.zone,
+      range: t.range,
+      value: t.value,
+      ramp: Boolean(t.ramp)
+    }
+  }
+  return steps.map((step) =>
+    step.steps?.length
+      ? { reps: step.reps, steps: targetShape(step.steps) }
+      : {
+          type: step.type,
+          duration: step.durationSeconds,
+          power: target(step.power),
+          heartRate: target(step.heartRate),
+          pace: target(step.pace),
+          rpe: step.rpe,
+          cadence: step.cadence,
+          cadenceRange: step.cadenceRange
+        }
+  )
+}
+
+it.each(['Ride', 'Run', 'Swim', 'Strength', 'Rowing'])(
+  'keeps stored %s targets through three editor saves under each policy',
+  (type) => {
+    const formats = {
+      ...FORMATS,
+      maxHr: { heartRate: { mode: 'percentMaxHr' }, cadence: { mode: 'none' } },
+      cadence: { cadence: { mode: 'rpmRange' } }
+    }
+    for (const primaryMetric of ['power', 'heartRate', 'pace', 'rpe']) {
+      for (const strictPrimary of [false, true]) {
+        for (const allowMixedTargetsPerStep of [false, true]) {
+          for (const [mode, targetFormatPolicy] of Object.entries(formats)) {
+            const targetPolicy = {
+              primaryMetric,
+              strictPrimary,
+              allowMixedTargetsPerStep,
+              defaultTargetStyle: mode === 'cadence' ? 'value' : 'range'
+            }
+            const sport = {
+              ...(type === 'Swim' ? swimSettings : settings),
+              targetPolicy,
+              targetFormatPolicy
+            }
+            let structure = adaptStructuredWorkout(
+              { steps: storedSteps(type) },
+              {
+                source: 'TEMPLATE',
+                zoneProfileSnapshot: createZoneProfileSnapshot(sport)
+              }
+            )!
+            const targets = targetShape(structure.steps)
+            let text = editorText(type, structure, sport, true)
+            for (let pass = 1; pass <= 3; pass++) {
+              const saved = save(type, text, sport, structure)
+              const next = editorText(type, saved.structure, sport, true)
+              const context = JSON.stringify({ targetPolicy, mode, pass }) + '\n' + text
+              expect(targetShape(saved.structure.steps), context).toEqual(targets)
+              if (pass > 1) {
+                expect(next, context).toBe(text)
+                expect(saved.structure.steps, context).toEqual(structure.steps)
+              }
+              structure = saved.structure
+              text = next
+            }
+          }
+        }
+      }
+    }
+  }
+)

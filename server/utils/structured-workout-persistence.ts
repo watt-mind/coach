@@ -479,7 +479,7 @@ export function normalizeStructuredWorkoutForPersistence(
   const previousCss = collectWrittenPaces(previousSteps, 'cssPercent')
   const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
-  const visitStep = (step: any) => {
+  const visitStep = (step: any, previousStep: any) => {
     if (!step || typeof step !== 'object') return
 
     if (step.durationSeconds === undefined && step.duration !== undefined) {
@@ -560,9 +560,29 @@ export function normalizeStructuredWorkoutForPersistence(
       manualEdit && step.heartRate?.ramp && step.heartRate.units === 'bpm' ? step.heartRate : null
     const typedPaceRamp = manualEdit && step.pace?.ramp === true
     const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
+    // Opening an existing target in its own units must not reformat it into a wider zone
+    // or freeze a zone as today's watts, heart rate or speed.
+    const entered = previousStep && { ...step }
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
       keepSingleValues: Boolean(manualEdit)
     })
+    if (entered) {
+      for (const metric of ['power', 'heartRate', 'pace'] as const) {
+        const previous = previousStep[metric]
+        const target = entered[metric]
+        if (
+          previous &&
+          target &&
+          ((target.units && previous.units === target.units) || metric === 'pace')
+        ) {
+          step[metric] = target
+        }
+      }
+      if (previousStep.cadence || previousStep.cadenceRange) {
+        step.cadence = entered.cadence
+        step.cadenceRange = entered.cadenceRange
+      }
+    }
     if (typedPace) step.pace = typedPace
     if (typedPaceRamp && step.pace?.range) step.pace.ramp = true
     if (typedHeartRate) step.heartRate = typedHeartRate
@@ -606,12 +626,14 @@ export function normalizeStructuredWorkoutForPersistence(
     settleStepLength(step, lengthContext)
 
     if (Array.isArray(step.steps)) {
-      step.steps.forEach((child: any) => visitStep(child))
+      step.steps.forEach((child: any, index: number) =>
+        visitStep(child, previousStep?.steps?.[index])
+      )
     }
   }
 
   if (Array.isArray(normalized?.steps)) {
-    normalized.steps.forEach((step: any) => visitStep(step))
+    normalized.steps.forEach((step: any, index: number) => visitStep(step, previousSteps?.[index]))
   }
 
   return normalized
