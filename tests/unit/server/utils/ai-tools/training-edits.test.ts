@@ -2,7 +2,8 @@ import { getToolPartStatus } from '../../../../../app/utils/chat-message-state'
 import { expect, it, vi, beforeEach } from 'vitest'
 import { planningTools } from '../../../../../server/utils/ai-tools/planning'
 import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
-const { create, update, weekUpdate, generate, adjust } = vi.hoisted(() => ({
+const { stored, create, update, weekUpdate, generate, adjust } = vi.hoisted(() => ({
+  stored: { id: 'ride', date: new Date('2027-01-03'), startTime: '08:00' },
   create: vi.fn(async (data) => ({ ...data, id: 'ride' })),
   update: vi.fn(async () => ({
     workout: { id: 'ride', date: new Date('2027-01-03'), startTime: '08:00' },
@@ -33,7 +34,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
   plannedWorkoutRepository: {
     create,
-    getById: async () => ({ id: 'ride', date: new Date('2027-01-03'), startTime: '08:00' })
+    getById: async () => stored
   }
 }))
 vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () => ({
@@ -203,5 +204,29 @@ it('reports failure when a standalone interval job never started', async () => {
   ]) {
     expect(result).toMatchObject({ success: false })
     expect(getToolPartStatus({ state: 'result', result })).toBe('error')
+  }
+})
+
+it('allows the exact stored time or an empty observation for unreadable legacy times', async () => {
+  try {
+    for (const [raw, current_time_of_day] of [
+      ['7am', '7am'],
+      ['unknown', '']
+    ] as const) {
+      stored.startTime = raw
+      await tools.reschedule_planned_workout.execute!(
+        { ...seen, current_time_of_day, new_date: '2027-01-04' },
+        {} as any
+      )
+    }
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(
+      await tools.reschedule_planned_workout.execute!(
+        { ...seen, current_time_of_day: 'wrong', new_date: '2027-01-04' },
+        {} as any
+      )
+    ).toMatchObject({ error: expect.stringContaining('current_time_of_day') })
+  } finally {
+    stored.startTime = '08:00'
   }
 })

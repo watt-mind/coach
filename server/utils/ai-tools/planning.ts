@@ -148,6 +148,10 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
 /** A time as HH:mm, or null when the text names none. */
 const readClock = (time: string | null | undefined) => parseEventStartTime(time ?? '')
 
+function matchesStartTime(stored: string | null, observed: string) {
+  return stored === observed || (readClock(stored) ?? '') === readClock(observed)
+}
+
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
 function getMovedMeanwhileResult(
   workout: { date: Date; startTime: string | null },
@@ -165,11 +169,19 @@ function getMovedMeanwhileResult(
       return refuse(`on ${formatDateUTC(workout.date)}`, `on ${formatDateUTC(observed.date)}`)
     }
   }
-  if (args.current_time_of_day !== undefined) {
+  if (
+    args.current_time_of_day !== undefined &&
+    !matchesStartTime(workout.startTime, args.current_time_of_day)
+  ) {
     const [now, seen] = [readClock(workout.startTime), readClock(args.current_time_of_day)]
     const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
-    if (seen === null) return refuseWrite({ success: false, error: invalidStartTime().message })
-    if (now !== seen) return refuse(describeTime(now), describeTime(seen))
+    if (seen === null || now === null)
+      return refuseWrite({
+        success: false,
+        error:
+          'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.'
+      })
+    return refuse(describeTime(now), 'current_time_of_day ' + describeTime(seen))
   }
   return null
 }
@@ -1921,9 +1933,7 @@ export const planningTools = (
         current_time_of_day: z
           .string()
           .optional()
-          .describe(
-            'Always pass it with a new date or time_of_day: the start time (HH:mm) the workout has now, as you read it, or "" when it has none'
-          ),
+          .describe('When moving, pass the start time exactly as read, or "" for no time.'),
         time_of_day: z.string().optional().describe('Time in HH:mm format'),
         title: z.string().optional(),
         description: z.string().optional(),
@@ -2049,7 +2059,7 @@ export const planningTools = (
         .optional()
         .describe('Optional title text used to disambiguate lookup'),
       current_time_of_day: requiredInChat(mcpContext, z.string()).describe(
-        'The start time (HH:mm) the workout has now, as you read it, or "" when it has none. Stops the move when the time was changed in the meantime, and narrows the lookup when workout_id is unknown.'
+        'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
       ),
       new_date: z.string().describe('Target date YYYY-MM-DD'),
       new_time_of_day: z.string().optional().describe('Target time HH:mm (optional)')
@@ -2088,7 +2098,7 @@ export const planningTools = (
           // "" names the session without a start time.
           if (
             args.current_time_of_day !== undefined &&
-            readClock(candidate.startTime) !== readClock(args.current_time_of_day)
+            !matchesStartTime(candidate.startTime, args.current_time_of_day)
           ) {
             return false
           }
