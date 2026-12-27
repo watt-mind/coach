@@ -136,6 +136,8 @@
   "controls_share": "共有",
   "compare_dock_title": "ワークアウト比較",
   "compare_selected_count": "{count, plural, other {#件のワークアウトを選択中}}",
+  "compare_limit_title": "比較がいっぱいです",
+  "compare_limit_desc": "比較できるワークアウトは最大{count}件です。追加するには、いくつか削除してください。",
   "compare_selected": "選択中のワークアウト",
   "compare_stream": "データ比較",
   "compare_stream_desc": "選択したワークアウトのパワー、心拍、ケイデンスなどを重ねます。",

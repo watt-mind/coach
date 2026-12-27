@@ -136,6 +136,8 @@
   "controls_share": "分享",
   "compare_dock_title": "训练对比",
   "compare_selected_count": "{count, plural, other {已选择 # 次训练}}",
+  "compare_limit_title": "比较列表已满",
+  "compare_limit_desc": "最多可比较 {count} 次训练。请先移除一些再添加。",
   "compare_selected": "已选训练",
   "compare_stream": "数据流对比",
   "compare_stream_desc": "对齐所选训练的功率、心率、踏频等数据。",

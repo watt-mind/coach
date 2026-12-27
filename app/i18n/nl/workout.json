@@ -136,6 +136,8 @@
   "controls_share": "Delen",
   "compare_dock_title": "Trainingen vergelijken",
   "compare_selected_count": "{count, plural, one {# training geselecteerd} other {# trainingen geselecteerd}}",
+  "compare_limit_title": "De vergelijking is vol",
+  "compare_limit_desc": "Je kunt maximaal {count} trainingen vergelijken. Verwijder er een paar om andere toe te voegen.",
   "compare_selected": "Geselecteerde trainingen",
   "compare_stream": "Vergelijking van datastromen",
   "compare_stream_desc": "Leg vermogen, hartslag, cadans en meer van de gekozen trainingen naast elkaar.",

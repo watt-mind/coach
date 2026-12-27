@@ -136,6 +136,8 @@
   "controls_share": "Teilen",
   "compare_dock_title": "Workout-Vergleich",
   "compare_selected_count": "{count, plural, one {# Workout ausgewählt} other {# Workouts ausgewählt}}",
+  "compare_limit_title": "Vergleich ist voll",
+  "compare_limit_desc": "Du kannst bis zu {count} Workouts vergleichen. Entferne einige, um andere hinzuzufügen.",
   "compare_selected": "Ausgewählte Workouts",
   "compare_stream": "Datenstrom-Vergleich",
   "compare_stream_desc": "Lege Leistung, Herzfrequenz, Trittfrequenz und mehr der gewählten Workouts übereinander.",

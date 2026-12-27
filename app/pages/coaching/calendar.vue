@@ -1039,13 +1039,14 @@
     const athlete =
       athletes.value.find((relationship) => relationship.athleteId === athleteId)?.athlete || null
 
-    comparisonStore.toggleWorkout({
+    const changed = comparisonStore.toggleWorkout({
       id: activity.id,
       title: activity.title || t.value('preview_workout_fallback'),
       type: activity.type || null,
       date: activity.date || null,
       athleteName: athlete?.name || athlete?.email || t.value('team_role_athlete')
     })
+    if (!changed) return
 
     toast.add({
       title: comparisonStore.isSelected(activity.id)

@@ -136,6 +136,8 @@
   "controls_share": "Partager",
   "compare_dock_title": "Comparaison de séances",
   "compare_selected_count": "{count, plural, one {# séance sélectionnée} other {# séances sélectionnées}}",
+  "compare_limit_title": "La comparaison est pleine",
+  "compare_limit_desc": "Vous pouvez comparer jusqu’à {count} séances. Retirez-en pour en ajouter d’autres.",
   "compare_selected": "Séances sélectionnées",
   "compare_stream": "Comparaison des flux",
   "compare_stream_desc": "Superposez puissance, FC, cadence et autres flux des séances choisies.",

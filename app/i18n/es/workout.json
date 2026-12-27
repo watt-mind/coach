@@ -136,6 +136,8 @@
   "controls_share": "Compartir",
   "compare_dock_title": "Comparar entrenamientos",
   "compare_selected_count": "{count, plural, one {# entrenamiento seleccionado} other {# entrenamientos seleccionados}}",
+  "compare_limit_title": "La comparación está llena",
+  "compare_limit_desc": "Puedes comparar hasta {count} entrenamientos. Quita algunos para añadir otros.",
   "compare_selected": "Entrenamientos seleccionados",
   "compare_stream": "Comparación de datos",
   "compare_stream_desc": "Alinea potencia, FC, cadencia u otros datos de los entrenamientos elegidos.",
