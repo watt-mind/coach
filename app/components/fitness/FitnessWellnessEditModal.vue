@@ -319,7 +319,7 @@
               name="skinTemp"
               :description="t('wellness_edit_skin_temp_help')"
             >
-              <UInput v-model="state.skinTemp" inputmode="decimal" class="w-full">
+              <UInput v-model="state.skinTemp" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ units.skinTemp.label }}</span>
                 </template>

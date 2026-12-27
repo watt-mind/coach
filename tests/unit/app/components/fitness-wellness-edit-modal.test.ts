@@ -221,6 +221,14 @@ describe('FitnessWellnessEditModal', () => {
     }
   })
 
+  it('leaves the minus key available for negative skin temperature changes', async () => {
+    const { wrapper, save } = await open()
+    const field = wrapper.get('input[name="skinTemp"]')
+    expect(field.attributes('inputmode')).toBeUndefined()
+    await field.setValue('-0,5')
+    expect(await save()).toEqual({ skinTemp: -0.5 })
+  })
+
   it('saves decimal commas in measurements and sleep hours', async () => {
     const { wrapper, save } = await open()
     await wrapper.get('input[name="weight"]').setValue('72,5')
