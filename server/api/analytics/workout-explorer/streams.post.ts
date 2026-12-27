@@ -24,6 +24,7 @@ import { hasReading, toStreamReadings } from '../../../../shared/stream-readings
 import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { measuredPower } from '../../../../shared/power-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
+import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
 const schema = z.object({
   analysis: z.object({
@@ -78,26 +79,32 @@ function formatFieldLabel(field: string) {
 }
 
 /**
- * Compute a simple rolling average over a numeric array.
+ * The average of the last `windowSeconds`, each sample weighted by the time it stands for.
  * Samples without a reading don't count; a window without any has no average.
  */
-function rollingAverage(values: (number | null)[], windowSize: number): (number | null)[] {
+function rollingAverage(
+  values: (number | null)[],
+  times: number[],
+  windowSeconds: number
+): (number | null)[] {
+  const covered = sampleCoverageSeconds(times)
   const result: (number | null)[] = new Array(values.length).fill(null)
   let sum = 0
-  let count = 0
+  let total = 0
+  let start = 0
+  const add = (i: number, sign: 1 | -1) => {
+    const value = values[i] ?? null
+    const seconds = covered[i] ?? 0
+    if (value === null || seconds <= 0) return
+    sum += sign * value * seconds
+    total += sign * seconds
+  }
 
   for (let i = 0; i < values.length; i++) {
-    const added = values[i] ?? null
-    if (added !== null) {
-      sum += added
-      count++
-    }
-    const dropped = i >= windowSize ? (values[i - windowSize] ?? null) : null
-    if (dropped !== null) {
-      sum -= dropped
-      count--
-    }
-    if (count > 0) result[i] = Math.round(sum / count)
+    add(i, 1)
+    while (start < i && times[start]! <= times[i]! - windowSeconds) add(start++, -1)
+    // Whole seconds, so that what is subtracted again leaves no rounding dust behind.
+    if (total > 0.5) result[i] = Math.round(sum / total)
   }
 
   return result
@@ -389,13 +396,7 @@ export default defineEventHandler(async (event) => {
   // 5. Rolling 30s average for single-field power or HR
   if (isSingleField && (primaryField === 'watts' || primaryField === 'heartrate')) {
     const rawFieldValues = primarySeries!.values
-    const timeStream = rawStreams.time
-    const avgSampleInterval =
-      timeStream.length > 1
-        ? (timeStream[timeStream.length - 1]! - timeStream[0]!) / (timeStream.length - 1)
-        : 1
-    const windowSize = Math.max(5, Math.round(30 / avgSampleInterval))
-    const smoothed = rollingAverage(rawFieldValues, windowSize)
+    const smoothed = rollingAverage(rawFieldValues, rawStreams.time, 30)
 
     // Sample the smoothed series at the same x positions
     const smoothedPoints = sampledPrimaryPoints.map(({ x, index }) => ({

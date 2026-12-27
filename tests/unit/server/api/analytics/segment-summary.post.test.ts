@@ -21,7 +21,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     workout: {
       findUnique: vi.fn(async () => ({ userId: 'user-1', type: 'Ride' })),
       findFirst: vi.fn(async () => ({ id: 'w1', type: 'Ride' }))
-    }
+    },
+    user: { findUnique: vi.fn(async () => null) }
   }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => {
@@ -32,7 +33,10 @@ vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () =
   }
 })
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
-  sportSettingsRepository: { getForActivityType: vi.fn(async () => null) }
+  sportSettingsRepository: {
+    getForActivityType: vi.fn(async () => null),
+    getDefault: vi.fn(async () => null)
+  }
 }))
 
 vi.mock('../../../../../server/utils/workout-ftp', () => ({

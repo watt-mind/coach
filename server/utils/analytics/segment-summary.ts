@@ -2,7 +2,7 @@ import { prisma } from '../db'
 import { percentCompleteAxis } from './percent-complete'
 import { toCanonicalCadenceStream } from '../../../shared/cadence'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
-import { getZoneIndex } from '../training-metrics'
+import { getZoneIndex, resolveWorkoutZones } from '../training-metrics'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { averageByTime, sampleClock, sampleCoverageSeconds } from '../interval-detection'
 import { calculateNormalizedPower } from '../power-metrics'
@@ -363,12 +363,19 @@ export async function calculateSegmentSummary(
   )
 
   // Zone Distribution for Segment
-  const sportSettings = await sportSettingsRepository.getForActivityType(
-    userId,
-    workout.type || 'Cycling'
+  const [sportSettings, defaultProfile, user] = await Promise.all([
+    sportSettingsRepository.getForActivityType(userId, workout.type || 'Cycling'),
+    sportSettingsRepository.getDefault(userId),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
+    })
+  ])
+  const { hr: hrZones, power: powerZones } = resolveWorkoutZones(
+    sportSettings || defaultProfile,
+    user,
+    defaultProfile
   )
-  const hrZones = (sportSettings?.hrZones as any[]) || []
-  const powerZones = (sportSettings?.powerZones as any[]) || []
 
   const coverage = segmentCoverage(time || [], startIdx, endIdx, window)
   const distribute = (

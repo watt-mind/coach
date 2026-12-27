@@ -138,6 +138,29 @@ export function calculateTSS(workout: any): number {
 }
 
 /**
+ * The zones a workout is read against. Without zones in the profile: the legacy ones of the user,
+ * else those of the thresholds, as in the charts. Without any of these they are unknown.
+ */
+export function resolveWorkoutZones(
+  profile: any,
+  user: any,
+  defaultProfile: any
+): { hr: Zone[]; power: Zone[] } {
+  const firstFilled = (...options: unknown[]) =>
+    (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
+  const fromThresholds = resolveDisplayZones({ ...profile, hrZones: [], powerZones: [] }, user)
+  return {
+    hr: firstFilled(profile?.hrZones, user?.hrZones, fromThresholds.hr, defaultProfile?.hrZones),
+    power: firstFilled(
+      profile?.powerZones,
+      user?.powerZones,
+      fromThresholds.power,
+      defaultProfile?.powerZones
+    )
+  }
+}
+
+/**
  * Calculate zone distribution from workout streams
  */
 export async function calculateZoneDistribution(
@@ -168,23 +191,7 @@ export async function calculateZoneDistribution(
     where: { id: userId },
     select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
   })
-  const firstFilled = (...options: unknown[]) =>
-    (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
-
-  // Without zones in the profile: the legacy ones of the user, else those of the thresholds, as in
-  // the charts. Without any of these the athlete's zones are unknown.
-  const zonesOf = (profile: any) => {
-    const fromThresholds = resolveDisplayZones({ ...profile, hrZones: [], powerZones: [] }, user)
-    return {
-      hr: firstFilled(profile?.hrZones, user?.hrZones, fromThresholds.hr, defaultProfile?.hrZones),
-      power: firstFilled(
-        profile?.powerZones,
-        user?.powerZones,
-        fromThresholds.power,
-        defaultProfile?.powerZones
-      )
-    }
-  }
+  const zonesOf = (profile: any) => resolveWorkoutZones(profile, user, defaultProfile)
   const sportZones = new Map(
     Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile)])
   )

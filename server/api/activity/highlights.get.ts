@@ -1,4 +1,4 @@
-import { getStressScore, getStressScoreUnit, getTssLoad } from '../../../shared/training-load'
+import { getStressScore, summarizeTss } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
@@ -135,9 +135,8 @@ export default defineEventHandler(async (event) => {
 
   let totalDuration = 0
   let totalDistance = 0
-  let totalTSS = 0
+  const periodWorkouts: typeof unionWorkouts = []
   let workoutCount = 0
-  let trimpOnlyCount = 0
   let acuteStressSum = 0
   let chronicStressSum = 0
 
@@ -149,8 +148,7 @@ export default defineEventHandler(async (event) => {
       workoutCount += 1
       totalDuration += w.durationSec || 0
       totalDistance += w.distanceMeters || 0
-      totalTSS += getTssLoad(w)
-      if (getStressScoreUnit(w) === 'TRIMP') trimpOnlyCount += 1
+      periodWorkouts.push(w)
     }
     if (workoutDate >= acuteStartDate) {
       acuteStressSum += stress
@@ -165,6 +163,9 @@ export default defineEventHandler(async (event) => {
     days = Math.ceil((now.getTime() - first) / (1000 * 60 * 60 * 24))
   }
 
+  // The average is over the workouts whose load is known
+  const { total: totalTSS, measured } = summarizeTss(periodWorkouts)
+
   const acuteLoad = acuteStressSum / 7
   const chronicLoad = chronicStressSum / 42
   const hasEnoughHistory = historyCount > 0
@@ -178,7 +179,7 @@ export default defineEventHandler(async (event) => {
       totalDistance,
       totalTSS,
       workoutCount,
-      avgTSS: workoutCount > trimpOnlyCount ? totalTSS / (workoutCount - trimpOnlyCount) : 0
+      avgTSS: measured > 0 ? totalTSS / measured : 0
     },
     load: {
       acuteLoad,

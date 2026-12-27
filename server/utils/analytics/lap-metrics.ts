@@ -1,5 +1,6 @@
 import { lapSplitsForAthlete } from '../pacing'
 import { lapEndTimes } from '../../../shared/lap-times'
+import { sampleCoverageSeconds } from '../../../shared/sample-clock'
 
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
 
@@ -81,6 +82,10 @@ function averagePerLap(
       endTime: toNumber((split as any)?.endTime) ?? undefined
     }))
   )
+  // Sparse stretches of a recording stand for more time per sample than dense ones
+  const covered = sampleCoverageSeconds(
+    time.slice(0, length).map((second) => toNumber(second) ?? NaN)
+  )
   let index = 0
 
   return splits.map((split, lap) => {
@@ -88,7 +93,7 @@ function averagePerLap(
     const lapEnd = ends[lap]!
 
     let sum = 0
-    let count = 0
+    let total = 0
     for (; index < length; index++) {
       const second = toNumber(time[index])
       if (second === null) continue
@@ -97,10 +102,10 @@ function averagePerLap(
 
       const value = toNumber(series[index])
       if (value === null || (zeroIsGap && value === 0)) continue
-      sum += value
-      count++
+      sum += value * covered[index]!
+      total += covered[index]!
     }
 
-    return count > 0 ? Math.round(sum / count) : null
+    return total > 0 ? Math.round(sum / total) : null
   })
 }

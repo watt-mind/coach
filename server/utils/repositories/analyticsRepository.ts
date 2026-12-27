@@ -246,7 +246,25 @@ function toFieldExpression(
     return Prisma.raw(STRESS_SCORE_SQL)
   }
 
+  // Without a power meter or a heart rate strap there is no measurement, not a zero.
+  if (source === 'workouts' && SENSOR_AVERAGES.has(field)) {
+    return Prisma.raw(`NULLIF("${field}", 0)`)
+  }
+
   return Prisma.raw(`"${field}"`)
+}
+
+function filterValues(filter: NonNullable<AnalyticsQueryOptions['filters']>[number]): number[] {
+  const values: unknown[] = filter.operator === 'in' ? filter.value : [filter.value]
+
+  if (!Array.isArray(values) || !values.every((value) => Number.isFinite(value))) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Unsupported filter value for ${filter.field}`
+    })
+  }
+
+  return values as number[]
 }
 
 /** A row without a value matches no filter. */
@@ -263,14 +281,7 @@ function toFilterCondition(
     'filter',
     fieldSql
   )
-  const values: unknown[] = filter.operator === 'in' ? filter.value : [filter.value]
-
-  if (!Array.isArray(values) || !values.every((value) => Number.isFinite(value))) {
-    throw createError({
-      statusCode: 400,
-      statusMessage: `Unsupported filter value for ${filter.field}`
-    })
-  }
+  const values = filterValues(filter)
 
   if (values.length === 0) return Prisma.sql`FALSE`
 
@@ -319,27 +330,31 @@ export const analyticsRepository = {
       )
     }
 
-    // The athlete's own fitness shows the same loads as the Performance page.
+    // The athlete's own fitness shows the same loads as the Performance page, also when filtered.
+    const isOwn = options.scope.target === 'self' && options.source === 'wellness'
+    const isLoadField = (field: string) => (LOAD_FIELDS as readonly string[]).includes(field)
     const isOwnLoad = (metric: AnalyticsQueryOptions['metrics'][number]) =>
-      options.scope.target === 'self' &&
-      options.source === 'wellness' &&
-      !options.filters?.length &&
-      metric.aggregation !== 'count' &&
-      (LOAD_FIELDS as readonly string[]).includes(metric.field)
+      isOwn && metric.aggregation !== 'count' && isLoadField(metric.field)
 
-    if (options.metrics.some(isOwnLoad)) {
-      if (options.metrics.every(isOwnLoad)) {
-        return this.formatChartData(await queryLoadSeries(userId, options), options)
-      }
+    if (
+      options.metrics.some(isOwnLoad) ||
+      (isOwn && options.filters?.some((filter) => isLoadField(filter.field)))
+    ) {
       const results = await this.queryLoadsWithStoredMetrics(userId, options, isOwnLoad)
-      return await this.fillEmptyBuckets(this.formatChartData(results, options), userIds, options)
+      const chart = this.formatChartData(results, options)
+      // Calculated loads have every day already
+      if (!options.filters?.length && options.metrics.every(isOwnLoad)) return chart
+      return await this.fillEmptyBuckets(chart, userIds, options)
     }
 
     const results = (await this.executeAggregatedQuery(userId, userIds, options)) as any[]
     return await this.fillEmptyBuckets(this.formatChartData(results, options), userIds, options)
   },
 
-  /** Calculated loads and stored wellness values in one set of rows, joined by bucket. */
+  /**
+   * Calculated loads and stored wellness values in one set of rows, joined by bucket. A filter on a
+   * load picks its days by the calculated value, any other filter by the stored one.
+   */
   async queryLoadsWithStoredMetrics(
     userId: string,
     options: AnalyticsQueryOptions,
@@ -347,11 +362,54 @@ export const analyticsRepository = {
   ) {
     const loads = options.metrics.filter(isOwnLoad)
     const stored = options.metrics.filter((metric) => !isOwnLoad(metric))
+    const isLoadFilter = (filter: NonNullable<AnalyticsQueryOptions['filters']>[number]) =>
+      (LOAD_FIELDS as readonly string[]).includes(filter.field)
+    const loadFilters = (options.filters ?? [])
+      .filter(isLoadFilter)
+      .map((filter) => ({ ...filter, values: filterValues(filter) }))
+    const storedFilters = (options.filters ?? []).filter((filter) => !isLoadFilter(filter))
+    const toDays = (rows: any[]) => new Set(rows.map((row) => toDateKey(row.bucket)))
+
+    const storedDays =
+      loads.length && storedFilters.length
+        ? toDays(
+            (await this.executeAggregatedQuery(userId, [userId], {
+              ...options,
+              grouping: 'daily',
+              metrics: [{ field: storedFilters[0]!.field, aggregation: 'count' }],
+              filters: storedFilters
+            })) as any[]
+          )
+        : undefined
+    const loadDays =
+      stored.length && loadFilters.length
+        ? toDays(
+            (await queryLoadSeries(userId, {
+              ...options,
+              grouping: 'daily',
+              metrics: [{ field: 'ctl', aggregation: 'avg' }],
+              filters: loadFilters
+            })) as any[]
+          )
+        : undefined
+
     const [loadRows, storedRows] = await Promise.all([
-      queryLoadSeries(userId, { ...options, metrics: loads }) as Promise<any[]>,
-      this.executeAggregatedQuery(userId, [userId], { ...options, metrics: stored }) as Promise<
-        any[]
-      >
+      loads.length
+        ? (queryLoadSeries(userId, {
+            ...options,
+            metrics: loads,
+            filters: loadFilters,
+            days: storedDays
+          }) as Promise<any[]>)
+        : [],
+      stored.length
+        ? (this.executeAggregatedQuery(
+            userId,
+            [userId],
+            { ...options, metrics: stored, filters: storedFilters },
+            { days: loadDays }
+          ) as Promise<any[]>)
+        : []
     ])
 
     const merged = new Map<string, Record<string, unknown>>()
@@ -721,6 +779,8 @@ export const analyticsRepository = {
     queryOptions?: {
       groupByUser?: boolean
       athletes?: Array<{ id: string; timezone: string | null }>
+      /** Only the records of these days. */
+      days?: Set<string>
     }
   ) {
     const dateField = 'date'
@@ -820,6 +880,13 @@ export const analyticsRepository = {
 
     if (options.source === 'workouts') {
       conditions.push(Prisma.sql`"isDuplicate" = false`)
+    }
+
+    if (queryOptions?.days) {
+      const days = Array.from(queryOptions.days, (day) => new Date(day))
+      conditions.push(
+        days.length ? Prisma.sql`${dateFieldSql} IN (${Prisma.join(days)})` : Prisma.sql`FALSE`
+      )
     }
 
     for (const filter of options.filters ?? []) {

@@ -19,6 +19,12 @@ interface LoadMetric {
   aggregation: 'sum' | 'avg' | 'max' | 'min' | 'count'
 }
 
+interface LoadFilter {
+  field: string
+  operator: 'equals' | 'in' | 'gt' | 'lt'
+  values: number[]
+}
+
 /**
  * The calendar day of the athlete's first workout or stored fitness. Records with more than ten
  * empty years after them have a wrong date, such as 1970 from a device without a clock.
@@ -51,6 +57,10 @@ export async function queryLoadSeries(
     timeRange: { startDate: Date; endDate: Date }
     grouping: 'daily' | 'weekly' | 'monthly'
     metrics: LoadMetric[]
+    /** Conditions on the calculated values of a day. */
+    filters?: LoadFilter[]
+    /** Only these calendar days, as 2026-10-07. */
+    days?: Set<string>
   }
 ) {
   const athlete = await prisma.user.findUnique({
@@ -101,8 +111,17 @@ export async function queryLoadSeries(
   // An athlete without any load has no chart, not a flat line.
   if (days.every((day) => day.ctl === 0 && day.atl === 0)) return []
 
+  const matches = (day: (typeof days)[number]) =>
+    (!options.days || options.days.has(day.date.toISOString().slice(0, 10))) &&
+    (options.filters ?? []).every(({ field, operator, values }) => {
+      const value = day[field as LoadField]
+      if (operator === 'gt') return value > values[0]!
+      if (operator === 'lt') return value < values[0]!
+      return values.includes(value)
+    })
+
   const buckets = new Map<number, typeof days>()
-  for (const day of days) {
+  for (const day of days.filter(matches)) {
     const key = bucketOf(day.date, options.grouping).getTime()
     buckets.set(key, [...(buckets.get(key) || []), day])
   }
