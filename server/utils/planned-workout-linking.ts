@@ -3,7 +3,7 @@ import { createError } from 'h3'
 import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
-import { sportFamily } from '../../shared/sport-family'
+import { raceSports, sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { NOT_NOTE_WHERE, RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
@@ -318,18 +318,12 @@ const isRaceSport = (type?: string | null) => ['Swim', 'Ride', 'Run'].includes(l
 
 type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 
-/** The sports of a named race. A brick or relay can use any combination. */
-function raceSports({ type, title }: { type: string | null; title: string }) {
-  const sessionName = /triathlon|duathlon|aquathlon|aquabike|swim-?run/i.test(type || '')
-    ? type!
-    : title
-  if (/aquabike/i.test(sessionName)) return ['Swim', 'Ride']
-  if (/aquathlon|swim-?run/i.test(sessionName)) return ['Swim', 'Run']
-  if (/duathlon/i.test(sessionName)) return ['Run', 'Ride']
-  if (/triathlon/i.test(sessionName) && !/relay/i.test(sessionName)) {
-    return ['Swim', 'Ride', 'Run']
-  }
-  return null
+/** A brick or relay can use any combination. */
+function requiredLegSports({ type, title }: Pick<PlannedWorkout, 'type' | 'title'>) {
+  const format = raceSports(type)
+  const name = format ? type! : title
+  if (/triathlon/i.test(name) && /relay/i.test(name)) return null
+  return format ?? raceSports(title)
 }
 
 /** The activities of different sports done one after the other, of which this one is a part. */
@@ -390,7 +384,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   const timezone = await getUserTimezone(workout.userId)
   function matchPlan() {
     for (const plan of plans) {
-      const required = raceSports(plan)
+      const required = requiredLegSports(plan)
       const parts = required ? legs.filter((leg) => required.includes(legSport(leg.type)!)) : legs
       if (parts.length < 2 || !parts.some(({ id }) => id === workout.id)) continue
       if (parts.some((leg) => leg.autoLinkDisabledAt)) continue

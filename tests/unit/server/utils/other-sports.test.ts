@@ -109,6 +109,11 @@ describe('sports of a plan', () => {
       ['Ride', 'NordicSki']
     ],
     [['Triathlon'], ['Ride', 'Run', 'Swim']],
+    [['Duathlon'], ['Ride', 'Run']],
+    [['Aquabike'], ['Ride', 'Swim']],
+    [['Aquathlon'], ['Run', 'Swim']],
+    [['Swim-run'], ['Run', 'Swim']],
+    [['Multisport'], ['Ride', 'Run', 'Swim']],
     [['Kayaking'], ['Kayaking']]
   ])('keeps the chosen %j', (chosen, sports) => {
     expect(planSportsOf(chosen)).toEqual(sports)

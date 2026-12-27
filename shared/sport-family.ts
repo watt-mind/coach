@@ -3,10 +3,31 @@ import { sportProfileTypes } from './ski-types'
 
 export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
-const WHOLE_SESSION = /triathlon|duathlon|aquathlon|aquabike|swim-?run|multi-?sport/i
+const RACE_FORMAT = /triathlon|duathlon|aquathlon|aquabike|swim-?run/i
+
+export function raceFormat(type?: string | null) {
+  return type?.match(RACE_FORMAT)?.[0]?.toLowerCase().replace('-', '')
+}
+
+export function raceSports(type?: string | null): SportFamily[] | null {
+  switch (raceFormat(type)) {
+    case 'aquabike':
+      return ['Swim', 'Ride']
+    case 'aquathlon':
+    case 'swimrun':
+      return ['Swim', 'Run']
+    case 'duathlon':
+      return ['Run', 'Ride']
+    case 'triathlon':
+      return ['Swim', 'Ride', 'Run']
+    default:
+      return null
+  }
+}
 
 /** `Aquabike` and `Swimrun` would otherwise read as a ride and a run. */
-export const isWholeSession = (type?: string | null) => WHOLE_SESSION.test(type || '')
+export const isWholeSession = (type?: string | null) =>
+  RACE_FORMAT.test(type || '') || /multi-?sport/i.test(type || '')
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
