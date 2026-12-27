@@ -31,7 +31,10 @@ export function stepMinutes(step: any): number {
 }
 
 export function setStepMinutes(step: any, minutes: number) {
-  step.durationSeconds = Math.round(Math.max(0, minutes || 0) * 60)
+  const seconds = Math.round(Math.max(0, minutes || 0) * 60)
+  // A typed time replaces the distance, which would otherwise still set the length.
+  if (seconds > 0 && seconds !== step.durationSeconds) delete step.distance
+  step.durationSeconds = seconds
   if (step.duration != null) step.duration = step.durationSeconds
 }
 

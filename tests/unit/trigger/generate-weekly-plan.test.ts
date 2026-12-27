@@ -25,7 +25,12 @@ vi.mock('../../../server/utils/db', () => ({
       createMany: vi.fn(),
       updateMany: vi.fn()
     },
-    trainingWeek: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+    trainingWeek: {
+      findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn()
+    },
     weeklyTrainingPlan: {
       findFirst: vi.fn(),
       create: vi.fn(),
@@ -178,6 +183,77 @@ describe('generateWeeklyPlan task', () => {
       vi.mocked(prisma.plannedWorkout.updateMany).mockResolvedValue({ count: 0 } as any)
       vi.mocked(prisma.plannedWorkout.deleteMany).mockResolvedValue({ count: 0 } as any)
       vi.mocked(prisma.plannedWorkout.createMany).mockResolvedValue({ count: 2 } as any)
+    })
+
+    describe('what the athlete set (CW-1381)', () => {
+      const run = () =>
+        runGenerateWeeklyPlan({ userId: user.id, daysToPlan: 7, trainingWeekId: 'week-1' })
+      const off = { ...trainingWeek, volumeTargetMinutes: 0, tssTarget: 0 }
+      const created = () =>
+        vi.mocked(prisma.plannedWorkout.createMany).mock.calls.flatMap(([args]: any) => args.data)
+      const answer = async () => {
+        const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+        vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+          days: compliantDays,
+          weekSummary: 'ok',
+          totalTSS: 100
+        } as any)
+        return vi.mocked(generateStructuredAnalysis)
+      }
+
+      it('asks nothing for a week set to 0 hours and only removes generated sessions', async () => {
+        const generate = await answer()
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(off as any)
+        vi.mocked(prisma.trainingWeek.findMany).mockResolvedValueOnce([off] as any)
+
+        await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 0 })
+
+        expect(generate).not.toHaveBeenCalled()
+        expect(prisma.plannedWorkout.deleteMany).toHaveBeenCalledWith({
+          where: expect.objectContaining({ managedBy: { not: 'USER' } })
+        })
+        expect(created()).toEqual([])
+      })
+
+      it('creates nothing when the week was set to 0 hours during the generation', async () => {
+        await answer()
+        vi.mocked(prisma.trainingWeek.findMany).mockResolvedValueOnce([off] as any)
+
+        await expect(run()).resolves.toMatchObject({ success: true, workoutCount: 0 })
+
+        expect(created()).toEqual([])
+      })
+
+      it('gives the model the focus the athlete chose and that it is a recovery week', async () => {
+        const generate = await answer()
+        vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue({
+          ...trainingWeek,
+          focus: 'VO2 Max',
+          focusKey: 'RECOVERY',
+          focusLabel: 'Recovery',
+          isRecovery: true
+        } as any)
+
+        await run()
+
+        const prompt = generate.mock.calls[0]![0]
+        expect(prompt).toContain('Week Focus: Recovery')
+        expect(prompt).toContain('Recovery Week: Yes')
+      })
+
+      it('uses the slot of the day when the default time is outside it', async () => {
+        await answer()
+        const { availabilityRepository } =
+          await import('../../../server/utils/repositories/availabilityRepository')
+        // 2026-03-16 is a Monday
+        vi.mocked(availabilityRepository.getFullSchedule).mockResolvedValueOnce([
+          { dayOfWeek: 1, slots: [{ startTime: '18:00', duration: 180 }] }
+        ] as any)
+
+        await run()
+
+        expect(created().map((w) => w.startTime)).toEqual(['18:00', '06:15'])
+      })
     })
 
     it.each([

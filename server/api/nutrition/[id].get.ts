@@ -46,31 +46,45 @@ export default defineEventHandler(async (event) => {
   let chainCalibration: any = null
 
   if (dateObj) {
+    const preloadedWindow = await metabolicService.preloadMetabolicStateWindow(
+      userId,
+      dateObj,
+      undefined,
+      currentTime
+    )
+
     const lookbackStart = new Date(dateObj)
     lookbackStart.setUTCDate(dateObj.getUTCDate() - 6)
 
     const [state, recentChain] = await Promise.all([
-      metabolicService.getMetabolicStateForDate(userId, dateObj),
-      prisma.nutrition.findMany({
-        where: {
-          userId,
-          date: {
-            gte: lookbackStart,
-            lte: dateObj
-          }
-        },
-        select: {
-          date: true,
-          calories: true,
-          carbs: true,
-          breakfast: true,
-          lunch: true,
-          dinner: true,
-          snacks: true,
-          startingGlycogenPercentage: true,
-          endingGlycogenPercentage: true
-        }
-      })
+      metabolicService.getMetabolicStateForDate(userId, dateObj, 0, preloadedWindow),
+      preloadedWindow
+        ? Promise.resolve(
+            Array.from(preloadedWindow.nutritionByDate.values()).filter((d: any) => {
+              const dt = new Date(d.date)
+              return dt >= lookbackStart && dt <= dateObj!
+            })
+          )
+        : prisma.nutrition.findMany({
+            where: {
+              userId,
+              date: {
+                gte: lookbackStart,
+                lte: dateObj
+              }
+            },
+            select: {
+              date: true,
+              calories: true,
+              carbs: true,
+              breakfast: true,
+              lunch: true,
+              dinner: true,
+              snacks: true,
+              startingGlycogenPercentage: true,
+              endingGlycogenPercentage: true
+            }
+          })
     ])
     startingGlycogen = state.startingGlycogen
     startingFluid = state.startingFluid
@@ -81,7 +95,8 @@ export default defineEventHandler(async (event) => {
       dateObj,
       startingGlycogen,
       startingFluid,
-      currentTime
+      currentTime,
+      preloadedWindow
     )
     energyPoints = timelineResult.points
     glycogenState = timelineResult.liveStatus

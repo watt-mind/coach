@@ -122,12 +122,13 @@ export default defineEventHandler(async (event) => {
       message: 'Workout analysis started'
     }
   } catch (error) {
+    console.error('Failed to trigger workout analysis:', error)
     // Update status to failed
     await workoutRepository.updateStatus(id, 'FAILED')
 
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger workout analysis: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger workout analysis'
     })
   }
 })

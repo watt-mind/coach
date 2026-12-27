@@ -4,7 +4,8 @@ import { keepGoalDeadlines } from '../../../../server/utils/goal-deadlines'
 const { db } = vi.hoisted(() => ({
   db: {
     user: { findUnique: vi.fn() },
-    goal: { findMany: vi.fn(), update: vi.fn() }
+    goal: { findMany: vi.fn(), update: vi.fn() },
+    trainingPlan: { findMany: vi.fn(), update: vi.fn() }
   }
 }))
 
@@ -34,6 +35,7 @@ describe('keepGoalDeadlines', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     db.user.findUnique.mockResolvedValue({ timezone: 'America/New_York' })
+    db.trainingPlan.findMany.mockResolvedValue([])
   })
 
   const updated = (value: string) =>
@@ -50,6 +52,42 @@ describe('keepGoalDeadlines', () => {
     )
 
     updated('2026-10-24')
+  })
+
+  it('moves an active plan that ends on the old deadline, and keeps one with its own end', async () => {
+    db.trainingPlan.findMany.mockResolvedValue([
+      { id: 'follows', targetDate: day('2026-10-10') },
+      { id: 'own', targetDate: day('2026-10-31') }
+    ])
+
+    await change({ targetDate: day('2026-10-10') }, [race], [movedTo('2026-10-24')])
+
+    expect(db.trainingPlan.findMany.mock.calls[0]![0].where).toEqual({
+      userId: 'user-1',
+      goalId: 'goal',
+      status: { in: ['ACTIVE', 'DRAFT'] },
+      isTemplate: false
+    })
+    expect(db.trainingPlan.update.mock.calls).toEqual([
+      [{ where: { id: 'follows' }, data: { targetDate: day('2026-10-24') } }]
+    ])
+  })
+
+  it('moves a plan that ends on an earlier race of the goal, unless a race is left on that day', async () => {
+    const plan = { id: 'plan', targetDate: day('2026-09-05') }
+    const later = { ...tuneUp, date: day('2026-09-12') }
+    db.trainingPlan.findMany.mockResolvedValue([plan])
+
+    await change({ targetDate: day('2026-10-10') }, [race, tuneUp], [race, later])
+    expect(db.trainingPlan.update.mock.calls).toEqual([
+      [{ where: { id: 'plan' }, data: { targetDate: day('2026-09-12') } }]
+    ])
+    expect(db.goal.update).not.toHaveBeenCalled()
+
+    db.trainingPlan.update.mockClear()
+    const sameDay = { ...tuneUp, id: 'same-day' }
+    await change({ targetDate: day('2026-10-10') }, [race, tuneUp, sameDay], [race, later, sameDay])
+    expect(db.trainingPlan.update).not.toHaveBeenCalled()
   })
 
   it('keeps a deadline the athlete set to another day', async () => {

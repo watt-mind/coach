@@ -44,6 +44,7 @@ appConfig.app = appConfig
 
 const mockConfig: any = {
   app: appConfig,
+  stripeSecretKey: 'sk_test',
   public: { siteUrl: 'http://localhost:3099' }
 }
 

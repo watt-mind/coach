@@ -1,4 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
+import { prisma } from '../../../utils/db'
 import { teamRepository } from '../../../utils/repositories/teamRepository'
 
 defineRouteMeta({
@@ -25,6 +27,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:read'])
+  rejectWhileActingAsAthlete(event.context?.session)
   const groupId = getRouterParam(event, 'id')
 
   if (!groupId) {
@@ -80,6 +83,20 @@ export default defineEventHandler(async (event) => {
     // If private, only the owner can see it
     if (group.coachId !== user.id) {
       throw createError({ statusCode: 403, message: 'You do not own this group' })
+    }
+
+    const memberIds = (group.members || []).map((member: any) => member.athleteId)
+    if (memberIds.length > 0) {
+      const activeRelationships = await prisma.coachingRelationship.findMany({
+        where: {
+          coachId: group.coachId,
+          athleteId: { in: memberIds },
+          status: 'ACTIVE'
+        },
+        select: { athleteId: true }
+      })
+      const activeIds = new Set(activeRelationships.map((rel) => rel.athleteId))
+      group.members = (group.members || []).filter((member: any) => activeIds.has(member.athleteId))
     }
   }
 

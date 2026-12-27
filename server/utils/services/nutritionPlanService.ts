@@ -729,28 +729,53 @@ export const nutritionPlanService = {
       }
       return weekPlan
     }
-    const [settings, user] = await Promise.all([
-      prisma.userNutritionSettings.findUnique({
-        where: { userId },
-        select: {
-          dietaryProfile: true,
-          foodAllergies: true,
-          foodIntolerances: true,
-          lifestyleExclusions: true
-        }
-      }),
-      prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          weight: true,
-          weightSourceMode: true
-        }
-      })
-    ])
+    const rangeEndInclusive = new Date(
+      (days[days.length - 1] ?? lastDay).getTime() + 86_400_000 - 1
+    )
+
+    const [settings, user, fuelingPlansByDay, rangeNutritionRows, catalogTemplates] =
+      await Promise.all([
+        prisma.userNutritionSettings.findUnique({
+          where: { userId },
+          select: {
+            dietaryProfile: true,
+            foodAllergies: true,
+            foodIntolerances: true,
+            lifestyleExclusions: true
+          }
+        }),
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: {
+            weight: true,
+            weightSourceMode: true
+          }
+        }),
+        days.length > 0
+          ? metabolicService.calculateFuelingPlansForRange(
+              userId,
+              days[0]!,
+              days[days.length - 1]!,
+              { persist: false }
+            )
+          : Promise.resolve(new Map()),
+        days.length > 0
+          ? nutritionRepository.getForUser(userId, {
+              startDate: days[0]!,
+              endDate: rangeEndInclusive
+            })
+          : Promise.resolve([]),
+        days.length > 0 ? prisma.mealOptionCatalog.findMany() : Promise.resolve([])
+      ])
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user?.weight,
       weightSourceMode: user?.weightSourceMode
     })
+
+    const nutritionByDate = new Map<string, any>()
+    for (const row of rangeNutritionRows || []) {
+      nutritionByDate.set(toDateKey(row.date), row)
+    }
 
     const recommendationContextBase = {
       constraints: {
@@ -765,15 +790,48 @@ export const nutritionPlanService = {
     }
 
     const daySummaries: any[] = []
+    const pendingCreates: any[] = []
 
     for (const day of days) {
       const dateKey = toDateKey(day)
       const plan = await planForDay(day)
-      const nutritionData = await metabolicService.getNutritionDay(userId, dateKey)
-      const targetContext = await metabolicService.getMealTargetContext(userId, day)
-      const windows = Array.isArray((nutritionData.fuelingPlan as any)?.windows)
-        ? (nutritionData.fuelingPlan as any).windows
+      const fuelingPlan = fuelingPlansByDay.get(dateKey)?.plan
+      const targets = {
+        carbs: fuelingPlan?.dailyTotals?.carbs || 0,
+        protein: fuelingPlan?.dailyTotals?.protein || 0,
+        fat: fuelingPlan?.dailyTotals?.fat || 0,
+        calories: fuelingPlan?.dailyTotals?.calories || 0
+      }
+      const windows = Array.isArray((fuelingPlan as any)?.windows)
+        ? (fuelingPlan as any).windows
         : []
+
+      const dayNutrition = nutritionByDate.get(dateKey)
+      const dayActualCarbs = Math.max(0, Number((dayNutrition as any)?.carbs || 0))
+      const planSummary = plan?.summaryJson as any
+      const inferredTargetFromWindows = windows.reduce(
+        (sum: number, w: any) => sum + Math.max(0, Number(w.targetCarbs || 0)),
+        0
+      )
+      const dayTargetCarbs = Math.max(
+        0,
+        Number(
+          (dayNutrition as any)?.carbsGoal ||
+            planSummary?.dailyTotals?.carbs ||
+            inferredTargetFromWindows ||
+            0
+        )
+      )
+      const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs)
+      const lightweightTargetContext = {
+        dailyCarbStatus: {
+          actual: Math.round(dayActualCarbs),
+          target: Math.round(dayTargetCarbs),
+          remaining: Math.round(dayRemainingCarbs),
+          reached: dayRemainingCarbs <= 0
+        }
+      }
+      let fullTargetContext: any | null = null
 
       // Windows already chosen for this day, so the same template is not proposed twice.
       const usedTemplateIds = new Set<string>()
@@ -800,6 +858,15 @@ export const nutritionPlanService = {
           continue
         }
 
+        const windowTargetCarbs = Number(window.targetCarbs || 0)
+        let targetContext = lightweightTargetContext
+        if (windowTargetCarbs <= 0) {
+          if (!fullTargetContext) {
+            fullTargetContext = await metabolicService.getMealTargetContext(userId, day)
+          }
+          targetContext = fullTargetContext
+        }
+
         const catalogOptions = await mealRecommendationService.selectFromCatalog(
           {
             ...recommendationContextBase,
@@ -808,10 +875,11 @@ export const nutritionPlanService = {
           'MEAL',
           window.type,
           {
-            carbs: Number(window.targetCarbs || 0),
+            carbs: windowTargetCarbs,
             protein: Number(window.targetProtein || 0),
             kcal: Number(window.targetKcal || 0)
-          }
+          },
+          catalogTemplates
         )
 
         // Prefer the best-scoring option this day has not already used. Rotation is per-day only;
@@ -822,33 +890,35 @@ export const nutritionPlanService = {
         if (!selectedOption) continue
         if (selectedOption.id) usedTemplateIds.add(selectedOption.id)
 
-        // Insert only: a meal locked into this window while the catalog was being read stays.
-        await prisma.nutritionPlanMeal.createMany({
-          data: [
-            {
-              planId: plan.id,
-              // `day` is already a UTC day start; re-deriving it through the local-tz
-              // formatter would shift it a day west of UTC.
-              date: day,
-              windowType: normalizedWindowType,
-              scheduledAt: new Date(window.startTime),
-              status: 'PLANNED',
-              targetJson: this.buildTargetJson(window, selectedOption.totals),
-              mealJson: {
-                ...selectedOption,
-                autoGenerated: true,
-                generatedFrom: 'catalog'
-              }
-            }
-          ],
-          skipDuplicates: true
+        pendingCreates.push({
+          planId: plan.id,
+          // `day` is already a UTC day start; re-deriving it through the local-tz
+          // formatter would shift it a day west of UTC.
+          date: day,
+          windowType: normalizedWindowType,
+          scheduledAt: new Date(window.startTime),
+          status: 'PLANNED',
+          targetJson: this.buildTargetJson(window, selectedOption.totals),
+          mealJson: {
+            ...selectedOption,
+            autoGenerated: true,
+            generatedFrom: 'catalog'
+          }
         })
       }
 
       daySummaries.push({
         date: dateKey,
-        fuelingPlan: nutritionData.fuelingPlan,
-        targets: nutritionData.targets
+        fuelingPlan,
+        targets
+      })
+    }
+
+    // Insert only: a meal locked into this window while the catalog was being read stays.
+    if (pendingCreates.length > 0) {
+      await prisma.nutritionPlanMeal.createMany({
+        data: pendingCreates,
+        skipDuplicates: true
       })
     }
 

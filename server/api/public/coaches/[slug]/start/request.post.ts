@@ -1,5 +1,6 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../../../../utils/acting-as-athlete'
 import { prisma } from '../../../../../utils/db'
 import { createUserNotification } from '../../../../../utils/notifications'
 import { canViewPublicPage, resolveCoachPublicProfile } from '../../../../../utils/public-presence'
@@ -23,6 +24,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const athlete = await requireAuth(event)
+  rejectWhileActingAsAthlete(event.context?.session)
   const body = requestBodySchema.parse(await readBody(event))
 
   const coachUser = await prisma.user.findFirst({

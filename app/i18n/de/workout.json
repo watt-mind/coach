@@ -1183,6 +1183,7 @@
   "upload_queue_title": "Upload-Warteschlange",
   "upload_ready_label": "Bereit zur Verarbeitung",
   "upload_reset": "Zurücksetzen",
+  "upload_result_summary": "Angenommene Dateien: {processed}. Bereits vorhanden: {duplicates}. Fehlgeschlagen: {failed}.",
   "upload_select_files": "Dateien auswählen",
   "upload_session_count": "{count, plural, one {# Einheit} other {# Einheiten}}",
   "upload_submit": "Hochladen",

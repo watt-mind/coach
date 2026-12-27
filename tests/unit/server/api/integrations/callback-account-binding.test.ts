@@ -130,4 +130,92 @@ describe('a provider connects only the account that started it (CW-1157)', () =>
     expect(h.prisma.integration.create).toHaveBeenCalledTimes(1)
     expect(h.prisma.integration.create.mock.calls[0]![0].data).not.toHaveProperty('lastSyncAt')
   })
+
+  it.each(others)(
+    '%s clears errorMessage when reconnecting an existing integration',
+    async (provider) => {
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 's' }
+      const ids = { id: 1, user_id: 1, x_user_id: 1, userid: 1, userId: '1', athlete: { id: 1 } }
+      h.fetch.mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ...token, ...ids, status: 0, body: { ...token, ...ids } }))
+      )
+      h.prisma.user.findUnique.mockResolvedValue({ id: 'user-a' })
+      h.prisma.integration.findFirst.mockResolvedValue({ id: 'int-1', userId: 'user-a', provider })
+      h.prisma.integration.update.mockResolvedValue({ id: 'int-1' })
+      const jar = {}
+      signInAs('user-a')
+
+      await finish(provider, jar, await start(provider, jar))
+
+      expect(h.prisma.integration.update).toHaveBeenCalledTimes(1)
+      expect(h.prisma.integration.update.mock.calls[0]![0].data.errorMessage).toBeNull()
+    }
+  )
+
+  it.each(others)(
+    '%s redirects with account-already-linked on external account conflict without leaking Prisma text',
+    async (provider) => {
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 's' }
+      const ids = { id: 1, user_id: 1, x_user_id: 1, userid: 1, userId: '1', athlete: { id: 1 } }
+      h.fetch.mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ...token, ...ids, status: 0, body: { ...token, ...ids } }))
+      )
+      h.prisma.user.findUnique.mockResolvedValue({ id: 'user-a' })
+      h.prisma.integration.findFirst.mockResolvedValue(null)
+      h.prisma.integration.create.mockRejectedValue(
+        Object.assign(
+          new Error(
+            'Invalid `prisma.integration.create()` invocation: Unique constraint failed on the constraint: `Integration_provider_externalUserId_key`'
+          ),
+          {
+            code: 'P2002',
+            meta: { target: ['provider', 'externalUserId'] },
+            clientVersion: '7.10.1'
+          }
+        )
+      )
+      const jar = {}
+      signInAs('user-a')
+
+      const redirectUrl = await finish(provider, jar, await start(provider, jar))
+
+      expect(redirectUrl).toContain(`${provider}_error=account-already-linked`)
+      expect(redirectUrl).not.toContain('prisma')
+    }
+  )
+
+  it.each(others)(
+    '%s redirects with connection_failed on unexpected database errors without leaking Prisma text',
+    async (provider) => {
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      const token = { access_token: 'a', refresh_token: 'r', expires_in: 3600, scope: 's' }
+      const ids = { id: 1, user_id: 1, x_user_id: 1, userid: 1, userId: '1', athlete: { id: 1 } }
+      h.fetch.mockImplementation(
+        async () =>
+          new Response(JSON.stringify({ ...token, ...ids, status: 0, body: { ...token, ...ids } }))
+      )
+      h.prisma.user.findUnique.mockResolvedValue({ id: 'user-a' })
+      h.prisma.integration.findFirst.mockResolvedValue(null)
+      h.prisma.integration.create.mockRejectedValue(
+        Object.assign(
+          new Error('Invalid `prisma.integration.create()` invocation: connection lost'),
+          {
+            code: 'P1001',
+            clientVersion: '7.10.1'
+          }
+        )
+      )
+      const jar = {}
+      signInAs('user-a')
+
+      const redirectUrl = await finish(provider, jar, await start(provider, jar))
+
+      expect(redirectUrl).toContain(`${provider}_error=connection_failed`)
+      expect(redirectUrl).not.toContain('prisma')
+    }
+  )
 })

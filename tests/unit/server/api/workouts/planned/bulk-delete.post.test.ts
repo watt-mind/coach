@@ -35,6 +35,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       deleteMany: vi.fn()
     },
     goal: { findMany: vi.fn(async () => []), update: vi.fn() },
+    trainingPlan: { findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
     syncQueue: { createMany: vi.fn() },

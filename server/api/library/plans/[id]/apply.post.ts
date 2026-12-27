@@ -2,6 +2,10 @@ import { z } from 'zod/v3'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { requireCoachAccessToAthlete } from '../../../../utils/coaching-auth'
+import {
+  getLibraryAccessContext,
+  getReadableLibraryOwnerIds
+} from '../../../../utils/library-access'
 import { templateWeekday, templateWorkoutDate } from '../../../../utils/plans/template-dates'
 import { assertTemplateHasWorkouts } from '../../../../utils/plans/template-content'
 import { NOT_COMPLETED } from '../../../../utils/plan-logic'
@@ -59,10 +63,16 @@ export default defineEventHandler(async (event) => {
     await requireCoachAccessToAthlete(event, targetUserId, ['coaching:write'])
   }
 
+  const context = getLibraryAccessContext((event.context?.session?.user || coach) as any)
+  const readableOwnerIds = getReadableLibraryOwnerIds(
+    context,
+    context.isCoaching ? 'all' : 'athlete'
+  )
+
   const template = await prisma.trainingPlan.findFirst({
     where: {
       id: planId,
-      userId: coachId,
+      userId: { in: readableOwnerIds },
       isTemplate: true
     },
     include: {

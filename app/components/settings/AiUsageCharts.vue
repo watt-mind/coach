@@ -9,7 +9,20 @@
         <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-primary" />
       </div>
 
-      <template v-if="!loading && data">
+      <!-- Error State -->
+      <div v-else-if="loadError" class="flex flex-col items-center gap-3 py-8 text-center">
+        <p class="text-sm font-medium text-highlighted">
+          {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+        </p>
+        <p class="text-sm text-muted">
+          {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+        </p>
+        <UButton color="neutral" variant="outline" size="sm" @click="retryLoad">
+          {{ $t({ key: 'retry', ns: 'common' }) }}
+        </UButton>
+      </div>
+
+      <template v-else-if="data">
         <!-- Token Usage Chart -->
         <div>
           <h3 class="text-base font-semibold text-highlighted mb-3">
@@ -128,7 +141,6 @@
 
   const { t } = useTranslate('settings')
   const { operationName } = useOperationName()
-  const loading = ref(true)
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const chartContainer = ref<HTMLElement | null>(null)
 
@@ -155,7 +167,12 @@
     tooltip.visible = false
   }
 
-  const { data } = useFetch('/api/analytics/llm-usage', {
+  const {
+    data,
+    error: opError,
+    status: opStatus,
+    refresh: refreshOps
+  } = useFetch('/api/analytics/llm-usage', {
     query: {
       days: 30,
       groupBy: 'operation'
@@ -165,7 +182,12 @@
   })
 
   // Also fetch daily data
-  const { data: dailyDataRaw } = useFetch('/api/analytics/llm-usage', {
+  const {
+    data: dailyDataRaw,
+    error: dailyError,
+    status: dailyStatus,
+    refresh: refreshDaily
+  } = useFetch('/api/analytics/llm-usage', {
     query: {
       days: 7,
       groupBy: 'date'
@@ -174,11 +196,18 @@
     server: false
   })
 
-  watchEffect(() => {
-    if (data.value && dailyDataRaw.value) {
-      loading.value = false
-    }
-  })
+  const loading = computed(
+    () =>
+      opStatus.value === 'pending' ||
+      dailyStatus.value === 'pending' ||
+      (opStatus.value === 'idle' && !opError.value) ||
+      (dailyStatus.value === 'idle' && !dailyError.value)
+  )
+  const loadError = computed(() => opError.value || dailyError.value)
+
+  async function retryLoad() {
+    await Promise.all([refreshOps(), refreshDaily()])
+  }
 
   // Process operation data
   const operationData = computed(() => {

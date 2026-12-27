@@ -39,9 +39,21 @@ export function useQuotaPaywall() {
   const upgradeModal = useUpgradeModal()
   const userStore = useUserStore()
   const route = useRoute()
+  const toast = useToast()
   const quotasState = useState<QuotaSummaryResponse | null>('profileQuotaSummary', () => null)
   const quotasFetchedAt = useState<number>('profileQuotaSummaryFetchedAt', () => 0)
   let refreshPromise: Promise<QuotaSummaryResponse | null> | null = null
+  let lastFetchWasUnauthorized = false
+
+  function translateQuotaText(key: string, fallback: string) {
+    try {
+      const tolgee = (useNuxtApp() as any)?.$tolgee
+      const translated = tolgee?.t?.({ key, ns: 'quotas', defaultValue: fallback })
+      return typeof translated === 'string' && translated ? translated : fallback
+    } catch {
+      return fallback
+    }
+  }
 
   const quotaSummary = computed(() => quotasState.value)
 
@@ -57,6 +69,7 @@ export function useQuotaPaywall() {
 
     // Share the handled result, so concurrent callers never inherit a rejection.
     refreshPromise = (async () => {
+      lastFetchWasUnauthorized = false
       try {
         const summary = await (($fetch as any)(
           '/api/profile/quotas'
@@ -73,6 +86,7 @@ export function useQuotaPaywall() {
           response?: { status: number }
         }
         if ((failure?.statusCode ?? failure?.status ?? failure?.response?.status) === 401) {
+          lastFetchWasUnauthorized = true
           // Match the auth middleware's unauthenticated redirect.
           try {
             await navigateTo(`/login?callbackUrl=${encodeURIComponent(route.fullPath)}`)
@@ -155,9 +169,24 @@ export function useQuotaPaywall() {
     // Paid tiers have limits too — skipping the check here sent Supporter and
     // Pro athletes into a raw server error instead of the paywall.
     const summary = await ensureQuotasLoaded()
-    if (!summary) return
+    if (!summary) {
+      if (!lastFetchWasUnauthorized) {
+        toast.add({
+          title: translateQuotaText('paywall_unavailable_title', 'Could not check usage limits'),
+          description: translateQuotaText(
+            'paywall_unavailable_desc',
+            'Please try again in a moment.'
+          ),
+          color: 'error'
+        })
+      }
+      return
+    }
     const quota = getQuotaForOperation(params.operation)
-    if (!quota) return
+    if (!quota) {
+      await params.onAllowed()
+      return
+    }
     if (isQuotaExhausted(quota)) {
       await showQuotaPaywall({
         operation: params.operation,

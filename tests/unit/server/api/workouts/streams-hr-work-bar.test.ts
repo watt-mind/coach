@@ -179,3 +179,32 @@ describe('GET /api/workouts/[id]/streams downsampling (CW-1343)', () => {
     expect(stream._debugDownsampling.sampledIndexPreview.last.at(-1)).toBe(3600)
   })
 })
+
+it.each([true, false])(
+  'maps intervals and climbs to returned samples with splits=%s',
+  async (splits) => {
+    const time = Array.from({ length: 3999 }, (_, i) => i)
+    workoutFindFirst.mockResolvedValue(makeWorkout({ lthr: 165 }))
+    findByWorkoutId.mockResolvedValue({
+      ...makeStream(),
+      time,
+      lapSplits: splits ? makeStream().lapSplits : null,
+      heartrate: time.map(() => 140),
+      distance: time.map((t) => t * 5),
+      altitude: time.map((t) => t * 0.4)
+    })
+    detectIntervals.mockReturnValue([{ start_index: 3000, end_index: 3998 }])
+    const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+    const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+    expect.soft(stream.detectedIntervals[0]).toMatchObject({ start_index: 1500, end_index: 1999 })
+    expect(stream.detectedClimbs[0].end_index).toBe(1999)
+  }
+)
+it('detects pace segments on a short run without laps', async () => {
+  workoutFindFirst.mockResolvedValue(makeWorkout({}))
+  findByWorkoutId.mockResolvedValue({ time: TIME, velocity: TIME.map(() => 4) })
+  const mod = await import('../../../../../server/api/workouts/[id]/streams.get')
+  const stream: any = await mod.default({ context: { params: { id: 'workout-1' } } } as any)
+  expect(stream.detectedIntervals).toBeDefined()
+  expect(detectIntervals.mock.calls.at(-1)?.[2]).toBe('pace')
+})

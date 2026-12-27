@@ -1176,6 +1176,7 @@
   "upload_queue_title": "Pending upload queue",
   "upload_ready_label": "Ready to process",
   "upload_reset": "Reset",
+  "upload_result_summary": "Files accepted: {processed}. Already there: {duplicates}. Failed: {failed}.",
   "upload_select_files": "Select files",
   "upload_session_count": "{count, plural, one {# session} other {# sessions}}",
   "upload_submit": "Upload",

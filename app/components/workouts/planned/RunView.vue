@@ -25,7 +25,7 @@
       <div>
         <dt class="text-sm text-muted">{{ t('view_total_distance') }}</dt>
         <dd class="text-lg font-semibold tabular-nums text-highlighted">
-          {{ distanceText(totalDistance) }}
+          {{ totalDistance > 0 ? distanceText(totalDistance) : '-' }}
         </dd>
       </div>
       <div>
@@ -320,6 +320,7 @@
   const totalDistance = computed(() => {
     if (!props.workout.structuredWorkout?.steps) return 0
 
+    let hasUnknownPace = false
     const calculateRecursiveDistance = (steps: any[]): number => {
       return steps.reduce((sum: number, step: any) => {
         const reps = plannedStepReps(step)
@@ -335,6 +336,7 @@
             const durationSec = Number(step.durationSeconds || step.duration || 0)
             if (durationSec > 0) {
               const speedMps = estimateStepSpeedMps(step)
+              if (!speedMps && step.type !== 'Rest') hasUnknownPace = true
               stepDist = Math.max(0, Math.round(durationSec * speedMps))
             } else {
               stepDist = 0
@@ -346,7 +348,9 @@
       }, 0)
     }
 
-    return calculateRecursiveDistance(props.workout.structuredWorkout.steps)
+    const total = calculateRecursiveDistance(props.workout.structuredWorkout.steps)
+    // A partial sum would read as the whole.
+    return hasUnknownPace ? Number(props.workout.distanceMeters) || 0 : total
   })
 
   const avgIntensity = computed(() => {

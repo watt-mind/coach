@@ -3,19 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   fetchFitbitFoodLog,
   fetchFitbitSleepLog,
+  fetchFitbitHrvSummary,
   getByDate,
   hasStoredFitbitData,
   saveDay,
   shouldIngestNutrition,
-  shouldIngestWellness
+  shouldIngestWellness,
+  writeSyncStatus
 } = vi.hoisted(() => ({
   hasStoredFitbitData: vi.fn(() => false),
   saveDay: vi.fn(),
   fetchFitbitFoodLog: vi.fn(async (_integration: unknown, _date: string) => null),
   fetchFitbitSleepLog: vi.fn(async (_integration: unknown, _date: string) => null),
+  fetchFitbitHrvSummary: vi.fn(async (_integration: unknown, _date: string) => null),
   getByDate: vi.fn(async () => ({ calories: 100, hrv: 50 })),
   shouldIngestNutrition: vi.fn(() => true),
-  shouldIngestWellness: vi.fn(() => true)
+  shouldIngestWellness: vi.fn(() => true),
+  writeSyncStatus: vi.fn(async (..._args: unknown[]) => true)
 }))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -31,7 +35,7 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 vi.mock('../../../server/utils/integration-sync-status', () => ({
   integrationDisconnectedResult: vi.fn(),
-  writeSyncStatus: vi.fn(async () => true)
+  writeSyncStatus
 }))
 vi.mock('../../../server/utils/integration-settings', () => ({
   shouldIngestNutrition,
@@ -50,23 +54,28 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
 vi.mock('../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn(async () => ({}))
 }))
-vi.mock('../../../server/utils/fitbit', () => ({
-  fetchFitbitFoodLog,
-  fetchFitbitFoodGoals: vi.fn(async () => null),
-  fetchFitbitWaterLog: vi.fn(async () => null),
-  fetchFitbitSleepLog,
-  fetchFitbitHrvSummary: vi.fn(),
-  fetchFitbitHeartRateSummary: vi.fn(),
-  fetchFitbitHeartRateIntraday: vi.fn(),
-  fetchFitbitWeightLog: vi.fn(),
-  fetchFitbitBodyFatLog: vi.fn(),
-  fetchFitbitSpO2Summary: vi.fn(),
-  fetchFitbitBreathingRateSummary: vi.fn(),
-  normalizeFitbitWellness: () => null,
-  normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
-  mergeFitbitNutritionWithExisting: vi.fn(),
-  hasStoredFitbitData
-}))
+vi.mock('../../../server/utils/fitbit', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../server/utils/fitbit')>()
+  return {
+    FitbitPermissionError: actual.FitbitPermissionError,
+    isFitbitPermissionError: actual.isFitbitPermissionError,
+    fetchFitbitFoodLog,
+    fetchFitbitFoodGoals: vi.fn(async () => null),
+    fetchFitbitWaterLog: vi.fn(async () => null),
+    fetchFitbitSleepLog,
+    fetchFitbitHrvSummary,
+    fetchFitbitHeartRateSummary: vi.fn(),
+    fetchFitbitHeartRateIntraday: vi.fn(),
+    fetchFitbitWeightLog: vi.fn(),
+    fetchFitbitBodyFatLog: vi.fn(),
+    fetchFitbitSpO2Summary: vi.fn(),
+    fetchFitbitBreathingRateSummary: vi.fn(),
+    normalizeFitbitWellness: () => null,
+    normalizeFitbitNutrition: (...args: unknown[]) => ({ date: new Date(`${args[4]}T00:00:00Z`) }),
+    mergeFitbitNutritionWithExisting: vi.fn(),
+    hasStoredFitbitData
+  }
+})
 vi.mock('../../../server/utils/nutrition/import-save', () => ({
   saveImportedNutritionDay: saveDay
 }))
@@ -145,5 +154,109 @@ describe('Fitbit days to sync', () => {
 
     expect(fetchFitbitFoodLog).toHaveBeenCalledWith(expect.anything(), '2026-07-21')
     expect(fetchFitbitSleepLog).not.toHaveBeenCalled()
+  })
+
+  it('fetches older dates when forceRefresh is set for webhook events', async () => {
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+
+    await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-10T12:00:00Z',
+      endDate: '2026-07-10T12:00:00Z',
+      forceRefresh: true
+    })
+
+    expect(fetchFitbitFoodLog).toHaveBeenCalledWith(expect.anything(), '2026-07-10')
+    expect(fetchFitbitSleepLog).toHaveBeenCalledWith(expect.anything(), '2026-07-10')
+  })
+
+  it('aborts on wellness rate limits and auth errors without advancing lastSyncAt', async () => {
+    const { IntegrationAuthError } = await import('../../../server/utils/integration-errors')
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+
+    fetchFitbitSleepLog.mockRejectedValueOnce(new Error('FITBIT_RATE_LIMITED_RESET_1200'))
+    const rateLimited = await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-21T12:00:00Z',
+      endDate: '2026-07-21T12:00:00Z'
+    })
+    expect(rateLimited.success).toBe(false)
+    expect(fetchFitbitHrvSummary).not.toHaveBeenCalled()
+    expect(writeSyncStatus.mock.lastCall?.[1]).toMatchObject({ syncStatus: 'RATE_LIMITED' })
+    expect(writeSyncStatus.mock.lastCall?.[1]).not.toHaveProperty('lastSyncAt')
+
+    fetchFitbitSleepLog.mockRejectedValueOnce(
+      new IntegrationAuthError({
+        provider: 'fitbit',
+        integrationId: 'i1',
+        statusCode: 400,
+        message: 'Fitbit authorization expired or was revoked. Please reconnect Fitbit.'
+      })
+    )
+    const authFailed = await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-21T12:00:00Z',
+      endDate: '2026-07-21T12:00:00Z'
+    })
+    expect(authFailed.success).toBe(false)
+    expect(writeSyncStatus.mock.lastCall?.[1]).toMatchObject({ syncStatus: 'FAILED' })
+    expect(writeSyncStatus.mock.lastCall?.[1]).not.toHaveProperty('lastSyncAt')
+  })
+
+  it('continues other endpoints on 403 permission error, but fails without advancing lastSyncAt on 503', async () => {
+    const { FitbitPermissionError } = await import('../../../server/utils/fitbit')
+    const { IntegrationProviderError } = await import('../../../server/utils/integration-errors')
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+
+    fetchFitbitSleepLog.mockRejectedValueOnce(new FitbitPermissionError('i1', '/sleep'))
+    const permittedResult = await (ingestFitbitTask as any).run({
+      userId: 'u1',
+      startDate: '2026-07-21T12:00:00Z',
+      endDate: '2026-07-21T12:00:00Z'
+    })
+    expect(permittedResult.success).toBe(true)
+    expect(fetchFitbitHrvSummary).toHaveBeenCalledWith(expect.anything(), '2026-07-21')
+
+    fetchFitbitSleepLog.mockRejectedValueOnce(
+      new IntegrationProviderError({
+        provider: 'fitbit',
+        integrationId: 'i1',
+        statusCode: 503,
+        message: 'Fitbit API unavailable: 503 Service Unavailable'
+      })
+    )
+    await expect(
+      (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+    ).rejects.toThrow('Fitbit API unavailable')
+    expect(writeSyncStatus.mock.lastCall?.[1]).toMatchObject({ syncStatus: 'FAILED' })
+    expect(writeSyncStatus.mock.lastCall?.[1]).not.toHaveProperty('lastSyncAt')
+  })
+
+  it('leaves the stored food alone when Fitbit cannot deliver the food log', async () => {
+    const { IntegrationProviderError } = await import('../../../server/utils/integration-errors')
+    const { ingestFitbitTask } = await import('../../../trigger/ingest-fitbit')
+    hasStoredFitbitData.mockReturnValueOnce(true)
+    saveDay.mockClear()
+    fetchFitbitFoodLog.mockRejectedValueOnce(
+      new IntegrationProviderError({
+        provider: 'fitbit',
+        integrationId: 'i1',
+        statusCode: 503,
+        message: 'Fitbit API unavailable: 503 Service Unavailable'
+      })
+    )
+
+    await expect(
+      (ingestFitbitTask as any).run({
+        userId: 'u1',
+        startDate: '2026-07-21T12:00:00Z',
+        endDate: '2026-07-21T12:00:00Z'
+      })
+    ).rejects.toThrow('Fitbit API unavailable')
+    expect(saveDay).not.toHaveBeenCalled()
   })
 })

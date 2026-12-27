@@ -14,7 +14,14 @@
       ? route.query.userId
       : undefined
   )
-  const { data, refresh, status } = await useFetch('/api/admin/emails', {
+  watch(
+    userIdFilter,
+    () => {
+      page.value = 1
+    },
+    { flush: 'sync' }
+  )
+  const { data, error, refresh, status } = await useFetch('/api/admin/emails', {
     query: { page, limit, userId: userIdFilter },
     watch: [page, userIdFilter]
   })
@@ -30,10 +37,29 @@
 
   const selectedEmail = ref<any>(null)
   const isPreviewOpen = ref(false)
+  const isPreviewLoading = ref(false)
+  const previewError = ref<string | null>(null)
 
-  const openPreview = (email: any) => {
+  const openPreview = async (email: any) => {
     selectedEmail.value = email
+    previewError.value = null
     isPreviewOpen.value = true
+    isPreviewLoading.value = true
+
+    try {
+      const detail = await $fetch<any>(`/api/admin/emails/${email.id}`)
+      if (selectedEmail.value?.id === email.id) {
+        selectedEmail.value = detail
+      }
+    } catch (err: any) {
+      if (selectedEmail.value?.id === email.id) {
+        previewError.value = err.data?.message || err.message || 'Failed to load email body'
+      }
+    } finally {
+      if (selectedEmail.value?.id === email.id) {
+        isPreviewLoading.value = false
+      }
+    }
   }
 
   const isSending = ref(false)
@@ -74,7 +100,7 @@
     } catch (err: any) {
       toast.add({
         title: 'Error',
-        description: err.message || 'Failed to send email',
+        description: err.data?.message || err.message || 'Failed to send email',
         color: 'error'
       })
     } finally {
@@ -184,7 +210,15 @@
               <tbody
                 class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700"
               >
-                <tr v-if="!data?.deliveries?.length">
+                <tr v-if="error">
+                  <td colspan="6" class="px-6 py-12 text-center text-sm space-y-3">
+                    <p class="font-medium text-error">Failed to load email deliveries.</p>
+                    <UButton color="neutral" variant="outline" size="sm" @click="() => refresh()">
+                      Retry
+                    </UButton>
+                  </td>
+                </tr>
+                <tr v-else-if="!data?.deliveries?.length">
                   <td
                     colspan="6"
                     class="px-6 py-12 text-center text-sm text-gray-500 dark:text-gray-400"
@@ -296,11 +330,25 @@
             <div
               class="bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 overflow-hidden"
             >
-              <!-- Render the HTML safely using v-html -->
-              <div class="bg-white dark:bg-black p-4 h-[500px] overflow-y-auto">
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <div class="w-full" v-html="selectedEmail.htmlBody"></div>
+              <div
+                v-if="isPreviewLoading"
+                class="h-[500px] flex items-center justify-center text-sm text-gray-500"
+              >
+                Loading email preview...
               </div>
+              <div
+                v-else-if="previewError"
+                class="h-[500px] flex items-center justify-center text-sm text-error"
+              >
+                {{ previewError }}
+              </div>
+              <iframe
+                v-else
+                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                :srcdoc="selectedEmail.htmlBody || ''"
+                title="Email preview"
+                class="h-[500px] w-full border-0 bg-white"
+              />
             </div>
           </div>
         </template>

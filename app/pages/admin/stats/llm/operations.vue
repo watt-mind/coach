@@ -136,7 +136,13 @@
 
     return {
       labels: dates.map((d) =>
-        d ? new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''
+        d
+          ? new Date(d).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC'
+            })
+          : ''
       ),
       datasets: operations.map((op) => ({
         label: op.replace(/_/g, ' '),

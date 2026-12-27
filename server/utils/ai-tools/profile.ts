@@ -27,11 +27,30 @@ export const profileTools = (userId: string, timezone: string, aiSettings: AiSet
       'Get user profile details like FTP, Max HR, Weight, Age. `weight` is always in kilograms and `height` always in centimeters; `weightUnits` and `heightUnits` are only the units the athlete prefers to read. Quote `weight_display` and `height_display` to the athlete.',
     inputSchema: z.object({}),
     execute: async () => {
-      const user = await userRepository.getById(userId)
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          name: true,
+          ftp: true,
+          maxHr: true,
+          weight: true,
+          dob: true,
+          restingHr: true,
+          sex: true,
+          city: true,
+          state: true,
+          country: true,
+          timezone: true,
+          language: true,
+          weightUnits: true,
+          height: true,
+          heightUnits: true,
+          distanceUnits: true,
+          temperatureUnits: true,
+          aiPersona: true
+        }
+      })
       if (!user) return { error: 'Profile not found' }
-
-      // Filter sensitive fields manually since repository returns full user
-      // or we can just return what we need
       return {
         name: user.name,
         ftp: user.ftp,

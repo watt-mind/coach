@@ -27,13 +27,14 @@ const workout = (title: string, extra: Record<string, unknown>) => ({
 
 describe('POST /api/plans/:id/save-template', () => {
   const create = vi.fn()
+  const createPlan = vi.fn(async () => ({ id: 'template-1' }))
 
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getServerSession).mockResolvedValue({ user: { id: 'user-1' } } as any)
     vi.mocked((prisma as any).$transaction).mockImplementation(async (fn: any) =>
       fn({
-        trainingPlan: { create: vi.fn(async () => ({ id: 'template-1' })), update: vi.fn() },
+        trainingPlan: { create: createPlan, update: vi.fn() },
         trainingBlock: { create: vi.fn(async () => ({ id: 'block-1' })) },
         trainingWeek: { create: vi.fn(async () => ({ id: 'week-1' })) },
         plannedWorkout: { create }
@@ -89,5 +90,49 @@ describe('POST /api/plans/:id/save-template', () => {
     })
     expect(structured).toMatchObject({ durationSec: 1200, tss: 20 })
     expect(structured).not.toHaveProperty('distanceMeters')
+  })
+
+  it('saves templates as private and computes dayIndex using UTC weekday', async () => {
+    const getDaySpy = vi.spyOn(Date.prototype, 'getDay').mockReturnValue(1)
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      visibility: 'PUBLIC',
+      accessState: 'FREE',
+      blocks: [
+        {
+          weeks: [
+            {
+              weekNumber: 1,
+              workouts: [
+                // 2026-01-06 is Tuesday UTC (getUTCDay() = 2 -> dayIndex = 1; mocked local getDay() = 1 -> 0)
+                workout('tuesday', {
+                  date: new Date('2026-01-06T00:00:00.000Z'),
+                  durationSec: 3600,
+                  tss: 50
+                })
+              ]
+            }
+          ]
+        }
+      ]
+    })
+
+    try {
+      const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+        .default as any
+
+      await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+
+      expect(createPlan).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          visibility: 'PRIVATE',
+          accessState: 'PRIVATE',
+          slug: null
+        })
+      })
+      expect(create.mock.calls[0]![0].data.dayIndex).toBe(1)
+    } finally {
+      getDaySpy.mockRestore()
+    }
   })
 })

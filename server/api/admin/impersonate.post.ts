@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const actorId = user.originalUserId || user.id
+  const actorEmail = user.originalUserEmail || user.email
   if (actorId === userId) {
     throw createError({
       statusCode: 400,
@@ -56,7 +57,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  console.log('[Impersonate] Admin', user.id, 'impersonating', userToImpersonate.id)
+  console.log('[Impersonate] Admin', actorId, 'impersonating', userToImpersonate.id)
 
   // Set impersonation cookie - this is what the session utility checks for.
   // It only applies to the sign-in session that started the impersonation.
@@ -71,8 +72,8 @@ export default defineEventHandler(async (event) => {
     event,
     IMPERSONATION_META_COOKIE,
     JSON.stringify({
-      adminId: user.id,
-      adminEmail: user.email,
+      adminId: actorId,
+      adminEmail: actorEmail,
       impersonatedUserId: userId,
       impersonatedUserEmail: userToImpersonate.email
     }),

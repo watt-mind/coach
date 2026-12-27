@@ -32,10 +32,11 @@ export default defineEventHandler(async (event) => {
         workout: updatedWorkout
       }
     } catch (error: any) {
+      if (error?.statusCode && error.statusCode < 500) throw error
       console.error('Error publishing workout to ROUVY:', error)
       throw createError({
-        statusCode: error.statusCode || 500,
-        message: error.message || 'Failed to sync workout with ROUVY'
+        statusCode: 500,
+        message: 'Failed to sync workout with ROUVY'
       })
     }
   }

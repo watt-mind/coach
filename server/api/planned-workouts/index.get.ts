@@ -75,7 +75,36 @@ export default defineEventHandler(async (event) => {
     startDate,
     endDate,
     independentOnly,
-    limit
+    limit,
+    select: {
+      id: true,
+      userId: true,
+      externalId: true,
+      date: true,
+      title: true,
+      description: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      distanceMeters: true,
+      tss: true,
+      workIntensity: true,
+      completed: true,
+      completionStatus: true,
+      startTime: true,
+      structuredWorkout: true,
+      lastGenerationSettingsSnapshot: true,
+      createdFromSettingsSnapshot: true,
+      fuelingStrategy: true,
+      targetArea: true,
+      managedBy: true,
+      trainingWeekId: true,
+      syncStatus: true,
+      modifiedLocally: true,
+      shareToken: true,
+      createdAt: true,
+      updatedAt: true
+    }
   })
 
   return plannedWorkouts

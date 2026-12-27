@@ -220,13 +220,19 @@
   const { refresh: refreshRuns } = useUserRuns()
 
   // Sticky Hover Logic
-  let hoverTimeout: any = null
+  let hoverTimeout: ReturnType<typeof setTimeout> | null = null
+  let closeTimer: ReturnType<typeof setTimeout> | null = null
   function onMouseEnter() {
-    if (hoverTimeout) clearTimeout(hoverTimeout)
+    if (hoverTimeout) {
+      clearTimeout(hoverTimeout)
+      hoverTimeout = null
+    }
     isHovered.value = true
   }
   function onMouseLeave() {
+    if (hoverTimeout) clearTimeout(hoverTimeout)
     hoverTimeout = setTimeout(() => {
+      hoverTimeout = null
       isHovered.value = false
     }, 3000) // Keep it expanded for 3s after mouse leaves
   }
@@ -288,24 +294,42 @@
 
   // Auto-scroll logic
   watch(
-    () => chatMessages.value,
+    () => {
+      const msgs = chatMessages.value
+      const last = msgs.at(-1)
+      const parts = last?.parts || []
+      const lastPart = parts.at(-1) as any
+      return `${msgs.length}:${parts.length}:${typeof lastPart?.text === 'string' ? lastPart.text.length : 0}`
+    },
     () => {
       nextTick(() => {
         if (scrollContainer.value) {
           scrollContainer.value.scrollTop = scrollContainer.value.scrollHeight
         }
       })
-    },
-    { deep: true }
+    }
   )
 
   async function closeChat() {
     isExpanded.value = false
+    if (closeTimer) clearTimeout(closeTimer)
     // Reset state so the next interaction starts a fresh room
-    setTimeout(() => {
+    closeTimer = setTimeout(() => {
+      closeTimer = null
       resetChat()
     }, 500) // Wait for transition to finish
   }
+
+  onBeforeUnmount(() => {
+    if (hoverTimeout) {
+      clearTimeout(hoverTimeout)
+      hoverTimeout = null
+    }
+    if (closeTimer) {
+      clearTimeout(closeTimer)
+      closeTimer = null
+    }
+  })
 
   function toggleExpand() {
     if (chatMessages.value.length > 0) {

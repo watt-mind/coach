@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "周平均",
   "pp_longest_workout_short": "最长训练",
   "pp_access_note": "这是查看完整计划的私密链接。",
+  "pp_access_note_preview": "这是查看此计划预览的私密链接。",
+  "pp_access_preview_empty": "此预览尚无示例周。请向教练索取完整计划的链接。",
   "pp_owner_view": "这是访客看到的页面。",
   "pp_hours_by_week": "每周训练小时数"
 }

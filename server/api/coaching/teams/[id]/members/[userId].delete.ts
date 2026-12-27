@@ -66,9 +66,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (target.role === 'OWNER') {
-    const ownerCount = await teamRepository.countActiveMembersWithRole(teamId, 'OWNER')
-    if (ownerCount <= 1) {
+  const outcome = await teamRepository.removeTeamMemberSafely(teamId, targetUserId)
+  if (!outcome.ok) {
+    if (outcome.reason === 'LAST_OWNER') {
       throw createError({
         statusCode: 400,
         message: isSelf
@@ -76,9 +76,8 @@ export default defineEventHandler(async (event) => {
           : 'Cannot remove the last team owner'
       })
     }
+    throw createError({ statusCode: 404, message: 'Team member not found' })
   }
-
-  await teamRepository.removeTeamMember(teamId, targetUserId)
 
   return { success: true }
 })

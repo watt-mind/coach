@@ -482,4 +482,160 @@ describe('metabolicService fixes and batching parity', () => {
 
     expect(batched).toEqual(oneByOne)
   })
+
+  it('produces identical daily timeline, wave points, and range fueling plans with preloaded windows', async () => {
+    const nutritionRows = [
+      {
+        id: 'n-13',
+        date: new Date('2026-02-13T00:00:00.000Z'),
+        carbs: 280,
+        calories: 2300,
+        breakfast: [{ name: 'Oats', carbs: 80, calories: 450, date: '08:00' }],
+        lunch: [{ name: 'Pasta', carbs: 110, calories: 700, date: '13:00' }],
+        dinner: [{ name: 'Rice', carbs: 90, calories: 650, date: '19:00' }],
+        snacks: [],
+        startingGlycogenPercentage: 78,
+        startingFluidDeficit: 100,
+        endingGlycogenPercentage: 84,
+        endingFluidDeficit: 50
+      },
+      {
+        id: 'n-14',
+        date: new Date('2026-02-14T00:00:00.000Z'),
+        carbs: 240,
+        calories: 2100,
+        breakfast: [{ name: 'Oats', carbs: 70, calories: 400, date: '08:00' }],
+        lunch: [{ name: 'Rice', carbs: 90, calories: 600, date: '13:00' }],
+        dinner: [{ name: 'Potatoes', carbs: 80, calories: 600, date: '19:30' }],
+        snacks: [],
+        startingGlycogenPercentage: 84,
+        startingFluidDeficit: 50,
+        endingGlycogenPercentage: 80,
+        endingFluidDeficit: 120
+      },
+      {
+        id: 'n-15',
+        date: new Date('2026-02-15T00:00:00.000Z'),
+        carbs: 90,
+        calories: 550,
+        breakfast: [{ name: 'Bagel', carbs: 90, calories: 550, date: '08:30' }],
+        lunch: [],
+        dinner: [],
+        snacks: [],
+        startingGlycogenPercentage: 80,
+        startingFluidDeficit: 120
+      }
+    ]
+    const completedWorkouts = [
+      {
+        id: 'w-14',
+        title: 'Tempo Ride',
+        type: 'Ride',
+        date: new Date('2026-02-14T10:00:00.000Z'),
+        durationSec: 5400,
+        intensity: 0.85,
+        calories: 1100,
+        kilojoules: 1100,
+        plannedWorkoutId: null
+      }
+    ]
+    const plannedWorkouts = [
+      {
+        id: 'p-15',
+        title: 'Threshold Intervals',
+        type: 'Ride',
+        date: new Date('2026-02-15T00:00:00.000Z'),
+        startTime: '16:00',
+        durationSec: 4500,
+        workIntensity: 0.9,
+        tss: 95,
+        completed: false,
+        completionStatus: 'PENDING'
+      }
+    ]
+
+    const inRange = (rows: any[], start?: Date, end?: Date) =>
+      rows.filter((r) => (!start || r.date >= start) && (!end || r.date <= end))
+
+    vi.mocked(nutritionRepository.getForUser).mockImplementation(
+      async (_uid, opts: any) => inRange(nutritionRows, opts?.startDate, opts?.endDate) as any
+    )
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async (_uid, d) => {
+      const key = d.toISOString().split('T')[0]
+      return (nutritionRows.find((r) => r.date.toISOString().split('T')[0] === key) ?? null) as any
+    })
+    vi.mocked(workoutRepository.getForUser).mockImplementation(
+      async (_uid, opts: any) => inRange(completedWorkouts, opts?.startDate, opts?.endDate) as any
+    )
+    vi.mocked(prisma.workout.findMany).mockImplementation(
+      (async (args: any) =>
+        inRange(completedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any) as any
+    )
+    vi.mocked(plannedWorkoutRepository.list).mockImplementation(
+      async (_uid, opts: any) => inRange(plannedWorkouts, opts?.startDate, opts?.endDate) as any
+    )
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation(
+      (async (args: any) =>
+        inRange(plannedWorkouts, args?.where?.date?.gte, args?.where?.date?.lte) as any) as any
+    )
+
+    const targetDate = new Date('2026-02-15T00:00:00.000Z')
+    const now = new Date('2026-02-15T12:00:00.000Z')
+    const preloadedWindow = await metabolicService.preloadMetabolicStateWindow(
+      userId,
+      targetDate,
+      undefined,
+      now
+    )
+
+    const statePreloaded = await metabolicService.getMetabolicStateForDate(
+      userId,
+      targetDate,
+      0,
+      preloadedWindow
+    )
+    const timelinePreloaded = await metabolicService.getDailyTimeline(
+      userId,
+      targetDate,
+      statePreloaded.startingGlycogen,
+      statePreloaded.startingFluid,
+      now,
+      preloadedWindow
+    )
+    const timelineDirect = await metabolicService.getDailyTimeline(
+      userId,
+      targetDate,
+      statePreloaded.startingGlycogen,
+      statePreloaded.startingFluid,
+      now,
+      null
+    )
+    expect(timelinePreloaded.points).toEqual(timelineDirect.points)
+    expect(timelinePreloaded.liveStatus).toEqual(timelineDirect.liveStatus)
+
+    const plansPreloaded = await metabolicService.calculateFuelingPlansForRange(
+      userId,
+      new Date('2026-02-14T00:00:00.000Z'),
+      targetDate,
+      {
+        persist: false,
+        preloaded: {
+          timezone: 'UTC',
+          settings: baseSettings,
+          user: { weight: 70, weightSourceMode: 'MANUAL', ftp: 250, dashboardSettings: null },
+          weightKg: 70,
+          nutrition: nutritionRows,
+          workouts: completedWorkouts,
+          plannedWorkouts
+        }
+      }
+    )
+    const plansDirect = await metabolicService.calculateFuelingPlansForRange(
+      userId,
+      new Date('2026-02-14T00:00:00.000Z'),
+      targetDate,
+      { persist: false }
+    )
+    expect(plansPreloaded).toEqual(plansDirect)
+  })
 })

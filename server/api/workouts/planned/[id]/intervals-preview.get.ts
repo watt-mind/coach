@@ -1,5 +1,7 @@
 import { prisma } from '../../../../utils/db'
+import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import { getServerSession } from '../../../../utils/session'
+import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
 import { serializeCanonicalForIntervals } from '../../../../utils/canonical-workout-serializer'
 
 export default defineEventHandler(async (event) => {
@@ -30,7 +32,7 @@ export default defineEventHandler(async (event) => {
   if (workout.userId !== userId) {
     throw createError({ statusCode: 403, message: 'Access denied' })
   }
-  if (!workout.structuredWorkout) {
+  if (!hasRenderableStructure(workout.structuredWorkout)) {
     return {
       intervalsDescription: '',
       hasStructure: false,
@@ -38,6 +40,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
   const intervalsDescription = serializeCanonicalForIntervals({
     title: workout.title,
     description: workout.description || '',
@@ -45,7 +48,10 @@ export default defineEventHandler(async (event) => {
     structure: workout.structuredWorkout,
     zoneProfileSnapshot: (workout.structuredWorkout as any)?.zoneProfileSnapshot,
     workout,
-    liveUserFtp: workout.user?.ftp
+    liveSportSettings: sportSettings,
+    liveUserFtp: workout.user?.ftp,
+    // The other uses show the text for Intervals.icu, which reads no bpm.
+    exactTargets: getQuery(event).for === 'editor'
   })
   return {
     intervalsDescription,

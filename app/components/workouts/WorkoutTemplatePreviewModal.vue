@@ -9,6 +9,7 @@
         <WorkoutTemplatePreview
           :template="template"
           :user-ftp="userFtp"
+          :sport-settings="sportSettings"
           :loading="loading"
           :generating="generating"
           @view="$emit('view')"
@@ -76,6 +77,7 @@
 
   const template = ref<any>(null)
   const userFtp = ref<number | undefined>(undefined)
+  const sportSettings = ref<any>(null)
   const loading = ref(false)
   const generating = ref(false)
 
@@ -89,6 +91,7 @@
       })
       template.value = data.template
       userFtp.value = data.userFtp
+      sportSettings.value = data.sportSettings
     } catch (error) {
       console.error('Failed to fetch template', error)
     } finally {

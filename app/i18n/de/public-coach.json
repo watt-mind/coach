@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "Wochendurchschnitt",
   "pp_longest_workout_short": "Längstes Workout",
   "pp_access_note": "Du hast einen privaten Link zum vollständigen Plan.",
+  "pp_access_note_preview": "Du hast einen privaten Link zu einer Vorschau dieses Plans.",
+  "pp_access_preview_empty": "Diese Vorschau enthält noch keine Beispielwochen. Bitte den Coach um einen Link zum vollständigen Plan.",
   "pp_owner_view": "So sehen Besucher deine Seite.",
   "pp_hours_by_week": "Trainingsstunden pro Woche"
 }

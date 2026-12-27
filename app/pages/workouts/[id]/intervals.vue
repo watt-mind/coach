@@ -176,6 +176,10 @@
   import { useTranslate } from '@tolgee/vue'
   import { isRideWorkoutType } from '~/utils/metrics'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { serverError } = useServerMessage()
   const { t } = useTranslate('workout')
   const { enumLabel } = useEnumLabel()

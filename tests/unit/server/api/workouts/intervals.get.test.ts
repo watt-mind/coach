@@ -416,6 +416,25 @@ describe('GET /api/workouts/[id]/intervals shared detection candidate (CW-434)',
     } as any)
   })
 
+  it('keeps unavailable metrics absent on short recordings with out-of-bounds laps', async () => {
+    const time = Array.from({ length: 120 }, (_, i) => i)
+    mountWorkout({
+      type: 'Ride',
+      streams: {
+        time,
+        watts: time.map((t) => (t < 30 ? 0 : 180)),
+        heartrate: time.map(() => 130),
+        cadence: [85],
+        velocity: [5]
+      },
+      laps: [{ type: 'WORK', start_index: 150, end_index: 200, duration: 50 }]
+    })
+    const result: any = await (await getHandler())(event() as any)
+    expect.soft(result.advanced.decoupling).toBeNull()
+    for (const key of ['avg_power', 'max_power', 'avg_pace', 'avg_cadence'])
+      expect.soft(result.intervals[0][key]).toBeUndefined()
+  })
+
   it('segments a power-metered run on pace, and renders exactly what the arbitration scores', async () => {
     // Both streams are present and full length. The endpoint used to take watts first
     // regardless of sport, so the chart showed a power-detected segmentation while the

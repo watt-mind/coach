@@ -183,3 +183,18 @@ describe('plan adherence of an activity that is corrected during the analysis', 
     )
   })
 })
+
+it('passes the athlete references to both interval selectors', async () => {
+  const facts = await import('../../../server/utils/workout-analysis-facts')
+  const { buildPlanAdherencePrompt } = await import('../../../trigger/analyze-plan-adherence')
+  const format = vi.spyOn(facts, 'formatActualIntervalsForPrompt')
+  const source = vi.spyOn(facts, 'getActualIntervalsSourceForAnalysis')
+  const workout = { user: {}, type: 'Ride' },
+    plan = { title: 'Easy' }
+  const refs = { ftp: 250, maxHr: 190, lthr: 160, thresholdPace: 4 }
+  buildPlanAdherencePrompt(workout, plan, refs)
+  for (const selector of [format, source]) {
+    expect(selector).toHaveBeenCalledWith(workout, plan, expect.objectContaining(refs))
+    selector.mockRestore()
+  }
+})

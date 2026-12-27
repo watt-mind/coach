@@ -36,6 +36,14 @@
 
     <template #body>
       <ClientOnly>
+        <template #fallback>
+          <div class="space-y-4 sm:space-y-6">
+            <USkeleton class="h-10 w-48" />
+            <USkeleton class="h-32 w-full rounded-xl" />
+            <USkeleton class="h-72 w-full rounded-xl" />
+            <USkeleton class="h-64 w-full rounded-xl" />
+          </div>
+        </template>
         <div class="relative space-y-4 sm:space-y-6">
           <FitnessSettingsModal v-model:open="isSettingsModalOpen" />
           <FitnessHrvRhrSettingsModal v-model:open="isHrvRhrSettingsModalOpen" />
@@ -79,7 +87,7 @@
             :wellness-events="wellnessEvents"
             :loading="loading"
             :note="hrvNote"
-            :plugins="[ChartDataLabels]"
+            :plugins="chartPlugins"
             @settings="isHrvRhrSettingsModalOpen = true"
           />
 
@@ -90,9 +98,9 @@
             :summary="sleepSummary"
             :loading="loading"
             :data="sleepTrendData"
-            :options="getChartOptions('sleep')"
+            :options="chartOptionsByKey.sleep"
             :settings="chartSettings.sleep"
-            :plugins="[ChartDataLabels]"
+            :plugins="chartPlugins"
             @settings="openChartSettings('sleep', t('chart_label_sleep'))"
           />
 
@@ -130,9 +138,9 @@
               :summary="chart.summary"
               :loading="loading"
               :data="chartDataByKey[chart.key]"
-              :options="getChartOptions(chart.key)"
+              :options="chartOptionsByKey[chart.key]"
               :settings="chartSettings[chart.key]"
-              :plugins="[ChartDataLabels]"
+              :plugins="chartPlugins"
               @settings="openChartSettings(chart.key, chart.settingsTitle)"
             />
 
@@ -198,7 +206,6 @@
 <script setup lang="ts">
   import { chartAlpha, chartColors, type ChartColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
-  import { Line, Bar } from 'vue-chartjs'
   import ChartDataLabels from 'chartjs-plugin-datalabels'
   import FitnessSettingsModal from '~/components/fitness/FitnessSettingsModal.vue'
   import FitnessHrvRhrSettingsModal from '~/components/fitness/FitnessHrvRhrSettingsModal.vue'
@@ -1147,6 +1154,8 @@
   )
 
   // Chart options
+  const chartPlugins = [ChartDataLabels]
+
   const baseChartOptions = computed(() => ({
     responsive: true,
     maintainAspectRatio: false,
@@ -1346,6 +1355,24 @@
 
     return opts
   }
+
+  const CHART_OPTION_KEYS = [
+    'recovery',
+    'readinessEstimate',
+    'sleep',
+    'hrv',
+    'restingHr',
+    'weight',
+    'bp'
+  ] as const
+
+  const chartOptionsByKey = computed<Record<(typeof CHART_OPTION_KEYS)[number], any>>(() => {
+    const map = {} as Record<(typeof CHART_OPTION_KEYS)[number], any>
+    for (const key of CHART_OPTION_KEYS) {
+      map[key] = getChartOptions(key)
+    }
+    return map
+  })
 
   watch([filterRecovery, filterSleep], () => {
     currentPage.value = 1

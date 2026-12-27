@@ -11,6 +11,7 @@
 
   const props = defineProps<{
     personalBests: any[]
+    pendingBackfill?: boolean
   }>()
 
   const categories = computed(() => [
@@ -124,8 +125,10 @@
       </ul>
     </section>
 
+    <UiPageSkeleton v-if="personalBests.length === 0 && pendingBackfill" />
+
     <UiEmptyState
-      v-if="personalBests.length === 0"
+      v-else-if="personalBests.length === 0"
       icon="i-ph-trophy-bold"
       :title="t('trophy_empty_title')"
       :description="t('trophy_empty_description')"

@@ -246,8 +246,15 @@
   function oauthCancellationPath(): string | null {
     try {
       const url = new URL(callbackUrl, window.location.origin)
-      if (url.origin !== window.location.origin || url.pathname !== '/api/oauth/authorize') {
+      if (
+        url.origin !== window.location.origin ||
+        (url.pathname !== '/api/oauth/authorize' && url.pathname !== '/oauth/authorize')
+      ) {
         return null
+      }
+      url.pathname = '/api/oauth/authorize'
+      if (!url.searchParams.get('response_type')) {
+        url.searchParams.set('response_type', 'code')
       }
       url.searchParams.set('action', 'deny')
       return `${url.pathname}${url.search}`

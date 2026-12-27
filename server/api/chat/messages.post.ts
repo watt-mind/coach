@@ -82,9 +82,11 @@ export default defineEventHandler(async (event) => {
       (part: any) => part?.type !== 'tool-approval-response' || part.approved !== false
     )
   // A repeated send of a message that is already being answered costs nothing.
-  const isAccepted =
-    typeof lastMessage?.id === 'string' &&
-    !!(await chatTurnService.findLatestTurnForMessage(lastMessage.id))
+  const existingLastMessageTurn =
+    typeof lastMessage?.id === 'string'
+      ? await chatTurnService.findLatestTurnForMessage(lastMessage.id)
+      : null
+  const isAccepted = Boolean(existingLastMessageTurn)
   if (!isApproval && !isAccepted) {
     try {
       await checkQuota(userId, 'chat')
@@ -232,7 +234,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'Could not identify the triggering message.' })
   }
 
-  let turn = await chatTurnService.findLatestTurnForMessage(triggerMessageId)
+  let turn =
+    triggerMessageId === lastMessage?.id
+      ? existingLastMessageTurn
+      : await chatTurnService.findLatestTurnForMessage(triggerMessageId)
 
   if (!turn) {
     const approvalLineageId = isToolContinuationTurn

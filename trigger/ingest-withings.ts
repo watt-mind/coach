@@ -40,6 +40,12 @@ import { isIntegrationAuthError } from '../server/utils/integration-errors'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import type { IngestionResult } from './types'
 
+function isWithingsScopeDeniedError(error: unknown): boolean {
+  const statusCode = (error as { statusCode?: number } | null)?.statusCode
+  if (statusCode === 403) return true
+  return error instanceof Error && /\bStatus 403\b/i.test(error.message)
+}
+
 export const ingestWithingsTask = task({
   id: 'ingest-withings',
   queue: withingsIngestionQueue,
@@ -98,6 +104,7 @@ export const ingestWithingsTask = task({
     let failedMeasureCount = 0
     let failedSleepCount = 0
     let failedWorkoutCount = 0
+    const fetchErrors: unknown[] = []
 
     try {
       const settings = (integration.settings as Record<string, any> | null) || {}
@@ -266,11 +273,13 @@ export const ingestWithingsTask = task({
             }
           }
         } catch (error) {
-          // A 601 is not a "sleep didn't work, carry on" error — the whole application is
-          // rate-limited, so continuing would just burn more quota and, worse, let the run
-          // report SUCCESS while silently skipping data. Auth failures also abort the run.
           if (isWithingsRateLimitError(error) || isIntegrationAuthError(error)) throw error
-          logger.error('[Withings Ingest] Error fetching sleep', { error })
+          if (isWithingsScopeDeniedError(error)) {
+            logger.warn('[Withings Ingest] Sleep scope not granted; skipping sleep', { error })
+          } else {
+            logger.error('[Withings Ingest] Error fetching sleep', { error })
+            fetchErrors.push(error)
+          }
         }
       }
 
@@ -366,7 +375,7 @@ export const ingestWithingsTask = task({
               // Same reasoning as the sleep block: this catch runs once per workout, so
               // swallowing a rate limit here would hammer Withings for every remaining
               // workout in the run.
-              if (isWithingsRateLimitError(e)) throw e
+              if (isWithingsRateLimitError(e) || isIntegrationAuthError(e)) throw e
               logger.warn(
                 `[Withings Ingest] Failed to fetch intraday data for workout ${wWorkout.id}`,
                 { error: e }
@@ -422,11 +431,22 @@ export const ingestWithingsTask = task({
             }
           }
         } catch (error) {
-          if (isWithingsRateLimitError(error)) throw error
-          logger.error('[Withings Ingest] Error fetching workouts', { error })
+          if (isWithingsRateLimitError(error) || isIntegrationAuthError(error)) throw error
+          if (isWithingsScopeDeniedError(error)) {
+            logger.warn('[Withings Ingest] Activity scope not granted; skipping workouts', {
+              error
+            })
+          } else {
+            logger.error('[Withings Ingest] Error fetching workouts', { error })
+            fetchErrors.push(error)
+          }
         }
       } else {
         logger.log('[Withings Ingest] Workouts Disabled - Skipping')
+      }
+
+      if (fetchErrors.length > 0) {
+        throw fetchErrors[0]
       }
 
       // A single bad record is only logged, or it would fail every sync until it is out of the

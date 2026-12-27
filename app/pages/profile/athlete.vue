@@ -700,6 +700,10 @@
   import { type DateValue, getLocalTimeZone, today as getTodayDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 
+  definePageMeta({
+    middleware: 'auth'
+  })
+
   const { t } = useTranslate('profile')
   const toast = useToast()
   const { formatDate, formatShortDate } = useFormat()

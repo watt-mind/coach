@@ -4,17 +4,22 @@ import { mockNuxtImport } from '@nuxt/test-utils/runtime'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useRecommendationStore } from '../../../../app/stores/recommendations'
+import { useReportStore } from '../../../../app/stores/reports'
 
 const tasks = vi.hoisted(() => ({
+  completed: new Map<string, (run: any) => Promise<void>>(),
   failed: new Map<string, { handler: () => Promise<void>; options?: { statuses: string[] } }>(),
   toast: undefined as ((entry: unknown) => void) | undefined
 }))
 
-mockNuxtImport('useToast', () => () => ({ add: (entry: unknown) => tasks.toast?.(entry) }))
+mockNuxtImport('useToast', () => () => ({
+  toasts: { value: [] },
+  add: (entry: unknown) => tasks.toast?.(entry)
+}))
 mockNuxtImport('useAppTranslate', () => () => ({ t: (key: string) => key }))
 mockNuxtImport('useUserRuns', () => () => ({ refresh: vi.fn() }))
 mockNuxtImport('useUserRunsState', () => () => ({
-  onTaskCompleted: vi.fn(),
+  onTaskCompleted: (task: string, handler: any) => tasks.completed.set(task, handler),
   onTaskFailed: (task: string, handler: () => Promise<void>, options?: { statuses: string[] }) => {
     tasks.failed.set(task, { handler, options })
   }
@@ -110,5 +115,67 @@ describe('useRecommendationStore Pinia Store', () => {
     await store.fetchTodayWorkout()
 
     expect(store.workoutsFailed).toBe(false)
+  })
+})
+
+describe('generation outcomes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    tasks.toast = vi.fn()
+    vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  })
+  it.each([{ success: false }, { success: true, skipped: true }])(
+    'does not announce success for %j',
+    async (output) => {
+      const store = useRecommendationStore()
+      const reports = useReportStore()
+      store.generating = true
+      store.generatingAdHoc = true
+      reports.generating = true
+      for (const task of [
+        'recommend-today-activity',
+        'generate-ad-hoc-workout',
+        'generate-report'
+      ]) {
+        await tasks.completed.get(task)!({ output })
+        expect(tasks.toast).not.toHaveBeenCalledWith(expect.objectContaining({ color: 'success' }))
+        expect(tasks.failed.get(task)?.options?.statuses).toEqual(
+          expect.arrayContaining(['CANCELED', 'TIMED_OUT'])
+        )
+      }
+      expect(store.generating).toBe(false)
+      expect(reports.generating).toBe(false)
+      expect(store.generatingAdHoc).toBe(false)
+    }
+  )
+  it('skips overlapping reports and advances by the number of rows fetched', async () => {
+    const reports = useReportStore()
+    const rows = Array.from({ length: 40 }, (_, id) => ({ id: String(id) }))
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce(rows.slice(0, 21))
+      .mockResolvedValueOnce(rows.slice(19, 40))
+      .mockResolvedValueOnce(rows.slice(39))
+    vi.stubGlobal('$fetch', fetchPage)
+    await reports.fetchReports()
+    await reports.fetchReports(true)
+    expect(reports.reports).toEqual(rows.slice(0, 39))
+    await reports.fetchReports(true)
+    expect(fetchPage).toHaveBeenLastCalledWith('/api/reports', { query: { limit: 21, offset: 40 } })
+    expect(reports.reports).toEqual(rows)
+    expect(reports.hasMore).toBe(false)
+  })
+  it('loads older summaries without losing the first page', async () => {
+    const reports = useReportStore()
+    const rows = Array.from({ length: 21 }, (_, id) => ({ id }))
+    const fetchPage = vi.fn().mockResolvedValueOnce(rows).mockResolvedValueOnce(rows.slice(20))
+    vi.stubGlobal('$fetch', fetchPage)
+    await reports.fetchReports()
+    expect(reports.reports).toHaveLength(20)
+    expect(reports.hasMore).toBe(true)
+    await reports.fetchReports(true)
+    expect(reports.reports).toEqual(rows)
+    expect(reports.hasMore).toBe(false)
+    expect(fetchPage).toHaveBeenLastCalledWith('/api/reports', { query: { limit: 21, offset: 20 } })
   })
 })

@@ -6,7 +6,8 @@ import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { describeEventDates, multiDayEventGuidance } from '../server/utils/event-schedule'
 import { formatPromptDistanceUnitRule, formatPromptHeight } from '../server/utils/ai-prompt-format'
 import { prisma } from '../server/utils/db'
-import { resolveNewWorkoutStartTime } from '../server/utils/default-start-time'
+import { createStartTimePicker, hasTimeSlots } from '../server/utils/start-time-slots'
+import { isRestWeek } from '../shared/rest-week'
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
@@ -174,8 +175,8 @@ export async function runGenerateTrainingBlock(
     logger.log('[GenerateBlock] The plan has ended, skipping generation', { blockId })
     return { success: true, blockId, skipped: true }
   }
+  // Plans from the library have no goal.
   const goal = block.plan.goal
-  if (!goal) throw new Error('Training plan goal not found')
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -217,6 +218,7 @@ export async function runGenerateTrainingBlock(
           title: true,
           type: true,
           durationSec: true,
+          startTime: true,
           tss: true
         }
       })
@@ -263,9 +265,10 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   // 2. Prepare Context Data
   // Map existing weeks to get volume targets before we delete them
   const volumeTargets = block.weeks
-    .map(
-      (w) =>
-        `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
+    .map((w) =>
+      isRestWeek(w)
+        ? `Week ${w.weekNumber}: 0 mins - the athlete takes this week off. NO workouts.`
+        : `Week ${w.weekNumber}: ${w.volumeTargetMinutes} mins (TSS ~${w.tssTarget})${w.isRecovery ? ' - recovery week' : ''}`
     )
     .join('\n')
 
@@ -337,7 +340,9 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     })
 
     // Format for Prompt
-    const daysText = validDays
+    const storedWeek = block.weeks.find((w) => w.weekNumber === i + 1)
+    const plannableDays = storedWeek && isRestWeek(storedWeek) ? [] : validDays
+    const daysText = plannableDays
       .map((d) => {
         const dayName = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
         const dStr = formatDateUTC(d)
@@ -345,7 +350,9 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       })
       .join(', ')
 
-    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || 'All days in this week are in the past. Provide focus/explanation but NO workouts.'}\n`
+    const noDaysText =
+      validDays.length === 0 ? 'All days in this week are in the past.' : 'The week is off.'
+    calendarContext += `Week ${i + 1} (${formatDateUTC(weekStart)} to ${formatDateUTC(weekEnd)}): ${daysText || `${noDaysText} Provide focus/explanation but NO workouts.`}\n`
 
     // Next week starts next day
     currentCursor = new Date(weekEnd)
@@ -353,6 +360,15 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   }
 
   logger.log('[GenerateBlock] Calendar schedules generated', { count: weekSchedules.length })
+  // In a plan started in the past, the first weeks have no days left. A week off has no workouts.
+  const structureWeekNumber =
+    triggerStructureForWeekNumber &&
+    weekSchedules.find(
+      (s) =>
+        s.weekNumber >= triggerStructureForWeekNumber &&
+        s.validDays.length > 0 &&
+        !block.weeks.some((w) => w.weekNumber === s.weekNumber && isRestWeek(w))
+    )?.weekNumber
 
   // 3. Build Prompt
   const rhythmLabel =
@@ -363,21 +379,32 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
       5: '4:1 (Professional)'
     }[block.plan.recoveryRhythm as 2 | 3 | 4 | 5] || '3:1 (Standard)'
 
+  const events = goal?.events ?? []
   const eventsList =
-    goal.events && goal.events.length > 0
-      ? goal.events
+    events.length > 0
+      ? events
           .map(
             (e: any) =>
               `- [Priority ${e.priority || 'B'}] ${e.title}: ${describeEventDates(e)} (${e.type || 'Race'})`
           )
           .join('\n')
-      : `- Primary Event Date: ${formatStoredDay(goal.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
+      : `- Primary Event Date: ${formatStoredDay(goal?.eventDate || block.plan.targetDate || userLocalToday, timezone)}`
+
+  const goalContext = goal
+    ? `TRAINING GOAL:
+- Goal Title: ${goal.title}
+- Events:
+${eventsList}
+${multiDayEventGuidance(events)}`
+    : `TRAINING PLAN (no goal or event is set, so follow the plan itself):
+- Plan Name: ${block.plan.name || 'Training Plan'}
+- Plan Description: ${block.plan.description || 'None'}`
 
   // The two days before a race can fall into the block before the race's own.
   const daysToSchedule = new Set(
     weekSchedules.flatMap((week) => week.validDays.map((day) => formatDateUTC(day)))
   )
-  const bRaceTapers = (goal.events || []).flatMap((e: any) => {
+  const bRaceTapers = events.flatMap((e: any) => {
     if ((e.priority || 'B') !== 'B') return []
     const taperDays = [2, 1]
       .map((back) =>
@@ -438,12 +465,8 @@ NOTE: These instructions take precedence over "Allowed Workout Types" or standar
 `
     : ''
 }
-TRAINING GOAL:
-- Goal Title: ${goal.title}
-- Events:
-${eventsList}
-${multiDayEventGuidance(goal.events)}
-- Strategy: ${block.plan.strategy}
+${goalContext}
+- Strategy: ${block.plan.strategy || 'Not set'}
 
 TRAINING PLAN OVERVIEW (Macrocycle):
 Total Duration: ${totalPlanWeeks} weeks
@@ -503,7 +526,7 @@ ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS t
 - Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to a light Ride/Run or Rest.
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
-- Explicitly connect each week focus to event demands and phase goals (base/build/peak/taper).
+- Explicitly connect each week focus to ${goal ? 'event demands and ' : ''}phase goals (base/build/peak/taper).
 - Manage hard session spacing to avoid clustering high neuromuscular and metabolic stress on consecutive days.
 - **Weekly Focus Details:**
   - focus_key: MUST be selected from the "ALLOWED FOCUS KEYS" list below.
@@ -577,7 +600,8 @@ Return valid JSON matching the schema provided.`
       volumeTargetMinutes: original?.volumeTargetMinutes ?? null,
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
-      allowedDaysOfWeek: schedule.validDays.map((d) => d.getUTCDay())
+      allowedDaysOfWeek:
+        original && isRestWeek(original) ? [] : schedule.validDays.map((d) => d.getUTCDay())
     }
   })
 
@@ -637,7 +661,14 @@ Return valid JSON matching the schema provided.`
 
   // Completed, linked and past workouts are the athlete's history: they are never
   // replaced, only moved to the new week that covers their date.
-  let keptWorkouts: Array<{ id: string; date: Date; type: string | null; managedBy: string }> = []
+  let keptWorkouts: Array<{
+    id: string
+    date: Date
+    type: string | null
+    managedBy: string
+    startTime: string | null
+    durationSec: number | null
+  }> = []
 
   const workoutIdsToStructure: string[] = []
   const createdExternalIds: string[] = []
@@ -718,7 +749,14 @@ Return valid JSON matching the schema provided.`
                 { date: { lt: userLocalToday } }
               ]
             },
-            select: { id: true, date: true, type: true, managedBy: true }
+            select: {
+              id: true,
+              date: true,
+              type: true,
+              managedBy: true,
+              startTime: true,
+              durationSec: true
+            }
           })
 
           const replacementWhere = {
@@ -787,6 +825,21 @@ Return valid JSON matching the schema provided.`
           await tx.trainingWeek.deleteMany({ where: { blockId } })
         }
 
+        // What stays on these days keeps its time; new workouts go around it.
+        const firstDay = weekSchedules[0]?.startDate
+        const lastDay = weekSchedules.at(-1)?.endDate
+        const booked = hasTimeSlots(availability)
+          ? await tx.plannedWorkout.findMany({
+              where: { userId, date: { gte: firstDay, lte: lastDay } },
+              select: { date: true, startTime: true, durationSec: true }
+            })
+          : []
+        const pickStartTime = createStartTimePicker({
+          availability,
+          defaultStartTime: user?.defaultWorkoutStartTime,
+          booked
+        })
+
         // 5. Create New Weeks
         for (let i = 0; i < weekSchedules.length; i++) {
           const schedule = weekSchedules[i]
@@ -817,8 +870,12 @@ Return valid JSON matching the schema provided.`
               focusKey: focusKey,
               focusLabel: focusLabel,
               explanation: weekData?.explanation || 'Weekly progression.',
+              // Without a stored target, the sessions give one: a stored 0 would read as a week off.
               volumeTargetMinutes:
-                originalWeek?.volumeTargetMinutes ?? weekData?.volumeTargetMinutes ?? 0,
+                originalWeek?.volumeTargetMinutes ??
+                weekData?.volumeTargetMinutes ??
+                weekData?.workouts?.reduce((acc, w) => acc + (w.durationMinutes || 0), 0) ??
+                0,
               tssTarget:
                 originalWeek?.tssTarget ??
                 weekData?.workouts?.reduce((acc, w) => acc + (w.tssEstimate || 0), 0) ??
@@ -841,14 +898,6 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (!weekData) {
-            logger.warn('[GenerateBlock] No AI data found for week, created skeleton only', {
-              weekNumber: schedule.weekNumber,
-              globalWeekNumber
-            })
-            continue
-          }
-
           if (anchorWorkoutIds?.length && anchoredWorkouts.length > 0) {
             const weekAnchors = anchoredWorkouts.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
@@ -861,6 +910,17 @@ Return valid JSON matching the schema provided.`
               })
             }
           }
+
+          if (!weekData) {
+            logger.warn('[GenerateBlock] No AI data found for week, created skeleton only', {
+              weekNumber: schedule.weekNumber,
+              globalWeekNumber
+            })
+            continue
+          }
+
+          // The athlete can set the week to 0 hours while the model answers.
+          if (originalWeek && isRestWeek(originalWeek)) continue
 
           if (weekData.workouts && Array.isArray(weekData.workouts)) {
             const workoutsToCreate = weekData.workouts
@@ -892,7 +952,7 @@ Return valid JSON matching the schema provided.`
                   userId,
                   trainingWeekId: createdWeek.id,
                   date: targetDate,
-                  startTime: resolveNewWorkoutStartTime(null, type, user?.defaultWorkoutStartTime),
+                  startTime: pickStartTime(targetDate, type, (workout.durationMinutes || 0) * 60),
                   title: workout.title,
                   description: workout.description,
                   type,
@@ -912,7 +972,7 @@ Return valid JSON matching the schema provided.`
               changedDates.push(...workoutsToCreate.map((workout: any) => workout.date))
               createdExternalIds.push(...workoutsToCreate.map((workout: any) => workout.externalId))
 
-              if (triggerStructureForWeekNumber === schedule.weekNumber) {
+              if (structureWeekNumber === schedule.weekNumber) {
                 const justCreated = await tx.plannedWorkout.findMany({
                   where: {
                     trainingWeekId: createdWeek.id,

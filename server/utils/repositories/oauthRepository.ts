@@ -99,6 +99,7 @@ export const oauthRepository = {
     redirectUris: string[]
     description?: string
     homepageUrl?: string
+    registrationType?: 'manual' | 'dcr'
   }) {
     const redirectUris = validateRedirectUris(data.redirectUris)
     const secret = uuidv4().replace(/-/g, '') + uuidv4().replace(/-/g, '')
@@ -113,7 +114,7 @@ export const oauthRepository = {
         clientSecret: hashedSecret,
         ownerId: data.ownerId,
         isPublicClient: true,
-        registrationType: 'manual'
+        registrationType: data.registrationType ?? 'manual'
       },
       select: {
         id: true,
@@ -168,7 +169,7 @@ export const oauthRepository = {
       name?: string
       sourceName?: string | null
       description?: string
-      homepageUrl?: string
+      homepageUrl?: string | null
       logoUrl?: string
       redirectUris?: string[]
       webhookSecret?: string | null

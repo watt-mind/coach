@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "Impossible de publier la séance sur Intervals.icu",
   "detail_toast_published_rouvy": "Séance publiée sur ROUVY.",
   "detail_toast_publish_rouvy_failed": "Impossible de publier la séance sur ROUVY",
-  "detail_toast_published_garmin": "Séance publiée via Garmin Training API.",
+  "detail_toast_published_garmin": "Envoyée à Garmin. Votre montre la reçoit à la prochaine synchronisation et les changements suivants partent tout seuls.",
   "detail_toast_published_course": "Parcours publié via Garmin Courses API.",
   "detail_toast_publish_garmin_failed": "Impossible de publier la séance sur Garmin",
   "detail_toast_ejected": "Séance retirée",

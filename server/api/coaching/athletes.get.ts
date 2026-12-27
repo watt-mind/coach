@@ -1,4 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
+import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
 
 defineRouteMeta({
   openAPI: {
@@ -32,6 +33,7 @@ defineRouteMeta({
 
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['coaching:read'])
+  rejectWhileActingAsAthlete(event.context?.session)
   const coachId = user.id
   return await coachingRepository.getAthletesForCoach(coachId)
 })

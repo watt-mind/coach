@@ -28,11 +28,18 @@ export default defineEventHandler(async (event) => {
     where: {
       completed: false
     },
-    include: {
+    select: {
+      id: true,
+      date: true,
+      title: true,
+      description: true,
+      type: true,
+      durationSec: true,
+      tss: true,
       trainingWeek: {
-        include: {
+        select: {
           block: {
-            include: {
+            select: {
               plan: {
                 select: {
                   name: true,

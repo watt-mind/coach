@@ -1,5 +1,6 @@
 import { prisma } from '../../../../utils/db'
 import { getServerSession } from '../../../../utils/session'
+import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
 import { serializeCanonicalForIntervals } from '../../../../utils/canonical-workout-serializer'
 import {
   getLibraryAccessContext,
@@ -29,7 +30,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout template not found' })
   }
 
-  if (!template.structuredWorkout) {
+  if (!hasRenderableStructure(template.structuredWorkout)) {
     return { intervalsDescription: '', hasStructure: false }
   }
 

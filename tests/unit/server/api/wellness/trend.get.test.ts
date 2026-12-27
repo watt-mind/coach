@@ -27,7 +27,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     integration: {
       findUnique: vi.fn()
-    }
+    },
+    $queryRaw: vi.fn()
   }
 }))
 
@@ -73,11 +74,15 @@ describe('GET /api/wellness/trend', () => {
       }
     } as any)
 
-    expect(wellnessRepository.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-03-05'),
-      endDate: new Date('2026-03-11'),
-      orderBy: { date: 'asc' }
-    })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-03-05'),
+        endDate: new Date('2026-03-11'),
+        orderBy: { date: 'asc' },
+        select: expect.objectContaining({ date: true, sleepHours: true, sleepSecs: true })
+      })
+    )
     expect(result).toEqual([
       expect.objectContaining({
         date: '2026-03-11',
@@ -193,16 +198,20 @@ describe('GET /api/wellness/trend', () => {
     } as any)
     vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
       {
+        id: 'w-1',
         date: new Date('2026-03-10'),
-        readiness: 9,
-        history: [{ source: 'garmin', changes: 'created' }]
+        readiness: 9
       },
       {
+        id: 'w-2',
         date: new Date('2026-03-11'),
-        readiness: 8,
-        history: [{ source: 'manual', changes: 'created' }]
+        readiness: 8
       }
     ] as any)
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([
+      { id: 'w-1', history: [{ source: 'garmin', changes: 'created' }] },
+      { id: 'w-2', history: [{ source: 'manual', changes: 'created' }] }
+    ])
 
     const result = await handler({
       query: { startDate: '2026-03-05', endDate: '2026-03-11' }

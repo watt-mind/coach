@@ -13,6 +13,7 @@ import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchHevyWorkouts,
   fetchHevyExerciseTemplate,
+  normalizeHevySetType,
   normalizeHevyWorkout,
   isHevyWorkoutInDateWindow
 } from '../server/utils/hevy'
@@ -158,30 +159,32 @@ export const ingestHevyTask = task({
             })
 
             if (!exercise) {
+              let templateData: Prisma.ExerciseCreateInput = {
+                externalId: hevyExercise.exercise_template_id,
+                title: hevyExercise.title || 'Unknown Exercise'
+              }
+
               try {
-                // Fetch template details
                 const template = await fetchHevyExerciseTemplate(
                   apiKey,
                   hevyExercise.exercise_template_id
                 )
-                exercise = await prisma.exercise.create({
-                  data: {
-                    externalId: template.id,
-                    title: template.title,
-                    type: template.type,
-                    primaryMuscle: template.primary_muscle_group,
-                    secondaryMuscles: template.secondary_muscle_groups
-                  }
-                })
-              } catch (e) {
-                // Fallback if template fetch fails
-                exercise = await prisma.exercise.create({
-                  data: {
-                    externalId: hevyExercise.exercise_template_id,
-                    title: hevyExercise.title || 'Unknown Exercise'
-                  }
-                })
+                templateData = {
+                  externalId: template.id || hevyExercise.exercise_template_id,
+                  title: template.title || hevyExercise.title || 'Unknown Exercise',
+                  type: template.type,
+                  primaryMuscle: template.primary_muscle_group,
+                  secondaryMuscles: template.secondary_muscle_groups
+                }
+              } catch {
+                // Fall back to basic workout exercise fields when template lookup fails
               }
+
+              exercise = await prisma.exercise.upsert({
+                where: { externalId: templateData.externalId! },
+                create: templateData,
+                update: {}
+              })
             }
 
             // 2. Collect the exercise with its sets
@@ -192,7 +195,7 @@ export const ingestHevyTask = task({
               sets: {
                 create: hevyExercise.sets.map((hevySet) => ({
                   order: hevySet.index,
-                  type: hevySet.indicator ? hevySet.indicator.toUpperCase() : 'NORMAL', // normal -> NORMAL
+                  type: normalizeHevySetType(hevySet),
                   weight: hevySet.weight_kg ? roundToTwoDecimals(hevySet.weight_kg) : null,
                   weightUnit: 'kg',
                   reps: hevySet.reps,
@@ -215,8 +218,12 @@ export const ingestHevyTask = task({
 
         totalSynced += workouts.length
 
-        // Safety limit or date check could be added here
-        if (workouts.length < pageSize) {
+        if (
+          workouts.length < pageSize ||
+          (typeof response.page_count === 'number' &&
+            response.page_count > 0 &&
+            page >= response.page_count)
+        ) {
           keepFetching = false
         } else {
           page++

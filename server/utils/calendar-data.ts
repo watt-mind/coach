@@ -223,10 +223,26 @@ export async function getCalendarDataForUser(
         structuredWorkout: true
       }
     }),
+    // Notes are stored on calendar days or with a time, so both kinds of bounds count.
     calendarNoteRepository.getForUser(userId, {
-      startDate: rangeStart,
-      endDate: rangeEnd,
-      orderBy: { startDate: 'asc' }
+      startDate: goalWindow.gte,
+      endDate: goalWindow.lte,
+      orderBy: { startDate: 'asc' },
+      select: {
+        id: true,
+        userId: true,
+        externalId: true,
+        source: true,
+        startDate: true,
+        endDate: true,
+        isWeeklyNote: true,
+        title: true,
+        description: true,
+        category: true,
+        type: true,
+        createdAt: true,
+        updatedAt: true
+      }
     }),
     includeGoals
       ? prisma.goal.findMany({
@@ -322,7 +338,16 @@ export async function getCalendarDataForUser(
       : Promise.resolve(new Map<string, { startingGlycogen: number; startingFluid: number }>()),
     nutritionEnabled && missingRangeStart && missingRangeEnd
       ? metabolicService.calculateFuelingPlansForRange(userId, missingRangeStart, missingRangeEnd, {
-          persist: false
+          persist: false,
+          preloaded: {
+            timezone,
+            settings: nutritionSettings,
+            user,
+            weightKg: effectiveWeight?.value || 75,
+            nutrition,
+            workouts,
+            plannedWorkouts
+          }
         })
       : Promise.resolve(
           new Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>()
@@ -668,7 +693,7 @@ export async function getCalendarDataForUser(
   const activities: any[] = []
   const daySummaries: Record<string, any> = {}
   for (const [dateKey, dateActivities] of activitiesByDate.entries()) {
-    activities.push(...dateActivities)
+    activities.push(...dateActivities.map((item) => ({ ...item, dateKey })))
     const planned = dateActivities.filter((a) => a.source === 'planned' && a.status !== 'skipped')
     const completed = dateActivities.filter((a) => a.source === 'completed')
     daySummaries[dateKey] = {

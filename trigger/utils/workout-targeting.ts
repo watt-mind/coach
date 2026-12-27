@@ -14,6 +14,8 @@ import {
   isMaxHeartRateUnit,
   withPlausibleHeartRateUnit
 } from '../../shared/heart-rate-units'
+import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
+import { matchesSplit, splitPaceTarget } from '../../shared/planned-step-distance'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -308,26 +310,13 @@ function targetFactor(
 function mpsToPaceUnit(mps: number, units: string, originalValue: number): number | null {
   if (!Number.isFinite(mps) || mps <= 0) return null
   const normalized = units.trim().toLowerCase()
-  const isSecondsUnit = normalized.startsWith('s/') || normalized.startsWith('sec')
-
   if (normalized === 'm/s') return Number(mps.toFixed(3))
-  if (normalized.includes('/100m')) {
-    const secs = 100 / mps
-    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/500m')) {
-    const secs = 500 / mps
-    return isSecondsUnit || originalValue > 10 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/mi')) {
-    const secs = 1609.344 / mps
-    return isSecondsUnit || originalValue > 30 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  if (normalized.includes('/km')) {
-    const secs = 1000 / mps
-    return isSecondsUnit || originalValue > 20 ? Math.round(secs) : Number((secs / 60).toFixed(2))
-  }
-  return null
+  const original = paceToMps(originalValue, normalized)
+  if (original === null) return null
+  if (isSpeedUnit(normalized)) return Number(((originalValue * mps) / original).toFixed(2))
+  // A time per distance gets shorter as the speed goes up, in minutes or seconds as it was.
+  const time = (originalValue * original) / mps
+  return time > 45 ? Math.round(time) : Number(time.toFixed(2))
 }
 
 function clampTargetInOwnUnits(
@@ -474,7 +463,8 @@ function clampTargetInOwnUnits(
 
 export function applyStepIntentGuard(
   step: any,
-  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number }
+  refs: { ftp: number; lthr: number; maxHr?: number; thresholdPace: number },
+  options: { keepTarget?: boolean } = {}
 ) {
   const explicitIntent = normalizeIntent(step?.intent)
   const intent = explicitIntent || defaultIntentForStepType(step?.type)
@@ -505,7 +495,10 @@ export function applyStepIntentGuard(
   if (factor >= band.low && factor <= band.high) return
 
   const shouldClampInferredTarget =
-    !explicitIntent && ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
+    !options.keepTarget &&
+    !(selectedMetric === 'pace' && matchesSplit(step)) &&
+    !explicitIntent &&
+    ['Warmup', 'Cooldown', 'Rest'].includes(String(step?.type || ''))
 
   if (shouldClampInferredTarget) {
     const nextFactor = clamp(factor, band.low, band.high)
@@ -698,27 +691,7 @@ function paceValueToMps(
   const normalizedUnits = String(units || '')
     .trim()
     .toLowerCase()
-  const isSecondsUnit = normalizedUnits.startsWith('s/') || normalizedUnits.startsWith('sec')
-
-  if (normalizedUnits.includes('/100m')) {
-    const secondsPer100m = isSecondsUnit || value > 10 ? value : value * 60
-    return secondsPer100m > 0 ? 100 / secondsPer100m : null
-  }
-
-  if (normalizedUnits.includes('/500m')) {
-    const secondsPer500m = isSecondsUnit || value > 10 ? value : value * 60
-    return secondsPer500m > 0 ? 500 / secondsPer500m : null
-  }
-
-  if (normalizedUnits.includes('/mi')) {
-    const secondsPerMile = isSecondsUnit || value > 30 ? value : value * 60
-    return secondsPerMile > 0 ? 1609.344 / secondsPerMile : null
-  }
-
-  if (normalizedUnits.includes('/km')) {
-    const secondsPerKm = isSecondsUnit || value > 20 ? value : value * 60
-    return secondsPerKm > 0 ? 1000 / secondsPerKm : null
-  }
+  if (normalizedUnits.includes('/')) return paceToMps(value, normalizedUnits)
 
   if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
     if (value > 150) return 1000 / value
@@ -728,8 +701,6 @@ function paceValueToMps(
     }
     return null
   }
-
-  if (normalizedUnits === 'm/s') return value
 
   // Some model outputs carry absolute running speed while still labeling units as "Pace".
   if (looksLikeAbsolutePaceMps(value, thresholdPace)) return value
@@ -972,6 +943,8 @@ function normalizePaceTarget(
 ) {
   const original = toTargetObject(step.pace)
   if (!original) return
+  // A written split is a pace per 100 m or yards, which the swimmer reads as it is.
+  if (matchesSplit(step)) return
   const target = { ...original }
   const thresholdPace = refs.thresholdPace > 0 ? refs.thresholdPace : 0
   const mode = targetFormatPolicy.pace.mode
@@ -1096,10 +1069,19 @@ function normalizeCadenceTarget(step: any, targetFormatPolicy: TargetFormatPolic
   }
 }
 
-export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
+export function applyTargetPolicyToStep(
+  step: any,
+  targetPolicy: TargetPolicy,
+  options: { keepPrimaryTarget?: boolean } = {}
+) {
   // A metric missing from the policy (swim) is forbidden, even if the model returned it.
   if (!targetPolicy.fallbackOrder.includes('power')) delete step.power
-  if (!targetPolicy.fallbackOrder.includes('pace')) delete step.pace
+  // A written split needs no threshold pace.
+  if (!targetPolicy.fallbackOrder.includes('pace') && !matchesSplit(step)) {
+    delete step.pace
+    const split = splitPaceTarget(step)
+    if (split) step.pace = split
+  }
 
   const candidateMetrics: TargetStepMetric[] = targetPolicy.fallbackOrder
     .filter((metric) => ['power', 'heartRate', 'pace', 'rpe'].includes(metric))
@@ -1129,13 +1111,34 @@ export function applyTargetPolicyToStep(step: any, targetPolicy: TargetPolicy) {
     if (!orderedMetrics.includes(m)) orderedMetrics.push(m)
   })
 
+  // A target the athlete chose by hand goes before the configured primary.
+  const chosen = step.primaryTarget as TargetStepMetric
+  const keepsChosen =
+    Boolean(options.keepPrimaryTarget) &&
+    candidateMetrics.includes(chosen) &&
+    // Kept without a value too: the save then reports it instead of putting another one back.
+    (hasMetricTarget(step, chosen) || Boolean(step[chosen]?.unresolved))
+
+  // The written split of a swim is a target, so the step needs no default one.
+  const keepsSplit =
+    targetPolicy.strictPrimary &&
+    Boolean(matchesSplit(step)) &&
+    !hasMetricTarget(step, policyPrimary)
+
   // 2. Find the first metric that actually has data. In strict mode the configured
   // primary remains authoritative even when generation returned only fallback data.
-  let selectedMetric = targetPolicy.strictPrimary
-    ? policyPrimary
-    : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
+  let selectedMetric = keepsChosen
+    ? chosen
+    : keepsSplit
+      ? 'pace'
+      : targetPolicy.strictPrimary
+        ? policyPrimary
+        : orderedMetrics.find((metric) => hasMetricTarget(step, metric))
 
-  if (!selectedMetric) {
+  if (keepsChosen && step[chosen]?.unresolved) {
+    // No default value: it would stand for what the athlete typed.
+    selectedMetric = chosen
+  } else if (!selectedMetric) {
     // Fallback if nothing found: use policy primary or first candidate
     selectedMetric = policyPrimary || candidateMetrics[0] || 'heartRate'
     ensureMetricTarget(step, selectedMetric, defaultMetricValue(step?.type))

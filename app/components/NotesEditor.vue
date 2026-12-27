@@ -251,7 +251,6 @@
   import StarterKit from '@tiptap/starter-kit'
   import Placeholder from '@tiptap/extension-placeholder'
   import TurndownService from 'turndown'
-  import { marked } from 'marked'
   import { renderSafeMarkdown } from '~/utils/publicRichText'
 
   const { errorText } = useServerMessage()
@@ -324,7 +323,7 @@
     nextTick(() => {
       if (editor.value) {
         // Convert markdown to HTML for editing
-        const htmlContent = props.modelValue ? (marked.parse(props.modelValue) as string) : ''
+        const htmlContent = props.modelValue ? renderSafeMarkdown(props.modelValue) : ''
         editor.value.commands.setContent(htmlContent)
         editor.value.commands.focus()
       }

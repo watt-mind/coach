@@ -2,6 +2,7 @@ import type { Integration } from '@prisma/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  fetchPolarSleep,
   listPolarExercises,
   normalizePolarExercise,
   normalizePolarNightlyRecharge,
@@ -86,5 +87,19 @@ describe('Polar list requests', () => {
     await expect(list(204)).resolves.toEqual([])
     await expect(list(401)).rejects.toBeInstanceOf(IntegrationAuthError)
     await expect(list(429)).rejects.toBeInstanceOf(IntegrationProviderError)
+  })
+
+  it('classifies fetchPolarSleep failures identically to list requests', async () => {
+    const integration = { id: 'integration-1', accessToken: 'tok' } as Integration
+    const url = 'https://www.polaraccesslink.com/v3/users/sleep/2026-01-02'
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }))
+    await expect(fetchPolarSleep(integration, url)).resolves.toBeNull()
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 401 }))
+    await expect(fetchPolarSleep(integration, url)).rejects.toBeInstanceOf(IntegrationAuthError)
+
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
+    await expect(fetchPolarSleep(integration, url)).rejects.toBeInstanceOf(IntegrationProviderError)
   })
 })

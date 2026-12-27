@@ -1,6 +1,7 @@
 import type { PlannedWorkout } from '@prisma/client'
 import { prisma } from './db'
-import { getDefaultWorkoutStartTime, resolveNewWorkoutStartTime } from './default-start-time'
+import { getDefaultWorkoutStartTime } from './default-start-time'
+import { pickStartTimeForDay } from './start-time-slots'
 import {
   syncPlannedWorkoutToIntervals,
   autoUploadPlannedWorkoutToIntervalsIfEnabled
@@ -127,7 +128,13 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   }
   const startTime = targetWorkout
     ? null
-    : resolveNewWorkoutStartTime(null, workoutFields.type, await getDefaultWorkoutStartTime(userId))
+    : await pickStartTimeForDay({
+        userId,
+        date: recommendation.date,
+        type: workoutFields.type,
+        durationSec: workoutFields.durationSec,
+        defaultStartTime: await getDefaultWorkoutStartTime(userId)
+      })
 
   // Only the request that claims the recommendation changes the workout and starts the work after it.
   let updatedWorkout: PlannedWorkout | null

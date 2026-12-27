@@ -31,6 +31,7 @@
 
   // Background Task Monitor State
   const { isOpen: showTriggerMonitor } = useTriggerMonitor()
+  const hasTriggerMonitorOpened = useOpenedOnce(showTriggerMonitor)
 
   const sidebarVersionDisplay = computed(() => {
     return `v${config.public.version}+${config.public.buildCodename}`
@@ -744,7 +745,7 @@
 
     <ClientOnly>
       <LazyAiQuickCapture v-if="hasQuickCaptureShown" />
-      <LazyDashboardTriggerMonitor v-if="showTriggerMonitor" v-model="showTriggerMonitor" />
+      <LazyDashboardTriggerMonitor v-if="hasTriggerMonitorOpened" v-model="showTriggerMonitor" />
       <!-- ImpersonationBanner and CoachingBanner are mounted once in app/app.vue (CW-541) -->
     </ClientOnly>
   </UDashboardGroup>

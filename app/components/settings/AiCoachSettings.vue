@@ -154,6 +154,7 @@
       aiAutoAnalyzeNutrition: boolean
       aiAutoAnalyzeReadiness: boolean
       aiProactivityEnabled: boolean
+      aiWeeklySummaryEnabled: boolean
       aiConversationalEngagement: boolean
       aiDeepAnalysisEnabled: boolean
       aiContext?: string | null

@@ -7,6 +7,7 @@ import {
   parseLibraryScope
 } from '../../../../utils/library-access'
 import { structureGenerationRunTags } from '../../../../utils/trigger-run-tags'
+import { publishTaskRunStartedEvent } from '../../../../utils/task-run-events'
 import { dispatchTask } from '../../../../utils/task-dispatcher'
 
 const adjustSchema = z.object({
@@ -46,11 +47,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout template not found' })
   }
 
-  const tags = structureGenerationRunTags({
-    userId: template.userId,
-    workoutTemplateId: template.id,
-    source: 'library'
-  })
+  const sessionUserId = session.user.id
+  const tags = [
+    ...structureGenerationRunTags({
+      userId: sessionUserId,
+      workoutTemplateId: template.id,
+      source: 'library'
+    }),
+    `template-owner:${template.userId}`
+  ]
   const handle = await dispatchTask(
     'adjust-structured-workout',
     {
@@ -63,6 +68,10 @@ export default defineEventHandler(async (event) => {
       tags
     }
   )
+
+  await publishTaskRunStartedEvent(sessionUserId, 'adjust-structured-workout', handle, {
+    tags
+  })
 
   return { success: true, jobId: handle.id }
 })

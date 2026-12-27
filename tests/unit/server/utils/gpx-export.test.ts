@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { generateGPX } from '../../../../server/utils/gpx-export'
+
+describe('generateGPX', () => {
+  const start = new Date('2026-07-01T08:00:00.000Z')
+
+  it('omits extensions and undefined/null elements when sensor streams are empty or sparse', () => {
+    const gpx = generateGPX(
+      'Morning Run',
+      start,
+      [
+        [47.5, 19.04],
+        [47.501, 19.041]
+      ],
+      [0, 10],
+      [100, null as any],
+      [],
+      []
+    )
+
+    expect(gpx).not.toContain('undefined')
+    expect(gpx).not.toContain('<ele>null</ele>')
+    expect(gpx).not.toContain('<extensions>')
+    expect(gpx).toContain('<ele>100</ele>')
+    expect(gpx).toContain('<time>2026-07-01T08:00:00.000Z</time>')
+    expect(gpx).toContain('<time>2026-07-01T08:00:10.000Z</time>')
+  })
+
+  it('handles streams of unequal length without throwing', () => {
+    const gpx = generateGPX(
+      'Unequal Streams Ride',
+      start,
+      [
+        [47.5, 19.04],
+        [47.501, 19.041],
+        [47.502, 19.042]
+      ],
+      [0], // shorter than latlngs
+      [120, 125], // shorter than latlngs
+      [140.4], // shorter than latlngs
+      [210, 220, 230, 240] // longer than latlngs
+    )
+
+    expect(gpx).not.toContain('undefined')
+    expect(gpx).not.toContain('NaN')
+    expect(gpx.match(/<trkpt /g)).toHaveLength(3)
+    expect(gpx.match(/<time>2026-07-01T08:00:00\.000Z<\/time>/g)).toHaveLength(2) // metadata + pt 0
+    expect(gpx).toContain('<gpxtpx:hr>140</gpxtpx:hr>')
+    expect(gpx).toContain('<power>210</power>')
+    expect(gpx).toContain('<power>220</power>')
+    expect(gpx).toContain('<power>230</power>')
+    expect(gpx).not.toContain('<power>240</power>')
+  })
+})

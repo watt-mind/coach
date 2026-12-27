@@ -105,10 +105,12 @@
     loadingTeams.value = true
     try {
       const data: any = await $fetch<any, string & {}>('/api/coaching/teams')
-      teams.value = data.map((team: any) => ({
-        id: team.id,
-        label: team.name
-      }))
+      teams.value = (Array.isArray(data) ? data : [])
+        .filter((entry: any) => entry?.team?.id || entry?.id)
+        .map((entry: any) => ({
+          id: entry.team?.id ?? entry.id,
+          label: entry.team?.name ?? entry.name
+        }))
     } catch (e) {
       console.error('Failed to fetch teams', e)
     } finally {

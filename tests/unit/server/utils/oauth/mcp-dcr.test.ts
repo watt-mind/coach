@@ -54,6 +54,7 @@ describe('oauth/mcp-dcr', () => {
     expect(oAuthApp.create.mock.calls[0]![0].data.redirectUris).toEqual([
       ...CURSOR_MCP_REDIRECT_URIS
     ])
+    expect(oAuthApp.create.mock.calls[0]![0].data.registrationType).toBe('dcr')
     expect(app.redirectUris).toEqual([uri])
   })
 

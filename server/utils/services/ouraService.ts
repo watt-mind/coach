@@ -8,11 +8,11 @@ import {
   fetchOuraDailySpO2,
   fetchOuraDailyStress,
   fetchOuraVO2Max,
-  fetchOuraPersonalInfo,
   hasOuraScope,
   normalizeOuraWellness,
   normalizeOuraWorkout
 } from '../oura'
+import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../date'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -43,10 +43,11 @@ export const OuraService = {
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
 
-    // We fetch a single day. Oura start/end are inclusive.
-    // Ensure date is valid.
-    const start = new Date(date)
-    const end = new Date(date) // Same day
+    // Oura v2 collections such as sleep and workout treat end_date as exclusive.
+    const targetDateStr = formatDateUTC(date)
+    const utcDate = new Date(`${targetDateStr}T00:00:00.000Z`)
+    const start = utcDate
+    const end = new Date(utcDate.getTime() + 86_400_000)
 
     // spo2Daily is optional; skip when the stored token scope is known to lack it.
     const canFetchSpO2 = !integration.scope || hasOuraScope(integration, 'spo2Daily')
@@ -58,8 +59,7 @@ export const OuraService = {
       readinessData,
       spo2Data,
       stressData,
-      vo2maxData,
-      personalInfo
+      vo2maxData
     ] = wellnessEnabled
       ? await Promise.all([
           fetchOuraDailySleep(integration, start, end),
@@ -68,33 +68,25 @@ export const OuraService = {
           fetchOuraDailyReadiness(integration, start, end),
           canFetchSpO2 ? fetchOuraDailySpO2(integration, start, end) : Promise.resolve([]),
           fetchOuraDailyStress(integration, start, end),
-          fetchOuraVO2Max(integration, start, end),
-          fetchOuraPersonalInfo(integration)
+          fetchOuraVO2Max(integration, start, end)
         ])
-      : [[], [], [], [], [], [], [], null]
+      : [[], [], [], [], [], [], []]
 
-    // Assume the first record matches the day (since we requested 1 day range)
-    const sleep = sleepData[0]
-    const sleepPeriods = sleepPeriodsData // All periods for that day
-    const activity = activityData[0]
-    const readiness = readinessData[0]
-    const spo2 = spo2Data[0]
-    const stress = stressData[0]
-    const vo2max = vo2maxData[0]
+    const matchesTargetDay = <T extends { day?: string }>(records: T[]) =>
+      records.filter((record) => !record.day || record.day === targetDateStr)
+
+    const sleep = matchesTargetDay(sleepData)[0]
+    const sleepPeriods = matchesTargetDay(sleepPeriodsData)
+    const activity = matchesTargetDay(activityData)[0]
+    const readiness = matchesTargetDay(readinessData)[0]
+    const spo2 = matchesTargetDay(spo2Data)[0]
+    const stress = matchesTargetDay(stressData)[0]
+    const vo2max = matchesTargetDay(vo2maxData)[0]
 
     if (
       wellnessEnabled &&
       (sleep || activity || readiness || sleepPeriods.length > 0 || spo2 || stress || vo2max)
     ) {
-      // Fetch user preference for unit conversion
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { weightUnits: true }
-      })
-
-      // Normalize
-      // Use the requested date as the canonical date (UTC midnight)
-      const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
       const wellness = normalizeOuraWellness(
         sleep,
         activity,
@@ -105,17 +97,11 @@ export const OuraService = {
         {
           spo2,
           stress,
-          vo2max,
-          personalInfo
+          vo2max
         }
       )
 
       if (wellness) {
-        // Oura weight is always KG. Standardized to KG in DB.
-        if (wellness.weight) {
-          wellness.weight = Math.round(wellness.weight * 100) / 100
-        }
-
         const { record } = await wellnessRepository.upsert(
           userId,
           wellness.date,
@@ -134,13 +120,13 @@ export const OuraService = {
           },
           'oura'
         )
-        console.log(`[OuraService] Upserted wellness for ${date.toISOString()}`)
+        console.log(`[OuraService] Upserted wellness for ${targetDateStr}`)
       }
     }
 
     // 2. Fetch Workouts for that day
     if (shouldIngestActivities('oura', integration.ingestWorkouts, settings)) {
-      const workouts = await fetchOuraWorkouts(integration, start, end)
+      const workouts = matchesTargetDay(await fetchOuraWorkouts(integration, start, end))
       for (const workout of workouts) {
         const normalized = normalizeOuraWorkout(workout, userId)
         if (normalized) {
@@ -183,9 +169,10 @@ export const OuraService = {
 
     console.log(`[OuraService] Processing ${type} for user ${userId}`)
 
-    const today = new Date()
-    const yesterday = new Date(Date.now() - 86400000)
-    const twoDaysAgo = new Date(Date.now() - 2 * 86400000)
+    const timezone = await getUserTimezone(userId)
+    const today = getUserLocalDate(timezone)
+    const yesterday = new Date(today.getTime() - 86_400_000)
+    const twoDaysAgo = new Date(today.getTime() - 2 * 86_400_000)
 
     // Sync last 3 days
     await OuraService.syncDay(userId, twoDaysAgo)

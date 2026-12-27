@@ -84,7 +84,8 @@ export default defineEventHandler(async (event) => {
       user: {
         select: {
           name: true,
-          image: true
+          image: true,
+          deactivatedAt: true
         }
       },
       planAdherence: true,
@@ -92,7 +93,7 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  if (!workoutRecord) {
+  if (!workoutRecord || workoutRecord.user?.deactivatedAt) {
     throw createError({
       statusCode: 404,
       message: 'Workout not found or link is invalid'

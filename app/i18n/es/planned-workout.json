@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "No se pudo publicar el entrenamiento en Intervals.icu",
   "detail_toast_published_rouvy": "Entrenamiento publicado en ROUVY.",
   "detail_toast_publish_rouvy_failed": "No se pudo publicar el entrenamiento en ROUVY",
-  "detail_toast_published_garmin": "Entrenamiento publicado en Garmin Training API correctamente.",
+  "detail_toast_published_garmin": "Enviado a Garmin. Tu reloj lo recibe en la próxima sincronización y los cambios posteriores se envían solos.",
   "detail_toast_published_course": "Ruta publicada en Garmin Courses API correctamente.",
   "detail_toast_publish_garmin_failed": "No se pudo publicar el entrenamiento en Garmin",
   "detail_toast_ejected": "Entrenamiento desvinculado",

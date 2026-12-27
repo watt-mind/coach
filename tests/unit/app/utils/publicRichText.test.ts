@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { renderSafeInlineMarkdown, renderSafeMarkdown } from '../../../../app/utils/publicRichText'
+import {
+  renderSafeInlineMarkdown,
+  renderSafeMarkdown,
+  serializeJsonLd
+} from '../../../../app/utils/publicRichText'
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
 
@@ -101,5 +105,21 @@ describe('publicRichText', () => {
   it('shows a text that is nested too deep as it was typed', () => {
     expect(renderSafeMarkdown(null)).toBe('')
     expect(renderSafeMarkdown('>'.repeat(20_000))).toContain('&gt;&gt;')
+  })
+
+  it('allows relative paths while rejecting protocol-relative urls', () => {
+    const allowed = parse(renderSafeMarkdown('[pricing](/pricing) ![img](/images/logo.png)'))
+    expect(allowed.querySelector('a')?.getAttribute('href')).toBe('/pricing')
+    expect(allowed.querySelector('img')?.getAttribute('src')).toBe('/images/logo.png')
+
+    const rejected = parse(renderSafeMarkdown('[ext](//example.com/a) ![img](//example.com/a.png)'))
+    expect(rejected.querySelector('a')).toBeNull()
+    expect(rejected.querySelector('img')).toBeNull()
+  })
+
+  it('escapes angle brackets in serialized JSON-LD payloads', () => {
+    const serialized = serializeJsonLd({ name: 'Run </script> 10k' })
+    expect(serialized).not.toContain('<')
+    expect(JSON.parse(serialized)).toEqual({ name: 'Run </script> 10k' })
   })
 })

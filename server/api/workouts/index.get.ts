@@ -195,31 +195,28 @@ export default defineEventHandler(async (event) => {
   // Fetch LLM usage for these workouts
   const workoutIds = workouts.map((w) => w.id)
 
-  // CW-379: this used to be `streams: { select: { id: true } }` in the query
-  // above, which only ever saw the legacy V1 table -- so the "Detailed Streams"
-  // badge in the workout list never appeared for athletes whose series live in
-  // WorkoutStreamV2. The repository's presence probe answers "does this workout
-  // have usable stream data?" across both tables in SQL: Postgres still reads
-  // the series to evaluate the predicate, but only a boolean crosses the wire.
-  // The response keeps its `{ id } | null` shape.
-  const streamPresence = await workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
-    fields: []
-  })
-
-  const llmUsages = await prisma.llmUsage.findMany({
-    where: {
-      entityId: { in: workoutIds },
-      entityType: 'Workout'
-    },
-    // The map below keeps the last row of an entry, so the newest one.
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      entityId: true,
-      feedback: true,
-      feedbackText: true
-    }
-  })
+  const [streamPresence, llmUsages] =
+    workoutIds.length > 0
+      ? await Promise.all([
+          workoutStreamRepository.findManyByWorkoutIds(workoutIds, {
+            fields: []
+          }),
+          prisma.llmUsage.findMany({
+            where: {
+              entityId: { in: workoutIds },
+              entityType: 'Workout'
+            },
+            // The map below keeps the last row of an entry, so the newest one.
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              entityId: true,
+              feedback: true,
+              feedbackText: true
+            }
+          })
+        ])
+      : [new Map(), []]
 
   // Create a map for faster lookup
   const usageMap = new Map(llmUsages.map((u) => [u.entityId, u]))

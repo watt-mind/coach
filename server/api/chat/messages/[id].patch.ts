@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { z } from 'zod'
 import { deleteChatFiles, filesOfMessages } from '../../../utils/chat-files'
 import { getServerSession } from '../../../utils/session'
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'User ID not found' })
   }
 
-  const messageId = event.context.params?.id
+  const messageId = getRouterParam(event, 'id')
   if (!messageId) {
     throw createError({ statusCode: 400, message: 'Message ID required' })
   }

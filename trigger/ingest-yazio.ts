@@ -9,7 +9,7 @@ import {
 import { shouldIngestNutrition } from '../server/utils/integration-settings'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { saveImportedNutritionDay } from '../server/utils/nutrition/import-save'
-import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
+import { formatDateUTC, getStartOfDayUTC, getUserTimezone, toStoredDay } from '../server/utils/date'
 import {
   encryptLegacyYazioPassword,
   fetchYazioDailySummary,
@@ -19,7 +19,6 @@ import {
   findUnresolvedYazioProductIds,
   getYazioPassword,
   hasStoredYazioData,
-  hasUnresolvedYazioItems,
   mergeYazioNutritionWithExisting,
   normalizeYazioData
 } from '../server/utils/yazio'
@@ -112,19 +111,16 @@ export const ingestYazioTask = task({
       // Fail the whole sync here; errors of single dates below are skipped.
       getYazioPassword(integration)
 
-      // Parse dates
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const timezone = await getUserTimezone(userId)
+      const start = toStoredDay(new Date(startDate), timezone)
+      const end = toStoredDay(new Date(endDate), timezone)
 
       // Generate date range
-      const dates = []
+      const dates: string[] = []
       const currentDate = new Date(start)
 
       while (currentDate <= end) {
-        const year = currentDate.getUTCFullYear()
-        const month = String(currentDate.getUTCMonth() + 1).padStart(2, '0')
-        const day = String(currentDate.getUTCDate()).padStart(2, '0')
-        dates.push(`${year}-${month}-${day}`)
+        dates.push(formatDateUTC(currentDate))
         currentDate.setUTCDate(currentDate.getUTCDate() + 1)
       }
 
@@ -183,12 +179,10 @@ export const ingestYazioTask = task({
           const daysDiff = Math.floor((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24))
           const isRecentDate = daysDiff <= 2 // Today, yesterday, or 2 days ago
 
-          // An empty recent day is still merged when Yazio data is stored for it, so that food and
+          // An empty day is still merged when Yazio data is stored for it, so that food and
           // water deleted in Yazio disappear here too.
           if (totalItems === 0 && !hasHydrationOnlyData) {
-            const stored = isRecentDate
-              ? await nutritionRepository.getByDate(userId, dateObj)
-              : null
+            const stored = await nutritionRepository.getByDate(userId, dateObj)
             if (!hasStoredYazioData(stored)) {
               skippedCount++
               logger.log(`[${date}] ⊘ Skipping - no food or hydration logged`)
@@ -200,23 +194,8 @@ export const ingestYazioTask = task({
           let unresolvedProductIds: string[] = []
 
           if (!isRecentDate) {
-            // For older dates, check if we already have complete data
             const existing = await nutritionRepository.getByDate(userId, dateObj)
             unresolvedProductIds = findUnresolvedYazioProductIds(existing)
-
-            // Skip if record exists and already has product names (check first meal item)
-            if (existing && existing.breakfast) {
-              const firstItem = Array.isArray(existing.breakfast) ? existing.breakfast[0] : null
-              if (
-                firstItem &&
-                (firstItem as any).product_name &&
-                !hasUnresolvedYazioItems(existing)
-              ) {
-                cachedCount++
-                logger.log(`[${date}] ✓ Already has product names - skipping (older date)`)
-                continue
-              }
-            }
           } else {
             logger.log(`[${date}] Recent date - will update even if data exists`)
           }

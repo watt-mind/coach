@@ -25,6 +25,7 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../../server/utils/db', () => ({
   prisma: {
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(async () => []),
     $executeRaw: vi.fn()
   }
 }))
@@ -138,6 +139,8 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     } as any)
 
     expect(result).toEqual({ success: true })
+    // The plan is locked before anything is read or changed.
+    expect(String(vi.mocked(prisma.$queryRaw).mock.calls[0]![0])).toContain('FOR UPDATE')
     expect(trainingBlockRepository.updateMany).toHaveBeenCalledWith(
       { id: 'block-attacker-b', trainingPlanId: 'plan-attacker' },
       { order: 0 },
@@ -161,6 +164,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     const a = block('block-attacker-a', '2026-01-05T00:00:00.000Z')
     const b = block('block-attacker-b', '2026-01-19T00:00:00.000Z')
     const tx = {
+      $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) => {
@@ -246,6 +250,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
       weeks: [{ id: `week-${id}` }]
     })
     const tx = {
+      $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) =>

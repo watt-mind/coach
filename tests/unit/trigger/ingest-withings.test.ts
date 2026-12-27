@@ -269,4 +269,51 @@ describe('Withings ingest', () => {
     expect(result.success).toBe(false)
     expect(result.message).toContain('Withings authorization expired')
   })
+
+  it('does not swallow IntegrationAuthError thrown while fetching workouts or intraday', async () => {
+    const { fetchWithingsWorkouts, fetchWithingsIntraday } =
+      await import('../../../server/utils/withings')
+    const { IntegrationAuthError } = await import('../../../server/utils/integration-errors')
+
+    vi.mocked(fetchWithingsWorkouts).mockRejectedValueOnce(
+      new IntegrationAuthError({
+        provider: 'withings',
+        integrationId: 'int-1',
+        statusCode: 401,
+        message: 'Withings authorization expired'
+      })
+    )
+    const workoutAuth = await run()
+    expect(workoutAuth.success).toBe(false)
+    expect(mocks.writeSyncStatus.mock.lastCall?.[1]).not.toMatchObject({ syncStatus: 'SUCCESS' })
+
+    mocks.workouts = [session(1, '2026-01-12T08:00:00Z')]
+    vi.mocked(fetchWithingsIntraday).mockRejectedValueOnce(
+      new IntegrationAuthError({
+        provider: 'withings',
+        integrationId: 'int-1',
+        statusCode: 401,
+        message: 'Withings authorization expired'
+      })
+    )
+    const intradayAuth = await run()
+    expect(intradayAuth.success).toBe(false)
+    expect(mocks.writeSyncStatus.mock.lastCall?.[1]).not.toMatchObject({ syncStatus: 'SUCCESS' })
+  })
+
+  it('reports temporary sleep or workout fetch errors without advancing lastSyncAt, while skipping 403 scopes', async () => {
+    const { fetchWithingsSleep, fetchWithingsWorkouts } =
+      await import('../../../server/utils/withings')
+
+    vi.mocked(fetchWithingsSleep).mockRejectedValueOnce(new Error('Withings API error: Status 403'))
+    mocks.workouts = [session(1, '2026-01-12T08:00:00Z')]
+    await expect(run()).resolves.toMatchObject({ success: true, counts: { workouts: 1 } })
+
+    vi.mocked(fetchWithingsWorkouts).mockRejectedValueOnce(
+      new Error('Withings API error: Status 503')
+    )
+    await expect(run()).rejects.toThrow('Status 503')
+    expect(mocks.writeSyncStatus.mock.lastCall?.[1]).toMatchObject({ syncStatus: 'FAILED' })
+    expect(mocks.writeSyncStatus.mock.lastCall?.[1]).not.toHaveProperty('lastSyncAt')
+  })
 })

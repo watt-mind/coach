@@ -472,7 +472,6 @@
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
 
-  import { Bar, Doughnut, Line } from 'vue-chartjs'
   import {
     Chart as ChartJS,
     CategoryScale,
@@ -489,7 +488,6 @@
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
   import WorkoutSummary from '~/components/workouts/WorkoutSummary.vue'
   import WorkoutTable from '~/components/workouts/WorkoutTable.vue'
-  import TrendChart from '~/components/TrendChart.vue'
   import RadarChart from '~/components/RadarChart.vue'
   import ScoreCard from '~/components/ScoreCard.vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'

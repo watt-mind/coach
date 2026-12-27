@@ -1,10 +1,16 @@
-import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getUserTimezone, getStartOfYearUTC } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
-import { calculateBestPowers } from '../../utils/analytics/best-power'
+import {
+  getBestPowersByWorkout,
+  POWER_CURVE_DURATIONS
+} from '../../utils/analytics/workout-best-powers'
+
+const IDX_20M = POWER_CURVE_DURATIONS.indexOf(1200)
+const IDX_30M = POWER_CURVE_DURATIONS.indexOf(1800)
+const IDX_60M = POWER_CURVE_DURATIONS.indexOf(3600)
 
 const FTP_FRESHNESS_THRESHOLDS = {
   fresh: 30,
@@ -121,6 +127,7 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const userId = user.id
   const sport = query.sport === 'all' ? undefined : (query.sport as string)
+  const includeEstimates = query.includeEstimates !== 'false' && query.includeEstimates !== '0'
   const tags = parseTagQueryParam(query.tags)
   const sportTypeWhere = buildSportTypeWhere(sport)
 
@@ -143,7 +150,9 @@ export default defineEventHandler(async (event) => {
 
   // Single lean query covering both the requested evolution range and the 365-day freshness window.
   const unionStartDate =
-    startDate < ftpValidationLookbackStart ? startDate : ftpValidationLookbackStart
+    includeEstimates && ftpValidationLookbackStart < startDate
+      ? ftpValidationLookbackStart
+      : startDate
 
   const unionWorkouts = (await workoutRepository.getForUser(user.id, {
     startDate: unionStartDate,
@@ -235,19 +244,25 @@ export default defineEventHandler(async (event) => {
 
   // Only fetch power streams for workouts that participate in estimation or freshness and could
   // plausibly contain a 20-minute sustained effort.
-  const powerCandidateWorkouts = unionWorkouts.filter((workout) => {
-    const workoutDate = new Date(workout.date)
-    const inPeriod = workoutDate >= startDate
-    const inValidation = Boolean(currentFTP) && workoutDate >= ftpValidationLookbackStart
-    if (!inPeriod && !inValidation) return false
-    const durationSec = workout.durationSec || 0
-    const elapsedTimeSec = workout.elapsedTimeSec || 0
-    return durationSec === 0 || durationSec >= 1200 || elapsedTimeSec >= 1200
-  })
+  const powerCandidateWorkouts = includeEstimates
+    ? unionWorkouts.filter((workout) => {
+        const workoutDate = new Date(workout.date)
+        const inPeriod = workoutDate >= startDate
+        const inValidation = Boolean(currentFTP) && workoutDate >= ftpValidationLookbackStart
+        if (!inPeriod && !inValidation) return false
+        const durationSec = workout.durationSec || 0
+        const elapsedTimeSec = workout.elapsedTimeSec || 0
+        return durationSec === 0 || durationSec >= 1200 || elapsedTimeSec >= 1200
+      })
+    : []
 
-  const powerStreams = await workoutStreamRepository.findWattsByWorkoutIds(
-    powerCandidateWorkouts.map((workout) => workout.id)
-  )
+  const bestPowersByWorkout =
+    powerCandidateWorkouts.length > 0
+      ? await getBestPowersByWorkout(
+          user.id,
+          powerCandidateWorkouts.map((workout) => workout.id)
+        )
+      : new Map<string, number[]>()
 
   const estimatedByMonth = new Map<
     string,
@@ -256,17 +271,14 @@ export default defineEventHandler(async (event) => {
   let lastValidatingEffortDate: Date | null = null
   const validationThreshold = currentFTP ? currentFTP * FTP_VALIDATION_PCT : null
 
-  // Single calculateBestPowers pass serving both monthly estimation and FTP freshness validation.
   powerCandidateWorkouts.forEach((workout) => {
-    const power = powerStreams.get(workout.id)
+    const bests = bestPowersByWorkout.get(workout.id)
     const fallbackPower = workout.normalizedPower || workout.averageWatts || 0
     const durationSec = workout.durationSec || 0
 
-    const [stream20m = 0, stream30m = 0, stream60m = 0] = calculateBestPowers(
-      power?.watts,
-      power?.time,
-      [1200, 1800, 3600]
-    )
+    const stream20m = bests?.[IDX_20M] ?? 0
+    const stream30m = bests?.[IDX_30M] ?? 0
+    const stream60m = bests?.[IDX_60M] ?? 0
 
     const best20m = Math.max(stream20m, durationSec >= 1200 ? fallbackPower : 0)
     const best30m = Math.max(stream30m, durationSec >= 1800 ? fallbackPower : 0)

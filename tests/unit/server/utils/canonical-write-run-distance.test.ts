@@ -8,7 +8,8 @@ import {
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
-    plannedWorkout: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() }
+    plannedWorkout: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    workoutStructureGenerationRun: { updateMany: vi.fn() }
   }
 }))
 
@@ -24,7 +25,7 @@ describe('distance of a time-based structure', () => {
   })
 
   async function write(
-    stored: { type: string | null; structuredWorkout?: unknown },
+    stored: { type: string | null; structuredWorkout?: unknown; distanceMeters?: number },
     options: Partial<Parameters<typeof writeCanonicalPlannedWorkoutStructure>[0]> = {}
   ) {
     vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue(stored as any)
@@ -52,6 +53,38 @@ describe('distance of a time-based structure', () => {
 
   it('is cleared when the pace targets are removed from a run', async () => {
     expect(await write({ type: 'Run', structuredWorkout: paced }, { structure: easy })).toBeNull()
+  })
+
+  describe('of a run by heart rate', () => {
+    const refs = { ftp: 0, lthr: 160, maxHr: 0, thresholdPace: 4 }
+    const hrRun = (duration: number, extra = {}) => ({
+      steps: [
+        { duration, intent: 'warmup', rpe: 3, type: 'Warmup' },
+        { duration, heartRate: { value: 0.8, units: 'LTHR' }, ...extra }
+      ]
+    })
+    const options = { refs, structure: hrRun(600) }
+
+    it('is estimated from the effort when it is generated', async () => {
+      // 600 s at 72 % and 80 % of 4 m/s
+      expect(await write({ type: 'Run' }, options)).toBe(3648)
+    })
+
+    it('keeps following the steps when they are edited', async () => {
+      const edit = { ...options, source: 'MANUAL_EDIT' as const, structure: hrRun(1200) }
+      const steps = hrRun(600, { distance: 2000 }).steps
+      const complete = { steps: [{ ...steps[0], distance: 1700 }, steps[1]] }
+
+      expect(await write({ type: 'Run', structuredWorkout: complete }, edit)).toBe(7296)
+      expect(
+        await write({ type: 'Run', structuredWorkout: hrRun(600), distanceMeters: 3648 }, edit)
+      ).toBe(7296)
+    })
+
+    it('leaves a planned distance alone when steps are edited', async () => {
+      const stored = { type: 'Run', structuredWorkout: hrRun(600), distanceMeters: 5000 }
+      expect(await write(stored, { ...options, source: 'MANUAL_EDIT' })).toBeUndefined()
+    })
   })
 
   it('is inferred for a workout that is not stored yet', () => {

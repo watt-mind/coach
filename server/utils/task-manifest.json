@@ -67,6 +67,14 @@
     }
   },
   {
+    "id": "rebuild-personal-bests",
+    "maxDuration": 300,
+    "queue": {
+      "name": "user-personal-bests",
+      "concurrencyLimit": 1
+    }
+  },
+  {
     "id": "recalculate-training-load",
     "maxDuration": 300
   },
@@ -128,6 +136,14 @@
     }
   },
   {
+    "id": "sync-garmin-workouts-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "*/15 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
     "id": "export-intervals-nutrition-cron",
     "schedule": {
       "cron": "*/15 * * * *",
@@ -145,6 +161,22 @@
     "id": "trial-ending-reminder-cron",
     "schedule": {
       "cron": "0 9 * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
+    "id": "proactive-alerts-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "25 * * * *",
+      "timezone": "UTC"
+    }
+  },
+  {
+    "id": "weekly-summary-cron",
+    "maxDuration": 600,
+    "schedule": {
+      "cron": "20 * * * *",
       "timezone": "UTC"
     }
   },

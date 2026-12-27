@@ -1,5 +1,6 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
+import { wantsDailyEmail } from '../../utils/daily-recommendation-email'
 import { z } from 'zod/v3'
 
 const dayEnum = z.enum([
@@ -54,16 +55,34 @@ export default defineEventHandler(async (event) => {
   const where = { userId_channel: { userId, channel: 'EMAIL' as const } }
 
   return prisma.$transaction(async (tx) => {
+    const now = new Date()
+    const existing = await tx.emailPreference.findUnique({
+      where,
+      select: { createdAt: true, consentUpdatedAt: true, dailyCoach: true }
+    })
+    const existingCreatedAt =
+      existing?.createdAt instanceof Date ? existing.createdAt.getTime() : null
+    const consentUpdatedAt =
+      existingCreatedAt !== null ? new Date(Math.max(now.getTime(), existingCreatedAt + 2000)) : now
+    const preserveUnchosenDailyCoach =
+      body.dailyCoach === undefined &&
+      existing?.dailyCoach === true &&
+      existing.createdAt instanceof Date &&
+      existing.consentUpdatedAt instanceof Date &&
+      !wantsDailyEmail(existing)
+
     const preferences = await tx.emailPreference.upsert({
       where,
       update: {
         ...body,
-        consentUpdatedAt: new Date()
+        ...(preserveUnchosenDailyCoach ? { dailyCoach: false } : {}),
+        consentUpdatedAt
       },
       create: {
         userId,
         ...body,
-        consentUpdatedAt: new Date()
+        createdAt: new Date(now.getTime() - 2000),
+        consentUpdatedAt: now
       }
     })
 

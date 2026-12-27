@@ -39,9 +39,11 @@ export default defineEventHandler(async (event) => {
       timestamp: new Date().toISOString()
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to fetch queue stats:', error)
     throw createError({
       statusCode: 500,
-      statusMessage: `Failed to fetch queue stats: ${error.message}`
+      statusMessage: 'Failed to fetch queue stats'
     })
   }
 })

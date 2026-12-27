@@ -2,6 +2,8 @@ import { PrismaClient } from '@prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 
+const prismaClientPools = new WeakMap<PrismaClient, pg.Pool>()
+
 // The default of pg. Every web, worker and CLI process has a pool of its own, and two releases run
 // side by side during a deploy, so more needs a look at the server's max_connections first.
 const DEFAULT_DB_POOL_MAX = 10
@@ -32,14 +34,23 @@ export function resolveDbPoolConfig(env: NodeJS.ProcessEnv = process.env): pg.Po
 const prismaClientSingleton = () => {
   const pool = new pg.Pool(resolveDbPoolConfig())
   const adapter = new PrismaPg(pool)
-  return new PrismaClient({ adapter })
+  const client = new PrismaClient({ adapter })
+  prismaClientPools.set(client, pool)
+  return client
 }
 
 declare global {
   var prismaGlobalV2: undefined | ReturnType<typeof prismaClientSingleton>
+  var prismaPoolGlobalV2: undefined | WeakMap<PrismaClient, pg.Pool>
 }
 
+const poolsByClient = globalThis.prismaPoolGlobalV2 ?? prismaClientPools
+if (process.env.NODE_ENV !== 'production') globalThis.prismaPoolGlobalV2 = poolsByClient
+
 const internalPrisma = globalThis.prismaGlobalV2 ?? prismaClientSingleton()
+if (prismaClientPools.has(internalPrisma) && !poolsByClient.has(internalPrisma)) {
+  poolsByClient.set(internalPrisma, prismaClientPools.get(internalPrisma)!)
+}
 
 // Use a Proxy to allow the prisma export to always point to the "current" global instance.
 // This is critical for CLI tools that switch between development and production databases
@@ -54,5 +65,21 @@ export const prisma = new Proxy({} as typeof internalPrisma, {
     return value
   }
 })
+
+export async function closeDb() {
+  const activePrisma = globalThis.prismaGlobalV2 ?? internalPrisma
+  const pool = poolsByClient.get(activePrisma)
+  try {
+    await activePrisma.$disconnect()
+  } finally {
+    if (pool) {
+      poolsByClient.delete(activePrisma)
+      await pool.end()
+    }
+    if (globalThis.prismaGlobalV2 === activePrisma) {
+      globalThis.prismaGlobalV2 = undefined
+    }
+  }
+}
 
 if (process.env.NODE_ENV !== 'production') globalThis.prismaGlobalV2 = internalPrisma

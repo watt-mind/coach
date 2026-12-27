@@ -2,6 +2,23 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
 
+/** Parts of the types of sports, besides cycling, in which power is measured. */
+const OTHER_POWER_SPORTS = [
+  'run',
+  'treadmill',
+  'jog',
+  'walk',
+  'hik',
+  'swim',
+  'row',
+  'kayak',
+  'canoe',
+  'paddl',
+  'ski',
+  'elliptical',
+  'stair'
+]
+
 export const userRepository = {
   /**
    * Get full user details by ID
@@ -32,9 +49,10 @@ export const userRepository = {
   },
 
   /**
-   * Get the effective FTP for a user at a specific date.
+   * Get the effective (cycling) FTP for a user at a specific date.
    * Strategy:
-   * 1. Look for a workout on or before the given date that has a recorded FTP.
+   * 1. Look for a workout on or before the given date that has a recorded FTP. Intervals.icu
+   *    records another one on workouts of other sports.
    * 2. If found, use that workout's FTP (snapshot).
    * 3. If not found (e.g. date is before first workout), use the current user FTP.
    * 4. Return null if nothing is set; an assumed FTP would produce a made-up load.
@@ -45,7 +63,17 @@ export const userRepository = {
       where: {
         userId,
         date: { lte: date },
-        ftp: { not: null }
+        ftp: { not: null },
+        OR: [
+          { type: null },
+          {
+            NOT: {
+              OR: OTHER_POWER_SPORTS.map((sport) => ({
+                type: { contains: sport, mode: 'insensitive' }
+              }))
+            }
+          }
+        ]
       },
       orderBy: { date: 'desc' },
       select: { ftp: true }

@@ -28,6 +28,7 @@ export type PlannedWorkoutPublishContext = {
     syncConflict: boolean
     structuredWorkout: unknown
     structureRevision: number
+    updatedAt: Date
     lastGenerationSettingsSnapshot: unknown
     createdFromSettingsSnapshot: unknown
     user: { ftp: number | null; timezone?: string | null } | null

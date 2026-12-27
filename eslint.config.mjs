@@ -35,6 +35,19 @@ export default withNuxt({
       ]
     }
   },
+  {
+    files: ['server/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression[object.type="MemberExpression"][object.object.name="event"][object.property.name="context"][property.name="params"]',
+          message: "Use getRouterParam(event, 'param') from h3 instead of event.context.params."
+        }
+      ]
+    }
+  },
   eslintConfigPrettier,
   // Nuxt's preset ignores every folder called `public`. Only the one with static files should be.
   { ignores: ['!**/public', 'public/**'] }

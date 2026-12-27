@@ -179,4 +179,19 @@ describe('plan publication team authorization', () => {
     await expect(handler({})).rejects.toMatchObject({ statusCode: 401 })
     noWrites()
   })
+  it('ignores isFeatured for non-admin users and allows it for admins', async () => {
+    await handler({ visibility: 'PUBLIC', isFeatured: true })
+    expect(vi.mocked(prisma.trainingPlan.update).mock.calls[0]![0].data).not.toHaveProperty(
+      'isFeatured'
+    )
+
+    vi.mocked(prisma.trainingPlan.update).mockClear()
+    vi.mocked(getServerSession).mockResolvedValue({
+      user: { id: 'owner', isAdmin: true, isCoaching: false }
+    } as any)
+    await handler({ visibility: 'PUBLIC', isFeatured: true })
+    expect(vi.mocked(prisma.trainingPlan.update).mock.calls[0]![0].data).toMatchObject({
+      isFeatured: true
+    })
+  })
 })

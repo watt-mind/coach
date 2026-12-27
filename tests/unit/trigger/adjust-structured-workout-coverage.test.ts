@@ -98,6 +98,21 @@ describe('adjust structured workout duration coverage', () => {
     )
   })
 
+  it('accepts a swim set on a send-off and counts the rests at the wall', async () => {
+    template({ type: 'Swim', title: 'Pace set', durationSec: 1200 })
+    const swim = { type: 'Active', name: '100s', reps: 10, distance: 100, sendoffSeconds: 120 }
+    returns({ coachInstructions: 'Hold the pace.', steps: [{ ...swim, targetSplit: '1:40/100m' }] })
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+    expect(mocks.generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    const { data } = mocks.templateUpdate.mock.calls.at(-1)![0]
+    expect(data.durationSec).toBe(1200)
+    expect(data.structuredWorkout.steps[0]).toMatchObject({
+      primaryTarget: 'pace',
+      pace: { rangeMps: { min: 1, max: 1 } }
+    })
+  })
+
   it('measures strength time from the block steps, not the flat exercise list', async () => {
     template({ type: 'WeightTraining', title: 'Strength', durationSec: 1800 })
     returns({

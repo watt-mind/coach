@@ -28,7 +28,9 @@ vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   removeGeneratedPlannedWorkouts: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/plan-logic', () => ({
-  shiftPlanDates: vi.fn(async () => [])
+  shiftPlanDates: vi.fn(async () => []),
+  findPlanWorkoutIds: vi.fn(async () => []),
+  relinkPlanWorkouts: vi.fn()
 }))
 vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', () => ({
   trainingBlockRepository: {
@@ -132,10 +134,12 @@ it('deletes a matching owned block and shifts/reorders subsequent blocks of its 
     prisma
   )
   expect(trainingBlockRepository.delete).toHaveBeenCalledExactlyOnceWith('block-a', prisma)
-  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(prisma, 'user-a', [
-    'week-1',
-    'week-2'
-  ])
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(
+    prisma,
+    'user-a',
+    ['week-1', 'week-2'],
+    expect.any(Date)
+  )
 })
 
 it('shrinks a matching owned block and updates its schedule', async () => {
@@ -147,9 +151,12 @@ it('shrinks a matching owned block and updates its schedule', async () => {
     { id: { in: ['week-2'] } },
     prisma
   )
-  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(prisma, 'user-a', [
-    'week-2'
-  ])
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenCalledExactlyOnceWith(
+    prisma,
+    'user-a',
+    ['week-2'],
+    expect.any(Date)
+  )
   expect(trainingBlockRepository.update).toHaveBeenCalledExactlyOnceWith(
     'block-a',
     expect.objectContaining({ durationWeeks: 1 }),

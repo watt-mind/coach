@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.stubGlobal('readBody', async (event: any) => event.body)
+vi.stubGlobal('getRouterParam', () => 'template-1')
+vi.stubGlobal('getQuery', () => ({}))
+
+const h = vi.hoisted(() => ({ findFirst: vi.fn(), update: vi.fn(), create: vi.fn() }))
+
+vi.mock('../../../../../../server/utils/db', () => ({
+  prisma: {
+    workoutTemplate: { findFirst: h.findFirst, update: h.update, create: h.create },
+    user: { findUnique: async () => ({ ftp: 250, lthr: 160 }) }
+  }
+}))
+vi.mock('../../../../../../server/utils/session', () => ({
+  getServerSession: async () => ({ user: { id: 'user-1' } })
+}))
+vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: async (_userId: string, type: string) =>
+      type === 'Walk'
+        ? undefined
+        : {
+            thresholdPace: type === 'Swim' ? 1.25 : 4,
+            paceZones: [{ name: 'Z1', min: 0, max: 3 }]
+          }
+  }
+}))
+
+const patch = (await import('../../../../../../server/api/library/workouts/[id].patch'))
+  .default as any
+const create = (await import('../../../../../../server/api/library/workouts/index.post'))
+  .default as any
+const read = (await import('../../../../../../server/api/library/workouts/[id].get')).default as any
+const { canonicalizeForProvider } =
+  await import('../../../../../../server/utils/canonical-workout-serializer')
+
+const step = (pace: unknown) => ({
+  type: 'Active',
+  name: 'Steady',
+  durationSeconds: 600,
+  pace,
+  primaryTarget: 'pace'
+})
+const relative = step({ value: 0.7, units: 'Pace' })
+const unresolved = step({ metric: 'pace', kind: 'freeform', unresolved: true })
+
+const template = (structuredWorkout: unknown = { steps: [] }) => ({
+  id: 'template-1',
+  userId: 'user-1',
+  type: 'Run',
+  structuredWorkout
+})
+/** A structure as the editor sends it back: the stored canonical fields and the new steps. */
+const edited = (steps: unknown[]) => ({
+  schemaVersion: 1,
+  source: 'TEMPLATE',
+  targetUnits: { pace: 'm/s', duration: 'seconds', distance: 'meters' },
+  zoneProfileSnapshot: { pace: { unit: 'm/s', ranges: [] } },
+  description: 'My run',
+  steps
+})
+
+describe('steps of a library template', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    h.findFirst.mockResolvedValue(template())
+    h.update.mockResolvedValue({ id: 'template-1', userId: 'user-1' })
+    h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
+  })
+
+  it('come with the thresholds and zones of the sport to the editor', async () => {
+    expect((await read({})).sportSettings).toMatchObject({
+      thresholdPace: 4,
+      paceZones: [{ name: 'Z1', min: 0, max: 3 }]
+    })
+
+    h.findFirst.mockResolvedValue(
+      template({ zoneProfileSnapshot: { pace: { thresholdMps: 5, ranges: [] } } })
+    )
+    expect((await read({})).sportSettings).toMatchObject({ thresholdPace: 5 })
+  })
+
+  it.each([
+    ['edited', patch, () => h.update],
+    ['new', create, () => h.create]
+  ])('resolve a relative pace in an %s template', async (_name, handler, write) => {
+    await handler({
+      body: {
+        title: 'Run',
+        type: 'Run',
+        structuredWorkout: handler === patch ? edited([relative]) : { steps: [relative] }
+      }
+    })
+
+    const { structuredWorkout } = write().mock.calls[0]![0].data
+    const { min, max } = structuredWorkout.steps[0].pace.rangeMps
+    expect((min + max) / 2).toBeCloseTo(2.8)
+    expect(structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
+  })
+
+  it.each([
+    ['edited', patch],
+    ['new', create]
+  ])('are refused with an unresolved target in an %s template', async (_name, handler) => {
+    await expect(
+      handler({
+        body: {
+          title: 'Run',
+          type: 'Run',
+          structuredWorkout: handler === patch ? edited([unresolved]) : { steps: [unresolved] }
+        }
+      })
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      message: expect.stringMatching(/^Step 1 "Steady" has a pace that cannot be calculated/)
+    })
+    expect(h.update).not.toHaveBeenCalled()
+    expect(h.create).not.toHaveBeenCalled()
+  })
+
+  it('stay as they are, also imperfect, when only the title changes', async () => {
+    const stored = edited([{ ...step({ value: 5 }), name: 'Old' }, unresolved])
+    h.findFirst.mockResolvedValue(template(stored))
+    // A chart on the page adds ids to the steps that it draws.
+    const drawn = { ...stored, steps: stored.steps.map((s: any, i) => ({ ...s, uid: `${i}` })) }
+
+    await patch({ body: { title: 'New title', durationSec: 1200, structuredWorkout: drawn } })
+
+    const { title, structuredWorkout } = h.update.mock.calls[0]![0].data
+    expect(title).toBe('New title')
+    expect(structuredWorkout.steps).toMatchObject(stored.steps)
+  })
+
+  it('stay as they are in a copy of a saved workout', async () => {
+    await create({
+      body: { title: 'Copy', type: 'Run', structuredWorkout: edited([relative, unresolved]) }
+    })
+    const { structuredWorkout } = h.create.mock.calls[0]![0].data
+    expect(structuredWorkout.steps[1].pace.unresolved).toBe(true)
+  })
+
+  it('name the old step that stops an edit of another one', async () => {
+    const set = { type: 'Active', name: 'Set', reps: 2, steps: [relative, unresolved] }
+    h.findFirst.mockResolvedValue(template(edited([relative, set])))
+    await expect(
+      patch({ body: { structuredWorkout: edited([{ ...relative, name: 'New' }, set]) } })
+    ).rejects.toMatchObject({ message: expect.stringContaining('Step 2.2 "Steady"') })
+  })
+
+  it('name the step with an impossible pace', async () => {
+    await expect(
+      patch({ body: { structuredWorkout: edited([relative, step({ value: 20, units: 'm/s' })]) } })
+    ).rejects.toMatchObject({ message: expect.stringContaining('Step 2 "Steady" has a length') })
+  })
+
+  it('accept the pace of a slow swim', async () => {
+    h.findFirst.mockResolvedValue({ ...template(), type: 'Swim' })
+    await patch({ body: { structuredWorkout: edited([step({ value: 0.7, units: 'm/s' })]) } })
+    expect(h.update).toHaveBeenCalled()
+  })
+
+  it('of a swim take as long as the threshold pace says', async () => {
+    h.findFirst.mockResolvedValue({ ...template(), type: 'Swim' })
+    await patch({
+      body: { structuredWorkout: edited([{ type: 'Active', name: 'Easy', distance: 750 }]) }
+    })
+    // 750 m at 75% of 1.25 m/s
+    expect(h.update.mock.calls[0]![0].data.durationSec).toBe(800)
+  })
+
+  it('can be saved for a sport without settings', async () => {
+    h.findFirst.mockResolvedValue({ ...template(), type: 'Walk' })
+    const walk = { type: 'Active', name: 'Walk', durationSeconds: 900, rpe: 3 }
+    await patch({ body: { structuredWorkout: edited([walk]) } })
+    expect(h.update).toHaveBeenCalled()
+  })
+
+  it('are not exported with an unresolved target', () => {
+    expect(() => canonicalizeForProvider(edited([unresolved]))).toThrow('unresolved targets')
+  })
+})

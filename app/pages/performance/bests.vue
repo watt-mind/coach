@@ -25,7 +25,11 @@
 
         <UiPageSkeleton v-if="pending" />
 
-        <ProfileTrophyCase v-else-if="data" :personal-bests="data.personalBests || []" />
+        <ProfileTrophyCase
+          v-else-if="data"
+          :personal-bests="data.personalBests || []"
+          :pending-backfill="Boolean(data.personalBestsPending)"
+        />
 
         <div v-else class="text-center py-24">
           <p class="text-muted">{{ t('bests_load_failed') }}</p>
@@ -63,4 +67,7 @@
   const { data, pending, refresh } = (await useAsyncData<any>('athlete-profile-bests', () =>
     requestFetch('/api/scores/athlete-profile')
   )) as any
+
+  const { onTaskCompleted } = useUserRunsState()
+  onTaskCompleted('rebuild-personal-bests', () => refresh())
 </script>

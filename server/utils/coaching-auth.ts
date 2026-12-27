@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { requireAuth } from './auth-guard'
+import { rejectWhileActingAsAthlete } from './acting-as-athlete'
 import { coachingRepository } from './repositories/coachingRepository'
 
 export async function requireCoachAccessToAthlete(
@@ -8,6 +9,7 @@ export async function requireCoachAccessToAthlete(
   requiredScopes: string[] = ['coaching:read']
 ) {
   const coach = await requireAuth(event, requiredScopes)
+  rejectWhileActingAsAthlete(event.context?.session)
   const isCoaching = await coachingRepository.checkRelationship(coach.id, athleteId)
 
   if (!isCoaching) {

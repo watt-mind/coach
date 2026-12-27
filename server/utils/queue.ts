@@ -144,6 +144,34 @@ function createQueueProxy(getInstance: () => Queue): Queue {
   })
 }
 
+export async function closeQueues() {
+  const queues = [
+    webhookQueueInstance,
+    pingQueueInstance,
+    streamsQueueInstance,
+    mainTaskQueueInstance
+  ].filter((queue): queue is Queue => queue !== null)
+  resetQueueInstances()
+
+  if (queues.length > 0) {
+    await Promise.allSettled(queues.map((queue) => queue.close()))
+  }
+
+  const activeConnection = connection
+  connection = null
+  if (activeConnection) {
+    try {
+      if (activeConnection.status === 'ready' || activeConnection.status === 'connect') {
+        await activeConnection.quit()
+      } else {
+        activeConnection.disconnect(false)
+      }
+    } catch {
+      activeConnection.disconnect(false)
+    }
+  }
+}
+
 export const webhookQueue = createQueueProxy(getWebhookQueueInstance)
 export const pingQueue = createQueueProxy(getPingQueueInstance)
 export const streamsQueue = createQueueProxy(getStreamsQueueInstance)

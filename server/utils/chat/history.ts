@@ -48,6 +48,140 @@ export function estimateTokenCount(messages: any[]): number {
   }, 0)
 }
 
+const COMPACT_TOOL_PAYLOAD_THRESHOLD_CHARS = 1_500
+const COMPACT_KEEP_RECENT_USER_TURNS = 2
+
+function summarizeToolPayload(payload: unknown, toolName?: string): unknown {
+  if (payload === null || payload === undefined || typeof payload !== 'object') {
+    const str = String(payload ?? '')
+    return str.length <= 300 ? payload : `${str.slice(0, 297)}...`
+  }
+
+  let serialized: string
+  try {
+    serialized = JSON.stringify(payload)
+  } catch {
+    return { _compacted: true, toolName }
+  }
+  if (serialized.length <= COMPACT_TOOL_PAYLOAD_THRESHOLD_CHARS) return payload
+
+  if (Array.isArray(payload)) {
+    return {
+      _compacted: true,
+      toolName,
+      itemCount: payload.length,
+      preview: serialized.slice(0, 240)
+    }
+  }
+
+  const record = payload as Record<string, unknown>
+  const kept: Record<string, unknown> = { _compacted: true }
+  if (toolName) kept.toolName = toolName
+  for (const key of [
+    'success',
+    'status',
+    'id',
+    'count',
+    'total',
+    'date',
+    'title',
+    'message',
+    'error'
+  ]) {
+    const val = record[key]
+    if (
+      val !== undefined &&
+      (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean')
+    ) {
+      kept[key] = typeof val === 'string' && val.length > 200 ? `${val.slice(0, 197)}...` : val
+    }
+  }
+  const arrayCounts: Record<string, number> = {}
+  for (const [key, val] of Object.entries(record)) {
+    if (Array.isArray(val)) arrayCounts[key] = val.length
+  }
+  if (Object.keys(arrayCounts).length > 0) kept.arrayCounts = arrayCounts
+  return kept
+}
+
+/**
+ * Compacts oversized historical tool-result payloads from earlier turns while keeping the most
+ * recent user exchanges and all approval parts intact.
+ */
+export function compactOldToolResults(
+  messages: any[],
+  options: { keepRecentUserTurns?: number; maxPayloadChars?: number } = {}
+): any[] {
+  const keepRecentUserTurns = options.keepRecentUserTurns ?? COMPACT_KEEP_RECENT_USER_TURNS
+  const maxPayloadChars = options.maxPayloadChars ?? COMPACT_TOOL_PAYLOAD_THRESHOLD_CHARS
+
+  const userIndices: number[] = []
+  messages.forEach((msg, idx) => {
+    if (msg?.role === 'user') userIndices.push(idx)
+  })
+  if (userIndices.length <= keepRecentUserTurns) return messages
+
+  const cutoffIndex = userIndices[userIndices.length - keepRecentUserTurns]!
+
+  return messages.map((message, index) => {
+    if (index >= cutoffIndex || !Array.isArray(message?.parts)) return message
+
+    let changed = false
+    const parts = message.parts.map((part: any) => {
+      if (!part || typeof part !== 'object') return part
+      if (
+        part.type === 'tool-approval-request' ||
+        part.type === 'tool-approval-response' ||
+        part.state === 'approval-requested' ||
+        part.state === 'approval-responded'
+      ) {
+        return part
+      }
+
+      if (part.type === 'tool-result' && part.result !== undefined) {
+        let size: number
+        try {
+          size = JSON.stringify(part.result).length
+        } catch {
+          size = maxPayloadChars + 1
+        }
+        if (size > maxPayloadChars) {
+          changed = true
+          return {
+            ...part,
+            result: summarizeToolPayload(part.result, part.toolName)
+          }
+        }
+      }
+
+      if (
+        typeof part.type === 'string' &&
+        part.type.startsWith('tool-') &&
+        part.state === 'output-available' &&
+        part.output !== undefined
+      ) {
+        let size: number
+        try {
+          size = JSON.stringify(part.output).length
+        } catch {
+          size = maxPayloadChars + 1
+        }
+        if (size > maxPayloadChars) {
+          changed = true
+          return {
+            ...part,
+            output: summarizeToolPayload(part.output, part.type.slice('tool-'.length))
+          }
+        }
+      }
+
+      return part
+    })
+
+    return changed ? { ...message, parts } : message
+  })
+}
+
 /**
  * Bounds persisted model history by both turn count and serialized size. It drops
  * complete oldest turns, preserving the latest user request and never slicing a
@@ -60,6 +194,8 @@ export function boundMessagesForModel(
   const maxMessages = Math.max(2, options.maxMessages || 20)
   const maxEstimatedTokens = Math.max(1_000, options.maxEstimatedTokens || 30_000)
   let bounded = truncateMessages(messages, maxMessages)
+  // Before older messages are dropped completely
+  if (estimateTokenCount(bounded) > maxEstimatedTokens) bounded = compactOldToolResults(bounded)
 
   while (bounded.length > 2 && estimateTokenCount(bounded) > maxEstimatedTokens) {
     const nextUserIndex = bounded.findIndex(

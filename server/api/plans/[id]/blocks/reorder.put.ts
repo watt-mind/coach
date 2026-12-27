@@ -3,7 +3,11 @@ import { prisma } from '../../../../utils/db'
 import { trainingPlanRepository } from '../../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftUpcomingWorkouts } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftUpcomingWorkouts
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts
@@ -53,7 +57,11 @@ export default defineEventHandler(async (event) => {
   const today = getUserLocalDate(await getUserTimezone(user.id))
 
   const movedPublishedIds = await prisma.$transaction(async (tx) => {
+    // Block generation and block edits replace the weeks, so wait for those to finish
+    await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
+
     const movedIds: string[] = []
+    const linkedIds = await findPlanWorkoutIds(tx, planId!)
 
     // 1. Update Orders (scoped to this plan)
     for (const b of blocks) {
@@ -112,6 +120,8 @@ export default defineEventHandler(async (event) => {
       // Move cursor forward by block duration
       currentCursor.setUTCDate(currentCursor.getUTCDate() + block.durationWeeks * 7)
     }
+
+    await relinkPlanWorkouts(tx, planId!, linkedIds)
 
     // An import must not remove or move back these workouts before Intervals has the new dates.
     return markMovedPlannedWorkouts(tx, user.id, { id: { in: movedIds } })

@@ -57,6 +57,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn(async () => null) },
     goal: { findMany: vi.fn(async () => []) },
     integration: { findFirst: vi.fn(async () => ({ settings: {} })) },
+    trainingAvailability: { findFirst: vi.fn(async () => null) },
     plannedWorkout: {
       create: vi.fn(async ({ data }) => ({ id: 'planned-1', ...data })),
       findUnique: mocks.findPlanned,

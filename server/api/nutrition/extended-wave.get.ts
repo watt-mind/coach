@@ -103,7 +103,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error generating extended wave:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to generate extended metabolic wave'
+      message: 'Failed to generate extended metabolic wave'
     })
   }
 })

@@ -66,6 +66,16 @@ describe('Internal Render API', () => {
     await expect(handler(event as any)).rejects.toThrow('templateKey is required')
   })
 
+  it('returns 400 when templateKey contains non-identifier characters', async () => {
+    const handler = await getHandler()
+    const event = {
+      headers: { 'x-internal-api-token': 'internal-test-token' },
+      body: { templateKey: '../secret', props: {} }
+    }
+
+    await expect(handler(event as any)).rejects.toMatchObject({ statusCode: 400 })
+  })
+
   it('should reject unauthorized requests', async () => {
     const handler = await getHandler()
     const event = {

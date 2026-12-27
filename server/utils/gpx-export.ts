@@ -28,39 +28,55 @@ export function generateGPX(
 
   // Track Points
   for (let i = 0; i < latlngs.length; i++) {
-    const point = latlngs[i]!
+    const point = latlngs[i]
     if (!point || point.length < 2) continue
 
-    const lat = point[0]!
-    const lon = point[1]!
-    const elapsedSec = timeStream[i]!
-    const pointTime = new Date(startTime.getTime() + elapsedSec * 1000)
+    const lat = point[0]
+    const lon = point[1]
+    if (
+      typeof lat !== 'number' ||
+      !Number.isFinite(lat) ||
+      typeof lon !== 'number' ||
+      !Number.isFinite(lon)
+    ) {
+      continue
+    }
+
+    const elapsedSec = timeStream?.[i]
+    const hasTime = typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
+    const ele = altitudes?.[i]
+    const hasEle = typeof ele === 'number' && Number.isFinite(ele)
+    const hr = heartrates?.[i]
+    const hasHr = typeof hr === 'number' && Number.isFinite(hr)
+    const power = watts?.[i]
+    const hasPower = typeof power === 'number' && Number.isFinite(power)
 
     gpx += `
       <trkpt lat="${lat}" lon="${lon}">`
 
-    if (altitudes && altitudes[i] !== undefined) {
+    if (hasEle) {
       gpx += `
-        <ele>${altitudes[i]!}</ele>`
+        <ele>${ele}</ele>`
     }
 
-    gpx += `
+    if (hasTime) {
+      const pointTime = new Date(startTime.getTime() + elapsedSec * 1000)
+      if (!Number.isNaN(pointTime.getTime())) {
+        gpx += `
         <time>${pointTime.toISOString()}</time>`
+      }
+    }
 
-    // Extensions (HR, Cadence, Power)
-    const hr = heartrates ? heartrates[i] : null
-    const power = watts ? watts[i] : null
-
-    if (hr !== null || power !== null) {
+    if (hasHr || hasPower) {
       gpx += `
         <extensions>`
 
-      if (power !== null) {
+      if (hasPower) {
         gpx += `
           <power>${power}</power>`
       }
 
-      if (hr !== null && hr !== undefined) {
+      if (hasHr) {
         gpx += `
           <gpxtpx:TrackPointExtension>
             <gpxtpx:hr>${Math.round(hr)}</gpxtpx:hr>

@@ -218,9 +218,12 @@ export function buildLegacyStructureJsonRules(workoutType: unknown): string {
 - Output valid JSON only.`
   }
 
+  const lengthRule = /run|swim/i.test(String(workoutType || ''))
+    ? "Every step must have a non-zero durationSeconds, or a distance when that is the step's length."
+    : 'Every step must have non-zero durationSeconds.'
   return `JSON RULES:
 - Omit null/empty properties.
-- Every step must have non-zero durationSeconds.
+- ${lengthRule}
 - Output valid JSON only.`
 }
 
@@ -254,8 +257,11 @@ export function buildLegacyStructureInstructions(params: {
   }
 
   if (params.mode === 'adjust') {
+    const structureLine = params.preserveExistingStructure
+      ? `Return the whole adjusted structure, matching ${durationMinutes} minutes.`
+      : `Create a NEW structure matching ${durationMinutes} minutes.`
     return `INSTRUCTIONS:
-- Create a NEW structure matching ${durationMinutes} minutes.
+- ${structureLine}
 - Repeat blocks (loops with reps > 1) MUST contain non-zero recovery/rest steps between active work intervals.
 - Respect feedback; preserve objective unless explicitly changed.
 - In-session steps only. coachInstructions: what changed and why.`
@@ -299,7 +305,7 @@ export function buildSportSpecificInstructions(params: {
 
   if (isRun) {
     return `FOR RUNNING:
-- Include distance (meters) on every step; estimate from pace when duration-based.
+- Give each step one length: a distance (meters) when it is meant as a distance (400 m repeats), otherwise a duration. Never estimate the other.
 - ${runPaceUnitInstruction}
 - ${params.steadyTargetStyleRule}
 - Repeat blocks (reps > 1) MUST contain non-zero recovery/rest steps between work sets.

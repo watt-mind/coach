@@ -103,6 +103,7 @@
             :plan="recommendedPlan!"
             :show-popular="false"
             :highlight="true"
+            :loading="submitting"
             :currency="currency"
             :interval="billingInterval"
             @select="handlePlanSelect"
@@ -236,6 +237,21 @@
   const subscriptionsEnabled = computed(() => config.public.subscriptionsEnabled)
 
   const billingInterval = ref<BillingInterval>('monthly')
+  const submitting = ref(false)
+  const isOldStripeAccount = ref(false)
+
+  watch(isOpen, async (open) => {
+    if (!open || !userStore.user?.stripeCustomerId || userStore.user?.subscriptionTier === 'FREE') {
+      isOldStripeAccount.value = false
+      return
+    }
+    try {
+      const info = await ($fetch as any)('/api/stripe/subscription')
+      isOldStripeAccount.value = Boolean(info?.oldStripeAccount)
+    } catch {
+      isOldStripeAccount.value = false
+    }
+  })
 
   const recommendedPlan = computed(() => {
     if (!props.recommendedTier) return null
@@ -243,28 +259,39 @@
   })
 
   async function handlePlanSelect(plan: PricingPlan) {
-    // If user already has a subscription, open portal to manage/change
-    if (userStore.user?.stripeCustomerId && userStore.user?.subscriptionTier !== 'FREE') {
-      trackBillingPortalView()
-      await openCustomerPortal(window.location.href)
-      return
+    if (submitting.value) return
+    submitting.value = true
+    try {
+      // If user already has a managed Stripe subscription, open portal to manage/change.
+      // Kept plans from the earlier Stripe account start a new checkout instead.
+      if (
+        !isOldStripeAccount.value &&
+        userStore.user?.stripeCustomerId &&
+        userStore.user?.subscriptionTier !== 'FREE'
+      ) {
+        trackBillingPortalView()
+        await openCustomerPortal(window.location.href)
+        return
+      }
+
+      const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
+      if (!priceId) {
+        console.error('No Stripe price ID found for plan:', plan.key, billingInterval.value)
+        return
+      }
+
+      // Track begin checkout
+      const priceValue = billingInterval.value === 'monthly' ? plan.monthlyPrice : plan.annualPrice
+      trackCheckoutStart(priceId, plan.name, billingInterval.value, priceValue || 0, currency.value)
+      trackModalComplete('upgrade_modal', 'checkout')
+
+      await createCheckoutSession(priceId, {
+        successUrl: `${window.location.origin}/settings/billing?success=true`,
+        cancelUrl: window.location.href
+      })
+    } finally {
+      submitting.value = false
     }
-
-    const priceId = getStripePriceId(plan, billingInterval.value, currency.value)
-    if (!priceId) {
-      console.error('No Stripe price ID found for plan:', plan.key, billingInterval.value)
-      return
-    }
-
-    // Track begin checkout
-    const priceValue = billingInterval.value === 'monthly' ? plan.monthlyPrice : plan.annualPrice
-    trackCheckoutStart(priceId, plan.name, billingInterval.value, priceValue || 0, currency.value)
-    trackModalComplete('upgrade_modal', 'checkout')
-
-    await createCheckoutSession(priceId, {
-      successUrl: `${window.location.origin}/settings/billing?success=true`,
-      cancelUrl: window.location.href
-    })
   }
 
   function close() {

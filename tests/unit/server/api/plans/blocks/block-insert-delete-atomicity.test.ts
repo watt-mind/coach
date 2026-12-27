@@ -166,6 +166,11 @@ it('removes the generated workouts of a deleted block and starts their removals 
     expect(state.committed).toContain('deleteBlock')
   })
   await remove()
-  expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(tx, 'user-a', ['week-1'])
+  expect(removeGeneratedPlannedWorkouts).toHaveBeenLastCalledWith(
+    tx,
+    'user-a',
+    ['week-1'],
+    expect.any(Date)
+  )
   expect(processQueuedRemovals).toHaveBeenLastCalledWith(2)
 })

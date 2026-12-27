@@ -28,6 +28,7 @@ vi.mock('../../../server/utils/db', () => ({
     user: { findUnique: vi.fn() },
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
+    trainingAvailability: { findFirst: vi.fn() },
     plannedWorkout: { create: h.create, findUnique: h.find },
     workoutStructureGenerationRun: { findFirst: h.dispatched }
   }

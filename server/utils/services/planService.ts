@@ -1,7 +1,7 @@
 import { createError } from 'h3'
 import { prisma } from '../db'
 import { getUserLocalDate, getUserTimezone } from '../date'
-import { shiftUpcomingWorkouts } from '../plan-logic'
+import { findPlanWorkoutIds, relinkPlanWorkouts, shiftUpcomingWorkouts } from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -126,6 +126,7 @@ export const planService = {
         let loadingWeekOrdinal = 0
 
         const movedIds: string[] = []
+        const linkedIds = await findPlanWorkoutIds(tx, planId)
 
         // 1. Delete blocks that are no longer in the plan
         const newBlockIds = new Set(
@@ -135,7 +136,7 @@ export const planService = {
 
         for (const block of blocksToDelete) {
           const weekIds = (block as any).weeks.map((w: any) => w.id)
-          queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIds)
+          queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIds, today)
           await trainingBlockRepository.delete(block.id, tx)
         }
 
@@ -231,7 +232,12 @@ export const planService = {
             const weeksToDelete = existingWeeks.filter((w: any) => w.weekNumber > newDuration)
             const weekIdsToDelete = weeksToDelete.map((w: any) => w.id)
             if (weekIdsToDelete.length > 0) {
-              queuedRemovals += await removeGeneratedPlannedWorkouts(tx, userId, weekIdsToDelete)
+              queuedRemovals += await removeGeneratedPlannedWorkouts(
+                tx,
+                userId,
+                weekIdsToDelete,
+                today
+              )
               await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
             }
           }
@@ -262,6 +268,8 @@ export const planService = {
           // Move cursor
           currentCursor.setUTCDate(currentCursor.getUTCDate() + config.durationWeeks * 7)
         }
+
+        await relinkPlanWorkouts(tx, planId, linkedIds)
 
         // 5. Update Plan End Date. A plan for an event keeps the day of the event.
         if (

@@ -47,7 +47,7 @@
         </div>
       </template>
 
-      <div v-show="isOpen" class="p-4">
+      <div v-if="isOpen" class="p-4">
         <vue-json-pretty
           :data="data"
           :show-depth="isExpandedAll ? 10 : deep"

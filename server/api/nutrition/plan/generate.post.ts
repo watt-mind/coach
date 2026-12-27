@@ -40,9 +40,11 @@ export default defineEventHandler(async (event) => {
     const plan = await nutritionPlanService.generateDraftPlan(userId, start, end)
     return plan
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
+    console.error('Failed to generate nutrition plan:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to generate nutrition plan'
+      message: 'Failed to generate nutrition plan'
     })
   }
 })

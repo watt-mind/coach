@@ -52,6 +52,29 @@ describe('fetchAllWahooWorkouts pagination', () => {
     expect(fetchWahooWorkouts).toHaveBeenNthCalledWith(3, {}, 3, 100)
   })
 
+  it('keeps paginating when Wahoo caps per_page below the requested page size', async () => {
+    const page1 = Array.from({ length: 30 }, (_, i) => makeWorkout(i))
+    const page2 = Array.from({ length: 30 }, (_, i) => makeWorkout(30 + i))
+    const page3 = Array.from({ length: 15 }, (_, i) => makeWorkout(60 + i))
+
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: page1, total: 75 })
+      .mockResolvedValueOnce({ workouts: page2, total: 75 })
+      .mockResolvedValueOnce({ workouts: page3, total: 75 })
+
+    vi.useFakeTimers()
+    try {
+      const resultPromise = fetchAllWahooWorkouts({} as any)
+      await vi.runAllTimersAsync()
+      const result = await resultPromise
+
+      expect(result).toHaveLength(75)
+      expect(fetchWahooWorkouts).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('stops as soon as the reported total has been collected', async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => makeWorkout(i))
     const page2 = Array.from({ length: 100 }, (_, i) => makeWorkout(100 + i))

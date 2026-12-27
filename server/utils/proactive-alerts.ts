@@ -1,0 +1,162 @@
+import { formatDateUTC } from './date'
+
+export type ProactiveAlert =
+  | { kind: 'load'; percent: number }
+  | { kind: 'hrv' }
+  | { kind: 'sleep'; hours: number }
+  | { kind: 'missed'; count: number }
+
+export interface AlertInputs {
+  /** The athlete's local day, as its UTC midnight. */
+  today: Date
+  /** The 35 days up to yesterday, oldest first. */
+  loads: { tss: number; tsb: number }[]
+  wellness: {
+    date: Date
+    hrv: number | null
+    hrvSdnn: number | null
+    sleepSecs: number | null
+    sleepHours: number | null
+    tags: string | null
+    injury: string | null
+  }[]
+  /** Open sessions of the last seven days, without today. */
+  openSessions: {
+    date: Date
+    type: string | null
+    durationSec: number | null
+    tss: number | null
+    workIntensity: number | null
+  }[]
+  /** Local days (yyyy-MM-dd) of the visible workouts since the day before the open sessions. */
+  trainedDays: Set<string>
+  /** Those of them with a workout that is not linked to a session. */
+  unplannedDays: Set<string>
+  /** Local days (yyyy-MM-dd) that a calendar note marks as sick, injured or on holiday. */
+  daysOff: Set<string>
+}
+
+export const LOAD_DAYS = 35
+export const WELLNESS_DAYS = 32
+export const SESSION_DAYS = 7
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const LOAD_RATIO = 1.5
+const MIN_USUAL_WEEK_TSS = 100
+const TIRED_TSB = -15
+
+const NIGHTS = 3
+const MIN_BASELINE_NIGHTS = 14
+const MIN_HRV_DROP = 0.1
+const SHORT_NIGHT_HOURS = 6
+const MIN_SLEEP_LOSS_HOURS = 1
+
+const MIN_MISSED = 2
+const KEY_TSS = 70
+const KEY_INTENSITY = 0.85
+const KEY_INTENSITY_MIN_SEC = 30 * 60
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
+
+function findLoadAlert({ loads }: AlertInputs): ProactiveAlert | null {
+  if (loads.length < LOAD_DAYS) return null
+  const days = loads.slice(-LOAD_DAYS)
+  const week = sum(days.slice(-7).map(({ tss }) => tss))
+  const usualWeek = sum(days.slice(0, -7).map(({ tss }) => tss)) / 4
+  if (usualWeek < MIN_USUAL_WEEK_TSS) return null
+  // Days without data count as 0, so an empty week means a new athlete or a break, not a low load.
+  const weeks = [0, 7, 14, 21].map((from) => days.slice(from, from + 7))
+  if (weeks.some((days) => sum(days.map(({ tss }) => tss)) === 0)) return null
+  if (week < usualWeek * LOAD_RATIO || days.at(-1)!.tsb > TIRED_TSB) return null
+  return { kind: 'load', percent: Math.round((week / usualWeek - 1) * 100) }
+}
+
+/** The last nights and the ones before them, or nothing when either says too little. */
+function recentNights(inputs: AlertInputs, read: (day: AlertInputs['wellness'][number]) => number) {
+  const nights = inputs.wellness
+    .filter((day) => day.date <= inputs.today)
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map((day) => ({ date: day.date, value: read(day) }))
+    .filter(({ value }) => value > 0)
+  const recent = nights.slice(-NIGHTS)
+  const usual = nights.slice(0, -NIGHTS).map(({ value }) => value)
+  if (usual.length < MIN_BASELINE_NIGHTS) return null
+  // In a row, up to today or, before today's sync, up to yesterday.
+  const last = recent.at(-1)!.date.getTime()
+  if (last < inputs.today.getTime() - DAY_MS) return null
+  if (recent[0]!.date.getTime() !== last - (NIGHTS - 1) * DAY_MS) return null
+  return { recent: recent.map(({ value }) => value), usual }
+}
+
+function findHrvAlert(inputs: AlertInputs): ProactiveAlert | null {
+  // The two measures have different scales, so the nights must all come from the same one.
+  for (const key of ['hrv', 'hrvSdnn'] as const) {
+    const nights = recentNights(inputs, (day) => day[key] ?? 0)
+    if (!nights) continue
+    const average = mean(nights.usual)
+    const deviation = Math.sqrt(mean(nights.usual.map((value) => (value - average) ** 2)))
+    const limit = Math.min(average - deviation, average * (1 - MIN_HRV_DROP))
+    if (nights.recent.every((value) => value < limit)) return { kind: 'hrv' }
+  }
+  return null
+}
+
+function findSleepAlert(inputs: AlertInputs): ProactiveAlert | null {
+  const nights = recentNights(inputs, (day) => day.sleepHours ?? (day.sleepSecs ?? 0) / 3600)
+  if (!nights) return null
+  const limit = Math.min(SHORT_NIGHT_HOURS, mean(nights.usual) - MIN_SLEEP_LOSS_HOURS)
+  if (!nights.recent.every((hours) => hours < limit)) return null
+  return { kind: 'sleep', hours: Math.round(mean(nights.recent) * 10) / 10 }
+}
+
+const isKeySession = ({ type, durationSec, tss, workIntensity }: AlertInputs['openSessions'][0]) =>
+  type !== 'Rest' &&
+  ((tss ?? 0) >= KEY_TSS ||
+    ((workIntensity ?? 0) >= KEY_INTENSITY && (durationSec ?? 0) >= KEY_INTENSITY_MIN_SEC))
+
+/** As `normalizeInjuryStatus` stores it. */
+const UNWELL = ['SICK', 'INJURED']
+const SICK_TAGS = /\b(sick|ill|injur|travel|holiday|vacation)/i
+
+function findMissedAlert(inputs: AlertInputs): ProactiveAlert | null {
+  // Without any workout the athlete has stopped or the sync has. Someone who is ill or away, knows why the sessions are open.
+  if (inputs.trainedDays.size === 0) return null
+  const from = inputs.today.getTime() - SESSION_DAYS * DAY_MS
+  if (inputs.daysOff.size > 0) return null
+  const unwell = inputs.wellness.some(
+    ({ date, tags, injury }) =>
+      date.getTime() >= from && (SICK_TAGS.test(tags ?? '') || UNWELL.includes(injury ?? ''))
+  )
+  if (unwell) return null
+
+  const missedDays = new Set(
+    inputs.openSessions
+      .filter(isKeySession)
+      .map(({ date }) => formatDateUTC(date))
+      // The activity may just not be linked to its session.
+      .filter((day) => !inputs.trainedDays.has(day))
+      .sort()
+  )
+  // Or the athlete moved it by a day; each unplanned workout stands in for one session.
+  const unplanned = new Set(inputs.unplannedDays)
+  for (const day of missedDays) {
+    const moved = [-1, 1]
+      .map((days) => formatDateUTC(new Date(new Date(day).getTime() + days * DAY_MS)))
+      .find((other) => unplanned.has(other))
+    if (!moved) continue
+    unplanned.delete(moved)
+    missedDays.delete(day)
+  }
+  return missedDays.size >= MIN_MISSED ? { kind: 'missed', count: missedDays.size } : null
+}
+
+/** What the athlete should hear about today, the most important first. Fixed rules, no AI. */
+export function findProactiveAlerts(inputs: AlertInputs): ProactiveAlert[] {
+  return [
+    findHrvAlert(inputs),
+    findSleepAlert(inputs),
+    findLoadAlert(inputs),
+    findMissedAlert(inputs)
+  ].filter((alert) => alert !== null)
+}

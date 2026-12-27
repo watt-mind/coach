@@ -115,8 +115,7 @@
           >
 
           <EText style="font-size: 16px; line-height: 1.6; color: #71717a; margin-bottom: 18px">
-            Your upgraded plan is live. You now have access to deeper analysis and faster coaching
-            feedback loops.
+            Your upgraded plan is live.
           </EText>
 
           <EContainer
@@ -150,11 +149,12 @@
                 padding-left: 20px;
               "
             >
-              <li style="margin-bottom: 6px">
-                More advanced AI reasoning for analysis and planning
+              <li style="margin-bottom: 6px">Automatic sync with your connected apps</li>
+              <li style="margin-bottom: 6px">Automatic analysis, set up in your AI settings</li>
+              <li v-if="tier === 'PRO'" style="margin-bottom: 6px">
+                Our most capable AI model, to choose in your AI settings
               </li>
-              <li style="margin-bottom: 6px">Richer workout and readiness insights</li>
-              <li>Priority access to new coaching capabilities</li>
+              <li>Higher limits for chat, workout analyses and plans</li>
             </ul>
           </EContainer>
 
@@ -173,7 +173,7 @@
                 display: inline-block;
               "
             >
-              Start Using Pro Features
+              Open Coach Watts
             </EButton>
           </div>
         </ESection>

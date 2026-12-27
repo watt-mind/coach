@@ -663,7 +663,7 @@
   })
 
   onTaskCompleted('generate-score-explanations', async () => {
-    await refreshNuxtData('nutrition-trends')
+    await refreshNuxtData('nutrition-history-trends')
     await fetchAllRecommendations()
     generatingExplanations.value = false
     nutritionExplanations.value = {}
@@ -702,6 +702,7 @@
     error: nutritionTrendsError,
     refresh: refreshNutritionTrends
   } = await useFetch('/api/scores/nutrition-trends', {
+    key: 'nutrition-history-trends',
     query: { days: selectedPeriod }
   })
 
@@ -1033,7 +1034,9 @@
         modalData.value.explanation = t.value('generating_first')
 
         // Auto-retry after 3 seconds
-        setTimeout(async () => {
+        if (explanationRetryTimer) clearTimeout(explanationRetryTimer)
+        explanationRetryTimer = setTimeout(async () => {
+          explanationRetryTimer = null
           try {
             const retryResponse: any = await $fetch<any, string & {}>('/api/scores/explanation', {
               query: { type: 'nutrition', period, metric }
@@ -1064,6 +1067,15 @@
       }
     }
   }
+
+  let explanationRetryTimer: ReturnType<typeof setTimeout> | null = null
+
+  onBeforeUnmount(() => {
+    if (explanationRetryTimer) {
+      clearTimeout(explanationRetryTimer)
+      explanationRetryTimer = null
+    }
+  })
 
   function shortDate(date: string | Date) {
     return formatLocalizedDate(new Date(`${String(date).slice(0, 10)}T12:00:00`), {
@@ -1245,34 +1257,37 @@
   async function fetchAllRecommendations() {
     const request = ++latestRecommendationsRequest
     const period = selectedPeriod.value
-    const recommendations: any[] = []
-    const metrics = ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
+    const metrics = hasExplanationPeriod(period)
+      ? ['overall', 'macroBalance', 'quality', 'adherence', 'hydration']
+      : []
 
-    for (const metric of hasExplanationPeriod(period) ? metrics : []) {
-      try {
-        const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
-          query: {
-            type: 'nutrition',
-            period,
-            metric
-          }
-        })
-        // Another period was chosen while this one was loading
-        if (request !== latestRecommendationsRequest) return
-
-        if (response.cached && response.analysis?.recommendations) {
-          // Add metric name to each recommendation
-          response.analysis.recommendations.forEach((rec: any) => {
-            recommendations.push({
+    const results = await Promise.all(
+      metrics.map(async (metric) => {
+        try {
+          const response: any = await $fetch<any, string & {}>('/api/scores/explanation', {
+            query: {
+              type: 'nutrition',
+              period,
+              metric
+            }
+          })
+          if (response.cached && response.analysis?.recommendations) {
+            return response.analysis.recommendations.map((rec: any) => ({
               ...rec,
               metric
-            })
-          })
+            }))
+          }
+        } catch (error) {
+          console.error(`Error fetching recommendations for ${metric}:`, error)
         }
-      } catch (error) {
-        console.error(`Error fetching recommendations for ${metric}:`, error)
-      }
-    }
+        return []
+      })
+    )
+
+    // Another period was chosen while this one was loading
+    if (request !== latestRecommendationsRequest) return
+
+    const recommendations = results.flat()
 
     // Sort by priority (high first, then medium, then low)
     const priorityOrder = { high: 0, medium: 1, low: 2 }
@@ -1289,14 +1304,12 @@
   // Watch for period changes and refetch nutrition trends
   watch(selectedPeriod, async () => {
     trackTabFilterChange('nutrition_history', 'period_days', selectedPeriod.value)
-    await refreshNuxtData('nutrition-trends')
-    await fetchAllRecommendations()
+    await Promise.all([refreshNuxtData('nutrition-history-trends'), fetchAllRecommendations()])
   })
 
   // Load data on mount
   onMounted(async () => {
     trackNutritionView('history')
-    await fetchNutrition()
-    await fetchAllRecommendations()
+    await Promise.all([fetchNutrition(), fetchAllRecommendations()])
   })
 </script>

@@ -12,6 +12,7 @@ import {
   mergeSyncedWaterMl,
   recalculateNutritionTotals
 } from './nutrition/totals'
+import { roundOptionalInt } from './number'
 
 export interface YazioDailySummary {
   steps?: number
@@ -426,12 +427,11 @@ export function mergeYazioNutritionWithExisting(
     for (const key of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar'] as const) {
       totals[key] = Math.max(totals[key], (incomingNutrition[key] ?? 0) + others[key])
     }
-    totals.calories = Math.round(totals.calories)
   }
 
   return {
     ...mergedNutrition,
-    calories: totals.calories,
+    calories: roundOptionalInt(totals.calories),
     protein: totals.protein,
     carbs: totals.carbs,
     fat: totals.fat,

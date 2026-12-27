@@ -1,4 +1,4 @@
-import { getUserTimezone } from './date'
+import { getUserLocalDate, getUserTimezone } from './date'
 import { prisma } from './db'
 import { PROVIDER_INGEST_TASKS } from './integration-sync-guard'
 import { FIRST_IMPORT_DAYS, getSyncEnd } from './sync-range'
@@ -42,7 +42,7 @@ export async function triggerInitialProviderIngest(userId: string, provider: str
 
   const timezone = await getUserTimezone(userId)
   const endDate = getSyncEnd(provider, timezone)
-  const startDate = new Date(Date.now() - windowDays * DAY_MS)
+  const startDate = new Date(getUserLocalDate(timezone).getTime() - windowDays * DAY_MS)
 
   // Set before the job is queued, so that a quick job can't be overwritten. Until the job starts,
   // the athlete would otherwise read that nothing was found.

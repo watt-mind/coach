@@ -29,6 +29,8 @@ defineRouteMeta({
   }
 })
 
+const MAX_CALENDAR_SPAN_DAYS = 366
+
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
 
@@ -47,6 +49,14 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 400,
       message: 'Invalid date parameters'
+    })
+  }
+
+  const spanMs = endDate.getTime() - startDate.getTime()
+  if (spanMs < 0 || spanMs > MAX_CALENDAR_SPAN_DAYS * 86_400_000) {
+    throw createError({
+      statusCode: 400,
+      message: `Date range must be non-negative and at most ${MAX_CALENDAR_SPAN_DAYS} days`
     })
   }
 

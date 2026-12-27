@@ -112,11 +112,12 @@ export default defineEventHandler(async (event) => {
     tokens: Number(row.tokens)
   }))
 
-  // 3. Daily Cost by Operation (Fixed 30d Trend for Context)
+  // 3. Daily Cost by Operation (Filtered to selected period)
   const dailyCostsRaw = await prisma.$queryRaw<{ date: string; operation: string; cost: number }[]>`
     SELECT DATE("createdAt") as date, operation, SUM("estimatedCost") as cost
     FROM "LlmUsage"
-    WHERE "createdAt" >= ${thirtyDaysAgo}
+    WHERE "createdAt" >= ${filterStart}
+      ${filterEnd ? Prisma.sql`AND "createdAt" < ${filterEnd}` : Prisma.empty}
     GROUP BY DATE("createdAt"), operation
     ORDER BY date ASC
   `

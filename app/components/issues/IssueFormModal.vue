@@ -69,7 +69,7 @@
           method: 'POST',
           body: {
             ...event.data,
-            systemContext: context
+            context
           }
         })
         toast.add({ title: t.value('issues_form_reported'), color: 'success' })

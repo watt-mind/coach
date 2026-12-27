@@ -183,9 +183,10 @@ export function enforceNoNullStreamElements(
 }
 
 export async function attachStreamToWorkout<T extends { id: string }>(
-  workout: T
+  workout: T,
+  options?: FindManyByWorkoutIdsOptions
 ): Promise<T & { streams: NormalizedStream | null }> {
-  const streams = await workoutStreamRepository.findByWorkoutId(workout.id)
+  const streams = await workoutStreamRepository.findByWorkoutId(workout.id, options)
   return { ...workout, streams }
 }
 
@@ -239,6 +240,20 @@ export type WorkoutStreamOptionalField =
   | 'surges'
   | 'extrasMeta'
 
+export type WorkoutStreamSeriesField =
+  | 'time'
+  | 'watts'
+  | 'distance'
+  | 'heartrate'
+  | 'velocity'
+  | 'cadence'
+  | 'altitude'
+  | 'grade'
+  | 'latlng'
+  | 'lapSplits'
+  | 'hrZoneTimes'
+  | 'powerZoneTimes'
+
 export interface FindManyByWorkoutIdsOptions {
   /**
    * Extra columns to fetch beyond the mandatory baseline. When omitted
@@ -277,6 +292,13 @@ export interface FindManyByWorkoutIdsOptions {
    * the returned streams carry real series data.
    */
   baselineOnly?: boolean
+
+  /**
+   * Fetch only the named series columns (delegating to findSeriesByWorkoutIds),
+   * avoiding transferring unrelated per-second arrays. Takes precedence over
+   * `baselineOnly` and `fields`.
+   */
+  series?: readonly WorkoutStreamSeriesField[]
 }
 
 /**
@@ -742,20 +764,39 @@ async function findStreamPresenceByWorkoutIds(
 }
 
 export const workoutStreamRepository = {
-  async findByWorkoutId(workoutId: string): Promise<NormalizedStream | null> {
+  async findByWorkoutId(
+    workoutId: string,
+    options?: FindManyByWorkoutIdsOptions
+  ): Promise<NormalizedStream | null> {
+    if (options?.series) {
+      const map = await this.findSeriesByWorkoutIds([workoutId], options.series)
+      return map.get(workoutId) ?? null
+    }
+
+    const baselineOnly = options?.baselineOnly === true
+    const fields = baselineOnly ? [] : options?.fields
+    if (!baselineOnly && fields !== undefined && fields.length === 0) {
+      const presence = await findStreamPresenceByWorkoutIds([workoutId])
+      return presence.get(workoutId) ?? null
+    }
+
+    const v2Select = buildV2Select(fields)
     // readV2Chunk() falls back to the NULL-repairing raw read, so a row with
     // NULL array elements yields usable series instead of dropping through to
     // the (production-empty) V1 table and returning null. CW-453.
-    const [v2] = await readV2Chunk([workoutId], undefined, 'findByWorkoutId')
+    const [v2] = await readV2Chunk([workoutId], v2Select, 'findByWorkoutId')
     if (v2) {
       const normalized = normalizeV2(v2)
       if (hasUsableStreamData(normalized)) return normalized
     }
 
-    const v1 = await prisma.workoutStream.findUnique({ where: { workoutId } }).catch((error) => {
-      logStreamReadFailure('findByWorkoutId', 'WorkoutStream', [workoutId], error)
-      return null
-    })
+    const v1Select = buildV1Select(fields) as any
+    const v1 = await prisma.workoutStream
+      .findUnique({ where: { workoutId }, ...(v1Select ? { select: v1Select } : {}) })
+      .catch((error) => {
+        logStreamReadFailure('findByWorkoutId', 'WorkoutStream', [workoutId], error)
+        return null
+      })
     if (!v1) return null
     const normalized = toNormalizedFromV1(v1)
     return hasUsableStreamData(normalized) ? normalized : null
@@ -784,6 +825,10 @@ export const workoutStreamRepository = {
   ): Promise<Map<string, NormalizedStream>> {
     const result = new Map<string, NormalizedStream>()
     if (workoutIds.length === 0) return result
+
+    if (options?.series) {
+      return this.findSeriesByWorkoutIds(workoutIds, options.series)
+    }
 
     // `baselineOnly` wins over `fields`: it means "the mandatory baseline and
     // nothing else", which is an empty optional-field list that must *not* be
@@ -858,33 +903,66 @@ export const workoutStreamRepository = {
    */
   async findSeriesByWorkoutIds(
     workoutIds: string[],
-    series: ReadonlyArray<
-      'time' | 'watts' | 'distance' | 'heartrate' | 'hrZoneTimes' | 'powerZoneTimes'
-    >
+    series: ReadonlyArray<WorkoutStreamSeriesField>
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 
     const v1Ids = new Set<string>()
     const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids)
-    const select: Record<string, true> = { workoutId: true }
-    for (const column of series) select[column] = true
+    const v2Select: Record<string, true> = { workoutId: true }
+    const v1Select: Record<string, true> = { workoutId: true }
+    for (const column of series) {
+      if (column === 'latlng') {
+        v2Select.lat = true
+        v2Select.lng = true
+        v1Select.latlng = true
+      } else {
+        v2Select[column] = true
+        v1Select[column] = true
+      }
+    }
 
     const v2Ids = [...streams.keys()].filter((id) => !v1Ids.has(id))
-    const chunks = await Promise.all([
-      ...chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
-        readV2Chunk(chunk, select, 'findSeriesByWorkoutIds')
+    const [v2Chunks, v1Chunks] = await Promise.all([
+      Promise.all(
+        chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+          readV2Chunk(chunk, v2Select, 'findSeriesByWorkoutIds')
+        )
       ),
-      ...(v1Ids.size ? chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE) : []).map((chunk) =>
-        prisma.workoutStream
-          .findMany({ where: { workoutId: { in: chunk } }, select: select as any })
-          .catch((error) => {
-            logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
-            return []
-          })
-      )
+      v1Ids.size
+        ? Promise.all(
+            chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE).map((chunk) =>
+              prisma.workoutStream
+                .findMany({ where: { workoutId: { in: chunk } }, select: v1Select as any })
+                .catch((error) => {
+                  logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
+                  return []
+                })
+            )
+          )
+        : Promise.resolve([] as any[][])
     ])
 
-    for (const row of chunks.flat() as any[]) {
+    const wantsLatlng = series.includes('latlng')
+    for (const row of v2Chunks.flat() as any[]) {
+      const stream = streams.get(row.workoutId)
+      if (!stream) continue
+      if (wantsLatlng) {
+        const { lat, lng, ...rest } = row
+        const latlng: [number, number][] | null =
+          Array.isArray(lat) && lat.length > 0
+            ? (lat as number[]).map((latVal: number, i: number) => [
+                latVal,
+                (lng as number[])[i] ?? 0
+              ])
+            : null
+        Object.assign(stream, rest, { latlng })
+      } else {
+        Object.assign(stream, row)
+      }
+    }
+
+    for (const row of v1Chunks.flat() as any[]) {
       const stream = streams.get(row.workoutId)
       if (stream) Object.assign(stream, row)
     }

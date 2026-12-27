@@ -55,13 +55,14 @@ export default defineEventHandler(async (event) => {
   enforceInviteRedemptionRateLimit(event, user.id)
 
   const { code } = await readBody(event)
+  const normalizedCode = typeof code === 'string' ? code.trim().toUpperCase() : ''
 
-  if (!code) {
+  if (!normalizedCode) {
     throw createError({ statusCode: 400, message: 'Invite code is required' })
   }
 
   try {
-    return await coachingRepository.connectAthleteWithCode(user.id, code)
+    return await coachingRepository.connectAthleteWithCode(user.id, normalizedCode)
   } catch (error: any) {
     throw createError({ statusCode: 400, message: error.message })
   }

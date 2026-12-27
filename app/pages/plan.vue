@@ -170,6 +170,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import PlanWizard from '~/components/plans/PlanWizard.vue'
+  import { firstOpenWeek } from '~/utils/first-open-week'
   import PlanDashboard from '~/components/plans/PlanDashboard.vue'
 
   const { t } = useTranslate('plans')
@@ -182,6 +183,7 @@
 
   const showWizard = ref(false)
   const isPolling = ref(false)
+  const { getUserLocalDate } = useFormat()
   const autoTriggerStructure = ref(false)
   const isArchiveModalOpen = ref(false)
   const toast = useToast()
@@ -310,8 +312,16 @@
       attempts++
       await refresh()
 
-      // Check if first block has workouts
-      const hasWorkouts = activePlan.value?.blocks?.[0]?.weeks?.[0]?.workouts?.length > 0
+      // A plan started in the past stays empty up to the week of today.
+      const weeks = (activePlan.value?.blocks ?? []).flatMap((block: any) => block.weeks ?? [])
+      const openWeek = firstOpenWeek(weeks, getUserLocalDate())
+      if (weeks.length > 0 && !openWeek) {
+        // The plan is over or every week left is off, so no workouts will come.
+        clearInterval(pollingInterval)
+        isPolling.value = false
+        return
+      }
+      const hasWorkouts = openWeek?.workouts?.length > 0
 
       if (hasWorkouts || attempts >= maxAttempts) {
         clearInterval(pollingInterval)

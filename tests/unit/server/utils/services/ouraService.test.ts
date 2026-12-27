@@ -8,8 +8,9 @@ import {
   parseOuraScope
 } from '../../../../../server/utils/oura'
 import { OuraService } from '../../../../../server/utils/services/ouraService'
+import { wellnessRepository } from '../../../../../server/utils/repositories/wellnessRepository'
 
-const { prismaMock } = vi.hoisted(() => ({
+const { prismaMock, getUserTimezone } = vi.hoisted(() => ({
   prismaMock: {
     integration: {
       findUnique: vi.fn(),
@@ -18,11 +19,16 @@ const { prismaMock } = vi.hoisted(() => ({
     user: {
       findUnique: vi.fn()
     }
-  }
+  },
+  getUserTimezone: vi.fn(async () => 'UTC')
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: prismaMock
+}))
+vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/date')>()),
+  getUserTimezone
 }))
 
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
@@ -187,5 +193,70 @@ describe('OuraService.syncDay SpO2 scope gating', () => {
 
     const calledUrls = fetchMock.mock.calls.map((call) => String(call[0]))
     expect(calledUrls.some((url) => url.includes('daily_spo2'))).toBe(false)
+    expect(calledUrls.some((url) => url.includes('personal_info'))).toBe(false)
+  })
+
+  it('queries with an exclusive next-day end_date, filters by target day, and does not overwrite weight from personal_info', async () => {
+    prismaMock.integration.findUnique.mockResolvedValue(
+      makeIntegration({ scope: 'daily workout', ingestWorkouts: false })
+    )
+    vi.mocked(wellnessRepository.upsert).mockClear()
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/daily_sleep')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              { day: '2026-07-02', score: 99 },
+              { day: '2026-07-01', score: 82 }
+            ]
+          })
+        }
+      }
+      if (url.includes('/sleep?')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              { day: '2026-07-01', type: 'long_sleep', average_hrv: 61, lowest_heart_rate: 48 },
+              { day: '2026-07-02', type: 'long_sleep', average_hrv: 99, lowest_heart_rate: 39 }
+            ]
+          })
+        }
+      }
+      return { ok: true, json: async () => ({ data: [] }) }
+    })
+
+    await OuraService.syncDay('user-1', new Date('2026-07-01T12:00:00.000Z'))
+
+    const calledUrls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(calledUrls.some((url) => url.includes('personal_info'))).toBe(false)
+    for (const url of calledUrls) {
+      expect(url).toContain('start_date=2026-07-01')
+      expect(url).toContain('end_date=2026-07-02')
+    }
+
+    const upserted = vi.mocked(wellnessRepository.upsert).mock.calls[0]![2] as any
+    expect(upserted.sleepScore).toBe(82)
+    expect(upserted.hrv).toBe(61)
+    expect(upserted.weight).toBeNull()
+  })
+
+  it('anchors webhook sync on the athlete local day rather than UTC', async () => {
+    vi.useFakeTimers({ now: new Date('2026-07-01T16:30:00.000Z'), toFake: ['Date'] })
+    getUserTimezone.mockResolvedValueOnce('Asia/Tokyo') // 2026-07-02 01:30 JST
+    const syncDaySpy = vi.spyOn(OuraService, 'syncDay').mockResolvedValue(undefined)
+    prismaMock.integration.findUnique.mockResolvedValue(makeIntegration())
+
+    try {
+      await OuraService.processWebhookEvent('user-1', 'daily_sleep.update', {})
+      const syncedDays = syncDaySpy.mock.calls.map(([, d]) => d.toISOString().slice(0, 10))
+      expect(syncedDays).toEqual(['2026-06-30', '2026-07-01', '2026-07-02'])
+    } finally {
+      syncDaySpy.mockRestore()
+      vi.useRealTimers()
+    }
   })
 })

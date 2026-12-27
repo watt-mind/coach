@@ -4,6 +4,59 @@ import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { recordedActivityTypes } from '../../../../shared/ski-types'
 
+const SESSION_SUMMARY_METRIC_KEYS = new Set([
+  'elapsed time',
+  'timer time',
+  'total distance',
+  'total ascent',
+  'total descent',
+  'total calories',
+  'training stress score'
+])
+
+const METRIC_HISTORY_WORKOUT_SELECT = {
+  id: true,
+  date: true,
+  title: true,
+  durationSec: true,
+  distanceMeters: true,
+  elevationGain: true,
+  averageSpeed: true,
+  averageWatts: true,
+  maxWatts: true,
+  normalizedPower: true,
+  weightedAvgWatts: true,
+  averageCadence: true,
+  maxCadence: true,
+  averageHr: true,
+  maxHr: true,
+  variabilityIndex: true,
+  powerHrRatio: true,
+  efficiencyFactor: true,
+  decoupling: true,
+  polarizationIndex: true,
+  lrBalance: true,
+  strainScore: true,
+  hrLoad: true,
+  workAboveFtp: true,
+  wBalDepletion: true,
+  wPrime: true,
+  carbsUsed: true,
+  ctl: true,
+  atl: true,
+  ftp: true,
+  rpe: true,
+  sessionRpe: true,
+  feel: true,
+  trimp: true,
+  avgTemp: true,
+  trainingLoad: true,
+  tss: true,
+  intensity: true,
+  calories: true,
+  kilojoules: true
+} as const
+
 function normalizeMetricKey(metricKey: string) {
   return metricKey.trim().toLowerCase()
 }
@@ -160,23 +213,17 @@ export default defineEventHandler(async (event) => {
       date: { lt: workout.date }
     },
     orderBy: { date: 'desc' },
-    take: limit * 3
+    take: limit * 3,
+    select: METRIC_HISTORY_WORKOUT_SELECT
   })
 
-  // CW-379: this used to `include: { streams: { select: { extrasMeta: true } } }`,
-  // which reads the legacy V1 table only -- every FIT session-summary metric
-  // (elapsed/timer time, total ascent/descent, calories, TSS) charted as an
-  // empty history for athletes whose streams are in WorkoutStreamV2.
-  //
-  // The dedicated single-column read matters here: the only consumer is
-  // getSessionSummaryValue(), which reads `streams.extrasMeta.sessionSummary`
-  // and no series at all, while this query takes `limit * 3` rows (up to 90).
-  // attachStreamsToWorkouts() would drag the mandatory V2 baseline -- six
-  // parallel per-second series per workout -- across all of them for one JSON
-  // blob. Same reasoning as findWattsByWorkoutIds().
-  const extrasMetaByWorkoutId = await workoutStreamRepository.findExtrasMetaByWorkoutIds(
-    candidateRecords.map((candidate) => candidate.id)
-  )
+  const needsSessionSummary = SESSION_SUMMARY_METRIC_KEYS.has(normalizeMetricKey(metricKey))
+  const extrasMetaByWorkoutId =
+    needsSessionSummary && candidateRecords.length > 0
+      ? await workoutStreamRepository.findExtrasMetaByWorkoutIds(
+          candidateRecords.map((candidate) => candidate.id)
+        )
+      : new Map()
 
   const candidates = candidateRecords.map((candidate) => {
     const extrasMeta = extrasMetaByWorkoutId.get(candidate.id)

@@ -34,6 +34,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     user: { findUnique: vi.fn(async () => ({ defaultWorkoutStartTime: '06:00' })) },
+    trainingAvailability: { findFirst: vi.fn(async () => null) },
     activityRecommendation: {
       findUnique: vi.fn(),
       update: vi.fn(),

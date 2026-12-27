@@ -20,6 +20,7 @@ import { metabolicService } from '../services/metabolicService'
 import { planService } from '../services/planService'
 import { scaleTssTargetToVolume } from '../plans/week-targets'
 import type { AiSettings } from '../ai-user-settings'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { labelTargetUnits, readTarget } from './step-target-units'
 import {
   getUserLocalDate,
@@ -540,7 +541,12 @@ const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
     message: 'Provide either week_id or workout_id'
   })
 
-export const planningTools = (userId: string, timezone: string, aiSettings: AiSettings) => ({
+export const planningTools = (
+  userId: string,
+  timezone: string,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   get_planned_workouts: tool({
     description: 'Get a list of planned workouts for a specific date range.',
     inputSchema: z.object({
@@ -555,7 +561,17 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       const workouts = await plannedWorkoutRepository.list(userId, {
         startDate: start,
         endDate: end,
-        limit
+        limit,
+        select: {
+          id: true,
+          date: true,
+          startTime: true,
+          title: true,
+          type: true,
+          durationSec: true,
+          tss: true,
+          description: true
+        }
       })
 
       return {
@@ -1201,8 +1217,15 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
+      const canGenerateStructure =
+        !mcpContext ||
+        (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
+      const requestedGenerate = args.generate_structure !== false
+      const shouldGenerate = requestedGenerate && canGenerateStructure
+      const generationSkippedByPolicy = requestedGenerate && !canGenerateStructure
+
       // 0. Quota Check
-      if (args.generate_structure !== false) {
+      if (shouldGenerate) {
         await checkQuota(userId, 'generate_structured_workout')
       }
 
@@ -1230,9 +1253,9 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       })
 
       if (existingByExternalId) {
-        const shouldGenerate = args.generate_structure !== false
         let structureStatus: StructureGenerationStatus = 'skipped'
         let runId: string | undefined
+        let generationRunId: string | undefined
         let structureError: string | undefined
 
         if (shouldGenerate) {
@@ -1257,6 +1280,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
               if (enqueue.status !== 'queued') throw new Error(enqueue.error)
               structureStatus = 'queued'
               runId = enqueue.runId
+              generationRunId = enqueue.generationRunId
             } catch (e) {
               structureStatus = 'failed'
               structureError = e instanceof Error ? e.message : String(e)
@@ -1268,14 +1292,20 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           success: true,
           workout_id: existingByExternalId.id,
           outcome: 'already_exists',
-          ...(shouldGenerate ? { structure_generation: structureStatus } : {}),
+          ...(requestedGenerate ? { structure_generation: structureStatus } : {}),
+          ...(generationSkippedByPolicy
+            ? { structure_generation_skipped_reason: 'ai_generation_not_permitted' }
+            : {}),
           ...(runId ? { run_id: runId } : {}),
+          ...(generationRunId ? { generation_run_id: generationRunId } : {}),
           ...(structureError ? { structure_error: structureError } : {}),
-          message: buildStructureGenerationMessage({
-            outcome: 'already_exists',
-            requested: shouldGenerate,
-            status: structureStatus
-          })
+          message: generationSkippedByPolicy
+            ? 'Planned workout already exists; structured interval generation was skipped because AI generation is not enabled for this connection.'
+            : buildStructureGenerationMessage({
+                outcome: 'already_exists',
+                requested: shouldGenerate,
+                status: structureStatus
+              })
         }
       }
 
@@ -1298,7 +1328,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         completionStatus: 'PENDING'
       })
 
-      if (args.generate_structure === false) {
+      if (!shouldGenerate) {
         await autoUploadPlannedWorkoutToIntervalsIfEnabled({
           id: workout.id,
           userId,
@@ -1314,11 +1344,11 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         })
       }
 
-      const shouldGenerate = args.generate_structure !== false
       let structureStatus: StructureGenerationStatus = shouldGenerate ? 'failed' : 'skipped'
       let runId: string | undefined
+      let generationRunId: string | undefined
       let structureError: string | undefined
-      if (args.generate_structure !== false) {
+      if (shouldGenerate) {
         try {
           const queued = await enqueuePlannedWorkoutStructureGeneration({
             userId,
@@ -1330,6 +1360,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
           runId = queued.runId
+          generationRunId = queued.generationRunId
         } catch (e) {
           console.error('Failed to trigger structured workout generation:', e)
           structureStatus = 'failed'
@@ -1341,14 +1372,20 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         success: true,
         workout_id: workout.id,
         outcome: 'created',
-        ...(shouldGenerate ? { structure_generation: structureStatus } : {}),
+        ...(requestedGenerate ? { structure_generation: structureStatus } : {}),
+        ...(generationSkippedByPolicy
+          ? { structure_generation_skipped_reason: 'ai_generation_not_permitted' }
+          : {}),
         ...(runId ? { run_id: runId } : {}),
+        ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        message: buildStructureGenerationMessage({
-          outcome: 'created',
-          requested: shouldGenerate,
-          status: structureStatus
-        })
+        message: generationSkippedByPolicy
+          ? 'Planned workout created without structured intervals because AI generation is not enabled for this connection.'
+          : buildStructureGenerationMessage({
+              outcome: 'created',
+              requested: shouldGenerate,
+              status: structureStatus
+            })
       }
     }
   }),
@@ -1377,7 +1414,12 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
-      const shouldRegenerateStructure = args.generate_structure === true
+      const canGenerateStructure =
+        !mcpContext ||
+        (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
+      const requestedRegenerate = args.generate_structure === true
+      const shouldRegenerateStructure = requestedRegenerate && canGenerateStructure
+      const regenerationSkippedByPolicy = requestedRegenerate && !canGenerateStructure
 
       // 0. Quota Check
       if (shouldRegenerateStructure) {
@@ -1407,12 +1449,16 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
         userId,
         args.workout_id,
         changes,
-        { publishLocal: false, restartGeneration: !shouldRegenerateStructure }
+        {
+          publishLocal: false,
+          restartGeneration: !shouldRegenerateStructure
+        }
       )
 
       let structureStatus: StructureGenerationStatus = 'skipped'
       let structureError: string | undefined
       let runId: string | undefined
+      let generationRunId: string | undefined
       if (shouldRegenerateStructure) {
         try {
           const queued = await enqueuePlannedWorkoutStructureGeneration({
@@ -1425,6 +1471,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           if (queued.status !== 'queued') throw new Error(queued.error)
           structureStatus = 'queued'
           runId = queued.runId
+          generationRunId = queued.generationRunId
         } catch (e) {
           console.error('Failed to trigger structured workout regeneration:', e)
           structureStatus = 'failed'
@@ -1435,8 +1482,16 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
       return {
         success: true,
         workout_id: workout.id,
-        ...(shouldRegenerateStructure ? { structure_generation: structureStatus } : {}),
+        ...(requestedRegenerate ? { structure_generation: structureStatus } : {}),
+        ...(regenerationSkippedByPolicy
+          ? {
+              structure_generation_skipped_reason: 'ai_generation_not_permitted',
+              message:
+                'Planned workout updated without regenerating structured intervals because AI generation is not enabled for this connection.'
+            }
+          : {}),
         ...(runId ? { run_id: runId } : {}),
+        ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
         status: toolSyncStatus[syncStatus]
       }
@@ -1649,6 +1704,7 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
           success: true,
           workout_id,
           run_id: queued.runId,
+          generation_run_id: queued.generationRunId,
           message: 'Structure regeneration started.'
         }
       } catch (e) {
@@ -1718,61 +1774,63 @@ export const planningTools = (userId: string, timezone: string, aiSettings: AiSe
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
-      // Try deleting from both tables or check which one
-      // For simplicity, try PlannedWorkout first
-      try {
-        const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
-          publishedOnly: true
-        })
-        return {
-          success: true,
-          message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
-        }
-      } catch (e: any) {
-        if (e.statusCode !== 404) {
-          return { success: false, error: e.message || 'Failed to delete planned workout.' }
-        }
-        // Not a planned workout, try Workout
+      const canWritePlanned = !mcpContext || mcpContext.scopes.has('planning:write')
+      // Try deleting PlannedWorkout first when permitted
+      if (canWritePlanned) {
         try {
-          const existingWorkout = await workoutRepository.getById(args.workout_id, userId, {
-            select: { id: true, date: true, isDuplicate: true }
+          const deleted = await deletePlannedWorkoutForUser(userId, args.workout_id, {
+            publishedOnly: true
           })
-          if (!existingWorkout) throw new Error('Workout not found', { cause: e })
-
-          const deleted = await workoutRepository.delete(args.workout_id, userId)
-
-          if (!existingWorkout.isDuplicate) {
-            try {
-              await recalculateStressAfterDate(
-                userId,
-                deleted?.recalculateFrom ?? existingWorkout.date
-              )
-            } catch (stressError) {
-              console.error(
-                '[PlanningTools] Failed to recalculate training load after workout delete:',
-                stressError
-              )
-            }
+          return {
+            success: true,
+            message: deleted.syncStatus ? deleted.message : 'Planned workout deleted.'
           }
+        } catch (e: any) {
+          if (e.statusCode !== 404) {
+            return { success: false, error: e.message || 'Failed to delete planned workout.' }
+          }
+        }
+      }
+      // Not a planned workout (or planned workouts not in scope), try completed Workout
+      try {
+        const existingWorkout = await workoutRepository.getById(args.workout_id, userId, {
+          select: { id: true, date: true, isDuplicate: true }
+        })
+        if (!existingWorkout) throw new Error('Workout not found')
 
+        const deleted = await workoutRepository.delete(args.workout_id, userId)
+
+        if (!existingWorkout.isDuplicate) {
           try {
-            await metabolicService.refreshFuelingPlanForWorkout(userId, existingWorkout.date)
-          } catch (recalcError) {
+            await recalculateStressAfterDate(
+              userId,
+              deleted?.recalculateFrom ?? existingWorkout.date
+            )
+          } catch (stressError) {
             console.error(
-              '[PlanningTools] Failed to regenerate fueling plan after completed workout delete:',
-              {
-                userId,
-                workoutId: args.workout_id,
-                date: existingWorkout.date,
-                error: recalcError
-              }
+              '[PlanningTools] Failed to recalculate training load after workout delete:',
+              stressError
             )
           }
-
-          return { success: true, message: 'Completed workout deleted.' }
-        } catch (e2: any) {
-          return { success: false, error: e2.message || 'Failed to delete workout.' }
         }
+
+        try {
+          await metabolicService.refreshFuelingPlanForWorkout(userId, existingWorkout.date)
+        } catch (recalcError) {
+          console.error(
+            '[PlanningTools] Failed to regenerate fueling plan after completed workout delete:',
+            {
+              userId,
+              workoutId: args.workout_id,
+              date: existingWorkout.date,
+              error: recalcError
+            }
+          )
+        }
+
+        return { success: true, message: 'Completed workout deleted.' }
+      } catch (e2: any) {
+        return { success: false, error: e2.message || 'Failed to delete workout.' }
       }
     }
   }),

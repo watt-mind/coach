@@ -1183,6 +1183,7 @@
   "upload_queue_title": "アップロード待ち",
   "upload_ready_label": "処理の準備完了",
   "upload_reset": "リセット",
+  "upload_result_summary": "受け付けたファイル: {processed}。登録済み: {duplicates}。失敗: {failed}。",
   "upload_select_files": "ファイルを選択",
   "upload_session_count": "{count}件のセッション",
   "upload_submit": "アップロード",

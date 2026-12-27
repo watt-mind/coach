@@ -353,6 +353,130 @@ describe('deduplicationService with separate recordings of one source (CW-1181)'
   })
 })
 
+describe('deduplicationService with two visible workouts that have copies (CW-1389)', () => {
+  const hike = (id: string, source: string, second: number, extra = {}) => ({
+    id,
+    source,
+    externalId: id,
+    title: `Hike ${id}`,
+    type: 'Hike',
+    durationSec: 8000,
+    date: new Date(Date.UTC(2026, 4, 3, 8, 0, second)),
+    isDuplicate: false,
+    duplicateOf: null,
+    ...extra
+  })
+  const upload = hike('upload', 'fit_file', 0, { averageHr: 120 })
+  const garmin = hike('garmin', 'garmin', 4)
+  // Resembles the upload by its title, and the Garmin workout not at all
+  const copy = hike('copy', 'fit_file', 10, {
+    title: 'Hike upload',
+    type: 'Run',
+    durationSec: 7000,
+    isDuplicate: true,
+    duplicateOf: 'upload'
+  })
+  const merge = (rows: any[]) => {
+    const groups = deduplicationService.findDuplicateGroups(rows)
+    return rows.map((w) => {
+      const group = groups.find((g) => g.workouts.some(({ id }) => id === w.id))
+      const isHidden = Boolean(group?.toDelete.includes(w.id))
+      if (!group || (group.keepWinnerHidden && !isHidden)) return w
+      return { ...w, isDuplicate: isHidden, duplicateOf: isHidden ? group.bestWorkoutId : null }
+    })
+  }
+
+  it.each([
+    ['first', [copy, garmin, upload]],
+    ['last', [garmin, upload, copy]]
+  ])('merges them when a copy that resembles only one of them comes %s', (_name, rows) => {
+    expect(deduplicationService.areDuplicates(copy, upload)).toBe(true)
+    expect(deduplicationService.areDuplicates(copy, garmin)).toBe(false)
+
+    const merged = merge(rows)
+    expect(merged.filter((w) => !w.isDuplicate)).toHaveLength(1)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('leaves those from before a given date as they are', () => {
+    const rows = [copy, garmin, upload]
+    const find = (compareAgainSince: Date) =>
+      deduplicationService.findDuplicateGroups(rows, { compareAgainSince })
+    expect(find(new Date(Date.UTC(2026, 4, 1)))).toHaveLength(1)
+    expect(find(new Date(Date.UTC(2026, 4, 4)))).toEqual([])
+  })
+
+  it('comes to rest when the visible workouts and a copy each resemble only some others', () => {
+    const walk = (
+      id: string,
+      time: string,
+      durationSec: number,
+      sizes: number[],
+      extra: object
+    ) => ({
+      ...hike(id, id, 0),
+      type: 'Walk',
+      date: new Date(`2026-05-03T${time}Z`),
+      durationSec,
+      streams: [{ id }],
+      recording: { time: 3000, heartRate: sizes[0], power: sizes[1], track: sizes[2] },
+      ...extra
+    })
+    const rows = [
+      walk('wahoo', '09:00:04', 8029, [500, 3000, 3000], {
+        isDuplicate: true,
+        duplicateOf: 'strava'
+      }),
+      walk('intervals', '08:01:00', 7226, [0, 0, 0], { distanceMeters: 24087, averageWatts: 200 }),
+      walk('strava', '08:00:00', 8029, [3000, 0, 3000], { distanceMeters: 24087, calories: 300 })
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    expect(deduplicationService.findDuplicateGroups(merged)).toEqual([])
+  })
+
+  it('waits for the new links before it compares what a hidden winner brings together', () => {
+    // The athlete separated `other` from `loner`. `best`, a hidden copy of `main`, takes over `loner`.
+    const hidden = (id: string, duplicateOf: string, extra: object) =>
+      hike(id, 'fit_file', 0, { isDuplicate: true, duplicateOf, ...extra })
+    const rows = [
+      hidden('best', 'main', {
+        title: 'Hike loner',
+        type: 'Run',
+        durationSec: 7000,
+        averageHr: 120
+      }),
+      hidden('own', 'other', { title: 'Hike other', type: 'Swim', durationSec: 6000 }),
+      hike('loner', 'fit_file', 0, { type: 'Row', durationSec: 5500, separatedFromIds: ['other'] }),
+      hike('main', 'fit_file', 0, { averageHr: 120 }),
+      hike('other', 'garmin', 4)
+    ]
+    let merged = rows as any[]
+    for (let run = 0; run < 3; run++) merged = merge(merged)
+    const rootOf = (id: string): string => {
+      const { duplicateOf } = merged.find((w) => w.id === id)
+      return duplicateOf ? rootOf(duplicateOf) : id
+    }
+    expect(rootOf('loner')).not.toBe(rootOf('other'))
+  })
+
+  it('keeps visible workouts apart that do not overlap', () => {
+    // An hour apart, they could be one workout in a wrong time zone
+    const run = hike('run', 'whoop', 0, { type: 'Run', durationSec: 3600 })
+    const next = hike('next', 'wahoo', 3700, { type: 'Workout', durationSec: 3610, averageHr: 120 })
+    const own = hike('own', 'fit_file', 3700, {
+      title: 'Hike next',
+      type: 'WeightTraining',
+      durationSec: 3000,
+      isDuplicate: true,
+      duplicateOf: 'next'
+    })
+    expect(deduplicationService.areDuplicates(run, next)).toBe(true)
+    const visible = merge([own, next, run]).filter((w) => !w.isDuplicate)
+    expect(visible).toHaveLength(2)
+  })
+})
+
 describe('deduplicationService.areTypesSimilar', () => {
   it('identifies cycling type variations as similar', () => {
     expect(deduplicationService.areTypesSimilar('VirtualRide', 'INDOOR_CYCLING')).toBe(true)
@@ -2305,5 +2429,167 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
       plannedWorkoutId: 'plan-1'
     })
     expect(projectedResult.workoutUpdates[0]!.data.description).toBeUndefined()
+  })
+})
+
+describe('deduplicationService with repeated uploads of one recording (CW-1373)', () => {
+  const upload = (id: string, heartRate: number, extra: object = {}) => ({
+    id,
+    source: 'fit_file',
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-01-01T10:00:00Z'),
+    durationSec: 3600,
+    distanceMeters: 10000,
+    isDuplicate: false,
+    duplicateOf: null,
+    recording: { heartRate, power: 0, track: 0, time: heartRate },
+    ...extra
+  })
+  const track = { recording: { heartRate: 3600, power: 0, track: 3600, time: 3600 } }
+
+  it('shows the one with the track, but not at the cost of the heart rate', () => {
+    const best = (rows: any[]) => deduplicationService.findDuplicateGroups(rows)[0]!.bestWorkoutId
+    const full = upload('full', 3600, { averageHr: 150, elevationGain: 100 })
+    expect(best([full, upload('track', 0, track)])).toBe('track')
+    const { recording } = track
+    expect(best([full, upload('track', 0, { recording: { ...recording, heartRate: 0 } })])).toBe(
+      'full'
+    )
+  })
+
+  it('shows the full recording and not a poor one with the track, in any order', () => {
+    const a = upload('a', 1, { averageHr: 150 })
+    const b = upload('b', 3600, { averageHr: 150 })
+    const c = upload('c', 1, { recording: { heartRate: 1, power: 0, track: 3600, time: 1 } })
+    for (const rows of [
+      [a, b, c],
+      [b, a, c],
+      [{ ...a, isDuplicate: true, duplicateOf: 'b' }, b, c]
+    ]) {
+      expect(deduplicationService.findDuplicateGroups(rows)[0]!.bestWorkoutId).toBe('b')
+    }
+  })
+
+  it('goes by the summary when it does not know the recordings', () => {
+    const [full, edited] = [
+      upload('full', 0, { averageHr: 150 }),
+      upload('edited', 0, { manuallyEditedFields: ['title'] })
+    ].map(({ recording, ...rest }) => rest)
+    const [group] = deduplicationService.findDuplicateGroups([full, edited])
+    expect(group!.bestWorkoutId).toBe('full')
+  })
+
+  it('does not hide visible uploads behind one that was merged into another workout', () => {
+    const garmin = {
+      ...upload('x', 0),
+      source: 'garmin',
+      date: new Date('2026-01-01T16:00:00Z'),
+      durationSec: 7200,
+      distanceMeters: 20000
+    }
+    const merged = upload('c', 3600, { isDuplicate: true, duplicateOf: 'x' })
+    const scored = { averageHr: 150 }
+    const groups = deduplicationService.findDuplicateGroups([
+      upload('a', 1, scored),
+      upload('b', 1, scored),
+      merged,
+      garmin
+    ])
+    expect(groups.map((g) => g.bestWorkoutId)).toEqual(['a'])
+  })
+
+  it('keeps a choice that the athlete made', () => {
+    const groups = deduplicationService.findDuplicateGroups([
+      upload('a', 1, { averageHr: 150 }),
+      upload('b', 3600, { isDuplicate: true, duplicateOf: 'a' }),
+      { ...upload('s', 0), source: 'strava', isDuplicate: true, duplicateOf: 'a' }
+    ])
+    expect(groups).toEqual([])
+  })
+})
+
+describe('deduplicationService with recordings of different sources (CW-1380)', () => {
+  const none = { heartRate: 0, power: 0, track: 0, time: 0 }
+  const full = { heartRate: 3600, power: 0, track: 3600, time: 3600 }
+  const copy = (id: string, source: string, recording: object, extra: object = {}) => ({
+    id,
+    source,
+    type: 'Run',
+    title: 'Run',
+    date: new Date('2026-01-01T10:00:00Z'),
+    durationSec: 3600,
+    distanceMeters: 10000,
+    isDuplicate: false,
+    duplicateOf: null,
+    recording,
+    ...extra
+  })
+  const summary = { averageHr: 150, elevationGain: 100, calories: 500 }
+  const best = (...rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows).map((g) => g.bestWorkoutId)
+
+  it.each([
+    ['no track', { ...full, track: 0 }],
+    ['less than half of the samples', { ...full, heartRate: 1000, time: 1000 }],
+    ['an empty recording', { ...none }]
+  ])('prefers a fuller copy to one with %s', (_name, recording) => {
+    const first = copy('garmin', 'garmin', recording, summary)
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['strava'])
+  })
+
+  it.each([
+    ['a few samples less', { ...full, heartRate: 3000, time: 3000 }, {}],
+    ['power that the copy lacks', { ...full, power: 3600, track: 0 }, {}],
+    ['a correction by the athlete', none, { manuallyEditedFields: ['title'] }]
+  ])('keeps the first one with %s', (_name, recording, extra) => {
+    const first = copy('garmin', 'garmin', { ...recording }, { ...summary, ...extra })
+    expect(best(first, copy('strava', 'strava', full))).toEqual(['garmin'])
+  })
+
+  it.each([
+    ['is entered by hand', { source: 'manual' }, {}],
+    ['stops earlier', { durationSec: 2400, distanceMeters: 6600 }, {}],
+    ['is shorter, without distances', { durationSec: 2400, distanceMeters: null }, {}],
+    ['comes after one with exercises', {}, { exercises: [{ id: 'e' }] }]
+  ])('keeps the first one if the copy %s', (_name, ofCopy, ofFirst) => {
+    const first = copy('first', 'garmin', { ...none }, { ...summary, ...ofFirst })
+    expect(best(first, copy('copy', 'strava', full, ofCopy))).toEqual(['first'])
+  })
+
+  it('does not prefer a record that ran on for days', () => {
+    const long = { durationSec: 100 * 3600, distanceMeters: 20000 }
+    const first = copy('first', 'garmin', { ...none }, { ...summary, durationSec: 60 * 3600 })
+    expect(best(first, copy('copy', 'strava', full, long))).not.toContain('copy')
+  })
+
+  it.each([
+    ['the one with the track', { ...full, heartRate: 3500, time: 3500 }, 'b'],
+    ['the fuller one', { ...full, heartRate: 100, time: 100 }, 'a']
+  ])('moves the fullest recording to a workout without one: %s', async (_name, sizeOfB, donor) => {
+    const { tx } = installTransactionDouble({ liveWorkoutIds: ['best', 'a', 'b'] })
+    tx.workoutStreamV2.findFirst.mockImplementation((async ({ where }: any) => ({
+      id: `stream-${where.workoutId}`
+    })) as any)
+    await deduplicationService.mergeDuplicateGroup({
+      workouts: [
+        copy('best', 'garmin', none, { plannedWorkoutId: 'plan' }),
+        copy('a', 'strava', { ...full, track: 0 }),
+        copy('b', 'strava', sizeOfB)
+      ],
+      bestWorkoutId: 'best',
+      toDelete: ['a', 'b']
+    })
+    expect(tx.workoutStreamV2.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: `stream-${donor}` }, data: { workoutId: 'best' } })
+    )
+  })
+
+  it('leaves a merge as it is, in both directions', () => {
+    const poor = copy('garmin', 'garmin', { ...none }, summary)
+    const fuller = copy('strava', 'strava', full)
+    const hidden = (w: any, duplicateOf: string) => ({ ...w, isDuplicate: true, duplicateOf })
+    expect(best(poor, hidden(fuller, 'garmin'))).toEqual([])
+    expect(best(hidden(poor, 'strava'), fuller)).toEqual([])
   })
 })

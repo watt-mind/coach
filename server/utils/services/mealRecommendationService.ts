@@ -413,7 +413,8 @@ export const mealRecommendationService = {
     context: any,
     scope: string,
     windowType?: string,
-    targetOverrides?: { carbs?: number; protein?: number; kcal?: number }
+    targetOverrides?: { carbs?: number; protein?: number; kcal?: number },
+    preloadedCatalog?: any[]
   ) {
     const { targetContext, constraints, athlete } = context
 
@@ -439,16 +440,16 @@ export const mealRecommendationService = {
 
     if (targetCarbs <= 0) return []
 
-    const query: any = {}
     const resolvedType = window?.type || windowType
-    if (resolvedType) {
-      const mappedType = mapWindowTypeToCatalogType(resolvedType)
-      query.windowType = mappedType
-    }
+    const mappedType = resolvedType ? mapWindowTypeToCatalogType(resolvedType) : undefined
 
-    const candidates = await prisma.mealOptionCatalog.findMany({
-      where: query
-    })
+    const candidates = preloadedCatalog
+      ? mappedType
+        ? preloadedCatalog.filter((template) => template.windowType === mappedType)
+        : preloadedCatalog
+      : await prisma.mealOptionCatalog.findMany({
+          where: mappedType ? { windowType: mappedType } : {}
+        })
 
     const dietaryProfile = constraints.dietaryProfile || []
 

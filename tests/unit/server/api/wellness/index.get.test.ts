@@ -75,11 +75,15 @@ describe('GET /api/wellness', () => {
       }
     } as any)
 
-    expect(wellnessRepository.getForUser).toHaveBeenCalledWith('user-1', {
-      startDate: new Date('2026-01-01T00:00:00.000Z'),
-      endDate: new Date('2026-07-29T00:00:00.000Z'),
-      orderBy: { date: 'desc' }
-    })
+    expect(wellnessRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2026-07-29T00:00:00.000Z'),
+        orderBy: { date: 'desc' },
+        select: expect.objectContaining({ id: true, date: true })
+      })
+    )
     expect(result).toEqual([
       expect.objectContaining({
         id: 'w-1',

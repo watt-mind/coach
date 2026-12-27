@@ -9,6 +9,8 @@ const createInviteSchema = z.object({
   groupId: z.string().optional()
 })
 
+const UNDELIVERED_STATUSES = ['BOUNCED', 'SUPPRESSED']
+
 defineRouteMeta({
   openAPI: {
     tags: ['Coaching', 'Teams'],
@@ -74,13 +76,18 @@ export default defineEventHandler(async (event) => {
     const joinUrl = `${baseUrl}/join/${invite.code}`
 
     try {
-      await sendTeamInviteEmail({
+      const delivery = await sendTeamInviteEmail({
         to: invite.email,
         teamName: team?.name || 'a team',
         role: invite.role,
         joinUrl,
         code: invite.code
       })
+
+      // No result means the send was skipped. A duplicate reports the earlier delivery's status.
+      if (!delivery?.success || UNDELIVERED_STATUSES.includes(delivery.status ?? '')) {
+        throw new Error('Failed to send invitation email')
+      }
     } catch (error: any) {
       await teamRepository.revokeInvite(teamId, invite.id)
       throw createError({

@@ -123,7 +123,7 @@
           />
 
           <ProfilePublicPresenceSettings
-            v-if="activeTab === 'public-author'"
+            v-if="activeTab === 'public-author' && !coachingStore.isCoachingMode"
             @visibility-changed="(visibility) => (profile.visibility = visibility)"
           />
 
@@ -255,6 +255,7 @@
     return translated === key ? fallback : translated
   }
 
+  const coachingStore = useCoachingStore()
   const tabs = computed(() => [
     {
       id: 'basic',
@@ -281,11 +282,16 @@
       label: tr('settings_tabs_nutrition', 'Nutrition'),
       icon: 'i-ph-fire-bold'
     },
-    {
-      id: 'public-author',
-      label: tr('settings_tabs_public_author', 'Public Presence'),
-      icon: 'i-ph-megaphone-bold'
-    },
+    // Only the athlete decides about their public page
+    ...(coachingStore.isCoachingMode
+      ? []
+      : [
+          {
+            id: 'public-author',
+            label: tr('settings_tabs_public_author', 'Public Presence'),
+            icon: 'i-ph-megaphone-bold'
+          }
+        ]),
     {
       id: 'communication',
       label: tr('settings_tabs_communication', 'Communication'),

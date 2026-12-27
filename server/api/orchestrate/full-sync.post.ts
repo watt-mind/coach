@@ -116,7 +116,7 @@ export default defineEventHandler(async (event) => {
     console.error('Error starting full sync:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to start sync'
+      message: 'Failed to start sync'
     })
   }
 })

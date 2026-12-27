@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "週平均",
   "pp_longest_workout_short": "最長ワークアウト",
   "pp_access_note": "プラン全体を見られる限定リンクです。",
+  "pp_access_note_preview": "このプランのプレビューを見られる限定リンクです。",
+  "pp_access_preview_empty": "このプレビューにはまだサンプル週がありません。プラン全体のリンクをコーチに依頼してください。",
   "pp_owner_view": "訪問者に見えているページです。",
   "pp_hours_by_week": "週ごとのトレーニング時間"
 }

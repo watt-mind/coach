@@ -18,6 +18,7 @@ import {
 import { shouldIngestActivities, shouldIngestWellness } from '../server/utils/integration-settings'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { wellnessRepository } from '../server/utils/repositories/wellnessRepository'
+import { parseCalendarDate } from '../server/utils/date'
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
@@ -121,8 +122,11 @@ export async function runIngestOura(payload: IngestOuraPayload): Promise<Ingesti
         const activity = activityMap.get(dateStr)
         const readiness = readinessMap.get(dateStr)
 
-        const date = new Date(dateStr)
-        const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+        const utcDate = parseCalendarDate(dateStr)
+        if (!utcDate) {
+          wellnessSkippedCount++
+          continue
+        }
 
         const wellness = normalizeOuraWellness(
           sleep,

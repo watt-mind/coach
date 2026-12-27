@@ -150,6 +150,18 @@ describe('OAuth login existing-account continuation (CW-734)', () => {
     expect(navigateToMock).toHaveBeenCalledWith(`${callbackUrl}&action=deny`, { external: true })
   })
 
+  it('returns a cancellation to the authorize endpoint when callbackUrl targets /oauth/authorize', async () => {
+    routeQuery.callbackUrl =
+      '/oauth/authorize?client_id=third-party&redirect_uri=https%3A%2F%2Fclient.example%2Fcb&state=xyz'
+
+    await click('Cancel')
+
+    expect(navigateToMock).toHaveBeenCalledWith(
+      '/api/oauth/authorize?client_id=third-party&redirect_uri=https%3A%2F%2Fclient.example%2Fcb&state=xyz&response_type=code&action=deny',
+      { external: true }
+    )
+  })
+
   it('renders app details immediately during setup for both signed-in and signed-out visitors', async () => {
     const signedIn = await mountPage()
     expect(signedIn.text()).toContain('Coach Watts Mobile')

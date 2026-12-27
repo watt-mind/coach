@@ -79,7 +79,7 @@ function addBetween(
           added += rest.durationSeconds * multiplier * reps
         }
       }
-    } else if (reps > 1 && !(Number(step.restSeconds) > 0)) {
+    } else if (reps > 1 && !hasValidRepeatBlockRecovery([step]).valid) {
       if (isSwim) step.restSeconds = 20
       else {
         const { reps: _reps, repeat: _repeat, intervals: _intervals, ...work } = step
@@ -96,7 +96,8 @@ function addBetween(
       isLeafWorkStep(current) &&
       isLeafWorkStep(next) &&
       !workStepSignature(current).startsWith('0|0|') &&
-      workStepSignature(current) === workStepSignature(next)
+      workStepSignature(current) === workStepSignature(next) &&
+      !hasValidRepeatBlockRecovery([current, next]).valid
     ) {
       if (isSwim) current.restSeconds = 20
       else {

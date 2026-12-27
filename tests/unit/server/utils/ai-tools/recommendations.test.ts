@@ -312,10 +312,14 @@ describe('recommendationTools', () => {
         context: {}
       })
 
-      expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
-        status: 'ACTIVE',
-        limit: 5
-      })
+      expect(recommendationRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          status: 'ACTIVE',
+          limit: 5,
+          select: expect.any(Object)
+        })
+      )
       expect(result).toEqual({ count: 2, recommendations: mockRecs })
     })
 
@@ -327,11 +331,15 @@ describe('recommendationTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(recommendationRepository.list).toHaveBeenCalledWith(userId, {
-        status: 'ACTIVE',
-        priority: 'high',
-        limit: 1
-      })
+      expect(recommendationRepository.list).toHaveBeenCalledWith(
+        userId,
+        expect.objectContaining({
+          status: 'ACTIVE',
+          priority: 'high',
+          limit: 1,
+          select: expect.any(Object)
+        })
+      )
       expect(result.count).toBe(1)
     })
   })

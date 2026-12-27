@@ -15,7 +15,9 @@
       <ul>
         <li>keep you signed in and protect the sign-in</li>
         <li>connect a service such as Strava or Garmin when you ask for it</li>
-        <li>remember your language, currency, display settings and the notices you closed</li>
+        <li>
+          remember your language, currency, time zone, display settings and the notices you closed
+        </li>
         <li>keep what you typed or chose until it is sent, for example a chat message</li>
         <li>credit the person whose invitation link you followed</li>
         <li>remember your answer to the cookie banner, for up to 180 days</li>

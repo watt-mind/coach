@@ -4,6 +4,9 @@ import { prisma } from '../../../../server/utils/db'
 import { getActivePromotionalGrant } from '../../../../server/utils/partner-campaigns'
 import { recordQuotaDenial } from '../../../../server/utils/quotas/engine'
 
+// The code under test gets it as an auto-import, not as a global.
+const nuxtConfig = vi.hoisted(() => ({ read: () => ({ stripeSecretKey: 'sk_test' }) }))
+vi.mock('#app/nuxt', () => ({ useRuntimeConfig: () => nuxtConfig.read() }))
 vi.mock('../../../../server/utils/partner-campaigns', () => ({
   getActivePromotionalGrant: vi.fn()
 }))
@@ -280,4 +283,42 @@ describe('unified recurring report quota (CW-846)', () => {
       expect(vi.mocked(prisma.$queryRaw).mock.calls[0]![2]).toContain(operation)
     }
   )
+
+  it('keeps the stored plan in a worker, which may run without the Stripe key', async () => {
+    const { resolveConfiguredEffectiveTier } = await import('../../../../server/utils/entitlements')
+    vi.stubEnv('STRIPE_SECRET_KEY', '')
+    vi.spyOn(nuxtConfig, 'read').mockImplementationOnce(() => {
+      throw new Error('No Nuxt app')
+    })
+
+    expect(
+      resolveConfiguredEffectiveTier({
+        subscriptionTier: 'FREE',
+        subscriptionStatus: 'NONE',
+        subscriptionPeriodEnd: null,
+        trialEndsAt: null,
+        promotionalGrantTier: null
+      })
+    ).toBe('FREE')
+  })
+
+  it('grants PRO quotas and entitlements together when STRIPE_SECRET_KEY is absent', async () => {
+    const config = vi.spyOn(nuxtConfig, 'read').mockReturnValue({ stripeSecretKey: '' })
+    vi.mocked(prisma.$queryRaw).mockResolvedValue([{ count: 5 }] as any)
+
+    try {
+      const { resolveEffectiveTierForUser, checkQuota } =
+        await import('../../../../server/utils/quotas/engine')
+      const { getUserEntitlements } = await import('../../../../server/utils/entitlements')
+
+      expect(getUserEntitlements(freeUser).tier).toBe('PRO')
+      await expect(resolveEffectiveTierForUser('user-1')).resolves.toBe('PRO')
+      await expect(checkQuota('user-1', 'chat')).resolves.toMatchObject({
+        allowed: true,
+        used: 5
+      })
+    } finally {
+      config.mockRestore()
+    }
+  })
 })

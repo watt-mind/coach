@@ -1,3 +1,4 @@
+import { getRouterParam } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 
@@ -7,7 +8,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: 'Forbidden' })
   }
 
-  const id = event.context.params?.id
+  const id = getRouterParam(event, 'id')
 
   await prisma.systemMessage.delete({
     where: { id }

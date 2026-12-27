@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTimeAgo } from '@vueuse/core'
+  import { KG_TO_LBS } from '~/utils/metrics'
 
   definePageMeta({
     layout: 'admin',
@@ -7,11 +8,15 @@
   })
 
   const route = useRoute()
-  const userId = route.params.id as string
+  const { formatDate, formatDateTime, calculateAge } = useFormat()
+  const userId = computed(() => String(route.params.id || ''))
   const toast = useToast()
   const { data: session } = useAuth()
 
-  const { data, pending, error, refresh } = await useFetch(`/api/admin/users/${userId}`)
+  const { data, pending, error, refresh } = await useFetch(
+    () => `/api/admin/users/${userId.value}`,
+    { key: () => `admin-user-${userId.value}` }
+  )
 
   const impersonating = ref(false)
   const deletingUser = ref(false)
@@ -27,7 +32,7 @@
   const isOwnAdminAccount = computed(() => {
     const sessionUser = session.value?.user as any
     const actorId = sessionUser?.originalUserId || sessionUser?.id
-    return actorId === userId
+    return actorId === userId.value
   })
 
   async function impersonateUser() {
@@ -35,7 +40,7 @@
     try {
       await $fetch<any, string & {}>('/api/admin/impersonate', {
         method: 'POST',
-        body: { userId }
+        body: { userId: userId.value }
       })
 
       toast.add({
@@ -115,7 +120,7 @@
 
     deletingUser.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}`, {
         method: 'DELETE'
       })
       toast.add({
@@ -163,7 +168,7 @@
 
     togglingLifetimeSubscription.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/lifetime-subscription`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/lifetime-subscription`, {
         method: 'POST',
         body: {
           action: lifetimeAction.value,
@@ -203,7 +208,7 @@
 
     togglingDeactivation.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/deactivate`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/deactivate`, {
         method: 'POST',
         body: {
           reason: deactivationReason.value.trim() || undefined
@@ -233,7 +238,7 @@
 
     togglingDeactivation.value = true
     try {
-      await $fetch<any, string & {}>(`/api/admin/users/${userId}/reactivate`, {
+      await $fetch<any, string & {}>(`/api/admin/users/${userId.value}/reactivate`, {
         method: 'POST'
       })
       toast.add({
@@ -415,7 +420,7 @@
                   Last Active
                 </div>
                 <div class="text-sm font-medium mt-1">
-                  {{ new Date(data.stats.lastActive).toLocaleDateString() }}
+                  {{ formatDate(data.stats.lastActive) }}
                 </div>
                 <div class="text-xs text-gray-400">
                   {{ useTimeAgo(data.stats.lastActive).value }}
@@ -449,7 +454,7 @@
                     </div>
                     <div class="flex justify-between">
                       <dt class="text-gray-500">Joined</dt>
-                      <dd>{{ new Date(data.profile.createdAt).toLocaleDateString() }}</dd>
+                      <dd>{{ formatDate(data.profile.createdAt) }}</dd>
                     </div>
                     <div class="flex justify-between">
                       <dt class="text-gray-500">Reg. Country</dt>
@@ -474,7 +479,7 @@
                     <div v-if="data.profile.deactivatedAt" class="flex justify-between gap-4">
                       <dt class="text-gray-500">Deactivated</dt>
                       <dd class="text-right">
-                        {{ new Date(data.profile.deactivatedAt).toLocaleString() }}
+                        {{ formatDateTime(data.profile.deactivatedAt) }}
                       </dd>
                     </div>
                     <div v-if="data.profile.deactivationReason" class="flex justify-between gap-4">
@@ -515,7 +520,9 @@
                       <dd class="font-medium">
                         {{
                           data.profile.weight
-                            ? `${data.profile.weight.toFixed(2)} ${data.profile.weightUnits === 'Pounds' ? 'lbs' : 'kg'}`
+                            ? data.profile.weightUnits === 'Pounds'
+                              ? `${(data.profile.weight * KG_TO_LBS).toFixed(2)} lbs`
+                              : `${data.profile.weight.toFixed(2)} kg`
                             : '--'
                         }}
                       </dd>
@@ -523,11 +530,7 @@
                     <div class="flex justify-between">
                       <dt class="text-gray-500">Age</dt>
                       <dd class="font-medium">
-                        {{
-                          data.profile.dob
-                            ? new Date().getFullYear() - new Date(data.profile.dob).getFullYear()
-                            : '--'
-                        }}
+                        {{ data.profile.dob ? (calculateAge(data.profile.dob) ?? '--') : '--' }}
                       </dd>
                     </div>
                   </dl>
@@ -641,7 +644,7 @@
                   <dd>
                     {{
                       data.profile.subscriptionPeriodEnd
-                        ? new Date(data.profile.subscriptionPeriodEnd).toLocaleDateString()
+                        ? formatDate(data.profile.subscriptionPeriodEnd)
                         : isLifetimeSubscriber
                           ? 'Never'
                           : '—'
@@ -710,7 +713,7 @@
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                   <tr v-for="workout in data.recentWorkouts" :key="workout.id">
                     <td class="py-2 whitespace-nowrap text-gray-500">
-                      {{ new Date(workout.date).toLocaleDateString() }}
+                      {{ formatDate(workout.date) }}
                     </td>
                     <td class="py-2 font-medium">{{ workout.title }}</td>
                     <td class="py-2">
@@ -762,7 +765,7 @@
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                   <tr v-for="delivery in data.recentEmailDeliveries" :key="delivery.id">
                     <td class="py-2 whitespace-nowrap text-gray-500">
-                      {{ new Date(delivery.createdAt).toLocaleString() }}
+                      {{ formatDateTime(delivery.createdAt) }}
                     </td>
                     <td class="py-2 max-w-[26rem] truncate" :title="delivery.subject">
                       {{ delivery.subject }}
@@ -835,7 +838,7 @@
                 <tbody class="divide-y divide-gray-200 dark:divide-gray-700 text-sm">
                   <tr v-for="log in data.recentLlmUsage" :key="log.id">
                     <td class="py-2 whitespace-nowrap text-gray-500">
-                      {{ new Date(log.createdAt).toLocaleString() }}
+                      {{ formatDateTime(log.createdAt) }}
                     </td>
                     <td class="py-2">
                       <UBadge color="neutral" variant="soft" size="xs" class="capitalize">{{

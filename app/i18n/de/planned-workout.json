@@ -228,7 +228,7 @@
   "detail_toast_publish_intervals_failed": "Workout konnte nicht auf Intervals.icu veröffentlicht werden",
   "detail_toast_published_rouvy": "Workout auf ROUVY veröffentlicht.",
   "detail_toast_publish_rouvy_failed": "Workout konnte nicht auf ROUVY veröffentlicht werden",
-  "detail_toast_published_garmin": "Workout erfolgreich an die Garmin Training API gesendet.",
+  "detail_toast_published_garmin": "An Garmin gesendet. Deine Uhr erhält es beim nächsten Sync, spätere Änderungen folgen von selbst.",
   "detail_toast_published_course": "Workout-Route erfolgreich an die Garmin Courses API gesendet.",
   "detail_toast_publish_garmin_failed": "Workout konnte nicht an Garmin gesendet werden",
   "detail_toast_ejected": "Workout gelöst",

@@ -1,7 +1,11 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftPlanDates
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
   queueMovedPlannedWorkouts
@@ -69,6 +73,8 @@ export default defineEventHandler(async (event) => {
         message: `Block order must be between 1 and ${plan.blocks.length + 1}`
       })
     }
+
+    const linkedIds = await findPlanWorkoutIds(tx, plan.id)
 
     // 1. Shift orders and dates of existing blocks
     if (targetOrder <= plan.blocks.length) {
@@ -163,6 +169,8 @@ export default defineEventHandler(async (event) => {
         tx
       )
     }
+
+    await relinkPlanWorkouts(tx, plan.id, linkedIds)
 
     return newBlock
   })

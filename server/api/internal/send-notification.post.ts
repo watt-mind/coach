@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
     console.error(`[InternalNotification] Error sending to user ${userId}:`, err)
     throw createError({
       statusCode: 500,
-      statusMessage: `Failed to send notification: ${err.message}`
+      statusMessage: 'Failed to send notification'
     })
   }
 })

@@ -440,7 +440,7 @@
             v-bind="foldProps('power-curve')"
             :summary="powerCurveSummary"
           >
-            <PowerCurveChart :workout-id="workout.id" />
+            <LazyPowerCurveChart :workout-id="workout.id" />
           </UiFold>
 
           <UiFold
@@ -516,6 +516,7 @@
             <PacingAnalysis
               :workout-id="workout.id"
               :activity-type="workout.type"
+              :stream-data="workout.streams"
               class="border-0! p-0!"
               @open-metric="handleOpenMetric"
             />
@@ -560,7 +561,7 @@
             v-bind="foldProps('notes')"
             :summary="notesSummary"
           >
-            <NotesEditor
+            <LazyNotesEditor
               v-model="workout.notes"
               hide-title
               :notes-updated-at="workout.notesUpdatedAt"
@@ -628,7 +629,7 @@
           </UiFold>
 
           <UiFold v-if="isSectionEnabled('raw-data')" v-bind="foldProps('raw-data')" summary="JSON">
-            <JsonViewer
+            <LazyJsonViewer
               :title="t('detail_raw_data_json')"
               :data="workout.rawJson"
               filename="workout-raw.json"
@@ -641,8 +642,8 @@
   </UDashboardPanel>
 
   <!-- Metric Detail Modal -->
-  <WorkoutsMetricDetailModal
-    v-if="activeMetric"
+  <LazyWorkoutsMetricDetailModal
+    v-if="activeMetric && hasMetricModalOpened"
     v-model="isMetricModalOpen"
     :metric-key="activeMetric.key"
     :label="activeMetric.label"
@@ -735,7 +736,7 @@
 
   <!-- Stream Chart Modal -->
   <StreamChartModal
-    v-if="selectedStream"
+    v-if="selectedStream && hasStreamModalOpened"
     v-model:open="isStreamModalOpen"
     :workout-id="workout?.id"
     :stream-key="selectedStream.key"
@@ -753,8 +754,8 @@
     :ui="{ content: 'max-w-5xl' }"
   >
     <template #body>
-      <JsonViewer
-        v-if="extrasMetaData"
+      <LazyJsonViewer
+        v-if="extrasMetaData && hasExtrasMetaModalOpened"
         :title="t('detail_fit_extras_title')"
         :data="extrasMetaData"
         :deep="2"
@@ -766,8 +767,8 @@
   </UModal>
 
   <!-- Edit Workout Modal -->
-  <WorkoutsEditModal
-    v-if="workout"
+  <LazyWorkoutsEditModal
+    v-if="workout && hasEditModalOpened"
     v-model:open="isEditModalOpen"
     :workout="workout"
     @updated="fetchWorkout"
@@ -864,11 +865,10 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useNow } from '@vueuse/core'
-  import { markRaw, nextTick } from 'vue'
+  import { defineAsyncComponent, markRaw, nextTick } from 'vue'
   import { useTranslate } from '@tolgee/vue'
   import { isAnalysisInProgress } from '#shared/analysis-status'
   import type { ChartMetric } from '#shared/workout-render-model'
-  import StreamChartModal from '~/components/charts/streams/StreamChartModal.vue'
   import { personalBestLabel, personalBestOrder, personalBestTime } from '~/utils/personal-bests'
   import AnalysisFacts from '~/components/workouts/detail/AnalysisFacts.vue'
   import KeyNumbers from '~/components/workouts/detail/KeyNumbers.vue'
@@ -1025,7 +1025,11 @@
 
   const isPromoteModalOpen = ref(false)
   const isShareModalOpen = ref(false)
+  const StreamChartModal = defineAsyncComponent(
+    () => import('~/components/charts/streams/StreamChartModal.vue')
+  )
   const isExtrasMetaModalOpen = ref(false)
+  const hasExtrasMetaModalOpened = useOpenedOnce(isExtrasMetaModalOpen)
   const isWorkoutSectionsModalOpen = ref(false)
   const isDuplicateUnlinkModalOpen = ref(false)
   const shareExpiryValue = ref('never')
@@ -1144,6 +1148,7 @@
 
   // Metric modal state
   const isMetricModalOpen = ref(false)
+  const hasMetricModalOpened = useOpenedOnce(isMetricModalOpen)
   const activeMetric = ref<{
     key: string
     label?: string
@@ -1161,6 +1166,7 @@
 
   // Stream modal state
   const isStreamModalOpen = ref(false)
+  const hasStreamModalOpened = useOpenedOnce(isStreamModalOpen)
   const selectedStream = ref<{
     key: string
     label: string
@@ -1194,6 +1200,7 @@
   })
 
   const isEditModalOpen = ref(false)
+  const hasEditModalOpened = useOpenedOnce(isEditModalOpen)
   const isDeleteModalOpen = ref(false)
 
   const onDeleteRequested = () => {

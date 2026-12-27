@@ -3,6 +3,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { excerptUpstreamBody } from '../../../utils/upstream-error'
 import { startImportAfterConnect } from '../../../utils/deferred-provider-ingest'
+import { oauthCallbackErrorParam } from '../../../utils/integration-conflict'
 
 defineRouteMeta({
   openAPI: {
@@ -123,7 +124,8 @@ export default defineEventHandler(async (event) => {
           refreshToken,
           externalUserId: String(whoopUser.user_id),
           expiresAt,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
         }
       })
     } else {
@@ -150,7 +152,7 @@ export default defineEventHandler(async (event) => {
     console.error('Failed to connect WHOOP:', error)
     return sendRedirect(
       event,
-      '/settings?whoop_error=' + encodeURIComponent(error.message || 'connection_failed')
+      '/settings?whoop_error=' + encodeURIComponent(oauthCallbackErrorParam(error))
     )
   }
 })

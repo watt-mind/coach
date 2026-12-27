@@ -624,6 +624,15 @@
     // After a refused message the next one still has to go out.
     void processQueuedMessagesForRoom(roomId)
   }
+  const sanitizedDisplayCache = new WeakMap<object, any>()
+  const sanitizeDisplayMessageCached = (message: any) => {
+    if (!message || typeof message !== 'object') return sanitizeDisplayMessage(message)
+    if (sanitizedDisplayCache.has(message)) return sanitizedDisplayCache.get(message)
+    const sanitized = sanitizeDisplayMessage(message)
+    sanitizedDisplayCache.set(message, sanitized)
+    return sanitized
+  }
+
   const chatMessages = computed(() => {
     // While a queued message is being sent, the chat has it too.
     const queuedIds = new Set(queuedOutgoingMessages.value.map((message) => message.id))
@@ -632,7 +641,7 @@
         const unsavedRoom = unsavedMessageRooms.get(message.id)
         return !queuedIds.has(message.id) && (!unsavedRoom || unsavedRoom === currentRoomId.value)
       })
-      .map((message) => sanitizeDisplayMessage(message))
+      .map((message) => sanitizeDisplayMessageCached(message))
       .filter(Boolean) as any[]
     const queuedMessages = queuedOutgoingMessages.value.map((message) => ({
       id: message.id,
@@ -1033,8 +1042,8 @@
       visualViewportListener = updateViewportHeight
     }
 
-    await loadChat()
     connectChatWebSocket()
+    await loadChat()
     nextTick(() => {
       chatInputRef.value?.focus()
     })
@@ -1867,9 +1876,12 @@
   }
 
   const openMemoryPanel = async () => {
+    const wasOpen = isMemoryPanelOpen.value
     isMemoryPanelOpen.value = true
     resetMemoryDraft()
-    await loadMemoryState()
+    if (wasOpen) {
+      await loadMemoryState()
+    }
   }
 
   const saveMemoryEnabledSetting = async (value: boolean) => {

@@ -316,38 +316,83 @@
     })
   })
 
+  // The server takes at most 100 files and 100 MB per request
+  const MAX_BATCH_FILES = 100
+  const MAX_BATCH_BYTES = 90 * 1024 * 1024
+  const MAX_FILE_BYTES = 25 * 1024 * 1024
+
+  function uploadBatches(files: File[]) {
+    const batches: File[][] = []
+    let current: File[] = []
+    let bytes = 0
+    for (const file of files) {
+      // Refused by the server, so it goes alone and doesn't take others with it.
+      if (file.size > MAX_FILE_BYTES) {
+        batches.push([file])
+        continue
+      }
+      if (current.length >= MAX_BATCH_FILES || bytes + file.size > MAX_BATCH_BYTES) {
+        batches.push(current)
+        current = []
+        bytes = 0
+      }
+      current.push(file)
+      bytes += file.size
+    }
+    if (current.length > 0) batches.push(current)
+    return batches
+  }
+
   async function uploadFiles() {
     if (selectedFiles.value.length === 0) return
 
     uploading.value = true
-    const formData = new FormData()
-    selectedFiles.value.forEach((file) => {
-      formData.append('file', file)
-    })
+    const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
 
     try {
-      const response = await ($fetch as any)('/api/workouts/upload-fit', {
-        method: 'POST',
-        body: formData
-      })
+      for (const batch of uploadBatches(selectedFiles.value)) {
+        const formData = new FormData()
+        batch.forEach((file) => formData.append('file', file))
+        try {
+          const response = await ($fetch as any)('/api/workouts/upload-fit', {
+            method: 'POST',
+            body: formData
+          })
+          results.processed += response.results.processed
+          results.duplicates += response.results.duplicates
+          results.failed += response.results.failed
+          results.errors.push(...response.results.errors)
+        } catch (error: any) {
+          results.failed += batch.length
+          results.errors.push(
+            `${batch[0]!.name}${batch.length > 1 ? ` (+${batch.length - 1})` : ''}: ${
+              serverError(error) || t.value('upload_failed', 'Upload failed')
+            }`
+          )
+        }
+      }
 
+      const success = results.processed + results.duplicates > 0
       uploadResult.value = {
-        success: response.success,
-        message: response.message,
-        results: response.results
+        success,
+        message: t.value(
+          'upload_result_summary',
+          'Files accepted: {processed}. Already there: {duplicates}. Failed: {failed}.',
+          {
+            processed: results.processed,
+            duplicates: results.duplicates,
+            failed: results.failed
+          }
+        ),
+        results
       }
       refreshRuns()
 
-      if (response.success) {
-        // Clear files after successful upload
+      // Leave time to read which files failed.
+      if (success && results.failed === 0) {
         setTimeout(() => {
           clearFiles()
         }, 2000)
-      }
-    } catch (error: any) {
-      uploadResult.value = {
-        success: false,
-        message: serverError(error) || t.value('upload_failed', 'Upload failed')
       }
     } finally {
       uploading.value = false

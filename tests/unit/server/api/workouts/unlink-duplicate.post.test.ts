@@ -5,6 +5,7 @@ import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
+import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 // Hoisted so the globals exist when the handler modules are evaluated.
 const db = vi.hoisted(() => {
@@ -23,6 +24,9 @@ vi.mock('../../../../../server/utils/session', () => ({
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
   recalculateStressAfterDate: vi.fn()
+}))
+vi.mock('../../../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
 }))
 vi.mock('../../../../../server/utils/db', () => {
   const matches = (row: any, where: any): boolean =>
@@ -93,6 +97,7 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
   const reconcile = vi.spyOn(pbDetectionService, 'reconcileWorkout')
   const detect = vi.spyOn(pbDetectionService, 'detectPBs')
   beforeEach(() => {
+    vi.mocked(dispatchTask).mockClear()
     reconcile.mockReset().mockResolvedValue()
     detect.mockReset().mockResolvedValue([])
     db.workouts = [
@@ -146,9 +151,24 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
     expect(row('strava').separatedFromIds.sort()).toEqual(['garmin', 'whoop'])
   })
 
-  it('works the records of both activities out again once they are apart', async () => {
+  it('enqueues reconciliation of both activities in order once they are apart', async () => {
     reconcile.mockImplementation(async () => expect(row('strava').isDuplicate).toBe(false))
     await separate('strava')
+
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'rebuild-personal-bests',
+      {
+        userId: 'user-1',
+        mode: 'reconcile',
+        reconcileWorkoutId: 'garmin',
+        detectWorkoutId: 'strava'
+      },
+      { concurrencyKey: 'user-1', tags: ['user:user-1'] }
+    )
+
+    const [, payload] = vi.mocked(dispatchTask).mock.calls[0]!
+    await pbDetectionService.reconcileWorkout(payload.userId, payload.reconcileWorkoutId)
+    await pbDetectionService.detectPBs(payload.detectWorkoutId)
 
     expect(reconcile).toHaveBeenCalledExactlyOnceWith('user-1', 'garmin')
     expect(detect).toHaveBeenCalledExactlyOnceWith('strava')

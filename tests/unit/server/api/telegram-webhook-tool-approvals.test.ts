@@ -119,7 +119,7 @@ function telegramEvent(text = 'log my oats') {
     body: {
       message: {
         text,
-        chat: { id: 12345 }
+        chat: { id: 12345, type: 'private' }
       }
     }
   } as any

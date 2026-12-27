@@ -168,11 +168,16 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(workoutRepository.getById).toHaveBeenCalledWith('w1', userId, {
-        include: {
-          plannedWorkout: true
-        }
-      })
+      expect(workoutRepository.getById).toHaveBeenCalledWith(
+        'w1',
+        userId,
+        expect.objectContaining({
+          select: expect.objectContaining({
+            id: true,
+            plannedWorkout: expect.objectContaining({ select: expect.any(Object) })
+          })
+        })
+      )
       expect(result).toEqual({
         id: 'w1',
         title: 'Hard Intervals',
@@ -224,10 +229,15 @@ describe('workoutTools', () => {
         { toolCallId: '1', messages: [], context: {} }
       )
 
-      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
-        where: { id: 'w1', userId },
-        include: { trainingWeek: true }
-      })
+      expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'w1', userId },
+          select: expect.objectContaining({
+            id: true,
+            trainingWeek: expect.objectContaining({ select: expect.any(Object) })
+          })
+        })
+      )
       expect(result).toEqual({
         id: 'w1',
         title: 'Planned Ride',

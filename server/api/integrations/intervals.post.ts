@@ -119,7 +119,8 @@ export default defineEventHandler(async (event) => {
           scope: null,
           expiresAt: null,
           externalUserId: finalAthleteId,
-          syncStatus: 'SUCCESS'
+          syncStatus: 'SUCCESS',
+          errorMessage: null
           // Don't reset initialSyncCompleted if it's already true
         }
       })

@@ -350,7 +350,6 @@
     validateCoachStartPageDraft
   } from '~/utils/publicPresenceValidation'
   import { toSafeLinkUrl } from '../../../shared/safe-url'
-  import CoachStartPageEditorRail from './CoachStartPageEditorRail.vue'
   import PublicClosingBand from './PublicClosingBand.vue'
   import PublicCoachProof from './PublicCoachProof.vue'
   import PublicFaqList from './PublicFaqList.vue'
@@ -361,6 +360,9 @@
   import PublicPageSection from './PublicPageSection.vue'
   import PublicRichText from './PublicRichText.vue'
   import PublicStepList from './PublicStepList.vue'
+  const CoachStartPageEditorRail = defineAsyncComponent(
+    () => import('./CoachStartPageEditorRail.vue')
+  )
 
   const { serverError, serverText } = useServerMessage()
 
@@ -382,9 +384,19 @@
     maxAge: 60 * 30
   })
 
-  const { data, pending, refresh } = await useFetch(publicEndpoint, {
+  const {
+    data,
+    pending,
+    error: publicError,
+    refresh
+  } = await useFetch(publicEndpoint, {
     key: () => `coach-start-${slug.value}`
   })
+
+  if (import.meta.server && !(data.value as any)?.start) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, publicError.value?.statusCode ?? 404)
+  }
 
   const startExperience = computed(() => {
     const value = (data.value as any)?.start || null

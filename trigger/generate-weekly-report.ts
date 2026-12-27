@@ -12,6 +12,7 @@ import { wellnessRepository } from '../server/utils/repositories/wellnessReposit
 import { userReportsQueue } from './queues'
 import {
   getUserTimezone,
+  getUserLocalDate,
   getStartOfDaysAgoUTC,
   getEndOfDayUTC,
   formatUserDate,
@@ -30,12 +31,16 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
 import {
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
 } from '../server/utils/analysis-run'
+import { allowsAutomaticAi } from '../server/utils/ai-consent'
+import { coachNotice } from '../server/utils/coach-notices'
+import { sendExpoPushToUser } from '../server/utils/expo-push'
+import { createUserNotification } from '../server/utils/notifications'
 import { getReadinessScale } from '../server/utils/readiness-scale'
 
 /**
@@ -68,24 +73,69 @@ export const weeklyReportAnalysisSchema = buildReportAnalysisSchema({
   metricsSummaryDescription: 'Key metrics across the period'
 })
 
+/** The athlete may have turned it off, or withdrawn the consent, while the run was waiting. */
+async function wantsWeeklySummary(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { aiWeeklySummaryEnabled: true, aiConsentGranted: true }
+  })
+  return Boolean(user?.aiWeeklySummaryEnabled) && allowsAutomaticAi(user)
+}
+
+async function announceSummary(userId: string, reportId: string, language?: string | null) {
+  try {
+    const { title, message } = coachNotice(language, { kind: 'weekly' })
+    const notification = await createUserNotification(userId, {
+      title,
+      message,
+      icon: 'i-ph-calendar-check-bold',
+      link: `/report/${reportId}`
+    })
+    await sendExpoPushToUser(userId, {
+      title,
+      body: message,
+      type: 'COACH_MESSAGE',
+      // The mobile app has no page for a report yet.
+      path: '/notifications',
+      notificationId: notification.id
+    })
+  } catch (error) {
+    // The report is there; another attempt would only pay for it again.
+    logger.error('Weekly summary could not be announced', { userId, reportId, error })
+  }
+}
+
 export const generateWeeklyReportTask = task({
   id: 'generate-weekly-report',
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string }, context) => {
-    const { userId, reportId } = payload
+  run: async (
+    /** `automatic`: started by weekly-summary.ts, not by the athlete. */
+    payload: { userId: string; reportId: string; automatic?: boolean },
+    context
+  ) => {
+    const { userId, reportId, automatic = false } = payload
 
     logger.log('Starting weekly report generation', { userId, reportId })
+
+    if (automatic && !(await wantsWeeklySummary(userId))) {
+      await prisma.report.deleteMany({ where: { id: reportId } })
+      return { success: true, skipped: true, reason: 'TURNED_OFF' }
+    }
 
     // Update report status
     if (!(await startReportAttempt(reportId, context))) return SUPERSEDED_RUN_RESULT
 
     try {
-      // Calculate date range (last 7 days / previous week) based on user timezone
+      // Today and the six days before it, in the athlete's timezone
       const timezone = await getUserTimezone(userId)
-      const startDate = getStartOfDaysAgoUTC(timezone, 7)
+      const startDate = getStartOfDaysAgoUTC(timezone, 6)
       const endDate = getEndOfDayUTC(timezone, new Date()) // End of "today" in local time
+      // Wellness is stored per day, at UTC midnight
+      const today = getUserLocalDate(timezone)
+      const firstDay = new Date(today)
+      firstDay.setUTCDate(firstDay.getUTCDate() - 6)
 
       logger.log('Fetching data', { startDate, endDate, timezone })
 
@@ -98,8 +148,8 @@ export const generateWeeklyReportTask = task({
           includeDuplicates: false
         }),
         wellnessRepository.getForUser(userId, {
-          startDate,
-          endDate,
+          startDate: firstDay,
+          endDate: today,
           orderBy: { date: 'asc' }
         }),
         prisma.user.findUnique({
@@ -113,6 +163,7 @@ export const generateWeeklyReportTask = task({
             heightUnits: true,
             maxHr: true,
             language: true,
+            uiLanguage: true,
             distanceUnits: true
           }
         }),
@@ -134,10 +185,11 @@ export const generateWeeklyReportTask = task({
       if (workouts.length === 0) {
         logger.warn('No workout data available for analysis', { userId, startDate })
 
-        await prisma.report.update({
-          where: { id: reportId },
-          data: { status: 'FAILED' }
-        })
+        // Nobody asked for an automatic report, so it leaves no failed one behind.
+        if (automatic) await prisma.report.deleteMany({ where: { id: reportId } })
+        else {
+          await prisma.report.update({ where: { id: reportId }, data: { status: 'FAILED' } })
+        }
 
         return {
           success: false,
@@ -185,7 +237,7 @@ ${activeGoals
       })
 
       // Build prompt for structured analysis
-      const prompt = `You are a **${aiSettings.aiPersona}** expert cycling coach analyzing the previous week of training data (last 7 days).
+      const prompt = `You are a **${aiSettings.aiPersona}** expert endurance coach analyzing the previous week of training data (last 7 days).
 Adapt your analysis tone and style to match your persona.
 Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis, summaries, and recommendations MUST be written in this language)
 
@@ -246,6 +298,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         {
           userId,
           operation: 'weekly_report_generation',
+          // The athlete's own allowance is for the reports they ask for.
+          ...(automatic && { usageOperation: 'automatic_weekly_report' }),
           entityType: 'Report',
           entityId: reportId
         }
@@ -292,6 +346,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
         workoutsLinked: workouts.length
       })
 
+      if (automatic) await announceSummary(userId, reportId, user?.uiLanguage)
+
       return {
         success: true,
         reportId,
@@ -300,7 +356,11 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
     } catch (error) {
       logger.error('Error generating report', { error })
 
-      await failReportAttempt(reportId, error, context)
+      if (automatic && !willRetryTask(error, context)) {
+        await prisma.report.deleteMany({ where: { id: reportId } })
+      } else {
+        await failReportAttempt(reportId, error, context)
+      }
 
       throw error
     }

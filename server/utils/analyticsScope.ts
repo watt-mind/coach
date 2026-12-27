@@ -10,13 +10,19 @@ export interface AnalyticsScopeInput {
   targetIds?: string[]
 }
 
-async function hasAnalyticsAthleteAccess(userId: string, athleteId: string) {
+async function hasAnalyticsAthleteAccess(
+  userId: string,
+  athleteId: string,
+  teamsCache?: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> }
+) {
   if (userId === athleteId) return true
 
   const isCoaching = await coachingRepository.checkRelationship(userId, athleteId)
   if (isCoaching) return true
 
-  const teams = await teamRepository.getTeamsForUser(userId)
+  const teams = await (teamsCache
+    ? (teamsCache.promise ??= teamRepository.getTeamsForUser(userId))
+    : teamRepository.getTeamsForUser(userId))
   for (const team of teams) {
     const athleteInTeam = await teamRepository.checkTeamAccess(team.teamId, athleteId)
     if (!athleteInTeam) continue
@@ -52,8 +58,9 @@ export async function assertAnalyticsScopeAccess(userId: string, scope: Analytic
   }
 
   if (scope.target === 'athletes' && scope.targetIds?.length) {
-    for (const athleteId of scope.targetIds) {
-      const hasAccess = await hasAnalyticsAthleteAccess(userId, athleteId)
+    const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
+    for (const athleteId of new Set(scope.targetIds)) {
+      const hasAccess = await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache)
       if (!hasAccess) {
         throw createError({
           statusCode: 403,
@@ -123,8 +130,9 @@ export async function resolveAccessibleWorkoutIds(
   })
 
   const accessByAthlete = new Map<string, boolean>()
+  const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
   for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
-    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(userId, athleteId))
+    accessByAthlete.set(athleteId, await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache))
   }
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -173,18 +181,41 @@ export async function getAccessibleWorkout(
     select?: Prisma.WorkoutSelect
   } = {}
 ) {
-  const resolvedWorkoutId = await assertSingleWorkoutAccess(userId, workoutId)
-
-  const workoutRef = await prisma.workout.findUnique({
-    where: { id: resolvedWorkoutId },
-    select: { id: true, userId: true }
-  })
-
-  if (!workoutRef) {
+  const { resolvedIds, workouts } = await resolveAuthorizedWorkoutSelection(userId, [workoutId], 1)
+  const resolvedWorkoutId = resolvedIds[0]
+  if (!resolvedWorkoutId) {
     throw createError({
       statusCode: 404,
       statusMessage: 'Workout not found or access denied'
     })
+  }
+
+  const matched = workouts.find((entry) => entry.id === workoutId)
+  let workoutRef: { id: string; userId: string } | null
+  if (matched && resolvedWorkoutId === matched.id) {
+    workoutRef = { id: matched.id, userId: matched.userId }
+  } else {
+    workoutRef = await prisma.workout.findUnique({
+      where: { id: resolvedWorkoutId },
+      select: { id: true, userId: true }
+    })
+
+    if (!workoutRef) {
+      throw createError({
+        statusCode: 404,
+        statusMessage: 'Workout not found or access denied'
+      })
+    }
+
+    if (matched && workoutRef.userId !== matched.userId) {
+      const hasCanonicalAccess = await hasAnalyticsAthleteAccess(userId, workoutRef.userId)
+      if (!hasCanonicalAccess) {
+        throw createError({
+          statusCode: 403,
+          statusMessage: 'You do not have access to one or more selected workouts'
+        })
+      }
+    }
   }
 
   if (options.select) {
@@ -207,6 +238,15 @@ export async function getAccessibleWorkout(
 }
 
 async function assertWorkoutSelectionAccess(
+  userId: string,
+  workoutIds: string[],
+  minCount: number
+) {
+  const { resolvedIds } = await resolveAuthorizedWorkoutSelection(userId, workoutIds, minCount)
+  return resolvedIds
+}
+
+async function resolveAuthorizedWorkoutSelection(
   userId: string,
   workoutIds: string[],
   minCount: number
@@ -238,8 +278,9 @@ async function assertWorkoutSelectionAccess(
     })
   }
 
-  for (const workout of workouts) {
-    const hasAccess = await hasAnalyticsAthleteAccess(userId, workout.userId)
+  const teamsCache: { promise?: ReturnType<typeof teamRepository.getTeamsForUser> } = {}
+  for (const athleteId of new Set(workouts.map((workout) => workout.userId))) {
+    const hasAccess = await hasAnalyticsAthleteAccess(userId, athleteId, teamsCache)
     if (!hasAccess) {
       throw createError({
         statusCode: 403,
@@ -256,12 +297,15 @@ async function assertWorkoutSelectionAccess(
     )
   )
 
-  return requestedIds.map((id) => {
-    const workout = workouts.find((entry) => entry.id === id)
+  const workoutsById = new Map(workouts.map((entry) => [entry.id, entry]))
+  const resolvedIds = requestedIds.map((id) => {
+    const workout = workoutsById.get(id)
     if (workout?.isDuplicate && workout.duplicateOf && canonicalIds.includes(workout.duplicateOf)) {
       return workout.duplicateOf
     }
 
     return id
   })
+
+  return { resolvedIds, workouts }
 }

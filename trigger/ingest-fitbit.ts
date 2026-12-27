@@ -24,12 +24,23 @@ import {
   fetchFitbitWaterLog,
   fetchFitbitWeightLog,
   hasStoredFitbitData,
+  isFitbitPermissionError,
   mergeFitbitNutritionWithExisting,
   normalizeFitbitNutrition,
   normalizeFitbitWellness
 } from '../server/utils/fitbit'
+import { ensureFitbitWebhookSubscriptions } from '../server/utils/fitbit-subscriptions'
+import { isIntegrationAuthError } from '../server/utils/integration-errors'
+import { buildAuthFailureResult } from '../server/utils/ingestion-failure'
 import { getUserNutritionSettings } from '../server/utils/nutrition/settings'
 import type { IngestionResult } from './types'
+
+function isFitbitFatalError(error: unknown): boolean {
+  return (
+    isIntegrationAuthError(error) ||
+    (error instanceof Error && error.message.startsWith('FITBIT_RATE_LIMITED'))
+  )
+}
 
 export const ingestFitbitTask = task({
   id: 'ingest-fitbit',
@@ -42,8 +53,9 @@ export const ingestFitbitTask = task({
     userId: string
     startDate: string
     endDate: string
+    forceRefresh?: boolean
   }): Promise<IngestionResult> => {
-    const { userId, startDate, endDate } = payload
+    const { userId, startDate, endDate, forceRefresh = false } = payload
 
     logger.log('='.repeat(60))
     logger.log('🥗💤  FITBIT NUTRITION + WELLNESS SYNC STARTING')
@@ -72,6 +84,19 @@ export const ingestFitbitTask = task({
     }
 
     try {
+      try {
+        const subscriptionResult = await ensureFitbitWebhookSubscriptions(integration)
+        if (subscriptionResult && subscriptionResult.failed.length > 0) {
+          logger.warn('[Fitbit Ingest] Some webhook subscriptions failed', {
+            failed: subscriptionResult.failed
+          })
+        }
+      } catch (subscriptionError) {
+        logger.warn('[Fitbit Ingest] Failed to ensure webhook subscriptions', {
+          error: subscriptionError
+        })
+      }
+
       const settings = (integration.settings as Record<string, any> | null) || {}
       const nutritionEnabled = shouldIngestNutrition(settings)
       const wellnessEnabled = shouldIngestWellness(settings)
@@ -154,6 +179,7 @@ export const ingestFitbitTask = task({
       let wellnessUpsertedCount = 0
       let skippedCount = 0
       let errorCount = 0
+      let firstError: unknown = null
 
       let foodGoals: any = null
 
@@ -161,7 +187,8 @@ export const ingestFitbitTask = task({
         try {
           foodGoals = await fetchFitbitFoodGoals(integration)
         } catch (error) {
-          logger.warn('Failed to fetch Fitbit food goals', { error })
+          if (isFitbitFatalError(error)) throw error
+          logger.warn('No Fitbit food goals; importing without them', { error })
         }
       }
 
@@ -182,10 +209,11 @@ export const ingestFitbitTask = task({
           const today = new Date()
           const daysDiff = Math.floor((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24))
           const isRecentDate = daysDiff <= 2
+          const shouldForceFetch = forceRefresh || isRecentDate
           let hasExistingNutrition = false
           let hasExistingWellness = false
 
-          if (!isRecentDate) {
+          if (!shouldForceFetch) {
             const [existingNutrition, existingWellness] = await Promise.all([
               nutritionEnabled ? nutritionRepository.getByDate(userId, dateObj) : null,
               wellnessEnabled ? wellnessRepository.getByDate(userId, dateObj) : null
@@ -217,22 +245,39 @@ export const ingestFitbitTask = task({
               continue
             }
           } else {
-            logger.log(`[${date}] Recent date - will update even if data exists`)
+            logger.log(`[${date}] Recent or webhook date - will update even if data exists`)
           }
 
-          const shouldFetchNutrition = nutritionEnabled && (isRecentDate || !hasExistingNutrition)
-          const shouldFetchWellness = wellnessEnabled && (isRecentDate || !hasExistingWellness)
+          const shouldFetchNutrition =
+            nutritionEnabled && (shouldForceFetch || !hasExistingNutrition)
+          const shouldFetchWellness = wellnessEnabled && (shouldForceFetch || !hasExistingWellness)
 
           logger.log(`[${date}] Fetching Fitbit nutrition + wellness logs...`)
 
           let foodLog: Awaited<ReturnType<typeof fetchFitbitFoodLog>> | null = null
           let waterLog: Awaited<ReturnType<typeof fetchFitbitWaterLog>> | null = null
+          let nutritionMissing = false
 
           if (shouldFetchNutrition) {
-            foodLog = await fetchFitbitFoodLog(integration, date)
-            // Small delay to avoid immediate back-to-back rate limit hits
-            await new Promise((resolve) => setTimeout(resolve, 300))
-            waterLog = await fetchFitbitWaterLog(integration, date)
+            try {
+              foodLog = await fetchFitbitFoodLog(integration, date)
+              // Small delay to avoid immediate back-to-back rate limit hits
+              await new Promise((resolve) => setTimeout(resolve, 300))
+              waterLog = await fetchFitbitWaterLog(integration, date)
+            } catch (error) {
+              if (isFitbitFatalError(error)) throw error
+              // Saving the day without the food or the water would erase what is stored.
+              nutritionMissing = true
+              if (isFitbitPermissionError(error)) {
+                logger.warn(`[${date}] Fitbit nutrition scope not granted; skipping nutrition`, {
+                  error
+                })
+              } else {
+                errorCount++
+                firstError ??= error
+                logger.warn(`[${date}] Failed to fetch Fitbit nutrition logs`, { error })
+              }
+            }
           }
 
           let sleepLog: Awaited<ReturnType<typeof fetchFitbitSleepLog>> | null = null
@@ -251,25 +296,35 @@ export const ingestFitbitTask = task({
           if (shouldFetchWellness) {
             const pauseBetweenWellnessCalls = async () =>
               await new Promise((resolve) => setTimeout(resolve, wellnessCallDelayMs))
+            const recordWellnessError = (label: string, error: unknown) => {
+              if (isFitbitFatalError(error)) throw error
+              if (isFitbitPermissionError(error)) {
+                logger.warn(`[${date}] Fitbit ${label} scope not granted`, { error })
+                return
+              }
+              errorCount++
+              firstError ??= error
+              logger.warn(`[${date}] Failed to fetch Fitbit ${label}`, { error })
+            }
 
             try {
               sleepLog = await fetchFitbitSleepLog(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit sleep log`, { error })
+              recordWellnessError('sleep log', error)
             }
             await pauseBetweenWellnessCalls()
 
             try {
               hrvSummary = await fetchFitbitHrvSummary(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit HRV summary`, { error })
+              recordWellnessError('HRV summary', error)
             }
             await pauseBetweenWellnessCalls()
 
             try {
               heartRateSummary = await fetchFitbitHeartRateSummary(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit heart-rate summary`, { error })
+              recordWellnessError('heart-rate summary', error)
             }
             await pauseBetweenWellnessCalls()
 
@@ -277,12 +332,7 @@ export const ingestFitbitTask = task({
               try {
                 heartRateIntraday = await fetchFitbitHeartRateIntraday(integration, date)
               } catch (error) {
-                logger.warn(
-                  `[${date}] Failed to fetch Fitbit intraday heart-rate; using daily summary`,
-                  {
-                    error
-                  }
-                )
+                recordWellnessError('intraday heart-rate', error)
               }
 
               await pauseBetweenWellnessCalls()
@@ -291,28 +341,28 @@ export const ingestFitbitTask = task({
             try {
               weightLog = await fetchFitbitWeightLog(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit weight log`, { error })
+              recordWellnessError('weight log', error)
             }
             await pauseBetweenWellnessCalls()
 
             try {
               bodyFatLog = await fetchFitbitBodyFatLog(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit body-fat log`, { error })
+              recordWellnessError('body-fat log', error)
             }
             await pauseBetweenWellnessCalls()
 
             try {
               spO2Summary = await fetchFitbitSpO2Summary(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit SpO2 summary`, { error })
+              recordWellnessError('SpO2 summary', error)
             }
             await pauseBetweenWellnessCalls()
 
             try {
               breathingRateSummary = await fetchFitbitBreathingRateSummary(integration, date)
             } catch (error) {
-              logger.warn(`[${date}] Failed to fetch Fitbit respiration summary`, { error })
+              recordWellnessError('respiration summary', error)
             }
           }
 
@@ -324,6 +374,7 @@ export const ingestFitbitTask = task({
           // deleted in Fitbit disappear here too.
           const hasNutritionData =
             shouldFetchNutrition &&
+            !nutritionMissing &&
             (!(foodsCount === 0 && calories === 0 && water === 0) ||
               hasStoredFitbitData(await nutritionRepository.getByDate(userId, dateObj)))
 
@@ -379,13 +430,20 @@ export const ingestFitbitTask = task({
           await new Promise((resolve) => setTimeout(resolve, 500))
         } catch (error) {
           errorCount++
+          firstError ??= error
           logger.error(`[${date}] ✖ Error processing date`, { error })
 
-          if (error instanceof Error && error.message.startsWith('FITBIT_RATE_LIMITED')) {
-            logger.warn('[Fitbit] Rate limited. Aborting remaining dates to avoid blocking sync.')
+          if (isFitbitFatalError(error)) {
+            logger.warn('[Fitbit] Fatal or rate-limit error. Aborting remaining dates.')
             throw error
           }
         }
+      }
+
+      if (errorCount > 0) {
+        throw firstError instanceof Error
+          ? firstError
+          : new Error(`Fitbit sync encountered ${errorCount} error(s)`)
       }
 
       logger.log('='.repeat(60))
@@ -413,6 +471,23 @@ export const ingestFitbitTask = task({
         endDate
       }
     } catch (error) {
+      const authFailure = buildAuthFailureResult(error, { userId, startDate, endDate })
+      if (authFailure) {
+        logger.warn('Fitbit authorization expired or revoked', {
+          integrationId: integration.id,
+          message: authFailure.message
+        })
+        await writeSyncStatus(
+          integration.id,
+          {
+            syncStatus: 'FAILED',
+            errorMessage: authFailure.message
+          },
+          { ingestionFailed: true }
+        )
+        return authFailure
+      }
+
       const isRateLimited =
         error instanceof Error && error.message.startsWith('FITBIT_RATE_LIMITED')
 

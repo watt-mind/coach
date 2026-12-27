@@ -76,7 +76,7 @@ describe('canonical provider export adapter', () => {
           ]
         }
       })
-    ).toThrow(/pace targets are rejected/)
+    ).toThrow(/take rides only/)
   })
 })
 

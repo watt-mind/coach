@@ -137,7 +137,7 @@
               :sport-settings="sportSettings"
               @remove="removeStep(index)"
               @update:step="updateStep(index, $event)"
-              @add-nested="addNestedStep(step)"
+              @add-nested="addNestedStep(index)"
               @add-after="addStepAfter(index)"
               @move="reorderSteps(moveItem(editedSteps, index, $event))"
             />
@@ -182,8 +182,9 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
-  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { estimateDistanceStepSeconds, markImportedLengths } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
+  import { expandWallRests } from '#shared/planned-wall-rests'
 
   import draggable from 'vuedraggable'
   import { moveItem } from '~/utils/reorder'
@@ -193,7 +194,9 @@
     cleanDraftSteps,
     createDraftStep,
     rescaleSteps,
-    toDurationMin
+    settleDraftLengths,
+    toDurationMin,
+    nestDraftStep
   } from '~/utils/workout-step-draft'
   import WorkoutStepRow from './WorkoutStepRow.vue'
 
@@ -206,12 +209,14 @@
     saving?: boolean
     preference?: 'hr' | 'power' | 'pace'
     workoutType?: string | null
+    /** The stored steps are as Intervals.icu gave them, which tells how old ones are planned. */
+    isImport?: boolean
   }>()
 
   const emit = defineEmits(['save', 'cancel', 'update:steps'])
 
   const activeMetric = ref<'power' | 'hr' | 'pace'>(
-    props.preference || detectBestMetric(props.steps)
+    chosenMetric(props.steps) || props.preference || detectBestMetric(props.steps)
   )
   const targetPolicyChangeNotice = ref('')
   const showMetricConfirm = ref(false)
@@ -304,13 +309,32 @@
     const previousMetric = activeMetric.value
     activeMetric.value = newMetric
     targetPolicyChangeNotice.value = notice
-    editedSteps.value = migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
+    editedSteps.value = settleLengths(
+      migrateStepsToMetric(editedSteps.value, newMetric, previousMetric)
+    )
     if (previousMetric !== newMetric && !notice) {
       targetPolicyChangeNotice.value = t.value('steps_policy_changed', {
         from: t.value(`steps_metric_upper_${previousMetric}`),
         to: t.value(`steps_metric_upper_${newMetric}`)
       })
     }
+  }
+
+  /** The metric that every step naming a primary target has its target in. */
+  function chosenMetric(steps: any[]): 'power' | 'hr' | 'pace' | null {
+    const found = new Set<'power' | 'hr' | 'pace'>()
+    const visit = (nodes: any[]) => {
+      for (const step of nodes) {
+        const metric = ({ power: 'power', heartRate: 'hr', pace: 'pace' } as const)[
+          step.primaryTarget as 'power' | 'heartRate' | 'pace'
+        ]
+        // The steps of a repeat say what it is made of, not the repeat itself.
+        if (step.steps?.length) visit(step.steps)
+        else if (metric && getTargetForMetric(step, metric)) found.add(metric)
+      }
+    }
+    visit(steps)
+    return found.size === 1 ? [...found][0]! : null
   }
 
   function detectBestMetric(steps: any[]): 'power' | 'hr' | 'pace' {
@@ -430,7 +454,20 @@
     })
   }
 
-  editedSteps.value = initializeSteps(props.steps)
+  const settleLengths = (steps: any[]) =>
+    settleDraftLengths(steps, {
+      thresholdPace: props.sportSettings?.thresholdPace,
+      workoutType: props.workoutType
+    })
+
+  const initialSteps = (steps: any[]) =>
+    settleLengths(
+      initializeSteps(
+        props.isImport ? markImportedLengths({ source: 'INTERVALS_IMPORT', steps }).steps : steps
+      )
+    )
+
+  editedSteps.value = initialSteps(props.steps)
 
   const draftText = () => JSON.stringify(cleanDraftSteps(editedSteps.value))
   const initialDraft = draftText()
@@ -450,7 +487,7 @@
         durationFactor.value = 1
         appliedFactor = 1
       }
-      editedSteps.value = initializeSteps(newSteps)
+      editedSteps.value = initialSteps(newSteps)
     }
   )
 
@@ -474,6 +511,11 @@
       if (getUnconvertibleUnit(getTargetForMetric(s, from), from, props)) {
         Object.assign(news, readIntensity(s, metric))
         if (news.steps) news.steps = migrateStepsToMetric(news.steps, metric, from)
+        return news
+      }
+      // A set has no target of its own, only its steps have.
+      if (news.steps?.length) {
+        news.steps = migrateStepsToMetric(news.steps, metric, from)
         return news
       }
       if (news._intensityStartPct === undefined) Object.assign(news, readIntensity(s, from))
@@ -548,7 +590,8 @@
         return acc + seconds * reps
       }, 0)
     }
-    return calc(editedSteps.value)
+    const { thresholdPace } = props.sportSettings || {}
+    return calc(expandWallRests(editedSteps.value, { thresholdPace }))
   })
 
   // Watch editedSteps and emit updated structure for live preview
@@ -568,7 +611,7 @@
   }
 
   function updateStep(idx: number, updatedStep: any) {
-    editedSteps.value[idx] = updatedStep
+    editedSteps.value[idx] = settleLengths([updatedStep])[0]
   }
 
   function createNewStep(name = t.value('steps_default_new'), durationSeconds = 300, share = 0.7) {
@@ -590,13 +633,12 @@
     editedSteps.value.splice(idx + 1, 0, createNewStep())
   }
 
-  function addNestedStep(parent: any) {
-    if (!parent.steps) parent.steps = []
-    if (!parent.reps) {
-      const reps = plannedStepReps(parent)
-      parent.reps = reps > 1 ? reps : 2
-    }
-    parent.steps.push(createNewStep(t.value('steps_default_interval'), 60, 1))
+  function addNestedStep(index: number) {
+    editedSteps.value[index] = nestDraftStep(
+      editedSteps.value[index],
+      createNewStep(t.value('steps_default_interval'), 60, 1),
+      generateUid()
+    )
   }
 
   function reorderSteps(reordered: any[]) {

@@ -37,6 +37,16 @@ export default defineEventHandler(async (event) => {
     where: {
       completed: false,
       completionStatus: { not: 'SKIPPED' }
+    },
+    select: {
+      id: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      tss: true,
+      externalId: true,
+      syncStatus: true
     }
   })
 

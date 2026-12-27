@@ -1,9 +1,10 @@
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../../utils/auth-guard'
+import { enforceInviteRedemptionRateLimit } from '../../../../utils/invite-redemption-rate-limit'
 import { teamRepository } from '../../../../utils/repositories/teamRepository'
 
 const joinByCodeSchema = z.object({
-  code: z.string().min(6).max(10)
+  code: z.string().trim().min(6).max(16)
 })
 
 defineRouteMeta({
@@ -36,6 +37,7 @@ export default defineEventHandler(async (event) => {
       message: 'Team members cannot be added while acting as an athlete'
     })
   }
+  enforceInviteRedemptionRateLimit(event, user.id)
   const teamId = getRouterParam(event, 'id')
   const body = await readBody(event)
   const result = joinByCodeSchema.safeParse(body)

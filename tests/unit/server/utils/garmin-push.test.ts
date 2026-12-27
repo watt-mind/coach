@@ -104,9 +104,11 @@ describe('garmin push helpers', () => {
     const step = payload.segments[0]!.steps[0] as Record<string, unknown>
     expect(step.type).toBe('WorkoutStep')
     expect(step.targetType).toBe('POWER')
-    expect(step.targetValue).toBe(190)
+    // Garmin reads targetValue as the number of a zone, so values go out as a range.
+    expect(step.targetValue).toBeUndefined()
+    expect([step.targetValueLow, step.targetValueHigh]).toEqual([180, 200])
     expect(step.secondaryTargetType).toBe('HEART_RATE')
-    expect(step.secondaryTargetValue).toBe(128)
+    expect([step.secondaryTargetValueLow, step.secondaryTargetValueHigh]).toEqual([125, 131])
     expect(payload).not.toHaveProperty('steps')
   })
 
@@ -213,8 +215,8 @@ describe('garmin push helpers', () => {
       intensity: 'INTERVAL',
       targetType: 'POWER',
       secondaryTargetType: 'CADENCE',
-      secondaryTargetValueLow: 95,
-      secondaryTargetValueHigh: 95
+      secondaryTargetValueLow: 90,
+      secondaryTargetValueHigh: 100
     })
     expect(repeatChildren[1]).toMatchObject({
       type: 'WorkoutStep',
@@ -254,8 +256,44 @@ describe('garmin push helpers', () => {
       type: 'WorkoutStep',
       stepOrder: 2,
       targetType: 'PACE',
-      targetValue: 4.5
+      targetValueLow: 4.41,
+      targetValueHigh: 4.59
     })
+  })
+
+  it('does not create a second workout when the first one cannot be read back', async () => {
+    ensureValidGarminToken.mockImplementation(async (integration: any) => integration)
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(Response.json({ workoutId: 5 }))
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(createGarminWorkout({ accessToken: 'a' } as any, {})).resolves.toMatchObject({
+      workoutId: 5
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes an empty workout back before it tries the other address', async () => {
+    ensureValidGarminToken.mockImplementation(async (integration: any) => integration)
+    const fetchMock = vi.fn(async (_url: string, init: any = {}) => {
+      if (init.method === 'DELETE') return new Response(null, { status: 204 })
+      return Response.json({ workoutId: 5, segments: [] })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(createGarminWorkout({ accessToken: 'a' } as any, {})).rejects.toThrow(
+      'has no steps'
+    )
+    expect(fetchMock.mock.calls.map(([, init]) => init?.method)).toEqual([
+      'POST',
+      'GET',
+      'DELETE',
+      'POST',
+      'GET',
+      'DELETE'
+    ])
   })
 
   it('extracts schedule ids from Garmin API responses', () => {
@@ -362,8 +400,8 @@ describe('garmin push helpers', () => {
       targetValueLow: 115,
       targetValueHigh: 137,
       secondaryTargetType: 'CADENCE',
-      secondaryTargetValueLow: 85,
-      secondaryTargetValueHigh: 85
+      secondaryTargetValueLow: 80,
+      secondaryTargetValueHigh: 90
     })
     expect(steps[1]).toMatchObject({
       type: 'WorkoutRepeatStep',
@@ -376,8 +414,8 @@ describe('garmin push helpers', () => {
       targetValueLow: 183,
       targetValueHigh: 202,
       secondaryTargetType: 'CADENCE',
-      secondaryTargetValueLow: 90,
-      secondaryTargetValueHigh: 90
+      secondaryTargetValueLow: 85,
+      secondaryTargetValueHigh: 95
     })
     expect(countGarminWorkoutSteps(steps)).toBe(4)
     expect(
@@ -485,7 +523,8 @@ describe('garmin push helpers', () => {
 
       expect(payload.segments[0]!.steps[0]).toMatchObject({
         targetType: 'HEART_RATE',
-        targetValue: expectedBpm
+        targetValueLow: Math.round(expectedBpm * 0.98),
+        targetValueHigh: Math.round(expectedBpm * 1.02)
       })
     }
   )
@@ -502,7 +541,8 @@ describe('garmin push helpers', () => {
 
     expect(payload.segments[0]!.steps[0]).toMatchObject({
       targetType: 'HEART_RATE',
-      targetValue: 162
+      targetValueLow: 159,
+      targetValueHigh: 165
     })
   })
 
@@ -518,6 +558,44 @@ describe('garmin push helpers', () => {
       },
       { maxHr: 190, lthr: 170 }
     )
-    expect(payload.segments[0]!.steps.map((step: any) => step.targetValue)).toEqual([118, 118])
+    expect(
+      payload.segments[0]!.steps.map((step: any) => [step.targetValueLow, step.targetValueHigh])
+    ).toEqual([
+      [116, 120],
+      [116, 120]
+    ])
+  })
+
+  it('orders targetValueLow <= targetValueHigh for descending cooldown ramps', () => {
+    const payload = buildGarminTrainingPayload(
+      {
+        title: 'Cooldown Ramp',
+        type: 'Ride',
+        steps: [
+          {
+            type: 'Cooldown',
+            durationSeconds: 600,
+            power: { range: { start: 0.6, end: 0.45 }, units: '%', ramp: true }
+          },
+          {
+            type: 'Cooldown',
+            durationSeconds: 300,
+            heartRate: { range: { start: 155, end: 120 }, units: 'bpm', ramp: true }
+          }
+        ]
+      },
+      { ftp: 250 }
+    )
+
+    expect(payload.segments[0]!.steps[0]).toMatchObject({
+      targetType: 'POWER',
+      targetValueLow: 113,
+      targetValueHigh: 150
+    })
+    expect(payload.segments[0]!.steps[1]).toMatchObject({
+      targetType: 'HEART_RATE',
+      targetValueLow: 120,
+      targetValueHigh: 155
+    })
   })
 })

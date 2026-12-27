@@ -31,6 +31,10 @@
   import { useTranslate } from '@tolgee/vue'
   import { WORKOUT_ICONS } from '~/utils/activity-types'
 
+  definePageMeta({
+    middleware: ['auth', 'admin']
+  })
+
   const { t } = useTranslate('common')
 
   const { activityTypeLabel } = useEnumLabel()

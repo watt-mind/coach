@@ -72,9 +72,10 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error: any) {
     if (error?.statusCode) throw error
+    console.error('Failed to retrieve goal review:', error)
     throw createError({
       statusCode: 500,
-      message: `Failed to retrieve review: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to retrieve review'
     })
   }
 })

@@ -44,6 +44,19 @@ export default defineEventHandler(async (event) => {
         provider: 'intervals'
       }
     })
+  } else {
+    await prisma.account.updateMany({
+      where: {
+        userId: user.id,
+        provider: 'intervals'
+      },
+      data: {
+        access_token: null,
+        refresh_token: null,
+        expires_at: null,
+        scope: null
+      }
+    })
   }
 
   return {

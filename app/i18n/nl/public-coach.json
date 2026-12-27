@@ -428,6 +428,8 @@
   "pp_weekly_average_short": "Weekgemiddelde",
   "pp_longest_workout_short": "Langste training",
   "pp_access_note": "Je hebt een privélink naar het volledige plan.",
+  "pp_access_note_preview": "Je hebt een privélink naar een voorbeeld van dit plan.",
+  "pp_access_preview_empty": "Dit voorbeeld bevat nog geen voorbeeldweken. Vraag de coach om een link naar het volledige plan.",
   "pp_owner_view": "Zo zien bezoekers je pagina.",
   "pp_hours_by_week": "Trainingsuren per week"
 }

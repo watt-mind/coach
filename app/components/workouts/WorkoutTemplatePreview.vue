@@ -74,6 +74,7 @@
         v-model:steps-tab="activeStepsTab"
         :workout="template"
         :user-ftp="userFtp"
+        :sport-settings="sportSettings"
         :generating="generating"
         :allow-edit="allowEdit"
         is-blueprint
@@ -111,6 +112,8 @@
   const props = defineProps<{
     template: any
     userFtp?: number
+    /** Thresholds and zones that the targets of the template refer to. */
+    sportSettings?: any
     loading?: boolean
     generating?: boolean
     allowEdit?: boolean

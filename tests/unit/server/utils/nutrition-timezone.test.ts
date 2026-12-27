@@ -64,6 +64,7 @@ vi.mock('../../../../server/utils/training-metrics', () => ({
 
 vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
+    preloadMetabolicStateWindow: vi.fn(),
     getMetabolicStateForDate: vi.fn(),
     getDailyTimeline: vi.fn()
   }

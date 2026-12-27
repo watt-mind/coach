@@ -112,9 +112,10 @@ export default defineEventHandler(async (event) => {
       results
     }
   } catch (error) {
+    console.error('Failed to trigger nutrition analyses:', error)
     throw createError({
       statusCode: 500,
-      message: `Failed to trigger nutrition analyses: ${error instanceof Error ? error.message : 'Unknown error'}`
+      message: 'Failed to trigger nutrition analyses'
     })
   }
 })

@@ -13,6 +13,7 @@ export function usePlannedWorkoutNeighbors(workoutIdSource: any) {
   const neighborsPending = ref(false)
 
   async function refreshNeighbors() {
+    if (import.meta.server) return
     const workoutId = toValue(workoutIdSource)
 
     if (!workoutId) {

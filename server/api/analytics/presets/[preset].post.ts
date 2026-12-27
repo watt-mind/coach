@@ -1,5 +1,5 @@
 import { readinessPercent } from '../../../../shared/readiness'
-import { getReadinessHistories, getReadinessScale } from '../../../utils/readiness-scale'
+import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
@@ -22,11 +22,19 @@ import {
   identifyZone
 } from '../../../utils/zones'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { attachStreamsToWorkouts } from '../../../utils/repositories/workoutStreamRepository'
+import {
+  attachStreamsToWorkouts,
+  type WorkoutStreamSeriesField
+} from '../../../utils/repositories/workoutStreamRepository'
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
-import { calculateTSB, correctWellnessLoads } from '../../../utils/training-stress'
+import {
+  LOAD_HISTORY_DAYS,
+  calculateTSB,
+  correctWellnessLoads,
+  loadRowsForUsers
+} from '../../../utils/training-stress'
 import { sampleCoverageSeconds } from '../../../utils/interval-detection'
 
 type PresetRoute =
@@ -902,14 +910,10 @@ async function buildCorrelationChart(
   ])
   const workouts = toLocalDays(records, zones)
 
-  const readinessScales = new Map(
-    await Promise.all(
-      [...new Set(wellness.map((item) => item.userId))].map(
-        async (id) => [id, await getReadinessScale(id)] as const
-      )
-    )
-  )
-  const readinessHistories = await getReadinessHistories(wellness)
+  const [readinessScales, readinessHistories] = await Promise.all([
+    getReadinessScales([...new Set(wellness.map((item) => item.userId))]),
+    getReadinessHistories(wellness)
+  ])
   const wellnessByDay = new Map<
     string,
     { readiness: number | null; recoveryScore: number | null }
@@ -965,11 +969,31 @@ async function buildPowerDurationChart(
   presetOptions: Record<string, any>
 ) {
   const mode = presetOptions.mode as string
-  // CW-379: `streams` is the legacy V1 relation. Selecting it here made every
-  // team power-duration / weekly-zone preset render empty for athletes whose
-  // streams only exist in WorkoutStreamV2. Fetch the workouts, then let the
-  // repository attach streams from whichever generation holds them.
-  const zones = await loadTimezones(userIds)
+  const [users, defaultSettings] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: {
+        id: true,
+        timezone: true,
+        ftp: true,
+        lthr: true,
+        maxHr: true
+      }
+    }),
+    loadDefaultSportSettings(userIds)
+  ])
+  const zoneById = new Map(users.map((user) => [user.id, usableTimezone(user.timezone)]))
+  const zones = new Map(userIds.map((userId) => [userId, zoneById.get(userId) || 'UTC']))
+  const userProfiles = new Map(
+    users.map((user) => [
+      user.id,
+      {
+        ftp: defaultSettings.get(user.id)?.ftp || user.ftp || null,
+        lthr: defaultSettings.get(user.id)?.lthr || user.lthr || null,
+        maxHr: defaultSettings.get(user.id)?.maxHr || user.maxHr || null
+      }
+    ])
+  )
   const range = workoutBucketRange(zones, startDate, endDate)
   const workoutRecords = await prisma.workout.findMany({
     where: {
@@ -992,14 +1016,15 @@ async function buildPowerDurationChart(
     orderBy: { date: 'asc' }
   })
 
-  // Only time/watts/heartrate/velocity are read below -- all in the
-  // repository's mandatory baseline, so no optional columns are fetched for
-  // what can be an entire roster's worth of workouts.
+  const requiredSeries: WorkoutStreamSeriesField[] =
+    mode === 'weekly-hr-zones'
+      ? ['time', 'heartrate']
+      : mode === 'weekly-pace-zones'
+        ? ['time', 'velocity']
+        : ['time', 'watts']
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
-    baselineOnly: true
+    series: requiredSeries
   })
-
-  const userProfiles = await loadUserProfiles(userIds)
 
   if (mode === 'weekly-power-zones' || mode === 'weekly-hr-zones' || mode === 'weekly-pace-zones') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
@@ -1206,36 +1231,56 @@ async function buildTeamHeatmap(
   presetOptions: Record<string, any>
 ) {
   const mode = (presetOptions.mode as 'fatigue' | 'recovery') || 'fatigue'
-  const zones = await loadTimezones(userIds)
-  const [users, records] = await Promise.all([
-    prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: { id: true, name: true }
-    }),
-    prisma.wellness.findMany({
-      where: dayRangeWhere(zones, startDate, endDate),
-      select: {
-        userId: true,
-        date: true,
-        ctl: true,
-        atl: true,
-        recoveryScore: true
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds } },
+    select: { id: true, name: true, timezone: true }
+  })
+  const zoneById = new Map(users.map((user) => [user.id, usableTimezone(user.timezone)]))
+  const zones = new Map(userIds.map((userId) => [userId, zoneById.get(userId) || 'UTC']))
+  const records = await prisma.wellness.findMany({
+    where: dayRangeWhere(zones, startDate, endDate),
+    select: {
+      userId: true,
+      date: true,
+      ctl: true,
+      atl: true,
+      recoveryScore: true
+    }
+  })
+  let wellness = records
+  if (mode === 'fatigue') {
+    const recordsByUser = new Map<string, typeof records>()
+    let earliestStoredMs = Infinity
+    for (const item of records) {
+      const list = recordsByUser.get(item.userId)
+      if (list) list.push(item)
+      else recordsByUser.set(item.userId, [item])
+      if (item.ctl != null && item.atl != null) {
+        earliestStoredMs = Math.min(earliestStoredMs, item.date.getTime())
       }
-    })
-  ])
-  const wellness =
-    mode === 'fatigue'
-      ? (
-          await Promise.all(
-            userIds.map((userId) =>
-              correctWellnessLoads(
-                userId,
-                records.filter((item) => item.userId === userId)
-              )
-            )
+    }
+    const activeUserIds = userIds.filter((userId) =>
+      (recordsByUser.get(userId) || []).some((item) => item.ctl != null && item.atl != null)
+    )
+    const rowsByUser =
+      activeUserIds.length > 0 && Number.isFinite(earliestStoredMs)
+        ? await loadRowsForUsers(
+            activeUserIds,
+            prisma,
+            new Date(earliestStoredMs - LOAD_HISTORY_DAYS * DAY_MS)
           )
-        ).flat()
-      : records
+        : new Map()
+    wellness = (
+      await Promise.all(
+        userIds.map((userId) =>
+          correctWellnessLoads(userId, recordsByUser.get(userId) || [], {
+            timezone: zones.get(userId),
+            rows: rowsByUser.get(userId)
+          })
+        )
+      )
+    ).flat()
+  }
 
   const athletes = users
     .map((entry) => ({ id: entry.id, name: entry.name || 'Unknown athlete' }))
@@ -1280,10 +1325,11 @@ async function buildTeamComparisonChart(
   const mode = presetOptions.mode as string
   const users = await prisma.user.findMany({
     where: { id: { in: userIds } },
-    select: { id: true, name: true }
+    select: { id: true, name: true, timezone: true }
   })
   const names = new Map(users.map((entry) => [entry.id, entry.name || 'Unknown athlete']))
-  const zones = await loadTimezones(userIds)
+  const zoneById = new Map(users.map((entry) => [entry.id, usableTimezone(entry.timezone)]))
+  const zones = new Map(userIds.map((userId) => [userId, zoneById.get(userId) || 'UTC']))
 
   if (mode === 'compliance') {
     const planned = await prisma.plannedWorkout.findMany({
@@ -1445,32 +1491,19 @@ async function buildTeamComparisonChart(
   }
 }
 
-async function loadUserProfiles(userIds: string[]) {
-  const users = await prisma.user.findMany({
-    where: { id: { in: userIds } },
-    select: {
-      id: true,
-      ftp: true,
-      lthr: true,
-      maxHr: true
-    }
+async function loadDefaultSportSettings(userIds: string[]) {
+  if (userIds.length === 0) {
+    return new Map<string, { ftp?: number | null; lthr?: number | null; maxHr?: number | null }>()
+  }
+  if (userIds.length === 1) {
+    const userId = userIds[0]!
+    const settings = await sportSettingsRepository.getDefault(userId)
+    return new Map(settings ? [[userId, settings]] : [])
+  }
+
+  const rows = await prisma.sportSettings.findMany({
+    where: { userId: { in: userIds }, isDefault: true },
+    select: { userId: true, ftp: true, lthr: true, maxHr: true }
   })
-
-  const defaults = await Promise.all(
-    userIds.map(
-      async (userId) => [userId, await sportSettingsRepository.getDefault(userId)] as const
-    )
-  )
-
-  const defaultMap = new Map(defaults)
-  return new Map(
-    users.map((user) => [
-      user.id,
-      {
-        ftp: defaultMap.get(user.id)?.ftp || user.ftp || null,
-        lthr: defaultMap.get(user.id)?.lthr || user.lthr || null,
-        maxHr: defaultMap.get(user.id)?.maxHr || user.maxHr || null
-      }
-    ])
-  )
+  return new Map(rows.map((row) => [row.userId, row]))
 }

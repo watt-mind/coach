@@ -287,7 +287,7 @@
       <div class="space-y-4">
         <div
           v-for="(meal, index) in localSettings.mealPattern"
-          :key="index"
+          :key="mealKey(meal)"
           class="flex items-center gap-4"
         >
           <UInput
@@ -1298,6 +1298,19 @@
       }
     }
   )
+
+  const mealKeys = new WeakMap<object, string>()
+  let nextMealKey = 0
+
+  function mealKey(meal: object) {
+    const raw = toRaw(meal)
+    let key = mealKeys.get(raw)
+    if (!key) {
+      key = `meal-${++nextMealKey}`
+      mealKeys.set(raw, key)
+    }
+    return key
+  }
 
   function addMeal() {
     if (!localSettings.value.mealPattern) {

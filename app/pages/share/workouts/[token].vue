@@ -314,6 +314,7 @@
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
   import { getAnalysisStatusColor } from '~/utils/analysis-status'
   import { getAttributionRule } from '~/utils/attribution-rules'
+  import { serializeJsonLd } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
 
   const { serverError } = useServerMessage()
@@ -333,15 +334,22 @@
   })
 
   const route = useRoute()
-  const token = route.params.token as string
+  const token = computed(() => String(route.params.token || ''))
 
   const {
     data: workout,
     pending: loading,
     error: fetchError
-  } = (await useAsyncData<any>(`share-workout-${token}`, () =>
-    ($fetch as any)(`/api/share/workouts/${token}`)
+  } = (await useAsyncData<any>(
+    () => `share-workout-${token.value}`,
+    () => ($fetch as any)(`/api/share/workouts/${token.value}`),
+    { watch: [token] }
   )) as any
+
+  if (import.meta.server && (!workout.value || fetchError.value)) {
+    const event = useRequestEvent()
+    if (event) setResponseStatus(event, fetchError.value?.statusCode ?? 404)
+  }
 
   const error = computed(() => {
     if (fetchError.value) {
@@ -387,7 +395,7 @@
 
   const config = useRuntimeConfig()
   const siteUrl = config.public.siteUrl || 'http://localhost:3000'
-  const imageUrl = `${siteUrl}/api/share/workouts/${token}/image`
+  const imageUrl = computed(() => `${siteUrl}/api/share/workouts/${token.value}/image`)
 
   useHead({
     title: () =>
@@ -412,7 +420,7 @@
       {
         type: 'application/ld+json',
         innerHTML: computed(() =>
-          JSON.stringify({
+          serializeJsonLd({
             '@context': 'https://schema.org',
             '@type': 'Report',
             name: workout.value?.title,

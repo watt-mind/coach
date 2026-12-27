@@ -7,7 +7,10 @@ import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 vi.mock('../../../../server/utils/db', () => ({
   prisma: { user: { findUnique: vi.fn() }, integration: { updateMany: vi.fn() } }
 }))
-vi.mock('../../../../server/utils/date', () => ({ getUserTimezone: async () => 'UTC' }))
+vi.mock('../../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../server/utils/date')>()),
+  getUserTimezone: async () => 'UTC'
+}))
 vi.mock('../../../../server/utils/sync-range', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getSyncEnd: () => new Date()

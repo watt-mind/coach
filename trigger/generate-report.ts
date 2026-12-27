@@ -55,10 +55,21 @@ export async function runGenerateReport(
     throw quotaError
   }
 
-  // Use template from relation or from payload or fallback to a default
+  // Use template from relation or from payload only when it is a system template or owned by the user
+  const accessibleReportTemplate =
+    report.template && (report.template.isSystem || report.template.userId === userId)
+      ? report.template
+      : null
   const template =
-    report.template ||
-    (templateId ? await prisma.reportTemplate.findUnique({ where: { id: templateId } }) : null)
+    accessibleReportTemplate ||
+    (templateId
+      ? await prisma.reportTemplate.findFirst({
+          where: {
+            id: templateId,
+            OR: [{ isSystem: true }, { userId }]
+          }
+        })
+      : null)
 
   if (!template) {
     const error = new AbortTaskRunError(`Report template not found for report ${reportId}`)
@@ -161,9 +172,17 @@ ${formatAthleteIdentity(context.user)}`
       })
 
       // Link related entities (Workouts/Nutrition) to the report
-      const workoutSources = (template.inputConfig as any).sources.filter(
-        (s: any) => s.entity === 'workout'
-      )
+      const sources = (template.inputConfig as any).sources
+      for (const source of sources.filter((s: any) => s.entity === 'nutrition')) {
+        const days = context[source.key || 'data']
+        if (Array.isArray(days) && days.length) {
+          await tx.reportNutrition.createMany({
+            data: days.map(({ id }) => ({ reportId, nutritionId: id })),
+            skipDuplicates: true
+          })
+        }
+      }
+      const workoutSources = sources.filter((s: any) => s.entity === 'workout')
       for (const source of workoutSources) {
         const workouts = context[source.key || 'workouts']
         if (workouts && Array.isArray(workouts)) {

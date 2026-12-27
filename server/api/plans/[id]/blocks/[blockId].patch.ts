@@ -1,7 +1,11 @@
 import { requireAuth } from '../../../../utils/auth-guard'
 import { prisma } from '../../../../utils/db'
 import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
-import { shiftPlanDates } from '../../../../utils/plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftPlanDates
+} from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
   processQueuedRemovals,
@@ -87,6 +91,7 @@ export default defineEventHandler(async (event) => {
       const deltaWeeks = durationWeeks - block.durationWeeks
       const deltaDays = deltaWeeks * 7
       finalDuration = durationWeeks
+      const linkedIds = await findPlanWorkoutIds(tx, planId!)
 
       if (deltaWeeks > 0) {
         // 1. Add new weeks
@@ -147,7 +152,7 @@ export default defineEventHandler(async (event) => {
         const weekIdsToDelete = weeksToDelete.map((w) => w.id)
 
         if (weekIdsToDelete.length > 0) {
-          queuedRemovals = await removeGeneratedPlannedWorkouts(tx, user.id, weekIdsToDelete)
+          queuedRemovals = await removeGeneratedPlannedWorkouts(tx, user.id, weekIdsToDelete, today)
           await trainingWeekRepository.deleteMany({ id: { in: weekIdsToDelete } }, tx)
         }
       }
@@ -157,6 +162,7 @@ export default defineEventHandler(async (event) => {
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
         id: { in: movedIds }
       })
+      await relinkPlanWorkouts(tx, planId!, linkedIds)
     }
 
     // Update the block metadata

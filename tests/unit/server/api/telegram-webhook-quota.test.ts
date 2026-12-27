@@ -55,7 +55,7 @@ let updateId = 100
 const send = (text: string, id = ++updateId) =>
   (webhook as any)({
     headers: { 'x-telegram-bot-api-secret-token': 'test-secret' },
-    body: { update_id: id, message: { text, chat: { id: 12345 } } }
+    body: { update_id: id, message: { text, chat: { id: 12345, type: 'private' } } }
   })
 
 const quotaError = (data: object) =>

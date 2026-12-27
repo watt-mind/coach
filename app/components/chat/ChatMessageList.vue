@@ -727,6 +727,10 @@
   onBeforeUnmount(() => {
     if (!import.meta.client) return
     listActive = false
+    if (streamingScrollRaf !== null) {
+      cancelAnimationFrame(streamingScrollRaf)
+      streamingScrollRaf = null
+    }
     heightObserver?.disconnect()
     touchMediaQuery?.removeEventListener('change', updateTouchMode)
     document.removeEventListener('pointerdown', handleDocumentPointerDown, { capture: true })
@@ -779,6 +783,17 @@
     }
   )
 
+  let streamingScrollRaf: number | null = null
+  const scheduleStreamingScroll = () => {
+    if (streamingScrollRaf !== null) return
+    streamingScrollRaf = requestAnimationFrame(() => {
+      streamingScrollRaf = null
+      if (messageListRef.value && followsBottom) {
+        messageListRef.value.scrollTop = messageListRef.value.scrollHeight
+      }
+    })
+  }
+
   watch(
     scrollSignature,
     async (nextSignature, previousSignature) => {
@@ -788,7 +803,13 @@
         return
       }
 
-      if (followsBottom) await scrollToBottom('smooth')
+      if (!followsBottom) return
+      if (props.status === 'streaming' || props.status === 'submitted') {
+        scheduleStreamingScroll()
+        return
+      }
+
+      await scrollToBottom('smooth')
     },
     { flush: 'post' }
   )

@@ -1,11 +1,14 @@
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { getLibraryAccessContext, getWritableLibraryOwnerId } from '../../../utils/library-access'
 import { z } from 'zod/v3'
 
 const createPlanTemplateSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
-  strategy: z.string().default('LINEAR')
+  strategy: z.string().default('LINEAR'),
+  folderId: z.string().nullable().optional(),
+  ownerScope: z.enum(['athlete', 'coach']).optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -14,7 +17,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, message: 'Unauthorized' })
   }
 
-  const userId = session.user.id
+  const context = getLibraryAccessContext(session.user)
   const body = await readBody(event)
 
   const validation = createPlanTemplateSchema.safeParse(body)
@@ -22,15 +25,27 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: validation.error.message })
   }
 
-  const { name, description, strategy } = validation.data
+  const { name, description, strategy, folderId, ownerScope } = validation.data
+  const ownerId = getWritableLibraryOwnerId(context, ownerScope)
+
+  if (folderId) {
+    const folder = await prisma.trainingPlanFolder.findFirst({
+      where: { id: folderId, userId: ownerId },
+      select: { id: true }
+    })
+    if (!folder) {
+      throw createError({ statusCode: 404, message: 'Folder not found' })
+    }
+  }
 
   // Create plan with one default block and one week
   const plan = await (prisma as any).trainingPlan.create({
     data: {
-      userId,
+      userId: ownerId,
       name,
       description,
       strategy,
+      folderId: folderId || null,
       isTemplate: true,
       visibility: 'PRIVATE',
       accessState: 'PRIVATE',

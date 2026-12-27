@@ -106,9 +106,24 @@ defineRouteMeta({
   }
 })
 
+export const MAX_FIT_FILES_PER_REQUEST = 100
+export const MAX_FIT_FILE_BYTES = 25 * 1024 * 1024
+export const MAX_FIT_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024
+
 export default defineEventHandler(async (event) => {
   // Check authentication (supports Session, API Key, and OAuth Token)
   const user = await requireAuth(event, ['workout:write'])
+
+  const rawContentLength = event.node?.req?.headers?.['content-length']
+  const contentLength = Number(
+    Array.isArray(rawContentLength) ? rawContentLength[0] : rawContentLength
+  )
+  if (Number.isFinite(contentLength) && contentLength > MAX_FIT_UPLOAD_TOTAL_BYTES) {
+    throw createError({
+      statusCode: 413,
+      statusMessage: 'Upload exceeds the 100 MB total size limit.'
+    })
+  }
 
   // Read multipart form data
   const body = await readMultipartFormData(event)
@@ -126,6 +141,31 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       statusMessage: 'File field missing'
     })
+  }
+
+  if (fileParts.length > MAX_FIT_FILES_PER_REQUEST) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: `Too many files uploaded at once (maximum ${MAX_FIT_FILES_PER_REQUEST} files per request).`
+    })
+  }
+
+  let totalBytes = 0
+  for (const part of fileParts) {
+    const size = part.data?.length ?? 0
+    if (size > MAX_FIT_FILE_BYTES) {
+      throw createError({
+        statusCode: 413,
+        statusMessage: 'Uploaded file exceeds the 25 MB per-file size limit.'
+      })
+    }
+    totalBytes += size
+    if (totalBytes > MAX_FIT_UPLOAD_TOTAL_BYTES) {
+      throw createError({
+        statusCode: 413,
+        statusMessage: 'Upload exceeds the 100 MB total size limit.'
+      })
+    }
   }
 
   const results = {
@@ -244,7 +284,8 @@ export default defineEventHandler(async (event) => {
               // A stored session can only take a file that no workout uses, from an attempt that
               // did not finish.
               ...(existingWorkout ? { workoutId: null } : {})
-            }
+            },
+            select: { id: true, workoutId: true }
           })
       const isUnfinishedImport = Boolean(existingWorkout && !currentFile && existing)
 
@@ -308,7 +349,8 @@ export default defineEventHandler(async (event) => {
             fileData: Buffer.from(filePart.data),
             hash: hash,
             createdAt: new Date()
-          }
+          },
+          select: { id: true }
         }))
 
       const fitFileId = fitFile.id

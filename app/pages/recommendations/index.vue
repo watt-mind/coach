@@ -95,6 +95,20 @@
             <div v-if="activePending" class="col-span-full py-8 flex justify-center">
               <UIcon name="i-ph-circle-notch-bold" class="w-8 h-8 animate-spin text-dimmed" />
             </div>
+            <div
+              v-else-if="activeError"
+              class="col-span-full rounded-xl border border-default bg-default p-6 text-center space-y-3"
+            >
+              <p class="text-base font-semibold text-highlighted">
+                {{ $t({ key: 'error_page_failed_title', ns: 'common' }) }}
+              </p>
+              <p class="text-sm text-muted">
+                {{ $t({ key: 'please_try_again', ns: 'common' }) }}
+              </p>
+              <UButton color="neutral" variant="outline" size="sm" @click="() => refreshAll()">
+                {{ $t({ key: 'retry', ns: 'common' }) }}
+              </UButton>
+            </div>
             <template v-else>
               <UiEmptyState
                 v-if="sortedActiveRecs?.length === 0"
@@ -200,6 +214,7 @@
 </template>
 
 <script setup lang="ts">
+  import { generationOutcome, GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import { useTranslate } from '@tolgee/vue'
   import RecommendationCard from '~/components/recommendations/RecommendationCard.vue'
 
@@ -237,38 +252,36 @@
 
   // Global listener for ANY recommendation generation completing
   // This works even if the page was refreshed or opened in another tab
-  onTaskCompleted('generate-recommendations', async (run) => {
-    // An automatic run over its daily maximum: there is nothing new to show.
-    if (run.output?.skipped) return
-
-    // Add a small delay to ensure DB write consistency
-    setTimeout(async () => {
-      await refreshAll()
-      toast.add({
-        title: t.value('page_toast_new_title'),
-        description: t.value('page_toast_new_description'),
-        color: 'success',
-        icon: 'i-ph-check-circle-bold'
-      })
-      refreshingAdvice.value = false
-    }, 1000)
-  })
-
-  onTaskFailed('generate-recommendations', async (run) => {
+  async function finishAdvice(outcome: ReturnType<typeof generationOutcome>) {
     refreshingAdvice.value = false
+    if (outcome === 'skipped') return
+    if (outcome === 'failed') {
+      toast.add({
+        title: t.value('page_toast_update_failed'),
+        description: t.value('page_toast_generate_failed'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+      return
+    }
+    await refreshAll()
     toast.add({
-      title: t.value('page_toast_update_failed'),
-      description: run.error?.message || t.value('page_toast_generate_failed'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
+      title: t.value('page_toast_new_title'),
+      description: t.value('page_toast_new_description'),
+      color: 'success',
+      icon: 'i-ph-check-circle-bold'
     })
+  }
+  onTaskCompleted('generate-recommendations', (run) => finishAdvice(generationOutcome(run.output)))
+  onTaskFailed('generate-recommendations', () => finishAdvice('failed'), {
+    statuses: GENERATION_FAILURE_STATUSES
   })
 
   // Fetch categories, pinned, active, and history recommendations in parallel
   const [
     { data: categories, refresh: refreshCategories },
     { data: pinnedRecs, refresh: refreshPinned },
-    { data: activeRecs, pending: activePending, refresh: refreshActive },
+    { data: activeRecs, pending: activePending, error: activeError, refresh: refreshActive },
     { data: historyRecs, pending: historyPending, refresh: refreshHistory }
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),

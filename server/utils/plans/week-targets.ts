@@ -7,6 +7,7 @@
  * ignored the athlete's chosen volume and always reset new weeks to the 450min
  * default. This module is the single source of truth for all of them. (CW-318)
  */
+import { isRestWeek } from '../../../shared/rest-week'
 
 export const DEFAULT_WEEKLY_VOLUME_MINUTES = 450
 export const LOW_WEEKLY_VOLUME_MINUTES = 240
@@ -169,6 +170,7 @@ export interface UpcomingWeeksOptions {
       endDate: Date
       isRecovery: boolean
       volumeTargetMinutes: number
+      tssTarget?: number
     }>
   }>
   /** The athlete's calendar day at UTC midnight. */
@@ -189,6 +191,8 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
       [...block.weeks].sort((a, b) => a.weekNumber - b.weekNumber).map((week) => ({ block, week }))
     )
 
+  const isLoadingWeek = ({ week }: (typeof weeks)[number]) => !week.isRecovery && !isRestWeek(week)
+
   let loadingWeekOrdinal = 0
   return weeks.flatMap(({ block, week }, index) => {
     if (week.endDate < today) return []
@@ -199,6 +203,12 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
       const followsKeptRecovery = !!previous?.isRecovery && previous.startDate <= today
       isRecovery =
         !followsKeptRecovery && isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+    }
+    // A week set to 0 hours stays off, whatever the plan's volume.
+    if (isRestWeek(week)) {
+      return isRecovery === week.isRecovery
+        ? []
+        : [{ id: week.id, isRecovery, volumeTargetMinutes: 0, tssTarget: 0 }]
     }
     if (!isRecovery) loadingWeekOrdinal++
 
@@ -225,10 +235,8 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
     // Only the rhythm changed: stay at the level the plan has built up to around this week.
     const loadingWeek = isRecovery
       ? week
-      : (
-          weeks.slice(0, index).findLast((entry) => !entry.week.isRecovery) ??
-          weeks.slice(index).find((entry) => !entry.week.isRecovery)
-        )?.week
+      : (weeks.slice(0, index).findLast(isLoadingWeek) ?? weeks.slice(index).find(isLoadingWeek))
+          ?.week
     return {
       id: week.id,
       isRecovery,

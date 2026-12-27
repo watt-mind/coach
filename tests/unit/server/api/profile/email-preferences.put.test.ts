@@ -44,11 +44,34 @@ const { db, prismaMock } = vi.hoisted(() => {
         const row = db.preferences.find((p) => matches(p, where))
         return row ? { ...row } : null
       }),
+      create: vi.fn(async ({ data }: any) => {
+        const now = new Date()
+        const row = {
+          channel: 'EMAIL',
+          globalUnsubscribe: false,
+          workoutAnalysis: true,
+          dailyCoach: false,
+          createdAt: now,
+          consentUpdatedAt: now,
+          ...data
+        }
+        db.preferences.push(row)
+        return { ...row }
+      }),
       upsert: vi.fn(async ({ where, update, create }: any) => {
         let row = db.preferences.find((p) => matches(p, where.userId_channel))
         if (row) Object.assign(row, update)
         else {
-          row = { channel: 'EMAIL', globalUnsubscribe: false, workoutAnalysis: true, ...create }
+          const now = new Date()
+          row = {
+            channel: 'EMAIL',
+            globalUnsubscribe: false,
+            workoutAnalysis: true,
+            dailyCoach: false,
+            createdAt: now,
+            consentUpdatedAt: now,
+            ...create
+          }
           db.preferences.push(row)
         }
         return { ...row }
@@ -278,5 +301,47 @@ describe('PUT /api/profile/email-preferences resubscribe', () => {
 
     expect(db.preferences).toEqual(preferences)
     expect(db.suppressions).toEqual([OWN_ROW])
+  })
+
+  it('keeps an explicit dailyCoach choice on the first save and on an immediate save after GET', async () => {
+    await save({ body: settings({ dailyCoach: true }) })
+    expect(await load({})).toMatchObject({ dailyCoach: true })
+
+    db.preferences = []
+    expect(await load({})).toMatchObject({ dailyCoach: false })
+    await save({ body: settings({ dailyCoach: true }) })
+    expect(await load({})).toMatchObject({ dailyCoach: true })
+  })
+
+  it('keeps dailyCoach off when a partial save updates another field on an untouched legacy row', async () => {
+    const t = new Date('2026-06-01T10:00:00Z')
+    db.preferences = [
+      {
+        userId: 'user-1',
+        channel: 'EMAIL',
+        dailyCoach: true,
+        createdAt: t,
+        consentUpdatedAt: t
+      }
+    ]
+
+    await save({ body: { marketing: true } })
+    expect(await load({})).toMatchObject({ dailyCoach: false, marketing: true })
+  })
+})
+
+describe('POST /api/auth/unsubscribe', () => {
+  it('succeeds without writing preferences when the user account no longer exists', async () => {
+    db.users = []
+    prismaMock.emailPreference.upsert.mockClear()
+    prismaMock.emailSuppression.upsert.mockClear()
+
+    const result = await unsubscribe()
+
+    expect(result).toMatchObject({ success: true })
+    expect(prismaMock.emailPreference.upsert).not.toHaveBeenCalled()
+    expect(prismaMock.emailSuppression.upsert).not.toHaveBeenCalled()
+    expect(db.preferences).toEqual([])
+    expect(db.suppressions).toEqual([])
   })
 })

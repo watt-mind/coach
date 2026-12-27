@@ -43,42 +43,53 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
   const authUser = await requireAuth(event, ['profile:read'])
 
-  const user = await prisma.user.findUnique({
-    where: { id: authUser.id },
-    include: {
-      integrations: {
-        select: {
-          id: true,
-          provider: true,
-          lastSyncAt: true,
-          syncStatus: true,
-          externalUserId: true,
-          ingestWorkouts: true,
-          settings: true,
-          errorMessage: true
-        }
-      },
-      oauthConsents: {
-        include: {
-          app: {
-            select: {
-              name: true,
-              logoUrl: true
+  const [user, oauthTokenUsage] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: authUser.id },
+      select: {
+        id: true,
+        integrations: {
+          select: {
+            id: true,
+            provider: true,
+            lastSyncAt: true,
+            syncStatus: true,
+            externalUserId: true,
+            ingestWorkouts: true,
+            settings: true,
+            errorMessage: true
+          }
+        },
+        oauthConsents: {
+          include: {
+            app: {
+              select: {
+                name: true,
+                logoUrl: true
+              }
             }
           }
-        }
-      },
-      accounts: {
-        where: { provider: 'intervals' },
-        select: {
-          provider: true,
-          access_token: true,
-          providerAccountId: true,
-          scope: true
+        },
+        accounts: {
+          where: { provider: 'intervals' },
+          select: {
+            provider: true,
+            access_token: true,
+            providerAccountId: true,
+            scope: true
+          }
         }
       }
-    }
-  })
+    }),
+    prisma.oAuthToken.groupBy({
+      by: ['appId'],
+      where: { userId: authUser.id },
+      _max: {
+        lastUsedAt: true,
+        createdAt: true
+      }
+    })
+  ])
 
   if (!user) {
     throw createError({
@@ -86,15 +97,6 @@ export default defineEventHandler(async (event) => {
       message: 'User not found'
     })
   }
-
-  const oauthTokenUsage = await prisma.oAuthToken.groupBy({
-    by: ['appId'],
-    where: { userId: user.id },
-    _max: {
-      lastUsedAt: true,
-      createdAt: true
-    }
-  })
 
   const oauthLastActivityByAppId = new Map(
     oauthTokenUsage.map((entry) => [

@@ -325,10 +325,11 @@ export default defineEventHandler(async (event) => {
       metadata
     }
   } catch (error: any) {
+    if (error?.statusCode && error.statusCode < 500) throw error
     console.error('Error fetching task metadata:', error)
     throw createError({
       statusCode: 500,
-      message: error.message || 'Failed to fetch metadata'
+      message: 'Failed to fetch metadata'
     })
   }
 })

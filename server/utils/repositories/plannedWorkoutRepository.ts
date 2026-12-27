@@ -130,6 +130,7 @@ export const plannedWorkoutRepository = {
         | Prisma.PlannedWorkoutOrderByWithRelationInput
         | Prisma.PlannedWorkoutOrderByWithRelationInput[]
       include?: Prisma.PlannedWorkoutInclude
+      select?: Prisma.PlannedWorkoutSelect
       where?: Prisma.PlannedWorkoutWhereInput
     } = {}
   ) {
@@ -157,7 +158,10 @@ export const plannedWorkoutRepository = {
       where,
       orderBy: options.orderBy || [{ date: 'asc' }, { startTime: 'asc' }],
       take: options.limit,
-      include: options.include
+      // Prisma takes one of the two
+      ...((options.select ? { select: options.select } : { include: options.include }) as {
+        include?: Prisma.PlannedWorkoutInclude
+      })
     })
   }
 }

@@ -71,7 +71,12 @@
   import { formatCompactDuration } from '~/utils/duration'
   import { useTranslate } from '@tolgee/vue'
 
-  const props = defineProps<{ workouts: any[]; loading: boolean; error: string | null }>()
+  const props = defineProps<{
+    workouts: any[]
+    events?: any[] | null
+    loading: boolean
+    error: string | null
+  }>()
   defineEmits<{ retry: [] }>()
 
   const { t } = useTranslate('dashboard')
@@ -97,7 +102,20 @@
       .join(' · ')
   }
 
-  const event = ref<any>(null)
+  const localEvents = ref<any[] | null>(null)
+  const hasProvidedEvents = computed(() => props.events !== undefined)
+  const resolvedEvents = computed(() =>
+    hasProvidedEvents.value ? props.events : localEvents.value
+  )
+  const event = computed(() => {
+    const list = resolvedEvents.value
+    if (!Array.isArray(list)) return null
+    return (
+      list
+        .filter((e: any) => dayOf(e.date) >= today.value)
+        .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
+    )
+  })
   const eventCountdown = computed(() => {
     const days = Math.round(
       (Date.parse(dayOf(event.value.date)) - Date.parse(today.value)) / DAY_MS
@@ -108,12 +126,10 @@
   })
 
   onMounted(async () => {
+    if (hasProvidedEvents.value) return
     try {
       const events = await $fetch<any, string & {}>('/api/events')
-      event.value =
-        events
-          .filter((e: any) => dayOf(e.date) >= today.value)
-          .sort((a: any, b: any) => Date.parse(a.date) - Date.parse(b.date))[0] ?? null
+      localEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
       console.error('Failed to load the next event:', error)
     }

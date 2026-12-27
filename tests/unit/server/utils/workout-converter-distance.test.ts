@@ -103,3 +103,45 @@ describe('download distance steps', () => {
     )
   })
 })
+
+describe('distance next to an estimated duration', () => {
+  it('writes the FIT step by distance', () => {
+    messages.length = 0
+    WorkoutConverter.toFIT({
+      title: 'Both',
+      description: '',
+      type: 'Run',
+      steps: [{ type: 'Active', durationSeconds: 100, distance: 400 }]
+    })
+    const [step] = messages.filter((message) => message.name === 'workout_step')
+
+    expect(step!.data).toMatchObject({ duration_type: 'distance', duration_value: 40000 })
+  })
+})
+
+describe('cadence next to power', () => {
+  it('can be downloaded, and is written to ZWO', () => {
+    const file = (format: 'zwo' | 'fit') =>
+      serializeCanonicalDownload({
+        title: 'Cadence',
+        description: '',
+        workout: { type: 'Ride' } as any,
+        ftp: 200,
+        structure: {
+          steps: [
+            { type: 'Active', durationSeconds: 60, power: { value: 0.8 }, cadence: 95 },
+            { type: 'Active', durationSeconds: 60, cadence: 100 }
+          ]
+        },
+        format
+      })
+
+    expect(file('zwo')).toContain('Cadence="95"')
+    expect(file('zwo')).toMatch(/<FreeRide Duration="60" Cadence="100"/)
+    messages.length = 0
+    file('fit')
+    expect(
+      messages.filter((m) => m.name === 'workout_step').map((m) => m.data.target_type)
+    ).toEqual(['power', 'open'])
+  })
+})
