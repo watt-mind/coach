@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "No se pudo guardar el orden de las pestañas",
   "hub_toast_save_failed": "No se pudo guardar el panel",
   "hub_toast_save_failed_description": "No se pudieron guardar tus cambios. Inténtalo de nuevo.",
+  "hub_toast_changed_elsewhere": "Tu último cambio en los gráficos no se guardó",
+  "hub_toast_changed_elsewhere_description": "Este panel se cambió en otra ventana o en otro dispositivo. Ahora ves la versión más reciente; vuelve a hacer tu cambio.",
   "hub_toast_created": "Panel creado",
   "hub_toast_create_failed": "No se pudo crear el panel",
   "hub_toast_widget_added": "Widget añadido al panel",

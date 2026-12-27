@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Impossibile salvare l’ordine delle schede",
   "hub_toast_save_failed": "Impossibile salvare la dashboard",
   "hub_toast_save_failed_description": "Impossibile salvare le modifiche. Riprova.",
+  "hub_toast_changed_elsewhere": "L’ultima modifica ai grafici non è stata salvata",
+  "hub_toast_changed_elsewhere_description": "Questa dashboard è stata modificata in un’altra finestra o su un altro dispositivo. Ora vedi la versione più recente: ripeti la modifica.",
   "hub_toast_created": "Dashboard creata",
   "hub_toast_create_failed": "Impossibile creare la dashboard",
   "hub_toast_widget_added": "Widget aggiunto alla dashboard",
