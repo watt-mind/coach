@@ -139,3 +139,13 @@ it('confirms the members of each group that were on the screen (CW-1441)', async
     }
   })
 })
+
+it('leaves uncertain manual matches unchecked when confirming the scan', async () => {
+  await click('Scan for duplicates')
+  await complete('scan', {
+    duplicateGroups: [{ ...group('manual'), uncertain: true }, group('recorded')]
+  })
+  expect(wrapper.text()).toContain('Check before merging')
+  await click('Merge 1 groups')
+  expect(fetchMock.mock.lastCall![1].body.targetBestWorkoutIds).toEqual(['recorded'])
+})

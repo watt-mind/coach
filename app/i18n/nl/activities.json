@@ -181,6 +181,7 @@
   "dedup_done": "Ontdubbelen voltooid",
   "dedup_duplicate": "Duplicaat",
   "dedup_found": "{count, plural, one {<b>#</b> set dubbele activiteiten gevonden.} other {<b>#</b> sets dubbele activiteiten gevonden.}}",
+  "dedup_check_before_merging": "Controleer vóór het samenvoegen",
   "dedup_group": "Groep",
   "dedup_intro": "Doorzoek je activiteitengeschiedenis op dubbele trainingen. We herkennen vergelijkbare activiteiten op tijd, duur en metadata, en je controleert ze vóór het samenvoegen.",
   "dedup_keeping": "Behouden (beste versie)",

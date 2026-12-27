@@ -168,7 +168,13 @@ export const ingestHevyTask = task({
             ? await readRecordedSets(existingWorkout.id)
             : null
 
-          if (!existingWorkout) newWorkouts++
+          // An interrupted import may have committed the row before it saved the sets.
+          if (
+            !existingWorkout ||
+            !integration.lastSyncAt ||
+            existingWorkout.createdAt > integration.lastSyncAt
+          )
+            newWorkouts++
 
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []

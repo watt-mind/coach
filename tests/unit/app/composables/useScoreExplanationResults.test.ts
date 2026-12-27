@@ -27,3 +27,13 @@ it.each([0, 5])('refreshes after a failure with %i explanations saved', async (g
     expect(add).not.toHaveBeenCalled()
   }
 })
+
+it('refreshes after cancellation or timeout', async () => {
+  onTaskFailed.mockClear()
+  const handlers = { refresh: vi.fn(), ready: vi.fn(), failed: vi.fn() }
+  useScoreExplanationResults(handlers)
+  const [, failure, options] = onTaskFailed.mock.calls[0]!
+  expect(options?.statuses).toEqual(expect.arrayContaining(['CANCELED', 'TIMED_OUT', 'FAILED']))
+  await failure({ status: 'CANCELED' })
+  expect(handlers.refresh).toHaveBeenCalledOnce()
+})

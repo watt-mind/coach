@@ -181,6 +181,7 @@
   "dedup_done": "A duplikátumok kezelése kész",
   "dedup_duplicate": "Duplikátum",
   "dedup_found": "<b>{count}</b> duplikált tevékenységcsoport található.",
+  "dedup_check_before_merging": "Ellenőrizd az összevonás előtt",
   "dedup_group": "Csoport",
   "dedup_intro": "Keresd meg a duplikált edzéseket az előzményeidben. Az időpont, az időtartam és a metaadatok alapján azonosítjuk a hasonlókat, és egyesítés előtt átnézheted őket.",
   "dedup_keeping": "Megtartva (legjobb verzió)",

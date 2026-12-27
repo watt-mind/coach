@@ -72,7 +72,9 @@
 
   const { t } = useTranslate('workout')
   const { serverError } = useServerMessage()
-  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal } = useFormat()
+  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal } = useFormat(
+    useAthleteDay().timezone
+  )
   const toast = useToast()
   const formId = useId()
   const typeOptions = useWorkoutTypeOptions()

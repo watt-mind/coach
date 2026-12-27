@@ -181,6 +181,7 @@
   "dedup_done": "去重完成",
   "dedup_duplicate": "重复",
   "dedup_found": "发现<b>{count}</b>组重复活动。",
+  "dedup_check_before_merging": "合并前请核对",
   "dedup_group": "组",
   "dedup_intro": "扫描活动记录中的重复训练。我们会根据时间、时长和元数据识别相似活动，并在合并前供你确认。",
   "dedup_keeping": "保留（最佳版本）",

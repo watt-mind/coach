@@ -67,6 +67,9 @@
               <div class="flex items-center justify-between mb-2">
                 <div class="text-xs font-medium text-muted">
                   <span>{{ t('dedup_group') }} {{ idx + 1 }}</span>
+                  <span v-if="group.originalGroup.uncertain" class="ms-2 text-warning">{{
+                    t('dedup_check_before_merging')
+                  }}</span>
                   <span class="mx-1">•</span>
                   <span>{{
                     formatLocalizedDate(group.bestWorkout.date, {
@@ -527,8 +530,9 @@
       }
     })
 
-    // Select all by default
-    selectedGroups.value = new Set(duplicateGroups.value.map((g) => g.bestWorkout.id))
+    selectedGroups.value = new Set(
+      duplicateGroups.value.filter((g) => !g.originalGroup.uncertain).map((g) => g.bestWorkout.id)
+    )
 
     state.value = 'review'
   }

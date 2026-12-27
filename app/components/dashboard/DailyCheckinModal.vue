@@ -727,6 +727,7 @@
         await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
           method: 'PATCH',
           body: {
+            expectedQuestions: checkin.value.questions,
             questions: localQuestions.value.map((q) => ({
               id: q.id,
               text: q.text,
