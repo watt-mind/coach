@@ -210,7 +210,9 @@ export const recommendationTools = (
               ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
               : 'replaces' in recommendation
                 ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
-                : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+                : 'planned_workout_id' in recommendation
+                  ? 'This session is already on the calendar, so do not create it again. To change or publish it, pass the planned_workout_id as workout_id to the planned-workout tools.'
+                  : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }

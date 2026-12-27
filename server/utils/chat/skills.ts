@@ -308,7 +308,7 @@ const CHAT_SKILL_MANIFESTS: Record<ChatSkillId, ChatSkillManifest> = {
 - Use \`update_workout\` for edits to completed workout records.
 - Use \`update_workout_notes\` to append or replace personal notes.
 - Use \`update_workout_tags\` to manage local workout tags.
-- Use \`analyze_activity\` when the user explicitly asks for a deep performance re-analysis.
+- A new analysis of an already analyzed workout cannot be started from chat: link the athlete to the workout page (\`/workouts/<workout id>\`).
 - Verify the target workout first when the request is ambiguous.
 - If the user refers to a workout by title, date, or description rather than by ID, search for it first. Do not ask for an ID if the toolset can discover it.
 - Preserve existing user-entered content unless the user explicitly asks to overwrite it.

@@ -669,6 +669,29 @@ describe('workoutTools', () => {
     })
   })
 
+  describe('duplicate copies', () => {
+    const date = new Date('2026-03-02T08:00:00Z')
+    const copy = { id: 'b', date, source: 'strava', isDuplicate: true, duplicateOf: 'a' }
+
+    it.each([{ date: '2026-03-02', include_duplicates: true }, { workout_id: 'b' }])(
+      'are found by %o',
+      async (args) => {
+        vi.mocked(workoutRepository.getForUser).mockResolvedValue([copy] as any)
+
+        const result: any = await tools.search_workouts.execute(args as any, {
+          toolCallId: '1',
+          messages: [],
+          context: {}
+        })
+
+        expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+          includeDuplicates: true
+        })
+        expect(result.workouts[0]).toMatchObject({ is_duplicate: true, duplicate_of: 'a' })
+      }
+    )
+  })
+
   describe('search_workouts', () => {
     it.each([
       ['next', 'gt', [{ date: 'asc' }, { id: 'asc' }]],
@@ -790,6 +813,54 @@ describe('workoutTools', () => {
           })
         })
       )
+    })
+  })
+
+  describe('what chat says it cannot do', () => {
+    const options = { toolCallId: '1', messages: [], context: {} }
+
+    it('sends a new analysis and the streams to the workout page', async () => {
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        id: 'w1',
+        date: new Date('2026-07-18T12:00:00Z'),
+        aiAnalysisJson: { executive_summary: 'Strong.' },
+        aiAnalysisStatus: 'OUTDATED'
+      } as any)
+
+      const analysis: any = await tools.get_workout_analysis.execute({ workout_id: 'w1' }, options)
+      const streams: any = await tools.get_workout_streams.execute({ workout_id: 'w1' }, options)
+
+      for (const { message } of [analysis, streams]) {
+        expect(message).toContain('/workouts/w1')
+        expect(message).not.toContain('analyze_activity')
+      }
+    })
+  })
+
+  describe('update_workout_tags', () => {
+    it('adds to the tags as they are stored when the change is saved', async () => {
+      const stored = { id: 'w1', date: new Date('2026-07-18T12:00:00Z'), tags: ['road', 'wet'] }
+      vi.mocked(workoutRepository.getById).mockResolvedValue({
+        ...stored,
+        tags: ['road']
+      } as any)
+      let saved: any
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, _data, _condition, afterUpdate) => {
+          const updated = { ...stored } as any
+          const tx = { workout: { update: async ({ data }: any) => (saved = data) } }
+          await afterUpdate?.(updated, tx as any)
+          return updated
+        }
+      )
+
+      const result: any = await tools.update_workout_tags.execute(
+        { workout_id: 'w1', add_tags: ['race'] },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(saved).toEqual({ tags: ['race', 'road', 'wet'] })
+      expect(result.workout.tags).toEqual(['race', 'road', 'wet'])
     })
   })
 
@@ -1028,6 +1099,32 @@ describe('workoutTools', () => {
       )
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
+    })
+
+    it.each([
+      ['rpe', { rpe: 9 }],
+      ['feel', { feel: 1 }]
+    ])('outdates the analysis when only the %s changes', async (_name, change) => {
+      const stored = {
+        id: 'w1',
+        date: new Date('2026-07-24T08:00:00Z'),
+        durationSec: 3600,
+        rpe: 2,
+        feel: 5,
+        aiAnalysisStatus: 'COMPLETED'
+      }
+      vi.mocked(workoutRepository.getById).mockResolvedValue(stored as any)
+      vi.mocked(workoutRepository.update).mockImplementation(
+        async (_id, data) => ({ ...stored, ...(data as object) }) as any
+      )
+
+      const result: any = await tools.update_workout.execute(
+        { workout_id: 'w1', ...change },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+
+      expect(result.analysis_outdated).toBe(true)
+      expect(result.analysis_note).toContain('/workouts/w1')
     })
 
     it('reports that completed workout edits are local only', async () => {

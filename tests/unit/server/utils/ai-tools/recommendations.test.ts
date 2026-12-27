@@ -483,4 +483,24 @@ describe('recommendationTools', () => {
       expect(result.note).toContain('indoors')
     })
   })
+
+  it('does not have a session that is on the calendar created again', async () => {
+    vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+      id: 'act-rec-9',
+      recommendation: 'proceed',
+      confidence: 0.9,
+      reasoning: 'Fresh.',
+      status: 'COMPLETED',
+      analysisJson: {},
+      plannedWorkout: { id: 'pw-9', title: 'Ride', type: 'Ride', durationSec: 3600, tss: 50 }
+    } as any)
+
+    const result: any = await tools.recommend_workout.execute(
+      { day_of_week: 3 },
+      { toolCallId: 'tool-1', messages: [], context: {} }
+    )
+
+    expect(result.next_action).toContain('already on the calendar')
+    expect(result.next_action).not.toContain('create_planned_workout')
+  })
 })

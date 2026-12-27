@@ -10,6 +10,8 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
+import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
 import { isPlannedNote } from '../../../shared/planned-note'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
@@ -888,8 +890,13 @@ const trainingWeekLookupBaseSchema = z.object({
 
 const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
   .extend({
-    tss_target: z.number().int().min(0).optional(),
-    volume_target_minutes: z.number().int().min(0).optional(),
+    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS).optional(),
+    volume_target_minutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_WEEKLY_HOURS * 60)
+      .optional(),
     focus_key: z
       .string()
       .optional()
@@ -1005,6 +1012,27 @@ async function finishStructureEdit(
     return { updated, sync }
   } catch {
     return { updated, sync: { synced: false, sync_status: 'PENDING' as const } }
+  }
+}
+
+/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
+async function readActiveTrainingPlan(userId: string) {
+  const plan = await trainingPlanRepository.getActive(userId, {
+    include: { blocks: { orderBy: { order: 'asc' } } }
+  })
+  if (!plan) return null
+
+  return {
+    id: plan.id,
+    name: plan.name || undefined,
+    blocks: plan.blocks.map((block) => ({
+      id: block.id,
+      name: block.name,
+      type: block.type,
+      order: block.order,
+      duration_weeks: block.durationWeeks,
+      primary_focus: block.primaryFocus
+    }))
   }
 }
 
@@ -1142,14 +1170,19 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current active training plan with all details including daily workouts and weekly summary.',
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
     inputSchema: z.object({}),
     execute: async () => {
-      const { plan, isCurrent } = await findWeeklyPlan(userId, getUserLocalDate(timezone))
+      const [{ plan, isCurrent }, trainingPlan] = await Promise.all([
+        findWeeklyPlan(userId, getUserLocalDate(timezone)),
+        readActiveTrainingPlan(userId)
+      ])
+      const training = trainingPlan ? { training_plan: trainingPlan } : {}
 
       if (!plan) {
         return {
-          message: 'No training plan found',
+          ...training,
+          message: trainingPlan ? 'No weekly plan found' : 'No training plan found',
           suggestion: 'Ask me to plan your week'
         }
       }
@@ -1157,6 +1190,7 @@ export const planningTools = (
       if (!isCurrent) {
         const week = await readLiveWeek(userId, plan)
         return {
+          ...training,
           message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
           suggestion: 'Ask me to plan your week',
           last_plan: {
@@ -1174,6 +1208,7 @@ export const planningTools = (
       const week = await readLiveWeek(userId, plan)
 
       return {
+        ...training,
         plan: {
           id: plan.id,
           week_start: formatDateUTC(plan.weekStartDate),
@@ -1644,7 +1679,7 @@ export const planningTools = (
         .positive()
         .max(1440)
         .describe('Planned duration in minutes'),
-      tss: z.number().min(0).optional().describe('Planned TSS'),
+      tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional().describe('Planned TSS'),
       intensity: z
         .string()
         .optional()
@@ -1909,7 +1944,7 @@ export const planningTools = (
         description: z.string().optional(),
         type: z.string().optional(),
         duration_minutes: z.number().int().positive().max(1440).optional(),
-        tss: z.number().min(0).optional(),
+        tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
         generate_structure: z
           .boolean()
           .optional()
@@ -2332,7 +2367,7 @@ export const planningTools = (
     description:
       'Modify the structure of the active training plan (add, remove, or resize training blocks).',
     inputSchema: z.object({
-      plan_id: z.string(),
+      plan_id: z.string().describe('`training_plan.id` from get_current_plan, not `plan.id`'),
       operations: z.array(
         z.object({
           type: z.enum(['ADD', 'UPDATE', 'DELETE']),

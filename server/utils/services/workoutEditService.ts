@@ -142,6 +142,8 @@ function changesAnalysis(before: Workout, after: Workout) {
     changesComparison(before, after) ||
     after.date.getTime() !== before.date.getTime() ||
     (after.calories || 0) !== (before.calories || 0) ||
+    after.rpe !== before.rpe ||
+    after.feel !== before.feel ||
     (after.elevationGain || 0) !== (before.elevationGain || 0)
   )
 }
@@ -305,9 +307,15 @@ async function applyEdit(
   // An update without values would only read the row, without the lock that `merge` counts on.
   if (merge) updateData.updatedAt = new Date()
   // The comparison and analysis go with the save: a repeated request would no longer see the change.
-  const isResultInput = ['type', 'durationSec', 'distanceMeters', 'tss', 'calories'].some((f) =>
-    editedFields.includes(f)
-  )
+  const isResultInput = [
+    'type',
+    'durationSec',
+    'distanceMeters',
+    'tss',
+    'calories',
+    'rpe',
+    'feel'
+  ].some((f) => editedFields.includes(f))
   let isComparisonDiscarded = false
   let isAnalysisChecked = false
   const updateTogether =

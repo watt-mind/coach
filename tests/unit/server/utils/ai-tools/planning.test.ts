@@ -65,6 +65,7 @@ vi.mock('../../../../../server/utils/planned-workout-service', async (importOrig
 vi.mock('../../../../../server/utils/repositories/trainingPlanRepository', () => ({
   trainingPlanRepository: {
     getById: vi.fn(),
+    getActive: vi.fn(),
     update: vi.fn()
   }
 }))
@@ -2367,6 +2368,22 @@ describe('changes from the chat (CW-1411)', () => {
       expect(result.plan.days).toHaveLength(2)
     })
 
+    it('names the training plan and its blocks, also without a weekly plan', async () => {
+      findPlan.mockReset().mockResolvedValue(null)
+      vi.mocked(trainingPlanRepository.getActive).mockResolvedValueOnce({
+        id: 'tp-1',
+        blocks: [{ id: 'block-1', name: 'Base', order: 1, durationWeeks: 4 }]
+      } as any)
+
+      const result = await tools.get_current_plan.execute({}, call)
+
+      expect(result.training_plan).toMatchObject({
+        id: 'tp-1',
+        blocks: [{ id: 'block-1', duration_weeks: 4 }]
+      })
+      expect(result.message).toBe('No weekly plan found')
+    })
+
     it('does not call an ended plan the current one', async () => {
       findPlan
         .mockReset()
@@ -2378,6 +2395,20 @@ describe('changes from the chat (CW-1411)', () => {
       expect(result.message).toContain('ended on 2027-01-03')
       expect(result.last_plan.id).toBe('plan-1')
     })
+  })
+
+  it('refuses loads above what the pages accept', () => {
+    const accepts = (name: string, input: object) =>
+      (tools as any)[name].inputSchema.safeParse(input).success
+    const workout = { date: '2027-01-08', title: 'Ride', type: 'Ride', duration_minutes: 60 }
+
+    expect(accepts('create_planned_workout', { ...workout, tss: 5000 })).toBe(true)
+    expect(accepts('create_planned_workout', { ...workout, tss: 5001 })).toBe(false)
+    expect(accepts('update_planned_workout', { workout_id: 'pw-1', tss: 5001 })).toBe(false)
+    expect(accepts('update_training_week', { week_id: 'tw-1', tss_target: 10_001 })).toBe(false)
+    expect(
+      accepts('update_training_week', { week_id: 'tw-1', volume_target_minutes: 10_081 })
+    ).toBe(false)
   })
 
   describe('the focus of a week', () => {
