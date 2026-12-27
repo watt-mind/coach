@@ -1,6 +1,6 @@
 /**
  * The worker says in Redis which version it runs, so that a release can see from outside that
- * background jobs are being handled (scripts/deploy/release.ts). The entry expires, because the
+ * background jobs are being handled (scripts/deploy/vm/deploy.sh). The entry expires, because the
  * one of a stopped worker must not look alive.
  */
 const KEY = 'worker:heartbeat'

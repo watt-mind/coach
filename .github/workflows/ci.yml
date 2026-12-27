@@ -4,7 +4,7 @@ on:
   pull_request:
   # The merge queue on develop tests each PR on top of the ones ahead of it.
   merge_group:
-  # Called by deploy.yml so master/develop pushes gate the Dokploy release on
+  # Called by deploy.yml so master/develop pushes gate the release on
   # lint/typecheck/tests. Do not add a `push` trigger back — that would double-run CI.
   workflow_call:
 

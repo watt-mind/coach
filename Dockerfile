@@ -221,6 +221,8 @@ COPY --from=builder /app/trigger ./trigger
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/start.sh ./start.sh
+# A release runs it in here before visitors get this version (scripts/deploy/vm/deploy.sh).
+COPY --from=builder /app/scripts/deploy/smoke.ts ./scripts/deploy/smoke.ts
 
 # Make start.sh executable
 RUN chmod +x ./start.sh

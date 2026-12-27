@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# The only command the CI deploy key may run on the Compose host. Installed there by hand
-# (docs/04-guides/deployment.md), so that a change to the repository cannot widen what the key does.
+# Blue-green releases on the Compose host. The only command the CI deploy key may run there.
+# Installed by hand (docs/04-guides/deployment.md), so that a change to the repository cannot
+# widen what the key does.
 #
 #   authorized_keys: command="/opt/apps/bin/deploy-coach-watts dev",restrict,from="..." ssh-ed25519 ...
 #   from CI:         ssh ... "release sha-<commit>" | rollback | status
+#
+# The stack has two copies of the app, blue and green, behind a proxy. A release starts the idle
+# copy, checks it, moves visitors and the worker to it, and then stops the other one.
 #
 # The output ends up in a public log: print no settings and no container logs.
 set -euo pipefail
@@ -14,80 +18,227 @@ case "$ENVIRONMENT" in
   dev | prod) ;;
   *) echo "Unknown environment." >&2 && exit 2 ;;
 esac
-cd "${DEPLOY_ROOT:-/opt/apps}/coach-watts-$ENVIRONMENT"
+STACK=coach-watts-$ENVIRONMENT
+cd "${DEPLOY_ROOT:-/opt/apps}/$STACK"
+
+START_TRIES=${START_TRIES:-120}
+WORKER_TRIES=${WORKER_TRIES:-60}
+WATCH_SECONDS=${WATCH_SECONDS:-30}
+DRAIN_SECONDS=${DRAIN_SECONDS:-60}
+POLL_SECONDS=${POLL_SECONDS:-5}
+
+# Which copy gets the visitors is only written here. The proxy watches this folder.
+ROUTE=proxy/active.yml
+
+# .env names only the active copy, so that a plain `docker compose up` leaves the idle one alone.
+export COMPOSE_PROFILES=blue,green
 
 read -r action tag extra <<<"${SSH_ORIGINAL_COMMAND:-status}" || true
 [ -z "${extra:-}" ] || { echo "Too many arguments." >&2 && exit 2; }
 
-exec 9>.deploy.lock
-flock -w 900 9 || { echo "Another deployment is still running." >&2 && exit 1; }
+log() { echo "$*" || true; }
 
-current_tag() { sed -n 's/^IMAGE_TAG=//p' .env | tail -n1; }
+setting() { sed -n "s/^$1=//p" .env | tail -n1; }
 
-set_tag() {
-  if grep -q '^IMAGE_TAG=' .env; then
-    sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$1/" .env
+set_setting() {
+  if grep -q "^$1=" .env; then
+    sed -i "s/^$1=.*/$1=$2/" .env
   else
-    printf 'IMAGE_TAG=%s\n' "$1" >>.env
+    printf '%s=%s\n' "$1" "$2" >>.env
   fi
 }
 
-# Healthy means: the database answers, Redis works, and both the app and the worker run this commit.
-verify() {
-  local commit=${1#sha-} address health
-  for _ in $(seq 1 60); do
-    address=$(docker compose port app 3000 2>/dev/null || true)
-    health=$(curl -sf -m 10 "http://$address/api/health?deep=1" || true)
-    if jq -e --arg commit "$commit" --arg tag "$1" '
-      .checks.database.status == "connected" and .checks.redis.status == "ok"
-      and .checks.worker.status == "ok"
-      and (($tag | startswith("sha-") | not) or (.commit == $commit and .checks.worker.commit == $commit))
-    ' >/dev/null 2>&1 <<<"$health"; then
+active_color() { sed -nE "s#.*http://$STACK-(blue|green):3000.*#\1#p" "$ROUTE"; }
+other() { [ "$1" = blue ] && echo green || echo blue; }
+tag_of() { setting "${1^^}_TAG"; }
+
+route_to() {
+  # Renamed into place, so the proxy never reads half a file.
+  cat >"$ROUTE.new" <<YAML
+http:
+  routers:
+    app:
+      rule: PathPrefix(\`/\`)
+      service: app
+  services:
+    app:
+      loadBalancer:
+        servers:
+          - url: http://$STACK-$1:3000
+YAML
+  mv "$ROUTE.new" "$ROUTE"
+  set_setting COMPOSE_PROFILES "$1"
+}
+
+# A copy, asked directly. It gets no visitors at this point.
+copy_health() {
+  docker compose exec -T "app-$1" node -e '
+    fetch("http://127.0.0.1:3000/api/health?deep=1", { signal: AbortSignal.timeout(10000) })
+      .then(async (answer) => console.log(await answer.text()), () => process.exit(1))
+  ' 2>/dev/null || true
+}
+
+# What visitors get.
+site_health() {
+  local address
+  address=$(docker compose port proxy 3000 2>/dev/null) || return 0
+  curl -sf -m 10 "http://$address/api/health$1" || true
+}
+
+# is_copy <health> <color> <tag>
+is_copy() {
+  jq -e --arg color "$2" --arg commit "${3#sha-}" '
+    .status == "ok" and .release == $color and .commit == $commit
+  ' >/dev/null 2>&1 <<<"$1"
+}
+
+wait_for_copy() {
+  local health
+  for _ in $(seq 1 "$START_TRIES"); do
+    health=$(copy_health "$1")
+    if is_copy "$health" "$1" "$2" && jq -e '.checks.redis.status == "ok"' >/dev/null <<<"$health"; then
       return 0
     fi
-    sleep 5
+    sleep "$POLL_SECONDS"
   done
   return 1
 }
 
-start() {
-  set_tag "$1"
-  docker compose up -d --no-deps --pull never app worker && verify "$1"
+# Pages, scripts, sign-in and closed data. Versions from before this check don't have the file.
+smoke_test() {
+  if ! docker compose exec -T "app-$1" test -f scripts/deploy/smoke.ts; then
+    log "This version has no smoke test."
+    return 0
+  fi
+  docker compose exec -T "app-$1" node scripts/deploy/smoke.ts --local
+}
+
+# Three right answers in a row.
+wait_for_site() {
+  local in_a_row=0
+  for _ in $(seq 1 60); do
+    if is_copy "$(site_health '')" "$1" "$2"; then
+      in_a_row=$((in_a_row + 1))
+      [ "$in_a_row" -lt 3 ] || return 0
+    else
+      in_a_row=0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+# One bad answer can be a hiccup, three in a row are not.
+watch_site() {
+  local failed=0 end=$((SECONDS + WATCH_SECONDS))
+  while [ "$SECONDS" -lt "$end" ]; do
+    if is_copy "$(site_health '')" "$1" "$2"; then
+      failed=0
+    else
+      failed=$((failed + 1))
+      [ "$failed" -lt 3 ] || return 1
+    fi
+    sleep 2
+  done
+}
+
+# One worker: the old one stops before the new one starts, so no job or schedule runs twice.
+start_worker() {
+  set_setting WORKER_TAG "$1"
+  docker compose up -d --no-deps --pull never worker || return 1
+  for _ in $(seq 1 "$WORKER_TRIES"); do
+    if jq -e --arg commit "${1#sha-}" '.checks.worker.status == "ok" and .checks.worker.commit == $commit' \
+      >/dev/null 2>&1 <<<"$(site_health '?deep=1')"; then
+      return 0
+    fi
+    sleep "$POLL_SECONDS"
+  done
+  return 1
+}
+
+move_visitors() {
+  log "Moving visitors to $1."
+  route_to "$1"
+  wait_for_site "$1" "$2" || { log "Visitors did not get $1." && return 1; }
+  watch_site "$1" "$2" || { log "The site stopped answering." && return 1; }
+  log "Moving the worker."
+  start_worker "$2" || { log "The worker did not report the new version." && return 1; }
 }
 
 deploy() {
-  local new=$1 old
-  old=$(current_tag)
-  IMAGE_TAG=$new docker compose pull -q app worker
-  if ! start "$new"; then
-    echo "The new version is not healthy." >&2
-    if [ -n "$old" ] && [ "$old" != "$new" ]; then
-      echo "Going back to $old." >&2
-      start "$old" || echo "The previous version is not healthy either." >&2
-    fi
+  local new=$1 active idle old old_worker
+  active=$(active_color)
+  [ -n "$active" ] || { echo "$ROUTE does not name the active copy." >&2 && exit 1; }
+  idle=$(other "$active")
+  old=$(tag_of "$active")
+  old_worker=$(setting WORKER_TAG)
+
+  log "$active serves $old. Starting $new as $idle."
+  set_setting "${idle^^}_TAG" "$new"
+  docker compose pull -q "app-$idle"
+  if ! { docker compose up -d --no-deps --pull never "app-$idle" &&
+    wait_for_copy "$idle" "$new" && smoke_test "$idle"; }; then
+    docker compose stop "app-$idle" || true
+    echo "::error::The new version is not healthy. Visitors were not affected." >&2
     exit 1
   fi
-  if [ -n "$old" ] && [ "$old" != "$new" ]; then
-    echo "$old" >.previous-tag
+
+  if ! move_visitors "$idle" "$new"; then
+    log "Going back to $active."
+    route_to "$active"
+    if ! wait_for_site "$active" "$old"; then
+      echo "::error::Visitors could not be moved back to $active. Both copies keep running." >&2
+      exit 1
+    fi
+    start_worker "$old_worker" || log "::warning::The previous worker does not report."
+    docker compose stop "app-$idle" || true
+    echo "::error::The release failed. Visitors get the previous version again." >&2
+    exit 1
   fi
-  echo "commit=${new#sha-}"
-  if [[ "$old" =~ ^sha-[0-9a-f]{40}$ ]] && [ "$old" != "$new" ]; then
-    echo "previous=${old#sha-}"
+
+  if [ "$old" != "$new" ]; then
+    set_setting PREVIOUS_TAG "$old"
   fi
+  # CI tags these images, so that the registry clean-up keeps them.
+  log "commit=${new#sha-}"
+  if [ "$old" != "$new" ]; then
+    log "previous=${old#sha-}"
+  fi
+
+  # Requests that are under way finish on the old copy.
+  sleep "$DRAIN_SECONDS"
+  docker compose stop "app-$active" || log "::warning::$active could not be stopped. It gets no visitors."
+  # Images in use stay, also those of stopped copies. The label limits this to our own.
+  docker image prune -af --filter until=48h \
+    --filter label=org.opencontainers.image.source=https://github.com/watt-mind/coach >/dev/null || true
+  log "Done. $idle serves $new."
+}
+
+lock() {
+  exec 9>.deploy.lock
+  flock -w 900 9 || { echo "Another deployment is still running." >&2 && exit 1; }
+  # A lost connection must not end a release halfway.
+  trap '' HUP PIPE
 }
 
 case "$action" in
   release)
     [[ "${tag:-}" =~ ^sha-[0-9a-f]{40}$ ]] || { echo "Expected sha-<commit>." >&2 && exit 2; }
+    lock
     deploy "$tag"
     ;;
   rollback)
-    [ -s .previous-tag ] || { echo "There is no previous version to go back to." >&2 && exit 1; }
-    deploy "$(cat .previous-tag)"
+    lock
+    previous=$(setting PREVIOUS_TAG)
+    [ -n "$previous" ] || { echo "There is no previous version to go back to." >&2 && exit 1; }
+    deploy "$previous"
     ;;
   status)
-    echo "image: $IMAGE:$(current_tag)"
-    docker compose ps --format '{{.Service}}: {{.Status}}' app worker
+    color=$(active_color)
+    echo "active: $color, $IMAGE:$(tag_of "$color")"
+    echo "worker: $IMAGE:$(setting WORKER_TAG)"
+    echo "previous: $(setting PREVIOUS_TAG)"
+    docker compose ps -a --format '{{.Service}}: {{.Status}}' proxy app-blue app-green worker
     ;;
   *)
     echo "Unknown action." >&2

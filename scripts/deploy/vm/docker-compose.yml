@@ -1,0 +1,87 @@
+# How the stack on the Compose host is built (docs/04-guides/deployment.md). A template: the file
+# on the host also has the full list of settings, the cache and, on testing, the database.
+# For testing, replace `prod` with `dev` and use port 4713.
+name: coach-watts-prod
+
+x-app: &app
+  restart: unless-stopped
+  stop_grace_period: 45s
+  healthcheck:
+    test:
+      [
+        'CMD',
+        'node',
+        '-e',
+        "require('net').connect(3000, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
+      ]
+    interval: 5s
+    timeout: 4s
+    retries: 3
+    start_period: 300s
+
+x-app-environment: &app-environment
+  DATABASE_URL: ${DATABASE_URL}
+  # ... and the other settings, which both copies share
+
+services:
+  # The only way in. It reads proxy/active.yml, which deploy.sh writes, again on every change.
+  proxy:
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    restart: unless-stopped
+    command:
+      - --entrypoints.web.address=:3000
+      # Only the tunnel and the tailnet proxy can reach it, and they know the visitor's address.
+      - --entrypoints.web.forwardedheaders.insecure=true
+      # The app limits requests by the last address in the list. That must stay the visitor's.
+      - --entrypoints.web.forwardedheaders.notappendxforwardedfor=true
+      # The default of 60 seconds would cut off slow uploads.
+      - --entrypoints.web.transport.respondingtimeouts.readtimeout=0
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    volumes:
+      # The folder, not the file: deploy.sh replaces the file.
+      - ./proxy:/etc/traefik/dynamic:ro
+    ports:
+      - 127.0.0.1:4712:3000
+    networks:
+      default:
+      apps:
+        aliases: [coach-watts-prod-proxy]
+
+  # The names in `aliases` must be unique on the host: testing and production share the network
+  # `apps`, where both have an `app-blue`.
+  app-blue:
+    <<: *app
+    image: ghcr.io/watt-mind/coach:${BLUE_TAG:?}
+    profiles: [blue]
+    environment:
+      <<: *app-environment
+      RELEASE_SERVICE: coach-watts-prod-blue
+    networks:
+      default:
+        aliases: [coach-watts-prod-blue]
+      apps:
+
+  app-green:
+    <<: *app
+    image: ghcr.io/watt-mind/coach:${GREEN_TAG:?}
+    profiles: [green]
+    environment:
+      <<: *app-environment
+      RELEASE_SERVICE: coach-watts-prod-green
+    networks:
+      default:
+        aliases: [coach-watts-prod-green]
+      apps:
+
+  worker:
+    image: ghcr.io/watt-mind/coach:${WORKER_TAG:?}
+    command: [npx, tsx, cli/worker/index.ts, start]
+    restart: unless-stopped
+    networks: [default, apps]
+
+networks:
+  apps:
+    external: true
