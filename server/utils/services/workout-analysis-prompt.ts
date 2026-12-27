@@ -447,6 +447,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
       data.load_unit = 'TRIMP'
     } else data.tss = load
   }
+  if (workout.tss && workout.trainingLoad) data.training_load = workout.trainingLoad
   if (workout.intensity) data.intensity = workout.intensity
   const energy = readWorkoutEnergy(workout)
   if (energy.kilojoules) data.kilojoules = energy.kilojoules

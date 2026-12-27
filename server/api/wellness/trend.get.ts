@@ -194,7 +194,7 @@ export default defineEventHandler(async (event) => {
       date: dateKey,
       hrv: w.hrv ?? existing.hrv,
       restingHr: w.restingHr ?? existing.restingHr,
-      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs) ?? existing.hoursSlept,
+      hoursSlept: toSleepHours(w.sleepHours, w.sleepSecs, w.lastSource) ?? existing.hoursSlept,
       sleepScore: w.sleepScore ?? existing.sleepScore,
       recoveryScore: w.recoveryScore ?? existing.recoveryScore,
       readiness: w.readiness ?? existing.readiness,
