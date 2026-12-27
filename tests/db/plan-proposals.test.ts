@@ -176,6 +176,34 @@ describe('plan proposals (CW-1384)', () => {
     expect(await current(userId)).toBeNull()
   })
 
+  it.each([
+    ['a missed session', ['2026-06-09']],
+    ['a low week', ['2026-06-07', '2026-06-08', '2026-06-09']]
+  ])('offers nothing for %s while the source of activities fails', async (_name, missed) => {
+    const userId = await athlete('failing')
+    for (const date of missed) await planned(userId, date)
+    if (missed.length > 1) {
+      await planned(userId, '2026-06-11', { tss: 200 })
+      await planned(userId, '2026-06-12', { tss: 200 })
+    }
+    const source = await prisma.integration.create({
+      data: {
+        userId,
+        provider: 'garmin',
+        accessToken: 'x',
+        syncStatus: 'FAILED',
+        lastSyncAt: day('2026-06-08')
+      }
+    })
+
+    await tick()
+    expect(await current(userId)).toBeNull()
+
+    await prisma.integration.update({ where: { id: source.id }, data: { syncStatus: 'SUCCESS' } })
+    await tick()
+    expect(await current(userId)).not.toBeNull()
+  })
+
   it('sends a push only to an app that can show the suggestion (CW-1400)', async () => {
     const userId = await athlete('push')
     await planned(userId, '2026-06-09')

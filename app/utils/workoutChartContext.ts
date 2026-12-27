@@ -12,7 +12,8 @@ export function getStructuredWorkoutPayload(workout: any) {
 
 export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
   const rootWorkout = workout?.structuredWorkout ? workout : workout?._workoutContext || workout
-  const sportSettings = withIndoorFtp(settings, rootWorkout?.type)
+  // A workout of someone else's public plan brings what its chart needs.
+  const sportSettings = withIndoorFtp(settings ?? rootWorkout?.chartThresholds, rootWorkout?.type)
   const structure = getStructuredWorkoutPayload(rootWorkout)
   const zoneSnapshot = structure?.zoneProfileSnapshot || null
   const snapshot =

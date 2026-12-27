@@ -1,6 +1,7 @@
 import { v5 as uuidv5 } from 'uuid'
 import { getUserLocalDate } from './date'
 import { prisma } from './db'
+import { getQuotaStatus } from './quotas/engine'
 import {
   AUTO_RUN_ACTION,
   findTodaysRecommendationRun,
@@ -83,15 +84,21 @@ export async function startAutomaticRun({
   })
 }
 
-/** Notes what the run reads now: it may have waited since it was started. */
+/**
+ * Notes what the run reads now: it may have waited since it was started. Returns when it read that,
+ * which is the time of its advice: what the athlete asks for while it works is newer.
+ */
 export async function noteRunInputs(userId: string, run: AutomaticRun) {
   try {
     const entry = runEntry(userId, run, await recommendationInputs(userId, new Date(run.day)))
-    await prisma.auditLog.upsert({
+    const startedAt = Date.now()
+    const { createdAt } = await prisma.auditLog.upsert({
       where: { id: run.id },
       create: entry,
       update: { metadata: entry.metadata }
     })
+    // Never before its own entry, which has the time of the database.
+    return new Date(Math.max(startedAt, createdAt.getTime()))
   } catch (error) {
     console.error('Failed to log the inputs of a recommendation:', error)
   }
@@ -147,6 +154,8 @@ export async function renewIfChangedDuringRun(
     new Date(run.day)
   )
   if (isCurrent || lastRunId !== run.id || syncRenewals >= MAX_SYNC_RENEWALS) return false
+  // The run may have used up the allowance. No newer advice would follow then.
+  if ((await getQuotaStatus(userId, 'activity_recommendation'))?.allowed === false) return false
   await startAutomaticRun({
     userId,
     day: run.day,

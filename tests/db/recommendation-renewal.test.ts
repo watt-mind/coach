@@ -9,6 +9,7 @@ import {
   renewRecommendationAfterSync,
   type AutomaticRun
 } from '../../server/utils/recommendation-renewal'
+import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
 import { dispatchTask, isTaskRunningForUser } from '../../server/utils/task-dispatcher'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({
@@ -455,6 +456,48 @@ describe('data that changes around a run (CW-1503)', () => {
     for (const hrv of [40, 50, 60, 70, 80]) renewals.push(await work(() => setHrv(hrv)))
     expect(renewals).toEqual([true, true, true, false, false])
     expect(await start(true)).toBe('limit-reached')
+  })
+
+  it('starts none that the allowance would stop, so that this advice is announced', async () => {
+    await start(true)
+    await prisma.llmUsage.createMany({
+      data: [1, 2].map(() => ({
+        userId,
+        provider: 'gemini',
+        model: 'flash',
+        operation: 'activity_recommendation',
+        success: true,
+        counted: true
+      }))
+    })
+    expect(await work(() => setHrv(45))).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('dates its advice before what the athlete asks for while it works', async () => {
+    await start(true)
+    const run = lastRun()
+    const readAt = await noteRunInputs(userId, run)
+    const entry = await prisma.auditLog.findUniqueOrThrow({ where: { id: run.id } })
+    expect(readAt!.getTime()).toBeGreaterThanOrEqual(entry.createdAt.getTime())
+
+    const asked = await advise()
+    await prisma.activityRecommendation.update({
+      where: { id: asked.id },
+      data: { createdAt: new Date(readAt!.getTime() + 1000) }
+    })
+    vi.setSystemTime(readAt!.getTime() + 60_000)
+    await activityRecommendationRepository.create({
+      id: run.id,
+      createdAt: readAt,
+      user: { connect: { id: userId } },
+      date: today,
+      recommendation: 'rest',
+      confidence: 1,
+      reasoning: 'Automatic',
+      status: 'COMPLETED'
+    })
+    expect((await activityRecommendationRepository.findToday(userId, today))?.id).toBe(asked.id)
   })
 
   it('leaves it to the advice that the athlete asked for meanwhile', async () => {

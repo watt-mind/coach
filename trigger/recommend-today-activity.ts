@@ -490,7 +490,7 @@ export async function runRecommendTodayActivity(
     }
 
     // Before the data is read, so that no change of it goes unnoticed.
-    if (run) await noteRunInputs(userId, run)
+    const readAt = run ? await noteRunInputs(userId, run) : undefined
 
     // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
     const recentWorkoutsStartDate = getStartOfLocalDateUTC(
@@ -1397,7 +1397,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     } else {
       // Fallback: create new recommendation if no ID provided
       recommendation = await activityRecommendationRepository.create({
-        ...(run && { id: run.id }),
+        ...(run && { id: run.id, createdAt: readAt }),
         user: { connect: { id: userId } },
         date: today,
         recommendation: analysis.recommendation,

@@ -55,6 +55,14 @@ const loggedEvents = (tags: string | null) =>
     .filter(Boolean)
     .sort()
 
+/** Plain notes also hold errands, so only their words tell whether one is about health. */
+const isHealthNote = ({ category, title, description }: Record<string, unknown>) =>
+  category === 'SICK' ||
+  category === 'INJURED' ||
+  /\b(sick(ness)?|ill(ness)?|injur(y|ies|ed)|flu|fever|migraine|covid)\b/i.test(
+    `${title} ${description ?? ''}`
+  )
+
 /** What the advice reads of a day, without what a device keeps counting until the evening. */
 function wellnessInputs({
   rawJson,
@@ -352,7 +360,7 @@ async function readInputs(userId: string, today: Date) {
       wellness
         .filter((day) => day.tags || isInjured(day.injury))
         .map(({ date, tags, injury }) => ({ date, tags: loggedEvents(tags), injury })),
-      notes,
+      notes.filter(isHealthNote),
       journey
     ])
   }
