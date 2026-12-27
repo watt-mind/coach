@@ -589,13 +589,18 @@ describe('GET /api/calendar threshold milestones', () => {
           type: 'Ride',
           date,
           durationSec: 3600,
-          _count: { completedWorkouts: 2 }
+          completedWorkouts: [{ id: 'first' }, { id: 'second' }]
         }
       }
     ] as any)
     const result = await handler({
       query: { startDate: '2026-02-01', endDate: '2026-02-01' }
     } as any)
+    const selection = vi.mocked(workoutRepository.getForUser).mock.calls[0]?.[1]?.select
+    expect(selection?.plannedWorkout).toMatchObject({
+      select: { completedWorkouts: { where: { isDuplicate: false }, select: { id: true } } }
+    })
+    expect(selection?.plannedWorkout).not.toHaveProperty('select._count')
     expect(result.activities).toContainEqual(
       expect.objectContaining({ id: 'first', sharesPlan: true })
     )
