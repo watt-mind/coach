@@ -203,3 +203,19 @@ it('halves the nutrients when editing 1 200 g of rice to 600 g', () => {
 it('keeps decimal millilitres separate from a preceding time', () => {
   expect(findVolumes('at 10 500,5 ml water')[0]?.ml).toBe(500.5)
 })
+
+it.each([
+  ['Eau 1 000 ml', 1000],
+  ['вода 1 000 мл', 1000],
+  ['drank 1 000 ml water', 1000],
+  ['1 000 ml bottle of water', 1000],
+  ['Wasser 2 000 ml', 2000],
+  ['eau 1 050 ml', 1050]
+] as const)('keeps a zero-prefixed group in %s', (text, ml) => {
+  expect(findVolumes(text).map((volume) => volume.ml)).toEqual([ml])
+  expect(extractFluidIntakeMl(text)).toBe(ml)
+})
+
+it('keeps a zero-prefixed group even before a container name', () => {
+  expect(parseQuantity('1 050 ml bottle')).toEqual({ amount: 1050, unit: 'ml' })
+})

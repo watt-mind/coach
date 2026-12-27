@@ -97,7 +97,7 @@ const CONTAINER =
 
 function amountInContext(amount: string, unit: string, after: string, atStart: boolean) {
   const size = SPACED_SIZE.exec(amount)
-  if (size) {
+  if (size && !size[2]!.startsWith('0')) {
     if (CONTAINER.test(after)) return Number(size[1]) * Number(size[2]!.replace(',', '.'))
     // In "Lap 12 330 ml" the first number belongs to the preceding words.
     if (!atStart) return parseAmount(size[2]!, unit)
