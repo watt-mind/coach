@@ -113,6 +113,22 @@ describe('mealRecommendationService', () => {
     })
   })
 
+  it('does not tell the model a weight the athlete never set', async () => {
+    vi.mocked(bodyMetricResolver.resolveEffectiveWeight).mockResolvedValue({ value: null } as any)
+    vi.mocked(prisma.userNutritionSettings.findUnique).mockResolvedValue(null)
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ options: [] } as any)
+
+    await mealRecommendationService.getRecommendations(userId, date, {
+      scope: 'MEAL',
+      windowType: 'PRE_WORKOUT',
+      forceLlm: true
+    })
+
+    const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+    expect(prompt).toContain('- Weight: unknown')
+    expect(prompt).not.toContain('75kg')
+  })
+
   it('returns explicit error message when upstream context resolution fails', async () => {
     vi.mocked(metabolicService.getMealTargetContext).mockRejectedValue(
       new Error('plannedWorkoutRepository is not defined')

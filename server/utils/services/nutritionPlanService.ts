@@ -27,7 +27,7 @@ import {
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
-import { mealRecommendationService } from './mealRecommendationService'
+import { athleteWeight, mealRecommendationService } from './mealRecommendationService'
 
 type WindowAssignment = {
   windowType: string
@@ -552,7 +552,7 @@ export const nutritionPlanService = {
         foodIntolerances: toUpperList(settings?.foodIntolerances),
         lifestyleExclusions: toUpperList(settings?.lifestyleExclusions)
       },
-      athlete: { weightKg: effectiveWeight.value || 75 }
+      athlete: athleteWeight(effectiveWeight.value)
     }
 
     return (window, targetContext = {}) =>
