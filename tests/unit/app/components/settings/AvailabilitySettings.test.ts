@@ -42,10 +42,19 @@ async function mount(initialAvailability: any[] = stored) {
     vm.$.setupState.save()
     return wrapper.emitted('save')?.at(-1)?.[0]
   }
-  return { setup: vm.$.setupState, day, save, emitted }
+  return { wrapper, setup: vm.$.setupState, day, save, emitted }
 }
 
 describe('AvailabilitySettings save', () => {
+  it('names the times of a day without sessions instead of calling it a rest day', async () => {
+    const { wrapper } = await mount([stored[0]!, stored[2]!])
+    const text = wrapper.text()
+
+    expect(text).toContain('availability_time_morning, availability_time_evening')
+    // The other six days
+    expect(text.split('availability_rest_day')).toHaveLength(7)
+  })
+
   it('keeps the flags of untouched days without slots and derives the others', async () => {
     const { save } = await mount()
     const saved = save()
