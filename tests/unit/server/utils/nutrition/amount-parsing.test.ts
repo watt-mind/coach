@@ -137,3 +137,23 @@ it.each([
   expect(normalizeFluidFields({ name, quantity }).fluidMl).toBe(expected)
   expect(extractFluidIntakeMl(name + ' ' + quantity)).toBe(expected)
 })
+
+it.each([
+  ['water bottle 1 500 ml', 500],
+  ['Gatorade 2 500 ml', 1000],
+  ['2 500ml bottles of water', 1000],
+  ['3 330 ml cans of beer', 990],
+  ['2 500 ml Flaschen Wasser', 1000],
+  ['2 500 ml bouteilles d’eau', 1000],
+  ['2 500 ml botellas de agua', 1000],
+  ['2 500 ml palack víz', 1000],
+  ['2 500 ml ボトル 水', 1000],
+  ['1 500 ml water', 1500],
+  ['water 1 500 ml', 1500]
+] as const)('distinguishes counts from grouped amounts in %s', (text, ml) => {
+  expect(extractFluidIntakeMl(text)).toBe(ml)
+})
+
+it('counts individual yoghurt portions', () => {
+  expect(parseQuantity('2 200g yoghurts')).toEqual({ amount: 400, unit: 'g' })
+})

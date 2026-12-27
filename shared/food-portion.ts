@@ -90,16 +90,29 @@ export function volumeOfUnit(unit: string): Volume | null {
   return VOLUME_NAMES.find(({ match }) => match.test(name))?.volume ?? null
 }
 
+const COUNTED_SIZE = /^([1-9]\d{0,2}) (\d{3})$/
+const CONTAINER =
+  /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
+
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
   const normalized = text.replace(/[０-９Ａ-Ｚａ-ｚ．，]+/g, (part) => part.normalize('NFKC'))
-  return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap(
-    ([, count, amount, unit, times]) => {
-      const volume = volumeOfUnit(unit!)!
-      const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1) * volume.ml
-      return ml > 0 ? [{ ...volume, ml }] : []
-    }
-  )
+  return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap((match) => {
+    const [, count, amount, unit, times] = match
+    const size = COUNTED_SIZE.exec(amount!)
+    const counted =
+      size &&
+      !count &&
+      !times &&
+      (normalized.slice(0, match.index).trim() ||
+        CONTAINER.test(normalized.slice(match.index + match[0].length)))
+    const volume = volumeOfUnit(unit!)!
+    const quantity = counted
+      ? Number(size[1]) * Number(size[2])
+      : (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1)
+    const ml = quantity * volume.ml
+    return ml > 0 ? [{ ...volume, ml }] : []
+  })
 }
 
 /** The number and unit of a quantity such as "150g", "2 cups" or "3 x 40 g"; null for any other text. */
@@ -117,6 +130,12 @@ export function parseQuantity(
     )
   if (!match) return null
   const [, count, number, unit, times] = match
+  const size = COUNTED_SIZE.exec(number!)
+  if (size && !count && !times && unit!.includes(' ') && !volumeOfUnit(unit!)) {
+    const [measure] = unit!.split(' ')
+    if (!SMALL_UNITS.test(measure!) && !volumeOfUnit(measure!)) return null
+    return { amount: Number(size[1]) * Number(size[2]), unit: measure! }
+  }
   // Generated quantity text uses a decimal point. A localized edit with one
   // separator and three trailing digits needs an explicit numeric amount.
   const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && SMALL_UNITS.test(unit!)
