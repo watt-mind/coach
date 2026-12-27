@@ -15,7 +15,9 @@ import { availabilityRepository } from '../../../utils/repositories/availability
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
-import { isZeroLoadHandSet, markHandSetLoad } from '../../../utils/template-load'
+import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
+import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
+import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
 import {
@@ -274,21 +276,26 @@ const activate = async (event: H3Event): Promise<Activation> => {
           workIntensity: workout.workIntensity
         }
       }
+      const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
       const { data } = buildTemplateStructureWriteData({
         structure: workout.structuredWorkout,
-        sportSettings: settingsByType.get(workout.type || 'Ride') || {},
+        sportSettings,
         preservePlannedDuration: workout.durationSec,
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
-      const isHandSetZero = isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
+      const targeting = {
+        ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
+        workoutType: workout.type
+      }
+      const load = findEditedSessionLoad(workout, data.structuredWorkout, targeting, 'keep')
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
-        ...((workout.tss ?? 0) > 0 || isHandSetZero ? { tss: workout.tss } : {}),
+        tss: load ?? data.tss ?? workout.tss,
         // Only the mark tells that a zero was chosen, when the steps are edited later.
-        ...(isHandSetZero && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+        ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
     }
 

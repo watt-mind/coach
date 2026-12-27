@@ -244,6 +244,25 @@ describe('activating a template', () => {
     })
   })
 
+  it('uses the athlete’s FTP for the estimated load of an imported template', async () => {
+    const ride = {
+      dayIndex: 0,
+      title: 'Steady',
+      type: 'Ride',
+      durationSec: 3600,
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }]
+      }
+    }
+    template([ride])
+    await activate(event)
+
+    const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(saved).toMatchObject({ tss: 100, workIntensity: 1 })
+  })
+
   it('copies the load of each workout', async () => {
     const load = { durationSec: 3600, distanceMeters: 30000, tss: 85 }
     template([

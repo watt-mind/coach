@@ -16,6 +16,11 @@ const { db, prepare, schedule, requireAccess } = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../../../../server/utils/db', () => ({ prisma: db }))
+vi.mock('../../../../../../server/utils/repositories/sportSettingsRepository', () => ({
+  sportSettingsRepository: {
+    getForActivityType: async (id: string) => ({ ftp: id === 'coach-1' ? 250 : 200 })
+  }
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'coach-1' }))
 }))
@@ -51,6 +56,28 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
   })
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('recalculates the coach’s estimated load but keeps a chosen one', async () => {
+    const workout = {
+      dayIndex: 0,
+      type: 'Ride',
+      title: 'Threshold',
+      tss: 64,
+      workIntensity: 0.8,
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }]
+      }
+    }
+    const workouts = [workout, { ...workout, tss: 85 }]
+    db.trainingPlan.findFirst.mockResolvedValue({
+      userId: 'coach-1',
+      blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+    })
+
+    await apply('2026-01-05')
+
+    expect(prepare.mock.calls.map(([, , options]) => options.keepTss)).toEqual([false, true])
   })
 
   it.each([
