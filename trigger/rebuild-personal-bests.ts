@@ -26,9 +26,13 @@ export const rebuildPersonalBestsTask = task({
       // A profile read during the rebuild after a deletion queues one that is no longer due.
       const user = await prisma.user.findUnique({
         where: { id: payload.userId },
-        select: { personalBestsBackfilledAt: true }
+        select: { personalBestsBackfilledAt: true, runningRecordsV1At: true }
       })
-      if (user?.personalBestsBackfilledAt) {
+      // A worker of an older version advances only the shared marker; its run times are outdated.
+      if (
+        user?.personalBestsBackfilledAt &&
+        user.personalBestsBackfilledAt.getTime() === user.runningRecordsV1At?.getTime()
+      ) {
         return { success: true, mode: 'backfill', processed: 0 }
       }
       const processed = await pbDetectionService.backfillUserPBs(payload.userId)

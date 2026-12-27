@@ -149,7 +149,8 @@ async function getOptOutReason(delivery: EmailDelivery) {
   if (delivery.templateKey === 'DailyRecommendation') {
     const today = getUserLocalDate(user?.timezone || 'UTC')
     const metadata = delivery.metadata as { localDay?: string } | null
-    if (metadata?.localDay !== formatDateUTC(today, 'yyyy-MM-dd'))
+    // Deliveries queued by v0.5.34 and earlier have no day.
+    if (metadata?.localDay && metadata.localDay !== formatDateUTC(today, 'yyyy-MM-dd'))
       return 'Daily recommendation expired'
     if (!preference?.dailyCoachDays.includes(formatDateUTC(today, 'EEEE').toUpperCase()))
       return 'Daily coaching disabled for this weekday'
