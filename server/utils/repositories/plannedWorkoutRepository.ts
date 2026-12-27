@@ -3,6 +3,21 @@ import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 
+/** What a check together with an update sees of the workout as it is then. */
+const CURRENT_SESSION_SELECT = {
+  date: true,
+  startTime: true,
+  durationSec: true,
+  tss: true,
+  completed: true,
+  completionStatus: true,
+  structureHash: true,
+  lastStructureEditSource: true
+} as const
+export type CurrentSession = Prisma.PlannedWorkoutGetPayload<{
+  select: typeof CURRENT_SESSION_SELECT
+}>
+
 export const plannedWorkoutRepository = {
   /**
    * Throw 400 when a client-sent ID is another user's planned workout. IDs that no longer exist
@@ -88,15 +103,7 @@ export const plannedWorkoutRepository = {
     id: string,
     userId: string,
     data: Prisma.PlannedWorkoutUpdateInput,
-    beforeUpdate?: (
-      current: {
-        date: Date
-        startTime: string | null
-        durationSec: number | null
-        tss: number | null
-      },
-      tx: Prisma.TransactionClient
-    ) => void | Promise<void>,
+    beforeUpdate?: (current: CurrentSession, tx: Prisma.TransactionClient) => void | Promise<void>,
     /** Throws P2025, without saving anything, when the workout does not match it. */
     expected?: { description: string | null; syncStatus?: string | null }
   ) {
@@ -112,7 +119,7 @@ export const plannedWorkoutRepository = {
           await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${id} FOR UPDATE`
           const current = await tx.plannedWorkout.findFirst({
             where: { id, userId },
-            select: { date: true, startTime: true, durationSec: true, tss: true }
+            select: CURRENT_SESSION_SELECT
           })
           if (current) await beforeUpdate(current, tx)
           return await tx.plannedWorkout.update(args)

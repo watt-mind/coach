@@ -45,7 +45,10 @@ import {
 import { isPlannedNote } from '../../shared/planned-note'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { eventRepository } from './repositories/eventRepository'
-import { plannedWorkoutRepository } from './repositories/plannedWorkoutRepository'
+import {
+  plannedWorkoutRepository,
+  type CurrentSession
+} from './repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
@@ -863,9 +866,7 @@ function assertScheduleSeen(
 }
 
 /** Throws when the stored workout is no longer the one that a change was made for. */
-type AssertCurrent = (
-  current: Pick<PlannedWorkout, 'date' | 'startTime' | 'durationSec' | 'tss'>
-) => void
+type AssertCurrent = (current: CurrentSession) => void
 /** The activity of a done workout stays on its day, and the plan with it. */
 function assertMovable(workout: Parameters<typeof isCompletedPlannedWorkout>[0]) {
   if (isCompletedPlannedWorkout(workout)) {
