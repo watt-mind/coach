@@ -152,3 +152,10 @@ it('breaks a tie between equally old strength profiles by id', () => {
   expect(profileFor('Strength', [b, a])).toBe('a')
   expect(profileFor('Strength', [a, b])).toBe('a')
 })
+
+it('uses run thresholds for an empty trail profile and keeps specific trail thresholds', () => {
+  const running = { ...run, thresholdPace: 3.5, lthr: 163 }
+  expect(profileFor('TrailRun', [trail, running])).toBe('run')
+  expect(profileFor('TrailRun', [running, { ...trail, thresholdPace: 3 }])).toBe('trail')
+  expect(profileFor('TrailRun', [trail, { ...road, ftp: 250 }])).toBe('trail')
+})

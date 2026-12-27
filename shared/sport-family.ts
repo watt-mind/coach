@@ -129,9 +129,14 @@ export function findSportProfile<
   const created = (profile: T) => new Date(profile.createdAt ?? 0).getTime()
   const rank = (a: T, b: T) =>
     score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
-  return (
-    matches.sort(rank)[0] ?? settings.filter((profile) => profile.isDefault).sort(rank)[0] ?? null
-  )
+  const match = matches.sort(rank)[0]
+  if (match && !score(match) && family && family !== activityType) {
+    const plain = settings
+      .filter((profile) => !profile.isDefault && profile.types?.includes(family))
+      .sort(rank)[0]
+    if (plain && score(plain)) return plain
+  }
+  return match ?? settings.filter((profile) => profile.isDefault).sort(rank)[0] ?? null
 }
 
 /** What a sport of the selector covers besides itself; `Row` is how Strava's rowing used to be stored. */
