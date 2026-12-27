@@ -211,6 +211,20 @@ describe.each([
     expect(execute).toHaveBeenCalledTimes(2)
   })
 
+  it('does not append the same note twice', async () => {
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute }, update_workout: { execute } },
+      context && { ...context }
+    )
+    const append = (toolCallId: string) =>
+      tools.update_workout_notes!.execute!({ workout_id: 'w', notes: 'Windy' }, { toolCallId })
+    await append('note-1')
+    await tools.update_workout!.execute!({ workout_id: 'w', rpe: 5 }, { toolCallId: 'edit' })
+    await append('note-2')
+
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
   it('does not add the same drink twice', async () => {
     const call = start()
     await call({ ...setWater, mode: 'ADD' })

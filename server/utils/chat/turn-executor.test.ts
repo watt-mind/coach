@@ -1119,6 +1119,7 @@ describe('executeChatTurn approval continuation', () => {
     await executeChatTurn('turn-2', 'run-1')
 
     const { context } = executeToolMock.mock.calls[0]![1]
+    expect(context.isApproved).toBe(true)
     await expect(context.refuseBeforeRun()).resolves.toBe(refusal)
     expect(refuse).toHaveBeenCalledWith('user-1', {
       toolName: approval.toolName,

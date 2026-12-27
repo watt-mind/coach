@@ -58,6 +58,10 @@ export const temporalTools = (_userId: string, timezone: string) => ({
           }
         }
 
+        // "This Monday" is the one of this week, but it can also be said of the one to come.
+        const next = /^\s*this\s/i.test(reference) && resolved.resolvedDate < resolved.baseDate
+        const upcoming = next && adjustCalendarDate(resolved.resolvedDateString, 7)
+
         return {
           success: true,
           reference,
@@ -65,7 +69,12 @@ export const temporalTools = (_userId: string, timezone: string) => ({
           resolved_date: resolved.resolvedDateString,
           timezone,
           assumed_time_of_day: resolved.assumedTimeOfDay,
-          explanation: `Resolved "${reference}" relative to ${resolved.baseDateString}.`
+          explanation: `Resolved "${reference}" relative to ${resolved.baseDateString}.`,
+          ...(upcoming &&
+            upcoming.success && {
+              next_date: upcoming.resolvedDateString,
+              note: `${resolved.resolvedDateString} is over. If the user means a day to come, such as for a plan, use next_date.`
+            })
         }
       }
 

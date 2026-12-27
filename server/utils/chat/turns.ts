@@ -76,6 +76,8 @@ export type ChatToolExecutionContext = {
   roomId: string
   userId: string
   actorUserId?: string
+  /** The athlete approved this action when it was prepared, which can be on an earlier day. */
+  isApproved?: boolean
   /** Returns the result of a refusal when an approved action may not run any more. */
   refuseBeforeRun?: () => Promise<{ success: false; error: string } | null>
 }
@@ -119,6 +121,8 @@ export function buildToolIdempotencyKey(lineageId: string, toolName: string, arg
 /** Tools that save given values over the stored ones, so that running one again adds nothing. */
 export function isOverwritingChatTool(toolName: string, args: any) {
   if (toolName === 'log_hydration_intake') return args?.mode === 'SET'
+  // Appends unless told otherwise
+  if (toolName === 'update_workout_notes') return args?.mode === 'REPLACE'
   return (
     toolName === 'lock_meal_to_plan' ||
     toolName === 'patch_nutrition_items' ||

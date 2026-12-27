@@ -190,10 +190,18 @@ function findPendingApprovalInMetadata(metadata: Record<string, any>, approvalId
   return null
 }
 
-/** The prepared action as it was stored with the answer that asked for the approval. */
+/** The prepared action as it was stored, and the answer that asked for the approval. */
 export async function findPendingApproval(roomId: string, approvalId: string) {
   const draft = await findPendingApprovalMessage(roomId, approvalId)
-  return draft ? findPendingApprovalInMetadata(draft.metadata as any, approvalId) : null
+  if (!draft) return null
+  const metadata = draft.metadata as Record<string, any>
+  return {
+    approval: findPendingApprovalInMetadata(metadata, approvalId),
+    message: {
+      id: draft.id,
+      approvals: Array.isArray(metadata.pendingApprovals) ? metadata.pendingApprovals : []
+    }
+  }
 }
 
 async function findPendingApprovalMessage(roomId: string, approvalId: string) {

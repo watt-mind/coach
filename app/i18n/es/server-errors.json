@@ -41,6 +41,7 @@
   "chat_interrupted_after_changes": "La respuesta se interrumpió después de guardar algunos cambios.",
   "chat_interrupted_retries": "La respuesta se interrumpió y no se pudo recuperar.",
   "chat_draft_replaced": "Este borrador se sustituyó por uno más reciente. Usa el más reciente.",
+  "chat_approval_outdated": "Los datos a los que se aplica cambiaron después de prepararlo. No se guardó nada. Revisa los datos actuales y vuelve a pedir el cambio.",
   "chat_change_declined": "Cancelado. No se cambió nada.",
   "chat_tool_done": "Hecho: {tool}.",
   "chat_tool_done_named": "Hecho: {tool} ({name}).",

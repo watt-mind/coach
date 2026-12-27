@@ -41,6 +41,7 @@
   "chat_interrupted_after_changes": "一部の変更が保存された後に回答が中断されました。",
   "chat_interrupted_retries": "回答が中断され、復旧できませんでした。",
   "chat_draft_replaced": "この下書きは新しいものに置き換えられました。新しい下書きを使ってください。",
+  "chat_approval_outdated": "対象のデータが準備後に変更されました。何も保存されていません。現在のデータを確認して、もう一度変更を依頼してください。",
   "chat_change_declined": "キャンセルしました。何も変更されていません。",
   "chat_tool_done": "完了：{tool}",
   "chat_tool_done_named": "完了：{tool}（{name}）",

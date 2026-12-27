@@ -188,20 +188,21 @@ export const profileUpdateService = {
     }
 
     const measurementWrites: Promise<unknown>[] = []
-    // Saying the same weight twice on one day is one weigh-in
-    const isRecordedToday =
+    // Saying the same weight twice on one day is one weigh-in, unless another came in between
+    const lastToday =
       isWeighIn &&
       weight != null &&
       (await prisma.bodyMeasurementEntry.findFirst({
         where: {
           userId,
           metricKey: 'weight',
-          value: roundToTwoDecimals(weight),
           isDeleted: false,
           recordedAt: { gte: getStartOfDayUTC(currentUser?.timezone || DEFAULT_TIMEZONE) }
         },
-        select: { id: true }
+        orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
+        select: { value: true }
       }))
+    const isRecordedToday = lastToday && lastToday.value === roundToTwoDecimals(weight!)
     if (weightChanged && !isRecordedToday) {
       measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
     }
