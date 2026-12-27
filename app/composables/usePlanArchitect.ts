@@ -7,7 +7,7 @@ import {
   hasOnlySteps,
   scaleStructureToDuration
 } from '#shared/planned-step-scaling'
-import { normalizeWorkoutSport } from '#shared/workout-support-matrix'
+import { isMovedToOtherSport } from '#shared/workout-support-matrix'
 import {
   isUnchangedLegacyPublication,
   isUnusablePlanSlug,
@@ -789,10 +789,15 @@ export function usePlanArchitect(planId: string) {
       return
     }
     const session = editedSession(workout, editingWorkout.value)
-    // Distance and intensity were planned for the other sport
-    if (normalizeWorkoutSport(editingWorkout.value.type) !== normalizeWorkoutSport(workout.type)) {
+    if (isMovedToOtherSport(workout.type, editingWorkout.value.type)) {
       workout.distanceMeters = null
       workout.workIntensity = null
+    } else if (
+      session.structuredWorkout &&
+      session.durationSec !== (Number(workout.durationSec) || 0)
+    ) {
+      // The steps were scaled, so the server works their distance out again
+      workout.distanceMeters = null
     }
     workout.title = editingWorkout.value.title || tPlans.value('architect_default_untitled')
     workout.description = editingWorkout.value.description || ''

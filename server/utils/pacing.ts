@@ -62,7 +62,11 @@ export function providerLapSplits(
   activityType?: string | null
 ) {
   if (!rawJson || typeof rawJson !== 'object') return null
-  const splits = pickProviderSplits(rawJson as Record<string, unknown>, distanceUnits)
+  // A swim is read in metres in either unit, like the splits of a recording
+  const splits = pickProviderSplits(
+    rawJson as Record<string, unknown>,
+    isSwimActivity(activityType) ? null : distanceUnits
+  )
   if (!Array.isArray(splits) || splits.length === 0) return null
 
   return splits

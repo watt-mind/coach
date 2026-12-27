@@ -108,7 +108,8 @@ describe('Strava sync next to Intervals.icu activities', () => {
       source: true,
       date: true,
       type: true,
-      durationSec: true
+      durationSec: true,
+      distanceMeters: true
     })
   })
 

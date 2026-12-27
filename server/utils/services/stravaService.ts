@@ -14,6 +14,7 @@ import {
   normalizeStravaActivity,
   normalizeStravaSportType
 } from '../strava'
+import { refreshCompletedDays } from '../nutrition/refresh-stored-fueling'
 import { withSyncFollowUps } from '../sync-follow-ups'
 import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
@@ -376,6 +377,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
       let pbTypes: string[] = []
       let promotedId: string | undefined
       let clearedMarker: ClearedBackfillMarker | undefined
+      let changedDays: Date[] = []
       const result = await prisma.$transaction(async (tx) => {
         const workout = await tx.workout.findUnique({
           where: {
@@ -391,8 +393,10 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           return { handled: true, message: `Workout ${object_id} not found in DB` }
         }
 
-        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        changedDays = [workout.date]
+        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
           promotedId = promoted
+          if (shownOn) changedDays.push(shownOn)
         })
         pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
         const { plannedWorkoutId } = await tx.workout.delete({
@@ -414,6 +418,7 @@ export async function processStravaWebhookEvent(userId: string, type: string, pa
           console.error('[StravaService] Failed to recalculate training load after delete:', error)
         }
       }
+      if (changedDays.length) await refreshCompletedDays(userId, changedDays, 'StravaWebhook')
       return result
     }
   } else if (object_type === 'athlete') {

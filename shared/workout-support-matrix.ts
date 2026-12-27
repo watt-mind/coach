@@ -277,6 +277,16 @@ export function namedWorkoutSport(type?: string | null): string | null {
   return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
 }
 
+/**
+ * Whether a new type makes the planned distance and intensity those of another sport. A type that
+ * named no sport, such as a plain "Workout", only gets one.
+ */
+export function isMovedToOtherSport(from?: string | null, to?: string | null): boolean {
+  return (
+    namedWorkoutSport(from) !== null && normalizeWorkoutSport(from) !== normalizeWorkoutSport(to)
+  )
+}
+
 export function getSupportLevel(
   sport: WorkoutSport,
   target: TargetKind,

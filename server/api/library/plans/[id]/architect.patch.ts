@@ -699,9 +699,10 @@ export default defineEventHandler(async (event) => {
                   weekIndex: woData.weekIndex,
                   startTime: woData.startTime,
                   fuelingStrategy: woData.fuelingStrategy,
-                  distanceMeters: woData.distanceMeters,
-                  workIntensity: woData.workIntensity,
                   ...fields,
+                  // Steps by heart rate or effort give none, so the planned ones stay
+                  distanceMeters: fields.distanceMeters ?? woData.distanceMeters,
+                  workIntensity: fields.workIntensity ?? woData.workIntensity,
                   managedBy: 'COACH_WATTS',
                   modifiedLocally: true
                 }
