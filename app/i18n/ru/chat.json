@@ -309,7 +309,6 @@
   "planned_blocked": "Идёт генерация структуры — прямое редактирование заблокировано",
   "planned_checking": "Проверка статуса...",
   "planned_generating": "Идёт генерация структуры",
-  "planned_generation_start_failed": "Не удалось запустить генерацию структуры",
   "planned_hide_cues": "Скрыть подсказки",
   "planned_hide_json": "Скрыть исходный JSON",
   "planned_hide_steps": "Скрыть шаги",
