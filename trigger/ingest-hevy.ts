@@ -8,6 +8,7 @@ import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
   discardAdherenceIfSetsChanged,
+  hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
 import { keepManualEdits } from '../server/utils/workout-edits'
@@ -163,10 +164,10 @@ export const ingestHevyTask = task({
           })
           loads.record(existingWorkout, workout)
           await discardAdherenceIfRemeasured(existingWorkout, workout)
-          // Only a workout with a plan has a comparison that new sets can outdate
-          const storedSets = existingWorkout?.plannedWorkoutId
-            ? await readRecordedSets(existingWorkout.id)
-            : null
+          const storedSets =
+            existingWorkout && (workout.plannedWorkoutId || hasSetAnalysis(workout))
+              ? await readRecordedSets(existingWorkout.id)
+              : null
 
           if (!existingWorkout) newWorkouts++
 

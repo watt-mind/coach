@@ -145,14 +145,29 @@ export async function readRecordedSets(workoutId: string) {
   }))
 }
 
-/** Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read. */
+export function hasSetAnalysis(
+  workout: Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>
+) {
+  return Boolean(
+    workout.aiAnalyzedAt ||
+    workout.aiAnalysisStatus === 'COMPLETED' ||
+    workout.aiAnalysisStatus === 'PROCESSING'
+  )
+}
+
+/** Both the analysis and the comparison with the plan use recorded sets. */
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
-  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId'> &
+    Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>
 ) {
-  if (!before || !workout.plannedWorkoutId) return
+  if (!before || (!workout.plannedWorkoutId && !hasSetAnalysis(workout))) return
   if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id))) return
-  await discardPlanAdherence(workout.id)
+  if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id)
+  if (hasSetAnalysis(workout)) {
+    const { workoutRepository } = await import('./repositories/workoutRepository')
+    await workoutRepository.markAnalysisOutdated(workout.id)
+  }
 }
 
 /**
