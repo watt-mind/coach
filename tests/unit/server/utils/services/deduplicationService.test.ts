@@ -3274,3 +3274,34 @@ it.each([40, 80])('bounds comparisons across %i days of manual logs and split fi
     compare.mockRestore()
   }
 })
+
+it.each([40, 80])('checks nearby whole recordings for %i multisport activities', (days) => {
+  const workouts = Array.from({ length: days }, (_, day) => {
+    const start = Date.UTC(2026, 0, day + 1, 12)
+    return [
+      {
+        id: 'whole' + day,
+        source: 'strava',
+        type: 'Triathlon',
+        date: new Date(start + 3 * 3600000 + 120000),
+        durationSec: 7200
+      },
+      ...[0, 1].map((leg) => ({
+        id: day + '-' + leg,
+        source: 'fit_file',
+        externalId: day + '_session_' + leg,
+        type: leg ? 'Ride' : 'Swim',
+        date: new Date(start + leg * 3600000),
+        durationSec: 3600
+      }))
+    ]
+  }).flat()
+  const covers = vi.spyOn(deduplicationService, 'coversAllLegs')
+  try {
+    const { wholeCopyIds } = deduplicationService.findWholeCopies(workouts, new Map())
+    expect(wholeCopyIds.size).toBe(days)
+    expect(covers.mock.calls.length).toBeLessThanOrEqual(2 * days)
+  } finally {
+    covers.mockRestore()
+  }
+})
