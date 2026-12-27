@@ -98,3 +98,33 @@ it('can offer today before a holiday that starts tomorrow', async () => {
     changes: [{ to: '2026-06-10' }]
   })
 })
+
+it('keeps this morning’s ride out of the previous seven and 28 days of training', async () => {
+  vi.useFakeTimers().setSystemTime(new Date('2026-06-10T07:00:00Z'))
+  db.plannedWorkout.findMany.mockImplementation(({ where }) =>
+    [-3, -2, -1, 2].map(session).filter((s) => !where.id || where.id.in.includes(s.id))
+  )
+  db.workout.findMany.mockResolvedValue([
+    { date: day(-12), tss: 100 },
+    { date: new Date('2026-06-09T22:30:00Z'), type: 'Ride', tss: 220 }
+  ])
+  db.planProposal.findFirst.mockResolvedValue({
+    status: 'OPEN',
+    kind: 'LOW_WEEK',
+    changes: [
+      {
+        action: 'SHORTEN',
+        workoutId: '2',
+        date: '2026-06-12',
+        fromSec: 3600,
+        toSec: 2100,
+        fromTss: 100
+      }
+    ]
+  })
+
+  expect(await getCurrentPlanProposal('u', 'Asia/Tokyo')).toMatchObject({
+    kind: 'LOW_WEEK',
+    changes: [expect.objectContaining({ workoutId: '2', toSec: 2100 })]
+  })
+})

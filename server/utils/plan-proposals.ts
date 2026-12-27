@@ -123,8 +123,10 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   ])
 
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
-  const weekStart = formatDateUTC(from)
-  const thisWeek = workouts.filter((workout) => localDay(workout) >= weekStart)
+  const startOfToday = getStartOfDaysAgoUTC(timezone, 0, now)
+  const weekStart = getStartOfDaysAgoUTC(timezone, PAST_DAYS, now)
+  const lastMonth = workouts.filter(({ date }) => date < startOfToday)
+  const lastWeek = lastMonth.filter(({ date }) => date >= weekStart)
   const trainedDays = new Set(workouts.map(localDay))
   const unplanned = workouts
     .filter((w) => !w.plannedWorkoutId)
@@ -201,8 +203,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
         session,
         date.getTime() === today.getTime() ? hour! * 60 + minute! : 0
       ),
-    weekTss: thisWeek.reduce((total, workout) => total + getStressScore(workout), 0),
-    monthTss: workouts.reduce((total, workout) => total + getStressScore(workout), 0)
+    weekTss: lastWeek.reduce((total, workout) => total + getStressScore(workout), 0),
+    monthTss: lastMonth.reduce((total, workout) => total + getStressScore(workout), 0)
   }
 }
 
