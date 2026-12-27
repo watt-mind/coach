@@ -1,22 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, dispatch, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(() => {
-  vi.stubGlobal('defineEventHandler', (fn: any) => fn)
-  vi.stubGlobal('defineRouteMeta', () => {})
-  vi.stubGlobal('readBody', async (event: any) => event.body)
-  vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
-  return {
-    create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
-    dispatch: vi.fn(async (..._args: any[]) => ({ id: 'run-1' })),
-    findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
-    findNutrition: vi.fn(async (_args: any) => [{ id: 'nutrition-1' }]),
-    findFirstTemplate: vi.fn(
-      async (_args: any): Promise<{ id: string; [key: string]: any } | null> => ({
-        id: 'tpl-ok'
-      })
-    )
+const { create, findReport, dispatch, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(
+  () => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('defineRouteMeta', () => {})
+    vi.stubGlobal('readBody', async (event: any) => event.body)
+    vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+    return {
+      create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
+      findReport: vi.fn(async (_args: any): Promise<any> => null),
+      dispatch: vi.fn(async (..._args: any[]) => ({ id: 'run-1' })),
+      findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
+      findNutrition: vi.fn(async (_args: any) => [{ id: 'nutrition-1' }]),
+      findFirstTemplate: vi.fn(
+        async (_args: any): Promise<{ id: string; [key: string]: any } | null> => ({
+          id: 'tpl-ok'
+        })
+      )
+    }
   }
-})
+)
 vi.mock('../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'user-1' } })
 }))
@@ -24,7 +27,7 @@ vi.mock('../../../../server/utils/db', () => {
   const prisma = {
     $queryRaw: vi.fn(),
     $transaction: (run: any) => run(prisma),
-    report: { create, findMany: async () => [] },
+    report: { create, findUnique: findReport, findMany: async () => [] },
     workout: { findMany: findWorkouts },
     nutrition: { findMany: findNutrition },
     reportTemplate: { findFirst: findFirstTemplate }
@@ -83,6 +86,32 @@ describe('custom report of the last N days', () => {
         timezone: 'UTC'
       })
     }
+  })
+
+  it('answers a repeated request with its report, also without allowance left (CW-1514)', async () => {
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const { assertQuotaAllowed } = await import('../../../../server/utils/quotas/http')
+    const config = { dataType: 'workouts', timeframeType: 'days', days: 1 }
+    const requestId = '11111111-1111-4111-8111-111111111111'
+    const post = (id?: unknown) =>
+      handler({ body: { type: 'CUSTOM', config, requestId: id } } as any) as Promise<any>
+    dispatch.mockClear()
+    create.mockClear()
+
+    await post(requestId)
+    const { id } = create.mock.calls[0]![0].data
+    findReport.mockImplementation(async ({ where }) =>
+      where.id === id ? { id, type: 'CUSTOM', status: 'PROCESSING' } : null
+    )
+    vi.mocked(assertQuotaAllowed).mockRejectedValueOnce(new Error('quota'))
+    await expect(post(requestId)).resolves.toMatchObject({ success: true, reportId: id })
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+
+    vi.mocked(assertQuotaAllowed).mockReset()
+    await expect(post('x')).rejects.toMatchObject({ statusCode: 400 })
+    await post(null)
+    expect(create.mock.calls[1]![0].data).not.toHaveProperty('id')
   })
 
   it('reaches to the end of today, where a workout logged without a time may lie', async () => {

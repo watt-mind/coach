@@ -765,6 +765,20 @@ function poolDistance(session: any, lengths: any[] = []): number {
   return (swum || session.num_active_lengths || 0) * (session.pool_length || 0)
 }
 
+/** The active time of a session in seconds, worked out when the file does not state it. */
+export function fitSessionDuration(
+  session: any,
+  fitData: FitData,
+  measured = reconstructSessionFromRecords(fitData.records, fitData.events)
+): number | undefined {
+  if (session.total_timer_time) return session.total_timer_time
+  const pausedSec = findPauses({ ...fitData, sessions: [session] }).reduce(
+    (sum, { from, to }) => sum + to - from,
+    0
+  )
+  return Math.max(0, (session.total_elapsed_time || 0) - pausedSec) || measured?.total_timer_time
+}
+
 /**
  * The session with the values that it does not state worked out from its records, one by one.
  * Calories and ascent stay open. Power is only filled in where the meter covers the workout.
@@ -776,16 +790,9 @@ export function completeFitSession(
   powerReadings: PowerReadings | null
 ) {
   const measured = reconstructSessionFromRecords(fitData.records, fitData.events)
-  const pausedSec = findPauses({ ...fitData, sessions: [session] }).reduce(
-    (sum, { from, to }) => sum + to - from,
-    0
-  )
   const completed = {
     ...session,
-    total_timer_time:
-      session.total_timer_time ||
-      Math.max(0, (session.total_elapsed_time || 0) - pausedSec) ||
-      measured?.total_timer_time,
+    total_timer_time: fitSessionDuration(session, fitData, measured),
     total_distance:
       session.total_distance ??
       (measured?.total_distance || poolDistance(session, fitData.lengths) || undefined),

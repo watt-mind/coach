@@ -10,6 +10,7 @@ import { nutritionPlanService } from '../../utils/services/nutritionPlanService'
 import { getUserNutritionSettings } from '../../utils/nutrition/settings'
 import {
   getUserTimezone,
+  isValidCalendarDate,
   parseDateTimeInTimezone,
   parseIsoDateOrTimestamp,
   toStoredDay
@@ -21,7 +22,9 @@ import {
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
 import {
+  appliedUploadEntry,
   appliedUploads,
+  hasAppliedUpload,
   withAppliedUploads,
   withProviderSnapshot
 } from '../../utils/nutrition/synced-day'
@@ -46,11 +49,16 @@ const foodItemSchema = z.object({
   quantity: z.string().optional()
 })
 
+const hashOf = (content: unknown) => createHash('sha256').update(JSON.stringify(content))
+
 /** The same ID each time the same content is sent, shaped as a UUID. */
 function contentId(content: unknown) {
-  const hex = createHash('sha256').update(JSON.stringify(content)).digest('hex')
+  const hex = hashOf(content).digest('hex')
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
+
+/** The same moment lies up to two calendar days apart in the outermost time zones. */
+const MAX_DAY_SHIFT_MS = 2 * 24 * 60 * 60 * 1000
 
 const nutritionUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
@@ -135,7 +143,7 @@ defineRouteMeta({
               requestId: {
                 type: 'string',
                 description:
-                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again after an error: it is then applied only once. Use a new ID for each correction.'
+                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again within 7 days after an error: it is then applied only once. Use a new ID for each correction.'
               },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
               calories: { type: 'integer', description: 'Optional override for daily total' },
@@ -211,7 +219,13 @@ export default defineEventHandler(async (event) => {
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
   // With its content, so that a correction under the same ID still counts.
-  const uploadKey = requestId && contentId([source, requestId, targetDate, items, totals])
+  // The date as sent: the day it stands for changes with the athlete's time zone.
+  const uploadKey =
+    requestId && hashOf([source, requestId, date, items, totals]).digest('base64url').slice(0, 16)
+  // Days stored before have a key with the day.
+  const uploadKeys = uploadKey
+    ? [uploadKey, contentId([source, requestId, targetDate, items, totals])]
+    : []
 
   // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
   // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
@@ -267,14 +281,27 @@ export default defineEventHandler(async (event) => {
   }
 
   // Safe to repeat: a retry does it again, in case the first request stopped after saving
-  const refreshPlan = async () => {
+  const refreshPlan = async (day = targetDate) => {
     try {
-      await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
+      await metabolicService.calculateFuelingPlanForDate(userId, day, {
         persist: true
       })
-      await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
+      await nutritionPlanService.reconcileLoggedMealsForDate(userId, day, timezone)
     } catch (err) {
       console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
+    }
+  }
+
+  if (uploadKey && !isValidCalendarDate(date)) {
+    // The first request can have counted for another day, in another time zone.
+    const nearbyDays = await nutritionRepository.getForUser(userId, {
+      startDate: new Date(targetDate.getTime() - MAX_DAY_SHIFT_MS),
+      endDate: new Date(targetDate.getTime() + MAX_DAY_SHIFT_MS)
+    })
+    const appliedTo = nearbyDays.find((day) => hasAppliedUpload(day.rawJson, [uploadKey]))
+    if (appliedTo) {
+      await refreshPlan(appliedTo.date)
+      return { success: true, data: appliedTo }
     }
   }
 
@@ -283,7 +310,7 @@ export default defineEventHandler(async (event) => {
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
     const applied = appliedUploads(existing?.rawJson)
-    if (existing && uploadKey && applied.includes(uploadKey)) {
+    if (existing && hasAppliedUpload(existing.rawJson, uploadKeys)) {
       await refreshPlan()
       return { success: true, data: existing }
     }
@@ -330,7 +357,7 @@ export default defineEventHandler(async (event) => {
       ...finalMeals,
       rawJson: withAppliedUploads(
         withProviderSnapshot(rawJson, existing?.rawJson),
-        uploadKey ? [...applied, uploadKey] : applied
+        uploadKey ? [...applied, appliedUploadEntry(uploadKey)] : applied
       )
     }
 

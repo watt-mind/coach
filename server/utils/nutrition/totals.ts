@@ -237,13 +237,14 @@ function lastSyncedWaterMl(rawJson: any): number {
 
 /**
  * The part of the stored water total that no logged item explains: a synced or uploaded total. Food
- * logged on top leaves it as it is.
+ * logged on top leaves it as it is. Negative when the total was set to less than the items hold.
  */
 export function waterBeyondItems(day: Record<string, any>): number {
   const total = toNumber(day.waterMl)
   const syncedMl = lastSyncedWaterMl(day.rawJson)
   if (syncedMl > 0 && total === mergeSyncedWaterMl(syncedMl, day)) return syncedMl
-  return Math.max(0, total - Math.round(recalculateNutritionTotals(day).waterMl))
+  if (day.waterMl == null) return 0
+  return total - Math.round(recalculateNutritionTotals(day).waterMl)
 }
 
 /** The fluid of each logged food that counts towards the water total, in no particular order. */

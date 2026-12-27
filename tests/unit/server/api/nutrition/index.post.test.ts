@@ -24,7 +24,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   CONCURRENT_UPDATE_CONFLICT: Symbol('conflict'),
-  nutritionRepository: { getByDate: vi.fn(), saveWithVersionCheck: vi.fn() }
+  nutritionRepository: { getByDate: vi.fn(), getForUser: vi.fn(), saveWithVersionCheck: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/nutrition/settings', () => ({
@@ -461,6 +461,71 @@ describe('POST /api/nutrition meal bucketing', () => {
       await expect(post({ ...first, requestId, calories: 1500 })).resolves.toMatchObject({
         calories: 1500
       })
+    })
+
+    it('applies it once after 50 corrections, but not a week later (CW-1514)', async () => {
+      vi.useFakeTimers({ now: new Date('2026-07-21T08:00:00Z'), toFake: ['Date'] })
+      try {
+        scalarDay()
+        const total = { requestId: 'total', calories: 1000 }
+        await post(total)
+        for (let i = 1; i <= 60; i++) await post({ requestId: `c${i}`, calories: 1000 + i })
+        const data = await post(total)
+        expect(data.calories).toBe(1060)
+        expect(JSON.stringify(data.rawJson).length).toBeLessThan(61 * 30)
+
+        vi.setSystemTime(new Date('2026-07-29T08:00:00Z'))
+        const later = await post({ requestId: 'late', calories: 1100 })
+        expect(later.rawJson.appliedUploads).toHaveLength(1)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('recognizes an upload that was stored with the earlier form of its key', async () => {
+      const { createHash } = await import('node:crypto')
+      const content = ['manual', 'total', new Date('2026-07-21'), [], { calories: 1000 }]
+      const hex = createHash('sha256').update(JSON.stringify(content)).digest('hex')
+      const key = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+      vi.mocked(nutritionRepository.getByDate).mockResolvedValue({
+        calories: 1200,
+        rawJson: { appliedUploads: [key] }
+      } as any)
+      const data = await post({ requestId: 'total', calories: 1000 })
+      expect(data.calories).toBe(1200)
+    })
+
+    it('finds the day of the first request after a change of time zone (CW-1514)', async () => {
+      const days = new Map<string, any>()
+      vi.mocked(nutritionRepository.getByDate).mockImplementation(
+        async (_user, date) => days.get(date.toISOString()) ?? null
+      )
+      vi.mocked(nutritionRepository.getForUser).mockImplementation((async (
+        _user: string,
+        { startDate, endDate }: any
+      ) => [...days.values()].filter((d) => d.date >= startDate && d.date <= endDate)) as any)
+      vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation((async (
+        _user: string,
+        date: Date,
+        stored: any,
+        data: any
+      ) => {
+        const day = { ...stored, ...data, date }
+        days.set(date.toISOString(), day)
+        return day
+      }) as any)
+      const total = { date: '2026-01-02T03:00:00Z', requestId: 'total', calories: 1800 }
+
+      vi.mocked(getUserTimezone).mockResolvedValue('Asia/Tokyo')
+      await post({ date: '2026-01-02', calories: 2500 })
+      vi.mocked(getUserTimezone).mockResolvedValue('America/Los_Angeles')
+      await post(total)
+      vi.mocked(getUserTimezone).mockResolvedValue('Asia/Tokyo')
+      const repeated = await post(total)
+      vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+
+      expect(repeated.date).toEqual(new Date('2026-01-01'))
+      expect([...days.values()].map((day) => day.calories)).toEqual([2500, 1800])
     })
 
     it.each([undefined, 7, ''])('works as before with %j', async (requestId) => {

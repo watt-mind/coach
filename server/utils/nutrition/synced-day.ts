@@ -66,23 +66,40 @@ export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
   return { ...metadata, ...snapshot }
 }
 
-/** More than an app sends for one day while it still repeats a request. */
-const MAX_APPLIED_UPLOADS = 50
+/** How long an app can repeat an upload with a request ID. */
+const UPLOAD_RETRY_MS = 7 * 24 * 60 * 60 * 1000
+/** Only keeps the row small: more than one upload a minute for a whole day. */
+const MAX_APPLIED_UPLOADS = 2000
+/** Entries from before they had a time. */
+const MAX_UNTIMED_UPLOADS = 50
 
-/** The uploads with a request ID that this day already holds, as keys. */
+/** The uploads with a request ID that this day already holds, as `key@minute` in base 36. */
 export const appliedUploads = (rawJson: unknown): string[] => {
-  const keys = (rawJson as Day | null | undefined)?.appliedUploads
-  return Array.isArray(keys) ? keys : []
+  const entries = (rawJson as Day | null | undefined)?.appliedUploads
+  return Array.isArray(entries) ? entries : []
+}
+
+export const hasAppliedUpload = (rawJson: unknown, keys: string[]) =>
+  appliedUploads(rawJson).some((entry) => keys.includes(entry.split('@')[0]!))
+
+export const appliedUploadEntry = (key: string) =>
+  `${key}@${Math.floor(Date.now() / 60_000).toString(36)}`
+
+function withoutExpired(entries: string[]) {
+  const oldest = Math.floor((Date.now() - UPLOAD_RETRY_MS) / 60_000)
+  const untimed = entries.filter((entry) => !entry.includes('@'))
+  const timed = entries.filter((entry) => parseInt(entry.split('@')[1] ?? '', 36) >= oldest)
+  return [...untimed.slice(-MAX_UNTIMED_UPLOADS), ...timed.slice(-MAX_APPLIED_UPLOADS)]
 }
 
 /** Notes uploads in `rawJson`, so that the write that applies one also tells that it did. */
-export function withAppliedUploads(rawJson: unknown, keys: string[]) {
-  if (keys.length === 0) return rawJson
+export function withAppliedUploads(rawJson: unknown, entries: string[]) {
+  if (entries.length === 0) return rawJson
   const metadata =
     rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
       ? { uploaded: rawJson }
       : (rawJson as Day | null)
-  return { ...metadata, appliedUploads: keys.slice(-MAX_APPLIED_UPLOADS) }
+  return { ...metadata, appliedUploads: withoutExpired(entries) }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>
