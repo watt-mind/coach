@@ -5,12 +5,14 @@ const {
   syncQueueUpdateMany,
   syncQueueUpdate,
   processSyncQueueItem,
+  failInterruptedPublication,
   plannedWorkoutFindMany
 } = vi.hoisted(() => ({
   syncQueueFindMany: vi.fn(),
   syncQueueUpdateMany: vi.fn(),
   syncQueueUpdate: vi.fn(),
   processSyncQueueItem: vi.fn(),
+  failInterruptedPublication: vi.fn(),
   plannedWorkoutFindMany: vi.fn(async () => [] as { id: string }[])
 }))
 
@@ -26,7 +28,8 @@ vi.mock('../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../server/utils/intervals-sync', () => ({
-  processSyncQueueItem
+  processSyncQueueItem,
+  failInterruptedPublication
 }))
 
 vi.mock('../../../trigger/init', () => ({}))

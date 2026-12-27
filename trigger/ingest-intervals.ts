@@ -19,7 +19,8 @@ import {
   integrationDisconnectedResult,
   writeSyncStatus
 } from '../server/utils/integration-sync-status'
-import { registerTaskHandler } from '../server/utils/task-registry'
+import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
+import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
 
 /** What the day targets depend on, per planned workout. Never throws. */
 async function snapshotPlannedWorkouts(userId: string, start: Date, end: Date) {
@@ -50,6 +51,7 @@ type IngestIntervalsPayload = {
   startDate: string
   endDate: string
   manualSync?: boolean
+  partOfSyncAll?: boolean
 }
 
 export async function runIngestIntervals(
@@ -76,6 +78,21 @@ export async function runIngestIntervals(
       endDate
     })
     return integrationDisconnectedResult('Intervals.icu', payload)
+  }
+
+  // As in a sync of all providers, which does it itself: the changes of the athlete go out before
+  // the import reads the calendar. A repeated run must not use up their attempts.
+  if (
+    manualSync &&
+    !payload.partOfSyncAll &&
+    (getCurrentTaskExecution()?.attemptNumber ?? 1) === 1
+  ) {
+    try {
+      const queueRun = await dispatchTaskAndWait('process-sync-queue', { retryUserId: userId })
+      if (!queueRun.ok) throw queueRun.error
+    } catch (error) {
+      logger.warn('Failed to send the waiting changes to Intervals.icu', { error })
+    }
   }
 
   // Update sync status. The row can be deleted between the fetch above and this

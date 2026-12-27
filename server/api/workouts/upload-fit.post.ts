@@ -350,9 +350,15 @@ export default defineEventHandler(async (event) => {
           !existing.workout.externalId.startsWith('health_')
         if (existing.workoutId && stableExternalId) {
           // Backfill durable platform identity for a hash duplicate created by
-          // an older client/server version that used a filename-derived id.
+          // an older client/server version that used a filename-derived id. A workout that belongs
+          // to another session keeps the id by which that one is corrected.
           await prisma.workout.updateMany({
-            where: { id: existing.workoutId, userId: user.id, source: 'fit_file' },
+            where: {
+              id: existing.workoutId,
+              userId: user.id,
+              source: 'fit_file',
+              NOT: { externalId: { startsWith: 'health_' } }
+            },
             data: { externalId: stableExternalId }
           })
         } else if (!existing.workoutId || canRestore) {

@@ -719,6 +719,8 @@ async function saveCreatedWorkoutEventId(
   }
 }
 
+const MAX_SYNC_ATTEMPTS = 3
+
 function syncQueueClaim(queueItem: any) {
   return {
     id: queueItem.id,
@@ -773,6 +775,51 @@ async function isOnlyFirstPublication(queueItem: any, current: PlannedWorkout) {
     }
   })
   return newer === 0
+}
+
+/** Shows the athlete that a change could not be sent, after its last attempt. */
+async function markPublicationFailed(
+  queueItem: any,
+  message: string,
+  workoutWhere: Prisma.PlannedWorkoutWhereInput = {}
+) {
+  if (queueItem.operation === 'DELETE') return
+  const data = {
+    syncStatus: 'FAILED',
+    syncError: `Failed after ${MAX_SYNC_ATTEMPTS} attempts: ${message}`
+  }
+  if (queueItem.entityType === 'planned_workout') {
+    // A stale failure must not mark a newer edit FAILED.
+    await prisma.plannedWorkout.updateMany({
+      where: {
+        id: queueItem.entityId,
+        ...(typeof queueItem.structureRevision === 'number' && {
+          structureRevision: queueItem.structureRevision
+        }),
+        ...workoutWhere
+      },
+      data
+    })
+  } else if (queueItem.entityType === 'racing_event') {
+    // A newer edit may have been published meanwhile.
+    await prisma.event.updateMany({
+      where: { id: queueItem.entityId, syncStatus: 'PENDING' },
+      data
+    })
+  }
+}
+
+/** The same for an item whose last attempt ended without a word, such as when the worker stopped. */
+export async function failInterruptedPublication(queueItem: any, message: string) {
+  if (queueItem.entityType === 'planned_workout' && queueItem.operation === 'CREATE') {
+    const current = await prisma.plannedWorkout.findUnique({ where: { id: queueItem.entityId } })
+    // An edit since then left its publication to this item
+    if (current && (await isOnlyFirstPublication(queueItem, current))) {
+      queueItem = { ...queueItem, structureRevision: current.structureRevision }
+    }
+  }
+  // The attempt may have published the workout before it stopped.
+  await markPublicationFailed(queueItem, message, { syncStatus: 'PENDING' })
 }
 
 async function runSyncQueueItem(queueItem: any): Promise<boolean> {
@@ -932,12 +979,11 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
 
     // Update failure count
     const newAttempts = queueItem.attempts + 1
-    const maxAttempts = 3
 
     const failed = await prisma.syncQueue.updateMany({
       where: claimWhere,
       data: {
-        status: newAttempts >= maxAttempts ? 'FAILED' : 'PENDING',
+        status: newAttempts >= MAX_SYNC_ATTEMPTS ? 'FAILED' : 'PENDING',
         error: error.message,
         attempts: newAttempts,
         lastAttempt: new Date()
@@ -947,29 +993,8 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
     if (failed.count === 0) return false
 
     // Update entity with error if permanently failed
-    if (newAttempts >= maxAttempts) {
-      if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
-        // A stale failure must not mark a newer edit FAILED.
-        await prisma.plannedWorkout.updateMany({
-          where:
-            typeof queueItem.structureRevision === 'number'
-              ? { id: queueItem.entityId, structureRevision: queueItem.structureRevision }
-              : { id: queueItem.entityId },
-          data: {
-            syncStatus: 'FAILED',
-            syncError: `Failed after ${maxAttempts} attempts: ${error.message}`
-          }
-        })
-      } else if (queueItem.entityType === 'racing_event' && queueItem.operation !== 'DELETE') {
-        // A newer edit may have been published meanwhile.
-        await prisma.event.updateMany({
-          where: { id: queueItem.entityId, syncStatus: 'PENDING' },
-          data: {
-            syncStatus: 'FAILED',
-            syncError: `Failed after ${maxAttempts} attempts: ${error.message}`
-          }
-        })
-      }
+    if (newAttempts >= MAX_SYNC_ATTEMPTS) {
+      await markPublicationFailed(queueItem, error.message)
     }
 
     return false

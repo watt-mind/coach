@@ -7,6 +7,7 @@ import {
 } from '../server/utils/workouts-to-deduplicate'
 import { groupByRecording } from '../server/utils/repeated-uploads'
 import { recalculateStressAfterDate } from '../server/utils/calculate-workout-stress'
+import { shouldAutoDeduplicateWorkoutsAfterIngestion } from '../server/utils/ingestion-settings'
 import { userDeduplicationQueue } from './queues'
 import {
   DEDUPLICATE_WORKOUT_SELECT,
@@ -27,6 +28,8 @@ type Payload = {
   reviewedGroups?: ReviewedGroup[]
   /** Automatic deduplication is off: only look for workouts to analyze. */
   analysisOnly?: boolean
+  /** Started by an import, so it only merges while the athlete has that switched on. */
+  automatic?: boolean
 }
 type RunContext = { ctx: { attempt: { number: number }; run: { maxAttempts?: number } } }
 
@@ -79,7 +82,11 @@ export const deduplicateWorkoutsTask = task({
         logger.log('Resolved user ID', { actualUserId })
       }
 
-      if (payload.analysisOnly) {
+      // The run starts some time after the import, and the athlete can use the switch meanwhile.
+      const analysisOnly = payload.automatic
+        ? !(await shouldAutoDeduplicateWorkoutsAfterIngestion(actualUserId))
+        : payload.analysisOnly
+      if (analysisOnly) {
         analysisScanned = true
         const analysis = await enqueueAutomaticWorkoutAnalysesForUser(actualUserId)
         logger.log('🤖 [Auto-Analyze] Enqueue complete', analysis)

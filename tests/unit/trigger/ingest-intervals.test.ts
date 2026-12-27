@@ -27,8 +27,12 @@ const {
   loggerError,
   plannedFindMany,
   refreshStoredFuelingPlans,
-  refreshFuelingAfterImport
+  refreshFuelingAfterImport,
+  getCurrentTaskExecution,
+  dispatchTaskAndWait
 } = vi.hoisted(() => ({
+  getCurrentTaskExecution: vi.fn(),
+  dispatchTaskAndWait: vi.fn(async () => ({ ok: true })),
   integrationFindUnique: vi.fn(),
   integrationUpdate: vi.fn(),
   settingsRows: vi.fn(),
@@ -102,7 +106,12 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 
 vi.mock('../../../server/utils/task-runtime', () => ({ yieldTaskHeartbeat }))
 
-vi.mock('../../../server/utils/task-registry', () => ({ registerTaskHandler }))
+vi.mock('../../../server/utils/task-registry', () => ({
+  registerTaskHandler,
+  getCurrentTaskExecution
+}))
+
+vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTaskAndWait }))
 
 const PAYLOAD = {
   userId: 'user-1',
@@ -141,6 +150,27 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     shouldIngestWellness.mockReturnValue(false)
     isNutritionTrackingEnabled.mockResolvedValue(false)
     yieldTaskHeartbeat.mockResolvedValue(undefined)
+  })
+
+  it.each([
+    ['sent before an import that the athlete starts', { manualSync: true }, 1, 1],
+    ['left alone when the import is repeated', { manualSync: true }, 2, 0],
+    ['left to a sync of all providers', { manualSync: true, partOfSyncAll: true }, 1, 0],
+    ['left alone by an automatic import', {}, 1, 0]
+  ])('has the waiting changes %s', async (_name, payload, attemptNumber, runs) => {
+    getCurrentTaskExecution.mockReturnValue({ attemptNumber })
+    const { runIngestIntervals } = await importTask()
+    await runIngestIntervals({ ...PAYLOAD, ...payload })
+
+    expect(dispatchTaskAndWait).toHaveBeenCalledTimes(runs)
+    if (runs) {
+      expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', {
+        retryUserId: 'user-1'
+      })
+      expect(dispatchTaskAndWait.mock.invocationCallOrder[0]).toBeLessThan(
+        syncPlannedWorkouts.mock.invocationCallOrder[0]!
+      )
+    }
   })
 
   it('exits cleanly without throwing when the integration no longer exists', async () => {
