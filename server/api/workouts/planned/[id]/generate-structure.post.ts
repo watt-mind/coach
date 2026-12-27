@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       userId: true,
       title: true,
       date: true,
+      type: true,
       user: {
         select: {
           isAdmin: true,
@@ -40,6 +41,10 @@ export default defineEventHandler(async (event) => {
   // Verify ownership
   if (workout.userId !== userId) {
     throw createError({ statusCode: 403, message: 'Access denied' })
+  }
+
+  if (workout.type === 'Rest') {
+    throw createError({ statusCode: 400, message: 'A rest day has no workout steps to generate' })
   }
 
   // 0. Quota Check

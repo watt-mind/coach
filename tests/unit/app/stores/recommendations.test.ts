@@ -223,4 +223,22 @@ describe('generation outcomes', () => {
     expect(reports.hasMore).toBe(false)
     expect(fetchPage).toHaveBeenLastCalledWith('/api/reports', { query: { limit: 21, offset: 20 } })
   })
+
+  it('names the run of a follow-up and stops waiting when another tab asked first', async () => {
+    const fetch = vi.fn(async (url: string, options?: { method?: string }) => {
+      if (url === '/api/recommendations/today' && options?.method === 'POST') {
+        return { duplicate: true }
+      }
+      return url.includes('planned') ? [] : null
+    })
+    vi.stubGlobal('$fetch', fetch)
+    tasks.toast = vi.fn()
+    const store = useRecommendationStore()
+    await tasks.completed.get('generate-ad-hoc-workout')!({ id: 'run-1', output: {} })
+    await vi.waitFor(() => expect(store.generating).toBe(false))
+    expect(fetch).toHaveBeenCalledWith('/api/recommendations/today', {
+      method: 'POST',
+      body: { userFeedback: undefined, followUpOf: 'run-1' }
+    })
+  })
 })

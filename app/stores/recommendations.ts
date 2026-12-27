@@ -94,16 +94,23 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     }
   }
 
-  async function generateTodayRecommendation(userFeedback?: string) {
+  /** `followUpOf` is the run that led to this request; the server takes one request per run. */
+  async function generateTodayRecommendation(userFeedback?: string, followUpOf?: string) {
     if (generating.value) return
 
     generating.value = true
     try {
-      await ($fetch as any)('/api/recommendations/today', {
+      const response = await ($fetch as any)('/api/recommendations/today', {
         method: 'POST',
-        body: { userFeedback }
+        body: { userFeedback, followUpOf }
       })
       refreshRuns()
+      if (response?.duplicate) {
+        // Another tab asked first; its run reports here as well.
+        generating.value = false
+        await fetchTodayRecommendation({ background: true })
+        return
+      }
 
       showDashboardProgressToast(
         toast,
@@ -205,7 +212,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     )
   }
 
-  async function finishWorkout(outcome: ReturnType<typeof generationOutcome>) {
+  async function finishWorkout(outcome: ReturnType<typeof generationOutcome>, runId?: string) {
     generatingAdHoc.value = false
     if (outcome === 'skipped') return
     if (outcome === 'failed') {
@@ -218,7 +225,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     }
     await fetchTodayWorkout()
     toast.add({ title: t('store_workout_ready'), color: 'success' })
-    await generateTodayRecommendation()
+    await generateTodayRecommendation(undefined, runId)
   }
   onTaskCompleted('recommend-today-activity', (run) =>
     finishRecommendation(generationOutcome(run.output))
@@ -226,7 +233,9 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   onTaskFailed('recommend-today-activity', () => finishRecommendation('failed'), {
     statuses: GENERATION_FAILURE_STATUSES
   })
-  onTaskCompleted('generate-ad-hoc-workout', (run) => finishWorkout(generationOutcome(run.output)))
+  onTaskCompleted('generate-ad-hoc-workout', (run) =>
+    finishWorkout(generationOutcome(run.output), run.id)
+  )
   onTaskFailed('generate-ad-hoc-workout', () => finishWorkout('failed'), {
     statuses: GENERATION_FAILURE_STATUSES
   })

@@ -6,6 +6,7 @@ import { activityRecommendationRepository } from '../../utils/repositories/activ
 import { checkQuota } from '../../utils/quotas/engine'
 import { logManualRecommendation } from '../../utils/recommendation-inputs'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
+import { getRedisConnection } from '../../utils/queue'
 
 defineRouteMeta({
   openAPI: {
@@ -22,6 +23,7 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 jobId: { type: 'string' },
+                duplicate: { type: 'boolean' },
                 recommendationId: { type: 'string' },
                 message: { type: 'string' }
               }
@@ -40,60 +42,75 @@ export default defineEventHandler(async (event) => {
     const user = await requireAuth(event, ['recommendation:read'])
     const userId = user.id
 
-    // 0. Quota Check
-    try {
-      await checkQuota(userId, 'activity_recommendation')
-    } catch (error: any) {
-      if (error.statusCode === 429) {
-        throw createError({
-          statusCode: 429,
-          message: error.message || 'Quota exceeded for activity recommendation.',
-          data: error.data
-        })
-      }
-      throw error
-    }
-
-    const timezone = await getUserTimezone(userId)
-    const today = getUserLocalDate(timezone)
-
     const body = await readBody(event)
     const userFeedback = body?.userFeedback
 
-    await logManualRecommendation(userId, today)
+    // Every open tab hears of the run that calls for new advice, and each one asks for it.
+    const followUpKey =
+      typeof body?.followUpOf === 'string'
+        ? `recommendation-follow-up:${userId}:${body.followUpOf}`
+        : null
+    if (followUpKey && !(await getRedisConnection().set(followUpKey, '1', 'EX', 86_400, 'NX'))) {
+      return { success: true, duplicate: true }
+    }
 
-    // Create a PENDING recommendation record immediately
-    const recommendation = await activityRecommendationRepository.createProcessingPlaceholder(
-      userId,
-      today
-    )
-
-    // Trigger background job with the recommendation ID
-    const handle = await dispatchTask(
-      'recommend-today-activity',
-      {
-        userId,
-        date: today,
-        recommendationId: recommendation.id,
-        userFeedback
-      },
-      {
-        id: `recommendation:${recommendation.id}`,
-        concurrencyKey: userId,
-        tags: [`user:${userId}`, `recommendation:${recommendation.id}`]
+    try {
+      // 0. Quota Check
+      try {
+        await checkQuota(userId, 'activity_recommendation')
+      } catch (error: any) {
+        if (error.statusCode === 429) {
+          throw createError({
+            statusCode: 429,
+            message: error.message || 'Quota exceeded for activity recommendation.',
+            data: error.data
+          })
+        }
+        throw error
       }
-    ).catch(async (error) => {
-      await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+
+      const timezone = await getUserTimezone(userId)
+      const today = getUserLocalDate(timezone)
+
+      await logManualRecommendation(userId, today)
+
+      // Create a PENDING recommendation record immediately
+      const recommendation = await activityRecommendationRepository.createProcessingPlaceholder(
+        userId,
+        today
+      )
+
+      // Trigger background job with the recommendation ID
+      const handle = await dispatchTask(
+        'recommend-today-activity',
+        {
+          userId,
+          date: today,
+          recommendationId: recommendation.id,
+          userFeedback
+        },
+        {
+          id: `recommendation:${recommendation.id}`,
+          concurrencyKey: userId,
+          tags: [`user:${userId}`, `recommendation:${recommendation.id}`]
+        }
+      ).catch(async (error) => {
+        await activityRecommendationRepository.failUnfinished(recommendation.id, userId)
+        throw error
+      })
+
+      await publishTaskRunStartedEvent(userId, 'recommend-today-activity', handle)
+
+      return {
+        success: true,
+        jobId: handle.id,
+        recommendationId: recommendation.id,
+        message: "Generating today's recommendation"
+      }
+    } catch (error) {
+      // Nothing was started, so another request may try.
+      if (followUpKey) await getRedisConnection().del(followUpKey)
       throw error
-    })
-
-    await publishTaskRunStartedEvent(userId, 'recommend-today-activity', handle)
-
-    return {
-      success: true,
-      jobId: handle.id,
-      recommendationId: recommendation.id,
-      message: "Generating today's recommendation"
     }
   } catch (error: any) {
     console.error('Error in /api/recommendations/today:', error)

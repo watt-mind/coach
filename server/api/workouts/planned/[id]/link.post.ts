@@ -26,7 +26,18 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Workout not found' })
   }
 
-  await plannedWorkoutRepository.assertTrainingWeekOwned(workout.userId, trainingWeekId)
+  const week = await plannedWorkoutRepository.assertTrainingWeekOwned(
+    workout.userId,
+    trainingWeekId
+  )
+  const dayKey = (date: Date) => date.toISOString().slice(0, 10)
+  const day = dayKey(workout.date)
+  if (day < dayKey(week.startDate) || day > dayKey(week.endDate)) {
+    throw createError({
+      statusCode: 400,
+      message: 'The workout does not fall within that training week'
+    })
+  }
 
   // Update
   await prisma.plannedWorkout.update({
