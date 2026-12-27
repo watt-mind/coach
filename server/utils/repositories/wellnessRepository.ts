@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
+import { formatDateUTC } from '../date'
 import { prisma } from '../db'
 import { resetLaterAnalyses } from '../wellness-analysis-reset'
 import { Prisma, type Wellness } from '@prisma/client'
@@ -245,6 +246,16 @@ function mergeWellness(
 }
 
 export const wellnessRepository = {
+  async getRawReadiness(userId: string, startDate: Date, endDate: Date) {
+    return prisma.$queryRaw<{ readiness: unknown }[]>`
+      SELECT "rawJson"->'readiness' AS "readiness"
+      FROM "Wellness"
+      WHERE "userId" = ${userId} 
+        AND "date" BETWEEN ${formatDateUTC(startDate)}::date AND ${formatDateUTC(endDate)}::date
+      ORDER BY "date" DESC
+    `
+  },
+
   /**
    * Get wellness entries for a user
    */

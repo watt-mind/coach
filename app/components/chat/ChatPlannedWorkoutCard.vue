@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -40,8 +41,11 @@
     'SYSTEM_FAILURE'
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
+  const POLL_TIMEOUT_MS = 15_000
+  // About two minutes of failed checks in a visible tab
+  const MAX_WORKOUT_FAILURES = 30
+  const MAX_RUN_FAILURES = 40
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
-  const LOST_RUN_FOLLOW_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
     'update_planned_workout',
@@ -403,29 +407,15 @@
     return issues
   })
 
-  let runPollTimer: ReturnType<typeof setInterval> | null = null
-  let workoutPollTimer: ReturnType<typeof setInterval> | null = null
+  const runPoll = useVisiblePolling()
+  const workoutPoll = useVisiblePolling()
   let cardActive = true
   // Only the newest startPolling() call may create timers after its requests resolve
   let latestPollingStart = 0
 
-  const clearRunPolling = () => {
-    if (runPollTimer) {
-      clearInterval(runPollTimer)
-      runPollTimer = null
-    }
-  }
-
-  const clearWorkoutPolling = () => {
-    if (workoutPollTimer) {
-      clearInterval(workoutPollTimer)
-      workoutPollTimer = null
-    }
-  }
-
   const clearPolling = () => {
-    clearRunPolling()
-    clearWorkoutPolling()
+    runPoll.stop()
+    workoutPoll.stop()
     isPolling.value = false
     pollStartedAt.value = null
   }
@@ -434,7 +424,9 @@
     if (!cardActive || !workoutId.value) return
 
     try {
-      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`)) as {
+      const data = (await ($fetch as any)(`/api/workouts/planned/${workoutId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         workout?: any
         sportSettings?: any
       }
@@ -447,8 +439,10 @@
         liveSportSettings.value = data.sportSettings
       }
       pollError.value = null
+      return 'loaded'
     } catch (error: any) {
       pollError.value = errorText(error) || t.value('planned_refresh_failed')
+      return (error?.statusCode ?? error?.status) === 404 ? 'missing' : 'failed'
     }
   }
 
@@ -460,34 +454,30 @@
     return shouldContinueForSync || shouldContinueForStructure
   }
 
-  let runLostAt: number | null = null
-  /** Since when the run can't bring the steps any more: it ended, or its status can't be read. */
   let runOverAt: number | null = null
-  const isFollowingLostRun = () => runLostAt !== null && Date.now() - runLostAt < LOST_RUN_FOLLOW_MS
+  let runFailures = 0
 
   const fetchRunStatus = async () => {
     if (!cardActive || !runId.value) return
 
     try {
-      const run = (await ($fetch as any)(`/api/runs/${runId.value}`)) as {
+      const run = (await ($fetch as any)(`/api/runs/${runId.value}`, {
+        timeout: POLL_TIMEOUT_MS
+      })) as {
         status?: string
         error?: any
       }
+      runFailures = 0
       runStatus.value = run?.status || null
       if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) runOverAt ??= Date.now()
       runError.value =
         typeof run?.error === 'string' ? run.error : run?.error?.message || run?.error?.name || null
     } catch (error: any) {
+      const isFinal = [401, 403, 404].includes(error?.statusCode ?? error?.status)
+      if (!isFinal && ++runFailures < MAX_RUN_FAILURES) return
+      runStatus.value = null
       runError.value = errorText(error) || t.value('planned_run_read_failed')
-      clearRunPolling()
       runOverAt ??= Date.now()
-      // Without the run, only the workout itself can still show the change. A run that is gone
-      // has ended.
-      if ((error?.statusCode ?? error?.status) !== 404) runLostAt = Date.now()
-      if (!isWorkoutPending() && !isFollowingLostRun()) {
-        clearWorkoutPolling()
-        isPolling.value = false
-      }
     }
   }
 
@@ -510,8 +500,10 @@
     const pollingStart = ++latestPollingStart
     const isSuperseded = () => !cardActive || pollingStart !== latestPollingStart
     clearPolling()
-    runLostAt = null
+    runStatus.value = null
+    runError.value = null
     runOverAt = null
+    runFailures = 0
     pollStartedAt.value = Date.now()
 
     if (props.toolName === 'create_planned_workout' && !workoutId.value) {
@@ -530,60 +522,67 @@
       if (isSuperseded()) return
     }
 
-    if (hasWorkout) {
-      await fetchWorkout()
+    let needsFreshWorkout = false
+    let failures = 0
+
+    const readWorkout = async () => {
+      // Completion during this read requires another one, even if this one succeeds.
+      needsFreshWorkout = false
+      const result = await fetchWorkout()
       if (isSuperseded()) return
+      if (result === 'missing') return clearPolling()
+      if (result === 'loaded') {
+        failures = 0
+      } else {
+        needsFreshWorkout = true
+        failures++
+        if (failures >= MAX_WORKOUT_FAILURES) {
+          workoutPoll.stop()
+          if (!runPoll.isActive()) clearPolling()
+        }
+      }
     }
 
-    const runFinished =
-      !hasRun ||
-      Boolean(runError.value) ||
-      Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
+    const checkWorkout = async (resumed: boolean) => {
+      if (!resumed && !needsFreshWorkout && checkStructureWaitTimeout()) {
+        pollError.value = t.value('planned_no_generation')
+        clearPolling()
+        return
+      }
 
-    if (!runFinished) {
-      runPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearRunPolling()
-          return
-        }
+      await readWorkout()
+      if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending() && !runPoll.isActive()) {
+        clearPolling()
+      }
+    }
+
+    if (hasWorkout) {
+      await readWorkout()
+      if (isSuperseded() || !isPolling.value) return
+    }
+
+    if (hasRun && runOverAt === null) {
+      runPoll.start(async () => {
         await fetchRunStatus()
+        if (isSuperseded() || !isPolling.value || runOverAt === null) return
 
-        if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
-          clearRunPolling()
-
-          if (hasWorkout) {
-            await fetchWorkout()
-          }
-
-          if (!isWorkoutPending()) {
-            clearWorkoutPolling()
-            isPolling.value = false
-          }
+        runPoll.stop()
+        if (!hasWorkout) return clearPolling()
+        if (runStatus.value === 'COMPLETED') {
+          failures = 0
+          needsFreshWorkout = true
+          if (!workoutPoll.isActive()) workoutPoll.start(checkWorkout, 4000)
         }
+        if (workoutPoll.isActive()) await workoutPoll.refresh()
+        else clearPolling()
       }, 3000)
     }
 
-    if (hasWorkout && (isWorkoutPending() || Boolean(runPollTimer) || isFollowingLostRun())) {
-      workoutPollTimer = setInterval(async () => {
-        if (!cardActive) {
-          clearPolling()
-          return
-        }
-        if (checkStructureWaitTimeout()) {
-          pollError.value = t.value('planned_no_generation')
-          clearPolling()
-          return
-        }
-
-        await fetchWorkout()
-
-        if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
-          clearPolling()
-        }
-      }, 4000)
+    if (hasWorkout && (needsFreshWorkout || isWorkoutPending() || runPoll.isActive())) {
+      workoutPoll.start(checkWorkout, 4000)
     }
 
-    if (!workoutPollTimer && !runPollTimer) {
+    if (!workoutPoll.isActive() && !runPoll.isActive()) {
       isPolling.value = false
     }
   }

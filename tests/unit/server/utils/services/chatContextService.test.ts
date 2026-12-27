@@ -11,6 +11,8 @@ vi.mock('../../../../../server/utils/repositories/bodyMeasurementRepository', ()
 // Mock dependencies
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
+    $queryRaw: vi.fn(),
+    wellness: { findMany: vi.fn().mockResolvedValue([]) },
     user: { findUnique: vi.fn() },
     goal: { findMany: vi.fn() },
     plannedWorkout: { findMany: vi.fn(), findFirst: vi.fn() },
@@ -40,12 +42,6 @@ vi.mock('../../../../../server/utils/repositories/nutritionRepository', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
-  wellnessRepository: {
-    getForUser: vi.fn().mockResolvedValue([])
-  }
-}))
-
 vi.mock('../../../../../server/utils/training-metrics', () => ({
   generateTrainingContext: vi.fn().mockResolvedValue({}),
   formatTrainingContextForPrompt: vi.fn().mockReturnValue('Mocked Training Context')
@@ -56,6 +52,41 @@ describe('chatContextService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('uses only raw readiness of the last 30 days for the same HRV4Training baseline', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
+      settings: { readinessScale: 'HRV4TRAINING' }
+    } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null)
+    const rows = Array.from({ length: 31 }, (_, i) => ({
+      rawJson: { readiness: i === 2 ? '0' : i === 1 ? null : i + 0.5, samples: 'x'.repeat(5000) },
+      readiness: 100
+    }))
+    const latest = rows.slice(0, 30)
+    const values = latest
+      .map((row) => row.rawJson.readiness)
+      .filter((value) => typeof value === 'number')
+    vi.mocked(prisma.wellness.findMany).mockImplementationOnce((({ take }: any) =>
+      Promise.resolve(take ? rows.slice(0, take) : [])) as any)
+    vi.mocked(prisma.$queryRaw).mockResolvedValueOnce(
+      latest.map(({ rawJson }) => ({ readiness: rawJson.readiness }))
+    )
+    const { context } = await buildAthleteContext(userId)
+    expect(context).toContain(
+      `Min=${Math.min(...values)}, Max=${Math.max(...values)} (based on ${values.length} entries)`
+    )
+    expect(prisma.wellness.findMany).toHaveBeenCalledTimes(1)
+    const [query, owner] = vi.mocked(prisma.$queryRaw).mock.calls[0]!
+    expect(owner).toBe(userId)
+    expect((query as TemplateStringsArray).join('?').replace(/\s+/g, ' ')).toContain(
+      `SELECT "rawJson"->'readiness' AS "readiness" FROM "Wellness" WHERE "userId" = ? AND "date" BETWEEN ?::date AND ?::date ORDER BY "date" DESC`
+    )
   })
 
   it('leaves out skipped workouts and names an ended weekly plan as such (CW-1411)', async () => {
@@ -261,10 +292,8 @@ describe('chatContextService', () => {
   )
 
   it('lists subjective and resting values and a recovery of zero', async () => {
-    const { wellnessRepository } =
-      await import('../../../../../server/utils/repositories/wellnessRepository')
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
-    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+    vi.mocked(prisma.wellness.findMany).mockResolvedValueOnce([
       {
         date: new Date('2026-03-10T00:00:00Z'),
         recoveryScore: 0,
@@ -281,8 +310,6 @@ describe('chatContextService', () => {
   })
 
   it('takes the HRV4Training baseline from the last 30 days only', async () => {
-    const { wellnessRepository } =
-      await import('../../../../../server/utils/repositories/wellnessRepository')
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-30T12:00:00Z') })
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({
@@ -292,10 +319,11 @@ describe('chatContextService', () => {
     await buildAthleteContext(userId)
     vi.useRealTimers()
 
-    expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]).toMatchObject({
-      startDate: new Date('2026-03-01T00:00:00Z'),
-      endDate: new Date('2026-03-30T00:00:00Z')
-    })
+    expect(vi.mocked(prisma.$queryRaw).mock.lastCall!.slice(1)).toEqual([
+      userId,
+      '2026-03-01',
+      '2026-03-30'
+    ])
     vi.mocked(prisma.integration.findUnique).mockReset()
   })
 })

@@ -1,10 +1,11 @@
 <template>
   <UModal
-    v-model:open="isOpen"
+    :open="isOpen"
     :title="t('trial_ended_title')"
     :description="t('trial_ended_description')"
     :dismissible="true"
     :ui="{ content: 'sm:max-w-lg' }"
+    @update:open="(open: boolean) => !open && dismiss()"
   >
     <template #body>
       <div class="space-y-4">

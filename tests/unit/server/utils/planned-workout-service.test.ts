@@ -341,7 +341,11 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     date: new Date('2026-12-30T00:00:00.000Z'),
     startTime: '07:00',
     durationSec: 3600,
-    tss: 60
+    tss: 60,
+    completed: false,
+    completionStatus: 'PENDING',
+    structureHash: null,
+    lastStructureEditSource: null
   }
   const edit = async (body: object, atSave: object = {}) => {
     vi.clearAllMocks()

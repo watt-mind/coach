@@ -41,13 +41,16 @@ async function readBestPowers(userId: string, workoutIds: string[]) {
   const key = `power-bests:${CACHE_VERSION}:${userId}`
   // Read before the streams: a stream written in between is then worked out again next time
   const versions = await workoutStreamRepository.findPowerVersionsByWorkoutIds(workoutIds)
-  const stored = (await useCache((redis) => redis.hgetall(key))) ?? {}
+  if (!versions.size) return new Map<string, number[]>()
+  const ids = [...versions.keys()]
+  const stored = await useCache((redis) => redis.hmget(key, ...ids))
 
   const result = new Map<string, number[]>()
   const missing: string[] = []
-  for (const [workoutId, version] of versions) {
-    const [storedVersion, watts] = stored[workoutId]?.split('|') ?? []
-    if (watts && storedVersion === version) result.set(workoutId, watts.split(',').map(Number))
+  for (const [index, workoutId] of ids.entries()) {
+    const [storedVersion, watts] = stored?.[index]?.split('|') ?? []
+    if (watts && storedVersion === versions.get(workoutId))
+      result.set(workoutId, watts.split(',').map(Number))
     else missing.push(workoutId)
   }
 

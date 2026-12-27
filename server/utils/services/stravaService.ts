@@ -1,3 +1,4 @@
+import { withStravaOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
@@ -16,6 +17,7 @@ import {
 import { withSyncFollowUps } from '../sync-follow-ups'
 import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
+import { withProviderSnapshots } from '../repositories/providerSnapshots'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
@@ -150,47 +152,30 @@ export async function runIngestStrava(payload: {
     let detailsFetched = 0
     const queuedRepairWorkoutIds = new Set<string>()
 
-    // Drain the list so completed activity summaries are eligible for GC during long syncs.
-    while (activities.length > 0) {
-      const activity = activities.shift()!
-      const activityDate = new Date(activity.start_date)
-      const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
-      const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
-
-      const similarFromIntervals = await prisma.workout.findMany({
-        where: {
-          userId,
-          source: 'intervals',
-          date: {
-            gte: fiveMinutesBefore,
-            lte: fiveMinutesAfter
-          },
-          durationSec: {
-            gte: activity.moving_time - 30,
-            lte: activity.moving_time + 30
-          }
-        }
-      })
-      const existingFromIntervals = similarFromIntervals.some(
-        (workout) =>
+    async function* unmatchedActivities() {
+      for await (const { item: activity, match, recheck } of withStravaOverlaps(
+        userId,
+        activities,
+        (workout, activity) =>
           !areConsecutiveSports(workout, {
             date: activity.start_date,
             durationSec: activity.moving_time,
             type: activity.sport_type || activity.type
           })
-      )
+      )) {
+        if (match) {
+          workoutsSkipped++
+          continue
+        }
 
-      if (existingFromIntervals) {
-        workoutsSkipped++
-        continue
+        yield { id: activity.id, activity, recheck }
       }
+    }
 
-      const existingStrava = await workoutRepository.getByExternalId(
-        userId,
-        'strava',
-        String(activity.id)
-      )
-
+    for await (const {
+      item: { activity, recheck },
+      existing: existingStrava
+    } of withProviderSnapshots(userId, 'strava', unmatchedActivities())) {
       if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue
@@ -198,6 +183,14 @@ export async function runIngestStrava(payload: {
 
       const detailedActivity = await fetchStravaActivityDetails(updatedIntegration, activity.id)
       detailsFetched++
+      if (detailsFetched % 5 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+
+      if (await recheck()) {
+        workoutsSkipped++
+        continue
+      }
 
       // Detail values can differ from list values even when nothing has changed.
       const workout = {
@@ -250,10 +243,6 @@ export async function runIngestStrava(payload: {
 
         await buildStravaStreamRepairTrigger(userId, upsertedWorkout.id, activity.id)
         queuedRepairWorkoutIds.add(upsertedWorkout.id)
-      }
-
-      if (detailsFetched % 5 === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
       }
     }
 

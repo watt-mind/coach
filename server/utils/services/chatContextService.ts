@@ -184,7 +184,7 @@ export async function buildAthleteContext(
 
   // 2. Fetch all date-dependent context queries in parallel
   const [
-    recentWellnessRaw,
+    recentReadiness,
     recentWorkouts,
     recentNutrition,
     recentWellness,
@@ -196,11 +196,7 @@ export async function buildAthleteContext(
     trainingContext
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
-      ? wellnessRepository.getForUser(userId, {
-          startDate: firstBaselineDay,
-          endDate: todayDate,
-          orderBy: { date: 'desc' }
-        })
+      ? wellnessRepository.getRawReadiness(userId, firstBaselineDay, todayDate)
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
@@ -352,10 +348,8 @@ export async function buildAthleteContext(
     .filter((note) => note.lastDay >= firstContextDay)
 
   let hrv4tBaseline = null
-  if (recentWellnessRaw) {
-    const rawValues = recentWellnessRaw
-      .map((w) => (w.rawJson as any)?.readiness)
-      .filter((v) => typeof v === 'number')
+  if (recentReadiness) {
+    const rawValues = recentReadiness.map((w) => w.readiness).filter((v) => typeof v === 'number')
 
     if (rawValues.length >= 3) {
       hrv4tBaseline = {

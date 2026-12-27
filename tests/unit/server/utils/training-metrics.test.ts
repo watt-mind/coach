@@ -644,6 +644,51 @@ describe('generateTrainingContext workout query reuse (Finding 16)', () => {
     vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
+  it('uses the same sport zones without reloading workout types', async () => {
+    const workouts = Array.from({ length: 30 }, (_, i) => ({
+      id: String(i),
+      type: 'Run',
+      date: new Date('2026-04-02'),
+      durationSec: 60,
+      tss: 5,
+      ctl: null,
+      atl: null
+    }))
+    vi.mocked(prisma.workout.findMany).mockResolvedValue(workouts as any)
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue(
+      workouts.map((w) => ({
+        workoutId: w.id,
+        time: [0, 1],
+        heartrate: [90, 150],
+        watts: [90, 150]
+      })) as any
+    )
+    const zones = [
+      { name: 'low', min: 0, max: 100 },
+      { name: 'high', min: 101, max: 200 }
+    ]
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      hrZones: zones,
+      powerZones: zones
+    } as any)
+    const reference = await calculateZoneDistribution(
+      workouts.map((w) => w.id),
+      'user-1'
+    )
+    vi.clearAllMocks()
+    const ctx = await generateTrainingContext(
+      'user-1',
+      new Date('2026-04-01'),
+      new Date('2026-04-03'),
+      { includeZones: true }
+    )
+    expect(ctx.hrZoneDistribution).toEqual(reference.hr)
+    expect(ctx.powerZoneDistribution).toEqual(reference.power)
+    expect(ctx.hrZoneDistribution?.totalTime).toBe(60)
+    expect(prisma.workout.findMany).toHaveBeenCalledTimes(1)
+    expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(1)
+  })
+
   it('fetches workouts once and reuses them for activity breakdown and intensity distribution', async () => {
     vi.mocked(prisma.workout.findMany).mockResolvedValue([
       {

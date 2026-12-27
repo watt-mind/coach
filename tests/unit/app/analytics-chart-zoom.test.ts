@@ -5,12 +5,16 @@ import ChartRenderer from '~/components/analytics/ChartRenderer.vue'
 import { useAnalyticsBus } from '~/composables/useAnalyticsBus'
 
 /** Stands for the chart library, whose zoom plugin calls onZoomComplete at the end of a reset. */
-const chart = vi.hoisted(() => ({ options: undefined as any, resetZoom: undefined as any }))
+const chart = vi.hoisted(() => ({
+  draw: vi.fn(),
+  options: undefined as any,
+  resetZoom: undefined as any
+}))
 vi.mock('vue-chartjs', () => {
   const Line = {
     props: ['data', 'options'],
     setup(props: any, { expose }: any) {
-      expose({ chart: { resetZoom: () => chart.resetZoom() } })
+      expose({ chart: { draw: chart.draw, resetZoom: () => chart.resetZoom() } })
       return () => {
         chart.options = props.options
         return null
@@ -158,4 +162,23 @@ it('labels body mass ticks and tooltips in pounds', () => {
     })
   ).toContain('154.3 lbs')
   wrapper.unmount()
+})
+
+it('redraws a pinned crosshair only when its position changes', async () => {
+  const wrapper = mount(ChartRenderer, {
+    props: {
+      data: { labels: [], datasets: [{ label: 'Power', data: [{ x: 60, y: 300 }] }] },
+      config: { analysis: { workoutId: 'pinned', mode: 'stream' } },
+      axisUnits: { x: '', y: 'W', y1: '' },
+      visualType: 'line'
+    }
+  })
+  await flushPromises()
+  chart.draw.mockClear()
+  const { triggerScrub } = useAnalyticsBus()
+  for (let i = 0; i < 100; i++) await triggerScrub({ workoutId: 'pinned', index: 0, x: 60 })
+  await triggerScrub({ workoutId: 'pinned', index: 1, x: 61 })
+  wrapper.unmount()
+  await triggerScrub({ workoutId: 'pinned', index: 2, x: 62 })
+  expect(chart.draw).toHaveBeenCalledTimes(2)
 })
