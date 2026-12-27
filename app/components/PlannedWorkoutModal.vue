@@ -873,6 +873,7 @@
     type StrengthSetRow
   } from '~/utils/strengthWorkout'
   import { formatCompactDuration } from '~/utils/duration'
+  import { localTimeInstant } from '~/utils/local-time'
   import { plannedWorkoutView } from '~/utils/planned-workout-view'
   import { createLatestRequest } from '~/utils/latest-request'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
@@ -886,12 +887,13 @@
   const { serverError } = useServerMessage()
 
   const { t } = useTranslate('planned-workout')
+  const { t: tWorkout } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
   const { timezone, localDay } = useAthleteDay()
-  const { formatDate, formatDateUTC, getUserDateFromLocal } = useFormat(timezone)
+  const { formatDate, formatDateUTC } = useFormat(timezone)
   const toast = useToast()
 
   const props = withDefaults(
@@ -1239,17 +1241,27 @@
   async function createManualWorkout() {
     if (!isManualWorkoutValid.value || !props.plannedWorkout) return
 
+    // Planned dates are calendar days. With a planned start time, send that moment; without one,
+    // send the day so the server applies the user's timezone.
+    const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
+    const startTime = props.plannedWorkout.startTime
+    let date = day
+    if (/^\d{2}:\d{2}$/.test(startTime || '')) {
+      const instant = localTimeInstant(day, `${startTime}:00`, timezone.value)
+      if (!instant) {
+        toast.add({
+          title: t.value('modal_error'),
+          description: tWorkout.value('log_skipped_time'),
+          color: 'error'
+        })
+        return
+      }
+      date = instant.toISOString()
+    }
+
     loading.value = true
     const id = props.plannedWorkout.id
     try {
-      // Planned dates are calendar days. With a planned start time, send that moment; without one,
-      // send the day so the server applies the user's timezone.
-      const day = formatDateUTC(props.plannedWorkout.date, 'yyyy-MM-dd')
-      const startTime = props.plannedWorkout.startTime
-      const date = /^\d{2}:\d{2}$/.test(startTime || '')
-        ? getUserDateFromLocal(day, `${startTime}:00`).toISOString()
-        : day
-
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
         body: withEntryId({

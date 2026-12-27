@@ -25,8 +25,27 @@ function atCapturedThreshold(picked: { threshold: number; zones: any[] }, captur
   }
 }
 
+function getRootWorkout(workout: any) {
+  return workout?.structuredWorkout ? workout : workout?._workoutContext || workout
+}
+
+/** As in the exports: another sport takes no FTP from a profile that only has the cycling one. */
+function hasForeignFtp(workout: any, settings: any) {
+  return Boolean(settings) && !usesGeneralFtp(getRootWorkout(workout)?.type) && !hasOwnFtp(settings)
+}
+
+/** The sport settings without an FTP and watt zones of another sport. */
+function withoutForeignFtp(workout: any, settings: any) {
+  return hasForeignFtp(workout, settings) ? { ...settings, ftp: null, powerZones: [] } : settings
+}
+
+/** The athlete's general FTP is the cycling one, so only cycling may fall back to it. */
+export function chartUserFtp(workout: any, userFtp?: number) {
+  return usesGeneralFtp(getRootWorkout(workout)?.type) ? userFtp : undefined
+}
+
 export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
-  const rootWorkout = workout?.structuredWorkout ? workout : workout?._workoutContext || workout
+  const rootWorkout = getRootWorkout(workout)
   // A workout of someone else's public plan brings what its chart needs.
   const sportSettings = withIndoorFtp(settings ?? rootWorkout?.chartThresholds, rootWorkout?.type)
   const structure = getStructuredWorkoutPayload(rootWorkout)
@@ -48,19 +67,26 @@ export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
     workout: rootWorkout,
     generation: snapshot,
     zoneProfile: zoneSnapshot,
-    settings: sportSettings
+    settings: withoutForeignFtp(rootWorkout, sportSettings)
   }
   // As in the exports: another sport does not take a captured cycling FTP, nor its zones
   const profile = snapshot?.profile
   const isForeignFtp = !usesGeneralFtp(rootWorkout?.type) && profile && !hasOwnFtp(profile)
+  const isForeignProfile = hasForeignFtp(rootWorkout, sportSettings)
+  const powerSources = isForeignProfile
+    ? {
+        ...sources,
+        zoneProfile: { power: { ...zoneSnapshot?.power, thresholdWatts: null } }
+      }
+    : sources
   const power = isForeignFtp
-    ? pickWorkoutZones('power', { ...sources, generation: null })
-    : atCapturedThreshold(pickWorkoutZones('power', sources), generated('ftp'))
+    ? pickWorkoutZones('power', { ...powerSources, generation: null })
+    : atCapturedThreshold(pickWorkoutZones('power', powerSources), generated('ftp'))
   const heartRate = atCapturedThreshold(pickWorkoutZones('heartRate', sources), generated('lthr'))
 
   return {
     ...merged,
-    ftp: power.threshold || Number(sportSettings?.ftp || 0),
+    ftp: power.threshold || Number(sources.settings?.ftp || 0),
     lthr: heartRate.threshold || Number(sportSettings?.lthr || 0),
     maxHr: generated('maxHr') || Number(sportSettings?.maxHr || 0),
     // Pace targets are stored as speeds, which refer to the threshold and zones stored with them.

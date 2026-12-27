@@ -103,10 +103,11 @@ export const useReportStore = defineStore('report', () => {
     statuses: GENERATION_FAILURE_STATUSES
   })
 
-  async function generateReport(type: string, config?: any) {
+  /** `requestId` stays the same when a request is repeated, so that one report is made. */
+  async function generateReport(type: string, config?: any, requestId?: string) {
     generating.value = true
     try {
-      const body: any = { type }
+      const body: any = { type, ...(requestId ? { requestId } : {}) }
 
       // Handle templateId and other config
       if (config) {

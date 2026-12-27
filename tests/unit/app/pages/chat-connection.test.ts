@@ -390,3 +390,20 @@ describe('the list of chats (CW-1508)', () => {
     expect(created()).toHaveLength(1)
   })
 })
+
+it('lists a new chat once when a refresh already brought it', async () => {
+  const { vm } = await openPage()
+  const answer = api.getMockImplementation()!
+  const creating = Promise.withResolvers<any>()
+  api.mockImplementation((url: string, options?: any) =>
+    url === '/api/chat/rooms' && options?.method === 'POST'
+      ? creating.promise
+      : answer(url, options)
+  )
+  const opened = vm.createNewChat()
+  rooms = [room('new'), ...rooms]
+  await vm.loadRooms(false)
+  creating.resolve(room('new'))
+  await opened
+  expect(vm.rooms.filter((entry: any) => entry.roomId === 'new')).toHaveLength(1)
+})

@@ -199,3 +199,17 @@ it('waits for new questions after another entry was opened during the request (C
   await vm.fetchToday()
   expect(vm.checkin).toMatchObject({ id: 'current', status: 'PENDING', questions: [] })
 })
+
+it('sends an answer that was changed back during a save', async () => {
+  const { vm, request } = await editor()
+  vm.answers = { q: 'NO' }
+  const saving = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => saving.promise) as any)
+  const ended = vm.submit()
+  vm.answers = { q: 'YES' }
+  saving.resolve({ ...today, questions: [{ id: 'q', text: 'Rested?', answer: 'NO' }] })
+  await ended
+  request.mockClear()
+  await vm.submit()
+  expect(request.mock.calls[0]![1]).toMatchObject({ body: { answers: { q: 'YES' } } })
+})
