@@ -1077,6 +1077,19 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     })
   })
 
+  it.each([[220, 94], [0, 96]])('rates the known 55 minutes at the receiver’s FTP with source LTHR %i', async (lthr, tss) => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } = await import('../../../../shared/structured-workout-contract')
+    const structuredWorkout = adaptStructuredWorkout({
+      steps: [
+        { type: 'Active', durationSeconds: 3300, power: { value: 200, units: 'w' } },
+        { reps: 5, steps: [{ type: 'Active', durationSeconds: 60, heartRate: { value: 110, units: 'bpm' } }] }
+      ]
+    }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot({ ftp: 250, lthr }) })
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({ ftp: 200 } as any)
+    const result = await create({ type: 'Ride', tss: 62, workIntensity: 0.79, structuredWorkout }, { publish: false })
+    expect(result).toMatchObject({ tss, workIntensity: Number(Math.sqrt(tss! / 100).toFixed(2)) })
+  })
+
   it('keeps the rated load for a coach assignment or applied plan without an FTP', async () => {
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
     const target = { power: { value: 200, units: 'w' }, type: 'Active', durationSeconds: 3600 }

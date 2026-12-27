@@ -16,7 +16,7 @@ import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../ut
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import {
   buildTemplateStructureWriteData,
-  originalRatingIfNeeded,
+  sourceRating,
   scheduledStructure
 } from '../../../utils/canonical-planned-workout-write'
 import { isHandSetLoad, markHandSetLoad } from '../../../utils/template-load'
@@ -294,7 +294,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
         }
       }
       const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
-      const { canonical, data } = buildTemplateStructureWriteData({
+      const { data } = buildTemplateStructureWriteData({
+        sourceRating: sourceRating(workout),
         structure: scheduledStructure(
           workout.structuredWorkout,
           withIndoorFtp(sportSettings, workout.type)
@@ -310,7 +311,6 @@ const activate = async (event: H3Event): Promise<Activation> => {
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
         tss: load ?? data.tss ?? workout.tss,
-        ...originalRatingIfNeeded(workout, canonical, withIndoorFtp(sportSettings, workout.type)),
         // Only the mark tells that a zero was chosen, when the steps are edited later.
         ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }

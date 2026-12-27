@@ -57,7 +57,7 @@ import { createZoneProfileSnapshot } from '../../shared/structured-workout-contr
 import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
 import {
   buildCanonicalPlannedWorkoutWriteData,
-  originalRatingIfNeeded,
+  sourceRating,
   scheduledStructure,
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
@@ -178,6 +178,7 @@ async function buildNewStructureWrite(userId: string, body: any) {
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
+        sourceRating: sourceRating(body),
         structure: scheduledStructure(body.structuredWorkout, structureSettings),
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
@@ -196,12 +197,6 @@ async function buildNewStructureWrite(userId: string, body: any) {
   }
   if (body.structuredWorkout && !structureWrite?.canonical) {
     throw createError({ statusCode: 400, message: 'Invalid structured workout' })
-  }
-  if (structureWrite) {
-    Object.assign(
-      structureWrite.data,
-      originalRatingIfNeeded(body, structureWrite.canonical, structureSettings)
-    )
   }
   return structureWrite
 }

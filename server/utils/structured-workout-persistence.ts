@@ -692,14 +692,17 @@ export function computeStructuredWorkoutMetrics(
     sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
+    sourceRating?: { tss: number; workIntensity: number; refs: typeof context.refs }
   }
 ) {
+  const { sourceRating } = context
   const structuredWorkout = markImportedLengths(storedWorkout)
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
   const walk = (
     steps: any[]
-  ): { duration: number; tss: number; distance: number; distanceKnown: boolean } => {
+  ): { duration: number; unrated: number; tss: number; distance: number; distanceKnown: boolean } => {
     let duration = 0
+    let unrated = 0
     let tss = 0
     let distance = 0
     let distanceKnown = true
@@ -712,6 +715,7 @@ export function computeStructuredWorkoutMetrics(
 
       if (Array.isArray(step?.steps) && step.steps.length > 0) {
         const nested = walk(step.steps)
+        unrated += nested.unrated * reps
         stepDuration = nested.duration
         stepTss = nested.tss
         stepDistance = nested.distance
@@ -725,11 +729,16 @@ export function computeStructuredWorkoutMetrics(
         const pace = isSwim
           ? splitPaceTarget(step) || cssPaceTarget(step, context.refs.thresholdPace)
           : null
-        const intensity = selectStepIntensity(
-          pace ? { ...step, pace } : step,
-          context.refs,
-          context.fallbackOrder
-        )
+        const ratedStep = pace ? { ...step, pace } : step
+        let refs = context.refs
+        if (sourceRating && !step.rpe) {
+          const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => ratedStep[metric])
+          if (metrics.length && metrics.every((metric) => toIntensityFactorFromTarget(ratedStep[metric], metric, refs) === null)) {
+            unrated += stepDuration * reps
+            refs = sourceRating.refs
+          }
+        }
+        const intensity = selectStepIntensity(ratedStep, refs, context.fallbackOrder)
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0
       }
 
@@ -738,7 +747,7 @@ export function computeStructuredWorkoutMetrics(
       distance += stepDistance * reps
     }
 
-    return { duration, tss, distance, distanceKnown }
+    return { duration, unrated, tss, distance, distanceKnown }
   }
 
   const totals = walk(
@@ -749,9 +758,10 @@ export function computeStructuredWorkoutMetrics(
     isStrengthRoutine(structuredWorkout) ? context.sessionDurationSec : null
   )
   const durationSec = Math.round(totals.duration + strengthMetrics.durationSec)
-  const tss = Math.round(totals.tss + strengthMetrics.tss)
-  const workIntensity =
-    durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
+  const keep = totals.unrated > durationSec / 2 ? sourceRating : undefined
+  const tss = keep?.tss ?? Math.round(totals.tss + strengthMetrics.tss)
+  const workIntensity = keep?.workIntensity ??
+    (durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null)
   // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
   const distanceMeters = isRun && !totals.distanceKnown ? 0 : Math.round(totals.distance)
