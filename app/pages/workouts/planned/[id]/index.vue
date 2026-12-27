@@ -397,7 +397,13 @@
             :title="t('detail_coaching_cues')"
             :summary="String(workout.structuredWorkout.messages.length)"
           >
-            <WorkoutMessagesTimeline :workout="workout.structuredWorkout" class="ring-0" />
+            <WorkoutMessagesTimeline
+              :workout="workout.structuredWorkout"
+              :planned-workout="workout"
+              :sport-settings="sportSettings"
+              :user-ftp="userFtp"
+              class="ring-0"
+            />
           </UiFold>
 
           <UiFold
@@ -1473,6 +1479,7 @@
       type: 'detail_field_type',
       duration: 'detail_field_duration',
       target: 'detail_field_target',
+      reps: 'detail_field_reps',
       missing_local: 'detail_field_missing_local',
       missing_remote: 'detail_field_missing_remote'
     }

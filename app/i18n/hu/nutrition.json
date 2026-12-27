@@ -465,6 +465,7 @@
   "plan_details": "Terv részletei · {date}",
   "status_done": "Kész",
   "status_skipped": "Kihagyva",
+  "status_missed": "Elmaradt",
   "status_planned": "Tervezett",
   "status_target": "Csak cél",
   "meal_update_failed": "Nem sikerült frissíteni az étkezést",

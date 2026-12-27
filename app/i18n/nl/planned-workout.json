@@ -25,6 +25,7 @@
   "detail_field_type": "type",
   "detail_field_duration": "duur",
   "detail_field_target": "doel",
+  "detail_field_reps": "herhalingen",
   "detail_field_missing_local": "ontbreekt lokaal",
   "detail_field_missing_remote": "ontbreekt extern",
   "detail_local_only": "Alleen lokale stappen:",

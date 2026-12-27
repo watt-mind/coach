@@ -40,6 +40,12 @@ const KEYS_IGNORING_CASE = new Map(
   [...PRESET_TEXT_KEYS].map(([english, key]) => [english.toLowerCase(), key])
 )
 
+// Saved widgets can still have an earlier wording.
+KEYS_IGNORING_CASE.set(
+  '2d density map of force vs. velocity.',
+  'preset_quadrant-analysis-density_desc'
+)
+
 /** Widgets saved earlier kept the preset's name in title case, so case does not count. */
 export const presetTextKey = (english: string) =>
   PRESET_TEXT_KEYS.get(english) ?? KEYS_IGNORING_CASE.get(english.toLowerCase())

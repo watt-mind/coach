@@ -12,7 +12,7 @@
     />
 
     <NuxtLink
-      :to="isCompleted(workout) ? `/workouts/${workout.id}` : `/workouts/planned/${workout.id}`"
+      :to="isRecorded ? `/workouts/${workout.id}` : `/workouts/planned/${workout.id}`"
       class="group flex items-start gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-primary"
     >
       <span class="min-w-0 flex-1">
@@ -27,18 +27,13 @@
 
       <span v-if="!compact && hasChart" class="hidden w-28 shrink-0 sm:block">
         <MiniWorkoutChart
-          v-if="!isCompleted(workout)"
+          v-if="!isRecorded"
           :workout="workout"
           :sport-settings="getActivityZones(workout)"
           :preference="getActivityChartPreference(workout)"
           class="h-8 w-full"
         />
-        <MiniZoneChart
-          v-else
-          :workout-id="workout.id"
-          :auto-load="false"
-          :user-zones="getActivityZones(workout)"
-        />
+        <MiniZoneChart v-else :workout-id="workout.id" :user-zones="recordedZones" />
       </span>
     </NuxtLink>
   </div>
@@ -102,6 +97,12 @@
     )
   }
 
+  /** A plan marked as done has no recording: its id is the plan's. */
+  const isRecorded = computed(() => props.workout.source === 'completed')
+
+  // Computed, because the chart loads its streams again for every new object.
+  const recordedZones = computed(() => getActivityZones(props.workout))
+
   const strategyLabel = computed(() => {
     if (props.fuelState === 3) return t.value('gut_training_active')
     if (props.fuelState === 2) return t.value('steady_fueling')
@@ -117,8 +118,11 @@
         ? t.value('no_start_time')
         : props.startTime && formatDate(props.startTime, 'HH:mm'),
       seconds && formatDuration(seconds),
-      props.workout.tss && `${Math.round(props.workout.tss)} TSS`,
-      props.workout.workIntensity && `${Math.round(props.workout.workIntensity * 100)}% IF`,
+      // A recorded 0 that the athlete did not enter stands for a load that is not known.
+      props.workout.tss != null &&
+        !(props.workout.tss === 0 && props.workout.tssEdited === false) &&
+        `${Math.round(props.workout.tss)} TSS`,
+      props.workout.intensity && `${Math.round(props.workout.intensity * 100)}% IF`,
       getStatusLabel(props.workout)
     ]
       .filter(Boolean)
@@ -126,7 +130,7 @@
   })
 
   const hasChart = computed(() =>
-    isCompleted(props.workout) ? props.workout.hasStreams : !!props.workout.structuredWorkout
+    isRecorded.value ? props.workout.hasStreams : !!props.workout.structuredWorkout
   )
 
   function getStatusLabel(workout: any) {
@@ -137,8 +141,9 @@
       workout.completionStatus === 'COMPLETED'
     )
       return t.value('status_completed')
-    if (workout.status === 'missed' || workout.completionStatus === 'SKIPPED')
+    if (workout.status === 'skipped' || workout.completionStatus === 'SKIPPED')
       return t.value('status_skipped')
+    if (workout.status === 'missed') return t.value('status_missed')
     return t.value('status_planned')
   }
 
