@@ -19,6 +19,7 @@ import { prisma } from './db'
 import { formatUserDate, formatDateUTC } from './date'
 import { correctWorkoutLoads, getCurrentFitnessSummary } from './training-stress'
 import { resolveDisplayZones } from './analytics/display-zones'
+import { formatPromptDistance } from './ai-prompt-format'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 
@@ -118,6 +119,8 @@ interface TrainingContext {
   activityBreakdown: ActivityBreakdown[]
   hrZoneDistribution?: ZoneDistribution
   powerZoneDistribution?: ZoneDistribution
+  /** Workouts without a measured intensity, which the distribution leaves out. */
+  unknownIntensity?: { duration: number; reportedRpe: number[] }
   intensityDistribution: {
     recovery: number // < 0.70 IF
     endurance: number // 0.70-0.85 IF
@@ -144,57 +147,51 @@ export async function calculateZoneDistribution(
 ): Promise<{ hr?: ZoneDistribution; power?: ZoneDistribution }> {
   if (workoutIds.length === 0) return {}
 
-  const defaultProfile = await sportSettingsRepository.getDefault(userId)
-  let zoneProfile = defaultProfile
+  const [workouts, defaultProfile] = await Promise.all([
+    prismaClient.workout.findMany({
+      where: { id: { in: workoutIds } },
+      select: {
+        id: true,
+        type: true
+      }
+    }),
+    sportSettingsRepository.getDefault(userId)
+  ])
 
-  const workouts = await prismaClient.workout.findMany({
-    where: { id: { in: workoutIds } },
-    select: {
-      id: true,
-      type: true
-    }
+  // Each workout is read against the zones of its own sport
+  const profiles = new Map<string, any>()
+  for (const type of new Set(workouts.map((workout) => workout.type))) {
+    if (type) profiles.set(type, await sportSettingsRepository.getForActivityType(userId, type))
+  }
+
+  const user = await prismaClient.user.findUnique({
+    where: { id: userId },
+    select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
   })
-
-  const uniqueTypes = Array.from(
-    new Set(
-      workouts
-        .map((workout) => workout.type)
-        .filter((type): type is string => typeof type === 'string' && type.length > 0)
-    )
-  )
-
-  // Use sport-specific zones only when the whole selection is clearly one activity type.
-  if (uniqueTypes.length === 1) {
-    zoneProfile = await sportSettingsRepository.getForActivityType(userId, uniqueTypes[0]!)
-  }
-
-  let hrZones: Zone[] = []
-  let powerZones: Zone[] = []
-
-  if (zoneProfile) {
-    hrZones = (zoneProfile.hrZones as unknown as Zone[]) || []
-    powerZones = (zoneProfile.powerZones as unknown as Zone[]) || []
-  }
+  const firstFilled = (...options: unknown[]) =>
+    (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
 
   // Without zones in the profile: the legacy ones of the user, else those of the thresholds, as in
-  // the charts, else general ones
-  if (hrZones.length === 0 || powerZones.length === 0) {
-    const user = await prismaClient.user.findUnique({
-      where: { id: userId },
-      select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
-    })
-    const fromThresholds = resolveDisplayZones(
-      { ...zoneProfile, hrZones: [], powerZones: [] },
-      user
-    )
-    const firstFilled = (...options: unknown[]) =>
-      options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[]
-
-    if (hrZones.length === 0)
-      hrZones = firstFilled(user?.hrZones, fromThresholds.hr, DEFAULT_HR_ZONES)
-    if (powerZones.length === 0)
-      powerZones = firstFilled(user?.powerZones, fromThresholds.power, DEFAULT_POWER_ZONES)
+  // the charts. Without any of these the athlete's zones are unknown.
+  const zonesOf = (profile: any) => {
+    const fromThresholds = resolveDisplayZones({ ...profile, hrZones: [], powerZones: [] }, user)
+    return {
+      hr: firstFilled(profile?.hrZones, user?.hrZones, fromThresholds.hr, defaultProfile?.hrZones),
+      power: firstFilled(
+        profile?.powerZones,
+        user?.powerZones,
+        fromThresholds.power,
+        defaultProfile?.powerZones
+      )
+    }
   }
+  const sportZones = new Map(
+    Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile)])
+  )
+  const defaultZones = zonesOf(defaultProfile)
+  const typeById = new Map(workouts.map((workout) => [workout.id, workout.type]))
+  const zonesFor = (workoutId: string) =>
+    sportZones.get(typeById.get(workoutId) ?? '') ?? defaultZones
 
   // Stored zone times were counted against the boundaries of their day, so they only stand in for
   // a channel without readings.
@@ -206,91 +203,72 @@ export async function calculateZoneDistribution(
     })
   ])
 
-  const hrZoneTimes = new Array(hrZones.length).fill(0)
-  const powerZoneTimes = new Array(powerZones.length).fill(0)
-  let hasHrData = false
-  let hasPowerData = false
+  const totals = () => ({ names: [] as string[], seconds: [] as number[] })
+  const hr = totals()
+  const power = totals()
 
-  // Adds one workout's seconds to the totals and says whether it had anything to add
+  // Adds one workout's seconds to the totals, zone by zone
   const addZoneTimes = (
-    totals: number[],
+    total: ReturnType<typeof totals>,
     zones: Zone[],
     time: unknown,
     readings: (number | null)[] | null | undefined,
     cached: unknown,
     isReading?: (value: number) => boolean
   ) => {
+    if (zones.length === 0) return
     let seconds: number[] | null = null
     if (Array.isArray(readings) && readings.length > 0) {
       seconds = calculateZoneSeconds(time, readings, zones, isReading)
     } else if (Array.isArray(cached) && cached.length >= 5) {
       seconds = cached as number[]
     }
-    if (!seconds) return false
+    if (!seconds) return
 
-    for (let i = 0; i < totals.length; i++) totals[i]! += seconds[i] || 0
-    return true
+    zones.forEach((zone, i) => {
+      total.names[i] ??= zone.name
+      total.seconds[i] = (total.seconds[i] || 0) + (seconds[i] || 0)
+    })
   }
 
   for (const workoutId of workoutIds) {
     const stream = streams.get(workoutId)
     const cached = cachedZoneMap.get(workoutId)
+    const zones = zonesFor(workoutId)
 
-    if (
-      addZoneTimes(
-        hrZoneTimes,
-        hrZones,
-        stream?.time,
-        stream?.heartrate,
-        cached?.hrZoneTimes,
-        isValidHeartRate
-      )
-    ) {
-      hasHrData = true
-    }
-
-    if (
-      addZoneTimes(
-        powerZoneTimes,
-        powerZones,
-        stream?.time,
-        stream && measuredPower(stream),
-        cached?.powerZoneTimes
-      )
-    ) {
-      hasPowerData = true
-    }
+    addZoneTimes(
+      hr,
+      zones.hr,
+      stream?.time,
+      stream?.heartrate,
+      cached?.hrZoneTimes,
+      isValidHeartRate
+    )
+    addZoneTimes(
+      power,
+      zones.power,
+      stream?.time,
+      stream && measuredPower(stream),
+      cached?.powerZoneTimes
+    )
   }
 
   const result: { hr?: ZoneDistribution; power?: ZoneDistribution } = {}
 
-  if (hasHrData) {
-    const totalTime = hrZoneTimes.reduce((sum, time) => sum + time, 0)
-    if (totalTime > 0) {
-      result.hr = {
-        type: 'hr',
-        zones: hrZones.map((zone, index) => ({
-          name: zone.name,
-          timeSeconds: hrZoneTimes[index],
-          percentage: (hrZoneTimes[index] / totalTime) * 100
-        })),
-        totalTime
-      }
-    }
-  }
-
-  if (hasPowerData) {
-    const totalTime = powerZoneTimes.reduce((sum, time) => sum + time, 0)
-    if (totalTime > 0) {
-      result.power = {
-        type: 'power',
-        zones: powerZones.map((zone, index) => ({
-          name: zone.name,
-          timeSeconds: powerZoneTimes[index],
-          percentage: (powerZoneTimes[index] / totalTime) * 100
-        })),
-        totalTime
-      }
+  for (const [type, total] of [
+    ['hr', hr],
+    ['power', power]
+  ] as const) {
+    const totalTime = total.seconds.reduce((sum, time) => sum + time, 0)
+    if (totalTime <= 0) continue
+    result[type] = {
+      type,
+      zones: total.names.map((name, index) => ({
+        name,
+        timeSeconds: total.seconds[index]!,
+        percentage: (total.seconds[index]! / totalTime) * 100
+      })),
+      totalTime
     }
   }
 
@@ -443,12 +421,44 @@ export async function calculateActivityBreakdown(
   return computeActivityBreakdownFromWorkouts(workouts)
 }
 
+type IntensityWorkout = {
+  intensity: number | null
+  tss: number | null
+  durationSec: number
+  tssEstimate?: number | null
+  averageHr?: number | null
+  rpe?: number | null
+}
+
+/** Null when nothing about the effort was measured or entered. */
+function measuredIntensity(workout: IntensityWorkout): number | null {
+  const { intensity, tss, durationSec } = workout
+
+  // Some sources store a percentage
+  if (intensity !== null && intensity !== undefined) {
+    if (intensity <= 2.0) return intensity
+    return intensity > 200 ? null : intensity / 100
+  }
+
+  // An estimate from the duration alone assumes an intensity, so none can be read back from it
+  const isAssumed = tss === workout.tssEstimate && !workout.averageHr
+  if (!tss || durationSec <= 0 || isAssumed) return null
+
+  // IF = sqrt( (TSS * 3600) / (Duration * 100) )
+  return Math.sqrt((tss * 3600) / (durationSec * 100))
+}
+
+function computeUnknownIntensity(workouts: IntensityWorkout[]) {
+  const unknown = workouts.filter((w) => w.durationSec > 0 && measuredIntensity(w) === null)
+  if (unknown.length === 0) return undefined
+  return {
+    duration: unknown.reduce((sum, w) => sum + w.durationSec, 0),
+    reportedRpe: unknown.flatMap((w) => (w.rpe ? [w.rpe] : []))
+  }
+}
+
 function computeIntensityDistributionFromWorkouts(
-  workouts: Array<{
-    intensity: number | null
-    tss: number | null
-    durationSec: number
-  }>
+  workouts: IntensityWorkout[]
 ): TrainingContext['intensityDistribution'] {
   const distribution = {
     recovery: 0,
@@ -461,25 +471,9 @@ function computeIntensityDistributionFromWorkouts(
   let totalTime = 0
 
   for (const workout of workouts) {
-    let intensity = workout.intensity
+    const intensity = measuredIntensity(workout)
     const duration = workout.durationSec
-
-    // Some sources store a percentage
-    if (intensity !== null && intensity !== undefined && intensity > 2.0) {
-      if (intensity > 200) continue
-      intensity = intensity / 100
-    }
-
-    // Fallback: Calculate IF from TSS if missing
-    // IF = sqrt( (TSS * 3600) / (Duration * 100) )
-    if ((intensity === null || intensity === undefined) && workout.tss && duration > 0) {
-      intensity = Math.sqrt((workout.tss * 3600) / (duration * 100))
-    }
-
-    if (intensity === null || intensity === undefined) {
-      // Still no intensity, skip
-      continue
-    }
+    if (intensity === null) continue
 
     totalTime += duration
 
@@ -529,6 +523,8 @@ export async function calculateIntensityDistribution(
       type: true,
       intensity: true,
       tss: true,
+      tssEstimate: true,
+      averageHr: true,
       durationSec: true,
       date: true
     }
@@ -581,7 +577,10 @@ export async function generateTrainingContext(
         ctl: true,
         atl: true,
         intensity: true,
-        type: true
+        type: true,
+        tssEstimate: true,
+        averageHr: true,
+        rpe: true
       },
       orderBy: { date: 'desc' }
     }),
@@ -657,14 +656,18 @@ export async function generateTrainingContext(
     activityBreakdown,
     hrZoneDistribution,
     powerZoneDistribution,
-    intensityDistribution
+    intensityDistribution,
+    unknownIntensity: computeUnknownIntensity(workouts)
   }
 }
 
 /**
  * Format training context as a human-readable string for LLM prompts
  */
-export function formatTrainingContextForPrompt(context: TrainingContext): string {
+export function formatTrainingContextForPrompt(
+  context: TrainingContext,
+  distanceUnits?: string | null
+): string {
   const lines: string[] = []
 
   lines.push(`## Training Context: ${context.period}`)
@@ -675,7 +678,9 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
   lines.push(`- Total Workouts: ${context.summary.totalWorkouts}`)
   lines.push(`- Total Duration: ${(context.summary.totalDuration / 3600).toFixed(1)} hours`)
   if (context.summary.totalDistance > 0) {
-    lines.push(`- Total Distance: ${(context.summary.totalDistance / 1000).toFixed(0)} km`)
+    lines.push(
+      `- Total Distance: ${formatPromptDistance(context.summary.totalDistance, distanceUnits)}`
+    )
   }
   const { totalTSS, totalTrimp, totalWorkouts } = context.summary
   const { measuredTss = totalWorkouts, unmeasured = 0 } = context.summary
@@ -733,7 +738,9 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
     for (const activity of context.activityBreakdown) {
       const hours = (activity.totalDuration / 3600).toFixed(1)
       const distance =
-        activity.totalDistance > 0 ? `, ${(activity.totalDistance / 1000).toFixed(0)}km` : ''
+        activity.totalDistance > 0
+          ? `, ${formatPromptDistance(activity.totalDistance, distanceUnits)}`
+          : ''
       const tss = describeTss(
         {
           total: activity.totalTSS,
@@ -751,12 +758,23 @@ export function formatTrainingContextForPrompt(context: TrainingContext): string
 
   // Intensity Distribution
   lines.push('### Intensity Distribution (by time)')
-  if (context.intensityDistribution) {
-    lines.push(`- Recovery (<70% IF): ${context.intensityDistribution.recovery.toFixed(1)}%`)
-    lines.push(`- Endurance (70-85% IF): ${context.intensityDistribution.endurance.toFixed(1)}%`)
-    lines.push(`- Tempo (85-95% IF): ${context.intensityDistribution.tempo.toFixed(1)}%`)
-    lines.push(`- Threshold (95-105% IF): ${context.intensityDistribution.threshold.toFixed(1)}%`)
-    lines.push(`- VO2 Max (>105% IF): ${context.intensityDistribution.vo2max.toFixed(1)}%`)
+  const { intensityDistribution: distribution, unknownIntensity } = context
+  // All zero with unknown workouts means that there is nothing to distribute
+  if (distribution && (!unknownIntensity || Object.values(distribution).some(Boolean))) {
+    lines.push(`- Recovery (<70% IF): ${distribution.recovery.toFixed(1)}%`)
+    lines.push(`- Endurance (70-85% IF): ${distribution.endurance.toFixed(1)}%`)
+    lines.push(`- Tempo (85-95% IF): ${distribution.tempo.toFixed(1)}%`)
+    lines.push(`- Threshold (95-105% IF): ${distribution.threshold.toFixed(1)}%`)
+    lines.push(`- VO2 Max (>105% IF): ${distribution.vo2max.toFixed(1)}%`)
+  }
+  if (unknownIntensity) {
+    const { duration, reportedRpe } = unknownIntensity
+    const effort = reportedRpe.length
+      ? ` Effort reported by the athlete (RPE out of 10): ${reportedRpe.join(', ')}.`
+      : ''
+    lines.push(
+      `- Intensity unknown, not in any percentage: ${(duration / 3600).toFixed(1)} hours.${effort}`
+    )
   }
   lines.push('')
 

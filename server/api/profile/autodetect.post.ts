@@ -133,6 +133,16 @@ export default defineEventHandler(async (event) => {
             hasChanges = true
           if (newSetting.hrZones && areZonesDifferent(existing.hrZones, newSetting.hrZones))
             hasChanges = true
+          if (
+            newSetting.thresholdPace &&
+            Math.abs(newSetting.thresholdPace - (existing.thresholdPace ?? 0)) > 0.001
+          )
+            hasChanges = true
+          if (
+            newSetting.paceZones?.length &&
+            arePaceZonesDifferent(existing.paceZones, newSetting.paceZones)
+          )
+            hasChanges = true
 
           if (hasChanges) {
             sportDiffs.push({ ...newSetting, id: existing.id, source: 'intervals' }) // Include ID to update
@@ -176,4 +186,13 @@ function areZonesDifferent(current: any, incoming: any) {
   }
 
   return JSON.stringify(c) !== JSON.stringify(i)
+}
+
+/** By the bounds in m/s alone: a stored zone can list its keys in another order. */
+function arePaceZonesDifferent(current: any, incoming: any[]) {
+  if (!Array.isArray(current) || current.length !== incoming.length) return true
+  return incoming.some(
+    (zone, i) =>
+      Math.abs(zone.min - current[i].min) > 0.005 || Math.abs(zone.max - current[i].max) > 0.005
+  )
 }

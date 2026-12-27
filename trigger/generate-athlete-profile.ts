@@ -876,7 +876,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       timezone,
       adjustForTodayUncompletedPlannedTSS: true
     })
-    const formattedContext = formatTrainingContextForPrompt(trainingContext)
+    const formattedContext = formatTrainingContextForPrompt(trainingContext, user?.distanceUnits)
 
     logger.log('Training context generated', {
       workoutCount: trainingContext.summary.totalWorkouts,

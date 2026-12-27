@@ -421,6 +421,9 @@
     return translated === key ? fallback : translated
   }
 
+  // Anything that can change the weight and the other values in effect on the profile
+  const emit = defineEmits<{ changed: [] }>()
+
   const toast = useToast()
   const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
   const userStore = useUserStore()
@@ -849,6 +852,7 @@
         preferredSources: nextPreferredSources
       }
     })
+    emit('changed')
   }
 
   // An entry keeps its id while it is for the same metric and time, so that sending it again
@@ -929,6 +933,7 @@
       heightIn.value = null
       recordedAt.value = toDateTimeLocalInput(new Date())
       await refreshMeasurements()
+      emit('changed')
 
       toast.add({
         title: t.value('measurements_toast_added_title'),
@@ -957,6 +962,7 @@
       })
 
       await refreshMeasurements()
+      emit('changed')
       toast.add({
         title: t.value('measurements_toast_deleted_title'),
         description: t.value('measurements_toast_deleted_desc'),
@@ -1028,6 +1034,7 @@
       })
 
       await refreshMeasurements()
+      emit('changed')
       showEditModal.value = false
       toast.add({
         title: t.value('measurements_toast_updated_title'),

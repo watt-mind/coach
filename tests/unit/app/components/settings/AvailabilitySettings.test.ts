@@ -89,7 +89,6 @@ describe('AvailabilitySettings save', () => {
 
   it('stores the rest days shown to a new athlete with the first edited day', async () => {
     const { setup, day, emitted } = await mount([])
-    expect(emitted()).toEqual([])
     setup.addSlot(day(1))
 
     const saved = emitted() as any[]
@@ -98,6 +97,14 @@ describe('AvailabilitySettings save', () => {
     for (const restDay of saved.slice(1)) {
       expect(restDay).toMatchObject({ slots: [], morning: false, isNew: true })
     }
+  })
+
+  it('stores the rest days shown when a new athlete saves the week as it is', async () => {
+    const { emitted } = await mount([])
+    const saved = emitted() as any[]
+
+    expect(saved.map((entry) => entry.dayOfWeek)).toEqual([1, 2, 3, 4, 5, 6, 0])
+    expect(saved.every((entry) => entry.isNew && entry.slots.length === 0)).toBe(true)
   })
 
   it.each([{ duration: 0 }, { duration: '' }, { startTime: '' }])(

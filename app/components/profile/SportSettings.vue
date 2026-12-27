@@ -1896,6 +1896,8 @@
   }
 
   const generatedFtp = new WeakMap<object, number>()
+  // The pace the pace zones of a form were calculated from, while its field is empty too
+  const generatedPace = new WeakMap<object, number>()
 
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
@@ -2387,10 +2389,30 @@
     else editThresholdPaceInput.value = text
 
     // Only an emptied field clears the threshold; text that is rejected keeps the last value.
+    const previous = form.thresholdPace
     if (!text.trim()) form.thresholdPace = null
     else if (!paceTextError(text, form)) {
       form.thresholdPace = Number(parsePaceText(text, getPaceUnitForForm(form))!.toFixed(3))
     }
+    followThresholdPace(form, previous)
+  }
+
+  /** Zones calculated here follow a corrected pace; those the athlete changed stay. */
+  function followThresholdPace(form: any, previous: number | null | undefined) {
+    const from = generatedPace.get(form) ?? previous
+    if (!from || !form.thresholdPace || form.thresholdPace === from) return
+    const old = buildPaceZonesFromThreshold(from)
+    const isCalculated =
+      form.paceZones?.length === old.length &&
+      old.every(
+        (zone, i) => zone.min === form.paceZones[i].min && zone.max === form.paceZones[i].max
+      )
+    if (!isCalculated) return
+    generatedPace.set(form, form.thresholdPace)
+    form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace).map((zone, i) => ({
+      ...zone,
+      name: form.paceZones[i].name
+    }))
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2431,6 +2453,7 @@
     }
 
     if (type === 'pace' && form.thresholdPace) {
+      generatedPace.set(form, form.thresholdPace)
       form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace)
     }
   }

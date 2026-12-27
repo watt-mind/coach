@@ -804,8 +804,6 @@
         return
       }
       lastConversion = { from: weight, to: converted }
-      // Showing an untouched weight in another unit is not an edit
-      if (weight === baseline.weight) baseline.weight = converted
       localProfile.value.weight = converted
     }
   )
@@ -1033,10 +1031,21 @@
     { immediate: true }
   )
 
+  // Showing an untouched weight in another unit is not an edit, so the loaded weight is compared in
+  // the unit that the form shows now.
+  function loadedWeight(units: unknown) {
+    const weight = baseline.weight as number | null | undefined
+    if (!weight || units === baseline.weightUnits) return weight
+    return Number((units === 'Pounds' ? weight / LBS_TO_KG : weight * LBS_TO_KG).toFixed(1))
+  }
+
   function changedFields() {
     const current = pickBasicProfilePayload(localProfile.value)
     const changes = Object.fromEntries(
-      Object.entries(current).filter(([key, value]) => value !== baseline[key])
+      Object.entries(current).filter(
+        ([key, value]) =>
+          value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
+      )
     )
     return { current, changes }
   }
