@@ -5,7 +5,12 @@ import { createReportWithinAllowance } from '../../../../server/utils/quotas/rep
 
 /** Reports and usage of one free athlete in memory. Locking the user waits for the last holder. */
 const { state, prisma } = vi.hoisted(() => {
-  const state = { reports: [] as any[], usage: [] as any[], automatic: [] as string[] }
+  const state = {
+    reports: [] as any[],
+    usage: [] as any[],
+    automatic: [] as string[],
+    isLocked: false
+  }
   let lock = Promise.resolve()
   const tick = () => new Promise((resolve) => setTimeout(resolve, 1))
   const isPlainCustom = (report: any) => report.type === 'CUSTOM' && !report.templateId
@@ -76,10 +81,12 @@ const { state, prisma } = vi.hoisted(() => {
         const previous = lock
         lock = new Promise((resolve) => (release = resolve))
         await previous
+        state.isLocked = true
       }
       try {
         return await run({ ...client, $queryRaw })
       } finally {
+        state.isLocked = false
         release()
       }
     }
@@ -89,8 +96,11 @@ const { state, prisma } = vi.hoisted(() => {
 vi.mock('../../../../server/utils/db', () => ({ prisma }))
 const { activeTags } = vi.hoisted(() => ({ activeTags: new Set<string>() }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  findActiveRunTags: async (_userId: string, tags: string[]) =>
-    new Set(tags.filter((tag) => activeTags.has(tag)))
+  findActiveRunTags: async (_userId: string, tags: string[]) => {
+    // The queue can answer later than the transaction may last
+    if (state.isLocked) throw new Error('Transaction expired')
+    return new Set(tags.filter((tag) => activeTags.has(tag)))
+  }
 }))
 vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.message), error))
 
