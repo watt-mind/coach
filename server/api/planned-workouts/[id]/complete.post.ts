@@ -15,6 +15,7 @@ import { metabolicService } from '../../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../../utils/nutrition/feature'
 import { getUserTimezone } from '../../../utils/date'
 import { runSerializable } from '../../../utils/serializable-transaction'
+import { lockUser } from '../../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -103,6 +104,7 @@ export default defineEventHandler(async (event) => {
     if (body.workoutId) {
       const timezone = await getUserTimezone(userId)
       const linked = await runSerializable(async (tx) => {
+        await lockUser(tx, userId)
         const [selected, currentPlan] = await Promise.all([
           tx.workout.findFirst({ where: { id: body.workoutId, userId } }),
           tx.plannedWorkout.findFirst({ where: { id: plannedWorkoutId, userId } })

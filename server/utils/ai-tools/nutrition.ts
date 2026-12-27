@@ -159,6 +159,11 @@ const passedTime = (value: string | undefined, day: Date, timezone: string) =>
     ? value
     : undefined
 
+const CURRENT_STATUS = z
+  .string()
+  .optional()
+  .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
+
 const CURRENT_TITLE = z
   .string()
   .optional()
@@ -1053,7 +1058,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
         })
       ])
-      const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || 75
+      const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || null
 
       const endDate = new Date(today)
       endDate.setUTCDate(today.getUTCDate() + days - 1)
@@ -1231,7 +1236,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   get_meal_recommendations: tool({
     description:
-      'Get tailored meal recommendations for a specific window (PRE_WORKOUT, POST_WORKOUT, etc.) based on metabolic needs. Returns multiple options from the catalog or AI-generated.',
+      'Get tailored meal recommendations for a specific window (PRE_WORKOUT, POST_WORKOUT, etc.) based on metabolic needs. Returns multiple options from the catalog or AI-generated. When the result has a date, the window is planned with that day: lock the meal on it.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       window_type: z
@@ -1350,10 +1355,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       meal_id: z.string().describe('The NutritionPlanMeal id to replace'),
       meal: z.any().describe('The replacement meal object'),
       current_title: CURRENT_TITLE,
-      current_status: z
-        .string()
-        .optional()
-        .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
+      current_status: CURRENT_STATUS
     }),
     execute: async ({ meal_id, meal, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, 'replace', {
@@ -1371,11 +1373,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to update'),
       action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply'),
-      current_title: CURRENT_TITLE
+      current_title: CURRENT_TITLE,
+      current_status: CURRENT_STATUS
     }),
-    execute: async ({ meal_id, action, current_title }) => {
+    execute: async ({ meal_id, action, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action, {
-        mealTitle: current_title
+        mealTitle: current_title,
+        mealStatus: current_status
       })
       return { success: true, result }
     }

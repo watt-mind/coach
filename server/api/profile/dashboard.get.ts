@@ -3,6 +3,7 @@ import { getReadinessScale } from '../../utils/readiness-scale'
 import { usesPower } from '../../../shared/power-use'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
@@ -26,9 +27,9 @@ export default defineEventHandler(async (event) => {
     const [
       sportSettings,
       wellness,
-      dailyMetric,
+      storedDailyMetric,
       latestSleepWellness,
-      latestSleepDailyMetric,
+      storedSleepDailyMetric,
       latestBodyFatWellness,
       effectiveWeight,
       reportCount,
@@ -232,6 +233,16 @@ export default defineEventHandler(async (event) => {
         select: { id: true }
       })
     ])
+
+    // What the athlete cleared on a wellness day does not come back from the legacy metrics
+    const [dailyMetric] = await withoutClearedMetrics(
+      user.id,
+      storedDailyMetric ? [storedDailyMetric] : []
+    )
+    const [latestSleepDailyMetric] = await withoutClearedMetrics(
+      user.id,
+      storedSleepDailyMetric ? [storedSleepDailyMetric] : []
+    )
 
     const defaultProfile = sportSettings.find((s: any) => s.isDefault)
 

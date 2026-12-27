@@ -197,7 +197,12 @@ describe('weekly summaries (CW-1383)', () => {
         dateRangeEnd: day('2026-11-08')
       }
     })
-    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ type: 'weekly', scores: {} })
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({
+      type: 'weekly',
+      executive_summary: 'Solid',
+      sections: [{ analysis_points: ['Steady'] }],
+      scores: {}
+    })
     await (generateWeeklyReportTask as any).run({ userId, reportId: report.id, automatic }, {})
     return prisma.report.findUnique({ where: { id: report.id } })
   }

@@ -103,16 +103,17 @@ export default defineEventHandler(async (event) => {
       const linked = copies.filter((w) => !w.isDuplicate && w.plannedWorkoutId)
       const donor = linked.find((w) => w.id === secondaryWorkoutId) ?? linked[0] ?? secondaryWorkout
       const copiedPlanId = donor.plannedWorkoutId
-      if (!primaryWorkout.plannedWorkoutId && copiedPlanId) {
+      const copiesPlan = !primaryWorkout.plannedWorkoutId && Boolean(copiedPlanId)
+      const planEdits = copiesPlan
+        ? transferredPlanEdits(
+            primaryWorkout.manuallyEditedFields,
+            Boolean(donor.manuallyEditedFields?.includes('plannedWorkoutId'))
+          )
+        : {}
+      if (copiesPlan) {
         await tx.workout.update({
           where: { id: primaryWorkoutId },
-          data: {
-            plannedWorkoutId: copiedPlanId,
-            ...transferredPlanEdits(
-              primaryWorkout.manuallyEditedFields,
-              Boolean(donor.manuallyEditedFields?.includes('plannedWorkoutId'))
-            )
-          }
+          data: { plannedWorkoutId: copiedPlanId, ...planEdits }
         })
       }
 
@@ -143,7 +144,7 @@ export default defineEventHandler(async (event) => {
         .filter((w) => w.id !== primaryWorkoutId)
         .sort((a, b) => Number(b.id === secondaryWorkoutId) - Number(a.id === secondaryWorkoutId))
       const correctedLoad = findCorrectedLoad(
-        copies.find((w) => w.id === primaryWorkoutId) ?? primaryWorkout,
+        { ...(copies.find((w) => w.id === primaryWorkoutId) ?? primaryWorkout), ...planEdits },
         others
       )
 
@@ -161,23 +162,26 @@ export default defineEventHandler(async (event) => {
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
       // is now hidden.
-      await hideBehind(tx, userId, primaryWorkoutId, [...copyIds])
+      const clearedMarker = await hideBehind(tx, userId, primaryWorkoutId, [...copyIds])
       return {
         primaryWorkout,
         secondaryWorkout,
         mergedDates: copies.map((w) => w.date),
-        correctedLoad
+        correctedLoad,
+        clearedMarker
       }
     }, USER_LOCK_TRANSACTION)
-    const { primaryWorkout, secondaryWorkout, mergedDates, correctedLoad } = merged
+    const { primaryWorkout, secondaryWorkout, mergedDates, correctedLoad, clearedMarker } = merged
 
     await discardResultsOfOldLoad(primaryWorkout, correctedLoad)
     await refreshCompletedDays(userId, mergedDates, 'WorkoutMerge')
 
+    let isChecked = true
     await pbDetectionService.detectPBs(primaryWorkoutId).catch((error) => {
+      isChecked = false
       console.error('[WorkoutMerge] Failed to check personal bests:', error)
     })
-    await queueUnsupportedRecords(userId, primaryWorkoutId)
+    await queueUnsupportedRecords(userId, primaryWorkoutId, isChecked ? clearedMarker : undefined)
     await thresholdDetectionService.replaceHiddenRecommendations(userId, primaryWorkoutId)
 
     // Recalculate stress scores for the user after the earliest workout date in the merge

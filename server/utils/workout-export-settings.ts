@@ -1,4 +1,5 @@
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
+import { indoorPowerRanges, withIndoorFtp } from '../../shared/indoor-ftp'
 import { hasOwnFtp, usesGeneralFtp } from './workout-ftp'
 
 export type PlannedWorkoutExportSource = {
@@ -22,7 +23,11 @@ function asSnapshot(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-function snapshotFromZoneProfile(structure: unknown): Record<string, unknown> | null {
+function snapshotFromZoneProfile(
+  structure: unknown,
+  type: string | null | undefined,
+  indoorFtp: number | null | undefined
+): Record<string, unknown> | null {
   const zoneProfileSnapshot = (structure as any)?.zoneProfileSnapshot
   if (!zoneProfileSnapshot || typeof zoneProfileSnapshot !== 'object') return null
   return {
@@ -35,7 +40,8 @@ function snapshotFromZoneProfile(structure: unknown): Record<string, unknown> | 
     zones: {
       pace: zoneProfileSnapshot.pace?.ranges || [],
       heartRate: zoneProfileSnapshot.heartRate?.ranges || [],
-      power: zoneProfileSnapshot.power?.ranges || []
+      // The export goes by the current FTP, so zones captured with the general one are moved to it
+      power: indoorPowerRanges(zoneProfileSnapshot.power, type, indoorFtp)
     }
   }
 }
@@ -49,21 +55,31 @@ export function resolveWorkoutExportContext(input: {
   liveUserFtp?: number | null
   explicitFtp?: number | null
 }): WorkoutExportContext {
+  const type = input.workout?.type || input.type
+  const liveSportSettings = withIndoorFtp(
+    input.liveSportSettings,
+    type,
+    input.workout?.user?.ftp || input.liveUserFtp
+  )
   const snapshot =
     asSnapshot(input.workout?.lastGenerationSettingsSnapshot) ||
     asSnapshot(input.workout?.createdFromSettingsSnapshot) ||
-    snapshotFromZoneProfile(input.workout?.structuredWorkout)
+    snapshotFromZoneProfile(
+      input.workout?.structuredWorkout,
+      type,
+      input.liveSportSettings?.indoorFtp
+    )
 
   const thresholds = (snapshot?.thresholds as Record<string, unknown> | undefined) || {}
   // The general FTP is one of cycling. Without a threshold of its own, another sport has none, and
   // its relative targets stay relative.
-  const isGeneral = usesGeneralFtp(input.workout?.type || input.type)
+  const isGeneral = usesGeneralFtp(type)
   // Snapshots from before that rule can hold it for any sport.
   const profile = snapshot?.profile as Parameters<typeof hasOwnFtp>[0]
   const ftp =
     ((isGeneral || !profile || hasOwnFtp(profile)) && Number(thresholds.ftp)) ||
     (isGeneral && Number(input.explicitFtp)) ||
-    ((isGeneral || hasOwnFtp(input.liveSportSettings)) && Number(input.liveSportSettings?.ftp)) ||
+    ((isGeneral || hasOwnFtp(liveSportSettings)) && Number(liveSportSettings?.ftp)) ||
     (isGeneral && (Number(input.workout?.user?.ftp) || Number(input.liveUserFtp))) ||
     null
 
@@ -72,25 +88,24 @@ export function resolveWorkoutExportContext(input: {
         loadPreference: snapshot.loadPreference ?? null,
         targetPolicy: snapshot.targetPolicy ?? null,
         intervalsHrRangeTolerancePct: (snapshot as any).intervalsHrRangeTolerancePct ?? null,
-        lthr: thresholds.lthr ?? input.liveSportSettings?.lthr ?? null,
-        maxHr: thresholds.maxHr ?? input.liveSportSettings?.maxHr ?? null,
+        lthr: thresholds.lthr ?? liveSportSettings?.lthr ?? null,
+        maxHr: thresholds.maxHr ?? liveSportSettings?.maxHr ?? null,
         thresholdPace: thresholds.thresholdPace ?? null,
         hrZones: (snapshot.zones as any)?.heartRate || [],
         paceZones: (snapshot.zones as any)?.pace || [],
         powerZones: (snapshot.zones as any)?.power || []
       }
-    : input.liveSportSettings
+    : liveSportSettings
       ? {
-          loadPreference: input.liveSportSettings.loadPreference ?? null,
-          targetPolicy: input.liveSportSettings.targetPolicy ?? null,
-          intervalsHrRangeTolerancePct:
-            input.liveSportSettings.intervalsHrRangeTolerancePct ?? null,
-          lthr: input.liveSportSettings.lthr ?? null,
-          maxHr: input.liveSportSettings.maxHr ?? null,
-          thresholdPace: input.liveSportSettings.thresholdPace ?? null,
-          hrZones: input.liveSportSettings.hrZones || [],
-          paceZones: input.liveSportSettings.paceZones || [],
-          powerZones: input.liveSportSettings.powerZones || []
+          loadPreference: liveSportSettings.loadPreference ?? null,
+          targetPolicy: liveSportSettings.targetPolicy ?? null,
+          intervalsHrRangeTolerancePct: liveSportSettings.intervalsHrRangeTolerancePct ?? null,
+          lthr: liveSportSettings.lthr ?? null,
+          maxHr: liveSportSettings.maxHr ?? null,
+          thresholdPace: liveSportSettings.thresholdPace ?? null,
+          hrZones: liveSportSettings.hrZones || [],
+          paceZones: liveSportSettings.paceZones || [],
+          powerZones: liveSportSettings.powerZones || []
         }
       : null
 
@@ -118,7 +133,9 @@ export function buildExportOptionsFromPlannedWorkout(
 ) {
   const zoneProfileSnapshot =
     (workout.structuredWorkout as any)?.zoneProfileSnapshot ||
-    (liveSportSettings ? createZoneProfileSnapshot(liveSportSettings) : undefined)
+    (liveSportSettings
+      ? createZoneProfileSnapshot(withIndoorFtp(liveSportSettings, workout.type, workout.user?.ftp))
+      : undefined)
 
   return {
     workout,

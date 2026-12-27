@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   checkQuota: vi.fn(),
   findUser: vi.fn(),
+  findEvents: vi.fn(async (): Promise<object[]> => []),
   workout: null as any
 }))
 
@@ -32,7 +33,7 @@ vi.mock('../../../server/utils/db', () => {
       user: { findUnique: mocks.findUser },
       planAdherence: table,
       emailPreference: table,
-      athleteJourneyEvent: table
+      athleteJourneyEvent: { findMany: mocks.findEvents }
     }
   }
 })
@@ -166,6 +167,24 @@ describe.each(entryPoints)('execution score against the interval hit rate: %s', 
       aiAnalysisJson: answer(second)
     })
     expect(stored().aiAnalysis).toContain(`Because of ${second}`)
+  })
+
+  it('names a logged illness as such, not as fatigue', async () => {
+    mocks.workout = ride(9, 10)
+    mocks.findEvents.mockResolvedValueOnce([
+      {
+        timestamp: new Date('2026-03-14T08:00:00Z'),
+        eventType: 'WELLNESS_CHECK',
+        category: 'FATIGUE',
+        severity: 8,
+        description: null
+      }
+    ])
+    mocks.generate.mockResolvedValueOnce(answer(8))
+
+    await run()
+
+    expect(mocks.generate.mock.calls[0]![0]).toContain('2026-03-14 | illness | severity 8/10')
   })
 
   it('stores a score that fits without another request', async () => {

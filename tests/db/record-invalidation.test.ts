@@ -3,6 +3,7 @@ import { prisma } from '../../server/utils/db'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../server/utils/repositories/workoutStreamRepository'
 import { queueUnsupportedRecords } from '../../server/utils/merged-records'
+import { deduplicationService } from '../../server/utils/services/deduplicationService'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { pbDetectionService } from '../../server/utils/services/pbDetectionService'
 import { processStravaWebhookEvent } from '../../server/utils/services/stravaService'
@@ -218,6 +219,63 @@ describe('records of workouts that change (CW-1465)', () => {
 
     await runQueuedRebuild()
     expect(await record()).toMatchObject({ workoutId: 'second', value: 220 })
+    expect(await marker()).toEqual(backfilledAt)
+  })
+
+  it.each([
+    ['no recording', null, false],
+    ['a recording without power', undefined, false],
+    ['no recording, but without a merged copy', null, true]
+  ])('a backfill checks a record that moved to %s (CW-1490)', async (_name, streams, isKept) => {
+    await addRide('primary', null, day(10))
+    if (streams === undefined) {
+      await workoutStreamRepository.upsert('primary', { time, heartrate: time.map(() => 140) })
+    }
+    // The process stopped after the merge
+    await prisma.personalBest.updateMany({ where: { userId }, data: { workoutId: 'primary' } })
+    if (isKept) await prisma.workout.delete({ where: { id: 'best' } })
+    else {
+      await prisma.workout.update({
+        where: { id: 'best' },
+        data: { isDuplicate: true, duplicateOf: 'primary' }
+      })
+    }
+    await setMarker(null)
+
+    await pbDetectionService.backfillUserPBs(userId)
+    expect(await record()).toMatchObject(
+      isKept ? { workoutId: 'primary', value: 300 } : { workoutId: 'second', value: 220 }
+    )
+    expect(await marker()).not.toBeNull()
+  })
+
+  it.each([
+    ['a lower recording', 200, { workoutId: 'second', value: 220 }],
+    ['the same recording', 300, { workoutId: 'winner', value: 300 }]
+  ])('a deduplication to %s checks the record', async (_name, watts, expected) => {
+    await addRide('winner', watts, day(10))
+    const workouts = await prisma.workout.findMany({
+      where: { id: { in: ['winner', 'best'] } }
+    })
+    await prisma.personalBest.updateMany({ where: { userId }, data: { workoutId: 'best' } })
+    const group = { workouts, bestWorkoutId: 'winner', toDelete: ['best'] }
+
+    // The process stops before the check: the next visit of the records repeats it
+    const check = vi
+      .spyOn(pbDetectionService, 'rebuildUnsupported')
+      .mockRejectedValueOnce(new Error('stop'))
+    await expect(deduplicationService.mergeDuplicateGroup(group)).rejects.toThrow('stop')
+    check.mockRestore()
+    expect(await marker()).toBeNull()
+
+    await prisma.workout.updateMany({
+      where: { id: 'best' },
+      data: { isDuplicate: false, duplicateOf: null }
+    })
+    await prisma.personalBest.updateMany({ where: { userId }, data: { workoutId: 'best' } })
+    await setMarker(backfilledAt)
+    await deduplicationService.mergeDuplicateGroup(group)
+    expect(await record()).toMatchObject(expected)
     expect(await marker()).toEqual(backfilledAt)
   })
 

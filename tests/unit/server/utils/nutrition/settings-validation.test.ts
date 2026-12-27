@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   validateFuelStates,
@@ -139,15 +138,4 @@ describe('validateFuelStates', () => {
     // model will use for fuelState2Trigger.
     expect(paths(validateFuelStates({ fuelState1Trigger: 0.95 }))).toEqual(['fuelState2Trigger'])
   })
-})
-
-it('knows the fuel state defaults of the database', async () => {
-  const { NEW_SETTINGS_FUEL_STATES } =
-    await import('../../../../../server/utils/nutrition/settings-validation')
-  const schema = readFileSync('prisma/schema.prisma', 'utf8')
-
-  for (const [field, value] of Object.entries(NEW_SETTINGS_FUEL_STATES)) {
-    const stored = schema.match(new RegExp(`${field}\\s+Float\\s+@default\\(([\\d.]+)\\)`))
-    expect(Number(stored?.[1]), field).toBe(value)
-  }
 })

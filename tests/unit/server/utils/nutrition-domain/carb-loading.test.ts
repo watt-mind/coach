@@ -66,6 +66,9 @@ describe('loading for a race (CW-1480)', () => {
   it('starts two days before a race that is long enough', () => {
     expect(raceLoadingTarget([[race]], 45)).toBe(360)
     expect(raceLoadingTarget([[], [race]], 45)).toBe(360)
+    // The legs of a triathlon are short, the race is not
+    const leg = { isRace: true, durationSec: 3600, raceDurationSec: 3 * 3600 }
+    expect(raceLoadingTarget([[leg, leg]], 45)).toBe(360)
     expect(raceLoadingTarget([[], [], [race]], 45)).toBe(0)
     expect(raceLoadingTarget([[{ ...race, durationSec: 3600 }]], 45)).toBe(0)
     expect(raceLoadingTarget([[{ ...race, isRace: false }]], 45)).toBe(0)

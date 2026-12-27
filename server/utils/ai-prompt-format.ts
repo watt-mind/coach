@@ -101,6 +101,17 @@ export function formatPromptTemperature(
 }
 
 /**
+ * Wellness skin temperature is a sensor reading or the change from the athlete's baseline, told
+ * apart by size like in `formatSkinTemperature`. A change converts without the 32 degree offset.
+ */
+export function formatPromptSkinTemperature(celsius: number, temperatureUnits?: string | null) {
+  if (Math.abs(celsius) >= 15) return formatPromptTemperature(celsius, temperatureUnits)
+  const isFahrenheit = temperatureUnits === 'Fahrenheit'
+  const change = isFahrenheit ? (celsius * 9) / 5 : celsius
+  return `${change > 0 ? '+' : ''}${change.toFixed(1)}${isFahrenheit ? '°F' : '°C'} from baseline`
+}
+
+/**
  * Format pace for AI prompts based on user preference
  */
 export function formatPromptPace(

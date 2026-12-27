@@ -52,7 +52,12 @@ async function promote(
   const workouts = await prisma.workout.findMany({ where: { userId } })
   await deduplicationService.mergeDuplicateGroup({
     // A repair hands over its workouts as if none had been hidden
-    workouts: workouts.map((w) => ({ ...w, isDuplicate: false, duplicateOf: null })),
+    workouts: workouts.map((w) => ({
+      ...w,
+      isDuplicate: false,
+      duplicateOf: null,
+      storedDuplicateOf: w.duplicateOf
+    })),
     bestWorkoutId: 'hidden',
     toDelete: [...otherCopies, 'visible']
   })

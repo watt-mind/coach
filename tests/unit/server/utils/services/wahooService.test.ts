@@ -11,7 +11,12 @@ const { add, calculateWorkoutStress, findFirst, upsert, findUnique, findSession 
   })
 )
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { integration: { findFirst }, workout: { upsert, findUnique, findFirst: findSession } }
+  prisma: {
+    integration: { findFirst },
+    workout: { upsert, findUnique, findFirst: findSession },
+    $queryRaw: async () => [],
+    $transaction: async (run: any) => run((await import('../../../../../server/utils/db')).prisma)
+  }
 }))
 vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({ calculateWorkoutStress }))
 // The real dispatcher runs, so these tests see the options the queue gets.

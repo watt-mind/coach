@@ -38,6 +38,9 @@ vi.mock('../../../../../server/utils/db', () => ({
     dailyMetric: {
       findMany: vi.fn()
     },
+    wellness: {
+      findMany: vi.fn(async () => [])
+    },
     plannedWorkout: {
       findMany: vi.fn()
     },

@@ -264,11 +264,13 @@
   "planned_duration_range": "La durata di un allenamento pianificato deve essere compresa tra 0 e 24 ore.",
   "recovery_event_future_day": "Non è possibile registrare un evento di recupero per un giorno futuro.",
   "lthr_above_max_hr": "La frequenza cardiaca di soglia non può essere superiore alla frequenza cardiaca massima.",
+  "zone_limits_impossible": "Ogni zona richiede un limite inferiore e uno superiore, in ordine crescente e senza sovrapposizioni.",
   "threshold_pace_impossible": "Questo ritmo di soglia non può essere corretto per questo sport. Controlla il ritmo e l'unità.",
   "goal_weekly_workouts_too_high": "Una settimana può avere al massimo 50 allenamenti.",
   "weekly_load_range": "Il carico di allenamento settimanale deve essere compreso tra 0 e 10.000.",
   "meal_window_gone": "Questa finestra per il pasto non esiste più in questo giorno, perché i tuoi allenamenti sono cambiati. Non è stato salvato nulla. Chiedi nuovi suggerimenti per i pasti.",
   "low_fuel_title": "Poche riserve prima di un allenamento duro",
   "low_fuel_session": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date}. Mangia carboidrati prima di iniziare.",
-  "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare."
+  "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare.",
+  "sweat_rate_zero": "Il tasso di sudorazione deve essere superiore a 0 l/h."
 }

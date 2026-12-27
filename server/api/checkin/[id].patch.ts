@@ -65,7 +65,11 @@ export default defineEventHandler(async (event) => {
       return await dailyCheckinRepository.update(
         id,
         {
-          questions,
+          // An editor can leave out why a question was asked
+          questions: questions.map((q) => {
+            const stored = current.find(({ id, text }) => id === q.id && text === q.text)
+            return { ...stored, ...q }
+          }),
           userNotes: body.userNotes === undefined ? undefined : body.userNotes || null,
           status: 'COMPLETED'
         },

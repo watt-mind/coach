@@ -379,6 +379,25 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     await expectRefused(apply(metric, { ...history, workoutId: 'edited' }))
   })
 
+  it.each(['Ride', 'Cycling', 'MTB'])(
+    'raises the general FTP with that of a profile for %s (CW-1482)',
+    async (type) => {
+      setUp([profile.default, { id: 'own', name: 'Bike', types: [type], ftp: 200 }])
+      findUniqueWorkoutMock.mockResolvedValue({ type })
+
+      await apply('FTP', {
+        oldValue: 200,
+        newValue: 220,
+        workoutId: 'w',
+        workoutType: type,
+        sportProfileId: 'own'
+      })
+
+      expect(updateUserMock).toHaveBeenCalledTimes(1)
+      expect(updatedProfiles()).toEqual(['default', 'own'])
+    }
+  )
+
   it('accepts a general value of a sport that got a profile since then', async () => {
     findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
     const history = { oldValue: 160, newValue: 172, workoutId: 'run', workoutType: 'Run' }
@@ -674,6 +693,26 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
 
     await athleteMetricsService.updateMetrics('user-1', { ftp: 300 })
     expect(stored.powerZones).toEqual(buildPowerZonesFromFtp(300))
+  })
+
+  it('leaves emptied zones empty until their threshold changes', async () => {
+    const { sportSettingsRepository } =
+      await import('../../../../server/utils/repositories/sportSettingsRepository')
+    vi.mocked(sportSettingsRepository.getDefault).mockResolvedValue({
+      id: 'default-profile',
+      ftp: 250,
+      lthr: 165,
+      maxHr: 185,
+      powerZones: [],
+      hrZones: [],
+      zoneConfiguration: { clearedZones: { powerZones: {}, hrZones: {} } }
+    } as any)
+
+    expect(await writtenZoneKeys({})).toEqual([])
+    updateSportSettingsMock.mockClear()
+    expect(await writtenZoneKeys({ ftp: 250 })).toEqual([])
+    updateSportSettingsMock.mockClear()
+    expect(await writtenZoneKeys({ ftp: 260 })).toEqual(['powerZones'])
   })
 
   it('fills the empty zones of a new Default profile', async () => {

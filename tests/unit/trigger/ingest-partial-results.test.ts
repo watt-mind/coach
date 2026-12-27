@@ -4,6 +4,7 @@ import { ingestHevyTask } from '../../../trigger/ingest-hevy'
 import { fetchAllRouvyActivities } from '../../../trigger/ingest-rouvy'
 import { runIngestOura } from '../../../trigger/ingest-oura'
 import { runIngestWhoop } from '../../../trigger/ingest-whoop'
+import { clearOuraUnauthorizedEndpointCache } from '../../../server/utils/oura'
 
 const mocks = vi.hoisted(() => ({
   statusWrites: [] as Array<Record<string, unknown>>,
@@ -35,14 +36,17 @@ vi.mock('../../../server/utils/db', () => ({
     $transaction: vi.fn(async (run: any) =>
       run({
         $queryRaw: vi.fn(),
-        workout: { upsert: mocks.workoutUpsert },
+        workout: { findUnique: async () => ({ id: 'w-1' }), upsert: mocks.workoutUpsert },
         workoutExercise: { deleteMany: vi.fn() }
       })
     )
   }
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { upsert: mocks.repositoryUpsert }
+  workoutRepository: {
+    upsert: mocks.repositoryUpsert,
+    markAnalysisOutdatedIfRemeasured: vi.fn()
+  }
 }))
 vi.mock('../../../server/utils/normalize-tss', () => ({
   normalizeTSS: async () => ({ tss: null })
@@ -127,6 +131,23 @@ describe('ingest-oura', () => {
 
     respond(['daily_sleep', 'sleep', 'daily_activity', 'daily_readiness'])
     await expect(runIngestOura(payload)).resolves.toMatchObject({ success: true })
+    vi.unstubAllGlobals()
+  })
+
+  it('backfills the same collections as a single-day sync', async () => {
+    mocks.integration.settings = {}
+    clearOuraUnauthorizedEndpointCache()
+    const requested = new Set<string>()
+    vi.stubGlobal('fetch', async (url: string) => {
+      requested.add(new URL(url).pathname.split('/').at(-1)!)
+      return new Response('{"data":[]}')
+    })
+
+    await runIngestOura(payload)
+
+    expect([...requested]).toEqual(
+      expect.arrayContaining(['daily_spo2', 'daily_stress', 'vo2_max'])
+    )
     vi.unstubAllGlobals()
   })
 })

@@ -2,6 +2,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { it, expect, vi } from 'vitest'
 import { computed } from 'vue'
+import { inBaselineWindow } from '../../../../app/utils/recovery-baseline'
 import { useRecoveryReading } from '../../../../app/composables/useRecoveryReading'
 import Chart from '../../../../app/components/fitness/HrvRhrDualChart.vue'
 vi.mock('@tolgee/vue', () => ({
@@ -63,4 +64,23 @@ it('keeps the days without readings, and what was logged in them (CW-1455)', asy
   expect(hrv.pointBackgroundColor[6]).not.toBe('transparent')
   expect(hrv.segment.borderColor({ p0DataIndex: 1, p1DataIndex: 6 })).toBe('transparent')
   expect(hrv.segment.borderColor({ p0DataIndex: 0, p1DataIndex: 1 })).toBeUndefined()
+})
+
+it('takes exactly the chosen number of calendar days as usual', async () => {
+  const at = (day: number) => ({ date: new Date(Date.UTC(2026, 0, day)).toISOString(), hrv: 50 })
+  const today = new Date(Date.UTC(2026, 0, 8))
+  expect(inBaselineWindow([at(1), at(2), at(8)], today, 7)).toEqual([at(2), at(8)])
+})
+
+it('tells a night without a reading from one without sleep', async () => {
+  const at = (day: number, values: object) => ({
+    date: new Date(Date.UTC(2026, 0, day)).toISOString(),
+    hrv: 50,
+    ...values
+  })
+  const chart = await mountSuspended(Chart, {
+    shallow: true,
+    props: { wellnessData: [at(1, {}), at(2, { sleepHours: 0 })], loading: false } as any
+  })
+  expect((chart.vm as any).hrvData.datasets[0].data).toEqual([null, 0])
 })

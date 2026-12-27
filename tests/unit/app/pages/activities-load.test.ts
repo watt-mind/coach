@@ -23,6 +23,8 @@ describe('activity load in the list and table (CW-1221)', () => {
     expect(calendarText).toContain('getStressScore(activity) || activity.plannedTss')
     expect(page).toContain('calendarText.loadText(activity)')
     expect(page).toContain('getStressScore(row.original) || row.original.plannedTss')
+    // An entered 0 is a load, not a missing one
+    expect(page).toContain('row.original.tss === 0')
     expect(page).not.toMatch(/(activity|row\.original)\.tss \|\|/)
     expect(page).toContain(`v-if="getStressScoreUnit(row.original) === 'TRIMP'">TRIMP`)
   })

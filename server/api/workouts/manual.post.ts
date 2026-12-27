@@ -186,7 +186,9 @@ export default defineEventHandler(async (event) => {
           sessionRpe: getSessionRpe(storedRpe, durationSec)
         }),
         ...(notes !== saved.notes && { notes, notesUpdatedAt: new Date() })
-      }
+      },
+      undefined,
+      { isLoadEntered: tss !== null }
     )
   }
 

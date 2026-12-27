@@ -93,7 +93,10 @@ describe('next to another save (CW-1460)', () => {
       workout: { notes: 'Very hard' }
     })
     expect(repository.update).toHaveBeenCalledOnce()
-    expect(repository.update.mock.lastCall![2]).toEqual({ notes: 'Tired legs' })
+    expect(repository.update.mock.lastCall![2]).toEqual({
+      notes: 'Tired legs',
+      notesUpdatedAt: analyzed.notesUpdatedAt
+    })
   })
 
   it('compares a new note with the one it replaces', async () => {
@@ -106,9 +109,22 @@ describe('next to another save (CW-1460)', () => {
     expect(repository.update).toHaveBeenLastCalledWith(
       'w1',
       { notes: 'Fresh legs', notesUpdatedAt: expect.any(Date) },
-      { notes: 'Very hard' }
+      { notes: 'Very hard', notesUpdatedAt: newer.notesUpdatedAt }
     )
     expect(workout.aiAnalysisStatus).toBe('OUTDATED')
+  })
+
+  it('does not overwrite a newer request that restored the same text', async () => {
+    const restored = { ...analyzed, notesUpdatedAt: new Date(Date.now() + 60_000) }
+    repository.getById.mockResolvedValueOnce(analyzed).mockResolvedValueOnce(restored)
+    repository.update.mockImplementation(async (_id, _data, condition) => {
+      if (condition.notesUpdatedAt !== restored.notesUpdatedAt) throw changed
+      return restored
+    })
+
+    await (handler as any)({ body: { notes: 'Fresh legs' } })
+
+    expect(repository.update).toHaveBeenCalledOnce()
   })
 
   it('lets the later request win, whichever is saved first (CW-1476)', async () => {

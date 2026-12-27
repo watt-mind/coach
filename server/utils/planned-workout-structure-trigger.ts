@@ -150,7 +150,15 @@ export async function enqueuePlannedWorkoutStructureGeneration(
 /** Starts the job of a run whose request ended between saving and dispatching it. Never throws. */
 export async function dispatchSavedGeneration(
   userId: string,
-  run: Awaited<ReturnType<typeof findInterruptedRestarts>>['toDispatch'][number]
+  run: Pick<
+    Awaited<ReturnType<typeof findInterruptedRestarts>>['toDispatch'][number],
+    | 'id'
+    | 'plannedWorkoutId'
+    | 'generationRevision'
+    | 'idempotencyKey'
+    | 'source'
+    | 'requestSnapshot'
+  >
 ) {
   try {
     await dispatchGeneration({

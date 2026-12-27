@@ -7,6 +7,7 @@ import {
 } from '../../../../../server/utils/services/deduplicationService'
 import * as linking from '../../../../../server/utils/planned-workout-linking'
 import { prisma } from '../../../../../server/utils/db'
+import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { getUserTimezone } from '../../../../../server/utils/date'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -24,7 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: {}
+  workoutRepository: { markAnalysisOutdated: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -896,9 +897,10 @@ function installTransactionDouble(options: {
 
   // `mergeDuplicateGroup` re-reads the duplicates just before the transaction;
   // rows deleted in the meantime are simply absent from the result.
-  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+  // The links and manual edits are those of the group, so that read finds nothing newer.
+  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where, select }: any) =>
     (where.id.in as string[])
-      .filter((id) => double.live.has(id) && !where.autoLinkDisabledAt)
+      .filter((id) => double.live.has(id) && !select.autoLinkDisabledAt)
       .map((id) => ({
         id,
         plannedWorkoutId: null,
@@ -1053,6 +1055,25 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     return { tx, run: () => deduplicationService.mergeDuplicateGroup(group) }
   }
 
+  it.each([
+    ['power', {}, { averageWatts: 200 }, 1],
+    ['a load', {}, { tss: 80 }, 1],
+    ['a value that a sync emptied', {}, { averageHr: 150, isDuplicate: true, duplicateOf: 'a' }, 0],
+    ['a device name', { averageHr: 150 }, { deviceName: 'Edge' }, 0]
+  ])('the analysis is outdated when a copy brings %s', async (_name, winner, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(winner, { averageHr: null, ...copy })
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
+  })
+
+  it('the analysis is outdated when a copy brings the recording', async () => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge({ averageHr: 150 }, {}, true)
+    await run()
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith('a')
+  })
+
   it('goes when a copy brings power, but not again for the same data', async () => {
     const { run } = await merge({}, { averageWatts: 200 })
     await run()
@@ -1071,6 +1092,12 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     const { run } = await merge({}, { averageHr: 150 })
     await run()
     expect(discarded()).toEqual([])
+  })
+
+  it('goes when a copy brings the exercises', async () => {
+    const { run } = await merge({ averageHr: 150 }, { exercises: [{ id: 'squat' }] })
+    await run()
+    expect(discarded()).toEqual([[{ where: { workoutId: 'a' } }]])
   })
 
   it.each([
@@ -2589,6 +2616,7 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
   const runMerge = async (rows: Record<string, any>[]) => {
     const workoutUpdates: Array<{ where: any; data: any }> = []
     vi.mocked(prisma.workout.findMany)
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'dup-1', plannedWorkoutId: 'plan-1', streams: null }] as any)
       .mockResolvedValueOnce([] as any)
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
@@ -2609,7 +2637,7 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
           update: vi.fn()
         },
         workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
-        personalBest: { updateMany: vi.fn() }
+        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) }
       })
     )
     vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)

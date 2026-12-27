@@ -98,18 +98,6 @@ const FUEL_STATE_FALLBACKS = {
   state3Max: 10.0
 } as const
 
-/** What a new settings record gets for the fields left out: the defaults of the database. */
-export const NEW_SETTINGS_FUEL_STATES = {
-  fuelState1Trigger: 0.6,
-  fuelState1Min: 3.0,
-  fuelState1Max: 4.5,
-  fuelState2Trigger: 0.85,
-  fuelState2Min: 5.0,
-  fuelState2Max: 7.5,
-  fuelState3Min: 8.0,
-  fuelState3Max: 12.0
-} as const
-
 /**
  * Validates the fuel-state triggers and carb ranges as a set.
  *

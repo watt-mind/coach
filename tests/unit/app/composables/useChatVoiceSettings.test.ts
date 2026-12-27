@@ -48,6 +48,16 @@ describe('useChatVoiceSettings', () => {
     expect(c?.aiTtsAutoReadMessages).toBe(true)
   })
 
+  it('does not take a patch for the settings before they are loaded', async () => {
+    fetchMock.mockResolvedValue({ aiTtsAutoReadMessages: true })
+
+    const voice = useChatVoiceSettings()
+    voice.updateCachedVoiceSettings({})
+
+    expect((await voice.loadVoiceSettings())?.aiTtsAutoReadMessages).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('updates cached settings after save and re-fetches when the signed-in user changes', async () => {
     fetchMock
       .mockResolvedValueOnce({ aiTtsStyle: 'coach', aiTtsSpeed: 'normal' })

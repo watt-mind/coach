@@ -33,7 +33,7 @@ export function getWorkoutFamily(workoutType: string | null | undefined) {
  * The canonical cadence convention for every AI prompt in this codebase:
  *
  * - running-family workouts are expressed in **steps per minute (`spm`)**;
- * - swims are expressed in strokes per minute, which is abbreviated `spm` too;
+ * - swims and rowing are expressed in strokes per minute, abbreviated `spm` too;
  * - everything else (cycling and friends) is expressed in **revolutions per
  *   minute (`rpm`)** and is never scaled.
  *
@@ -89,10 +89,10 @@ export function workoutCadence(workout: CadenceSummary, value: number | null | u
   return value == null ? value : value * workoutCadenceScale(workout, value)
 }
 
-/** `spm` for steps of a run and strokes of a swim, `rpm` for everything else. */
+/** `spm` for steps of a run and strokes of a swim or a boat, `rpm` for everything else. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
-  const isSwim = /swim/i.test(workoutType || '')
-  return isSwim || isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
+  const isStroke = /swim|row/i.test(workoutType || '')
+  return isStroke || isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
 }
 
 /**

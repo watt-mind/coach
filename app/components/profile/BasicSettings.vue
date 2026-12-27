@@ -552,7 +552,7 @@
   import { BODY_RANGES, isOutOfRange, isPossibleBirthDate } from '#shared/body-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
-  import { uiLanguageFormValue } from '#shared/ui-locale'
+  import { isDefaultLanguagePreference, uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
 
@@ -597,7 +597,7 @@
   }>()
 
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
   const { signIn } = useAuth()
   const route = useRoute()
   const router = useRouter()
@@ -642,7 +642,11 @@
   // What the form showed when it was loaded: only fields changed since then are saved,
   // so that a form left open cannot undo a later change.
   let baseline: Record<string, unknown> = {}
+  let followsActiveLocale = false
+  const coachingStore = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta')
   function loadFormProfile(profile: any) {
+    followsActiveLocale = isDefaultLanguagePreference(profile.uiLanguage, profile.language)
     const formProfile = toFormProfile(profile)
     baseline = pickBasicProfilePayload(formProfile)
     return formProfile
@@ -804,8 +808,6 @@
         return
       }
       lastConversion = { from: weight, to: converted }
-      // Showing an untouched weight in another unit is not an edit
-      if (weight === baseline.weight) baseline.weight = converted
       localProfile.value.weight = converted
     }
   )
@@ -822,7 +824,8 @@
   })
   const effectiveWeightDate = computed(() => {
     const value = localProfile.value.effectiveWeightSource?.date
-    return value ? formatDateUTC(value, 'yyyy-MM-dd') : ''
+    // A weighing has a time of its own; a wellness day is stored as UTC midnight
+    return value ? formatStoredDay(value, timezone.value, 'yyyy-MM-dd') : ''
   })
   const formattedEffectiveWeight = computed(() => {
     const effectiveWeight = localProfile.value.effectiveWeight
@@ -895,7 +898,8 @@
     autodetecting.value = true
     try {
       const response: any = await $fetch<any, string & {}>('/api/profile/autodetect', {
-        method: 'POST'
+        method: 'POST',
+        query: { weightUnit: 'kg' }
       })
 
       if (response.success && response.diff && Object.keys(response.diff).length > 0) {
@@ -938,8 +942,16 @@
     }
   }
 
+  // Detected and saved weights are in kg
+  function weightInFormUnit(kg: number) {
+    return localProfile.value.weightUnits === 'Pounds' ? Number((kg / LBS_TO_KG).toFixed(1)) : kg
+  }
+
   function confirmAutodetect() {
     Object.assign(localProfile.value, pendingDiffs.value)
+    if (pendingDiffs.value.weight) {
+      localProfile.value.weight = weightInFormUnit(pendingDiffs.value.weight)
+    }
     if (pendingDiffs.value.dob) {
       dobValue.value = toDateInputValue(pendingDiffs.value.dob)
     }
@@ -961,6 +973,10 @@
 
   function formatValue(key: string | number, value: any) {
     if (value === null || value === undefined) return tr('basic_not_set', 'Not set')
+    if (key === 'weight') {
+      const unit = localProfile.value.weightUnits === 'Pounds' ? 'lbs' : 'kg'
+      return `${formatNumber(weightInFormUnit(value), 1)} ${unit}`
+    }
     if (key === 'restingHr' || key === 'maxHr' || key === 'lthr') {
       return `${value} bpm`
     }
@@ -1033,11 +1049,29 @@
     { immediate: true }
   )
 
+  // Showing an untouched weight in another unit is not an edit, so the loaded weight is compared in
+  // the unit that the form shows now.
+  function loadedWeight(units: unknown) {
+    const weight = baseline.weight as number | null | undefined
+    if (!weight || units === baseline.weightUnits) return weight
+    return Number((units === 'Pounds' ? weight / LBS_TO_KG : weight * LBS_TO_KG).toFixed(1))
+  }
+
   function changedFields() {
     const current = pickBasicProfilePayload(localProfile.value)
     const changes = Object.fromEntries(
-      Object.entries(current).filter(([key, value]) => value !== baseline[key])
+      Object.entries(current).filter(
+        ([key, value]) =>
+          value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
+      )
     )
+    // A new AI language makes the stored pair an explicit choice, which must keep the interface
+    // language that the form shows. Someone else's interface is not known here.
+    const isActingForOther =
+      coachingStore.isCoachingMode || Boolean(impersonation.value?.impersonatedUserId)
+    if ('language' in changes && followsActiveLocale && !isActingForOther) {
+      changes.uiLanguage = current.uiLanguage
+    }
     return { current, changes }
   }
 

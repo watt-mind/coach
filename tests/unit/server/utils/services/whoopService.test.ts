@@ -18,7 +18,7 @@ import { workoutRepository } from '../../../../../server/utils/repositories/work
 vi.mock('../../../../../server/utils/db', () => {
   const prisma: any = {
     $queryRaw: vi.fn(async () => []),
-    workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), deleteMany: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(async () => []), delete: vi.fn() },
     integration: { findUnique: vi.fn(async () => ({ ingestWorkouts: true, settings: {} })) },
     wellness: { findMany: vi.fn(), update: vi.fn() },
     personalBest: { findMany: vi.fn(async () => []) }
@@ -62,16 +62,24 @@ describe('Whoop workout deletion', () => {
   const date = new Date('2026-03-02')
   const remove = () => WhoopService.processWebhookEvent('user', 'workout.deleted', { id: 'w1' })
 
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.delete).mockResolvedValue({ plannedWorkoutId: null } as any)
+  })
 
   it('recalculates training load from the day of the deleted workout', async () => {
-    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ date, isDuplicate: false } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({
+      id: 'stored',
+      date,
+      isDuplicate: false
+    } as any)
 
     await remove()
 
-    expect(prisma.workout.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user', source: 'whoop', externalId: 'w1' }
-    })
+    expect(prisma.workout.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'user', source: 'whoop', externalId: 'w1' } })
+    )
+    expect(prisma.workout.delete).toHaveBeenCalledWith({ where: { id: 'stored' } })
     expect(vi.mocked(recalculateStressAfterDate).mock.calls).toEqual([['user', date]])
   })
 

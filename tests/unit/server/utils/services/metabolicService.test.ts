@@ -1490,6 +1490,145 @@ describe('getMealTargetContext around midnight', () => {
   })
 })
 
+describe('the next window of the live feed', () => {
+  const day = '2026-02-15'
+  const nextDay = '2026-02-16'
+  const window = (type: string, start: string, end: string, fields = {}) => ({
+    type,
+    windowKey: `${type}#1`,
+    startTime: `${start}:00.000Z`,
+    endTime: `${end}:00.000Z`,
+    targetCarbs: 60,
+    ...fields
+  })
+  const slot = (name: string, start: string, end: string) =>
+    window('DAILY_BASE', `${day}T${start}`, `${day}T${end}`, {
+      windowKey: `DAILY_BASE:${name.toLowerCase()}`,
+      slotName: name
+    })
+  const meal = (windowType: string, status: string, date = day) => ({
+    id: 'm1',
+    date: new Date(`${date}T00:00:00Z`),
+    windowType,
+    status,
+    mealJson: { title: 'Rice', totals: { carbs: 60 } }
+  })
+
+  const nextWindow = async (options: {
+    now: string
+    windows: any[]
+    meals?: any[]
+    own?: any
+    rows?: Record<string, any>
+  }) => {
+    const actual = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    const dateModule = await import('../../../../../server/utils/date')
+    vi.mocked(dateModule.getUserTimezone).mockResolvedValue('UTC')
+    for (const name of ['formatDateUTC', 'getTimestampDateKey', 'getEndOfLocalDateUTC'] as const) {
+      vi.mocked(dateModule[name] as any).mockImplementation(actual[name])
+    }
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    vi.spyOn(metabolicService, 'getMetabolicStateForDate').mockResolvedValue({
+      startingGlycogen: 80,
+      startingFluid: 0
+    })
+    vi.spyOn(metabolicService, 'getDailyTimeline').mockResolvedValue({
+      points: [],
+      dayNutrition: { carbs: 0, carbsGoal: 400, ...options.own },
+      liveStatus: { percentage: 80 }
+    } as any)
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(
+      (async (_: string, date: Date) =>
+        options.rows?.[date.toISOString().slice(0, 10)] ?? null) as any
+    )
+    vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({
+      summaryJson: { windows: options.windows },
+      meals: options.meals ?? []
+    } as any)
+    return (
+      await metabolicService.getMealTargetContext(
+        'user-123',
+        new Date(`${options.now.slice(0, 10)}T00:00:00Z`),
+        new Date(`${options.now}:00Z`)
+      )
+    ).nextFuelingWindow
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('is not one that the athlete skipped', async () => {
+    const next = await nextWindow({
+      now: `${day}T12:15`,
+      windows: [slot('Lunch', '12:00', '13:00'), slot('Dinner', '18:00', '19:00')],
+      meals: [meal('DAILY_BASE:lunch', 'SKIPPED')]
+    })
+    expect(next).toMatchObject({ windowKey: 'DAILY_BASE:dinner' })
+  })
+
+  const beforeRide = window('PRE_WORKOUT', `${day}T22:30`, `${nextDay}T00:30`, {
+    plannedWorkoutIds: ['night']
+  })
+
+  it('is the meal before a ride soon after midnight', async () => {
+    const next = await nextWindow({
+      now: `${day}T23:30`,
+      windows: [slot('Dinner', '18:00', '19:00')],
+      // The goal of today is reached, but this meal is planned with tomorrow
+      own: {
+        carbs: 420,
+        snacks: [{ id: 'gel', carbs: 20, logged_at: `${day}T23:00:00Z` }]
+      },
+      rows: { [nextDay]: { fuelingPlan: { windows: [beforeRide] } } },
+      meals: [meal('PRE_WORKOUT#1', 'PLANNED', nextDay)]
+    })
+    expect(next).toMatchObject({
+      windowKey: 'PRE_WORKOUT#1',
+      planDate: nextDay,
+      planMealId: 'm1',
+      plannedCarbs: 40,
+      plannedWorkoutIds: ['night']
+    })
+  })
+
+  it('is found also when the next day has no stored plan', async () => {
+    const calculate = vi
+      .spyOn(metabolicService, 'calculateFuelingPlanForDate')
+      .mockResolvedValue({ plan: { windows: [beforeRide] } } as any)
+    const options = { windows: [slot('Dinner', '18:00', '19:00')] }
+
+    expect(await nextWindow({ now: `${day}T12:00`, ...options })).toMatchObject({
+      windowKey: 'DAILY_BASE:dinner'
+    })
+    expect(calculate).not.toHaveBeenCalled()
+
+    expect(await nextWindow({ now: `${day}T23:30`, ...options })).toMatchObject({
+      windowKey: 'PRE_WORKOUT#1',
+      planDate: nextDay,
+      requiredCarbs: 60
+    })
+  })
+
+  it('is the meal after a late ride until it is over', async () => {
+    const options = {
+      windows: [window('PRE_WORKOUT', `${nextDay}T07:00`, `${nextDay}T08:00`, { targetCarbs: 50 })],
+      rows: {
+        [day]: {
+          fuelingPlan: { windows: [window('POST_WORKOUT', `${day}T23:45`, `${nextDay}T00:45`)] }
+        }
+      }
+    }
+    expect(await nextWindow({ now: `${nextDay}T00:15`, ...options })).toMatchObject({
+      type: 'POST_WORKOUT',
+      planDate: day
+    })
+    expect(await nextWindow({ now: `${nextDay}T01:00`, ...options })).toMatchObject({
+      type: 'PRE_WORKOUT'
+    })
+  })
+})
+
 describe('saved meals on recalculated days (CW-1277)', () => {
   afterEach(() => {
     vi.restoreAllMocks()

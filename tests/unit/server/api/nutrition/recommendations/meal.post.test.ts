@@ -20,12 +20,22 @@ vi.mock('../../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn()
 }))
 
-const { findFirst, create, update, findSettings, findDay } = vi.hoisted(() => ({
+const { findFirst, create, update, findSettings, findDay, resolveWeight } = vi.hoisted(() => ({
+  resolveWeight: vi.fn(),
   findDay: vi.fn(),
   findFirst: vi.fn(),
   findSettings: vi.fn(),
   create: vi.fn(),
   update: vi.fn()
+}))
+
+vi.mock('../../../../../../server/utils/services/bodyMetricResolver', () => ({
+  bodyMetricResolver: { resolveEffectiveWeight: resolveWeight }
+}))
+
+vi.mock('../../../../../../server/utils/services/mealRecommendationService', () => ({
+  athleteWeight: (weightKg?: number | null) =>
+    weightKg ? { weightKg } : { weightKg: 75, weightIsAssumed: true }
 }))
 
 vi.mock('../../../../../../server/utils/db', () => ({
@@ -53,6 +63,7 @@ describe('POST /api/nutrition/recommendations/meal', () => {
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     findFirst.mockResolvedValue(null)
     findSettings.mockResolvedValue(null)
+    resolveWeight.mockResolvedValue({ value: 70 })
     findDay.mockResolvedValue({ carbs: 120.4, carbsGoal: 400 })
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-fresh' })
     create.mockResolvedValue({ id: 'rec-1' })
@@ -79,6 +90,7 @@ describe('POST /api/nutrition/recommendations/meal', () => {
       contextJson: {
         requestedTargets: { carbs: 50, protein: 20, kcal: 400 },
         constraints: context,
+        athlete: { weightKg: 70 },
         targetContext: { dailyCarbStatus: { actual: 120, target: 400 } }
       },
       options: [{ title: 'Peanut snack' }]
@@ -104,6 +116,13 @@ describe('POST /api/nutrition/recommendations/meal', () => {
         lifestyleExclusions: true
       }
     })
+  })
+
+  it.each([50, null])('dispatches when the weight is now %s', async (value) => {
+    cached()
+    resolveWeight.mockResolvedValue({ value })
+    expect(await post(payload)).toMatchObject({ cached: false })
+    expect(dispatchTask).toHaveBeenCalledOnce()
   })
 
   it('reuses unchanged constraints without dispatching', async () => {

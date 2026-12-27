@@ -13,9 +13,15 @@ import {
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
   describeRecoveryRhythm,
-  isRecoveryWeek
+  isRecoveryWeek,
+  rhythmWeeksBefore
 } from '../../utils/plans/week-targets'
-import { fitBlocksToWeeks, linearBlocks, type BlockConfig } from '../../utils/plans/block-durations'
+import {
+  fallbackDescription,
+  fitBlocksToWeeks,
+  linearBlocks,
+  type BlockConfig
+} from '../../utils/plans/block-durations'
 import { dailyRecommendationLocale } from '../../utils/daily-recommendation-i18n'
 import { UI_LOCALE_TO_AI_LANGUAGE } from '../../../shared/ui-locale'
 import { isGoalDay } from '../../utils/plans/goal-days'
@@ -221,7 +227,7 @@ export default defineEventHandler(async (event) => {
 
   // 4. Define Blocks
   const aiBlocks = fitBlocksToWeeks(aiStructure?.blocks || [], totalWeeks)
-  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks, locale)
+  const finalBlocksConfig = aiBlocks ?? linearBlocks(totalWeeks, locale, startingPhase)
 
   // 4.5 Ramp-rate cap (CW-320): base the on-ramp on what the athlete actually
   // trained in the last 4 weeks, so a plan can't jump straight to a multiple
@@ -230,6 +236,8 @@ export default defineEventHandler(async (event) => {
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
   const rampBaseMinutes = await getRampBaseMinutes(userId)
   let loadingWeekOrdinal = 0
+
+  const orderedBlocks = finalBlocksConfig.map((block, index) => ({ ...block, order: index + 1 }))
 
   // 5. Create Plan Skeleton
   const planData: Prisma.TrainingPlanUncheckedCreateInput = {
@@ -244,9 +252,12 @@ export default defineEventHandler(async (event) => {
     activityTypes: preferredActivityTypes,
     customInstructions: customInstructions,
     recoveryRhythm,
-    description: (aiBlocks && aiStructure?.rationale) || 'Generated Training Plan',
+    description: aiBlocks
+      ? aiStructure?.rationale || 'Generated Training Plan'
+      : fallbackDescription(locale),
     blocks: {
       create: finalBlocksConfig.map((blockConfig, index) => {
+        const rhythmOffset = rhythmWeeksBefore(orderedBlocks, index + 1)
         // Calculate Start Date for this block
         const blockStartDate = new Date(start)
         let weeksPrior = 0
@@ -273,7 +284,11 @@ export default defineEventHandler(async (event) => {
               // Determine recovery week based on rhythm
               // e.g. Rhythm 4 (3:1) -> Weeks 4, 8, 12 are recovery
               // But specifically for Taper/Race blocks, usually the whole thing is recovery/taper logic handled by workout generator
-              const isRecovery = isRecoveryWeek(i + 1, recoveryRhythm, blockConfig.type)
+              const isRecovery = isRecoveryWeek(
+                rhythmOffset + i + 1,
+                recoveryRhythm,
+                blockConfig.type
+              )
               if (!isRecovery) loadingWeekOrdinal++
 
               const targets = calculateWeekTargets({

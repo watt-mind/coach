@@ -3,6 +3,7 @@ import { getServerSession } from '../../../../utils/session'
 import { prisma } from '../../../../utils/db'
 import { WorkoutParser, type ParsedWorkoutStep } from '../../../../utils/workout-parser'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
+import { withIndoorFtp } from '../../../../../shared/indoor-ftp'
 import { resolveWorkoutTargeting } from '../../../../../trigger/utils/workout-targeting'
 import {
   computeStructuredWorkoutMetrics,
@@ -206,7 +207,11 @@ export default defineEventHandler(async (event) => {
     ...(Array.isArray(providedSteps) || typeof text !== 'string' ? {} : { source: 'MANUAL_EDIT' }),
     ...(normalizedStrengthStructure || {})
   }
-  const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
+  const sportSettings = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+    workout.type,
+    (workout.user as any)?.ftp
+  )
   const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
   const refs = {
     ftp: Number(sportSettings?.ftp || (workout.user as any)?.ftp || 0),

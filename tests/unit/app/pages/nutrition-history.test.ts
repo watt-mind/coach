@@ -5,7 +5,18 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 import NutritionHistoryPage from '../../../../app/pages/nutrition/history.vue'
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), analyzeAll: {} as object, days: [] as object[] }))
+const mocks = vi.hoisted(() => ({
+  toast: vi.fn(),
+  refreshNuxtData: vi.fn(),
+  onCompleted: new Map<string, () => Promise<void>>(),
+  analyzeAll: {} as object,
+  days: [] as object[]
+}))
+mockNuxtImport('refreshNuxtData', () => mocks.refreshNuxtData)
+mockNuxtImport('useUserRunsState', () => () => ({
+  onTaskCompleted: (task: string, run: () => Promise<void>) => mocks.onCompleted.set(task, run),
+  onTaskFailed: () => {}
+}))
 mockNuxtImport('useToast', () => () => ({ add: mocks.toast }))
 vi.mock('@tolgee/vue', () => ({
   useTranslate: () => ({ t: ref((key: string) => key) }),
@@ -111,4 +122,10 @@ it('lists the recommendations from high to low priority', async () => {
   await flushPromises()
 
   expect(page.allRecommendations.map((r: any) => r.priority)).toEqual(['high', 'medium', 'low'])
+})
+
+it('reloads the score trends when an analysis finishes', async () => {
+  await mount()
+  await mocks.onCompleted.get('analyze-nutrition')!()
+  expect(mocks.refreshNuxtData).toHaveBeenCalledWith('nutrition-history-trends')
 })

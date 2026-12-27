@@ -101,7 +101,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
     markAnalysisOutdated: vi.fn(),
-    update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
+    updateFromImport: vi.fn()
   }
 }))
 
@@ -335,6 +335,10 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(workoutRepository.upsert).toHaveBeenCalledTimes(1)
   })
 
+  /** What the last update writes to the workout as it is stored. */
+  const delta = (stored: object): any =>
+    vi.mocked(workoutRepository.updateFromImport).mock.lastCall![1](stored as any)
+
   it('applies delta update without sync when payload is thin but workout exists', async () => {
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
       id: 'w-thin',
@@ -358,9 +362,11 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
 
     expect(workoutRepository.upsert).not.toHaveBeenCalled()
-    expect(workoutRepository.update).toHaveBeenCalledTimes(1)
-    expect(workoutRepository.update).toHaveBeenCalledWith(
+    expect(workoutRepository.updateFromImport).toHaveBeenCalledExactlyOnceWith(
       'w-thin',
+      expect.any(Function)
+    )
+    expect(delta({ tags: ['local-tag'] })).toEqual(
       expect.objectContaining({
         title: 'Indoor Cycling',
         description: 'Updated title only',
@@ -380,6 +386,17 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
   })
 
+  it('keeps a tag that is added while a thin payload is processed', async () => {
+    const existing = { id: 'w-thin', rawJson: {}, tags: ['local:old'] }
+    vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(existing as any)
+
+    const event = { activity: { id: 'i999', tags: ['RACE'] } }
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
+
+    const { tags } = delta({ tags: ['local:old', 'local:new'] })
+    expect([...tags].sort()).toEqual(['icu:race', 'local:new', 'local:old'])
+  })
+
   it('replaces the stored TSS when a thin payload only has a new load', async () => {
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
       id: 'w-load',
@@ -392,10 +409,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       activity: { id: 'i998', icu_training_load: 80 }
     })
 
-    expect(workoutRepository.update).toHaveBeenCalledWith(
-      'w-load',
-      expect.objectContaining({ trainingLoad: 80, tss: 80 })
-    )
+    expect(delta({ tags: [] })).toEqual(expect.objectContaining({ trainingLoad: 80, tss: 80 }))
   })
 
   it('clears the stored load when a thin payload has an impossible one', async () => {
@@ -410,8 +424,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       activity: { id: 'i998', icu_training_load: 400, icu_ctl: -91_000_000 }
     })
 
-    expect(workoutRepository.update).toHaveBeenCalledWith(
-      'w-load',
+    expect(delta({ tags: [] })).toEqual(
       expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
     )
   })
@@ -523,7 +536,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
 
     expect(workoutRepository.upsert).not.toHaveBeenCalled()
-    expect(workoutRepository.update).not.toHaveBeenCalled()
+    expect(workoutRepository.updateFromImport).not.toHaveBeenCalled()
     expect(syncSpy).not.toHaveBeenCalled()
     expect(deduplicateWorkoutsTask.trigger).not.toHaveBeenCalled()
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledTimes(1)
@@ -958,7 +971,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   it.each([
     ['goes when the streams bring the first power', false, 1],
     ['stays when a sync emptied the power of stored streams', true, 0]
-  ])('the comparison with the plan %s', async (_name, hadPower, count) => {
+  ])('the comparison with the plan and the analysis %s', async (_name, hadPower, count) => {
     mockStreams([130, 150], [180, 220])
     const summary = { averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 }
     vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
@@ -975,6 +988,9 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
+    expect(vi.mocked(workoutRepository.markAnalysisOutdated).mock.calls).toEqual(
+      hadPower ? [] : [[workoutId, ['COMPLETED']]]
+    )
   })
 
   describe('when a recording replaces another one', () => {
@@ -1072,6 +1088,25 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       data: { elevationGain: 100 }
     })
     expect(prisma.workout.update).toHaveBeenCalledBefore(vi.mocked(workoutStreamRepository.upsert))
+  })
+
+  it('leaves an elevation gain that was corrected after the workout was read', async () => {
+    mockStreams([130, 150], [100, 200])
+    const stored = { type: 'Ride', averageWatts: 200, maxWatts: 200, normalizedPower: 210 }
+    vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
+      // Only the read in the saving transaction sees the correction
+      Object.keys(args.select ?? {}).join() === 'manuallyEditedFields'
+        ? { manuallyEditedFields: ['elevationGain'] }
+        : { ...stored, elevationGain: 0, manuallyEditedFields: [] }) as any)
+    vi.mocked(computeElevationGainFromAltitudeStream).mockReturnValueOnce(100)
+    vi.mocked(prisma.workout.update).mockResolvedValueOnce({ plannedWorkoutId: null } as any)
+
+    await IntervalsService.syncActivityStream(userId, workoutId, activityId)
+
+    for (const [args] of vi.mocked(prisma.workout.update).mock.calls) {
+      expect(args.data).not.toHaveProperty('elevationGain')
+    }
+    expect(prisma.workout.update).toHaveBeenCalled()
   })
 
   it.each([
@@ -1408,5 +1443,73 @@ describe('IntervalsService syncProfile', () => {
       { weightUpdateSource: 'sync' }
     )
     update.mockRestore()
+  })
+})
+
+describe('IntervalsService import with missing sport zones', () => {
+  const zones = [{ name: 'Z1', min: 0, max: 3 }]
+  const run = { source: 'intervals', externalId: 'run', types: ['Run'], thresholdPace: 3.5 }
+  const provider = {
+    ftp: 230,
+    sportSettings: [
+      { source: 'intervals', externalId: 'ride', types: ['Ride'], ftp: 230, powerZones: zones },
+      { ...run, maxHr: 180, paceZones: zones }
+    ]
+  }
+
+  async function importPlannedRun(stored: any[], types = ['Run'], more: any[] = []) {
+    vi.clearAllMocks()
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({ settings: null } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue({
+      ...provider,
+      sportSettings: [...provider.sportSettings, ...more]
+    } as any)
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(
+      types.map((type, i) => ({ id: i + 1, name: 'Easy', type, category: 'WORKOUT' })) as any
+    )
+    vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({ externalId: '1' } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(stored[0] ?? null)
+    Object.assign(sportSettingsRepository, {
+      getByUserId: vi.fn(async () => stored),
+      upsertSettings: vi.fn(async () => [])
+    })
+    await IntervalsService.syncPlannedWorkouts('user-1', new Date(), new Date()).catch(() => {})
+    return vi.mocked(sportSettingsRepository.upsertSettings).mock.calls
+  }
+
+  it('stores only the sport that is missing', async () => {
+    const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
+    const calls = await importPlannedRun([])
+    expect(calls).toEqual([['user-1', [{ ...run, maxHr: 180, paceZones: zones }]]])
+    expect(update).not.toHaveBeenCalled()
+    update.mockRestore()
+  })
+
+  it('fills only what the stored profile lacks', async () => {
+    const calls = await importPlannedRun([{ ...run, id: 's1', maxHr: 190, paceZones: [] }])
+    expect(calls).toEqual([['user-1', [{ id: 's1', paceZones: zones }]]])
+  })
+
+  it('leaves out zones that belong to another threshold', async () => {
+    const calls = await importPlannedRun([
+      { ...run, id: 's1', maxHr: 190, thresholdPace: 4, paceZones: [] }
+    ])
+    expect(calls).toEqual([])
+  })
+
+  it('leaves zones empty that the athlete emptied', async () => {
+    const cleared = { clearedZones: { paceZones: { thresholdPace: 3.5 } } }
+    const calls = await importPlannedRun([
+      { ...run, id: 's1', maxHr: 190, paceZones: [], zoneConfiguration: cleared }
+    ])
+    expect(calls).toEqual([])
+  })
+
+  it('takes the profile of the very type, and asks for it once', async () => {
+    const track = { source: 'intervals', externalId: 'v', types: ['VirtualRun'], paceZones: zones }
+    const calls = await importPlannedRun([], ['VirtualRun', 'VirtualRun'], [track])
+    expect(calls).toEqual([['user-1', [track]]])
+    expect(fetchIntervalsAthleteProfile).toHaveBeenCalledTimes(1)
   })
 })

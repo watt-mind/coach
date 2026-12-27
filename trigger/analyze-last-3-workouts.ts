@@ -20,8 +20,10 @@ import {
   formatPromptDistance
 } from '../server/utils/ai-prompt-format'
 import { buildReportAnalysisSchema } from '../server/utils/services/report-analysis-schema'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -239,6 +241,7 @@ export const analyzeLast3WorkoutsTask = task({
         entityType: 'Report',
         entityId: reportId
       })
+      assertReportHasContent(structuredAnalysis, lastThreeWorkoutsAnalysisSchema)
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis, user?.distanceUnits)
@@ -260,7 +263,7 @@ export const analyzeLast3WorkoutsTask = task({
           data: {
             status: 'COMPLETED',
             markdown: markdownAnalysis,
-            analysisJson: structuredAnalysis as any,
+            analysisJson: withRecordFigures(structuredAnalysis, { workouts }) as any,
             modelVersion: 'gemini-2.0-flash-exp',
             dateRangeStart,
             dateRangeEnd

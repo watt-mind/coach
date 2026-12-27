@@ -66,6 +66,10 @@ vi.mock('../../../../../server/utils/db', () => {
       })
     },
     personalBest: { updateMany: vi.fn() },
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(async () => ({ ...db.planned, date: new Date('2026-03-28') })),

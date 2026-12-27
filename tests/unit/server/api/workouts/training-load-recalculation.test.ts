@@ -46,6 +46,9 @@ vi.mock('../../../../../server/utils/db', () => {
       update: vi.fn(async () => ({ updatedAt: new Date() }))
     },
     fitFile: { deleteMany: vi.fn() },
+    workoutStream: { findMany: vi.fn(async () => []) },
+    workoutStreamV2: { findMany: vi.fn(async () => []) },
+    workoutExercise: { findMany: vi.fn(async () => []) },
     $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []), updateMany: vi.fn() },
     workout: {

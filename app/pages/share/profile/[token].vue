@@ -17,8 +17,25 @@
       </SharePageHeader>
 
       <div class="public-wrap py-6 lg:py-10">
+        <div v-if="hasReportBody" class="mx-auto max-w-3xl space-y-4 sm:space-y-6">
+          <div
+            v-if="profile.analysisJson.executive_summary"
+            class="rounded-xl border border-default bg-default p-4 sm:p-6"
+          >
+            <h2 class="text-lg font-semibold text-highlighted">
+              {{ t('profile_executive_summary') }}
+            </h2>
+            <p class="mt-3 text-lg leading-relaxed text-highlighted">
+              {{ profile.analysisJson.executive_summary }}
+            </p>
+          </div>
+          <ReportBody
+            :analysis="profile.analysisJson"
+            :distance-units="sharedData.user?.distanceUnits"
+          />
+        </div>
         <article
-          v-if="profile.markdown && (isReport || !profile.analysisJson)"
+          v-else-if="profile.markdown && (isReport || !profile.analysisJson)"
           class="mx-auto max-w-3xl rounded-xl border border-default bg-default p-4 sm:p-8"
         >
           <PublicRichText :text="profile.markdown" />
@@ -335,6 +352,15 @@
     () =>
       sharedData.value?.resourceType === 'REPORT' &&
       sharedData.value.data?.type !== 'ATHLETE_PROFILE'
+  )
+  /** A report with sections reads like on its own page. */
+  const hasReportBody = computed(
+    () =>
+      isReport.value &&
+      Boolean(
+        profile.value?.analysisJson?.sections?.length ||
+        profile.value?.analysisJson?.recommendations?.length
+      )
   )
   const byline = computed(() => {
     const name = sharedData.value?.user?.name || t.value('common_default_user')

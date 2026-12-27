@@ -3,6 +3,7 @@ import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getTssLoad } from '../../shared/training-load'
 import { prisma } from './db'
+import { withoutClearedMetrics } from './cleared-legacy-metrics'
 import {
   getUserLocalDate,
   getTimestampDateKey,
@@ -12,6 +13,7 @@ import {
   formatStoredDay
 } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { wellnessRepository } from './repositories/wellnessRepository'
 import { calendarNoteRepository } from './repositories/calendarNoteRepository'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -107,7 +109,7 @@ export async function getCalendarDataForUser(
   const [
     nutrition,
     wellness,
-    dailyMetrics,
+    storedMetrics,
     workouts,
     plannedWorkouts,
     calendarNotes,
@@ -149,21 +151,24 @@ export async function getCalendarDataForUser(
           }
         })
       : Promise.resolve([]),
-    wellnessRepository.getForUser(userId, {
-      startDate: calendarStart,
-      endDate: calendarEnd,
-      orderBy: { date: 'asc' },
-      select: {
-        date: true,
-        hrv: true,
-        restingHr: true,
-        sleepQuality: true,
-        sleepScore: true,
-        sleepHours: true,
-        recoveryScore: true,
-        weight: true
-      }
-    }),
+    wellnessRepository
+      .getForUser(userId, {
+        startDate: calendarStart,
+        endDate: calendarEnd,
+        orderBy: { date: 'asc' },
+        select: {
+          id: true,
+          date: true,
+          hrv: true,
+          restingHr: true,
+          sleepQuality: true,
+          sleepScore: true,
+          sleepHours: true,
+          recoveryScore: true,
+          weight: true
+        }
+      })
+      .then((rows) => applyMeasurementCorrections(userId, rows)),
     prisma.dailyMetric.findMany({
       where: {
         userId,
@@ -358,6 +363,7 @@ export async function getCalendarDataForUser(
       ? loadRaceSessions(userId, calendarStart, calendarEnd, timezone)
       : Promise.resolve([])
   ])
+  const dailyMetrics = await withoutClearedMetrics(userId, storedMetrics)
 
   // Determine which planned-workout dates need an estimated fueling plan before running
   // the second parallel wave (stream presence, metabolic states, and batched fueling plans).

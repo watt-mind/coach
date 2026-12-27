@@ -108,7 +108,8 @@ export default defineEventHandler(async (event) => {
         return await workoutRepository.update(
           workoutId,
           { notes, ...(isSameNote ? {} : { notesUpdatedAt: receivedAt }) },
-          { notes: workout.notes }
+          // The time too: the same text can have been restored by a newer request.
+          { notes: workout.notes, notesUpdatedAt: workout.notesUpdatedAt }
         )
       } catch (error: any) {
         if (error?.code !== 'P2025') throw error

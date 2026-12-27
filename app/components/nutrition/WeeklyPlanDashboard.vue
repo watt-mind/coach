@@ -584,7 +584,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { addDays, format, parseISO } from 'date-fns'
-  import { mealOfWindow, resolveWindowKey } from '#shared/window-keys'
+  import { mealOfWindow, resolveWindowKey, windowWorkoutIds } from '#shared/window-keys'
   import { mealIngredientQuantity } from '#shared/meal-share'
 
   const { serverError } = useServerMessage()
@@ -627,6 +627,7 @@
     planMealStatus?: string | null
     /** The day the window is planned with, when it is eaten on the day before or after. */
     planDate?: string
+    plannedWorkoutIds?: string[]
     status: WindowStatus
   }
 
@@ -877,6 +878,7 @@
               planMealId: matchingMeal?.id || null,
               planMealStatus: matchingMeal?.status || null,
               planDate: window.planDate,
+              plannedWorkoutIds: windowWorkoutIds(window),
               status: toWindowStatus(matchingMeal)
             }
           })
@@ -1190,6 +1192,7 @@
       type: window.type,
       // Identity of this specific window; the type alone cannot address one of several.
       windowKey: window.windowKey || resolveWindowKey(window),
+      plannedWorkoutIds: window.plannedWorkoutIds,
       slotName: window.slotName || window.label || ''
     })
   }
@@ -1203,7 +1206,11 @@
     try {
       await $fetch<any, string & {}>(`/api/nutrition/plan/meals/${window.planMealId}`, {
         method: 'PATCH',
-        body: { action, mealTitle: window.mealTitle || undefined }
+        body: {
+          action,
+          mealTitle: window.mealTitle || undefined,
+          mealStatus: window.planMealStatus || undefined
+        }
       })
       emit('plan-changed')
       await fetchPlan()

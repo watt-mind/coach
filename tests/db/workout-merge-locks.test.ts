@@ -1,23 +1,42 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PrismaClient, type Prisma } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import pg from 'pg'
 import { prisma } from '../../server/utils/db'
+import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { promoteBestDuplicate } from '../../server/utils/duplicate-promotion'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
+import { WhoopService } from '../../server/utils/services/whoopService'
+import {
+  linkWorkoutToPairedPlannedWorkout,
+  linkWorkoutToPlannedWorkout,
+  unlinkFromPlan
+} from '../../server/utils/planned-workout-linking'
+import { GarminService } from '../../server/utils/services/garminService'
 import { lockUser } from '../../server/utils/user-lock'
 
 const userId = 'merge-locks-user'
 
 vi.stubGlobal('defineEventHandler', (fn: unknown) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
+vi.stubGlobal('getRouterParam', (event: any, key: string) => event.context.params[key])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('recalculateStressAfterDate', async () => {})
 vi.mock('../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'merge-locks-user' } })
 }))
+vi.mock('../../server/utils/auth-guard', () => ({
+  requireAuth: async () => ({ id: 'merge-locks-user' })
+}))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
 
 let handler: (event: unknown) => Promise<unknown>
+let unlinkHandler: typeof handler
+let promoteHandler: typeof handler
+let linkHandler: typeof handler
+let deleteGoalHandler: typeof handler
 const merge = (primaryWorkoutId: string, secondaryWorkoutId: string) =>
   handler({ body: { primaryWorkoutId, secondaryWorkoutId } })
 const visible = async () =>
@@ -38,6 +57,10 @@ const untilBlocked = () =>
 describe('merging and deleting workouts at the same time (CW-1465)', () => {
   beforeAll(async () => {
     handler = (await import('../../server/api/workouts/merge.post')).default as any
+    unlinkHandler = (await import('../../server/api/workouts/[id]/unlink.post')).default as any
+    promoteHandler = (await import('../../server/api/workouts/[id]/promote.post')).default as any
+    linkHandler = (await import('../../server/api/workouts/[id]/link.post')).default as any
+    deleteGoalHandler = (await import('../../server/api/goals/[id].delete')).default as any
   }, 30_000)
   beforeEach(async () => {
     await clear()
@@ -102,6 +125,280 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     expect(await merging).toMatchObject({ skipped: true })
     expect((await visible()).sort()).toEqual([a, b, c])
   })
+
+  it('does not show a workout again that the athlete merged while the job waited', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    for (const group of [
+      { bestWorkoutId: a, toDelete: [b], workouts },
+      { bestWorkoutId: b, toDelete: [a], workouts }
+    ]) {
+      await merge(c, a)
+      expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+      expect((await visible()).sort()).toEqual([b, c])
+    }
+  })
+
+  it('keeps the copy that the athlete chose to show while the job waited (CW-1490)', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    await merge(b, a)
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+    expect((await visible()).sort()).toEqual([b, c])
+
+    // The same choice as that of the job
+    await merge(a, b)
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ deletedCount: 1 })
+    expect((await visible()).sort()).toEqual([a, c])
+  })
+
+  it('leaves out a group with a correction that it does not know yet (CW-1490)', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    await prisma.workout.update({
+      where: { id: a },
+      data: { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    })
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+  })
+
+  it.each(['before the merge', 'while the merge waited'])(
+    'does not copy a load that was corrected again %s (CW-1490)',
+    async (when) => {
+      const correct = (db: Pick<Prisma.TransactionClient, 'workout'>, load: number) =>
+        db.workout.update({
+          where: { id: b },
+          data: { tss: load, trainingLoad: load, manuallyEditedFields: ['tss', 'trainingLoad'] }
+        })
+      const readGroup = async () => ({
+        bestWorkoutId: a,
+        toDelete: [b],
+        workouts: await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+      })
+      await correct(prisma, 80)
+      const group = await readGroup()
+
+      if (when === 'before the merge') {
+        await correct(prisma, 90)
+        await deduplicationService.mergeDuplicateGroup(group)
+      } else {
+        let merging: Promise<unknown> | undefined
+        await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
+          merging = deduplicationService.mergeDuplicateGroup(group)
+          await untilBlocked()
+          await correct(tx, 90)
+        })
+        await merging
+      }
+      expect((await visible()).sort()).toEqual([a, b, c])
+
+      // The next run knows the new value
+      await deduplicationService.mergeDuplicateGroup(await readGroup())
+      expect(await prisma.workout.findUnique({ where: { id: a } })).toMatchObject({ tss: 90 })
+      expect((await visible()).sort()).toEqual([a, c])
+    }
+  )
+
+  it('deletes a workout with copies on a single connection (CW-1490)', async () => {
+    await merge(a, b)
+    const pool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 1,
+      connectionTimeoutMillis: 2000
+    })
+    const usual = globalThis.prismaGlobalV2
+    const single = new PrismaClient({ adapter: new PrismaPg(pool) })
+    globalThis.prismaGlobalV2 = single
+    // A read that gets no connection is only logged
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await workoutRepository.delete(a, userId)
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+      globalThis.prismaGlobalV2 = usual
+      await single.$disconnect()
+      await pool.end()
+    }
+    expect((await visible()).sort()).toEqual([b, c])
+  })
+
+  describe('with a plan (CW-1482)', () => {
+    const planId = 'merge-locks-plan'
+    const plan = () => prisma.plannedWorkout.findUniqueOrThrow({ where: { id: planId } })
+    beforeEach(async () => {
+      await prisma.plannedWorkout.create({
+        data: {
+          id: planId,
+          userId,
+          externalId: planId,
+          date: new Date('2026-11-20T00:00:00Z'),
+          title: 'Ride',
+          type: 'Ride'
+        }
+      })
+    })
+
+    it.each(['before the merge', 'while the merge waited'])(
+      'keeps a link by hand that was saved %s (CW-1490)',
+      async (when) => {
+        const otherPlanId = 'merge-locks-other-plan'
+        await prisma.plannedWorkout.create({
+          data: { ...(await plan()), id: otherPlanId, externalId: otherPlanId } as any
+        })
+        const link = async (tx: Prisma.TransactionClient, id: string, plannedWorkoutId: string) =>
+          linkWorkoutToPlannedWorkout(
+            tx,
+            await tx.workout.findUniqueOrThrow({ where: { id } }),
+            plannedWorkoutId
+          )
+        await prisma.$transaction((tx) => link(tx, b, planId))
+        const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+        const group = { bestWorkoutId: a, toDelete: [b], workouts }
+
+        if (when === 'before the merge') {
+          await prisma.$transaction((tx) => link(tx, a, otherPlanId))
+          expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({
+            deletedCount: 1
+          })
+          expect(await plan()).toMatchObject({ completed: false })
+        } else {
+          let merging: Promise<unknown> | undefined
+          await prisma.$transaction(async (tx) => {
+            await lockUser(tx, userId)
+            merging = deduplicationService.mergeDuplicateGroup(group)
+            await untilBlocked()
+            await link(tx, a, otherPlanId)
+          })
+          expect(await merging).toMatchObject({ skipped: true })
+          expect(await plan()).toMatchObject({ completed: true })
+        }
+        expect(await prisma.workout.findUnique({ where: { id: a } })).toMatchObject({
+          plannedWorkoutId: otherPlanId,
+          manuallyEditedFields: ['plannedWorkoutId']
+        })
+      }
+    )
+
+    it('unlinks and promotes a copy at the same time', async () => {
+      const event = (id: string) => ({ context: { params: { id } }, body: {} })
+      for (let round = 0; round < 5; round++) {
+        await prisma.workout.update({
+          where: { id: a },
+          data: { isDuplicate: false, duplicateOf: null, plannedWorkoutId: planId }
+        })
+        await prisma.workout.update({
+          where: { id: b },
+          data: { isDuplicate: true, duplicateOf: a, plannedWorkoutId: planId }
+        })
+        await expect(
+          Promise.all([unlinkHandler(event(a)), promoteHandler(event(b))])
+        ).resolves.toEqual([{ success: true }, { success: true }])
+      }
+    })
+
+    it('waits for the athlete lock before it unlinks', async () => {
+      await prisma.workout.update({ where: { id: a }, data: { plannedWorkoutId: planId } })
+      let unlinking: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        unlinking = unlinkHandler({ context: { params: { id: a } }, body: {} })
+        unlinking.catch(() => {})
+        await untilBlocked()
+        // Would wait for the unlinking if that had locked the workout already
+        await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${a} FOR UPDATE NOWAIT`
+      })
+      await expect(unlinking).resolves.toEqual({ success: true })
+    })
+
+    it('reopens a plan that was linked while the WHOOP deletion waited', async () => {
+      await prisma.workout.update({ where: { id: a }, data: { source: 'whoop' } })
+      let deletion: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        deletion = WhoopService.deleteWorkout(userId, 'a')
+        deletion.catch(() => {})
+        await untilBlocked()
+        await tx.workout.update({ where: { id: a }, data: { plannedWorkoutId: planId } })
+        await tx.plannedWorkout.update({
+          where: { id: planId },
+          data: { completed: true, completionStatus: 'COMPLETED' }
+        })
+      })
+      await deletion
+
+      expect(await plan()).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+    })
+
+    it('reopens a plan that loses both activities at the same time', async () => {
+      const otherPlanId = 'merge-locks-other-plan'
+      await prisma.plannedWorkout.create({
+        data: { ...(await plan()), id: otherPlanId, externalId: otherPlanId } as any
+      })
+      await prisma.plannedWorkout.update({
+        where: { id: planId },
+        data: { completed: true, completionStatus: 'COMPLETED' }
+      })
+      await prisma.workout.updateMany({
+        where: { id: { in: [a, b] } },
+        data: { plannedWorkoutId: planId }
+      })
+      let linking: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        linking = linkHandler({
+          context: { params: { id: a } },
+          body: { plannedWorkoutId: otherPlanId }
+        })
+        linking.catch(() => {})
+        await untilBlocked()
+        await unlinkFromPlan(tx, { id: b, userId, duplicateOf: null }, planId)
+      })
+      await expect(linking).resolves.toEqual({ success: true })
+
+      expect(await plan()).toMatchObject({ completed: false, completionStatus: 'PENDING' })
+    })
+
+    it('pairs with a plan only after the athlete lock is free', async () => {
+      let pairing: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        pairing = linkWorkoutToPairedPlannedWorkout(userId, a, planId)
+        pairing.catch(() => {})
+        await untilBlocked()
+        await tx.workout.update({ where: { id: a }, data: { isDuplicate: true, duplicateOf: b } })
+      })
+      await pairing
+
+      const linked = await prisma.workout.findMany({ where: { plannedWorkoutId: planId } })
+      expect(linked.map(({ id }) => id)).toEqual([b])
+    })
+  })
+
+  it.each(['a Garmin file is split', 'a goal is deleted'])(
+    'waits for the athlete lock before %s (CW-1482)',
+    async (change) => {
+      await prisma.fitFile.create({
+        data: { userId, workoutId: a, filename: 'a.fit', fileData: Buffer.from('fit'), hash: 'a' }
+      })
+      const goalId = 'merge-locks-goal'
+      await prisma.goal.create({ data: { id: goalId, userId, type: 'EVENT', title: 'Race' } })
+      const ingest = vi
+        .spyOn(GarminService, 'ingestFitArtifactsForWorkout')
+        .mockResolvedValue(undefined as any)
+      let changing: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await lockUser(tx, userId)
+        changing = change.includes('goal')
+          ? deleteGoalHandler({ context: { params: { id: goalId } } })
+          : GarminService.reingestMultisportFile(userId, a, 'a')
+        changing.catch(() => {})
+        await untilBlocked()
+      })
+      await changing
+      ingest.mockRestore()
+    }
+  )
 
   it.each([
     ['opposite', [a, b], [b, a], 2],

@@ -7,7 +7,10 @@ import { prisma } from '../../../../server/utils/db'
 import { isProviderActivelySyncing } from '../../../../server/utils/integration-sync-guard'
 import { nutritionRepository } from '../../../../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
-import { getActiveOnboardingRestart } from '../../../../server/utils/onboarding-restart'
+import {
+  getActiveOnboardingRestart,
+  hasSetupDismissedSinceRestart
+} from '../../../../server/utils/onboarding-restart'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -49,7 +52,8 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
 }))
 vi.mock('../../../../server/utils/onboarding-restart', () => ({
   getActiveOnboardingRestart: vi.fn(async () => null),
-  hasFirstValueViewedSinceRestart: async () => false
+  hasFirstValueViewedSinceRestart: async () => false,
+  hasSetupDismissedSinceRestart: vi.fn(async () => false)
 }))
 
 describe('first coaching insight', () => {
@@ -225,5 +229,27 @@ describe('setup of a new athlete', () => {
     withIntegration({ provider: 'oura', syncStatus: 'SUCCESS' })
     expect(await hub()).toBe(false)
     vi.mocked(getActiveOnboardingRestart).mockResolvedValue(null)
+  })
+})
+
+it('puts a dismissed setup away without counting it as a seen insight', async () => {
+  vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(null)
+  vi.mocked(prisma.user.findUnique).mockResolvedValue({
+    currentFitnessScore: null,
+    aiConsentGranted: true,
+    accounts: [],
+    integrations: []
+  } as any)
+  vi.mocked(hasSetupDismissedSinceRestart).mockResolvedValueOnce(true)
+  vi.mocked(workoutRepository.count).mockResolvedValue(1)
+  vi.mocked(isTaskRunningForUser).mockResolvedValue(false)
+
+  const result = await resolveOnboardingStatus('user-1')
+
+  expect(result).toMatchObject({
+    activationComplete: true,
+    showCompactSetupCard: false,
+    hasFirstInsight: false,
+    insightState: 'available'
   })
 })

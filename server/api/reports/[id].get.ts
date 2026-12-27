@@ -1,6 +1,7 @@
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { coveredDays } from '../../utils/report-period'
+import { haveRecordsChanged, withoutRecordFigures } from '../../utils/report-records'
 
 defineRouteMeta({
   openAPI: {
@@ -71,7 +72,8 @@ export default defineEventHandler(async (event) => {
               durationSec: true,
               averageWatts: true,
               ...WORKOUT_LOAD_SELECT,
-              distanceMeters: true
+              distanceMeters: true,
+              isDuplicate: true
             }
           }
         },
@@ -138,6 +140,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...report,
+    analysisJson: withoutRecordFigures(report.analysisJson),
+    recordsChanged: haveRecordsChanged(report),
     ...coveredDays(report.type, report.nutrition),
     template: accessibleTemplate,
     llmUsageId: llmUsage?.id,

@@ -2,7 +2,13 @@ import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { ANALYSIS_RESULT_STATUSES } from './analysis-run'
 import { workoutRepository } from './repositories/workoutRepository'
-import { discardPlanAdherence, SOURCE_TOLERANCE } from './outdated-adherence'
+import {
+  ANALYZED_SELECT,
+  discardPlanAdherence,
+  isAnalyzedDifferently,
+  type MeasuredWorkout,
+  SOURCE_TOLERANCE
+} from './outdated-adherence'
 import { noteText, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
 import { getStressScore } from '../../shared/training-load'
 
@@ -39,21 +45,88 @@ export async function discardResultsOfOldLoad(
   await discardPlanAdherence(before.id)
 }
 
+/** What the analysis reads of a workout and a merge can copy from another one, without the load. */
+const ANALYZED_FIELDS = [
+  'averageWatts',
+  'maxWatts',
+  'normalizedPower',
+  'weightedAvgWatts',
+  'intensity',
+  'averageHr',
+  'maxHr',
+  'averageCadence',
+  'averageSpeed',
+  'distanceMeters',
+  'elevationGain'
+] as const satisfies Array<keyof Workout>
+
+type AnalyzedWorkout = Parameters<typeof getStressScore>[0] &
+  Partial<Pick<Workout, (typeof ANALYZED_FIELDS)[number]>> & { id: string }
+
+/**
+ * After a merge filled in what a workout did not have: its analysis says that these measurements are
+ * missing. `isRecorded` tells that it got a recording or exercises. Call it after the transaction.
+ */
+export async function discardAnalysisOfMissingData(
+  before: AnalyzedWorkout,
+  after: AnalyzedWorkout,
+  isRecorded: boolean
+) {
+  const isSame =
+    getStressScore(before) === getStressScore(after) &&
+    ANALYZED_FIELDS.every((field) => (before[field] || null) === (after[field] || null))
+  if (isSame && !isRecorded) return
+  try {
+    await workoutRepository.markAnalysisOutdated(before.id)
+  } catch (error) {
+    console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', before.id, error)
+  }
+}
+
+/**
+ * The analysis and the comparison with the plan of workouts that got their first recording or
+ * exercises say that these are missing. For the transaction that moves the recording.
+ */
+export async function discardResultsWithoutRecording(
+  tx: Prisma.TransactionClient,
+  workoutIds: string[]
+) {
+  if (workoutIds.length === 0) return
+  const id = { in: workoutIds }
+  // The same as `markAnalysisOutdated`
+  await tx.workout.updateMany({
+    where: { id, aiAnalysisStatus: { in: ['COMPLETED', 'PROCESSING'] } },
+    data: { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES }
+  })
+  await tx.workout.updateMany({
+    where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
+    data: WITHOUT_ANALYSIS_SCORES
+  })
+  await tx.planAdherence.deleteMany({ where: { workoutId: id } })
+}
+
 /**
  * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
- * a note the model saw or a basic value changed since, the answer is kept as OUTDATED: the athlete
- * can read it and decides on a new analysis. A first automatic answer is dropped instead, because the
- * next sync starts a new automatic analysis only for a workout without one. Returns null when a
- * newer run owns the workout.
+ * a note the model saw, a basic value or a measurement changed since, the answer is kept as OUTDATED:
+ * the athlete can read it and decides on a new analysis. A first automatic answer is dropped
+ * instead, because the next sync starts a new automatic analysis only for a workout without one.
+ * Returns null when a newer run owns the workout.
  */
 export async function saveWorkoutAnalysis(
-  workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'>,
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
+    MeasuredWorkout &
+    Partial<Pick<Workout, 'averageHr'>>,
   readAt: Date,
   analysis: Prisma.WorkoutUpdateManyMutationInput,
   source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL'
 ): Promise<'COMPLETED' | 'OUTDATED' | null> {
   const { id, plannedWorkoutId, type, durationSec } = workout
   const where = source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
+  const current = await prisma.workout.findUnique({
+    where: { id },
+    select: { notes: true, ...ANALYZED_SELECT }
+  })
+  const isRemeasured = current !== null && isAnalyzedDifferently(workout, current)
   const unchanged = {
     ...where,
     type,
@@ -64,17 +137,27 @@ export async function saveWorkoutAnalysis(
     },
     // A first link or note that is saved while the model works contradicts nothing in its answer
     ...(plannedWorkoutId ? { plannedWorkoutId } : {}),
-    ...(await sameNote(workout))
+    ...(noteText(workout.notes) && {
+      notes: noteText(current?.notes) === noteText(workout.notes) ? current!.notes : workout.notes
+    }),
+    // As compared above, so that an import cannot replace them before the answer is saved
+    ...(current && {
+      distanceMeters: current.distanceMeters,
+      averageWatts: current.averageWatts,
+      normalizedPower: current.normalizedPower,
+      averageHr: current.averageHr
+    })
   }
   const completed = { ...analysis, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }
 
   if (
-    (await workoutRepository.updateAnalysis(id, ANALYSIS_RESULT_STATUSES, completed, unchanged)) ||
-    // An older run that ended during this one marked its own answer as OUTDATED
-    (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
-      ...unchanged,
-      aiAnalyzedAt: { gt: readAt }
-    }))
+    !isRemeasured &&
+    ((await workoutRepository.updateAnalysis(id, ANALYSIS_RESULT_STATUSES, completed, unchanged)) ||
+      // An older run that ended during this one marked its own answer as OUTDATED
+      (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
+        ...unchanged,
+        aiAnalyzedAt: { gt: readAt }
+      })))
   ) {
     return 'COMPLETED'
   }
@@ -99,11 +182,4 @@ export async function saveWorkoutAnalysis(
     where
   )
   return isKept ? 'OUTDATED' : null
-}
-
-/** The condition that the note the model saw still says the same. */
-async function sameNote({ id, notes }: Pick<Workout, 'id' | 'notes'>) {
-  if (!noteText(notes)) return {}
-  const current = await prisma.workout.findUnique({ where: { id }, select: { notes: true } })
-  return { notes: noteText(current?.notes) === noteText(notes) ? current!.notes : notes }
 }

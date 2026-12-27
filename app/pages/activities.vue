@@ -662,8 +662,18 @@
                 </template>
 
                 <template #tss-cell="{ row }">
-                  <span v-if="getStressScore(row.original) || row.original.plannedTss">
-                    {{ Math.round(getStressScore(row.original) || row.original.plannedTss || 0) }}
+                  <span
+                    v-if="
+                      row.original.tss === 0 ||
+                      getStressScore(row.original) ||
+                      row.original.plannedTss
+                    "
+                  >
+                    {{
+                      row.original.tss === 0
+                        ? 0
+                        : Math.round(getStressScore(row.original) || row.original.plannedTss || 0)
+                    }}
                     <template v-if="getStressScoreUnit(row.original) === 'TRIMP'">TRIMP</template>
                   </span>
                   <span v-else class="text-muted">-</span>

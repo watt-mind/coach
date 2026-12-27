@@ -50,6 +50,14 @@
 
   const dayName = (day: any) => days.value[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1]
 
+  /** Days saved without sessions can still name the times of day when the athlete can train. */
+  function timesOfDay(day: any) {
+    return ['morning', 'afternoon', 'evening']
+      .filter((time) => day[time])
+      .map((time) => t.value(`availability_time_${time}`))
+      .join(', ')
+  }
+
   function addSlot(day: any, template?: any) {
     if (!day.slots) day.slots = []
 
@@ -145,20 +153,23 @@
       return null
     }
     if (days.length === 0) return days
+    return [...days, ...unsavedRestDays(changed)]
+  }
 
-    const restDays = availability.value
+  function unsavedRestDays(changed: number[] = []) {
+    return availability.value
       .filter(
         ({ dayOfWeek }) =>
           !changed.includes(dayOfWeek) &&
           !props.initialAvailability.some((day) => day.dayOfWeek === dayOfWeek)
       )
       .map((day) => ({ ...day, ...restDayFlags, isNew: true }))
-    return [...days, ...restDays]
   }
 
   function save() {
     const days = getChangedDays()
-    if (days) emit('save', days)
+    // Saving the week also stores the rest days that it shows
+    if (days) emit('save', days.length ? days : unsavedRestDays())
   }
 
   defineExpose({ getChangedDays })
@@ -281,7 +292,7 @@
             {{ day.slots.length }}
           </UBadge>
           <span v-else class="text-xs font-medium text-muted">{{
-            t('availability_rest_day')
+            timesOfDay(day) || t('availability_rest_day')
           }}</span>
         </div>
 

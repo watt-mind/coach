@@ -76,3 +76,12 @@ describe('Liftosaur set notation with more than a bare count', () => {
     }
   )
 })
+
+it('takes the weight of the set, not one that a label names', () => {
+  const { exercises, hasUnreadSets } = parseLiftosaurWorkout(
+    '2026-01-01T10:00:00Z / exercises: {\nSquat / 1x5 (target 80 kg today) 60 kg\n}'
+  )
+
+  expect(exercises[0]!.sets[0]).toMatchObject({ weight: 60, weightUnit: 'kg' })
+  expect(hasUnreadSets).toBe(false)
+})

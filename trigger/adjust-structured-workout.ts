@@ -16,10 +16,12 @@ import { userReportsQueue } from './queues'
 import { calculateAge, getUserLocalDate, getUserTimezone } from '../server/utils/date'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { serializeCanonicalForIntervals } from '../server/utils/canonical-workout-serializer'
 import { syncPlannedWorkoutToIntervals } from '../server/utils/intervals-sync'
 import { enforceCyclingCadenceVariation, resolveCyclingCadence } from './utils/cadence'
@@ -649,7 +651,7 @@ type AdjustStructuredWorkoutPayload = {
 
 export async function runAdjustStructuredWorkout(
   payload: AdjustStructuredWorkoutPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { plannedWorkoutId, workoutTemplateId, adjustments } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -796,7 +798,7 @@ export async function runAdjustStructuredWorkout(
       entityId: entityId!,
       operation: 'adjust_structured_workout',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
 
     if (!payload.quotaCheckedAtEnqueue && !hasCountedCall) {
@@ -839,9 +841,10 @@ export async function runAdjustStructuredWorkout(
     logStage('subscription-check-passed', { effectiveTier })
 
     // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type,
+      workout.user.ftp
     )
     const {
       targetPolicy,
@@ -1747,7 +1750,7 @@ export const adjustStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: AdjustStructuredWorkoutPayload, { ctx }) =>
-    runAdjustStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runAdjustStructuredWorkout(payload, { runId: ctx.run.id, ctx })
 })
 
 function getIntensityScore(intensity: string): number {

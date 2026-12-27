@@ -155,6 +155,8 @@ describe('workout received eligibility rules', () => {
   })
 })
 
+vi.mock('../../../../server/utils/email-service', () => ({ queueEmail: vi.fn() }))
+
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     workout: {
@@ -370,4 +372,41 @@ describe('analysis emails that must not be sent', () => {
       reason
     })
   }
+})
+
+describe('workout summary in the language of the athlete', () => {
+  it('writes the activity summary of the email in German', async () => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      workoutAnalysis: true
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'UTC',
+      uiLanguage: 'de',
+      aiAutoAnalyzeWorkouts: true
+    } as any)
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      id: 'german',
+      userId: 'user',
+      type: 'Ride',
+      date: new Date(),
+      durationSec: 3600,
+      averageWatts: 150,
+      ftp: 250
+    } as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await queueWorkoutInsightEmail({ workoutId: 'german', triggerType: 'on-analysis-ready' })
+
+    const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
+    expect(props.sportLensBody).toMatch(/^Die Durchschnittsleistung lag bei etwa \d+ % der FTP/)
+    expect(props.quickTakeBody).toContain('Regelmäßigkeit')
+    expect(props.loadContextBody).toContain('Belastungsrichtwert')
+  })
 })

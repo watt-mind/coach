@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
+import { HISTORY_START_KEY, HISTORY_TRIES_KEY } from '../../utils/sync-range'
 
 defineRouteMeta({
   openAPI: {
@@ -69,15 +70,19 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Settings are replaced as a whole, so carry over what the server itself keeps there.
+  // Settings are replaced as a whole, so carry over what the server itself keeps there. The copy
+  // that the client read earlier can be out of date, for example from before an import ended.
   let settings = body.settings
   if (settings) {
     const current = await prisma.integration.findUnique({
       where: { userId_provider: { userId: (session.user as any).id, provider } },
       select: { settings: true }
     })
-    const deleted = (current?.settings as Record<string, any> | null)?.[DELETED_SPORT_PROFILES_KEY]
-    if (deleted) settings = { ...settings, [DELETED_SPORT_PROFILES_KEY]: deleted }
+    for (const key of [DELETED_SPORT_PROFILES_KEY, HISTORY_START_KEY, HISTORY_TRIES_KEY]) {
+      const { [key]: _sent, ...rest } = settings
+      const kept = (current?.settings as Record<string, any> | null)?.[key]
+      settings = kept ? { ...rest, [key]: kept } : rest
+    }
   }
 
   const integration = await prisma.integration.update({

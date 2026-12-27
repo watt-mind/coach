@@ -1,5 +1,6 @@
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { getServerSession } from '../../utils/session'
 
 defineRouteMeta({
@@ -51,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const timezone = await getUserTimezone(userId)
   const todayDateOnly = getUserLocalDate(timezone)
 
-  const metric = await prisma.wellness.findUnique({
+  const stored = await prisma.wellness.findUnique({
     where: {
       userId_date: {
         userId,
@@ -59,6 +60,8 @@ export default defineEventHandler(async (event) => {
       }
     }
   })
+  // As the athlete left the values in Measurements
+  const metric = stored && (await applyMeasurementCorrections(userId, [stored]))[0]!
 
   if (metric?.readiness == null) return metric
   const readinessScale = await getReadinessScale(userId)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import {
@@ -40,6 +41,12 @@ const foodItemSchema = z.object({
   absorptionType: z.enum(['RAPID', 'FAST', 'BALANCED', 'DENSE', 'HYPER_LOAD']).optional(),
   quantity: z.string().optional()
 })
+
+/** The same ID each time the same content is sent, shaped as a UUID. */
+function contentId(content: unknown) {
+  const hex = createHash('sha256').update(JSON.stringify(content)).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
+}
 
 const nutritionUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
@@ -192,8 +199,21 @@ export default defineEventHandler(async (event) => {
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
+  // Identified items make the upload an addition to the day. An item without an ID in it needs one
+  // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
+  // within the athlete's day.
+  const isIdentified = items.some((item) => item.id)
+  const repeats = new Map<string, number>()
+  const entries = items.map((item) => {
+    if (item.id || !isIdentified) return item
+    const content = JSON.stringify([targetDate, item])
+    const repeat = repeats.get(content) ?? 0
+    repeats.set(content, repeat + 1)
+    return { ...item, id: contentId([content, repeat]) }
+  })
+
   const clientIds = new Set<string>()
-  for (const item of items) {
+  for (const item of entries) {
     if (item.id && clientIds.has(item.id)) continue
     if (item.id) clientIds.add(item.id)
     const itemDate = new Date(item.logged_at)
@@ -248,7 +268,7 @@ export default defineEventHandler(async (event) => {
               storedIds.add(entry.id)
           }
       }
-      replay = items.every((item) => item.id && storedIds.has(item.id))
+      replay = entries.every((item) => item.id && storedIds.has(item.id))
       if (replay && rawJson === undefined && Object.keys(totals).length === 0)
         return { success: true, data: existing }
     }

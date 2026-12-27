@@ -46,6 +46,38 @@ describe('NutritionSettings save', () => {
     )
   })
 
+  it('sends only what was changed, so that nothing saved elsewhere is undone', async () => {
+    const wrapper = await mountSuspended(NutritionSettings, {
+      shallow: true,
+      props: {
+        settings: {
+          bmr: null,
+          goalProfile: 'LOSE',
+          targetAdjustmentPercent: -15,
+          foodAllergies: [],
+          quickAddVolumes: [250, 500, 750]
+        },
+        profile: {}
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.localSettings.quickAddVolumes[0] = 300
+
+    await vm.saveSettings()
+    expect(fetchMock.mock.calls[0]![1].body.quickAddVolumes).toEqual([300, 500, 750])
+    expect(fetchMock.mock.calls[0]![1].body).not.toHaveProperty('foodAllergies')
+    expect(fetchMock.mock.calls[0]![1].body).not.toHaveProperty('bmr')
+    expect(fetchMock.mock.calls[0]![1].body).not.toHaveProperty('goalProfile')
+
+    vm.localSettings.targetAdjustmentPercent = -20
+    await vm.saveSettings()
+    expect(fetchMock.mock.calls[1]![1].body).toMatchObject({
+      goalProfile: 'LOSE',
+      targetAdjustmentPercent: -20
+    })
+    expect(fetchMock.mock.calls[1]![1].body).not.toHaveProperty('quickAddVolumes')
+  })
+
   it('keeps what the athlete changed while the save was under way', async () => {
     const vm = await mount()
     let answer: (value: unknown) => void = () => {}

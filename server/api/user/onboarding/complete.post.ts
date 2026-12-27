@@ -10,10 +10,13 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}))
   const valueType = typeof body?.valueType === 'string' ? body.valueType : 'dashboard_insight'
 
+  // Closing the setup card is not having seen an insight.
+  const action = valueType === 'setup_dismissed' ? 'SETUP_DISMISSED' : 'FIRST_VALUE_VIEWED'
+
   const existing = await prisma.auditLog.findFirst({
     where: {
       userId: user.id,
-      action: 'FIRST_VALUE_VIEWED'
+      action
     },
     select: { id: true }
   })
@@ -21,7 +24,7 @@ export default defineEventHandler(async (event) => {
   if (!existing) {
     await auditLogRepository.log({
       userId: user.id,
-      action: 'FIRST_VALUE_VIEWED',
+      action,
       metadata: withActingAdmin({ value_type: valueType }, event)
     })
   }

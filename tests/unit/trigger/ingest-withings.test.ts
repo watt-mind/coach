@@ -162,6 +162,15 @@ describe('Withings ingest', () => {
     expect(bodyMeasurementService.recordEntry).not.toHaveBeenCalled()
   })
 
+  it('stores the body fat of a weigh-in in the wellness record', async () => {
+    const scale = weighIn(1, '2026-01-12T07:00:00Z', 70)
+    mocks.measures = [{ ...scale, measures: [...scale.measures, { type: 6, value: 19, unit: 0 }] }]
+
+    await run()
+
+    expect(day('2026-01-12')).toMatchObject({ weight: 70, bodyFat: 19 })
+  })
+
   it('finishes the run when a single record cannot be saved', async () => {
     mocks.workouts = [session(1, '2026-01-12T08:00:00Z'), session(2, '2026-01-13T08:00:00Z')]
     mocks.workoutUpsert.mockRejectedValueOnce(new Error('invalid input'))

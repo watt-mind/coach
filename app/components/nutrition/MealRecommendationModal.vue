@@ -216,6 +216,8 @@
     /** That meal as the athlete saw it. When it has changed since, it is not replaced. */
     planMealTitle?: string
     planMealStatus?: string
+    /** The sessions of the window, which its key can lose when training changes. */
+    plannedWorkoutIds?: string[]
     windowAssignments?: Array<{
       windowType: string
       slotName?: string
@@ -223,6 +225,9 @@
       targetCarbs?: number
       targetProtein?: number
       targetKcal?: number
+      plannedWorkoutIds?: string[]
+      /** The saved meal that the window shows, if any */
+      seenMeals?: Array<{ id: string; title?: string; status?: string }>
     }>
     /** The figures of the day. Without them the effect on the day is not shown. */
     dayTargetCarbs?: number
@@ -836,7 +841,11 @@
                 windowType: props.windowType,
                 windowKey: props.windowKey,
                 slotName: props.slotName,
+                plannedWorkoutIds: props.plannedWorkoutIds,
                 windowAssignments: props.windowAssignments,
+                // A window without a saved meal, or several windows
+                seenMeals:
+                  props.windowAssignments?.flatMap(({ seenMeals }) => seenMeals ?? []) ?? [],
                 meal: selectedOption.value
               }
             })

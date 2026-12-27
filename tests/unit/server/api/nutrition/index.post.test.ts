@@ -543,3 +543,35 @@ describe('POST /api/nutrition dates', () => {
     expect(nutritionRepository.saveWithVersionCheck).not.toHaveBeenCalled()
   })
 })
+
+describe('POST /api/nutrition with some items identified', () => {
+  it('adds nothing when the same upload is sent again', async () => {
+    vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+    vi.stubGlobal('createError', (error: any) => error)
+    vi.stubGlobal('readBody', async (event: any) => event.body ?? body)
+    vi.stubGlobal('formatUserTime', () => '12:0')
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+    vi.mocked(getUserNutritionSettings).mockResolvedValue({ mealPattern: [] } as any)
+    let day: any = null
+    vi.mocked(nutritionRepository.getByDate).mockImplementation(async () => day)
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
+    vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
+      async (_userId, _date, _existing, data) =>
+        (day = { id: 'n1', updatedAt: new Date(0), ...data }) as any
+    )
+    const banana = item('Banana', '12:00')
+    body = {
+      date: '2026-07-21',
+      items: [{ ...item('Sandwich', '12:00'), id: crypto.randomUUID() }, banana, banana]
+    }
+    const handler = (await import('../../../../../server/api/nutrition/index.post')).default
+
+    await handler({ context: {} } as any)
+    await handler({ context: {} } as any)
+
+    // Two equal items of one upload are two foods
+    expect(day.lunch).toHaveLength(3)
+    expect(day.calories).toBe(300)
+  })
+})

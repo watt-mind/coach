@@ -185,4 +185,34 @@ describe('analytics query on Postgres (CW-1405)', () => {
 
     expect(values(chart)).toEqual([[7]])
   })
+
+  it('leaves out text that a custom metric held before its key was defined as a number', async () => {
+    await prisma.customFieldDefinition.create({
+      data: {
+        ownerId: west,
+        entityType: 'WORKOUT',
+        fieldKey: 'surface',
+        label: 'Surface',
+        dataType: 'NUMBER'
+      }
+    })
+    const set = (id: string, surface: unknown) =>
+      prisma.workout.update({ where: { id }, data: { customMetrics: { surface } as object } })
+    await Promise.all([
+      set('tss', 'gravel'),
+      set('load', 4),
+      set('heart', '-1.5'),
+      set('trimp', '')
+    ])
+
+    const chart = await query([
+      { field: 'custom.surface', aggregation: 'sum' },
+      { field: 'custom.surface', aggregation: 'count' }
+    ])
+
+    expect(values(chart)).toEqual([
+      [0, 2.5, 0],
+      [0, 2, 0]
+    ])
+  })
 })

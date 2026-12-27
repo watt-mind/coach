@@ -120,9 +120,15 @@ describe('the comparison with the plan (CW-1340)', () => {
 
   it('goes when the provider sends a corrected file', async () => {
     await sync(1800)
-    await enrich(1800)
+    const { id } = await storedWorkout()
+    await prisma.workout.update({
+      where: { id },
+      data: { aiAnalysis: 'An hour', aiAnalysisStatus: 'COMPLETED' }
+    })
+    await enrich(2400)
 
     expect(await adherences()).toBe(0)
+    expect((await storedWorkout()).aiAnalysisStatus).toBe('OUTDATED')
   })
 
   it('does not count as completed when it was discarded during the analysis', async () => {

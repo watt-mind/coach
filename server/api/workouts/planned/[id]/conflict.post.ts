@@ -10,6 +10,7 @@ import { resolveSportLoadTargeting } from '../../../../utils/sport-load-targetin
 import { writeCanonicalPlannedWorkoutStructure } from '../../../../utils/canonical-planned-workout-write'
 import { refreshStoredFuelingPlans } from '../../../../utils/nutrition/refresh-stored-fueling'
 import { adaptStructuredWorkout } from '../../../../../shared/structured-workout-contract'
+import { withIndoorFtp } from '../../../../../shared/indoor-ftp'
 
 /** The conflict is not the one that the athlete saw when choosing. */
 function conflictChangedError() {
@@ -98,9 +99,9 @@ export default defineEventHandler(async (event) => {
   if (!remote)
     throw createError({ statusCode: 409, message: 'Pending remote structure is invalid' })
 
-  const sportSettings = await sportSettingsRepository.getForActivityType(
-    session.user.id,
-    workout.type || ''
+  const sportSettings = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(session.user.id, workout.type || ''),
+    workout.type
   )
 
   const write = await writeCanonicalPlannedWorkoutStructure({

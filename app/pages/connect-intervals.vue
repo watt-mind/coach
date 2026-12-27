@@ -116,14 +116,6 @@
         }
       })
 
-      // Trigger initial sync immediately
-      await $fetch<any, string & {}>('/api/integrations/sync', {
-        method: 'POST',
-        body: {
-          provider: 'intervals'
-        }
-      })
-
       toast.add({
         title: p('success_title', 'Connected!'),
         description: p('success_desc', 'Successfully connected to Intervals.icu as {name}', {

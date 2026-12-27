@@ -77,6 +77,8 @@ export interface DayCarryOver {
   /** Meals not fully digested yet, with the time they were eaten */
   meals: MealContext[]
   workouts: WorkoutEvent[]
+  /** When food was logged late in the day, for a window of the next day that had begun by then */
+  lateLogs?: Date[]
   /** Released by meals but above what the gut could take up so far */
   gutCarbs: number
   gutKcal: number
@@ -172,6 +174,8 @@ export interface SerializedFuelingWindow {
   targetCarbs: number // grams
   /** Set when the session's strategy limits this meal, so carbohydrate is never added above it. */
   maxCarbs?: number
+  /** The rescue strategy of the window, which also limits the recipes for it. */
+  fuelingStrategy?: string
   /** Set where a chosen meal stands in for the target of the window. */
   absorptionType?: string
   targetProtein: number // grams
@@ -185,6 +189,8 @@ export interface SerializedFuelingWindow {
   label?: string
   slotName?: string
   status: 'PENDING' | 'HIT' | 'MISSED' | 'PARTIAL'
+  /** The completed sessions that this window's targets were already raised for. */
+  boostedWorkoutIds?: string[]
   supplements?: string[]
   plannedWorkoutId?: string
   /**

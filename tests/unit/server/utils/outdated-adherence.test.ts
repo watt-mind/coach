@@ -14,6 +14,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),
+      updateMany: vi.fn(),
       updateManyAndReturn: vi.fn()
     },
     $queryRaw: vi.fn(async () => []),
@@ -138,6 +139,56 @@ describe('the comparison with the plan', () => {
   })
 })
 
+describe('the analysis after an import', () => {
+  const analyzed = { ...stored, averageHr: 150, plannedWorkoutId: null }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(analyzed)
+    vi.mocked(prisma.workout.updateManyAndReturn).mockResolvedValue([{ userId: 'u1' }] as any)
+    vi.mocked(prisma.workout.upsert).mockImplementation((async ({ update }: any) => ({
+      ...analyzed,
+      ...update
+    })) as any)
+  })
+  const sync = (update: any) =>
+    workoutRepository.upsert('u1', 'intervals', 'ext', {} as any, update as any)
+
+  it.each([
+    { distanceMeters: 60000 },
+    { durationSec: 1800 },
+    { averageWatts: 250 },
+    { averageHr: 130 },
+    { type: 'Run' }
+  ])('is outdated when the provider sends %o', async (update) => {
+    await sync(update)
+    // A run that is still working keeps its status, or the next sync would start another one
+    expect(prisma.workout.updateManyAndReturn).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        where: { id: 'w1', aiAnalysisStatus: { in: ['COMPLETED'] } },
+        data: expect.objectContaining({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
+      })
+    )
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { title: 'Renamed', description: 'Windy' },
+    { durationSec: 3601, distanceMeters: 30012.4, averageHr: 151 },
+    { averageWatts: null, normalizedPower: null, averageHr: null }
+  ])('stays when the provider sends %o', async (update) => {
+    await sync(update)
+    expect(prisma.workout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('stays when the athlete corrected the value that the provider sends', async () => {
+    const corrected = { ...analyzed, manuallyEditedFields: ['distanceMeters'] }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(corrected)
+    await sync({ distanceMeters: 60000 })
+    expect(prisma.workout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+})
+
 describe('the session RPE load', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -171,6 +222,12 @@ describe('the session RPE load', () => {
   ])('keeps the provider value when %s', async (_name, edit, values) => {
     await editWorkout('u1', { ...stored, sessionRpe: 300, ...values }, edit)
     expect(written()).not.toHaveProperty('sessionRpe')
+  })
+
+  it('goes with a cleared effort', async () => {
+    const workout = { ...stored, sessionRpe: 360, rpe: 6 }
+    await editWorkout('u1', workout, {}, { rpe: null, sessionRpe: null })
+    expect(written()).toMatchObject({ rpe: null, sessionRpe: null })
   })
 
   it('keeps the provider value when the same effort is sent again', async () => {

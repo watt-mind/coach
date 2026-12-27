@@ -25,7 +25,7 @@ import { getUserTimezone, getStartOfDayUTC } from '../date'
 import { triggerReadinessCheckIfNeeded } from './wellness-analysis'
 import { resetPlanWithoutActivities } from '../planned-workout-linking'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { USER_LOCK_TRANSACTION } from '../user-lock'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { pbDetectionService, type ClearedBackfillMarker } from './pbDetectionService'
 
 /** The wellness fields that normalizeWhoopRecovery fills, and the sleep details it can clear. */
@@ -108,32 +108,23 @@ export const WhoopService = {
    * Delete a specific workout
    */
   async deleteWorkout(userId: string, workoutId: string) {
-    const where = { userId, source: 'whoop', externalId: workoutId }
-    const workout = await prisma.workout.findFirst({
-      where,
-      select: {
-        id: true,
-        date: true,
-        userId: true,
-        isDuplicate: true,
-        plannedWorkoutId: true,
-        manuallyEditedFields: true
-      }
-    })
     let recalculateFrom: Date | null = null
     let promotedId: string | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
     const pbTypes = await prisma.$transaction(async (tx) => {
-      if (workout) {
-        recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
-          promotedId = promoted
-        })
-      }
-      const pbTypes = workout
-        ? await pbDetectionService.removeForWorkout(userId, workout.id, tx)
-        : []
-      await tx.workout.deleteMany({ where })
-      await resetPlanWithoutActivities(tx, workout?.plannedWorkoutId)
+      await lockUser(tx, userId)
+      const workout = await tx.workout.findFirst({
+        where: { userId, source: 'whoop', externalId: workoutId },
+        select: { id: true, userId: true }
+      })
+      if (!workout) return []
+
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
+      const pbTypes = await pbDetectionService.removeForWorkout(userId, workout.id, tx)
+      const { plannedWorkoutId } = await tx.workout.delete({ where: { id: workout.id } })
+      await resetPlanWithoutActivities(tx, plannedWorkoutId)
       if (pbTypes.length > 0 || promotedId) {
         clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
       }

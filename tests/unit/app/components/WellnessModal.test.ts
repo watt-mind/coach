@@ -171,7 +171,8 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
 
     expect(wrapper.find('textarea').element.value).toBe('Slept badly')
     const patch = fetchMock.mock.calls.find(([, options]) => options?.method === 'PATCH')!
-    expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2, b: 5 } })
+    // Only the edited metric is sent, so the server keeps what is stored for the other one
+    expect(patch[1]!.body).toEqual({ comments: 'Slept badly', customMetrics: { a: 2 } })
   })
 
   /** Answers the requests for a day only when the test says so. */
@@ -324,5 +325,54 @@ describe('WellnessModal sleep and readiness', () => {
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('+10%'))
     expect(wrapper.text()).toContain('77%')
+  })
+})
+
+describe('WellnessModal editor, trends and advice', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('does not send back a value that another device changed before the last save', async () => {
+    const { wrapper, fetchMock } = await openWith({ id: 'wellness-1', mood: 4, soreness: 3 })
+    const modal = wrapper.vm as any
+    const normal = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation((url: string, options?: any) =>
+      options?.method === 'PATCH'
+        ? Promise.resolve({
+            success: true,
+            wellness: { id: 'wellness-1', mood: 4, soreness: 8, ...options.body }
+          })
+        : normal(url, options)
+    )
+
+    modal.localWellness.mood = 6
+    await modal.saveWellness()
+
+    expect(modal.localWellness.soreness).toBe(8)
+    modal.localWellness.comments = 'Better'
+    expect(modal.changedValues).toEqual({ comments: 'Better' })
+  })
+
+  it('compares a reading with the days before it only', async () => {
+    const day = (date: string, hrv: number) => ({ date: `2026-01-${date}`, hrv })
+    const { wrapper } = await openWith({ id: 'day', hrv: 30, restingHr: 50 }, [
+      day('01', 60),
+      day('02', 30)
+    ])
+    await vi.waitFor(() => expect(wrapper.text()).toContain('-50%'))
+    // Resting HR has no earlier reading, so it has no trend
+    expect(wrapper.findAllComponents({ name: 'TrendIndicator' })).toHaveLength(1)
+  })
+
+  it('advises rest on a low recovery score despite a good HRV and night', async () => {
+    const { wrapper } = await openWith({
+      id: 'day',
+      recoveryScore: 10,
+      hrv: 65,
+      sleepHours: 8
+    })
+    expect(wrapper.text()).toContain('wellness_modal_rec_low')
+    expect(wrapper.text()).not.toContain('wellness_modal_rec_good')
   })
 })

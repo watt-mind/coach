@@ -78,6 +78,9 @@
     }, {} as any)
   )
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   watch(
     () => isOpen.value,
     (open) => {
@@ -89,11 +92,15 @@
           }
           return acc
         }, {} as any)
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   const saveSettings = useDebounceFn(async () => {
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore.updateDashboardSettings({
       performanceSections: settings.value
     })

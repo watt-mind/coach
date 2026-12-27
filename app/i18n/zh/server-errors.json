@@ -264,11 +264,13 @@
   "planned_duration_range": "计划训练的时长必须在 0 到 24 小时之间。",
   "recovery_event_future_day": "无法为未来的日期记录恢复事件。",
   "lthr_above_max_hr": "阈值心率不能高于最大心率。",
+  "zone_limits_impossible": "每个区间都需要下限和上限，按从低到高排列且不重叠。",
   "threshold_pace_impossible": "该阈值配速不符合此运动的合理范围。请检查配速及其单位。",
   "goal_weekly_workouts_too_high": "一周最多 50 次训练。",
   "weekly_load_range": "每周训练负荷必须在 0 到 10,000 之间。",
   "meal_window_gone": "由于训练安排有变，这一天已没有该用餐时段。未保存任何内容。请重新获取餐食建议。",
   "low_fuel_title": "高强度训练前能量不足",
   "low_fuel_session": "“{title}”（{date}{weekday}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
-  "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。"
+  "low_fuel_session_at": "“{title}”（{date}{weekday} {time}）前，你的预估能量储备非常低。开始前请补充碳水化合物。",
+  "sweat_rate_zero": "出汗率必须大于 0 升/小时。"
 }

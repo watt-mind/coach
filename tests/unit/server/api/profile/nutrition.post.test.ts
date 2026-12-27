@@ -187,9 +187,33 @@ describe('POST /api/profile/nutrition relational validation', () => {
   })
 
   it('checks a first save against the defaults the record gets', async () => {
-    const err = await postExpectingError({ ...VALID, fuelState1Max: 2.8 })
+    // Below the usual easy-day minimum of 2.5 g/kg
+    const err = await postExpectingError({ ...VALID, fuelState1Max: 2.2 })
 
     expect(err.statusCode).toBe(400)
     expect(nutritionSettingsRepository.upsert).not.toHaveBeenCalled()
+  })
+
+  it('takes a request with only what was changed', async () => {
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue({
+      baseCaloriesMode: 'MANUAL_NON_EXERCISE',
+      nonExerciseBaseCalories: 2000
+    } as any)
+
+    await post({ baseCaloriesMode: 'MANUAL_NON_EXERCISE' })
+    await post({ quickAddVolumes: [300, 500, 750] })
+
+    expect(nutritionSettingsRepository.upsert).toHaveBeenCalledTimes(2)
+    const [, data] = vi.mocked(nutritionSettingsRepository.upsert).mock.calls[1]!
+    expect(data.foodAllergies).toBeUndefined()
+    expect(data.currentCarbMax).toBeUndefined()
+  })
+
+  it('refuses a new sweat rate of zero, but not one that is stored', async () => {
+    const err = await postExpectingError({ sweatRate: 0 })
+    expect(err.message).toBe('Sweat rate must be above 0 L/h.')
+
+    vi.mocked(nutritionSettingsRepository.getByUserId).mockResolvedValue({ sweatRate: 0 } as any)
+    await expect(post({ sweatRate: 0 })).resolves.toBeDefined()
   })
 })

@@ -1022,8 +1022,9 @@ describe('workoutTools', () => {
           feel: 4,
           manuallyEditedFields: ['title', 'distanceMeters', 'feel']
         },
-        { manuallyEditedFields: { equals: ['title'] } },
-        undefined
+        expect.objectContaining({ manuallyEditedFields: { equals: ['title'] } }),
+        // The comparison with the plan is discarded together with the save
+        expect.any(Function)
       )
       expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith('w1')
       expect(result).toMatchObject({ success: true, analysis_outdated: true })
@@ -1084,7 +1085,7 @@ describe('workoutTools', () => {
           date: new Date('2026-12-20T17:00:00Z'),
           manuallyEditedFields: ['date']
         },
-        { manuallyEditedFields: { equals: [] } },
+        expect.objectContaining({ manuallyEditedFields: { equals: [] } }),
         expect.any(Function)
       )
     })
@@ -1128,8 +1129,8 @@ describe('workoutTools', () => {
           tss: 70,
           manuallyEditedFields: ['tss', 'trainingLoad']
         },
-        { manuallyEditedFields: { equals: [] } },
-        undefined
+        expect.objectContaining({ manuallyEditedFields: { equals: [] } }),
+        expect.any(Function)
       )
       expect(recalculateStressAfterDate).toHaveBeenCalledTimes(1)
 
@@ -1143,8 +1144,8 @@ describe('workoutTools', () => {
           tss: null,
           manuallyEditedFields: []
         },
-        { manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } },
-        undefined
+        expect.objectContaining({ manuallyEditedFields: { equals: ['tss', 'trainingLoad'] } }),
+        expect.any(Function)
       )
     })
 

@@ -201,9 +201,10 @@
     // An untouched field keeps the stored value instead of its rounded text.
     if (usesFormattedInputs.value && raw === formatDraftValue(zone[key])) return
 
-    const parsed = props.parseValue ? props.parseValue(raw) : Number(raw)
+    // An emptied number is no zero: it stays empty, and saving it is refused
+    const parsed = props.parseValue ? props.parseValue(raw) : raw.trim() === '' ? null : Number(raw)
 
-    if (parsed === null || Number.isNaN(parsed)) {
+    if ((parsed === null && props.parseValue) || Number.isNaN(parsed)) {
       if (drafts.value[index]) drafts.value[index][key] = formatDraftValue(zone[key])
       return
     }

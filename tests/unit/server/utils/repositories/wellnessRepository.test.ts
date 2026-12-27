@@ -11,6 +11,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
       count: vi.fn()

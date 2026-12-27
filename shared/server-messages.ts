@@ -330,6 +330,8 @@ export const SERVER_MESSAGES = {
   planned_duration_range: 'The duration of a planned workout must be between 0 and 24 hours.',
   recovery_event_future_day: 'A recovery event cannot be logged for a future day.',
   lthr_above_max_hr: 'The threshold heart rate must not be higher than the maximum heart rate.',
+  zone_limits_impossible:
+    'Each zone needs a lower and an upper limit, in ascending order and without overlaps.',
   threshold_pace_impossible:
     'This threshold pace cannot be right for this sport. Check the pace and its unit.',
   goal_weekly_workouts_too_high: 'A week can have at most 50 workouts.',
@@ -340,7 +342,8 @@ export const SERVER_MESSAGES = {
   low_fuel_session:
     'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}). Eat carbohydrates before you start.',
   low_fuel_session_at:
-    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.'
+    'Your estimated fuel stores are very low for "{title}" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.',
+  sweat_rate_zero: 'Sweat rate must be above 0 L/h.'
 } as const
 
 export type ServerMessageCode = keyof typeof SERVER_MESSAGES

@@ -1,6 +1,14 @@
 {
   "title": "Default Mocked Structured Response",
   "executive_summary": "Mocked response for testing purposes.",
+  "sections": [
+    {
+      "title": "Mocked section",
+      "status": "good",
+      "status_label": "Good",
+      "analysis_points": ["Mocked analysis point."]
+    }
+  ],
   "status": "COMPLETED",
   "success": true
 }

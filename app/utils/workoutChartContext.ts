@@ -1,4 +1,5 @@
 import { getPreferredMetric } from '~/utils/sportSettings'
+import { withIndoorFtp } from '#shared/indoor-ftp'
 
 export function getStructuredWorkoutPayload(workout: any) {
   if (!workout) return null
@@ -20,8 +21,9 @@ function pickZoneSet(sets: (ZoneSet | false)[]): { threshold: number; zones: any
   return known.find((set) => set.threshold > 0) || known[0] || { threshold: 0, zones: [] }
 }
 
-export function resolveWorkoutChartSportSettings(workout: any, sportSettings?: any) {
+export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
   const rootWorkout = workout?.structuredWorkout ? workout : workout?._workoutContext || workout
+  const sportSettings = withIndoorFtp(settings, rootWorkout?.type)
   const structure = getStructuredWorkoutPayload(rootWorkout)
   const zoneSnapshot = structure?.zoneProfileSnapshot || null
   const snapshot =

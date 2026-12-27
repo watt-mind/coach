@@ -1,7 +1,11 @@
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { raceSport } from '../../../shared/race-plan'
-import { dailyBaseWindowKey, mealBelongsToWindow } from '../../../shared/window-keys'
+import {
+  dailyBaseWindowKey,
+  mealBelongsToWindow,
+  windowWorkoutIds
+} from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
 import { nutritionRepository } from '../repositories/nutritionRepository'
@@ -49,7 +53,7 @@ import {
 import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { loadRaceSessions } from '../nutrition/race-sessions'
+import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
 import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
 import {
   CARB_LOADING_DAYS,
@@ -369,6 +373,9 @@ export function waveRangeSpanDays(startDate: Date, endDate: Date) {
   return Math.floor((endDate.getTime() - startDate.getTime()) / MS_PER_DAY) + 1
 }
 
+/** How long before midnight the windows of a next day without a stored plan are worked out. */
+const LATE_IN_DAY_MS = 6 * 60 * 60 * 1000
+
 export const metabolicService = {
   getDailyBaseWindowKey(slotName?: string) {
     // Canonical slugifier shared with the generator and the app; a drifted local copy here once
@@ -494,7 +501,10 @@ export const metabolicService = {
       loadRaceSessions(userId, date, date, timezone)
     ])
 
-    return selectRelevantWorkouts(completed, [...planned, ...races])
+    return selectRelevantWorkouts(markRaces(completed, races), [
+      ...markRaces(planned, races),
+      ...races
+    ])
   },
 
   /**
@@ -769,13 +779,13 @@ export const metabolicService = {
         }),
         loadRaceSessions(userId, from, to, timezone)
       ])
-      const completedByDate = groupByKey((completed ?? []) as any[], (w) =>
+      const completedByDate = groupByKey(markRaces((completed ?? []) as any[], races), (w) =>
         getTimestampDateKey(w.date, timezone)
       )
       return {
         completedByDate,
         plannedByDate: withoutMissedSessions(
-          groupByKey([...((planned ?? []) as any[]), ...races], (w) =>
+          groupByKey([...markRaces((planned ?? []) as any[], races), ...races], (w) =>
             formatDateUTC(new Date(w.date))
           ),
           completedByDate,
@@ -1018,6 +1028,17 @@ export const metabolicService = {
     }
   },
 
+  /** The windows a day would get. A failure only costs what is shown of them the evening before. */
+  async getUnsavedWindows(userId: string, date: Date): Promise<any[]> {
+    try {
+      const { plan } = await this.calculateFuelingPlanForDate(userId, date, { persist: false })
+      return (plan as any)?.windows ?? []
+    } catch (error) {
+      console.warn('[metabolicService] could not compute the windows of the next day', error)
+      return []
+    }
+  },
+
   /**
    * Canonical meal-target context for recommendation systems.
    * Derives "what to eat now" from the same metabolic timeline and fueling windows.
@@ -1047,7 +1068,8 @@ export const metabolicService = {
       include: { meals: true }
     })
 
-    const markMeal = plan?.meals?.length ? await loadMealMarker(userId) : <T>(meal: T) => meal
+    const planMeals: any[] = plan?.meals ?? []
+    let markMeal = planMeals.length ? await loadMealMarker(userId) : undefined
 
     const summary = plan?.summaryJson as unknown as NutritionPlanSummary
     const windows = Array.isArray(summary?.windows)
@@ -1112,19 +1134,47 @@ export const metabolicService = {
     dayBefore.setUTCDate(date.getUTCDate() - 1)
     const dayAfter = new Date(date)
     dayAfter.setUTCDate(date.getUTCDate() + 1)
+    const dateKey = formatDateUTC(date)
+    const isToday = getTimestampDateKey(now, timezone) === dateKey
     const nearbyDays = await Promise.all(
-      [dayBefore, dayAfter].map(async (day) => ({
-        date: day,
-        nutrition: (await nutritionRepository.getByDate(userId, day)) as any
-      }))
-    )
-    const nearbyWindows = [
-      ...windows,
-      ...nearbyDays.flatMap(({ nutrition }) => {
-        const stored = nutrition?.fuelingPlan?.windows
-        return Array.isArray(stored) ? stored : []
+      [dayBefore, dayAfter].map(async (day) => {
+        const nutrition = (await nutritionRepository.getByDate(userId, day)) as any
+        let stored = nutrition?.fuelingPlan?.windows
+        // Days ahead often have no stored plan. Late in the day the first meal of tomorrow counts.
+        if (day === dayAfter && !stored?.length && isToday) {
+          const msLeft = getEndOfLocalDateUTC(timezone, dateKey).getTime() - now.getTime()
+          if (msLeft < LATE_IN_DAY_MS || !windows.some((w) => w.end >= now)) {
+            stored = await this.getUnsavedWindows(userId, day)
+          }
+        }
+        const dayWindows: any[] = (Array.isArray(stored) ? stored : []).map((w: any) => ({
+          ...w,
+          start: new Date(w.startTime),
+          end: new Date(w.endTime)
+        }))
+        return { date: day, nutrition, windows: dayWindows }
       })
-    ]
+    )
+    const nearbyWindows = [...windows, ...nearbyDays.flatMap((day) => day.windows)]
+
+    // A meal for a ride soon after midnight is eaten today, and one after a late ride can go on
+    // from yesterday.
+    const reachesToday = (w: any, day: Date) =>
+      w.type !== 'DAILY_BASE' &&
+      w.end >= now &&
+      (day === dayBefore
+        ? w.start <= now
+        : eatingDateKey(w.type, w.start, formatDateUTC(day), timezone, windowWorkoutIds(w)) ===
+          dateKey)
+    const reachingDays = isToday
+      ? nearbyDays
+          .map((day) => ({
+            ...day,
+            reaching: day.windows.filter((w) => reachesToday(w, day.date))
+          }))
+          .filter(({ reaching }) => reaching.length > 0)
+      : []
+    const shownWindows = [...windows, ...reachingDays.flatMap(({ reaching }) => reaching)]
 
     const readItems = (nutrition: any, day: Date) =>
       meals.flatMap((meal) => {
@@ -1149,7 +1199,7 @@ export const metabolicService = {
           ({ creditedWindow }) =>
             creditedWindow &&
             creditedWindow.type !== 'DAILY_BASE' &&
-            windows.includes(creditedWindow)
+            shownWindows.includes(creditedWindow)
         )
     ]
 
@@ -1166,17 +1216,21 @@ export const metabolicService = {
     )
     const dayRemainingCarbs = Math.max(0, dayTargetCarbs - dayActualCarbs)
 
-    const windowProgress = windows.map((w: any) => {
+    const progressOf = (
+      w: any,
+      day: { date: Date; windows: any[]; meals: any[]; remainingCarbs: number }
+    ) => {
       const actualCarbs = loggedItems
         .filter((i: any) => i.creditedWindow === w)
         .reduce((sum: number, i: any) => sum + (i.carbs || 0), 0)
 
-      const lockedMeal = plan?.meals.find(
+      const savedMeals = day.meals.filter(
         (pm) =>
-          this.isActivePlanMeal(pm) &&
-          this.matchPlanMealToWindow(pm, w, timezone, windows) &&
-          pm.date.toISOString().split('T')[0] === date.toISOString().split('T')[0]
+          this.matchPlanMealToWindow(pm, w, timezone, day.windows) &&
+          pm.date.toISOString().split('T')[0] === day.date.toISOString().split('T')[0]
       )
+      const lockedMeal = savedMeals.find((pm) => this.isActivePlanMeal(pm))
+      const skippedMeal = lockedMeal ? undefined : savedMeals.find((pm) => pm.status === 'SKIPPED')
 
       const targetCarbs = w.targetCarbs || 0
       // A meal that was eaten is no longer planned. Its carbohydrate counts through the logged food,
@@ -1188,7 +1242,7 @@ export const metabolicService = {
       // Of a meal that was eaten in part, the rest is still planned.
       const eatenCarbs = isEaten
         ? 0
-        : foodOfPlannedMeal(lockedMeal, w, loggedItems, windows, nearbyWindows).reduce(
+        : foodOfPlannedMeal(lockedMeal, w, loggedItems, day.windows, nearbyWindows).reduce(
             (sum: number, i: any) => sum + (Number(i.carbs) || 0),
             0
           )
@@ -1233,34 +1287,70 @@ export const metabolicService = {
       }
 
       const effectiveUnmetCarbs = Math.max(0, rawUnmetCarbs - carryoverCredit)
-      const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, dayRemainingCarbs))
-      const timingOnly = dayRemainingCarbs <= 0 && effectiveUnmetCarbs > 0
+      const requiredCarbs = Math.max(0, Math.min(effectiveUnmetCarbs, day.remainingCarbs))
+      const timingOnly = day.remainingCarbs <= 0 && effectiveUnmetCarbs > 0
 
       return {
         type: w.type,
         windowKey: this.getWindowKey(w, timezone),
         label: this.resolveWindowDisplayLabel(w, timezone),
         slotName: (w as any).slotName,
+        fuelingStrategy: (w as any).fuelingStrategy,
         startTime: w.start.toISOString(),
         endTime: w.end.toISOString(),
         workoutTitle: w.workoutTitle,
+        plannedWorkoutIds: windowWorkoutIds(w),
         targetCarbs,
         targetProtein: w.targetProtein || 0,
         targetFat: w.targetFat || 0,
         targetKcal: w.targetKcal || 0,
         actualCarbs,
         plannedCarbs,
-        planMealId: lockedMeal?.id || null,
-        planMealStatus: lockedMeal?.status || null,
-        lockedMeal: isEaten ? null : markMeal(lockedMeal?.mealJson || null),
+        planMealId: (lockedMeal ?? skippedMeal)?.id || null,
+        planMealStatus: (lockedMeal ?? skippedMeal)?.status || null,
+        lockedMeal:
+          isEaten || !lockedMeal?.mealJson
+            ? null
+            : markMeal
+              ? markMeal(lockedMeal.mealJson)
+              : lockedMeal.mealJson,
         unmetCarbs: rawUnmetCarbs,
         carryoverCredit: Math.round(carryoverCredit),
         requiredCarbs: Math.round(requiredCarbs),
         timingOnly
       }
-    })
+    }
 
-    const activeOrNext = windowProgress.find((w) => new Date(w.endTime).getTime() >= now.getTime())
+    const windowProgress = windows.map((w: any) =>
+      progressOf(w, { date, windows, meals: planMeals, remainingCarbs: dayRemainingCarbs })
+    )
+
+    const reachingProgress = (
+      await Promise.all(
+        reachingDays.map(async (day) => {
+          const dayPlan = await prisma.nutritionPlan.findFirst({
+            where: { userId, startDate: { lte: day.date }, endDate: { gte: day.date } },
+            include: { meals: true }
+          })
+          const meals: any[] = dayPlan?.meals ?? []
+          if (meals.length > 0) markMeal ??= await loadMealMarker(userId)
+          const goal = day.nutrition?.carbsGoal
+          const remainingCarbs =
+            goal == null ? Infinity : Math.max(0, goal - Number(day.nutrition.carbs || 0))
+          return day.reaching.map((w) => ({
+            ...progressOf(w, { ...day, meals, remainingCarbs }),
+            // The day it is planned with, as in the weekly plan
+            planDate: formatDateUTC(day.date)
+          }))
+        })
+      )
+    ).flat()
+
+    // A meal that the athlete skipped is not offered again.
+    const isAhead = (w: any) => new Date(w.endTime) >= now && w.planMealStatus !== 'SKIPPED'
+    const activeOrNext = [windowProgress.find(isAhead), ...reachingProgress.filter(isAhead)]
+      .filter((w): w is NonNullable<typeof w> & { planDate?: string } => Boolean(w))
+      .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())[0]
 
     let suggestedIntakeNow: any = null
     if (activeOrNext && activeOrNext.requiredCarbs > 0) {
@@ -1291,7 +1381,7 @@ export const metabolicService = {
 
     return {
       timezone,
-      dateKey: formatDateUTC(date),
+      dateKey,
       currentTank: {
         percentage: liveStatus.percentage,
         state: liveStatus.state,
@@ -1414,7 +1504,7 @@ export const metabolicService = {
     }
 
     const completedByDate = new Map<string, any[]>()
-    for (const workout of allWorkouts) {
+    for (const workout of markRaces(allWorkouts, races)) {
       const key = getDateKey(workout.date, athlete.timezone)
       const bucket = completedByDate.get(key)
       if (bucket) bucket.push(workout)
@@ -1422,7 +1512,7 @@ export const metabolicService = {
     }
 
     const plannedByDate = new Map<string, any[]>()
-    for (const planned of [...allPlanned, ...races]) {
+    for (const planned of [...markRaces(allPlanned, races), ...races]) {
       const key = formatDateUTC(new Date(planned.date))
       const bucket = plannedByDate.get(key)
       if (bucket) bucket.push(planned)
@@ -2031,7 +2121,7 @@ export const metabolicService = {
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) - otherwise a late-night or early-morning session shifts
     // onto the wrong day's glycogen simulation.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: a day that has already ended is reconstructed from what actually happened, not from a
     // session that was planned but never completed - the same policy `finalizeDay` and
     // `getDailyTimeline` use for a past day. Only today-or-later keeps planned-but-uncompleted
@@ -2039,8 +2129,9 @@ export const metabolicService = {
     // happened yet.
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
-    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
-      formatDateUTC(p.date)
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
     )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)
@@ -2273,7 +2364,8 @@ export const metabolicService = {
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
-        isRace: isRace(completed.type, completed.plannedWorkout?.category)
+        isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),
+        raceDurationSec: completed.raceDurationSec
       })
     }
 
@@ -2544,9 +2636,13 @@ export const metabolicService = {
       loadRaceSessions(userId, targetDateStart, lastDate, timezone)
     ])
     const now = new Date()
-    const completedByDate = groupByKey(allCompleted, (w) => getTimestampDateKey(w.date, timezone))
+    const completedByDate = groupByKey(markRaces(allCompleted, races), (w) =>
+      getTimestampDateKey(w.date, timezone)
+    )
     const plannedByDate = withoutMissedSessions(
-      groupByKey([...(allPlanned as any[]), ...races], (w) => formatDateUTC(w.date)),
+      groupByKey([...markRaces(allPlanned as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -2730,11 +2826,13 @@ export const metabolicService = {
           )
         : rawPlannedWorkouts
 
-    const completedByDate = groupByKey(completedWorkouts as any[], (w) =>
+    const completedByDate = groupByKey(markRaces(completedWorkouts as any[], races), (w) =>
       getTimestampDateKey(w.date, timezone)
     )
     const plannedByDate = withoutMissedSessions(
-      groupByKey([...(plannedWorkouts as any[]), ...races], (w) => formatDateUTC(w.date)),
+      groupByKey([...markRaces(plannedWorkouts as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -2926,7 +3024,13 @@ export const metabolicService = {
         d.windows.map((w: any) => ({
           ...w,
           dateKey: d.dateKey,
-          eatingDateKey: eatingDateKey(w.type, w.startTime, d.dateKey, timezone)
+          eatingDateKey: eatingDateKey(
+            w.type,
+            w.startTime,
+            d.dateKey,
+            timezone,
+            windowWorkoutIds(w)
+          )
         }))
       )
       .sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime())
@@ -3095,10 +3199,11 @@ export const metabolicService = {
 
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
-    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
-      formatDateUTC(p.date)
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
     )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)

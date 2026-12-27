@@ -1896,6 +1896,8 @@
   }
 
   const generatedFtp = new WeakMap<object, number>()
+  // The pace the pace zones of a form were calculated from, while its field is empty too
+  const generatedPace = new WeakMap<object, number>()
 
   function focusSportSection(sectionId: string) {
     if (!props.settings?.length) return
@@ -2068,6 +2070,35 @@
     editForm.value = {}
   }
 
+  // The last form that was closed by saving, for when the page does not save it after all
+  let submitted:
+    | { mode: 'edit'; profile: any; form: any; opened: any; pace: string }
+    | { mode: 'add'; form: any; pace: string }
+    | null = null
+
+  function reopenDraft() {
+    const draft = submitted
+    if (!draft) return
+    if (draft.mode === 'add') {
+      addForm.value = draft.form
+      addThresholdPaceInput.value = draft.pace
+      showAddModal.value = true
+      return
+    }
+    const index = accordionItems.value.findIndex(
+      ({ content }) =>
+        (content.id && content.id === draft.profile.id) ||
+        (content.externalId && content.externalId === draft.profile.externalId)
+    )
+    if (index < 0) return
+    editingIndex.value = index
+    editForm.value = draft.form
+    openedForm = draft.opened
+    editThresholdPaceInput.value = draft.pace
+  }
+
+  defineExpose({ reopenDraft })
+
   function saveEdit(index: number) {
     const item = accordionItems.value[index]
     if (!item) return
@@ -2096,6 +2127,13 @@
       return s
     })
 
+    submitted = {
+      mode: 'edit',
+      profile: modifiedItem,
+      form: editForm.value,
+      opened: openedForm,
+      pace: editThresholdPaceInput.value
+    }
     emit('update:settings', newSettings)
     cancelEdit()
   }
@@ -2117,6 +2155,7 @@
           (!s.id || s.id !== itemToDelete.id) &&
           (!s.externalId || s.externalId !== itemToDelete.externalId)
       )
+      submitted = null
       emit('update:settings', newSettings, itemToDelete.id)
     }
   }
@@ -2387,10 +2426,30 @@
     else editThresholdPaceInput.value = text
 
     // Only an emptied field clears the threshold; text that is rejected keeps the last value.
+    const previous = form.thresholdPace
     if (!text.trim()) form.thresholdPace = null
     else if (!paceTextError(text, form)) {
       form.thresholdPace = Number(parsePaceText(text, getPaceUnitForForm(form))!.toFixed(3))
     }
+    followThresholdPace(form, previous)
+  }
+
+  /** Zones calculated here follow a corrected pace; those the athlete changed stay. */
+  function followThresholdPace(form: any, previous: number | null | undefined) {
+    const from = generatedPace.get(form) ?? previous
+    if (!from || !form.thresholdPace || form.thresholdPace === from) return
+    const old = buildPaceZonesFromThreshold(from)
+    const isCalculated =
+      form.paceZones?.length === old.length &&
+      old.every(
+        (zone, i) => zone.min === form.paceZones[i].min && zone.max === form.paceZones[i].max
+      )
+    if (!isCalculated) return
+    generatedPace.set(form, form.thresholdPace)
+    form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace).map((zone, i) => ({
+      ...zone,
+      name: form.paceZones[i].name
+    }))
   }
 
   function onThresholdPaceUnitChange(mode: 'add' | 'edit', unit: PaceDisplayUnit) {
@@ -2431,6 +2490,7 @@
     }
 
     if (type === 'pace' && form.thresholdPace) {
+      generatedPace.set(form, form.thresholdPace)
       form.paceZones = buildPaceZonesFromThreshold(form.thresholdPace)
     }
   }
@@ -2455,6 +2515,7 @@
     }
 
     const newSettings = [...props.settings, newSport]
+    submitted = { mode: 'add', form: addForm.value, pace: addThresholdPaceInput.value }
     emit('update:settings', newSettings)
 
     // Reset
@@ -2549,6 +2610,11 @@
 
     if (changed === 'loadPreference') {
       form.targetPolicy.primaryMetric = derivePrimaryMetric(form.loadPreference)
+      // The server takes the stored order over the preference, so the order changes with it
+      const chosen = String(form.loadPreference).split('_').map(derivePrimaryMetric)
+      form.targetPolicy.fallbackOrder = [
+        ...new Set([...chosen, 'heartRate', 'pace', 'power', 'rpe'])
+      ]
       return
     }
 
@@ -2767,6 +2833,7 @@
       return
     }
 
+    submitted = null
     emit('update:settings', newSettings)
     showWorkoutDetectModal.value = false
     toast.add({
@@ -2780,7 +2847,8 @@
     autodetecting.value = true
     try {
       const response: any = await $fetch<any, string & {}>('/api/profile/autodetect', {
-        method: 'POST'
+        method: 'POST',
+        query: { weightUnit: 'kg' }
       })
 
       if (
@@ -2837,7 +2905,8 @@
       // Parent handleAutodetect expects 'updatedProfile' object.
 
       // We emit 'autodetect' event which parent listens to
-      emit('autodetect', pendingDetectedProfile.value)
+      // Only the sports: the confirmation shows nothing else of what was detected
+      emit('autodetect', { sportSettings: pendingDetectedProfile.value.sportSettings })
     }
 
     showConfirmModal.value = false

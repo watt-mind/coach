@@ -68,7 +68,7 @@ describe('calculateZoneDistribution sport profile selection', () => {
     expect(result.power?.zones[1]?.name).toBe('Run Z2')
   })
 
-  it('falls back to the default profile for mixed-sport selections', async () => {
+  it('falls back to the default profile for a sport without a profile of its own', async () => {
     const defaultZones = [
       { name: 'Default Z1', min: 0, max: 100 },
       { name: 'Default Z2', min: 101, max: 200 }
@@ -91,10 +91,10 @@ describe('calculateZoneDistribution sport profile selection', () => {
       hrZones: defaultZones,
       powerZones: defaultZones
     } as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(undefined as any)
 
     const result = await calculateZoneDistribution(['w1', 'w2'], 'user-1')
 
-    expect(sportSettingsRepository.getForActivityType).not.toHaveBeenCalled()
     expect(result.hr?.zones[0]?.name).toBe('Default Z1')
     expect(result.power?.zones[0]?.name).toBe('Default Z1')
   })

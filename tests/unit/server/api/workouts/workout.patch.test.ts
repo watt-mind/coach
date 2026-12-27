@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { recalculateStressAfterDate } from '../../../../../server/utils/calculate-workout-stress'
@@ -156,6 +157,13 @@ describe('remembering what the athlete corrected', () => {
     })
   })
 
+  it('discards the comparison with the plan in the transaction that saves the edit', async () => {
+    const deleteMany = vi.fn()
+    saveIn(stored, { planAdherence: { deleteMany } })
+    await patch({ distanceMeters: 10_000 })
+    expect(deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { workoutId: 'w' } })
+  })
+
   it('adds custom metrics and tags to those that another editor saved meanwhile', async () => {
     const read = { ...stored, customMetrics: { sauna: 1 }, tags: [] }
     const row = { ...read, customMetrics: { stomachFeel: 5, sauna: 1 }, tags: ['local:hot'] }
@@ -235,6 +243,22 @@ describe('remembering what the athlete corrected', () => {
     expect(saved()).toEqual({
       tss: load,
       trainingLoad: load,
+      manuallyEditedFields: ['tss', 'trainingLoad']
+    })
+  })
+
+  it('takes a training load of 0 beside an emptied TSS as the load', async () => {
+    const row = { ...stored, source: 'intervals', tss: 80, trainingLoad: 80 }
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...row,
+      rawJson: { icu_training_load: 80 }
+    } as any)
+
+    await patch({ tss: null, trainingLoad: 0 })
+
+    expect(saved()).toEqual({
+      tss: 0,
+      trainingLoad: 0,
       manuallyEditedFields: ['tss', 'trainingLoad']
     })
   })
@@ -334,6 +358,23 @@ describe('a load of our own after an edit (CW-1392)', () => {
     vi.mocked(isDerivedTSS).mockResolvedValue(isDerived)
     await patch(body)
     expect(recalculateDerivedTSS).not.toHaveBeenCalled()
+  })
+})
+
+describe('an edit beside another one', () => {
+  it('is refused when both together are impossible', async () => {
+    vi.clearAllMocks()
+    const run = { ...workout, type: 'Run', distanceMeters: 10_000, manuallyEditedFields: [] }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(run as any)
+    vi.mocked(workoutRepository.update).mockRejectedValueOnce({ code: 'P2025' })
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({ ...run, durationSec: 1200 } as any)
+
+    await expect(patch({ distanceMeters: 30_000 })).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).toHaveBeenCalledOnce()
+    expect(vi.mocked(workoutRepository.update).mock.calls[0]![2]).toMatchObject({
+      durationSec: 3600,
+      distanceMeters: 10_000
+    })
   })
 })
 

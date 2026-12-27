@@ -35,7 +35,9 @@ export function carbsToLoadAhead(laterPlans: Array<LoadablePlan | null>, weightK
  * but not above the athlete's range for hard days. `laterDays` starts with the next day.
  */
 export function raceLoadingTarget(
-  laterDays: Array<Array<{ isRace?: boolean; durationSec?: number | null }>>,
+  laterDays: Array<
+    Array<{ isRace?: boolean; raceDurationSec?: number; durationSec?: number | null }>
+  >,
   weightKg: number,
   maxCarbsPerKg = 10
 ): number {
@@ -43,7 +45,10 @@ export function raceLoadingTarget(
     .slice(0, RACE_LOADING_DAYS)
     .flat()
     .filter((session) => session.isRace)
-    .map((race) => raceLoadingCarbs(race.durationSec || 0, weightKg)?.low ?? 0)
+    .map(
+      (race) =>
+        raceLoadingCarbs(race.raceDurationSec ?? (race.durationSec || 0), weightKg)?.low ?? 0
+    )
   return Math.min(Math.max(0, ...targets), Math.floor(maxCarbsPerKg * weightKg))
 }
 

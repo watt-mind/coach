@@ -37,6 +37,8 @@ describe('saving the answer of an analysis', () => {
       type: 'Ride',
       date: new Date('2026-03-01T08:00:00Z'),
       durationSec: 3600,
+      averageWatts: 150,
+      normalizedPower: null,
       aiAnalysisStatus: 'PROCESSING',
       aiAnalyzedAt: null
     }
@@ -52,7 +54,9 @@ describe('saving the answer of an analysis', () => {
     ['the plan', { plannedWorkoutId: null }],
     ['a note it read', { notes: 'Fresh legs' }],
     ['the sport', { type: 'Run' }],
-    ['the duration', { durationSec: 1800 }]
+    ['the duration', { durationSec: 1800 }],
+    ['the power', { averageWatts: 250 }],
+    ['a value that was missing', { normalizedPower: 160 }]
   ])('is outdated, without scores, when %s changed', async (_name, change) => {
     Object.assign(db.row, change)
 
@@ -73,7 +77,8 @@ describe('saving the answer of an analysis', () => {
   it.each([
     ['a first plan is linked', { plannedWorkoutId: null }, {}],
     ['only the spacing of the note changes', {}, { notes: 'Tired  legs\n' }],
-    ['a sync corrects the time by seconds', {}, { durationSec: 3604 }]
+    ['a sync corrects the time by seconds', {}, { durationSec: 3604 }],
+    ['a sync rounds the power differently', {}, { averageWatts: 151 }]
   ])('stays current when %s meanwhile', async (_name, before, change) => {
     Object.assign(read, before)
     Object.assign(db.row, change)

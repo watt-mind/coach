@@ -18,7 +18,8 @@ import {
   calculateWeekTargets,
   countLoadingWeeks,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek
+  isAddedWeekRecovery,
+  rhythmWeeks
 } from '../../../../utils/plans/week-targets'
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
@@ -80,7 +81,19 @@ export default defineEventHandler(async (event) => {
       blockId!,
       {
         include: {
-          plan: { select: { recoveryRhythm: true, weeklyVolumeMinutes: true } },
+          plan: {
+            select: {
+              recoveryRhythm: true,
+              weeklyVolumeMinutes: true,
+              blocks: {
+                select: {
+                  type: true,
+                  order: true,
+                  weeks: { select: { isRecovery: true, weekNumber: true } }
+                }
+              }
+            }
+          },
           weeks: { orderBy: { weekNumber: 'asc' } }
         }
       },
@@ -118,6 +131,13 @@ export default defineEventHandler(async (event) => {
         })
         let loadingWeekOrdinal = countLoadingWeeks(planWeeks, today, lastWeek.endDate)
 
+        const planBlocks: Parameters<typeof rhythmWeeks>[0] = (block.plan as any).blocks
+        const before = rhythmWeeks([
+          ...planBlocks.filter((b) => b.order < block.order),
+          { ...block, type: blockType }
+        ])
+        const [next] = rhythmWeeks(planBlocks.filter((b) => b.order > block.order))
+
         for (let i = 1; i <= deltaWeeks; i++) {
           const newWeekNumber = block.durationWeeks + i
           const startDate = new Date(lastWeek.endDate)
@@ -126,7 +146,13 @@ export default defineEventHandler(async (event) => {
           const endDate = new Date(startDate)
           endDate.setUTCDate(endDate.getUTCDate() + 6)
 
-          const isRecovery = isRecoveryWeek(newWeekNumber, recoveryRhythm, blockType)
+          const isRecovery = isAddedWeekRecovery({
+            before,
+            next: i === deltaWeeks ? next : undefined,
+            recoveryRhythm,
+            blockType
+          })
+          before.push({ isRecovery, blockType })
           if (!isRecovery && endDate >= today) loadingWeekOrdinal++
           const targets = calculateWeekTargets({
             blockType,

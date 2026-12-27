@@ -72,10 +72,7 @@ async function getLatestMeasurementEntry(userId: string, metricKey: string) {
   const latest = await bodyMeasurementRepository.getLatestForMetric(userId, metricKey)
   if (!latest || isUsableValue(metricKey, latest.value)) return latest
 
-  return prisma.bodyMeasurementEntry.findFirst({
-    where: { userId, metricKey, isDeleted: false, value: { gt: 0 }, ...recordedByNow() },
-    orderBy: { recordedAt: 'desc' }
-  })
+  return bodyMeasurementRepository.getLatestForMetric(userId, metricKey, { value: { gt: 0 } })
 }
 
 async function getPreferredMeasurementEntry(
@@ -83,16 +80,9 @@ async function getPreferredMeasurementEntry(
   metricKey: string,
   preferredSource: string
 ) {
-  return prisma.bodyMeasurementEntry.findFirst({
-    where: {
-      userId,
-      metricKey,
-      isDeleted: false,
-      source: buildSourceWhereFilter(preferredSource),
-      ...recordedByNow(),
-      ...(metricKey === 'weight' ? { value: { gt: 0 } } : {})
-    },
-    orderBy: { recordedAt: 'desc' }
+  return bodyMeasurementRepository.getLatestForMetric(userId, metricKey, {
+    source: buildSourceWhereFilter(preferredSource),
+    ...(metricKey === 'weight' ? { value: { gt: 0 } } : {})
   })
 }
 

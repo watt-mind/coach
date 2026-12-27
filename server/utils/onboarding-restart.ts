@@ -13,7 +13,7 @@ export async function restartOnboarding(
   await prisma.auditLog.deleteMany({
     where: {
       userId,
-      action: 'FIRST_VALUE_VIEWED'
+      action: { in: ['FIRST_VALUE_VIEWED', 'SETUP_DISMISSED'] }
     }
   })
 
@@ -64,4 +64,20 @@ export async function hasFirstValueViewedSinceRestart(
   })
 
   return Boolean(firstValueLog)
+}
+
+export async function hasSetupDismissedSinceRestart(
+  userId: string,
+  restartCreatedAt: Date | null | undefined
+) {
+  const dismissal = await prisma.auditLog.findFirst({
+    where: {
+      userId,
+      action: 'SETUP_DISMISSED',
+      ...(restartCreatedAt ? { createdAt: { gt: restartCreatedAt } } : {})
+    },
+    select: { id: true }
+  })
+
+  return Boolean(dismissal)
 }

@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "Результат не сохранён, так как он основан на более старой версии тренировки.",
   "detail_garmin_no_exercises": "Тренировки со списком упражнений нельзя отправить в Garmin.",
   "modal_undo_done": "Отметить как невыполненную",
-  "modal_undo_done_failed": "Не удалось отметить тренировку как невыполненную"
+  "modal_undo_done_failed": "Не удалось отметить тренировку как невыполненную",
+  "generated_objective": "Цель",
+  "generated_cues": "Указания по выполнению",
+  "generated_reasoning": "Обоснование"
 }

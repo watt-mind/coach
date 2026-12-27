@@ -189,6 +189,15 @@ export default defineEventHandler(async (event) => {
   const contentOf = ({ targetDate: _t, eventDate: _e, updatedAt: _u, ...content }: StoredGoal) =>
     JSON.stringify(content)
 
+  /**
+   * The day of the last of the linked races, which a new goal without a date of its own gets as its
+   * deadline. It has to be possible as an entered one would be.
+   */
+  const checkNewDeadline = async (events: Parameters<typeof eventLastDay>[0][]) => {
+    const targetDate = events.map(eventLastDay).sort().at(-1)!
+    assertPossibleGoal({ ...data, targetDate }, await getUserTimezone(user.id))
+  }
+
   try {
     // Read before the goal, so that an edit of both after this look changes the version of the race
     const createdEvent = data.id && data.eventData ? await findCreatedEvent(data.id) : null
@@ -228,6 +237,18 @@ export default defineEventHandler(async (event) => {
           message: 'Not authorized to link one or more events'
         })
       }
+    }
+
+    // Before a race is created for a goal that would be refused
+    if (!createdGoal && !finalTargetDate && data.eventData) {
+      const linkedEvents = await prisma.event.findMany({
+        where: { id: { in: uniqueExistingEventIds }, userId: user.id },
+        select: { date: true, endDate: true }
+      })
+      await checkNewDeadline([
+        ...linkedEvents,
+        { date: new Date(data.eventData.date), endDate: null }
+      ])
     }
 
     // Create new event if provided
@@ -348,7 +369,7 @@ export default defineEventHandler(async (event) => {
      * Takes the lock that moving a race takes, so that the deadline comes from the days that the
      * linked races have when they are linked. Without a date of its own, the goal gets the last one.
      */
-    const lockedGoalData = async (tx: Prisma.TransactionClient) => {
+    const lockedGoalData = async (tx: Prisma.TransactionClient, isNew = false) => {
       await lockUser(tx, user.id)
       await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
       if (finalTargetDate || eventsToConnect.length === 0) return goalData
@@ -358,6 +379,7 @@ export default defineEventHandler(async (event) => {
         select: { date: true, endDate: true }
       })
       if (linkedEvents.length === 0) return goalData
+      if (isNew) await checkNewDeadline(linkedEvents)
       // Events store their local time as UTC, so their day is the UTC one
       return { ...goalData, targetDate: new Date(linkedEvents.map(eventLastDay).sort().at(-1)!) }
     }
@@ -389,7 +411,7 @@ export default defineEventHandler(async (event) => {
     } else {
       try {
         goal = await prisma.$transaction(async (tx) => {
-          const fields = await lockedGoalData(tx)
+          const fields = await lockedGoalData(tx, true)
           return tx.goal.create({
             data: {
               ...(data.id && { id: data.id }),

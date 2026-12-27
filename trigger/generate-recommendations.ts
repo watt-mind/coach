@@ -1,4 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
+import { keepCurrentTrends } from '../server/utils/score-trends'
 import { ANALYSIS_STATE_SELECT } from '../shared/analysis-status'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
@@ -13,7 +14,8 @@ import {
   formatUserDate,
   getUserLocalDate,
   getUserTimezone,
-  getStartOfDaysAgoUTC
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC
 } from '../server/utils/date'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { auditLogRepository } from '../server/utils/repositories/auditLogRepository'
@@ -26,7 +28,7 @@ import { filterGoalsForContext } from '../server/utils/goal-context'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
 
 const PLAN_TEXT_MAX_CHARS = 600
@@ -147,7 +149,7 @@ function trendSummary(analysisData: unknown): string {
 
 export async function runGenerateRecommendations(
   payload: GenerateRecommendationsPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { userId, isFollowUp = false, requestedAt } = payload
   const batch = context?.runId ? { userId, runId: context.runId, requestedAt } : null
@@ -184,7 +186,7 @@ export async function runGenerateRecommendations(
       entityId: context.runId,
       operation: 'generate_recommendations',
       requestedAt,
-      attemptNumber: context.attemptNumber
+      attempt: context
     }))
   const takesUnit = !isFollowUp && !isQuotaCounted
 
@@ -249,6 +251,7 @@ export async function runGenerateRecommendations(
       analysisData: true
     }
   })
+  const currentTrends = await keepCurrentTrends(userId, timezone, trends)
 
   // 3. Fetch Recent Daily Analyses
   // Today is the last of the 7 days.
@@ -257,7 +260,7 @@ export async function runGenerateRecommendations(
   const recentWorkoutRecords = await prisma.workout.findMany({
     where: {
       userId,
-      date: { gte: startDate },
+      date: { gte: startDate, lte: getEndOfDayUTC(timezone) },
       aiAnalysis: { not: null },
       isDuplicate: false
     },
@@ -377,7 +380,7 @@ EXISTING CATEGORIES (Reuse if fitting, otherwise create new):
 ${existingCategories.length > 0 ? existingCategories.join(', ') : 'None yet (e.g. Cycling, Running, Recovery, Nutrition, Sleep, Strength)'}
 
 RECENT TRENDS (Score Explanations):
-${trends
+${currentTrends
   .map(
     (t) =>
       `- [${t.type.toUpperCase()} - ${t.metric} (${t.period}d)] Score: ${t.score?.toFixed(1) ?? 'N/A'}/10. Summary: ${trendSummary(t.analysisData)}`
@@ -732,5 +735,5 @@ export const generateRecommendationsTask = task({
   maxDuration: 600,
   queue: userReportsQueue,
   run: (payload: GenerateRecommendationsPayload, { ctx }) =>
-    runGenerateRecommendations(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runGenerateRecommendations(payload, { runId: ctx.run.id, ctx })
 })

@@ -8,7 +8,7 @@ const planMealActionSchema = z.object({
   meal: planMealSchema.optional(),
   /** The meal the athlete saw. When another one took its place, nothing is changed. */
   mealTitle: z.string().optional(),
-  /** Its status then. A meal completed since is not replaced. */
+  /** Its status then. A meal completed since is not replaced, skipped or removed. */
   mealStatus: z.string().optional()
 })
 

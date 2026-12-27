@@ -18,6 +18,7 @@ vi.mock('../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
 vi.mock('../../../../server/utils/db', () => {
   const prisma: any = {
     $executeRaw: vi.fn(),
+    $queryRaw: vi.fn(),
     activityRecommendation: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(),

@@ -105,9 +105,21 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 404, statusMessage: 'Measurement not found' })
     }
   }
+  // Only the readings of these apps are copied into the profile weight.
+  const takesSyncedValueBack =
+    ['intervals', 'withings', 'liftosaur'].includes(existing.source) &&
+    (updateData.isDeleted === true ||
+      (updateData.value !== undefined && updateData.value !== existing.value))
+  const saveWeight = async () => {
+    const saved = await save()
+    if (takesSyncedValueBack) {
+      await athleteMetricsService.releaseSyncedWeight(user.id, existing.value)
+    }
+    return saved
+  }
   const entry =
     existing.metricKey === 'weight' && isCorrection
-      ? await athleteMetricsService.withFuelingFollowingWeight(user.id, save)
+      ? await athleteMetricsService.withFuelingFollowingWeight(user.id, saveWeight)
       : await save()
 
   return {

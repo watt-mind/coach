@@ -33,7 +33,7 @@
         variant="outline"
         icon="i-ph-calendar-dots-bold"
         :loading="loadingAvailability"
-        :aria-expanded="!!availability"
+        :aria-expanded="showAvailability"
         @click="
           () => {
             void toggleAvailability()
@@ -44,6 +44,7 @@
       </UButton>
       <AvailabilitySettings
         v-if="availability"
+        v-show="showAvailability"
         ref="availabilityForm"
         class="mt-4"
         :initial-availability="availability"
@@ -155,6 +156,8 @@
     try {
       if (availabilityForm.value) {
         const days = availabilityForm.value.getChangedDays()
+        // An invalid session is named in a message, so show where to correct it
+        if (!days) showAvailability.value = true
         if (!days || !(await saveAvailability(days))) return
       }
 
@@ -187,18 +190,21 @@
   }
 
   const availability = ref<any[] | null>(null)
+  const showAvailability = ref(false)
   const availabilityForm = ref<InstanceType<typeof AvailabilitySettings> | null>(null)
   const loadingAvailability = ref(false)
   const savingAvailability = ref(false)
 
   async function toggleAvailability() {
+    // Collapsing only hides the editor, so that its changes are still saved
     if (availability.value) {
-      availability.value = null
+      showAvailability.value = !showAvailability.value
       return
     }
     loadingAvailability.value = true
     try {
       availability.value = await $fetch<any, string & {}>('/api/availability')
+      showAvailability.value = true
     } catch (error: any) {
       toast.add({
         title: t.value('settings_availability_load_failed'),
@@ -219,6 +225,7 @@
       })
       toast.add({ title: t.value('settings_availability_saved'), color: 'success' })
       availability.value = null
+      showAvailability.value = false
       return true
     } catch (error: any) {
       toast.add({

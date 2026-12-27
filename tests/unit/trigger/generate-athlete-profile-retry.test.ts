@@ -263,6 +263,24 @@ describe('automatic athlete profile after the AI permission was withdrawn', () =
   })
 })
 
+describe('athlete profile deleted while it was generated', () => {
+  it('gives back the allowance and says that nothing was saved', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    mocks.reportUpdate.mockReset()
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: {} })
+    mocks.usages = [
+      { id: 'usage-1', userId: 'user-1', operation: 'athlete_profile_generation', counted: true }
+    ]
+    vi.mocked(prisma.report.findUnique).mockResolvedValueOnce(null)
+
+    await expect(run()).resolves.toMatchObject({ skipped: true, reason: 'REPORT_DELETED' })
+
+    expect(mocks.usages[0].counted).toBe(false)
+    expect(statuses()).toEqual(['PROCESSING'])
+    mocks.usages = []
+  })
+})
+
 describe('athlete profiles finishing out of order', () => {
   it('writes the scores only over those of an earlier request', async () => {
     mocks.userUpdate.mockReset()
@@ -335,6 +353,17 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(prompt).not.toContain('2026-03-09:')
     expect(schema.properties.athlete_scores.required).toContain('nutrition_compliance')
     expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
+  })
+
+  it('does not read the zeros of days with calories alone as macros', async () => {
+    const zeros = { protein: 0, carbs: 0, fat: 0 }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce(
+      [8, 7, 6].map((day) => ({ ...loggedDay(day), ...zeros })) as any
+    )
+
+    await run()
+
+    expect(mocks.generate.mock.calls[0]![0]).toMatch(/2026-03-08: 2100\/2500 kcal, protein N\/A/)
   })
 
   it('averages only measured recovery scores', async () => {

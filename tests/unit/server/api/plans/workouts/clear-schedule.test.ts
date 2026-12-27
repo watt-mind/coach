@@ -274,7 +274,7 @@ describe('clear schedule endpoints', () => {
         id: { in: ['old', 'local'] },
         managedBy: 'COACH_WATTS',
         OR: [
-          { trainingWeekId: null },
+          { trainingWeekId: null, date: { not: expect.any(Date) } },
           { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
         ],
         AND: [NOT_COMPLETED, isNoRace]
@@ -282,6 +282,26 @@ describe('clear schedule endpoints', () => {
     })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })
     expect(mocks.dispatch).toHaveBeenCalledWith('process-sync-queue', {})
+  })
+
+  it("keeps today's recommendation when the day turns during the scan of orphans", async () => {
+    vi.setSystemTime(new Date('2026-03-10T23:59:00Z'))
+    mocks.findIntegration.mockResolvedValue({ id: 'int-1' })
+    mocks.findMany.mockResolvedValue([])
+    mocks.fetchRemote.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-03-11T00:01:00Z'))
+      return []
+    })
+
+    await (
+      await orphaned()
+    )({} as any)
+
+    const { where } = mocks.findMany.mock.calls.at(-1)![0]
+    expect(where.OR[0]).toEqual({
+      trainingWeekId: null,
+      date: { not: new Date('2026-03-11T00:00:00Z') }
+    })
   })
 
   it("keeps the athlete's own and completed workouts that the scan of orphans finds", async () => {
