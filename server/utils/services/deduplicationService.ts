@@ -727,22 +727,30 @@ async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, 
       id: true,
       plannedWorkoutId: true,
       autoLinkDisabledAt: true,
-      manuallyEditedFields: true
+      manuallyEditedFields: true,
+      tss: true,
+      trainingLoad: true
     }
   })
   return new Map(workouts.map((w) => [w.id, w]))
 }
 
 type ManualChoices = Partial<
-  Pick<Workout, 'plannedWorkoutId' | 'autoLinkDisabledAt' | 'manuallyEditedFields'>
+  Pick<
+    Workout,
+    'plannedWorkoutId' | 'autoLinkDisabledAt' | 'manuallyEditedFields' | 'tss' | 'trainingLoad'
+  >
 >
 
-/** The corrected values, without the link: a merge can move that one. */
+/**
+ * What the athlete corrected, without the link: a merge can move that one. The load comes with its
+ * value, because a merge copies it.
+ */
 const editedValues = (w: ManualChoices) =>
-  (w.manuallyEditedFields ?? [])
-    .filter((field) => field !== 'plannedWorkoutId')
-    .sort()
-    .join()
+  [
+    ...(w.manuallyEditedFields ?? []).filter((field) => field !== 'plannedWorkoutId').sort(),
+    ...(w.manuallyEditedFields?.includes('tss') ? [w.tss, w.trainingLoad] : [])
+  ].join()
 
 const hasSameChoices = (a: ManualChoices, b: ManualChoices) =>
   (a.plannedWorkoutId ?? null) === (b.plannedWorkoutId ?? null) &&
@@ -1742,7 +1750,8 @@ export const deduplicationService = {
         return { deletedCount: 0, keptCount: 0, skipped: true }
       }
       // An earlier group of the run, or the athlete, can have linked it since.
-      Object.assign(workout, stored)
+      const { plannedWorkoutId, autoLinkDisabledAt, manuallyEditedFields } = stored
+      Object.assign(workout, { plannedWorkoutId, autoLinkDisabledAt, manuallyEditedFields })
     }
 
     // V1-by-design: this relation identifies only a legacy-table donor.

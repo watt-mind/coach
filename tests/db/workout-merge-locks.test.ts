@@ -161,6 +161,44 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
   })
 
+  it.each(['before the merge', 'while the merge waited'])(
+    'does not copy a load that was corrected again %s (CW-1490)',
+    async (when) => {
+      const correct = (db: Pick<Prisma.TransactionClient, 'workout'>, load: number) =>
+        db.workout.update({
+          where: { id: b },
+          data: { tss: load, trainingLoad: load, manuallyEditedFields: ['tss', 'trainingLoad'] }
+        })
+      const readGroup = async () => ({
+        bestWorkoutId: a,
+        toDelete: [b],
+        workouts: await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+      })
+      await correct(prisma, 80)
+      const group = await readGroup()
+
+      if (when === 'before the merge') {
+        await correct(prisma, 90)
+        await deduplicationService.mergeDuplicateGroup(group)
+      } else {
+        let merging: Promise<unknown> | undefined
+        await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
+          merging = deduplicationService.mergeDuplicateGroup(group)
+          await untilBlocked()
+          await correct(tx, 90)
+        })
+        await merging
+      }
+      expect((await visible()).sort()).toEqual([a, b, c])
+
+      // The next run knows the new value
+      await deduplicationService.mergeDuplicateGroup(await readGroup())
+      expect(await prisma.workout.findUnique({ where: { id: a } })).toMatchObject({ tss: 90 })
+      expect((await visible()).sort()).toEqual([a, c])
+    }
+  )
+
   it('deletes a workout with copies on a single connection (CW-1490)', async () => {
     await merge(a, b)
     const pool = new pg.Pool({

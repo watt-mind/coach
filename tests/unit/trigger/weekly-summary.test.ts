@@ -8,14 +8,19 @@ const mocks = vi.hoisted(() => ({
   createReport: vi.fn(),
   createEntry: vi.fn(),
   updateReports: vi.fn(),
-  dispatch: vi.fn()
+  dispatch: vi.fn(),
+  runs: vi.fn()
 }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: any) => definition,
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() }
 }))
-vi.mock('../../../server/utils/task-dispatcher', () => ({ dispatchTask: mocks.dispatch }))
+vi.mock('../../../server/utils/task-dispatcher', () => ({
+  dispatchTask: mocks.dispatch,
+  listTaskRunsForUser: mocks.runs,
+  getTaskRunOutcome: (status: string) => (status === 'QUEUED' ? 'running' : 'failed')
+}))
 vi.mock('../../../server/utils/quotas/engine', () => ({
   resolveEffectiveTierForUser: async () => 'PRO'
 }))
@@ -47,6 +52,7 @@ beforeEach(() => {
   mocks.users.mockResolvedValue([])
   mocks.entries.mockResolvedValue([])
   mocks.reports.mockResolvedValue([])
+  mocks.runs.mockResolvedValue([])
   mocks.createEntry.mockResolvedValue({ id: 'entry-1' })
 })
 
@@ -88,7 +94,10 @@ it('queues a stored report again under the same run id', async () => {
 })
 
 it('ends a requested report that was never queued, and no automatic one', async () => {
-  mocks.reports.mockResolvedValue([{ id: 'requested' }, { id: 'summary', userId: 'user-1' }])
+  mocks.reports.mockResolvedValue([
+    { id: 'requested', userId: 'user-1' },
+    { id: 'summary', userId: 'user-1' }
+  ])
   mocks.entries.mockResolvedValue([{ resourceId: 'summary' }])
 
   await run('2026-11-10T12:20:00Z')
@@ -104,4 +113,28 @@ it('ends a requested report that was never queued, and no automatic one', async 
     },
     data: { status: 'FAILED' }
   })
+})
+
+it('leaves a requested report alone while its run still waits (CW-1490)', async () => {
+  mocks.reports.mockResolvedValue([
+    { id: 'waiting', userId: 'user-1' },
+    { id: 'ended', userId: 'user-1' }
+  ])
+  mocks.runs.mockResolvedValue([
+    { status: 'QUEUED', tags: ['user:user-1', 'report:waiting'] },
+    { status: 'FAILED', tags: ['user:user-1', 'report:ended'] }
+  ])
+
+  await run('2026-11-10T12:20:00Z')
+
+  expect(mocks.updateReports.mock.calls[0]![0].where.id).toEqual({ in: ['ended'] })
+})
+
+it('ends no report while the queue cannot be read (CW-1490)', async () => {
+  mocks.reports.mockResolvedValue([{ id: 'requested', userId: 'user-1' }])
+  mocks.runs.mockRejectedValue(new Error('Redis is down'))
+
+  await expect(run('2026-11-10T12:20:00Z')).resolves.toMatchObject({ success: true })
+
+  expect(mocks.updateReports).not.toHaveBeenCalled()
 })

@@ -15,7 +15,11 @@ import {
   STALE_REPORT_MS
 } from '../server/utils/quotas/report-allowance'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
-import { dispatchTask } from '../server/utils/task-dispatcher'
+import {
+  dispatchTask,
+  getTaskRunOutcome,
+  listTaskRunsForUser
+} from '../server/utils/task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const AUDIT_ACTION = AUTO_WEEKLY_SUMMARY_ACTION
@@ -132,8 +136,9 @@ const STRANDED_REPORT_WINDOW_MS = 7 * DAY_MS
 
 /**
  * Ends requested reports whose run was never queued, because the server stopped right after storing
- * them: the open page would wait for them forever. A run that starts after all still completes its
- * report. Automatic summaries are queued again instead.
+ * them: the open page would wait for them forever. One whose run still waits, such as behind a long
+ * queue, is left alone: the athlete would request and pay for it again. Automatic summaries are
+ * queued again instead.
  */
 async function failStrandedReports(now: Date) {
   const where = {
@@ -143,7 +148,7 @@ async function failStrandedReports(now: Date) {
       lt: new Date(now.getTime() - STALE_REPORT_MS)
     }
   }
-  const stranded = await prisma.report.findMany({ where, select: { id: true } })
+  const stranded = await prisma.report.findMany({ where, select: { id: true, userId: true } })
   if (stranded.length === 0) return
 
   const ids = stranded.map((report) => report.id)
@@ -152,8 +157,16 @@ async function failStrandedReports(now: Date) {
     select: { resourceId: true }
   })
   const summaries = new Set(automatic.map((entry) => entry.resourceId))
+  const requested = stranded.filter((report) => !summaries.has(report.id))
+  const waiting = new Set<string>()
+  for (const userId of new Set(requested.map((report) => report.userId))) {
+    for (const { status, tags } of await listTaskRunsForUser(userId, 200)) {
+      if (getTaskRunOutcome(status) === 'running') tags?.forEach((tag) => waiting.add(tag))
+    }
+  }
+  const lost = requested.filter(({ id }) => !waiting.has(`report:${id}`))
   await prisma.report.updateMany({
-    where: { ...where, id: { in: ids.filter((id) => !summaries.has(id)) } },
+    where: { ...where, id: { in: lost.map(({ id }) => id) } },
     data: { status: 'FAILED' }
   })
 }
