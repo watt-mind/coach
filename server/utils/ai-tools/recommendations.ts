@@ -289,7 +289,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
       const recs = await recommendationRepository.list(userId, {
         status,
         priority,
-        limit,
+        limit: limit + 1,
         select: {
           id: true,
           title: true,
@@ -305,7 +305,8 @@ export const recommendationTools = (userId: string, timezone: string) => ({
         }
       })
 
-      return { count: recs.length, recommendations: recs }
+      const recommendations = recs.slice(0, limit)
+      return { count: recommendations.length, recommendations, has_more: recs.length > limit }
     }
   }),
 
