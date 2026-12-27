@@ -1,3 +1,4 @@
+import { dateForFormat } from '../../shared/clock-time'
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { startOfYear } from 'date-fns'
 import { prisma } from './db'
@@ -92,7 +93,7 @@ export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Da
  */
 export function formatUserTime(date: Date, timezone: string, formatStr: string = 'HH:mm'): string {
   try {
-    return format(toZonedTime(date, timezone), formatStr)
+    return format(dateForFormat(date, timezone, formatStr), formatStr)
   } catch (e) {
     return format(date, formatStr)
   }
@@ -148,7 +149,7 @@ export function formatUserDate(
   formatStr: string = 'yyyy-MM-dd'
 ): string {
   try {
-    return format(toZonedTime(date, timezone), formatStr)
+    return format(dateForFormat(date, timezone, formatStr), formatStr)
   } catch (e) {
     return format(date, formatStr)
   }
