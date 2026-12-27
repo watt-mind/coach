@@ -341,6 +341,19 @@ describe('Wahoo FIT ownership', () => {
     expect(dispatchTask).toHaveBeenCalledTimes(dispatched)
   })
 
+  it('skips the summary and file if an Intervals copy arrives after the batch lookup', async () => {
+    vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+      where.source === 'intervals' && where.date
+        ? [{ id: 'new', type: 'Ride', date: new Date(workout.starts), durationSec: 1800 }]
+        : []) as any)
+    await expect((ingestWahooTask as any).run(payload)).resolves.toMatchObject({
+      skipped: 1,
+      counts: { workouts: 0, fitFiles: 0 }
+    })
+    expect(workoutRepository.upsert).not.toHaveBeenCalled()
+    expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
   it('leaves measurements from a linked file intact when the summary is repeated', async () => {
     vi.mocked(prisma.workout.findUnique).mockResolvedValue({
       id: 'summary-b',

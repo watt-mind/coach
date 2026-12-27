@@ -101,7 +101,8 @@ describe('Strava sync next to Intervals.icu activities', () => {
     const queries = vi
       .mocked(prisma.workout.findMany)
       .mock.calls.filter(([args]) => args?.where?.source === 'intervals')
-    expect(queries).toHaveLength(3)
+    expect(queries.filter(([args]) => args?.where?.OR)).toHaveLength(3)
+    expect(queries.filter(([args]) => !args?.where?.OR)).toHaveLength(activities.length - skipped)
     expect(queries[0]![0]?.select).toEqual({
       id: true,
       source: true,
@@ -109,6 +110,36 @@ describe('Strava sync next to Intervals.icu activities', () => {
       type: true,
       durationSec: true
     })
+  })
+
+  it('rechecks the second summary after the first import lets an Intervals copy arrive', async () => {
+    const activities = [7, 8].map((id) => ({
+      id,
+      start_date: `2026-06-01T0${id}:00:00Z`,
+      moving_time: 240,
+      type: 'Run'
+    }))
+    vi.mocked(fetchStravaActivities).mockResolvedValueOnce(activities as any)
+    h.similar.mockImplementation(() =>
+      vi.mocked(workoutRepository.upsert).mock.calls.length ? [{ ...walk, type: 'Run' }] : []
+    )
+    const result = await runIngestStrava({
+      userId: 'user-1',
+      startDate: '2026-06-01',
+      endDate: '2026-06-02'
+    })
+    expect(result).toMatchObject({ skipped: 1, counts: { workouts: 1 } })
+    expect(workoutRepository.upsert).toHaveBeenCalledTimes(1)
+    expect(prisma.workout.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          userId: 'user-1',
+          source: 'intervals',
+          date: { gte: new Date('2026-06-01T07:55:00Z'), lte: new Date('2026-06-01T08:05:00Z') },
+          durationSec: { gte: 210, lte: 270 }
+        }
+      })
+    )
   })
 
   it.each([

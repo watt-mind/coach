@@ -113,6 +113,7 @@ const enrich = () =>
 
 describe('ROUVY FIT enrichment identity', () => {
   beforeEach(() => {
+    prismaMock.workout.findMany.mockReset()
     rows.length = 0
     streams.clear()
   })
@@ -132,6 +133,20 @@ describe('ROUVY FIT enrichment identity', () => {
       expect(rows[0].tss).toBe(load || 88)
     }
   )
+
+  it('skips a FIT copy that arrived after the batch lookup', async () => {
+    prismaMock.workout.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      {
+        id: 'new',
+        source: 'fit_file',
+        type: 'Ride',
+        date: new Date('2026-03-10T08:00:00Z'),
+        durationSec: 3600
+      }
+    ])
+    await expect(sync()).resolves.toMatchObject({ skipped: 1, counts: { workouts: 0 } })
+    expect(rows).toHaveLength(0)
+  })
 
   it('keeps one workout across sync, enrichment and resync', async () => {
     await sync()

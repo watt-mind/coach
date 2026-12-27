@@ -135,16 +135,16 @@ export const ingestWahooTask = task({
       let workoutsSkipped = 0
       let fitFilesTriggered = 0
 
-      for await (const { item: workout, matches: similarFromIntervals } of withWorkoutOverlaps(
+      for await (const { item: workout, match, recheck } of withWorkoutOverlaps(
         userId,
         workouts,
         'intervals',
         60,
-        (item) => ({ date: new Date(item.starts), durationSec: Math.round(item.minutes * 60) })
+        (item) => ({ date: new Date(item.starts), durationSec: Math.round(item.minutes * 60) }),
+        (existing, workout) =>
+          !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
       )) {
-        const existingFromIntervals = similarFromIntervals.find(
-          (existing) => !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
-        )
+        const existingFromIntervals = match ?? (await recheck())
 
         if (existingFromIntervals) {
           logger.log(

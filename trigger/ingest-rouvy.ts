@@ -132,21 +132,20 @@ export const ingestRouvyTask = task({
       let workoutsUpserted = 0
       let workoutsSkipped = 0
 
-      for await (const { item: activity, matches: similarHighPriority } of withWorkoutOverlaps(
+      for await (const { item: activity, match, recheck } of withWorkoutOverlaps(
         userId,
         activities,
         { in: ['fit_file', 'intervals'] },
         60,
-        (item) => ({ date: new Date(item.startDateUTC), durationSec: item.movingTimeSeconds })
+        (item) => ({ date: new Date(item.startDateUTC), durationSec: item.movingTimeSeconds }),
+        (existing, activity) =>
+          !areConsecutiveSports(existing, {
+            date: new Date(activity.startDateUTC),
+            durationSec: activity.movingTimeSeconds,
+            type: 'VirtualRide'
+          })
       )) {
-        const existingHighPriority = similarHighPriority.find(
-          (existing) =>
-            !areConsecutiveSports(existing, {
-              date: new Date(activity.startDateUTC),
-              durationSec: activity.movingTimeSeconds,
-              type: 'VirtualRide'
-            })
-        )
+        const existingHighPriority = match ?? (await recheck())
 
         if (existingHighPriority) {
           logger.log(

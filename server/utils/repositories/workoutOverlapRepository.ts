@@ -1,7 +1,10 @@
+import type { Workout } from '@prisma/client'
 import { prisma } from '../db'
 
 const WINDOW_MS = 5 * 60 * 1000
 const BATCH_SIZE = 100
+const select = { id: true, source: true, date: true, type: true, durationSec: true } as const
+type Candidate = Pick<Workout, keyof typeof select>
 
 /** Check summaries in provider order, matching only copies from the other sources. */
 export async function* withWorkoutOverlaps<T>(
@@ -9,7 +12,8 @@ export async function* withWorkoutOverlaps<T>(
   summaries: readonly T[],
   source: string | { in: string[] },
   toleranceSec: number,
-  timing: (item: T) => { date: Date; durationSec: number }
+  timing: (item: T) => { date: Date; durationSec: number },
+  isCopy: (row: Candidate, item: T) => boolean
 ) {
   for (let start = 0; start < summaries.length; start += BATCH_SIZE) {
     const batch = summaries.slice(start, start + BATCH_SIZE)
@@ -22,7 +26,7 @@ export async function* withWorkoutOverlaps<T>(
     })
     const rows = await prisma.workout.findMany({
       where: { userId, source, OR: windows },
-      select: { id: true, source: true, date: true, type: true, durationSec: true }
+      select
     })
 
     for (const [index, item] of batch.entries()) {
@@ -37,7 +41,16 @@ export async function* withWorkoutOverlaps<T>(
                 row.durationSec >= durationSec.gte &&
                 row.durationSec <= durationSec.lte
             )
-      yield { item, matches }
+      const matchesItem = (row: Candidate) => isCopy(row, item)
+      // Another provider can store a copy while earlier summaries are being imported.
+      const recheck = async () => {
+        const current = await prisma.workout.findMany({
+          where: { userId, source, date, durationSec },
+          select
+        })
+        return current.find(matchesItem)
+      }
+      yield { item, match: matches.find(matchesItem), recheck }
     }
   }
 }

@@ -152,36 +152,32 @@ export async function runIngestStrava(payload: {
     const queuedRepairWorkoutIds = new Set<string>()
 
     async function* unmatchedActivities() {
-      for await (const { item: activity, matches: similarFromIntervals } of withWorkoutOverlaps(
+      for await (const { item: activity, match, recheck } of withWorkoutOverlaps(
         userId,
         activities,
         'intervals',
         30,
-        (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time })
+        (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time }),
+        (workout, activity) =>
+          !areConsecutiveSports(workout, {
+            date: activity.start_date,
+            durationSec: activity.moving_time,
+            type: activity.sport_type || activity.type
+          })
       )) {
-        const existingFromIntervals = similarFromIntervals.some(
-          (workout) =>
-            !areConsecutiveSports(workout, {
-              date: activity.start_date,
-              durationSec: activity.moving_time,
-              type: activity.sport_type || activity.type
-            })
-        )
-
-        if (existingFromIntervals) {
+        if (match) {
           workoutsSkipped++
           continue
         }
 
-        yield activity
+        yield { id: activity.id, activity, recheck }
       }
     }
 
-    for await (const { item: activity, existing: existingStrava } of withProviderSnapshots(
-      userId,
-      'strava',
-      unmatchedActivities()
-    )) {
+    for await (const {
+      item: { activity, recheck },
+      existing: existingStrava
+    } of withProviderSnapshots(userId, 'strava', unmatchedActivities())) {
       if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue
@@ -189,6 +185,14 @@ export async function runIngestStrava(payload: {
 
       const detailedActivity = await fetchStravaActivityDetails(updatedIntegration, activity.id)
       detailsFetched++
+      if (detailsFetched % 5 === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+
+      if (await recheck()) {
+        workoutsSkipped++
+        continue
+      }
 
       // Detail values can differ from list values even when nothing has changed.
       const workout = {
@@ -241,10 +245,6 @@ export async function runIngestStrava(payload: {
 
         await buildStravaStreamRepairTrigger(userId, upsertedWorkout.id, activity.id)
         queuedRepairWorkoutIds.add(upsertedWorkout.id)
-      }
-
-      if (detailsFetched % 5 === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 500))
       }
     }
 
