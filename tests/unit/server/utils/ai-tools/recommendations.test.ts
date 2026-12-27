@@ -358,6 +358,12 @@ describe('recommendationTools', () => {
   })
 
   describe('list_pending_recommendations', () => {
+    it('signals a sixth result without returning it', async () => {
+      vi.mocked(recommendationRepository.list).mockResolvedValueOnce(Array(6).fill({ id: 'r' }))
+      expect(
+        await tools.list_pending_recommendations.execute!({ status: 'ACTIVE', limit: 5 }, {} as any)
+      ).toMatchObject({ count: 5, has_more: true, recommendations: Array(5).fill({ id: 'r' }) })
+    })
     it('should return list of recommendations', async () => {
       const mockRecs = [
         { id: 'rec1', priority: 'HIGH' },
@@ -375,11 +381,11 @@ describe('recommendationTools', () => {
         userId,
         expect.objectContaining({
           status: 'ACTIVE',
-          limit: 5,
+          limit: 6,
           select: expect.any(Object)
         })
       )
-      expect(result).toEqual({ count: 2, recommendations: mockRecs })
+      expect(result).toEqual({ count: 2, recommendations: mockRecs, has_more: false })
     })
 
     it('leaves the priority to the query, so the limit applies to matching ones', async () => {
@@ -395,7 +401,7 @@ describe('recommendationTools', () => {
         expect.objectContaining({
           status: 'ACTIVE',
           priority: 'high',
-          limit: 1,
+          limit: 2,
           select: expect.any(Object)
         })
       )

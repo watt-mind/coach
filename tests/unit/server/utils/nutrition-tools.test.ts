@@ -1534,8 +1534,8 @@ describe('daily fueling status of a day without stored targets', () => {
     const result = await (tools.get_daily_fueling_status.execute as any)({ date: '2030-05-05' })
 
     expect(result.nutrition_summary).toEqual({
-      calories: { logged: 0, target: 2800 },
-      carbs: { logged: 0, target: 420 }
+      calories: { logged: null, target: 2800 },
+      carbs: { logged: null, target: 420 }
     })
   })
 })
@@ -1596,4 +1596,16 @@ describe('approved changes of the nutrition plan and log', () => {
     expect(result).toEqual({ error: 'Start date must not be after end date' })
     expect(isWriteRefusal(result)).toBe(true)
   })
+})
+
+it('signals more meal choices beyond the first five', async () => {
+  const tools = nutritionTools('runner', 'America/Denver', {} as any)
+  for (const size of [5, 6]) {
+    vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({
+      options: Array(size).fill({ title: 'Rice' })
+    } as any)
+    expect(
+      await tools.get_meal_recommendations.execute!({ date: '2026-12-30' }, {} as any)
+    ).toMatchObject({ options: Array(5).fill({ title: 'Rice' }), has_more: size > 5 })
+  }
 })

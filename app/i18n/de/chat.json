@@ -309,7 +309,6 @@
   "planned_blocked": "Struktur wird erstellt — direkte Bearbeitung gesperrt",
   "planned_checking": "Status wird geprüft...",
   "planned_generating": "Struktur wird erstellt",
-  "planned_generation_start_failed": "Strukturerstellung konnte nicht gestartet werden",
   "planned_hide_cues": "Hinweise ausblenden",
   "planned_hide_json": "Roh-JSON ausblenden",
   "planned_hide_steps": "Schritte ausblenden",

@@ -1,9 +1,12 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import {
   applyStrengthSummaryPatch,
   flattenStrengthBlocksToExercises,
   normalizeStructuredStrengthWorkout
 } from '../strength-exercise-library'
+import { parseEventStartTime, invalidStartTime } from '../event-schedule'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
+import { COMPLETION_FIELDS, isCompletedPlannedWorkout } from '../published-event-removal'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
@@ -20,6 +23,7 @@ import {
   refreshCompletedDays,
   refreshStoredFuelingPlans
 } from '../nutrition/refresh-stored-fueling'
+import { GOAL_MESSAGES } from '../goal-errors'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
@@ -86,6 +90,16 @@ import {
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
 
+function generationOutcome(status: StructureGenerationStatus) {
+  if (status !== 'failed') return { success: true }
+  return {
+    success: true,
+    workout_saved: true,
+    retry_tool: 'generate_planned_workout_structure',
+    message: SERVER_MESSAGES.chat_intervals_failed
+  }
+}
+
 const structureEditWorkoutSelect = {
   id: true,
   externalId: true,
@@ -136,10 +150,42 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
   )
 }
 
-/** A time as HH:mm, or null when the text names none. */
-const readClock = (time: string | null | undefined) => {
-  const [, hours, minutes] = time?.trim().match(/^(\d{1,2}):(\d{2})/) || []
-  return hours && minutes ? `${hours.padStart(2, '0')}:${minutes}` : null
+function chatStartTime(value: string) {
+  const text = value.trim().toLowerCase()
+  if (text === 'noon') return '12:00'
+  return parseEventStartTime(
+    text
+      .replace(/^(\d{1,2})\s*([ap]\.?m\.?)$/, '$1:00$2')
+      .replace(/^(\d{1,2})h$/, '$1:00')
+      .replace(/^(\d{1,2})[h.](\d{2})/, '$1:$2')
+  )
+}
+
+const startTimeSchema = z
+  .string()
+  .transform((value, ctx) => {
+    const time = chatStartTime(value)
+    if (time === null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: SERVER_MESSAGES.event_start_time_invalid
+      })
+      return z.NEVER
+    }
+    return time
+  })
+  .optional()
+  .describe('Start time, e.g. 07:30, 7am, 19h30, 7.30 or noon.')
+
+const readClock = (time: string | null | undefined) => parseEventStartTime(time ?? '')
+
+function matchesStartTime(stored: string | null, observed: string) {
+  if (stored === observed) return true
+  const observedTime = chatStartTime(observed)
+  return (
+    (readClock(stored) ?? '') === observedTime ||
+    (observedTime !== null && chatStartTime(stored ?? '') === observedTime)
+  )
 }
 
 /** The workouts of a day that fit the title and start time of a move without a workout ID. */
@@ -160,7 +206,7 @@ export async function findWorkoutsToReschedule(
     // "" names the session without a start time.
     return (
       args.current_time_of_day === undefined ||
-      readClock(candidate.startTime) === readClock(args.current_time_of_day)
+      matchesStartTime(candidate.startTime, args.current_time_of_day)
     )
   })
 }
@@ -182,10 +228,24 @@ function getMovedMeanwhileResult(
       return refuse(`on ${formatDateUTC(workout.date)}`, `on ${formatDateUTC(observed.date)}`)
     }
   }
-  if (args.current_time_of_day !== undefined) {
-    const [now, seen] = [readClock(workout.startTime), readClock(args.current_time_of_day)]
-    const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
-    if (now !== seen) return refuse(describeTime(now), describeTime(seen))
+  if (
+    args.current_time_of_day !== undefined &&
+    !matchesStartTime(workout.startTime, args.current_time_of_day)
+  ) {
+    const now = chatStartTime(workout.startTime ?? '')
+    const seen = chatStartTime(args.current_time_of_day)
+    if (seen === null || now === null)
+      return refuseWrite({
+        success: false,
+        error:
+          'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.'
+      })
+    const error = !now
+      ? `This workout is now scheduled without a start time. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+      : !seen
+        ? `This workout now starts at ${now}. The request assumed no start time. Nothing was changed. Ask the athlete before moving it.`
+        : `This workout now starts at ${now}. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+    return refuseWrite({ success: false, error })
   }
   return null
 }
@@ -220,8 +280,23 @@ async function moveUnlessMovedMeanwhile(
 }
 
 /** Names a skipped or completed workout, which would otherwise read as one still to come. */
-const completionField = ({ completionStatus }: { completionStatus?: string | null }) =>
-  completionStatus && completionStatus !== 'PENDING' ? { completion_status: completionStatus } : {}
+function sessionStatus(row: {
+  completed?: boolean | null
+  completionStatus?: string | null
+  completedWorkouts?: unknown[]
+}) {
+  return isCompletedPlannedWorkout({
+    completed: row.completed ?? null,
+    completionStatus: row.completionStatus ?? null,
+    completedWorkouts: row.completedWorkouts ?? []
+  })
+    ? 'COMPLETED'
+    : row.completionStatus
+}
+function completionField(row: Parameters<typeof sessionStatus>[0]) {
+  const status = sessionStatus(row)
+  return status && status !== 'PENDING' ? { completion_status: status } : {}
+}
 
 /**
  * The sessions of a plan's week as the calendar has them now. The plan record keeps the week as
@@ -244,7 +319,7 @@ async function readLiveWeek(
       durationSec: true,
       tss: true,
       description: true,
-      completionStatus: true
+      ...COMPLETION_FIELDS
     }
   })
   const sessions = rows.filter((row) => !isPlannedNote(row))
@@ -267,7 +342,7 @@ async function readLiveWeek(
   }
 
   // A skipped session stays in the list, but is no training load any more.
-  const live = sessions.filter((session) => session.completionStatus !== 'SKIPPED')
+  const live = sessions.filter((session) => sessionStatus(session) !== 'SKIPPED')
 
   return {
     totalTss: Math.round(live.reduce((sum, session) => sum + (session.tss || 0), 0)),
@@ -894,12 +969,12 @@ const trainingWeekLookupBaseSchema = z.object({
 
 const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
   .extend({
-    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS).optional(),
+    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS, GOAL_MESSAGES.load).optional(),
     volume_target_minutes: z
       .number()
       .int()
       .min(0)
-      .max(MAX_WEEKLY_HOURS * 60)
+      .max(MAX_WEEKLY_HOURS * 60, GOAL_MESSAGES.hours)
       .optional(),
     focus_key: z
       .string()
@@ -1081,7 +1156,7 @@ export const planningTools = (
             durationSec: true,
             tss: true,
             description: true,
-            completionStatus: true
+            ...COMPLETION_FIELDS
           }
         }),
         prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
@@ -1151,7 +1226,7 @@ export const planningTools = (
             type: true,
             durationSec: true,
             description: true,
-            completionStatus: true
+            ...COMPLETION_FIELDS
           }
         }),
         prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
@@ -1330,6 +1405,18 @@ export const planningTools = (
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
 
+      if (volume_target_minutes !== undefined && volume_target_minutes > MAX_WEEKLY_HOURS * 60) {
+        return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })
+      }
+      if (typeof updateData.tssTarget === 'number' && updateData.tssTarget > MAX_WEEKLY_TSS) {
+        return refuseWrite({
+          success: false,
+          error:
+            tss_target === undefined
+              ? 'The scaled weekly load exceeds 10,000. Pass tss_target with the volume.'
+              : GOAL_MESSAGES.load
+        })
+      }
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
 
       return {
@@ -1362,6 +1449,7 @@ export const planningTools = (
       const workout = (await plannedWorkoutRepository.getById(workout_id, userId, {
         include: {
           user: { select: { ftp: true } },
+          completedWorkouts: COMPLETION_FIELDS.completedWorkouts,
           trainingWeek: {
             include: {
               block: {
@@ -1398,7 +1486,7 @@ export const planningTools = (
         tss: workout.tss,
         description: workout.description,
         sync_status: workout.syncStatus,
-        completion_status: workout.completionStatus,
+        completion_status: sessionStatus(workout),
         has_structure: hasRenderableStructure(workout.structuredWorkout),
         sync_conflict: operational.sync_conflict,
         has_pending_remote_structure: operational.has_pending_remote_structure,
@@ -1677,7 +1765,7 @@ export const planningTools = (
       'Create a future planned workout in the calendar. If the user gives a relative date like "next Monday" or "tomorrow", first call `resolve_temporal_reference` and use its `resolved_date` here.',
     inputSchema: z.object({
       date: z.string().describe('Date (YYYY-MM-DD)'),
-      time_of_day: z.string().optional().describe('Time in HH:mm format'),
+      time_of_day: startTimeSchema,
       title: z.string(),
       description: z.string().optional(),
       type: z.string().describe('Sport type (Ride, Run, Swim, etc)'),
@@ -1710,6 +1798,9 @@ export const planningTools = (
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -1786,7 +1877,6 @@ export const planningTools = (
         }
 
         return {
-          success: true,
           workout_id: existingByExternalId.id,
           date: formatDateUTC(existingByExternalId.date),
           start_time: existingByExternalId.startTime,
@@ -1804,7 +1894,8 @@ export const planningTools = (
                 outcome: 'already_exists',
                 requested: shouldGenerate,
                 status: structureStatus
-              })
+              }),
+          ...generationOutcome(structureStatus)
         }
       }
 
@@ -1820,7 +1911,7 @@ export const planningTools = (
         userId,
         date: parsedDate.date,
         startTime:
-          args.time_of_day ||
+          startTime ||
           (await pickStartTimeForDay({
             userId,
             date: parsedDate.date,
@@ -1888,7 +1979,6 @@ export const planningTools = (
       }
 
       return {
-        success: true,
         workout_id: workout.id,
         // A later move has to name them, and the start time is often picked here
         date: formatDateUTC(parsedDate.date),
@@ -1922,7 +2012,8 @@ export const planningTools = (
                     outcome: 'created',
                     requested: shouldGenerate,
                     status: structureStatus
-                  })
+                  }),
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -1944,10 +2035,8 @@ export const planningTools = (
         current_time_of_day: z
           .string()
           .optional()
-          .describe(
-            'Always pass it with a new date or time_of_day: the start time (HH:mm) the workout has now, as you read it, or "" when it has none'
-          ),
-        time_of_day: z.string().optional().describe('Time in HH:mm format'),
+          .describe('When moving, pass the start time exactly as read, or "" for no time.'),
+        time_of_day: startTimeSchema,
         title: z.string().optional(),
         description: z.string().optional(),
         type: z.string().optional(),
@@ -1966,6 +2055,9 @@ export const planningTools = (
     ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime = args.time_of_day == null ? undefined : chatStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -1987,7 +2079,7 @@ export const planningTools = (
         title: args.title,
         description: args.description,
         type: args.type,
-        startTime: args.time_of_day,
+        startTime,
         duration_minutes: args.duration_minutes,
         tss: args.tss
       }
@@ -2038,7 +2130,6 @@ export const planningTools = (
       }
 
       return {
-        success: true,
         workout_id: workout.id,
         ...(requestedRegenerate ? { structure_generation: structureStatus } : {}),
         ...(regenerationSkippedByPolicy
@@ -2051,7 +2142,8 @@ export const planningTools = (
         ...(runId ? { run_id: runId } : {}),
         ...(generationRunId ? { generation_run_id: generationRunId } : {}),
         ...(structureError ? { structure_error: structureError } : {}),
-        status: toolSyncStatus[syncStatus]
+        status: toolSyncStatus[syncStatus],
+        ...generationOutcome(structureStatus)
       }
     }
   }),
@@ -2069,13 +2161,17 @@ export const planningTools = (
         .optional()
         .describe('Optional title text used to disambiguate lookup'),
       current_time_of_day: requiredInChat(mcpContext, z.string()).describe(
-        'The start time (HH:mm) the workout has now, as you read it, or "" when it has none. Stops the move when the time was changed in the meantime, and narrows the lookup when workout_id is unknown.'
+        'Pass the start time exactly as read, or "" for no time. Also used for lookup without an ID.'
       ),
       new_date: z.string().describe('Target date YYYY-MM-DD'),
-      new_time_of_day: z.string().optional().describe('Target time HH:mm (optional)')
+      new_time_of_day: startTimeSchema
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime =
+        args.new_time_of_day == null ? undefined : chatStartTime(args.new_time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       let workoutId = args.workout_id
       const parsedNewDate = parsePlanningDateInput('new_date', args.new_date, args)
       if ('error' in parsedNewDate) return parsedNewDate.error
@@ -2127,7 +2223,7 @@ export const planningTools = (
       const saved = await moveUnlessMovedMeanwhile(
         userId,
         existing,
-        { date: parsedNewDate.date, startTime: args.new_time_of_day },
+        { date: parsedNewDate.date, startTime },
         { publishLocal: false, returnPendingOnSyncError: true }
       )
       if ('refused' in saved) return saved.refused
@@ -2218,7 +2314,7 @@ export const planningTools = (
 
   generate_planned_workout_structure: tool({
     description:
-      'Generate or fully regenerate the structured intervals for a planned workout. Use this when no structure exists yet or when a full rebuild is desired. Do NOT use this after create_planned_workout in the same turn — creation already starts structure generation. Do NOT use this for minor edits when patch_planned_workout_structure is sufficient.',
+      'Generate or rebuild intervals. After creation retry only if structure_generation failed. Use patch_planned_workout_structure for minor edits.',
     inputSchema: z.object({
       workout_id: z.string(),
       targeting_override: targetingOverrideSchema.describe(

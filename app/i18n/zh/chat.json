@@ -309,7 +309,6 @@
   "planned_blocked": "正在生成结构——暂时无法直接编辑",
   "planned_checking": "正在检查状态...",
   "planned_generating": "正在生成结构",
-  "planned_generation_start_failed": "无法启动结构生成",
   "planned_hide_cues": "隐藏提示",
   "planned_hide_json": "隐藏原始 JSON",
   "planned_hide_steps": "隐藏步骤",

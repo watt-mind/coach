@@ -1,3 +1,4 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { readAverageSpeed } from '../../../shared/units'
 import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
@@ -10,12 +11,16 @@ import { plannedWorkoutRepository } from '../repositories/plannedWorkoutReposito
 import { updatePlannedWorkoutForUser } from '../planned-workout-service'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
+  DEFAULT_TIMEZONE,
   getStartOfDaysAgoUTC,
   getUserLocalDate,
   formatUserDate,
   formatDateUTC,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
+  parseCalendarDate,
+  buildInvalidCalendarDateResult,
+  parseIsoDateOrTimestamp,
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
@@ -23,7 +28,7 @@ import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-comple
 import { assertLoggedOnPlanDay, getKnownTimezone } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
-import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
+import { hasProtectedIntervalsTags, mergeWorkoutTags, normalizeTagList } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
@@ -171,7 +176,7 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
-    ...(workout.tss === 0 && getStressScoreFields(workout)),
+    ...(workout.tss !== undefined && getStressScoreFields(workout)),
     ...(speed != null && { averageSpeed: speed }),
     ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
@@ -284,7 +289,36 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
   }
 }
 
+const workoutChanged =
+  'This workout changed. Nothing was saved. Read the workout again and ask the athlete before retrying.'
+const fixedWorkoutDate =
+  'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.'
+function completedWorkoutInstant(input: string, timezone: string) {
+  const value = input.trim()
+  let date = value
+  if (/^\d{2}-\d{2}$/.test(value)) {
+    const today = getUserLocalDate(timezone)
+    // A leap day can be eight years back across a century.
+    for (let back = 0; back <= 8; back++) {
+      const candidate = String(today.getUTCFullYear() - back) + '-' + value
+      const day = parseCalendarDate(candidate)
+      if (day && day <= today) {
+        date = candidate
+        break
+      }
+    }
+  }
+  return parseIsoDateOrTimestamp(date) ? parseWorkoutInstant(date, timezone) : new Date(Number.NaN)
+}
+
 export const workoutTools = (
+  userId: string,
+  timezone: string | null | undefined,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => workoutToolsForZone(userId, timezone?.trim() || DEFAULT_TIMEZONE, aiSettings, mcpContext)
+
+const workoutToolsForZone = (
   userId: string,
   timezone: string,
   aiSettings: AiSettings,
@@ -292,7 +326,7 @@ export const workoutTools = (
 ) => ({
   get_recent_workouts: tool({
     description:
-      'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently. The list can be shorter than the period: "total" is the number of matching workouts, "count" the number listed. Never report "count" as the total.',
+      'Recent workouts with duration in seconds, TSS and intensity. "total" counts all matches and "count" only those listed.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -350,6 +384,7 @@ export const workoutTools = (
           sport: w.source === 'strava' ? w.type : w.type, // Map types if needed
           tags: w.tags,
           duration: w.durationSec,
+          duration_unit: 'seconds',
           ...getStressScoreFields(w),
           intensity: w.intensity,
           calories: w.calories,
@@ -402,6 +437,7 @@ export const workoutTools = (
       if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
       if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
+        if (!parseCalendarDate(date)) return buildInvalidCalendarDateResult('date', date)
         const start = getStartOfLocalDateUTC(timezone, date)
         const end = getEndOfLocalDateUTC(timezone, date)
 
@@ -805,6 +841,10 @@ export const workoutTools = (
       'Update the personal notes/memos for a specific workout. Defaults to APPEND mode to preserve existing notes. Use REPLACE only when explicitly requested by the user.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the workout to update notes for'),
+      current_notes: z
+        .string()
+        .optional()
+        .describe('For REPLACE pass the notes or planned description you read, or "" if empty.'),
       notes: z.string().describe('The notes content to add or set (Markdown supported)'),
       mode: z
         .enum(['APPEND', 'REPLACE'])
@@ -812,17 +852,32 @@ export const workoutTools = (
         .describe('APPEND (default) adds to existing notes. REPLACE overwrites all existing notes.')
     }),
     needsApproval: async () => true,
-    execute: async ({ workout_id, notes, mode = 'APPEND' }) => {
-      const merge = (previous?: string | null) =>
-        mode === 'APPEND' && previous?.trim()
-          ? `${previous.trim()}\n\n${notes.trim()}`
-          : notes.trim()
+    execute: async ({ workout_id, notes, current_notes, mode = 'APPEND' }) => {
+      const stale = (value?: string | null) =>
+        mode === 'REPLACE' &&
+        current_notes !== undefined &&
+        noteText(current_notes) !== noteText(value)
+      const success = { success: true, message: `Workout notes update prepared (${mode}).` }
+      const unchanged = {
+        success: true,
+        added: false,
+        message: SERVER_MESSAGES.chat_note_unchanged
+      }
+      const merge = (previous?: string | null) => {
+        const value = notes.trim()
+        const text = previous?.trim()
+        if (mode !== 'APPEND' || !text) return value
+        if (!value || text === value || text.endsWith(`\n\n${value}`)) return previous!
+        return `${text}\n\n${value}`
+      }
       // Compare the exact text we read. A concurrent edit makes Prisma reject the update.
       for (let attempt = 0; ; attempt++) {
         try {
           const workout = await workoutRepository.getById(workout_id, userId)
           if (workout) {
+            if (stale(workout.notes)) return refuseWrite({ error: workoutChanged })
             const nextNotes = merge(workout.notes)
+            if (nextNotes === workout.notes) return unchanged
             await workoutRepository.update(
               workout_id,
               {
@@ -846,10 +901,13 @@ export const workoutTools = (
             if (!plan) return refuseWrite({ error: 'Workout not found' })
             // Like the workout editor: the session becomes the athlete's, and its race and
             // published event follow.
+            if (stale(plan.description)) return refuseWrite({ error: workoutChanged })
+            const description = merge(plan.description)
+            if (description === plan.description) return unchanged
             await updatePlannedWorkoutForUser(
               userId,
               workout_id,
-              { description: merge(plan.description) },
+              { description },
               {
                 publishLocal: false,
                 returnPendingOnSyncError: true,
@@ -857,9 +915,12 @@ export const workoutTools = (
               }
             )
           }
-          return { success: true, message: `Workout notes update prepared (${mode}).` }
+          return success
         } catch (e: any) {
-          if (e.code === 'P2025' && attempt < 2) continue
+          if (e.code === 'P2025') {
+            if (mode === 'APPEND' && attempt < 2) continue
+            return refuseWrite({ error: workoutChanged })
+          }
           return { error: `Failed to update notes: ${e.message}` }
         }
       }
@@ -873,7 +934,12 @@ export const workoutTools = (
       workout_id: z.string().describe('The ID of the workout to update'),
       title: z.string().optional().describe('New workout title'),
       type: z.string().optional().describe('New workout type/sport'),
-      date: z.string().optional().describe('New workout date/time (ISO string or YYYY-MM-DD)'),
+      date: z
+        .string()
+        .optional()
+        .describe(
+          'New workout date (ISO or latest MM-DD). Resolve relative words before approval.'
+        ),
       description: z
         .string()
         .nullable()
@@ -920,11 +986,13 @@ export const workoutTools = (
         // Approvals prepared while this tool asked for 1 to 10 can still hold a higher number.
         if (feel !== undefined) extra.feel = feel > 5 ? Math.round(feel / 2) : feel
 
-        const parsedDate = date === undefined ? undefined : parseWorkoutInstant(date, timezone)
+        const parsedDate = date === undefined ? undefined : completedWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {
-          return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
+          return refuseWrite({ error: fixedWorkoutDate })
         }
 
+        if (parsedDate && isFutureWorkoutDay(parsedDate, timezone))
+          return refuseWrite({ error: SERVER_MESSAGES.workout_future_day })
         const edit = {
           title,
           type,
@@ -957,7 +1025,7 @@ export const workoutTools = (
             type: updatedWorkout.type,
             date: formatUserDate(updatedWorkout.date, timezone),
             duration: updatedWorkout.durationSec,
-            tss: updatedWorkout.tss,
+            ...getStressScoreFields(updatedWorkout),
             rpe: updatedWorkout.rpe,
             feel: updatedWorkout.feel,
             session_rpe: updatedWorkout.sessionRpe
@@ -980,6 +1048,10 @@ export const workoutTools = (
       workout_id: z.string().describe('The ID of the workout to update tags for'),
       add_tags: z.array(z.string()).optional().describe('Local tags to add'),
       remove_tags: z.array(z.string()).optional().describe('Tags to remove'),
+      current_local_tags: z
+        .array(z.string())
+        .optional()
+        .describe('For set_local_tags or clear_local pass the local tags you read, or [] if none.'),
       set_local_tags: z
         .array(z.string())
         .optional()
@@ -990,10 +1062,14 @@ export const workoutTools = (
         .describe('Remove all local tags while preserving icu: tags')
     }),
     needsApproval: async () => true,
-    execute: async ({ workout_id, add_tags, remove_tags, set_local_tags, clear_local }) => {
-      const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return refuseWrite({ error: 'Workout not found' })
-
+    execute: async ({
+      workout_id,
+      add_tags,
+      remove_tags,
+      set_local_tags,
+      clear_local,
+      current_local_tags
+    }) => {
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
@@ -1004,23 +1080,43 @@ export const workoutTools = (
         })
       }
 
-      // Merged with the stored tags under the lock: the workout page can have changed them since.
-      const updatedWorkout = await editWorkout(userId, workout, {}, {}, (stored) => ({
-        tags: mergeWorkoutTags((stored.tags as string[]) || [], {
-          addLocalTags: add_tags,
-          removeTags: remove_tags,
-          setLocalTags: clear_local ? [] : set_local_tags
-        })
-      }))
+      const workout = await workoutRepository.getById(workout_id, userId)
+      if (!workout) return refuseWrite({ error: 'Workout not found' })
 
-      return {
-        success: true,
-        message: 'Workout tag update prepared successfully.',
-        workout: {
-          id: updatedWorkout.id,
-          title: updatedWorkout.title,
-          tags: updatedWorkout.tags
+      const replacesLocalTags = Boolean(clear_local) || set_local_tags !== undefined
+      let isStale = false
+      try {
+        // Merged with the stored tags under the lock: the workout page can have changed them since.
+        const updatedWorkout = await editWorkout(userId, workout, {}, {}, (stored) => {
+          const storedTags = (stored.tags as string[]) || []
+          // The tags the athlete approved to replace, or without them the ones read just now.
+          const seen = normalizeTagList(current_local_tags ?? workout.tags, 'local')
+          isStale =
+            replacesLocalTags &&
+            normalizeTagList(storedTags, 'local').join('\n') !== seen.join('\n')
+          if (isStale) throw new Error(workoutChanged)
+
+          return {
+            tags: mergeWorkoutTags(storedTags, {
+              addLocalTags: add_tags,
+              removeTags: remove_tags,
+              setLocalTags: clear_local ? [] : set_local_tags
+            })
+          }
+        })
+
+        return {
+          success: true,
+          message: 'Workout tag update prepared successfully.',
+          workout: {
+            id: updatedWorkout.id,
+            title: updatedWorkout.title,
+            tags: updatedWorkout.tags
+          }
         }
+      } catch (error) {
+        if (isStale) return refuseWrite({ error: workoutChanged })
+        throw error
       }
     }
   }),
@@ -1029,7 +1125,9 @@ export const workoutTools = (
     description: 'Log a completed workout manually when it was not imported from a device or app.',
     inputSchema: z.object({
       title: z.string().describe('Workout title'),
-      date: z.string().describe('Workout date/time (ISO string or YYYY-MM-DD)'),
+      date: z
+        .string()
+        .describe('Workout date (ISO or latest MM-DD). Resolve relative words before approval.'),
       duration_seconds: z.number().int().positive().describe('Duration in seconds'),
       type: z.string().optional().describe('Sport type (Ride, Run, Swim, WeightTraining, etc.)'),
       description: z.string().optional().describe('Optional workout description'),
@@ -1053,9 +1151,9 @@ export const workoutTools = (
       rpe,
       planned_workout_id
     }) => {
-      const parsedDate = parseWorkoutInstant(date, timezone)
+      const parsedDate = completedWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
-        return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
+        return refuseWrite({ error: fixedWorkoutDate })
       }
 
       const valueError = workoutValueError({
@@ -1104,10 +1202,21 @@ export const workoutTools = (
         }
         const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
 
+        let load = getStressScoreFields(workout)
         try {
           await calculateWorkoutStress(workout.id, userId)
         } catch (error) {
           console.error('Error calculating workout stress metrics:', error)
+        }
+        if (workout.tss == null) {
+          try {
+            const calculated = await workoutRepository.getById(workout.id, userId, {
+              select: WORKOUT_LOAD_SELECT
+            })
+            if (calculated) load = getStressScoreFields(calculated)
+          } catch (error) {
+            console.error('Failed to read the saved workout load:', error)
+          }
         }
 
         try {
@@ -1127,7 +1236,7 @@ export const workoutTools = (
             type: workout.type,
             date: formatUserDate(workout.date, timezone),
             duration_seconds: workout.durationSec,
-            tss: workout.tss,
+            ...load,
             rpe: workout.rpe
           }
         }
@@ -1151,6 +1260,7 @@ export const workoutTools = (
     }),
     execute: async ({ workout_id }) => {
       return {
+        success: false,
         message: `Sampled stream data is not available here. Use get_workout_details for summary metrics and intervals, and link the athlete to the workout page for the graphs: ${workoutPageUrl(workout_id)}`
       }
     }

@@ -309,7 +309,6 @@
   "planned_blocked": "A struktúra generálása folyamatban – a közvetlen szerkesztés tiltva",
   "planned_checking": "Állapot ellenőrzése...",
   "planned_generating": "A struktúra generálása folyamatban",
-  "planned_generation_start_failed": "A struktúra generálása nem indult el",
   "planned_hide_cues": "Utasítások elrejtése",
   "planned_hide_json": "Nyers JSON elrejtése",
   "planned_hide_steps": "Lépések elrejtése",

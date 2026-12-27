@@ -60,6 +60,27 @@ export const SERVER_MESSAGES = {
   chat_tool_done: 'Done: {tool}.',
   chat_tool_done_named: 'Done: {tool} ({name}).',
   chat_tool_started: 'Started: {tool}. The result will follow shortly.',
+  chat_entry_changed:
+    'This entry is now {entry}. Nothing was deleted. Call get_nutrition_log and confirm the entry.',
+  chat_drink_volume_invalid: 'Use a positive volume_ml or pass only item_id. Nothing was deleted.',
+  chat_start_changed:
+    'This workout now starts at {now}. The request assumed a start at {seen}. Nothing was changed. Ask the athlete before moving it.',
+  chat_start_added:
+    'This workout now starts at {now}. The request assumed no start time. Nothing was changed. Ask the athlete before moving it.',
+  chat_start_removed:
+    'This workout is now scheduled without a start time. The request assumed a start at {seen}. Nothing was changed. Ask the athlete before moving it.',
+  chat_observed_time:
+    'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.',
+  chat_fixed_workout_date:
+    'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.',
+  chat_workout_changed:
+    'This workout changed. Nothing was saved. Read the workout again and ask the athlete before retrying.',
+  chat_note_unchanged: 'The notes are unchanged. Nothing was added.',
+  chat_food_limit: 'For {food} — {reason} Nothing was saved.',
+  chat_scaled_load: 'The scaled weekly load exceeds 10,000. Pass tss_target with the volume.',
+  chat_date_offset: 'Applied {offset} day(s) to {day} and got {result}.',
+  chat_intervals_failed:
+    'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",
   chat_zones_not_moved:
     'Some zones are custom, so they did not follow the new threshold and still have their old bounds. You can recalculate them in Settings under Sports.',

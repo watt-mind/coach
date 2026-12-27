@@ -96,6 +96,23 @@ describe('ChatPlannedWorkoutCard strength structure detection', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shows what was saved when intervals could not start', async () => {
+    fetchMock.mockResolvedValue({
+      workout: { id: 'ride', title: 'Tempo', syncStatus: 'LOCAL_ONLY' }
+    })
+    const wrapper = mountCard({
+      success: true,
+      workout_id: 'ride',
+      structure_generation: 'failed',
+      structure_error: 'queue down'
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain(
+      'The workout was saved, but interval generation failed to start.'
+    )
+    expect(wrapper.text()).not.toContain('queue down')
+    wrapper.unmount()
+  })
   it('renders a strength workout with blocks as structured instead of "Waiting for structured workout"', async () => {
     fetchMock.mockResolvedValue({
       workout: {
