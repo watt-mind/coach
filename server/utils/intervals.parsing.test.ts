@@ -339,6 +339,23 @@ describe.each(['typed', 'imported'])('%s swim distances', (source) => {
     ['Échauffement 1 000m', 1000],
     ['Z2 1 000m', 1000],
     ['4 100m', 100],
+    ['4 100m', 100],
+    ['4 100m', 100],
+    ['10m 1 000m', 1000],
+    ['10m 1000m', 1000],
+    ['10m 1 000m', 1000],
+    ['10m 1 500m', 1500],
+    ['Drill 2 100m', 100],
+    ['Part 2 100m', 100],
+    ['Teil 2 100m', 100],
+    ['Bloque 2 100m', 100],
+    ['Bloc 2 100m', 100],
+    ['Gyakorlat 2 100m', 100],
+    ['Parte 2 100m', 100],
+    ['セット 2 100m', 100],
+    ['Blok 2 100m', 100],
+    ['Часть 2 100m', 100],
+    ['第 2 100m', 100],
     ['25 200m', 200],
     ['Lane 1 100yd', 91.44],
     ['Série 1 200m', 200],
@@ -363,6 +380,7 @@ describe.each(['typed', 'imported'])('%s swim distances', (source) => {
             'athlete'
           ).structuredWorkout!.steps
     const step = steps[0]?.steps?.[0] ?? steps[0]
+    if (row.startsWith('10m ')) expect(step?.durationSeconds).toBe(600)
     expect(step?.distance).toBeCloseTo(distance, 2)
     if (row.startsWith('RPE')) expect(step.rpe).toBe(7)
   })
