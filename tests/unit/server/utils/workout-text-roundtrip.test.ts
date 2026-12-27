@@ -980,3 +980,16 @@ it('leaves stored secondary efforts and multiline names unchanged for publicatio
   }
   expect(editorText('Ride', { steps: [step] }, settings)).toBe('- Spin\n- Stay seated 5m 80%')
 })
+
+it.each(['Run', 'Swim'])('never turns a single %s pace into a ramp name', (type) => {
+  const sport = type === 'Swim' ? swimSettings : settings
+  for (const section of ['Warmup', 'Cooldown']) {
+    let saved = save(type, section + '\n- 10m ramp 70% Pace', sport)
+    for (let i = 0; i < 3; i++) {
+      const text = editorText(type, saved.structure, sport, true)
+      expect(text).not.toContain('ramp')
+      expect(text).toContain('70% Pace')
+      saved = save(type, text, sport, saved.structure)
+    }
+  }
+})

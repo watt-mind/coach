@@ -727,7 +727,7 @@ export const WorkoutParser = {
       }
       text = text.replace(rampMatch[0] || '', '').trim()
     } else {
-      const pctMatch = text.match(/(\d+)%/i)
+      const pctMatch = text.match(/(?:\bramp\s+(?=\d+%[^%]*$))?(\d+)%/i)
       if (pctMatch) {
         const value = parseInt(pctMatch[1] || '0', 10) / 100
         const label = percentLabel(pctMatch)

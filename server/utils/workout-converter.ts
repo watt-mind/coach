@@ -1180,14 +1180,17 @@ export const WorkoutConverter = {
           }
           if (units === 'm/s') {
             const speed = formatEnteredSpeed(target.kind, start, end)
-            return workout.exactTargets && target.ramp && target.kind === 'relative'
+            return workout.exactTargets &&
+              target.ramp &&
+              start !== end &&
+              target.kind === 'relative'
               ? `ramp ${speed}`
               : speed
           }
         }
         if (units && units.includes('/')) return `${start}-${end}${units}`
         const pct = toRangePct(start, end)
-        const ramp = target.kind === 'relative' && target.ramp ? 'ramp ' : ''
+        const ramp = target.kind === 'relative' && target.ramp && start !== end ? 'ramp ' : ''
         return `${ramp}${pct.start}-${pct.end}% Pace`
       }
 
