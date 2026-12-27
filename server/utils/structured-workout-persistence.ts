@@ -731,7 +731,7 @@ export function computeStructuredWorkoutMetrics(
           : null
         const ratedStep = pace ? { ...step, pace } : step
         let refs = context.refs
-        if (sourceRating && !step.rpe) {
+        if (sourceRating) {
           const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => ratedStep[metric])
           if (metrics.length && metrics.every((metric) => toIntensityFactorFromTarget(ratedStep[metric], metric, refs) === null)) {
             unrated += stepDuration * reps
