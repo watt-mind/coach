@@ -1077,6 +1077,18 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     })
   })
 
+  it('keeps an explicit zero when applying a plan with structured steps', async () => {
+    const structuredWorkout = {
+      isLoadHandSet: true,
+      steps: [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7, units: '%' } }]
+    }
+    const saved = await create(
+      { type: 'Ride', tss: 0, structuredWorkout },
+      { keepTss: true, publish: false }
+    )
+    expect(saved).toMatchObject({ tss: 0, structuredWorkout: { isLoadHandSet: true } })
+  })
+
   it('keeps a workout off Intervals.icu when asked to', async () => {
     const saved = await create({ type: 'Rest', durationSec: 0 }, { publish: false })
 
