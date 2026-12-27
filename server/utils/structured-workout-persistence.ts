@@ -4,7 +4,7 @@ import {
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
 import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
-import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { listRepeatedLeafSteps, plannedStepReps } from '../../shared/planned-step-traversal'
 import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -479,7 +479,16 @@ export function normalizeStructuredWorkoutForPersistence(
   const previousCss = collectWrittenPaces(previousSteps, 'cssPercent')
   const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
-  const visitStep = (step: any, previousStep: any) => {
+  const previousTargets = new Set<string>()
+  for (const { step } of listRepeatedLeafSteps({ steps: previousSteps })) {
+    for (const metric of ['power', 'heartRate'] as const) {
+      if (step[metric]) previousTargets.add(metric + paceKey(step[metric]))
+    }
+    if (step.pace) previousTargets.add('pace')
+    if (step.cadence || step.cadenceRange) previousTargets.add('cadence')
+  }
+
+  const visitStep = (step: any) => {
     if (!step || typeof step !== 'object') return
 
     if (step.durationSeconds === undefined && step.duration !== undefined) {
@@ -562,23 +571,17 @@ export function normalizeStructuredWorkoutForPersistence(
     const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
     // Opening an existing target in its own units must not reformat it into a wider zone
     // or freeze a zone as today's watts, heart rate or speed.
-    const entered = previousStep && { ...step }
+    const entered = previousTargets.size && { ...step }
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
       keepSingleValues: Boolean(manualEdit)
     })
     if (entered) {
       for (const metric of ['power', 'heartRate', 'pace'] as const) {
-        const previous = previousStep[metric]
         const target = entered[metric]
-        if (
-          previous &&
-          target &&
-          ((target.units && previous.units === target.units) || metric === 'pace')
-        ) {
-          step[metric] = target
-        }
+        const key = metric === 'pace' ? metric : metric + paceKey(target)
+        if (target && previousTargets.has(key)) step[metric] = target
       }
-      if (previousStep.cadence || previousStep.cadenceRange) {
+      if (previousTargets.has('cadence')) {
         step.cadence = entered.cadence
         step.cadenceRange = entered.cadenceRange
       }
@@ -626,14 +629,12 @@ export function normalizeStructuredWorkoutForPersistence(
     settleStepLength(step, lengthContext)
 
     if (Array.isArray(step.steps)) {
-      step.steps.forEach((child: any, index: number) =>
-        visitStep(child, previousStep?.steps?.[index])
-      )
+      step.steps.forEach(visitStep)
     }
   }
 
   if (Array.isArray(normalized?.steps)) {
-    normalized.steps.forEach((step: any, index: number) => visitStep(step, previousSteps?.[index]))
+    normalized.steps.forEach(visitStep)
   }
 
   return normalized

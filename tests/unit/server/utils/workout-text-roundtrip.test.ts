@@ -1275,3 +1275,19 @@ it('reads 0% inclination as a cue', () => {
   expect(step?.power).toBeUndefined()
   expect(step?.name).toBe('0% inclination')
 })
+
+it.each(['insert', 'delete'])('keeps units and zones after an earlier %s', (edit) => {
+  const sport = { ...settings, targetFormatPolicy: FORMATS.zones }
+  const steps = [
+    { type: 'Active', durationSeconds: 180, rpe: 4 },
+    { type: 'Active', durationSeconds: 180, power: { value: 203, units: 'w' } },
+    { type: 'Active', durationSeconds: 180, heartRate: { value: 2, units: 'hr_zone' } },
+    { type: 'Active', durationSeconds: 180, pace: { value: 2, units: 'pace_zone' } }
+  ]
+  const original = adaptStructuredWorkout({ steps }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(sport) })!
+  const lines = editorText('Run', original, sport, true).split('\n')
+  if (edit === 'insert') lines.unshift('- 1m RPE 5')
+  else lines.shift()
+  const saved = save('Run', lines.join('\n'), sport, original)
+  expect(targetShape(saved.structure.steps.slice(-3))).toEqual(targetShape(original.steps.slice(-3)))
+})
