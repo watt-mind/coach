@@ -194,7 +194,8 @@ function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destinatio
               options.liveSportSettings?.thresholdPace ||
               stored.zoneProfileSnapshot.pace?.thresholdMps
           ) || undefined
-      })
+      }),
+      { isImport: isIntervalsImport(options.structure) }
     )
   }
   return { canonical, exportContext }

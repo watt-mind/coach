@@ -211,4 +211,20 @@ describe('buildPublicPlanDetail weekdays and thresholds', () => {
     expect(shown.chartThresholds).toEqual({ ftp: 250 })
     expect(shown).not.toHaveProperty('lastGenerationSettingsSnapshot')
   })
+
+  it('keeps the thresholds back when the targets are shares of them', () => {
+    const shown = detail(true, {
+      id: 'w',
+      type: 'Ride',
+      dayIndex: 0,
+      lastGenerationSettingsSnapshot: { thresholds: { ftp: 250, lthr: 170, thresholdPace: 4 } },
+      structuredWorkout: {
+        steps: [
+          { distance: 1000, power: { value: 0.8, units: '%' } },
+          { durationSeconds: 60, heartRate: { value: 0.8, units: 'LTHR' } }
+        ]
+      }
+    })
+    expect(shown).not.toHaveProperty('chartThresholds')
+  })
 })

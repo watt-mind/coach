@@ -1134,7 +1134,9 @@ export const WorkoutConverter = {
             return `${zoneRangeToken(start, end)} HR`
           }
           const pct = toRangePct(start, end)
-          return `${pct.start}-${pct.end}% ${hrLabel}`
+          // Our own editor reads the text back, and takes a range without the word for a steady one.
+          const ramp = workout.exactTargets && target.ramp === true ? 'ramp ' : ''
+          return `${ramp}${pct.start}-${pct.end}% ${hrLabel}`
         }
         if (kind === 'pace') {
           const zoneLabel = paceTargetToZoneLabel(target)

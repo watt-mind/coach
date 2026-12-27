@@ -76,7 +76,8 @@
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
   import { paceToMps } from '#shared/pace-units'
-  import { estimateDistanceStepSeconds } from '#shared/planned-step-distance'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+  import { readPlannedSteps } from '#shared/planned-step-reading'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import {
     formatCadenceWithUnit,
@@ -132,7 +133,10 @@
     const rawSteps = normalizedWorkout.value?.steps
     if (!Array.isArray(rawSteps) || rawSteps.length === 0) return []
     const workoutType = normalizedWorkout.value?._workoutContext?.type || props.workout?.type
-    return flattenWorkoutSteps(rawSteps, { maxDepth: 16, maxSteps: 500, maxReps: 50 }).map(
+    const steps = readPlannedSteps(rawSteps, {
+      isImport: isIntervalsImport(normalizedWorkout.value)
+    })
+    return flattenWorkoutSteps(steps, { maxDepth: 16, maxSteps: 500, maxReps: 50 }).map(
       (step: any) => {
         if (getStepDuration(step) > 0 || !(Number(step?.distance) > 0)) return step
         // As wide as the full chart draws a step planned by distance

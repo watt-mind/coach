@@ -5,6 +5,7 @@ import {
 } from '../../trigger/utils/workout-targeting'
 import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
 import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
   RIDE_SPEED_MPS,
@@ -13,6 +14,7 @@ import {
   getTargetMidpoint,
   hasPaceValue,
   inferStepSpeedMps,
+  isIntervalsImport,
   markImportedLengths,
   matchesSplit,
   prescribedStepLength,
@@ -466,6 +468,7 @@ export function normalizeStructuredWorkoutForPersistence(
   const isRun = isRunType(context.workoutType)
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
   const { manualEdit, targetPolicy } = context
+  const isImport = isIntervalsImport(structuredWorkout)
   const previousPrimaryTargets = collectPrimaryTargets(
     (manualEdit?.previous as any)?.steps,
     targetPolicy.fallbackOrder as StepMetric[]
@@ -562,8 +565,10 @@ export function normalizeStructuredWorkoutForPersistence(
       if (step?.type === 'Warmup' || step?.type === 'Cooldown') {
         if (metric === 'pace' && context.targetFormatPolicy.pace.preferRange) {
           target.ramp = false
-        } else {
-          target.ramp = true
+        } else if (typeof target.ramp !== 'boolean') {
+          target.ramp = isRampRange(step, target, isImport)
+          if (target.ramp && !step.ramp && metric !== 'pace')
+            target.range = inRampDirection(target.range, step.type)
         }
       } else if (step?.type === 'Rest' && target.ramp === undefined) {
         target.ramp = false

@@ -75,6 +75,16 @@
                 <li v-for="point in section.analysis_points" :key="point">{{ point }}</li>
               </ul>
             </div>
+            <div v-for="advice in analysis.recommendations" :key="advice.title">
+              <h3 class="text-sm font-semibold text-highlighted">{{ advice.title }}</h3>
+              <p class="mt-1 text-sm text-toned">{{ advice.description }}</p>
+            </div>
+            <div v-for="list in highlights" :key="list.title">
+              <h3 class="text-sm font-semibold text-highlighted">{{ list.title }}</h3>
+              <ul class="mt-1 list-disc space-y-1 pl-5 text-sm text-toned">
+                <li v-for="point in list.points" :key="point">{{ point }}</li>
+              </ul>
+            </div>
           </div>
           <p v-else class="mt-3 max-w-3xl whitespace-pre-wrap leading-relaxed text-toned">
             {{ nutrition.aiAnalysis }}
@@ -122,6 +132,12 @@
   const nutrition = computed(() => shareData.value?.data)
   const user = computed(() => shareData.value?.user)
   const analysis = computed(() => nutrition.value?.aiAnalysisJson ?? null)
+  const highlights = computed(() =>
+    [
+      { title: t.value('workout_strengths'), points: analysis.value?.strengths },
+      { title: t.value('workout_areas_improve'), points: analysis.value?.areas_for_improvement }
+    ].filter((list) => list.points?.length)
+  )
 
   const error = computed(() => {
     if (fetchError.value) {

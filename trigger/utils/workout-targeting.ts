@@ -16,6 +16,7 @@ import {
 } from '../../shared/heart-rate-units'
 import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
 import { matchesSplit, splitPaceTarget } from '../../shared/planned-step-distance'
+import { isRampRange } from '../../shared/planned-step-reading'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
 type TargetStepMetric = 'power' | 'heartRate' | 'pace' | 'rpe'
@@ -187,15 +188,6 @@ function normalizeIntent(value: unknown): StepIntent | null {
   return STEP_INTENTS.includes(raw as StepIntent) ? (raw as StepIntent) : null
 }
 
-function shouldTreatRangeAsRamp(step: any, target: any): boolean {
-  if (!target?.range) return false
-  if (target.ramp === true) return true
-  const stepType = String(step?.type || '')
-    .trim()
-    .toLowerCase()
-  return stepType === 'warmup' || stepType === 'cooldown'
-}
-
 function defaultIntentForStepType(stepType: string | undefined): StepIntent {
   if (stepType === 'Warmup') return 'warmup'
   if (stepType === 'Cooldown') return 'cooldown'
@@ -343,7 +335,7 @@ function clampTargetInOwnUnits(
     const high = Math.max(0, roundFn(clampedMid + halfWidth))
     return {
       range: descending ? { start: high, end: low } : { start: low, end: high },
-      ramp: shouldTreatRangeAsRamp(step, target),
+      ramp: isRampRange(step, target),
       units: units || undefined
     }
   }
@@ -439,7 +431,7 @@ function clampTargetInOwnUnits(
       if (nextStart === null || nextEnd === null) return null
       return {
         range: { start: nextStart, end: nextEnd },
-        ramp: shouldTreatRangeAsRamp(step, target),
+        ramp: isRampRange(step, target),
         units
       }
     }

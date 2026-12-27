@@ -100,14 +100,14 @@ export function buildHeartRateChartSvg(
 /** The unbroken stretches of readings, thinned to about 240 samples in all. */
 function heartRateRuns(values: Array<number | null | undefined>) {
   const runs: Array<Array<{ index: number; value: number }>> = []
-  let isOpen = false
+  // Too short to see. A sensor that reports every few seconds only would else draw nothing but dots.
+  const shortGap = Math.max(3, values.length / 100)
   values.forEach((value, index) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-      isOpen = false
       return
     }
-    if (!isOpen) runs.push([])
-    isOpen = true
+    const last = runs.at(-1)?.at(-1)
+    if (!last || index - last.index - 1 > shortGap) runs.push([])
     runs.at(-1)!.push({ index, value })
   })
 

@@ -400,6 +400,20 @@ describe('what a step row shows', () => {
     expect(texts(wrapper)).toContain('250W')
   })
 
+  it('keeps a warm-up range steady when it says so, and takes it as a ramp when it does not', () => {
+    const range = (extra = {}) => ({
+      type: 'Warmup',
+      power: { range: { start: 0.4, end: 0.6 }, units: '%', ...extra }
+    })
+    const steps = [step('Steady', range({ ramp: false })), step('Open', range())]
+    const ramps = (props = {}) =>
+      (mountEditor({ steps, userFtp: 250, ...props }).vm as any).editedSteps.map(
+        (s: any) => s._isRamp
+      )
+    expect(ramps()).toEqual([false, true])
+    expect(ramps({ isImport: true })).toEqual([false, false])
+  })
+
   it('shows the power of a step among steps with a pace', () => {
     const wrapper = mountEditor({
       steps: [
