@@ -1,4 +1,5 @@
 import { titleWithoutAmounts, withoutAmounts } from './session-text'
+import { TSS_PER_HOUR } from './week-targets'
 
 /**
  * Validation and deterministic clamping for AI-generated training block weeks.
@@ -107,10 +108,21 @@ export function countExtraLoad(planned: number | null, locked: number, extra: nu
   return Math.round(Math.min(extra, remaining * (1 - MIN_REMAINING_SHARE)))
 }
 
-/** Whether the locked sessions alone come to the week's target, or leave no load for another one. */
+/**
+ * Whether the locked sessions alone come to the week's target, or leave no room for the shortest
+ * session, which the clamp would then take out.
+ */
 export function isCoveredByLocked(target: WeekVolumeTarget): boolean {
   const { volumeTargetMinutes, tssTarget, lockedMinutes, lockedTss } = target
-  if (tssTarget && (lockedTss || 0) >= tssTarget * TSS_TOLERANCE) return true
+  const shortestTss = (MIN_WORKOUT_MINUTES / 60) * TSS_PER_HOUR
+  if (tssTarget && lockedTss && lockedTss + shortestTss > tssTarget * TSS_TOLERANCE) return true
+  if (
+    volumeTargetMinutes &&
+    lockedMinutes &&
+    lockedMinutes + MIN_WORKOUT_MINUTES > volumeTargetMinutes * VOLUME_TOLERANCE
+  ) {
+    return true
+  }
   if (volumeTargetMinutes) return (lockedMinutes || 0) * VOLUME_TOLERANCE >= volumeTargetMinutes
   return Boolean(tssTarget) && (lockedTss || 0) * VOLUME_TOLERANCE >= tssTarget!
 }
@@ -143,9 +155,15 @@ export function isFarBelowTarget(
     Math.min(planned - taken, planned * freeShare, available) * MIN_COMPLETE_SHARE
   if (target.volumeTargetMinutes) {
     const scheduled = weekScheduledMinutes(week, target)
-    return isLow(target.volumeTargetMinutes, takenMinutes(target), scheduled, availableMinutes)
+    // Hard sessions that are locked, or a low TSS target, leave less time than the volume says.
+    const minutesForTss = target.tssTarget
+      ? (Math.max(0, target.tssTarget * TSS_TOLERANCE - takenTss(target)) / TSS_PER_HOUR) * 60
+      : Infinity
+    const available = Math.min(availableMinutes, minutesForTss)
+    return isLow(target.volumeTargetMinutes, takenMinutes(target), scheduled, available)
   }
-  if (!target.tssTarget) return false
+  // The TSS of a session is optional in an answer.
+  if (!target.tssTarget || !week.workouts?.some((w) => w.tssEstimate)) return false
   return isLow(target.tssTarget, takenTss(target), weekScheduledTss(week, target), Infinity)
 }
 

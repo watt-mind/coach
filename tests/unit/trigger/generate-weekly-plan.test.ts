@@ -1606,6 +1606,64 @@ describe('generateWeeklyPlan task', () => {
           expect(result.success).toBe(true)
         })
 
+        it('accepts a light week when what the athlete wrote about themselves can explain it', async () => {
+          const { getUserAiSettings } = await import('../../../server/utils/ai-user-settings')
+          vi.mocked(getUserAiSettings).mockResolvedValueOnce({
+            aiContext: 'I only have time for one short ride a week'
+          } as any)
+          const { result } = await run([short])
+          expect(result.success).toBe(true)
+        })
+
+        it('takes a light second answer when the first one ignored that less was asked for', async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          const generate = vi.mocked(generateStructuredAnalysis).mockReset()
+          const answers = [compliantDays, short]
+          generate.mockImplementation((async (...args: any[]) =>
+            args[3].operation === 'weekly_plan_instruction_check'
+              ? { violations: ['Too much'], setsLoad: false, wantsLess: true, requestedSports: [] }
+              : { days: structuredClone(answers.shift()) }) as any)
+          vi.mocked(prisma.trainingWeek.findUnique).mockResolvedValue(trainingWeek as any)
+          await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            userInstructions: 'I am tired, only something short'
+          })
+          const [args] = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]! as any
+          expect(args.data.map((w: any) => w.durationSec / 60)).toEqual([15])
+        })
+
+        it.each([
+          ['nearly the whole load', 365],
+          ['most of the load', 340]
+        ])('saves the week next to a locked session with %s', async (_name, tss) => {
+          onCalendar([
+            {
+              id: 'race',
+              date: new Date('2026-03-16'),
+              title: 'Hard ride',
+              type: 'Ride',
+              durationSec: 7200,
+              tss
+            }
+          ])
+          const { result } = await run(
+            [[day('2026-03-18', 90, 90), day('2026-03-20', 90, 90)]],
+            { anchorWorkoutIds: ['race'] },
+            { updatedAt: new Date('2027-01-02') }
+          )
+          expect(result.success).toBe(true)
+        })
+
+        it('saves a long and very easy week that was fitted to its low TSS target', async () => {
+          const { result } = await run(
+            [[day('2026-03-16', 180, 150), day('2026-03-18', 180, 150)]],
+            {},
+            { volumeTargetMinutes: 360, tssTarget: 40, updatedAt: new Date('2027-01-02') }
+          )
+          expect(result.success).toBe(true)
+        })
+
         it('keeps the existing workouts when a session stays far over the load', async () => {
           const { result, generate } = await run(
             [[day('2026-03-16', 15, 900)]],

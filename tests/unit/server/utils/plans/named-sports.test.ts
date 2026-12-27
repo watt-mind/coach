@@ -19,6 +19,17 @@ describe('sports named in instructions (CW-1516)', () => {
     ['週1回ロングライド', ['Ride']],
     ['ライトな練習、サポート', []],
     ['每周骑一次车', ['Ride']],
+    ['Swim on my rest day', ['Swim']],
+    ['Schwimmen statt am Ruhetag', ['Swim']],
+    ['休息日游泳', ['Swim']],
+    ['I cannot run but swim on Tuesday', ['Swim']],
+    ['No more than two swims', ['Swim']],
+    ['Nicht nur Radfahren', ['Ride']],
+    ['No swimming on my rest day', []],
+    ['Sin natación', []],
+    ['Tempolauf am Dienstag', ['Run']],
+    ['週2回ラン', ['Run']],
+    ['プランとバランス', []],
     [null, []]
   ])('reads %s', (text, expected) => {
     expect(namedPlanSports(text)).toEqual(expected)

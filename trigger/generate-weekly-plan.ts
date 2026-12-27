@@ -1452,9 +1452,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     const retryDays = newDaysOf(retryPlan)
     const isUsable = (days: any[]) => !isEmpty(days) && !isIncomplete(days)
+    // The second answer can be light because it does what the first one was refused for.
+    const isLightAsAsked =
+      instructionCheck.violations.length > 0 && instructionCheck.wantsLess && !isEmpty(retryDays)
     if (
       retryDays.length > 0 &&
-      (isUsable(retryDays) || (!isUsable(newDays) && minutesOf(retryDays) >= minutesOf(newDays)))
+      (isUsable(retryDays) ||
+        isLightAsAsked ||
+        (!isUsable(newDays) && minutesOf(retryDays) >= minutesOf(newDays)))
     ) {
       plan = retryPlan
       setNewDays(retryDays)
@@ -1581,7 +1586,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   ;(plan as any).trainingPlanId = targetWeeks[0]?.block?.trainingPlanId ?? null
 
   // A second answer that is as light can be what the athlete's words ask for.
-  const canBeLight = instructionCheck.wantsLess || Boolean(planInstructions)
+  const canBeLight =
+    instructionCheck.wantsLess || Boolean(planInstructions) || Boolean(aiSettings.aiContext?.trim())
   const isUnusable =
     workoutsToCreate.length === 0 ||
     isEmpty(newDays) ||
