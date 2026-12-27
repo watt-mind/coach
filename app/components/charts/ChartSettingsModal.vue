@@ -355,20 +355,17 @@
     // Before the request, so that a change made back while it runs is saved too
     saved = current
 
-    const currentGroupSettings = userStore.user?.dashboardSettings?.[props.groupKey] || {}
     try {
       await userStore.updateDashboardSettings({
         [props.groupKey]: {
-          ...currentGroupSettings,
-          [props.metricKey]: {
-            ...currentGroupSettings[props.metricKey],
-            // Only what was changed: a default saved along would stay when the default changes
-            ...Object.fromEntries(
-              Object.entries(settings.value).filter(
-                ([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])
-              )
-            )
-          }
+          // Only what was changed: a default saved along would stay when the default changes, and
+          // the rest can have been changed in another tab
+          [props.metricKey]: Object.fromEntries(
+            Object.entries(settings.value)
+              .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key]))
+              // Left out of the request, a cleared value would keep the stored one
+              .map(([key, value]) => [key, value ?? null])
+          )
         }
       })
     } catch (error) {

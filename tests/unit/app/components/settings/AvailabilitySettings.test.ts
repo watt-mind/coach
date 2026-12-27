@@ -132,3 +132,16 @@ describe('AvailabilitySettings save', () => {
     expect(save()(2)).toMatchObject({ ...windows, ...access, slots: [] })
   })
 })
+
+describe('AvailabilitySettings while saving', () => {
+  it('takes no input, which the reload would discard', async () => {
+    const { wrapper } = await mount()
+    expect(wrapper.attributes('inert')).toBeUndefined()
+
+    await wrapper.setProps({ loading: true })
+    expect(wrapper.attributes('inert')).toBeDefined()
+
+    await wrapper.setProps({ loading: false })
+    expect(wrapper.attributes('inert')).toBeUndefined()
+  })
+})

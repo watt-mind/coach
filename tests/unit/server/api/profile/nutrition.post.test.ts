@@ -33,7 +33,9 @@ vi.mock('../../../../../server/utils/date', () => ({
 }))
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { update: vi.fn() } }
+  prisma: {
+    $transaction: (run: any) => run({ user: { update: vi.fn() }, $queryRaw: vi.fn() })
+  }
 }))
 
 const VALID = { currentCarbMax: 60, ultimateCarbGoal: 90 }

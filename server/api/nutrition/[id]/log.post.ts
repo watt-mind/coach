@@ -155,8 +155,21 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Nutrition entry not found' })
   }
 
+  // Safe to repeat: a retry does it again, in case the first request stopped after saving
+  const refreshPlan = async (date: Date) => {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, date, { persist: true })
+      await nutritionPlanService.reconcileLoggedMealsForDate(userId, date, timezone)
+    } catch (err) {
+      console.error('[NutritionLog] Failed to trigger regeneration:', err)
+    }
+  }
+
   const savedItems = itemsOfEntry(nutrition, entryId)
-  if (savedItems.length > 0) return { success: true, itemsAdded: savedItems, hydration: [] }
+  if (savedItems.length > 0) {
+    await refreshPlan(new Date(`${dateStr}T00:00:00Z`))
+    return { success: true, itemsAdded: savedItems, hydration: [] }
+  }
 
   let itemNumber = 0
   const newItemId = () => (entryId ? `${entryId}-${++itemNumber}` : crypto.randomUUID())
@@ -352,6 +365,8 @@ export default defineEventHandler(async (event) => {
     itemsByDate[dateStr]!.hydrationLoggedAt = loggedAt
   }
 
+  const alreadySavedDates: Date[] = []
+
   // Save all dates of the entry or none: a retry can't tell which part of it is missing
   const saveDays = async (tx?: Prisma.TransactionClient) => {
     const inTransaction: [Prisma.TransactionClient?] = tx ? [tx] : []
@@ -379,6 +394,7 @@ export default defineEventHandler(async (event) => {
       const alreadySaved = itemsOfEntry(targetNutrition, entryId)
       if (alreadySaved.length > 0) {
         addedItems.push(...alreadySaved)
+        alreadySavedDates.push(targetDate)
         continue
       }
       const stored: any[] = []
@@ -509,15 +525,11 @@ export default defineEventHandler(async (event) => {
     }
 
     // REACTIVE: Trigger fueling plan update for the log date
-    try {
-      await metabolicService.calculateFuelingPlanForDate(userId, targetDate, { persist: true })
-      await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
-    } catch (err) {
-      console.error('[NutritionLog] Failed to trigger regeneration:', err)
-    }
+    await refreshPlan(targetDate)
 
     addedItems.push(...stored)
   }
+  for (const date of alreadySavedDates) await refreshPlan(date)
 
   return { success: true, itemsAdded: addedItems, hydration: hydrationUpdates }
 })

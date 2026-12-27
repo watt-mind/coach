@@ -3,7 +3,11 @@ import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
 import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
-import { mergeDashboardSettings } from '~~/shared/dashboard-settings'
+import {
+  CHART_GROUPS,
+  FIELD_CHART_GROUPS,
+  mergeDashboardSettings
+} from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 import {
   isTrialActive as isUserTrialActive,
@@ -119,17 +123,17 @@ export const useUserStore = defineStore('user', () => {
     // Track the same units that mergeDashboardSettings replaces independently.
     const changes = Object.keys(patch)
       .flatMap((key) =>
-        key === 'fitnessCharts' && patch.fitnessCharts
-          ? Object.keys(patch.fitnessCharts).map((chart) => ({ key: chart, chart: true }))
-          : [{ key, chart: false }]
+        CHART_GROUPS.includes(key) && patch[key]
+          ? Object.keys(patch[key]).map((chart) => ({ key: chart, group: key }))
+          : [{ key, group: null }]
       )
-      .map(({ key, chart }) => {
-        const id = (chart ? 'chart:' : 'setting:') + key
-        const value = (chart ? patch.fitnessCharts : patch)[key]
+      .map(({ key, group }) => {
+        const id = (group ? `chart:${group}:` : 'setting:') + key
+        const value = (group ? patch[group] : patch)[key]
         const saved = saves.get(id) ?? {
           latest: 0,
           confirmedAt: 0,
-          confirmed: (chart ? previous.fitnessCharts : previous)?.[key],
+          confirmed: (group ? previous[group] : previous)?.[key],
           pending: 0,
           latestFailed: false
         }
@@ -137,7 +141,7 @@ export const useUserStore = defineStore('user', () => {
         saved.latestFailed = false
         saved.pending++
         saves.set(id, saved)
-        return { id, key, chart, value, saved }
+        return { id, key, group, value, saved }
       })
 
     owner.dashboardSettings = mergeDashboardSettings(previous, patch)
@@ -157,9 +161,13 @@ export const useUserStore = defineStore('user', () => {
       })
       throw error
     } finally {
-      for (const { id, key, chart, value, saved } of changes) {
+      for (const { id, key, group, value, saved } of changes) {
         if (succeeded && request > saved.confirmedAt) {
-          saved.confirmed = value
+          // These send only the changed fields of a chart
+          saved.confirmed =
+            group && FIELD_CHART_GROUPS.includes(group)
+              ? { ...(saved.confirmed as object), ...value }
+              : value
           saved.confirmedAt = request
         }
         if (request === saved.latest) saved.latestFailed = !succeeded
@@ -167,7 +175,7 @@ export const useUserStore = defineStore('user', () => {
         if (!saved.latestFailed || owner !== user.value) continue
         // Only a late confirmation can change the rollback of a newer failure.
         if (request !== saved.latest && request !== saved.confirmedAt) continue
-        const current = chart ? owner.dashboardSettings.fitnessCharts : owner.dashboardSettings
+        const current = group ? owner.dashboardSettings[group] : owner.dashboardSettings
         if (saved.confirmed === undefined) Reflect.deleteProperty(current, key)
         else current[key] = saved.confirmed
       }

@@ -12,6 +12,7 @@ import {
 import { DEFAULT_NUTRITION_SETTINGS } from '../../utils/nutrition/default-settings'
 import { upcomingFuelingDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { prisma } from '../../utils/db'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -138,143 +139,156 @@ export default defineEventHandler(async (event) => {
     throw invalidInput(result.error.issues)
   }
 
-  // Relational checks. These settings only make sense as a set - a fuel-state trigger is legal on
-  // its own and nonsensical against its neighbour - so they are validated after the shape check,
-  // and against the *effective* settings: this endpoint accepts partial updates, so a request can
-  // invert a pair by moving only one half of it.
-  const stored = await nutritionSettingsRepository.getByUserId(userId)
   const { data } = result
-  const changesBaseCalories =
-    data.baseCaloriesMode !== undefined || data.nonExerciseBaseCalories !== undefined
-  const baseCalories =
-    data.nonExerciseBaseCalories === undefined
-      ? stored?.nonExerciseBaseCalories
-      : data.nonExerciseBaseCalories
-  if (
-    changesBaseCalories &&
-    (data.baseCaloriesMode ?? stored?.baseCaloriesMode) === 'MANUAL_NON_EXERCISE' &&
-    (baseCalories === null || baseCalories === undefined)
-  ) {
-    throw invalidInput([
+  // Locked, because a partial update is checked against what is stored: a parallel one would
+  // pass against the same old values, and the two together can contradict each other.
+  const { nutritionTrackingEnabled } = data
+  const settings = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+
+    // Relational checks. These settings only make sense as a set - a fuel-state trigger is legal on
+    // its own and nonsensical against its neighbour - so they are validated after the shape check,
+    // and against the *effective* settings: this endpoint accepts partial updates, so a request can
+    // invert a pair by moving only one half of it.
+    const stored = await nutritionSettingsRepository.getByUserId(userId, tx)
+    const changesBaseCalories =
+      data.baseCaloriesMode !== undefined || data.nonExerciseBaseCalories !== undefined
+    const baseCalories =
+      data.nonExerciseBaseCalories === undefined
+        ? stored?.nonExerciseBaseCalories
+        : data.nonExerciseBaseCalories
+    if (
+      changesBaseCalories &&
+      (data.baseCaloriesMode ?? stored?.baseCaloriesMode) === 'MANUAL_NON_EXERCISE' &&
+      (baseCalories === null || baseCalories === undefined)
+    ) {
+      throw invalidInput([
+        {
+          path: ['nonExerciseBaseCalories'],
+          message:
+            'nonExerciseBaseCalories is required when baseCaloriesMode is MANUAL_NON_EXERCISE'
+        }
+      ])
+    }
+
+    // Clients that send every setting back must not be refused for a list that was stored empty.
+    const sentMeals = result.data.mealPattern
+    const mealsStayEmpty =
+      sentMeals?.length === 0 &&
+      Array.isArray(stored?.mealPattern) &&
+      stored.mealPattern.length === 0
+    // A new record gets the defaults for what the request leaves out
+    const current = stored ?? DEFAULT_NUTRITION_SETTINGS
+    const relationalIssues: SettingsIssue[] = [
+      ...(sentMeals && !mealsStayEmpty ? validateMealPattern(sentMeals) : []),
+      // Zero would be read as not set. A stored one must not keep a client from saving the rest.
+      ...(data.sweatRate === 0 && stored?.sweatRate !== 0
+        ? [{ path: ['sweatRate'], message: 'Sweat rate must be above 0 L/h.' }]
+        : []),
+      ...validateFuelStates({
+        fuelState1Trigger: result.data.fuelState1Trigger ?? current?.fuelState1Trigger,
+        fuelState2Trigger: result.data.fuelState2Trigger ?? current?.fuelState2Trigger,
+        fuelState1Min: result.data.fuelState1Min ?? current?.fuelState1Min,
+        fuelState1Max: result.data.fuelState1Max ?? current?.fuelState1Max,
+        fuelState2Min: result.data.fuelState2Min ?? current?.fuelState2Min,
+        fuelState2Max: result.data.fuelState2Max ?? current?.fuelState2Max,
+        fuelState3Min: result.data.fuelState3Min ?? current?.fuelState3Min,
+        fuelState3Max: result.data.fuelState3Max ?? current?.fuelState3Max
+      })
+    ]
+
+    if (relationalIssues.length > 0) {
+      throw invalidInput(relationalIssues)
+    }
+
+    const {
+      bmr,
+      activityLevel,
+      baseCaloriesMode,
+      nonExerciseBaseCalories,
+      currentCarbMax,
+      ultimateCarbGoal,
+      baseProteinPerKg,
+      baseFatPerKg,
+      sweatRate,
+      sodiumTarget,
+      quickAddVolumes,
+      preWorkoutWindow,
+      postWorkoutWindow,
+      carbsPerHourLow,
+      carbsPerHourMedium,
+      carbsPerHourHigh,
+      carbScalingFactor,
+      fuelingSensitivity,
+      fuelState1Trigger,
+      fuelState1Min,
+      fuelState1Max,
+      fuelState2Trigger,
+      fuelState2Min,
+      fuelState2Max,
+      fuelState3Min,
+      fuelState3Max,
+      metabolicFloor,
+      enabledSupplements,
+      goalProfile,
+      targetAdjustmentPercent,
+      mealPattern,
+      dietaryProfile,
+      foodAllergies,
+      foodIntolerances,
+      lifestyleExclusions
+    } = result.data
+
+    // Update user model for global tracking preference
+    if (nutritionTrackingEnabled !== undefined) {
+      await tx.user.update({
+        where: { id: userId },
+        data: { nutritionTrackingEnabled }
+      })
+    }
+
+    return nutritionSettingsRepository.upsert(
+      userId,
       {
-        path: ['nonExerciseBaseCalories'],
-        message: 'nonExerciseBaseCalories is required when baseCaloriesMode is MANUAL_NON_EXERCISE'
-      }
-    ])
-  }
-
-  // Clients that send every setting back must not be refused for a list that was stored empty.
-  const sentMeals = result.data.mealPattern
-  const mealsStayEmpty =
-    sentMeals?.length === 0 && Array.isArray(stored?.mealPattern) && stored.mealPattern.length === 0
-  // A new record gets the defaults for what the request leaves out
-  const current = stored ?? DEFAULT_NUTRITION_SETTINGS
-  const relationalIssues: SettingsIssue[] = [
-    ...(sentMeals && !mealsStayEmpty ? validateMealPattern(sentMeals) : []),
-    // Zero would be read as not set. A stored one must not keep a client from saving the rest.
-    ...(data.sweatRate === 0 && stored?.sweatRate !== 0
-      ? [{ path: ['sweatRate'], message: 'Sweat rate must be above 0 L/h.' }]
-      : []),
-    ...validateFuelStates({
-      fuelState1Trigger: result.data.fuelState1Trigger ?? current?.fuelState1Trigger,
-      fuelState2Trigger: result.data.fuelState2Trigger ?? current?.fuelState2Trigger,
-      fuelState1Min: result.data.fuelState1Min ?? current?.fuelState1Min,
-      fuelState1Max: result.data.fuelState1Max ?? current?.fuelState1Max,
-      fuelState2Min: result.data.fuelState2Min ?? current?.fuelState2Min,
-      fuelState2Max: result.data.fuelState2Max ?? current?.fuelState2Max,
-      fuelState3Min: result.data.fuelState3Min ?? current?.fuelState3Min,
-      fuelState3Max: result.data.fuelState3Max ?? current?.fuelState3Max
-    })
-  ]
-
-  if (relationalIssues.length > 0) {
-    throw invalidInput(relationalIssues)
-  }
-
-  const {
-    nutritionTrackingEnabled,
-    bmr,
-    activityLevel,
-    baseCaloriesMode,
-    nonExerciseBaseCalories,
-    currentCarbMax,
-    ultimateCarbGoal,
-    baseProteinPerKg,
-    baseFatPerKg,
-    sweatRate,
-    sodiumTarget,
-    quickAddVolumes,
-    preWorkoutWindow,
-    postWorkoutWindow,
-    carbsPerHourLow,
-    carbsPerHourMedium,
-    carbsPerHourHigh,
-    carbScalingFactor,
-    fuelingSensitivity,
-    fuelState1Trigger,
-    fuelState1Min,
-    fuelState1Max,
-    fuelState2Trigger,
-    fuelState2Min,
-    fuelState2Max,
-    fuelState3Min,
-    fuelState3Max,
-    metabolicFloor,
-    enabledSupplements,
-    goalProfile,
-    targetAdjustmentPercent,
-    mealPattern,
-    dietaryProfile,
-    foodAllergies,
-    foodIntolerances,
-    lifestyleExclusions
-  } = result.data
-
-  // Update user model for global tracking preference
-  if (nutritionTrackingEnabled !== undefined) {
-    await prisma.user.update({
-      where: { id: userId },
-      data: { nutritionTrackingEnabled }
-    })
-  }
-
-  const settings = await nutritionSettingsRepository.upsert(userId, {
-    bmr,
-    activityLevel,
-    baseCaloriesMode,
-    nonExerciseBaseCalories,
-    currentCarbMax,
-    ultimateCarbGoal,
-    baseProteinPerKg,
-    baseFatPerKg,
-    sweatRate,
-    sodiumTarget,
-    quickAddVolumes,
-    preWorkoutWindow,
-    postWorkoutWindow,
-    carbsPerHourLow,
-    carbsPerHourMedium,
-    carbsPerHourHigh,
-    carbScalingFactor,
-    fuelingSensitivity,
-    fuelState1Trigger,
-    fuelState1Min,
-    fuelState1Max,
-    fuelState2Trigger,
-    fuelState2Min,
-    fuelState2Max,
-    fuelState3Min,
-    fuelState3Max,
-    metabolicFloor,
-    enabledSupplements,
-    goalProfile,
-    targetAdjustmentPercent,
-    mealPattern,
-    dietaryProfile,
-    foodAllergies,
-    foodIntolerances,
-    lifestyleExclusions
-  })
+        bmr,
+        activityLevel,
+        baseCaloriesMode,
+        nonExerciseBaseCalories,
+        currentCarbMax,
+        ultimateCarbGoal,
+        baseProteinPerKg,
+        baseFatPerKg,
+        sweatRate,
+        sodiumTarget,
+        quickAddVolumes,
+        preWorkoutWindow,
+        postWorkoutWindow,
+        carbsPerHourLow,
+        carbsPerHourMedium,
+        carbsPerHourHigh,
+        carbScalingFactor,
+        fuelingSensitivity,
+        fuelState1Trigger,
+        fuelState1Min,
+        fuelState1Max,
+        fuelState2Trigger,
+        fuelState2Min,
+        fuelState2Max,
+        fuelState3Min,
+        fuelState3Max,
+        metabolicFloor,
+        enabledSupplements,
+        goalProfile,
+        targetAdjustmentPercent,
+        mealPattern,
+        dietaryProfile,
+        foodAllergies,
+        foodIntolerances,
+        lifestyleExclusions
+      },
+      tx
+    )
+  }, USER_LOCK_TRANSACTION)
 
   const recalculationFailed = await recalculatePlans(userId, nutritionTrackingEnabled)
 

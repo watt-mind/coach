@@ -845,7 +845,10 @@ describe('POST /api/nutrition/:id/log', () => {
     const day = vi.mocked(nutritionRepository.create).mock.calls[0]![0] as any
 
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue(day)
+    vi.mocked(nutritionPlanService.reconcileLoggedMealsForDate).mockClear()
     await expect(send()).resolves.toMatchObject({ success: true, itemsAdded: day.lunch })
+    // The first request may have stopped before it got that far
+    expect(nutritionPlanService.reconcileLoggedMealsForDate).toHaveBeenCalledOnce()
     expect(generateStructuredAnalysis).toHaveBeenCalledTimes(1)
     expect(assertQuotaAllowed).toHaveBeenCalledTimes(1)
 

@@ -24,14 +24,16 @@ describe('POST /api/analytics/dashboards', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
-    vi.stubGlobal('prisma', {
+    const client = {
       dashboard: {
         findFirst: mocks.findFirst,
         update: mocks.update,
         create: mocks.create,
         count: vi.fn().mockResolvedValue(1)
-      }
-    })
+      },
+      $queryRaw: vi.fn()
+    }
+    vi.stubGlobal('prisma', { ...client, $transaction: (run: any) => run(client) })
     mocks.findFirst.mockResolvedValue({
       id,
       layout: [{ _meta: { type: 'dashboard-scope', scope, dateRange: range } }]

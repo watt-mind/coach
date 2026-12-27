@@ -199,13 +199,13 @@ export default defineEventHandler(async (event) => {
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
 
-  // Identified items make the upload an addition to the day. An item without an ID in it needs one
+  // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
   // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
   // within the athlete's day.
-  const isIdentified = items.some((item) => item.id)
+  const append = event.context.authType === 'oauth' || items.some((item) => item.id)
   const repeats = new Map<string, number>()
   const entries = items.map((item) => {
-    if (item.id || !isIdentified) return item
+    if (item.id || !append) return item
     const content = JSON.stringify([targetDate, item])
     const repeat = repeats.get(content) ?? 0
     repeats.set(content, repeat + 1)
@@ -252,7 +252,18 @@ export default defineEventHandler(async (event) => {
     mealGroups[bestBucket].push(enrichedItem)
   }
 
-  const append = event.context.authType === 'oauth' || clientIds.size > 0
+  // Safe to repeat: a retry does it again, in case the first request stopped after saving
+  const refreshPlan = async () => {
+    try {
+      await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
+        persist: true
+      })
+      await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
+    } catch (err) {
+      console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
+    }
+  }
+
   // IDs and buckets are fixed above; each retry merges against a fresh committed day.
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -269,8 +280,10 @@ export default defineEventHandler(async (event) => {
           }
       }
       replay = entries.every((item) => item.id && storedIds.has(item.id))
-      if (replay && rawJson === undefined && Object.keys(totals).length === 0)
+      if (replay && rawJson === undefined && Object.keys(totals).length === 0) {
+        await refreshPlan()
         return { success: true, data: existing }
+      }
     }
     // Identified items are incremental logs. Unidentified session/API-key uploads
     // retain the replace-by-source behavior for the meals they supply.
@@ -339,14 +352,7 @@ export default defineEventHandler(async (event) => {
   }
 
   // 7. REACTIVE: Recalculate fueling plan
-  try {
-    await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-      persist: true
-    })
-    await nutritionPlanService.reconcileLoggedMealsForDate(userId, targetDate, timezone)
-  } catch (err) {
-    console.error('[NutritionUpload] Failed to trigger plan regeneration:', err)
-  }
+  await refreshPlan()
 
   return {
     success: true,
