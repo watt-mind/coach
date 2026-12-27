@@ -311,8 +311,13 @@ export async function linkWorkoutToMatchingPlannedWorkout(workout: WorkoutForPla
   }
   if (result.linked || result.reason !== 'stale_match') return result
 
-  // Another import may have taken the first choice while another session is still free.
-  const second = await tryMatchingPlan(workout)
+  // Another import may have taken the first choice while another session is still free, or the
+  // activity itself was edited.
+  const current = await prisma.workout.findFirst({
+    where: { id: workout.id, userId: workout.userId },
+    select: { date: true, type: true, durationSec: true }
+  })
+  const second = await tryMatchingPlan({ ...workout, ...current })
   return !second.linked && second.reason === 'no_match' ? result : second
 }
 
@@ -421,6 +426,10 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
     await lockUser(tx, workout.userId)
     const free = {
       id: { in: legIds },
+      // What they were chosen by: an edit can have made one of them another activity.
+      OR: legs
+        .filter(({ id }) => legIds.includes(id))
+        .map(({ id, date, type, durationSec }) => ({ id, date, type, durationSec })),
       userId: workout.userId,
       plannedWorkoutId: null,
       autoLinkDisabledAt: null,
@@ -490,7 +499,9 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
       where: {
         id: workout.id,
         userId: workout.userId,
-        date: workout.date
+        date: workout.date,
+        type: workout.type,
+        durationSec: workout.durationSec
       },
       select: {
         plannedWorkoutId: true,
@@ -500,7 +511,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
       }
     })
 
-    // The activity may have been unlinked or hidden as a duplicate since it was read.
+    // The activity may have been edited, unlinked or hidden as a duplicate since it was read.
     if (
       !currentWorkout ||
       currentWorkout.plannedWorkoutId ||

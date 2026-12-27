@@ -865,6 +865,12 @@ describe('queueMovedPlannedWorkouts', () => {
       where: { entityId: { in: ['w1', 'w2'] }, operation: 'UPDATE', status: 'PENDING' },
       data: { status: 'SUPERSEDED' }
     })
+    // An edit saved after the workouts were read has queued a newer revision.
+    expect(vi.mocked(prisma.syncQueue.updateMany).mock.calls[0]![0].where!.OR).toEqual([
+      { structureRevision: null },
+      { entityId: 'w1', structureRevision: { lte: 3 } },
+      { entityId: 'w2', structureRevision: { lte: 0 } }
+    ])
     expect(queueSyncOperation).toHaveBeenCalledTimes(2)
     expect(vi.mocked(queueSyncOperation).mock.calls[0]![0]).toMatchObject({
       entityId: 'w1',

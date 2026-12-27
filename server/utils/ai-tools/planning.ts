@@ -52,6 +52,7 @@ import {
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
 import { hasActiveStructureGenerationRun } from '../structure-generation-run'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import {
   buildStructureGenerationMessage,
   enqueuePlannedWorkoutStructureGeneration,
@@ -940,16 +941,19 @@ const requiresSeenSchedule = <T extends z.ZodTypeAny>(
 class StructureChanged extends Error {}
 
 async function saveStructureEdit(
+  userId: string,
   options: Parameters<typeof writeCanonicalPlannedWorkoutStructure>[0],
-  replaceGeneration?: { userId: string; revision: number }
+  replaceGeneration?: { revision: number }
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
+      // A generation that starts now locks the same workout and runs in another order.
+      await lockUser(tx, userId)
       if (replaceGeneration) {
         const { count } = await tx.plannedWorkout.updateMany({
           where: {
             id: options.plannedWorkoutId,
-            userId: replaceGeneration.userId,
+            userId,
             structureRevision: replaceGeneration.revision
           },
           data: { generationRevision: { increment: 1 } }
@@ -960,7 +964,7 @@ async function saveStructureEdit(
       // Superseding a generation happens before the revision check. Roll it back on conflict.
       if (write.stale) throw new StructureChanged()
       return write
-    })
+    }, USER_LOCK_TRANSACTION)
   } catch (error) {
     if (error instanceof StructureChanged) return { stale: true as const, workout: undefined }
     throw error
@@ -1507,6 +1511,7 @@ export const planningTools = (
       const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
       const write = await saveStructureEdit(
+        userId,
         {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
@@ -1523,7 +1528,7 @@ export const planningTools = (
             expectedStructureRevision: structure_revision
           })
         },
-        replacesGeneration ? { userId, revision: existing.structureRevision } : undefined
+        replacesGeneration ? { revision: existing.structureRevision } : undefined
       )
       if (!write) {
         return refuseWrite({
@@ -1618,7 +1623,7 @@ export const planningTools = (
         const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
         writing = true
-        const write = await saveStructureEdit({
+        const write = await saveStructureEdit(userId, {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
