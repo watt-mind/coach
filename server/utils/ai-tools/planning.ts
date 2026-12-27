@@ -204,15 +204,20 @@ function getMovedMeanwhileResult(
     args.current_time_of_day !== undefined &&
     !matchesStartTime(workout.startTime, args.current_time_of_day)
   ) {
-    const [now, seen] = [readClock(workout.startTime), chatStartTime(args.current_time_of_day)]
-    const describeTime = (time: string | null) => (time ? `at ${time}` : 'without a start time')
+    const now = chatStartTime(workout.startTime ?? '')
+    const seen = chatStartTime(args.current_time_of_day)
     if (seen === null || now === null)
       return refuseWrite({
         success: false,
         error:
           'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.'
       })
-    return refuse(describeTime(now), 'current_time_of_day ' + describeTime(seen))
+    const error = !now
+      ? `This workout is now scheduled without a start time. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+      : !seen
+        ? `This workout now starts at ${now}. The request assumed no start time. Nothing was changed. Ask the athlete before moving it.`
+        : `This workout now starts at ${now}. The request assumed a start at ${seen}. Nothing was changed. Ask the athlete before moving it.`
+    return refuseWrite({ success: false, error })
   }
   return null
 }

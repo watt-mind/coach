@@ -2215,6 +2215,8 @@ describe('changes from the chat (CW-1411)', () => {
       at('12:00')
       const refused = await run(name, { ...args, current_time_of_day: '08:00' })
       expect(refused).toMatchObject({ success: false, error: expect.stringContaining('at 12:00') })
+      expect(refused.error).toContain('start at 08:00')
+      expect(refused.error).not.toContain('current_time_of_day')
       expect(await run(name, { ...args, current_time_of_day: '' })).toMatchObject({
         success: false
       })
