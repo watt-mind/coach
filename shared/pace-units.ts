@@ -37,6 +37,10 @@ const speedFactor = (unit: unknown) =>
 /** Whether a unit is a speed, not a time per distance. */
 export const isSpeedUnit = (unit: unknown) => speedFactor(unit) !== undefined
 
+export function isRelativePaceUnit(unit: string) {
+  return ['pace', '%pace', '%', 'relative', 'threshold_pace', 'percentpace'].includes(unit)
+}
+
 /** No one is faster, so a pace that would be is written in seconds. */
 const FASTEST_MPS = 25
 

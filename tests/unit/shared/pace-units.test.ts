@@ -65,3 +65,17 @@ describe('paceToMps', () => {
 it.each(['km per hour', 'kilometers per hour', 'kilometres per hour'])('reads 18 %s', (unit) => {
   expect(paceToMps(18, unit)).toBe(5)
 })
+
+it.each([
+  ['%pace', 0.8],
+  ['%', 80],
+  ['Pace', 80],
+  ['threshold_pace', 80],
+  ['percentpace', 80]
+])('times and rates a kilometre at %s %s of 4 m/s', (units, value) => {
+  const steps = [{ distance: 1000, pace: { units, value } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+  expect(
+    computeStructuredWorkoutMetrics({ steps }, { refs, workoutType: 'Run', fallbackOrder: ['pace'] })
+  ).toMatchObject({ durationSec: 313, tss: 6, workIntensity: 0.83 })
+})

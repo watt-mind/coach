@@ -21,7 +21,7 @@ import {
   splitPaceTarget,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
-import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
+import { isRelativePaceUnit, isSpeedUnit, paceToMps } from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
@@ -232,6 +232,7 @@ export function toIntensityFactorFromTarget(
     if (bounds) return clamp((bounds.start + bounds.end) / 2)
     return clamp(0.45 + Math.max(1, Math.min(7, value)) * 0.1)
   }
+  if (isRelativePaceUnit(units)) return clamp(valueRaw > 3 ? valueRaw / 100 : valueRaw)
   const metersPerSecond = paceValueToMps(value)
   if (metersPerSecond !== null && refs.thresholdPace > 0)
     return clamp(metersPerSecond / refs.thresholdPace)

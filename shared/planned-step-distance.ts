@@ -1,4 +1,4 @@
-import { isSpeedUnit, paceToMps } from './pace-units'
+import { isRelativePaceUnit, isSpeedUnit, paceToMps } from './pace-units'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -159,10 +159,8 @@ export function inferStepSpeedMps(
     .trim()
     .toLowerCase()
   if (units.includes('/') || isSpeedUnit(units)) return paceToMps(value, units)
-  if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
+  if (isRelativePaceUnit(units) && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
-  if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
-    return (value / 100) * refs.thresholdPace
 
   return null
 }
