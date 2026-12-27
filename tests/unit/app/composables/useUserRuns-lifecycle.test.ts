@@ -280,8 +280,9 @@ describe('useUserRuns socket ownership', () => {
   it.each([
     ['its result', 'EXECUTING', { status: 'COMPLETED', output: { ok: 1 } }, 'COMPLETED'],
     ['a started run whose result was cleared', 'EXECUTING', null, 'COMPLETED'],
-    ['a run removed while it waited', 'QUEUED', null, 'CANCELED'],
-    ['a postponed run that was removed', 'DELAYED', null, 'CANCELED']
+    ['a run that ended and was cleared while the tab slept', 'QUEUED', null, 'COMPLETED'],
+    ['a postponed run that ran and was cleared', 'DELAYED', null, 'COMPLETED'],
+    ['a run that was cancelled', 'QUEUED', { status: 'CANCELED' }, 'CANCELED']
   ])(
     'learns how a run ended that the list no longer names: %s',
     async (_c, was, answer, status) => {
@@ -396,5 +397,46 @@ describe('useUserRuns socket ownership', () => {
     session.value = { user: { id: 'B' } }
     await flush()
     expect(fetch.mock.calls.filter(([url]) => url === '/api/runs/active')).toHaveLength(2)
+  })
+
+  it('reloads once per lost connection, after the server has accepted the new one', async () => {
+    const reload = vi.fn()
+    const refresh = vi.fn()
+    vi.stubGlobal('useNotificationStore', () => ({ reload }))
+    scope.run(() => (api as any).useRealtimeEvents().onReconnect(refresh))
+    await flush()
+    await FakeSocket.peers[0]!.open()
+    receive(FakeSocket.peers[0]!, { type: 'authenticated', userId: 'A' })
+    expect(refresh).not.toHaveBeenCalled()
+
+    FakeSocket.peers[0]!.closed()
+    await vi.advanceTimersByTimeAsync(3000)
+    await FakeSocket.peers[1]!.open()
+    expect(refresh).not.toHaveBeenCalled()
+    receive(FakeSocket.peers[1]!, { type: 'authenticated', userId: 'A' })
+    receive(FakeSocket.peers[1]!, { type: 'authenticated', userId: 'A' })
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('marks the notification of an opened toast as read and follows other devices', async () => {
+    const add = vi.fn()
+    const store = { addNotification: () => true, markAsRead: vi.fn(), applyRead: vi.fn() }
+    vi.stubGlobal('useNotificationStore', () => store)
+    vi.stubGlobal('useToast', () => ({ add }))
+    vi.stubGlobal('useAppNotificationText', () => (text: string) => text)
+    vi.stubGlobal('navigateTo', vi.fn())
+    scope.run(() => api.useUserRuns())
+    await flush()
+    const socket = FakeSocket.peers[0]!
+    receive(socket, {
+      type: 'notification_new',
+      notification: { id: 'n1', title: 'a', message: 'b', link: '/reports' }
+    })
+    add.mock.calls[0]![0].onClick()
+    expect(store.markAsRead).toHaveBeenCalledWith('n1')
+
+    receive(socket, { type: 'notification_read', id: 'n1' })
+    expect(store.applyRead).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1' }))
   })
 })

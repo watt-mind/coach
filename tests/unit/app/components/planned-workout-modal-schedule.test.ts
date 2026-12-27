@@ -80,6 +80,24 @@ describe('planned workout modal (CW-1410)', () => {
     expect(vm.isOnFutureDay).toBe(false)
   })
 
+  it('can be marked as done once its day has come, while it stays open', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    vi.setSystemTime(new Date('2026-12-30T23:59:50Z'))
+    try {
+      const wrapper = await mountModal()
+      const vm = wrapper.vm as any
+      await wrapper.setProps({ plannedWorkout: planned('w1', '2026-12-31') })
+      expect(vm.isOnFutureDay).toBe(true)
+
+      // Past midnight in every timezone
+      await vi.advanceTimersByTimeAsync(26 * 3_600_000)
+      expect(vm.isOnFutureDay).toBe(false)
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('refreshes and closes an outdated view', async () => {
     const outdated = Object.assign(new Error('409'), { statusCode: 409 })
     const wrapper = await saveTime(

@@ -145,4 +145,40 @@ describe('calendar page (CW-1410)', () => {
       calendar.activities.splice(1)
     }
   })
+
+  it('finds a session by the sport and status that the list shows', async () => {
+    calendar.activities.push({
+      id: 'r1',
+      source: 'completed',
+      type: 'VirtualRide',
+      status: 'completed_plan',
+      title: 'Tempo',
+      date: '2026-12-09T10:00:00.000Z'
+    } as any)
+    try {
+      const vm = await mountPage()
+      for (const search of ['Virtual Ride', 'virtualride', 'Completed Plan']) {
+        vm.tableSearch = search
+        expect(vm.sortedActivities.map((a: any) => a.id)).toEqual(['r1'])
+      }
+    } finally {
+      calendar.activities.splice(1)
+    }
+  })
+
+  it('reloads the open workout and closes it once it is deleted', async () => {
+    const vm = await mountPage()
+    vm.selectedPlannedWorkout = { id: 'w1', date: '2026-12-08' }
+    vm.showPlannedWorkoutModal = true
+
+    fetchMock.mockImplementationOnce(async () => ({ id: 'w1', date: '2026-12-10' }))
+    await vm.refreshQuickView()
+    expect(vm.selectedPlannedWorkout.date).toBe('2026-12-10')
+
+    fetchMock.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('gone'), { statusCode: 404 })
+    })
+    await vm.refreshQuickView()
+    expect(vm.showPlannedWorkoutModal).toBe(false)
+  })
 })

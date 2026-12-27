@@ -250,6 +250,38 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     })
   })
 
+  it('drops a background answer that is older than the shown one', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    let answerSlow!: (value: unknown) => void
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerSlow = resolve)))
+    const slow = page.fetchWorkout({ silent: true })
+    fetchMock.mockImplementationOnce(async () =>
+      buildWorkoutResponse({ workout: { title: 'New' } })
+    )
+    await page.fetchWorkout({ silent: true })
+
+    answerSlow(buildWorkoutResponse({ workout: { title: 'Old' } }))
+    await slow
+
+    expect(page.workout.title).toBe('New')
+  })
+
+  it('shows that a workout deleted elsewhere is gone, and keeps it on other errors', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('down'), { statusCode: 502 }))
+    await page.refreshChangedWorkout()
+    expect(page.workout).not.toBeNull()
+
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await page.refreshChangedWorkout()
+    expect(page.workout).toBeNull()
+    expect(page.loadError.statusCode).toBe(404)
+  })
+
   it('loads the fueling again after a schedule change (CW-1410)', async () => {
     const wrapper = await mountPage()
     const page = proxyRefs((wrapper as any).setupState) as any

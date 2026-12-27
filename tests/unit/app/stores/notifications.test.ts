@@ -47,3 +47,20 @@ it('keeps a read item read on late delivery of its creation event', async () => 
   expect(store.notifications[0]?.read).toBe(true)
   expect(store.unreadCount).toBe(0)
 })
+
+it('loads again only when another device read something this one shows as unread', async () => {
+  const answer = { notifications: [item('a')], total: 1, unreadCount: 1 }
+  const fetch = vi.fn().mockResolvedValue(answer)
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications()
+
+  store.applyRead({ id: 'a' })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+
+  store.notifications[0]!.read = true
+  store.applyRead({ id: 'a' })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

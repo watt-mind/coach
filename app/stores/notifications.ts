@@ -49,8 +49,19 @@ export const useNotificationStore = defineStore('notifications', () => {
     }
   }
 
-  if (import.meta.client)
-    useEventListener(window, 'focus', () => fetchNotifications(currentPage, currentLimit))
+  /** Loads the shown page again, for what was missed. */
+  const reload = () => fetchNotifications(currentPage, currentLimit)
+
+  if (import.meta.client) useEventListener(window, 'focus', reload)
+
+  /** Something was marked as read, here or on another device. */
+  const applyRead = ({ id, all }: { id?: string; all?: boolean }) => {
+    const isKnown = all
+      ? unreadCount.value === 0
+      : notifications.value.some((n) => n.id === id && n.read)
+    // An answer on its way can still hold the old state
+    if (loading.value || !isKnown) void reload()
+  }
 
   const markAsRead = async (id: string) => {
     const n = notifications.value.find((n) => n.id === id)
@@ -142,6 +153,8 @@ export const useNotificationStore = defineStore('notifications', () => {
     fetchNotifications,
     markAsRead,
     markAllAsRead,
-    addNotification
+    addNotification,
+    applyRead,
+    reload
   }
 })

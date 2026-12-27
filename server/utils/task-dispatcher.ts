@@ -859,6 +859,24 @@ export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
     .slice(0, limit)
 }
 
+const canceledRunKey = (rawId: string) => `task-runs:canceled:${rawId}`
+
+/** A cancelled job is removed. This tells it apart from one that ran and was cleared later. */
+async function rememberCanceledRun(rawId: string, userIds: string[]) {
+  try {
+    await getRedisConnection().set(canceledRunKey(rawId), userIds.join(','), 'EX', 7 * 86_400)
+  } catch (error) {
+    console.warn(`Failed to remember the cancellation of run ${rawId}:`, error)
+  }
+}
+
+export async function wasTaskRunCanceled(runId: string, userId: string): Promise<boolean> {
+  const { driver, rawId } = parseTaskRunId(runId)
+  if (driver !== 'redis') return false
+  const userIds = await getRedisConnection().get(canceledRunKey(rawId))
+  return Boolean(userIds?.split(',').includes(userId))
+}
+
 export async function cancelTaskRun(
   runId: string
 ): Promise<{ canceled: boolean; reason?: string }> {
@@ -873,6 +891,7 @@ export async function cancelTaskRun(
     }
     await job.remove({ removeChildren: true })
     const taggedUserIds = extractUserIdsFromTags(redisJobTags(job))
+    await rememberCanceledRun(rawId, taggedUserIds)
     if (taggedUserIds.length > 0) {
       await Promise.all(
         taggedUserIds.map((userId) =>
