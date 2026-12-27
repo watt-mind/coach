@@ -317,11 +317,15 @@
             <UFormField
               :label="t('wellness_edit_skin_temp')"
               name="skinTemp"
-              :description="t('wellness_edit_skin_temp_help')"
+              :description="
+                isAbsoluteSkinTemperature(wellness?.skinTemp)
+                  ? undefined
+                  : t('wellness_edit_skin_temp_help')
+              "
             >
               <UInput v-model="state.skinTemp" inputmode="decimal" class="w-full">
                 <template #trailing>
-                  <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_deg') }}</span>
+                  <span class="text-xs text-muted pr-2">{{ units.skinTemp.label }}</span>
                 </template>
               </UInput>
             </UFormField>
@@ -439,8 +443,10 @@
     bodyValue,
     bodyValueToStored,
     bodyLengthUnit,
-    bodyWeightUnit
+    bodyWeightUnit,
+    skinTemperatureUnit
   } from '~/utils/display-units'
+  import { isAbsoluteSkinTemperature } from '~/utils/metrics'
   import type { BodyUnit } from '~/utils/display-units'
   import { BODY_RANGES, impossibleFields, isOutOfRange } from '#shared/body-ranges'
 
@@ -461,6 +467,7 @@
   const { formatDateUTC } = useFormat()
   const userStore = useUserStore()
   const units = computed(() => ({
+    skinTemp: skinTemperatureUnit(userStore.profile?.temperatureUnits, props.wellness?.skinTemp),
     weight: bodyWeightUnit(userStore.profile?.weightUnits),
     abdomen: bodyLengthUnit(userStore.profile?.heightUnits)
   }))
@@ -566,16 +573,20 @@
       state.lactate = numberOrEmpty(props.wellness.lactate)
       state.menstrualPhase = stringOrEmpty(props.wellness.menstrualPhase)
       state.respiration = numberOrEmpty(props.wellness.respiration)
-      state.skinTemp = numberOrEmpty(props.wellness.skinTemp)
+      state.skinTemp = measurementOrEmpty(props.wellness.skinTemp, units.value.skinTemp)
       state.systolic = numberOrEmpty(props.wellness.systolic)
       state.vo2max = numberOrEmpty(props.wellness.vo2max)
       openedBody = formBody()
       openedId = props.wellness.id
       openedState = { ...state }
       // Units that arrive late change the fields, not what the athlete measured
-      for (const key of ['weight', 'abdomen'] as const) {
+      for (const key of ['weight', 'abdomen', 'skinTemp'] as const) {
         if (!openedUnits || !(key in unsaved)) continue
-        if (openedUnits[key].factor === units.value[key].factor) continue
+        if (
+          openedUnits[key].factor === units.value[key].factor &&
+          openedUnits[key].offset === units.value[key].offset
+        )
+          continue
         unsaved[key] = measurementOrEmpty(
           parseMeasurement(unsaved[key], openedUnits[key]),
           units.value[key]
@@ -668,7 +679,7 @@
       lactate: parseNumberInput(state.lactate),
       menstrualPhase: parseStringOrNull(state.menstrualPhase),
       respiration: parseNumberInput(state.respiration),
-      skinTemp: parseNumberInput(state.skinTemp),
+      skinTemp: parseMeasurement(state.skinTemp, units.value.skinTemp),
       systolic: parseIntOrNull(state.systolic),
       vo2max: parseNumberInput(state.vo2max)
     }

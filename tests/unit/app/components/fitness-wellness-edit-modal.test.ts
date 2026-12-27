@@ -163,6 +163,26 @@ describe('FitnessWellnessEditModal', () => {
     })
   })
 
+  it.each([
+    [0.5, '0.9', '1.8', 1],
+    [32, '89.6', '91.4', 33]
+  ] as const)(
+    'edits a skin reading of %s °C in Fahrenheit',
+    async (skinTemp, shown, typed, expected) => {
+      const store = useUserStore()
+      store.profile = { temperatureUnits: 'Fahrenheit' } as any
+      try {
+        const { wrapper, save } = await open({ ...stored, skinTemp })
+        const input = wrapper.get<HTMLInputElement>('input[name="skinTemp"]')
+        expect(input.element.value).toBe(shown)
+        expect(wrapper.text()).toContain('°F')
+        await input.setValue(typed)
+        expect(await save()).toEqual({ skinTemp: expected })
+      } finally {
+        store.profile = null
+      }
+    }
+  )
   it('shows calculated load with one decimal', async () => {
     const { wrapper } = await open({ ...stored, ctl: 41.23456789012345 })
     const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
