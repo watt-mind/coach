@@ -158,7 +158,7 @@
   "template_unresolved": "Este entrenamiento tiene objetivos sin unidad.",
   "planned_structure_unresolved": "Este entrenamiento tiene objetivos sin unidad.",
   "export_unresolved": "Este entrenamiento tiene objetivos sin unidad.",
-  "workout_unresolved": "Este entrenamiento tiene objetivos sin unidad.",
+  "workout_unresolved": "En el entrenamiento «{title}» hay objetivos sin unidad de medida.",
   "structure_generating": "Aún se está generando la estructura. Espera a que termine o regenérala antes de editar.",
   "structure_changed": "Este entrenamiento cambió después de que lo abrieras. Vuelve a cargarlo antes de guardar.",
   "structure_no_steps": "No se encontraron pasos en el texto. Empieza cada paso con \"-\", por ejemplo \"- 10m 60%\".",

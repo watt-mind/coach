@@ -158,7 +158,7 @@
   "template_unresolved": "Alcuni obiettivi di questo allenamento non hanno unità.",
   "planned_structure_unresolved": "Alcuni obiettivi di questo allenamento non hanno unità.",
   "export_unresolved": "Alcuni obiettivi di questo allenamento non hanno unità.",
-  "workout_unresolved": "Alcuni obiettivi di questo allenamento non hanno unità.",
+  "workout_unresolved": "Nell’allenamento «{title}» mancano le unità di misura di alcuni obiettivi.",
   "structure_generating": "La struttura di questo allenamento è ancora in generazione. Attendi o rigenerala prima di modificarla.",
   "structure_changed": "Questo allenamento è cambiato dopo che lo hai aperto. Ricaricalo prima di salvare.",
   "structure_no_steps": "Nessun passaggio trovato nel testo. Inizia ogni passaggio con \"-\", ad esempio \"- 10m 60%\".",

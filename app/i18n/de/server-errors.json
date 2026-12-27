@@ -158,7 +158,7 @@
   "template_unresolved": "Einige Zielwerte dieses Workouts haben keine Einheit.",
   "planned_structure_unresolved": "Einige Zielwerte dieses Workouts haben keine Einheit.",
   "export_unresolved": "Einige Zielwerte dieses Workouts haben keine Einheit.",
-  "workout_unresolved": "Einige Zielwerte dieses Workouts haben keine Einheit.",
+  "workout_unresolved": "Im Training „{title}“ fehlen bei einigen Zielwerten die Einheiten.",
   "structure_generating": "Die Struktur dieses Workouts wird noch erstellt. Warte, bis sie fertig ist, oder erstelle sie neu, bevor du sie bearbeitest.",
   "structure_changed": "Dieses Workout wurde geändert, nachdem du es geöffnet hast. Lade es neu, bevor du speicherst.",
   "structure_no_steps": "Im Text wurden keine Schritte gefunden. Beginne jeden Schritt mit \"-\", zum Beispiel \"- 10m 60%\".",

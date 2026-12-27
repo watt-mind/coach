@@ -158,7 +158,7 @@
   "template_unresolved": "Az edzés egyes célértékeinek nincs mértékegysége.",
   "planned_structure_unresolved": "Az edzés egyes célértékeinek nincs mértékegysége.",
   "export_unresolved": "Az edzés egyes célértékeinek nincs mértékegysége.",
-  "workout_unresolved": "Az edzés egyes célértékeinek nincs mértékegysége.",
+  "workout_unresolved": "A(z) „{title}” edzés egyes célértékeinek nincs mértékegysége.",
   "structure_generating": "Az edzés struktúrája még készül. Szerkesztés előtt várd meg, vagy generáld újra.",
   "structure_changed": "Az edzés megváltozott, mióta megnyitottad. Mentés előtt töltsd be újra.",
   "structure_no_steps": "A szövegben nincs lépés. Minden lépést \"-\" jellel kezdj, például \"- 10m 60%\".",
