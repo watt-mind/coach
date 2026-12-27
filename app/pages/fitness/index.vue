@@ -74,7 +74,7 @@
           </div>
 
           <div
-            v-if="isPeriodIncomplete"
+            v-if="isPeriodIncomplete || isPeriodOutdated"
             class="space-y-2 rounded-xl border border-default bg-default p-4 sm:p-5"
           >
             <p class="text-sm text-muted" role="alert">{{ t('status_error_load_failed') }}</p>
@@ -536,6 +536,15 @@
   const wellnessFailed = ref(false)
   /** The first day of what is loaded, and null before anything is. */
   const loadedFrom = ref<number | null>(null)
+  /** The day up to which it is loaded. */
+  const loadedTo = ref<number | null>(null)
+  /** Loaded before the day changed, and the new day could not be loaded. */
+  const isPeriodOutdated = computed(
+    () =>
+      wellnessFailed.value &&
+      loadedTo.value !== null &&
+      loadedTo.value < +getSelectedPeriodRange().endDate
+  )
   /** A longer period than the loaded one would be calculated from a part of its days. */
   const isPeriodIncomplete = computed(
     () =>
@@ -571,6 +580,7 @@
       if (request !== latestRequest) return
       allWellness.value = wellness
       loadedFrom.value = selectedPeriod.value === ALL_TIME ? 0 : +baselineStart
+      loadedTo.value = +endDate
     } catch (error) {
       if (request !== latestRequest) return
       wellnessFailed.value = true

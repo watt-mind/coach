@@ -56,7 +56,12 @@ const records = (samples: number, values: object = {}) =>
     ...values
   }))
 
-async function upload(sessions: object[], payload: object = {}, samples: object[] = []) {
+async function upload(
+  sessions: object[],
+  payload: object = {},
+  samples: object[] = [],
+  filename?: string
+) {
   vi.mocked(parseFitFile).mockResolvedValue({
     protocolVersion: 32,
     profileVersion: 2100,
@@ -68,7 +73,7 @@ async function upload(sessions: object[], payload: object = {}, samples: object[
   } as any)
   const name = `upload-${++files}`
   const file = await prisma.fitFile.create({
-    data: { userId, filename: `${name}.fit`, fileData: Buffer.from(name), hash: name }
+    data: { userId, filename: filename ?? `${name}.fit`, fileData: Buffer.from(name), hash: name }
   })
   return runIngestFitFile({ userId, fitFileId: file.id, ...payload })
 }
@@ -197,6 +202,18 @@ describe('another recording with the same start', () => {
     await upload([session()])
     expect(await stored()).toHaveLength(2)
   })
+
+  it.each(['same.fit', undefined])(
+    'is stored when it only states another elapsed time, as %s',
+    async (filename) => {
+      const summary = { total_distance: undefined, total_calories: undefined }
+      await upload([session(summary)], {}, [], filename)
+      const ride = { ...summary, sport: 'cycling', total_timer_time: undefined }
+      await upload([session({ ...ride, total_elapsed_time: 3600 })], {}, [], filename)
+      expect((await stored()).map((workout) => workout.durationSec).sort()).toEqual([1800, 3600])
+      expect(await prisma.fitFile.count({ where: { userId } })).toBe(2)
+    }
+  )
 
   it('is stored when the sender names it itself', async () => {
     await upload([session()])

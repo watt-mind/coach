@@ -10,11 +10,12 @@ import {
   readStoredThreshold,
   THRESHOLD_FIELDS
 } from './threshold-target'
+import { indoorFtpFor, isIndoorRide } from '../../shared/indoor-ftp'
+import { findSportProfile, thresholdProfile } from '../../shared/sport-family'
 import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
 import { roundToTwoDecimals } from './number'
-import { thresholdProfile } from '../../shared/sport-family'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
 import { bodyMeasurementRepository } from './repositories/bodyMeasurementRepository'
@@ -49,6 +50,16 @@ async function resolveSyncedWeight(userId: string, day: Date, weight: number) {
 
 /** A threshold recommendation that must not be applied; the message is for the athlete. */
 export class ThresholdConflictError extends Error {}
+
+/** Whether indoor rides are now ridden with another FTP, after all edits and deletions. */
+function hasOtherIndoorFtp(before: any[], after: any[]) {
+  const types = [...before, ...after].flatMap((profile) => profile.types ?? [])
+  return ['VirtualRide', 'Indoor Cycling', ...types.filter(isIndoorRide)].some(
+    (type) =>
+      indoorFtpFor(type, findSportProfile<any>(before, type)) !==
+      indoorFtpFor(type, findSportProfile<any>(after, type))
+  )
+}
 
 export const athleteMetricsService = {
   /**
@@ -259,11 +270,7 @@ export const athleteMetricsService = {
             await this.releaseSyncedWeight(userId, roundedWeight)
           }
         } else {
-          await prisma.wellness.upsert({
-            where: { userId_date: { userId, date: day } },
-            create: { userId, date: day, weight: roundedWeight },
-            update: { weight: roundedWeight }
-          })
+          await wellnessRepository.saveEnteredWeight(userId, day, roundedWeight)
         }
       } catch (e) {
         console.error(`[MetricsService] Failed to log weight history:`, e)
@@ -376,8 +383,7 @@ export const athleteMetricsService = {
    * threshold, so only values that differ from the stored ones count.
    */
   async applySportThresholdChanges(userId: string, stored: any[], submitted: any[]) {
-    let defaultFtp: number | undefined
-    let indoorFtpChanged = false
+    let defaultFtp: number | null | undefined
 
     for (const setting of submitted) {
       const previous = stored.find((profile) =>
@@ -387,12 +393,6 @@ export const athleteMetricsService = {
             profile.externalId === setting.externalId &&
             profile.source === setting.source
       )
-      if (
-        setting.indoorFtp !== undefined &&
-        (setting.indoorFtp || null) !== (previous?.indoorFtp || null)
-      ) {
-        indoorFtpChanged = true
-      }
       const changed: Record<string, number | null> = {}
       for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
         const value = setting[key]
@@ -408,7 +408,7 @@ export const athleteMetricsService = {
         changed,
         previous ?? { name: setting.name }
       )
-      if (previous?.isDefault && changed.ftp) defaultFtp = changed.ftp
+      if (previous?.isDefault && changed.ftp !== undefined) defaultFtp = changed.ftp
       if (previous?.isDefault) {
         // The general values follow this profile, so the change is logged as in updateMetrics.
         const logs = (['FTP', 'LTHR', 'MAX_HR'] as const).flatMap((type) => {
@@ -431,7 +431,10 @@ export const athleteMetricsService = {
 
     if (defaultFtp) await this.syncGoalProgress(userId, { ftp: defaultFtp })
     // Indoor rides are fueled with the indoor FTP
-    if (defaultFtp || indoorFtpChanged) await this.updateFuelingPlans(userId, true)
+    const current = await sportSettingsRepository.getByUserId(userId)
+    if (defaultFtp !== undefined || hasOtherIndoorFtp(stored, current)) {
+      await this.updateFuelingPlans(userId, true)
+    }
   },
 
   /**

@@ -19,6 +19,7 @@ import {
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC
 } from '../date'
+import { resetAnalysesOfLoggedEvent } from '../services/wellnessEventService'
 import { FUTURE_RECOVERY_EVENT_ERROR, isFutureRecoveryEvent } from '../recovery-event-day'
 import type { AiSettings } from '../ai-user-settings'
 import { JourneyEventType, JourneyEventCategory } from '@prisma/client'
@@ -248,6 +249,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
       await prisma.athleteJourneyEvent.delete({
         where: { id }
       })
+      await resetAnalysesOfLoggedEvent(existing)
       await refreshFuelingAfterSymptom(userId, [existing])
 
       return { message: 'Successfully deleted wellness event.' }

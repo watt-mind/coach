@@ -108,7 +108,7 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
 
-When you send daily totals, also send a `requestId`. Reuse it when you repeat the same upload after a timeout or an error: the upload is then applied only once, and totals that changed in between stay. Use a new `requestId` for each correction, also one with lower totals. Without a `requestId`, a repeated upload applies its totals again.
+When you send daily totals, also send a `requestId`. Reuse it when you repeat the same upload after a timeout or an error: the upload is then applied only once, and totals that changed in between stay. A repeated upload is recognized for 7 days. Use a new `requestId` for each correction, also one with lower totals. Without a `requestId`, a repeated upload applies its totals again.
 
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 

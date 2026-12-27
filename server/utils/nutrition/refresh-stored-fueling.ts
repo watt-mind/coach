@@ -132,12 +132,14 @@ async function readCompletedWorkouts(userId: string, action: string) {
 
 /**
  * Runs an import and then refreshes the stored targets of the days whose completed workouts it
- * added, changed or removed. The refresh never fails the import.
+ * added, changed or removed. The refresh never fails the import. A caller that calculates a day
+ * itself afterwards passes it as `calculatedLater`.
  */
 export async function refreshFuelingAfterImport<T>(
   userId: string,
   action: string,
-  runImport: () => Promise<T>
+  runImport: () => Promise<T>,
+  { calculatedLater }: { calculatedLater?: Date } = {}
 ): Promise<T> {
   const enabled = await isNutritionTrackingEnabled(userId).catch((error) => {
     console.error(`[${action}] Failed to check nutrition tracking:`, error)
@@ -155,17 +157,24 @@ export async function refreshFuelingAfterImport<T>(
         ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
         ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
       ].map(([, row]) => row.date)
-      if (changed.length > 0) await refreshCompletedDays(userId, changed, action)
+      if (changed.length > 0) {
+        await refreshCompletedDays(userId, changed, action, calculatedLater)
+      }
     }
   }
 }
 
 /** `refreshStoredFuelingPlans` for the local days of completed workouts. Never throws. */
-export async function refreshCompletedDays(userId: string, instants: Date[], action: string) {
+export async function refreshCompletedDays(
+  userId: string,
+  instants: Date[],
+  action: string,
+  alreadyCalculated?: Date
+) {
   try {
     const timezone = await getUserTimezone(userId)
     const days = instants.map((instant) => getUserLocalDate(timezone, instant))
-    await refreshStoredFuelingPlans(userId, days, action, { includePast: true })
+    await refreshStoredFuelingPlans(userId, days, action, { includePast: true, alreadyCalculated })
   } catch (err) {
     console.error(`[${action}] Failed to refresh the fueling plans:`, err)
   }

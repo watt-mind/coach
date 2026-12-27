@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { runIngestStravaActivity } from '../../../trigger/ingest-strava-activity'
 import { triggerWorkoutDeduplicationIfEnabled } from '../../../server/utils/trigger-workout-deduplication'
 
-const h = vi.hoisted(() => ({ similar: vi.fn(async (): Promise<any[]> => []) }))
+const h = vi.hoisted(() => ({
+  similar: vi.fn(async (): Promise<any[]> => []),
+  stored: vi.fn(async (): Promise<any> => null),
+  upsert: vi.fn(async () => ({ isNew: true, record: { id: 'w1', date: new Date() } })),
+  tracking: vi.fn(async () => false),
+  calculate: vi.fn(),
+  refreshDays: vi.fn()
+}))
 
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
@@ -30,7 +37,8 @@ vi.mock('../../../server/utils/strava', () => ({
 }))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
-    upsert: vi.fn(async () => ({ isNew: true, record: { id: 'w1', date: new Date() } }))
+    getByExternalId: h.stored,
+    upsert: h.upsert
   }
 }))
 vi.mock('../../../server/utils/planned-workout-linking', () => ({
@@ -40,13 +48,49 @@ vi.mock('../../../trigger/utils/strava-stream-ingestion', () => ({
   ingestStravaStreamsForWorkout: vi.fn()
 }))
 vi.mock('../../../server/utils/nutrition/feature', () => ({
-  isNutritionTrackingEnabled: vi.fn(async () => false)
+  isNutritionTrackingEnabled: h.tracking
+}))
+vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshCompletedDays: h.refreshDays
+}))
+vi.mock('../../../server/utils/services/metabolicService', () => ({
+  metabolicService: { calculateFuelingPlanForDate: h.calculate }
+}))
+vi.mock('../../../server/utils/date', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getUserTimezone: async () => 'UTC'
 }))
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: vi.fn()
 }))
 
 describe('single Strava activity ingestion', () => {
+  it.each([
+    ['moved to another day', '2026-05-30T06:00:00Z', 1],
+    ['saved with the same date', '2026-06-01T06:00:00Z', 0]
+  ])('refreshes the earlier day of an activity %s', async (_name, date, calls) => {
+    h.refreshDays.mockClear()
+    h.tracking.mockResolvedValueOnce(true)
+    h.stored.mockResolvedValueOnce({ id: 'w1', date: new Date(date) })
+    h.upsert.mockResolvedValueOnce({
+      isNew: false,
+      record: { id: 'w1', date: new Date('2026-06-01T06:00:00Z') }
+    })
+    await runIngestStravaActivity({ userId: 'user-1', activityId: 7, isUpdate: true })
+
+    const newDay = new Date('2026-06-01T00:00:00Z')
+    expect(h.calculate).toHaveBeenLastCalledWith('user-1', newDay, { persist: true })
+    expect(h.refreshDays).toHaveBeenCalledTimes(calls)
+    if (calls) {
+      expect(h.refreshDays).toHaveBeenCalledWith(
+        'user-1',
+        [new Date(date)],
+        'IngestStravaActivity',
+        newDay
+      )
+    }
+  })
+
   it('starts workout deduplication at the end', async () => {
     await expect(
       runIngestStravaActivity({ userId: 'user-1', activityId: 7 })

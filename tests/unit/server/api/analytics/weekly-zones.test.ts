@@ -143,7 +143,7 @@ describe('weekly zones local-day upper bound', () => {
         )
         expect(mocks.findSeries).toHaveBeenCalledWith(
           records.slice(0, 2).map((r) => r.id),
-          ['time', 'watts', 'heartrate', 'extrasMeta'],
+          ['time', 'watts', 'heartrate', 'extrasMeta', 'powerZoneTimes', 'hrZoneTimes'],
           { numericJson: true }
         )
         expect(response.zoneLabels).toEqual({ power: ['Easy'], hr: ['Easy'] })
@@ -161,6 +161,33 @@ describe('weekly zones local-day upper bound', () => {
     const week = (await handler(event)).weeks.at(-1)!
     expect(week.powerZones).toEqual([3 / 3600])
     expect(week.hrZones).toEqual([2 / 3600])
+  })
+  it('counts imported zone times of a workout without samples (CW-1514)', async () => {
+    const two = [
+      { name: 'Z1', min: 0, max: 120 },
+      { name: 'Z2', min: 121, max: 200 }
+    ]
+    mocks.defaults.mockResolvedValue({ powerZones: zones, hrZones: two })
+    mocks.query = { weeks: '3650' }
+    mocks.workouts.mockResolvedValue(
+      ['whoop', 'otherZones'].map((id) => ({ id, date: new Date(), type: 'Run' }))
+    )
+    mocks.findSeries.mockResolvedValue(
+      new Map([
+        ['whoop', { time: [], heartrate: [], hrZoneTimes: [0, 1800] }],
+        ['otherZones', { time: [], heartrate: [], hrZoneTimes: [600, 600, 600] }]
+      ])
+    )
+    expect((await handler(event)).weeks).toMatchObject([
+      { hrZones: [0, 0.5], powerZones: [0], totalDuration: 0.5 }
+    ])
+  })
+  it('prefers the samples to imported zone times', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['ride', { heartrate: [120, 125, 155], hrZoneTimes: [900] }]])
+    )
+    expect((await handler(event)).weeks.at(-1)!.hrZones).toEqual([3 / 3600])
   })
   it('keeps zone times too short to show as a tenth of an hour', async () => {
     mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])

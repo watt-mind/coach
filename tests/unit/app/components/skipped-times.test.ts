@@ -2,6 +2,7 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { ref } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import PlannedWorkoutModal from '../../../../app/components/PlannedWorkoutModal.vue'
 import FoodItemModal from '../../../../app/components/nutrition/FoodItemModal.vue'
 import WindowBlock from '../../../../app/components/nutrition/WindowBlock.vue'
 import Slideover from '../../../../app/components/recovery/RecoveryContextSlideover.vue'
@@ -128,4 +129,32 @@ it('uses UTC consistently for recovery display and edits in an unknown zone', as
   vm.journeyForm.timestamp = '2027-03-28T12:30'
   await vm.handleSave()
   expect(request.mock.lastCall?.[1].body.timestamp).toBe('2027-03-28T12:30:00.000Z')
+})
+
+it('does not record a workout at a skipped planned start time', async () => {
+  const wrapper = await mountSuspended(PlannedWorkoutModal, {
+    shallow: true,
+    props: {
+      modelValue: true,
+      plannedWorkout: { id: 'p', date: '2027-03-28T00:00:00Z', startTime: '02:30', type: 'Ride' }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.manualWorkout.title = 'Ride'
+  vm.manualWorkout.durationMinutes = 60
+  await vm.createManualWorkout()
+  expect(request.mock.calls.filter(([url]) => url === '/api/workouts/manual')).toEqual([])
+  expect(toast.add).toHaveBeenCalledWith(
+    expect.objectContaining({ description: 'log_skipped_time', color: 'error' })
+  )
+  await wrapper.setProps({
+    plannedWorkout: { id: 'p', date: '2027-03-28T00:00:00Z', startTime: '03:30', type: 'Ride' }
+  })
+  await vm.createManualWorkout()
+  expect(request).toHaveBeenCalledWith(
+    '/api/workouts/manual',
+    expect.objectContaining({
+      body: expect.objectContaining({ date: '2027-03-28T01:30:00.000Z' })
+    })
+  )
 })

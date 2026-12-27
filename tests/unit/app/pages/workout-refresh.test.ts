@@ -6,7 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
 
-const { toast, navigate } = vi.hoisted(() => ({ toast: vi.fn(), navigate: vi.fn() }))
+const { toast, navigate, listeners } = vi.hoisted(() => ({
+  toast: vi.fn(),
+  navigate: vi.fn(),
+  listeners: [] as { refresh: () => unknown; isRelevant: (event: any) => boolean }[]
+}))
+mockNuxtImport('useActivityRealtime', () => (refresh: any, isRelevant: any) => {
+  listeners.push({ refresh, isRelevant })
+})
 mockNuxtImport('useToast', () => () => ({ add: toast }))
 mockNuxtImport('navigateTo', () => navigate)
 mockNuxtImport('useFormat', (original: any) => () => ({
@@ -123,6 +130,58 @@ describe('refreshing an open workout', () => {
     await page.fetchWorkout()
     await flushPromises()
     expect(page.intervalAnalysis).toEqual(shown)
+  })
+
+  it('follows a change made elsewhere and shows that the recording was deleted', async () => {
+    let answer: () => unknown = () => ride()
+    listeners.length = 0
+    const page = await open(() => answer())
+    const { refresh, isRelevant } = listeners.at(-1)!
+    expect(isRelevant({ entityType: 'workout', entityId: 'w1' })).toBe(true)
+    expect(isRelevant({ entityType: 'bulk' })).toBe(true)
+    expect(isRelevant({ entityType: 'workout', entityId: 'w2' })).toBe(false)
+    expect(isRelevant({ entityType: 'planned_workout' })).toBe(false)
+
+    answer = () => ride({ title: 'New' })
+    await refresh()
+    expect(page.workout.title).toBe('New')
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    answer = () => Promise.reject(Object.assign(new Error('down'), { statusCode: 502 }))
+    await refresh()
+    expect(page.workout.title).toBe('New')
+    expect(toast).not.toHaveBeenCalled()
+
+    answer = () => Promise.reject(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await refresh()
+    expect(page.workout).toBeNull()
+    expect(page.error).toBeTruthy()
+
+    // The page must not end up empty when the next look at it fails otherwise
+    answer = () => Promise.reject(Object.assign(new Error('down'), { statusCode: 502 }))
+    await refresh()
+    expect(page.error).toBeTruthy()
+  })
+
+  it('does not load a workout again that was just deleted here', async () => {
+    listeners.length = 0
+    const page = await open(() => ride())
+    const { refresh } = listeners.at(-1)!
+    let leave!: () => void
+    const push = vi
+      .spyOn(useRouter(), 'push')
+      .mockImplementation(() => new Promise<void>((resolve) => (leave = resolve)))
+    const deletion = page.deleteWorkout()
+    await flushPromises()
+    expect(push).toHaveBeenCalledWith('/activities')
+
+    const request = globalThis.$fetch as any
+    request.mockClear()
+    await refresh()
+    expect(request).not.toHaveBeenCalled()
+    leave()
+    await deletion
+    push.mockRestore()
   })
 
   it('ignores the answer to an earlier request that arrives last', async () => {

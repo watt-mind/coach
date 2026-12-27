@@ -113,26 +113,35 @@ export async function processWahooWebhookEvent(payload: any) {
     const update = await buildWahooSummaryUpdate(integration.userId, normalized, stored)
 
     await refreshFuelingAfterImport(integration.userId, 'WahooWebhook', async () => {
-      const { workout, isAnalysisOutdated } = await prisma.$transaction(async (tx) => {
-        const { userId } = integration
-        const { externalId } = normalized
-        await lockUser(tx, userId)
-        // Read under the locks, as in `workoutRepository.upsert`
-        const existing = await lockImportedWorkout(tx, userId, 'wahoo', externalId)
-        const workout = await tx.workout.upsert({
-          where: { userId_source_externalId: { userId, source: 'wahoo', externalId } },
-          create: normalized,
-          update: keepManualEdits(update, existing)
-        })
-        await discardAdherenceIfRemeasured(existing, workout, tx)
-        const isAnalysisOutdated = await workoutRepository.markAnalysisOutdatedIfRemeasured(
-          existing,
-          workout,
-          tx
-        )
-        return { workout, isAnalysisOutdated }
-      }, USER_LOCK_TRANSACTION)
+      const { workout, isAnalysisOutdated, releasedPlanId } = await prisma.$transaction(
+        async (tx) => {
+          const { userId } = integration
+          const { externalId } = normalized
+          await lockUser(tx, userId)
+          // Read under the locks, as in `workoutRepository.upsert`
+          const existing = await lockImportedWorkout(tx, userId, 'wahoo', externalId)
+          const workout = await tx.workout.upsert({
+            where: { userId_source_externalId: { userId, source: 'wahoo', externalId } },
+            create: normalized,
+            update: keepManualEdits(update, existing)
+          })
+          await discardAdherenceIfRemeasured(existing, workout, tx)
+          const isAnalysisOutdated = await workoutRepository.markAnalysisOutdatedIfRemeasured(
+            existing,
+            workout,
+            tx
+          )
+          const releasedPlanId = await workoutRepository.releasePlanOfMovedImport(
+            existing,
+            workout,
+            tx
+          )
+          return { workout, isAnalysisOutdated, releasedPlanId }
+        },
+        USER_LOCK_TRANSACTION
+      )
       if (isAnalysisOutdated) await workoutRepository.announceUpdate(workout)
+      if (releasedPlanId) await workoutRepository.announceReleasedPlan(workout, releasedPlanId)
 
       try {
         await calculateWorkoutStress(workout.id, integration.userId)

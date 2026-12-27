@@ -1574,8 +1574,8 @@
         method: 'POST'
       })
 
-      // Add to rooms list
-      rooms.value.unshift(newRoom)
+      // A list refresh may have brought it already
+      if (!rooms.value.some((room) => room.roomId === newRoom.roomId)) rooms.value.unshift(newRoom)
 
       // Track session start
       trackChatSessionStart(newRoom.roomId)

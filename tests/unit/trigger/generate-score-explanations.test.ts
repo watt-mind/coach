@@ -153,6 +153,23 @@ describe('generate-score-explanations (CW-850)', () => {
     })
   })
 
+  it('expires what it saved when the language changed while it was written', async () => {
+    vi.mocked(generateStructuredAnalysis).mockResolvedValue({ overall: {} })
+    vi.mocked(prisma.scoreTrendExplanation.updateMany).mockClear()
+
+    await run()
+
+    expect(prisma.scoreTrendExplanation.updateMany).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        type: 'workout',
+        period: 7,
+        user: { language: { not: 'English' } }
+      },
+      data: { expiresAt: expect.any(Date) }
+    })
+  })
+
   it('passes the original request time to the follow-up batch', async () => {
     const requestedAt = '2026-12-20T08:03:00.000Z'
     await run({ requestedAt })

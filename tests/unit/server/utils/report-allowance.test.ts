@@ -21,6 +21,8 @@ const { state, prisma } = vi.hoisted(() => {
     partnerCampaignRedemption: { findFirst: async () => null },
     quotaDenial: { create: async () => ({}) },
     report: {
+      findUnique: async ({ where }: any) =>
+        state.reports.find((report) => report.id === where.id) ?? null,
       findMany: async ({ where }: any) => {
         await tick()
         return state.reports.filter(
@@ -106,17 +108,23 @@ vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.messa
 
 const CUSTOM = 'custom_report_generation'
 const UNIFIED = 'unified_report_generation'
-const request = (operation: typeof CUSTOM | typeof UNIFIED = CUSTOM) =>
+const request = (
+  operation: typeof CUSTOM | typeof UNIFIED = CUSTOM,
+  requestId?: string,
+  userId = 'u1'
+) =>
   createReportWithinAllowance(
     {
-      userId: 'u1',
+      userId,
       type: operation === CUSTOM ? 'CUSTOM' : 'TEMPLATE',
       templateId: operation === CUSTOM ? undefined : 't1',
       status: 'PENDING',
       dateRangeStart: new Date(),
       dateRangeEnd: new Date()
     },
-    operation
+    operation,
+    undefined,
+    requestId
   )
 /** The model answered for a report. */
 const answer = (entityId: string, operation = CUSTOM) =>
@@ -153,6 +161,32 @@ describe('report allowance of a free athlete: one a month', () => {
     const refused = results.find((result) => result.status === 'rejected') as PromiseRejectedResult
     expect(refused.reason).toMatchObject({ statusCode: 429 })
     expect(state.reports).toHaveLength(1)
+  })
+
+  it('gives overlapping and later repeats of a request its report (CW-1514)', async () => {
+    const results = await Promise.all([request(CUSTOM, 'a'), request(CUSTOM, 'a')])
+    results.push(await request(CUSTOM, 'a'))
+
+    expect(results.map(({ repeated }) => repeated)).toEqual([false, true, true])
+    expect(new Set(results.map(({ id }) => id)).size).toBe(1)
+    expect(state.reports).toHaveLength(1)
+    await expect(request(CUSTOM, 'b')).rejects.toMatchObject({ statusCode: 429 })
+  })
+
+  it('starts another report when the one of the request failed', async () => {
+    const first = await request(CUSTOM, 'a')
+    state.reports[0].status = 'FAILED'
+    const second = await request(CUSTOM, 'a')
+    expect(second).toMatchObject({ repeated: false })
+    expect(second.id).not.toBe(first.id)
+    await expect(request(CUSTOM, 'a')).resolves.toMatchObject({ id: second.id, repeated: true })
+  })
+
+  it('never gives the report of another athlete', async () => {
+    const { id } = await request(CUSTOM, 'a')
+    const other = await request(UNIFIED, 'a', 'u2')
+    expect(other).toMatchObject({ repeated: false })
+    expect(other.id).not.toBe(id)
   })
 
   it('keeps the allowances of custom and other reports apart', async () => {

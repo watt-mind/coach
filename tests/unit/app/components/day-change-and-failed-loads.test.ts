@@ -206,6 +206,44 @@ describe('failed loads', () => {
     wrapper.unmount()
   })
 
+  it('offers Retry when the new day of an open Fitness page cannot be loaded', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-08T12:00:00Z') })
+    let fail = false
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === '/api/wellness' && fail) throw new Error('offline')
+      return []
+    })
+    const wrapper = await mountSuspended(Fitness, { shallow: true })
+    const vm = wrapper.vm as any
+    await flushPromises()
+
+    fail = true
+    await comeBack('2026-03-09T12:00:00Z')
+    expect(vm.isPeriodOutdated).toBe(true)
+
+    fail = false
+    await vm.fetchWellness()
+    expect(vm.isPeriodOutdated).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('takes back the warning of the fueling window once it has loaded after all', async () => {
+    let fail = true
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === '/api/nutrition/active-feed' && fail) throw new Error('offline')
+      return null
+    })
+    const wrapper = await mountSuspended(NutritionPage, { shallow: true })
+    const vm = wrapper.vm as any
+    await flushPromises()
+    expect(vm.warnings).toContain('load_error_feed')
+
+    fail = false
+    await vm.refreshActiveFeed()
+    expect(vm.warnings).not.toContain('load_error_feed')
+    wrapper.unmount()
+  })
+
   it('warns that a part of the nutrition day is missing', async () => {
     vi.stubGlobal('$fetch', async () => null)
     const wrapper = await mountSuspended(NutritionPage, { shallow: true })

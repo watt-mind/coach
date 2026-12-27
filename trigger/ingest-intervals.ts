@@ -9,10 +9,8 @@ import { metabolicService } from '../server/utils/services/metabolicService'
 import { getUserTimezone, getEndOfDayUTC, getUserLocalDate } from '../server/utils/date'
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
-import {
-  refreshFuelingAfterImport,
-  refreshStoredFuelingPlans
-} from '../server/utils/nutrition/refresh-stored-fueling'
+import { refreshFuelingAfterCalendarImport } from '../server/utils/nutrition/calendar-import-fueling'
+import { refreshFuelingAfterImport } from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import { yieldTaskHeartbeat } from '../server/utils/task-runtime'
 import {
@@ -22,27 +20,14 @@ import {
 import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
 import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
 
-/** What the day targets depend on, per planned workout. Never throws. */
-async function snapshotPlannedWorkouts(userId: string, start: Date, end: Date) {
+/** Recalculates the targets of today. Never throws. */
+async function refreshToday(userId: string) {
   try {
-    const rows = await prisma.plannedWorkout.findMany({
-      where: { userId, date: { gte: start, lte: end } },
-      select: {
-        id: true,
-        date: true,
-        startTime: true,
-        type: true,
-        durationSec: true,
-        tss: true,
-        workIntensity: true,
-        completed: true,
-        completionStatus: true
-      }
-    })
-    return new Map(rows.map((row) => [row.id, { date: row.date, key: JSON.stringify(row) }]))
+    if (!(await isNutritionTrackingEnabled(userId))) return
+    const today = getUserLocalDate(await getUserTimezone(userId))
+    await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
   } catch (err) {
-    logger.error('Failed to read planned workouts for the fueling update', { err })
-    return new Map<string, { date: Date; key: string }>()
+    logger.error('Failed to trigger fueling plan update', { err })
   }
 }
 
@@ -142,27 +127,14 @@ export async function runIngestIntervals(
 
     // Fetch planned workouts (import all categories)
     logger.log('Syncing planned workouts...')
-    // Today is refreshed below; later days only where their planned workouts changed.
-    const todayTime = getUserLocalDate(timezone).getTime()
-    const futureStart = new Date(Math.max(start.getTime(), todayTime))
-    const before = await snapshotPlannedWorkouts(userId, futureStart, end)
-    let planSync
-    try {
-      planSync = await IntervalsService.syncPlannedWorkouts(userId, start, end)
-    } finally {
-      // Not at the end of the run: if a later step fails, the next attempt finds the plan as it is
-      // now and sees no change.
-      const after = await snapshotPlannedWorkouts(userId, futureStart, end)
-      const changedDates = [
-        ...[...before].filter(([id, row]) => after.get(id)?.key !== row.key),
-        ...[...after].filter(([id, row]) => before.get(id)?.key !== row.key)
-      ].map(([, row]) => row.date)
-      await refreshStoredFuelingPlans(
-        userId,
-        changedDates.filter((date) => date.getTime() !== todayTime),
-        'IngestIntervals'
-      )
-    }
+    // Today is refreshed once, at the end; other days only where their workouts changed.
+    const today = getUserLocalDate(timezone)
+    const planSync = await refreshFuelingAfterCalendarImport(
+      userId,
+      'IngestIntervals',
+      () => IntervalsService.syncPlannedWorkouts(userId, start, end),
+      { calculatedLater: today }
+    )
     const {
       plannedWorkouts: plannedWorkoutsUpserted,
       events: eventsUpserted,
@@ -176,8 +148,11 @@ export async function runIngestIntervals(
 
     // Fetch activities
     logger.log('Syncing activities...')
-    const workoutsUpserted = await refreshFuelingAfterImport(userId, 'IngestIntervals', () =>
-      IntervalsService.syncActivities(userId, start, historicalEnd)
+    const workoutsUpserted = await refreshFuelingAfterImport(
+      userId,
+      'IngestIntervals',
+      () => IntervalsService.syncActivities(userId, start, historicalEnd),
+      { calculatedLater: today }
     )
     logger.log(`Upserted ${workoutsUpserted} workouts`)
 
@@ -194,14 +169,7 @@ export async function runIngestIntervals(
 
     // REACTIVE: Trigger fueling plan update for today
     // This ensures that newly synced workouts/events are immediately reflected.
-    try {
-      if (await isNutritionTrackingEnabled(userId)) {
-        const today = timezone ? getUserLocalDate(timezone) : new Date()
-        await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
-      }
-    } catch (err) {
-      logger.error('Failed to trigger fueling plan update', { err })
-    }
+    await refreshToday(userId)
 
     result = {
       success: true,
@@ -217,6 +185,8 @@ export async function runIngestIntervals(
     }
   } catch (error) {
     logger.error('Error ingesting Intervals data', { error })
+    // What was saved before the failure is no change for the next attempt.
+    await refreshToday(userId)
 
     const recorded = await writeSyncStatus(
       integration.id,

@@ -1324,7 +1324,7 @@
   import WorkoutChart from '~/components/workouts/WorkoutChart.vue'
   import WorkoutMessagesTimeline from '~/components/workouts/WorkoutMessagesTimeline.vue'
   import WorkoutStepsEditor from '~/components/workouts/planned/WorkoutStepsEditor.vue'
-  import { useResizeObserver } from '@vueuse/core'
+  import { useDebounceFn, useResizeObserver } from '@vueuse/core'
   import RideView from '~/components/workouts/planned/RideView.vue'
   import RunView from '~/components/workouts/planned/RunView.vue'
   import SwimView from '~/components/workouts/planned/SwimView.vue'
@@ -2776,7 +2776,8 @@
       if (sData) {
         nutritionSettings.value = sData.settings
       }
-      workoutFuelingPlan.value = wFueling?.fuelingPlan || null
+      // A failed request keeps what is shown
+      if (wFueling) workoutFuelingPlan.value = wFueling.fuelingPlan || null
     } catch (e) {
       console.error('Failed to fetch nutrition or settings for workout date', e)
     }
@@ -2875,6 +2876,14 @@
     }
   }
 
+  // An import or a new plan saves many sessions one after the other, and each load is expensive
+  const refreshWorkoutNutrition = useDebounceFn(
+    // A page that is loading gets its fueling by itself
+    () => (loading.value ? undefined : fetchWorkoutNutrition()),
+    2000,
+    { maxWait: 15000 }
+  )
+
   /** Follows a change made elsewhere, such as a move on another device. */
   async function refreshChangedWorkout() {
     const before = workout.value
@@ -2882,7 +2891,11 @@
     await fetchWorkout({ silent: true })
     const after = workout.value
     if (!after || after.id !== before.id) return
-    if (after.date === before.date && after.startTime === before.startTime) return
+    if (after.date === before.date && after.startTime === before.startTime) {
+      // Duration, load or the other sessions of the day can have changed
+      void refreshWorkoutNutrition()
+      return
+    }
     reloadWorkoutNutrition()
   }
 
@@ -2890,6 +2903,13 @@
     if (event.entityType === 'planned_workout') return event.entityId === route.params.id
     return event.entityType !== 'calendar_note'
   })
+  // Other planned sessions of the day share its fueling; bulk changes reload it above
+  useActivityRealtime(
+    async () => {
+      await refreshWorkoutNutrition()
+    },
+    (event) => event.entityType === 'planned_workout' && event.entityId !== route.params.id
+  )
   // A change of any other session can change which ones come before and after this one
   useActivityRealtime(
     refreshNeighbors,

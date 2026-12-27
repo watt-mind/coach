@@ -111,7 +111,8 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: vi.fn(async (workoutId, data) => db.streams.set(workoutId, data)),
-    findByWorkoutIdOrThrow: vi.fn(async (workoutId) => db.streams.get(workoutId) ?? null)
+    findByWorkoutIdOrThrow: vi.fn(async (workoutId) => db.streams.get(workoutId) ?? null),
+    findExtrasMetaByWorkoutIds: vi.fn(async () => new Map())
   }
 }))
 vi.mock('../../../server/utils/calculate-workout-stress', () => ({

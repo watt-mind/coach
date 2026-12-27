@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dispatchTask, dispatchTaskAndWait } from '../../../server/utils/task-dispatcher'
 import { ingestAllTask } from '../../../trigger/ingest-all'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../../../server/utils/workout-analysis-enqueue'
+import { getCurrentTaskExecution } from '../../../server/utils/task-registry'
 import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 
 const h = vi.hoisted(() => ({
@@ -22,6 +23,10 @@ vi.mock('@trigger.dev/sdk/v3', async (importOriginal) => ({
   task: (config: any) => config
 }))
 vi.mock('../../../trigger/init', () => ({}))
+vi.mock('../../../server/utils/task-registry', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getCurrentTaskExecution: vi.fn()
+}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
@@ -245,6 +250,18 @@ describe('ingest-all and the waiting Intervals.icu changes', () => {
       retryUserId: 'u1'
     })
   })
+})
+
+it.each([
+  [1, 1],
+  [2, 0]
+])('sends the waiting changes in attempt %i %i times (CW-1514)', async (attemptNumber, times) => {
+  vi.mocked(dispatchTaskAndWait).mockReset()
+  vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: {} } as any)
+  vi.mocked(getCurrentTaskExecution).mockReturnValueOnce({ attemptNumber } as any)
+  h.integrations.mockResolvedValue([])
+  await run()
+  expect(dispatchTaskAndWait).toHaveBeenCalledTimes(times)
 })
 
 describe('ingest-all with Strava switched off (CW-1222)', () => {

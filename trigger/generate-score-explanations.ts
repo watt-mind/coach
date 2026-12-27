@@ -1,8 +1,11 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { hasLoggedIntake, knownIntake } from '../shared/nutrition-intake'
 import {
+  describesChangedWorkout,
+  describeWorkout,
+  fingerprintWorkouts,
   firstNutritionDay,
+  getTrendWorkouts,
   isSameScore,
   itemsOfPeriod,
   metricAverage,
@@ -15,17 +18,9 @@ import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { quotaUsageOperations } from '../server/utils/quotas/registry'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
-import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
-import {
-  getUserTimezone,
-  getStartOfDaysAgoUTC,
-  getEndOfDayUTC,
-  getUserLocalDate,
-  formatDateUTC,
-  formatUserDate
-} from '../server/utils/date'
+import { getUserTimezone, getUserLocalDate, formatDateUTC } from '../server/utils/date'
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
@@ -92,16 +87,49 @@ const metricSchema = {
   required: ['executive_summary', 'sections']
 }
 
-function buildMetricsSchema(metrics: string[]) {
+// Shown by Nutrition History and the score dialog.
+const nutritionMetricSchema = {
+  type: 'object',
+  properties: {
+    ...metricSchema.properties,
+    recommendations: {
+      type: 'array',
+      description: '1-2 actionable recommendations for this metric',
+      items: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: 'Short recommendation title (max 80 characters)',
+            maxLength: 80
+          },
+          description: {
+            type: 'string',
+            description: 'One concrete step, 1-2 sentences (max 300 characters)',
+            maxLength: 300
+          },
+          priority: { type: 'string', enum: ['high', 'medium', 'low'] }
+        },
+        required: ['title', 'description', 'priority']
+      }
+    }
+  },
+  required: [...metricSchema.required, 'recommendations']
+}
+
+function buildMetricsSchema(metrics: string[], schema: object) {
   return {
     type: 'object',
-    properties: Object.fromEntries(metrics.map((metric) => [metric, metricSchema])),
+    properties: Object.fromEntries(metrics.map((metric) => [metric, schema])),
     required: metrics
   }
 }
 
-export const nutritionScoreExplanationSchema = buildMetricsSchema(NUTRITION_METRICS)
-export const workoutScoreExplanationSchema = buildMetricsSchema(WORKOUT_METRICS)
+export const nutritionScoreExplanationSchema = buildMetricsSchema(
+  NUTRITION_METRICS,
+  nutritionMetricSchema
+)
+export const workoutScoreExplanationSchema = buildMetricsSchema(WORKOUT_METRICS, metricSchema)
 
 function getMetricDisplayName(type: string, metric: string): string {
   const nutritionNames: Record<string, string> = {
@@ -167,7 +195,8 @@ ${NUTRITION_METRICS.map((m) => `- ${getMetricDisplayName('nutrition', m)} (Key: 
 
 For each metric, provide:
 1. An executive summary (2-3 sentences)
-2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)`
+2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)
+3. 1-2 actionable recommendations with a priority (high, medium, low)`
 
   let usageId: string | undefined
   const analysis = await generateStructuredAnalysis<BatchedAnalysisResponse>(
@@ -212,11 +241,7 @@ ${formatAthleteIdentity(user)}
 - Preferred Language: ${user?.language || 'English'} (CRITICAL: ALL analysis and text responses MUST be in this language)
 
 RECENT WORKOUTS:
-${workouts
-  .map((w) => {
-    return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, ${formatStressScore(w) ?? 'TSS: N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
-  })
-  .join('\n')}
+${workouts.map((w) => describeWorkout(w, timezone)).join('\n')}
 
 INSTRUCTIONS:
 Provide a structured analysis for EACH of the following metrics:
@@ -307,7 +332,6 @@ export async function runGenerateScoreExplanations(
 
   const maxPeriod = Math.max(...PERIODS)
   const maxNutritionStartDate = firstNutritionDay(timezone, maxPeriod)
-  const maxWorkoutStartDate = getStartOfDaysAgoUTC(timezone, maxPeriod - 1)
 
   // Fetch the 90-day datasets, user profile, and valid cached explanations once up front.
   const [allNutrition, allWorkouts, user, validCachedExplanations] = await Promise.all([
@@ -329,28 +353,7 @@ export async function runGenerateScoreExplanations(
         hydrationScore: true
       }
     }),
-    workoutRepository.getForUser(userId, {
-      startDate: maxWorkoutStartDate,
-      // As the trend charts: later days are not part of the score that is explained.
-      endDate: getEndOfDayUTC(timezone),
-      orderBy: { date: 'desc' },
-      select: {
-        date: true,
-        title: true,
-        type: true,
-        durationSec: true,
-        ...WORKOUT_LOAD_SELECT,
-        averageWatts: true,
-        averageHr: true,
-        rpe: true,
-        feel: true,
-        overallScore: true,
-        technicalScore: true,
-        effortScore: true,
-        pacingScore: true,
-        executionScore: true
-      }
-    }),
+    getTrendWorkouts(userId, timezone, maxPeriod),
     prisma.user.findUnique({
       where: { id: userId },
       select: { language: true, name: true, nickname: true }
@@ -362,12 +365,13 @@ export async function runGenerateScoreExplanations(
         period: { in: PERIODS },
         expiresAt: { gt: now }
       },
-      select: { type: true, period: true, metric: true, score: true }
+      select: { type: true, period: true, metric: true, score: true, analysisData: true }
     })
   ])
 
   const cachedMetricsByKey = new Map<string, Set<string>>()
-  // Explanations of another score than the data gives now, or of a period left without one
+  // Explanations of another score than the data gives now, of a workout that was changed since, or
+  // of a period left without a score
   const outdated: { type: string; period: number; metric: string }[] = []
   const pendingTasks: PendingPeriodTask[] = []
 
@@ -384,7 +388,11 @@ export async function runGenerateScoreExplanations(
       cachedMetricsByKey.set(`${type}:${period}`, cached)
       for (const row of validCachedExplanations) {
         if (row.type !== type || row.period !== period) continue
-        if (summary && isSameScore(row.score, metricAverage(summary, row.metric))) {
+        if (
+          summary &&
+          isSameScore(row.score, metricAverage(summary, row.metric)) &&
+          !describesChangedWorkout(row.analysisData, allWorkouts)
+        ) {
           cached.add(row.metric)
         } else {
           outdated.push({ type, period, metric: row.metric })
@@ -448,10 +456,16 @@ export async function runGenerateScoreExplanations(
               unit
             )
 
+      const workoutFingerprints =
+        taskItem.type === 'workout' ? fingerprintWorkouts(taskItem.recentItems) : undefined
       const metricsToSave = taskItem.metrics.filter((metric) => Boolean(analysis[metric]))
       await Promise.all(
         metricsToSave.map((metric) => {
           const score = metricAverage(taskItem.summary, metric)
+          const analysisData = {
+            ...analysis[metric],
+            ...(workoutFingerprints && { workoutFingerprints })
+          } as any
 
           return prisma.scoreTrendExplanation.upsert({
             where: {
@@ -468,13 +482,13 @@ export async function runGenerateScoreExplanations(
               period: taskItem.period,
               metric,
               score,
-              analysisData: analysis[metric] as any,
+              analysisData,
               expiresAt,
               llmUsageId: usageId
             },
             update: {
               score,
-              analysisData: analysis[metric] as any,
+              analysisData,
               generatedAt: new Date(),
               expiresAt,
               llmUsageId: usageId
@@ -482,6 +496,18 @@ export async function runGenerateScoreExplanations(
           })
         })
       )
+      // After the save: a language change meanwhile has expired only what was there before
+      if (metricsToSave.length > 0) {
+        await prisma.scoreTrendExplanation.updateMany({
+          where: {
+            userId,
+            type: taskItem.type,
+            period: taskItem.period,
+            user: { language: { not: user?.language ?? null } }
+          },
+          data: { expiresAt: now }
+        })
+      }
       results.generated += metricsToSave.length
       logger.log(`  ✅ ${taskItem.period}d ${label} Batch Complete`)
     } catch (error) {

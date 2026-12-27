@@ -451,6 +451,51 @@ export const wellnessRepository = {
   },
 
   /**
+   * Stores a weight the athlete typed on its day. Imports leave it, and an analysis written with
+   * another weight is dropped.
+   */
+  async saveEnteredWeight(userId: string, date: Date, weight: number) {
+    for (let attempt = 1; ; attempt++) {
+      const existing = await prisma.wellness.findUnique({
+        where: { userId_date: { userId, date } },
+        select: { id: true, weight: true, history: true, updatedAt: true }
+      })
+      const isChanged = existing?.weight !== weight
+      if (!isChanged && athleteEditedFields(existing?.history, existing).has('weight')) return
+      const entry = {
+        timestamp: new Date().toISOString(),
+        source: 'manual_edit',
+        changedFields: ['weight'],
+        changes: { weight: { old: existing?.weight ?? null, new: weight } }
+      }
+      try {
+        if (existing) {
+          await prisma.wellness.update({
+            where: { id: existing.id, updatedAt: existing.updatedAt },
+            data: {
+              weight,
+              history: [...(Array.isArray(existing.history) ? existing.history : []), entry],
+              updatedAt: nextUpdatedAt(existing.updatedAt),
+              ...(isChanged
+                ? {
+                    aiAnalysisJson: Prisma.DbNull,
+                    aiAnalysisStatus: 'NOT_STARTED',
+                    aiAnalyzedAt: null
+                  }
+                : {})
+            }
+          })
+        } else {
+          await prisma.wellness.create({ data: { userId, date, weight, history: [entry] } })
+        }
+        return
+      } catch (error) {
+        if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error
+      }
+    }
+  },
+
+  /**
    * Upsert a wellness entry with smart merging
    * Only updates fields that are non-null in the updateData to prevent overwriting existing data with nulls
    * Tracks history of changes. When another write gets in between, the merge starts again from

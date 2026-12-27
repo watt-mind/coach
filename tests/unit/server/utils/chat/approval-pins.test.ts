@@ -207,6 +207,14 @@ describe('approvals that are given after the data changed', () => {
       }
     )
 
+    it.each([set, clear])(
+      'refuses %s %j after a correction to less than the drinks (CW-1514)',
+      async (...action) => {
+        db.day = { snacks: [drink('water-1', '08:00')], waterMl: 500 }
+        await expect(isRefusedAfter(...action, () => (db.day.waterMl = 300))).resolves.toBe(true)
+      }
+    )
+
     it('refuses a new total after food with fluid, but not after a change of other food', async () => {
       const log = (item: any) => () => (db.day = { ...db.day, breakfast: [banana, oats, item] })
       await expect(isRefusedAfter(...set, log({ id: 'x', name: 'Rice' }))).resolves.toBe(false)
@@ -214,8 +222,10 @@ describe('approvals that are given after the data changed', () => {
     })
 
     it('allows a new total after a first meal, with which some water is only assumed', async () => {
+      // 500 ml drunk and 400 ml assumed with each meal
+      db.day.waterMl = 900
       const logRice = () =>
-        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 250 })
+        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 400 })
       await expect(isRefusedAfter(...set, logRice)).resolves.toBe(false)
     })
 

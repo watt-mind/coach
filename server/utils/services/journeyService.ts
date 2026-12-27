@@ -212,6 +212,7 @@ export const journeyService = {
     const started = await prisma.workout.findMany({
       where: {
         userId,
+        isDuplicate: false,
         date: {
           gte: new Date(lookbackStart.getTime() - MAX_SESSION_MS),
           lte: timestamp

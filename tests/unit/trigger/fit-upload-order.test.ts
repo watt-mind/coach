@@ -125,7 +125,8 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
 vi.mock('../../../server/utils/repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: {
     upsert: async (_id: any, data: any) => (db.streams = data),
-    findByWorkoutIdOrThrow: async () => db.streams
+    findByWorkoutIdOrThrow: async () => db.streams,
+    findExtrasMetaByWorkoutIds: async () => new Map()
   }
 }))
 vi.mock('../../../server/utils/notifications', () => ({ createUserNotification: vi.fn() }))

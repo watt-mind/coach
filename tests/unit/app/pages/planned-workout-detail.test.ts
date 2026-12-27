@@ -363,6 +363,46 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
   })
 
+  it('loads the fueling again after a change made elsewhere', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    page.workoutFuelingPlan = { windows: [{ id: 'old' }] }
+    let fueling: () => unknown = () => ({ fuelingPlan: { windows: [{ id: 'new' }] } })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/fueling')) return fueling()
+      if (url === `/api/workouts/planned/${WORKOUT_ID}`) {
+        const response = buildWorkoutResponse()
+        response.workout.durationSec = 7200
+        return response
+      }
+      return null
+    })
+
+    const loads = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/fueling')).length
+    fetchMock.mockClear()
+    vi.useFakeTimers()
+    try {
+      // An import saves one session after the other
+      for (let change = 0; change < 4; change++) {
+        await page.refreshChangedWorkout()
+        await vi.advanceTimersByTimeAsync(1000)
+      }
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(loads()).toBe(1)
+      expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+
+      fueling = () => {
+        throw new Error('down')
+      }
+      await page.refreshChangedWorkout()
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(loads()).toBe(2)
+      expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   describe('saving a structure', () => {
     const structured = (structureRevision: number, name = 'Loaded') =>
       buildWorkoutResponse({

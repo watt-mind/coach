@@ -32,6 +32,12 @@ defineRouteMeta({
         description: 'Number of newest days to skip, to page through a long history.'
       },
       {
+        name: 'includeTotal',
+        in: 'query',
+        schema: { type: 'boolean', default: false },
+        description: 'Also return `total`, the number of days in the range on all pages.'
+      },
+      {
         name: 'startDate',
         in: 'query',
         schema: { type: 'string', format: 'date' }
@@ -52,6 +58,7 @@ defineRouteMeta({
               properties: {
                 success: { type: 'boolean' },
                 count: { type: 'integer' },
+                total: { type: 'integer', description: 'Only with includeTotal=true.' },
                 nutrition: {
                   type: 'array',
                   items: {
@@ -225,6 +232,9 @@ export default defineEventHandler(async (event) => {
     return {
       success: true,
       count: finalNutrition.length,
+      ...(query.includeTotal === 'true' && {
+        total: await nutritionRepository.count(userId, { startDate, endDate })
+      }),
       nutrition: finalNutrition
     }
   } catch (error) {

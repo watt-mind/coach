@@ -92,3 +92,22 @@ it('closes the settings of a custom report only once it has started (CW-1508)', 
   expect(vm.showConfigModal).toBe(false)
   vi.unstubAllGlobals()
 })
+
+it('repeats a failed custom report under its id, and asks anew otherwise', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, { shallow: true })
+  const vm = wrapper.vm as any
+  generateReport.mockReset().mockResolvedValue('r1')
+  generateReport.mockRejectedValueOnce(new Error('offline'))
+  await vm.handleCustomReport({ days: 7 })
+  await vm.handleCustomReport({ days: 7 })
+  await vm.handleCustomReport({ days: 7 })
+  generateReport.mockRejectedValueOnce(new Error('offline'))
+  await vm.handleCustomReport({ days: 14 })
+  await vm.handleCustomReport({ days: 30 })
+  const ids = generateReport.mock.calls.map((call) => call[2])
+  expect(ids[0]).toEqual(expect.any(String))
+  expect(ids[1]).toBe(ids[0])
+  expect(new Set(ids.slice(1)).size).toBe(4)
+  vi.unstubAllGlobals()
+})

@@ -30,7 +30,11 @@
           </UBadge>
         </div>
         <div class="flex shrink-0 items-center gap-1" @click.stop>
-          <UTooltip :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')">
+          <!-- Only active recommendations are in focus -->
+          <UTooltip
+            v-if="recommendation.status === 'ACTIVE' || recommendation.isPinned"
+            :text="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
+          >
             <UButton
               :aria-label="t(recommendation.isPinned ? 'card_unpin' : 'card_pin_to_focus')"
               :icon="recommendation.isPinned ? 'i-ph-push-pin-fill' : 'i-ph-push-pin-bold'"
@@ -86,7 +90,10 @@
           <AiFeedback
             v-if="recommendation.llmUsageId"
             :llm-usage-id="recommendation.llmUsageId"
+            :initial-feedback="recommendation.feedback"
+            :initial-feedback-text="recommendation.feedbackText"
             size="xs"
+            @rated="(rating) => $emit('rated', recommendation, rating)"
             @click.stop
           />
         </div>
@@ -153,7 +160,7 @@
     recommendation: any
   }>()
 
-  const emit = defineEmits(['toggle-pin', 'update-status'])
+  const emit = defineEmits(['toggle-pin', 'update-status', 'rated'])
 
   const { timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
