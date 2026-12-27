@@ -734,7 +734,7 @@ export const WorkoutConverter = {
     lines.push('VERSION = 2')
     lines.push('UNITS = ENGLISH')
     lines.push(`DESCRIPTION = ${workout.description.replace(/[\r\n]+/g, ' ')}`)
-    lines.push(`FILE NAME = ${workout.title}`)
+    lines.push(`FILE NAME = ${workout.title.replace(/[\r\n]+/g, ' ')}`)
     lines.push('MINUTES PERCENT')
     lines.push('[END COURSE HEADER]')
     lines.push('[COURSE DATA]')
@@ -782,7 +782,7 @@ export const WorkoutConverter = {
     lines.push('VERSION = 2')
     lines.push('UNITS = ENGLISH') // ERG standard often uses ENGLISH even for metric users, refers to formatting
     lines.push(`DESCRIPTION = ${workout.description.replace(/[\r\n]+/g, ' ')}`)
-    lines.push(`FILE NAME = ${workout.title}`)
+    lines.push(`FILE NAME = ${workout.title.replace(/[\r\n]+/g, ' ')}`)
     if (ftp) lines.push(`FTP = ${ftp}`)
     lines.push('MINUTES WATTS')
     lines.push('[END COURSE HEADER]')
