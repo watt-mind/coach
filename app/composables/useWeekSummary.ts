@@ -1,3 +1,4 @@
+import { isPlannedNote } from '~~/shared/planned-note'
 import { getTssLoad } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 
@@ -12,7 +13,7 @@ export function getLinkedPlans(
   )
   for (const activity of loaded) {
     const plan = activity.linkedPlannedWorkout
-    if (activity.source !== 'completed' || !plan || plan.type === 'Rest' || plan.type === 'Note')
+    if (activity.source !== 'completed' || !plan || plan.type === 'Rest' || isPlannedNote(plan))
       continue
     const inWeek =
       plan.date && days.size

@@ -35,7 +35,8 @@ import { getJsonObject } from './prisma-json'
 export function countPlannedSessions(dayActivities: any[]) {
   const linked = new Map<string, any>()
   for (const { source, linkedPlannedWorkout: plan } of dayActivities) {
-    if (source === 'completed' && plan && plan.type !== 'Rest') linked.set(plan.id, plan)
+    if (source === 'completed' && plan && !isPlannedNote(plan) && plan.type !== 'Rest')
+      linked.set(plan.id, plan)
   }
   const unlinked = dayActivities.filter(
     (a) =>
@@ -736,6 +737,7 @@ export async function getCalendarDataForUser(
             durationSec: linkedPlan.durationSec,
             tss: linkedPlan.tss,
             type: linkedPlan.type,
+            category: linkedPlan.category,
             structuredWorkout: linkedPlan.structuredWorkout
           }
         : null,

@@ -711,6 +711,21 @@ describe('GET /api/calendar threshold milestones', () => {
     return { day: daySummaries[sunday], week: getWeekSummary([{ date, activities }]) }
   }
 
+  it.each([{ type: 'Note' }, { type: 'Other', category: 'Note' }])(
+    'keeps a linked note out of both targets %o',
+    async (note) => {
+      const date = new Date(athleteWeek.sunday)
+      vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+        { ...athleteWeek.ride, date, plannedWorkout: { id: 'note', date, tss: 20, ...note } }
+      ] as any)
+      const { activities, daySummaries } = await (
+        await getHandler()
+      )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+      expect(daySummaries[athleteWeek.sunday].plannedTss).toBe(0)
+      expect(getWeekSummary([{ date, activities }]).targetTss).toBe(0)
+    }
+  )
   it('includes a session marked done without a recording in the day load', async () => {
     const { day, week } = await springSunday()
     expect(day.completedTss).toBe(week.tss)
