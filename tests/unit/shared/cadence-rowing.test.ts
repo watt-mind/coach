@@ -7,3 +7,10 @@ it('counts rowing in strokes per minute', () => {
   }
   expect(formatCadenceWithUnit(28, 'Ride')).toBe('28 rpm')
 })
+
+it.each(['Walk', 'Walking', 'Hike', 'Hiking', 'Nordic Walking'])(
+  'labels %s cadence in steps per minute',
+  (type) => {
+    expect(formatCadenceWithUnit(108, type)).toBe('108 spm')
+  }
+)

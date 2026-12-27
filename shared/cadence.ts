@@ -1,5 +1,5 @@
 import { adaptiveSport } from './adaptive-sports'
-import { isWholeSession } from './sport-family'
+import { isWholeSession, sportFamily } from './sport-family'
 
 /** Shared by the server and the pages: how stored cadence is read and labelled. */
 
@@ -33,6 +33,7 @@ export function getWorkoutFamily(workoutType: string | null | undefined) {
  * The canonical cadence convention for every AI prompt in this codebase:
  *
  * - running-family workouts are expressed in **steps per minute (`spm`)**;
+ * - walks and hikes count steps without scaling;
  * - swims and rowing are expressed in strokes per minute, abbreviated `spm` too;
  * - everything else (cycling and friends) is expressed in **revolutions per
  *   minute (`rpm`)** and is never scaled.
@@ -89,10 +90,12 @@ export function workoutCadence(workout: CadenceSummary, value: number | null | u
   return value == null ? value : value * workoutCadenceScale(workout, value)
 }
 
-/** `spm` for steps of a run and strokes of a swim or a boat, `rpm` for everything else. */
+/** Steps and strokes use spm, revolutions use rpm. */
 export function resolveCadenceUnit(workoutType: string | null | undefined): 'spm' | 'rpm' {
   const isStroke = /swim|row/i.test(workoutType || '')
-  return isStroke || isRunningCadenceFamily(workoutType) ? 'spm' : 'rpm'
+  const family = sportFamily(workoutType)
+  const isStep = family === 'Run' || family === 'Walk' || family === 'Hike'
+  return isStroke || isStep ? 'spm' : 'rpm'
 }
 
 /**
