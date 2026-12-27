@@ -251,6 +251,25 @@ describe('plan activation generation quota', () => {
     })
   })
 
+  it('puts the replaced instructions back when nothing could be queued', async () => {
+    repo.getById.mockResolvedValue({
+      ...(await repo.getById()),
+      customInstructions: 'No Mondays'
+    })
+    dispatchTask.mockRejectedValue(new Error('queue down'))
+
+    await expect(activate({ body: { customInstructions: 'Only swim' } })).rejects.toThrow()
+
+    expect(repo.revertToDraft).toHaveBeenLastCalledWith(
+      'plan-1',
+      'user-1',
+      startDate,
+      0,
+      activatedAt,
+      'No Mondays'
+    )
+  })
+
   it('leaves the draft and the current plan when nothing could be queued', async () => {
     dispatchTask.mockRejectedValue(new Error('queue down'))
 

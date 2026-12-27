@@ -226,8 +226,15 @@ export async function calculateZoneDistribution(
     }
     if (!seconds) return
 
-    const total = totals.get(zones.length) ?? zones.map(({ name }) => ({ name, seconds: 0 }))
-    totals.set(zones.length, total)
+    // Stored times can come from another number of zones than the athlete has now. They fit the
+    // current ones when there is nothing beyond those.
+    const fits =
+      seconds.length === zones.length ||
+      (seconds.length > zones.length && seconds.slice(zones.length).every((value) => !value))
+    const count = fits ? zones.length : seconds.length
+    const names = fits ? zones.map(({ name }) => name) : seconds.map((_, i) => `Z${i + 1}`)
+    const total = totals.get(count) ?? names.map((name) => ({ name, seconds: 0 }))
+    totals.set(count, total)
     total.forEach((zone, i) => (zone.seconds += seconds[i] || 0))
   }
 

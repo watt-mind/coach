@@ -58,6 +58,8 @@ import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { sessionLoad } from '../server/utils/plans/session-load'
+import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
@@ -280,7 +282,8 @@ export async function runGenerateTrainingBlock(
           startTime: true,
           tss: true,
           completed: true,
-          completionStatus: true
+          completionStatus: true,
+          completedWorkouts: RECORDINGS
         }
       })
     : []
@@ -867,6 +870,7 @@ Return valid JSON matching the schema provided.`
     tss: number | null
     completed: boolean | null
     completionStatus: string | null
+    completedWorkouts?: Recording[]
     externalId: string
     category: string | null
   }> = []
@@ -1017,7 +1021,8 @@ Return valid JSON matching the schema provided.`
               completed: true,
               completionStatus: true,
               externalId: true,
-              category: true
+              category: true,
+              completedWorkouts: RECORDINGS
             }
           })
           const historyRaceIds = await findRaceIds(
@@ -1108,7 +1113,8 @@ Return valid JSON matching the schema provided.`
                 durationSec: true,
                 tss: true,
                 completed: true,
-                completionStatus: true
+                completionStatus: true,
+                completedWorkouts: RECORDINGS
               }
             })
           : []
@@ -1357,6 +1363,14 @@ Return valid JSON matching the schema provided.`
   }
 }
 
+/** What was recorded for a session. */
+const RECORDINGS = {
+  where: { isDuplicate: false },
+  select: { durationSec: true, ...WORKOUT_LOAD_SELECT }
+} as const
+
+type Recording = WorkoutLoad & { durationSec: number }
+
 /** What the sessions that stay in a week take of its targets. */
 function lockedLoad(
   workouts: Array<{
@@ -1366,6 +1380,7 @@ function lockedLoad(
     tss: number | null
     completed: boolean | null
     completionStatus: string | null
+    completedWorkouts?: Recording[]
   }>,
   week: { startDate: Date; endDate: Date },
   today: Date
@@ -1374,14 +1389,17 @@ function lockedLoad(
   const lastDay = formatDateUTC(week.endDate)
   const locked = workouts.filter((w) => {
     const day = formatDateUTC(w.date)
-    if (w.type === 'Rest' || day < firstDay || day > lastDay) return false
+    if (day < firstDay || day > lastDay) return false
+    if (w.completedWorkouts?.length) return true
+    if (w.type === 'Rest') return false
     if (w.completed || w.completionStatus === 'COMPLETED') return true
     // One that was skipped, or missed on a past day, adds nothing to the week.
     return w.date >= today && w.completionStatus !== 'SKIPPED'
   })
+  const loads = locked.map(sessionLoad)
   return {
-    lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
-    lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0)
+    lockedMinutes: Math.round(loads.reduce((sum, load) => sum + load.seconds, 0) / 60),
+    lockedTss: loads.reduce((sum, load) => sum + load.budgetTss, 0)
   }
 }
 

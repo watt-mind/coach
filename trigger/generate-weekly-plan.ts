@@ -3,7 +3,6 @@ import { calendarDaysBetween } from '../shared/event-dates'
 import {
   formatStressScore,
   getEffectiveTss,
-  getStressScore,
   getStressScoreUnit,
   getTssLoad,
   WORKOUT_LOAD_SELECT
@@ -92,6 +91,7 @@ import {
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
 import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
+import { sessionLoad } from '../server/utils/plans/session-load'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
@@ -623,10 +623,7 @@ export async function runGenerateWeeklyPlan(payload: {
   // Each session is listed once: a completed locked one with what was done, the others as recent.
   const lockedLoad = (w: ExistingWorkout) => {
     const done = w.completedWorkouts ?? []
-    const seconds =
-      done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || w.durationSec
-    const isMeasured = done.some((workout) => getEffectiveTss(workout) !== null)
-    const measuredLoad = done.reduce((sum, workout) => sum + getStressScore(workout), 0)
+    const { seconds, budgetTss } = sessionLoad(w)
     // What was done without a measured TSS has an unknown one, and not the planned one. TRIMP
     // has another unit, so it only counts for the budget below.
     const scored = done.filter(
@@ -638,14 +635,6 @@ export async function runGenerateWeeklyPlan(payload: {
         : scored.length
           ? scored.reduce((sum, workout) => sum + getTssLoad(workout), 0)
           : null
-    // It still takes its part of the week's budget, by its duration.
-    const unmeasuredSeconds = isMeasured
-      ? done
-          .filter((workout) => getEffectiveTss(workout) === null)
-          .reduce((sum, workout) => sum + (workout.durationSec || 0), 0)
-      : seconds || 0
-    const budgetTss =
-      done.length === 0 ? (w.tss ?? 0) : measuredLoad + (unmeasuredSeconds / 3600) * TSS_PER_HOUR
     const doneMeters = done.reduce((sum, workout) => sum + (workout.distanceMeters || 0), 0)
     // The athlete can have done another sport than the planned one.
     const isSubstituted =

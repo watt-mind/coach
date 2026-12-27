@@ -329,3 +329,17 @@ describe('WorkoutParser', () => {
     expect(read).not.toHaveProperty('distance' in length ? 'durationSeconds' : 'distance')
   })
 })
+
+describe('a target in front of a heart rate range', () => {
+  it.each(['HR', 'LTHR'])('keeps both next to a %s range', (label) => {
+    const [step] = WorkoutParser.parseIntervalsICU(`- 10m 80% 75-85% ${label}`, {
+      workoutType: 'Ride'
+    })
+    expect(step).toMatchObject({
+      durationSeconds: 600,
+      power: { value: 0.8, units: '%' },
+      heartRate: { range: { start: 0.75, end: 0.85 }, units: label }
+    })
+    expect(step!.name).toBeFalsy()
+  })
+})

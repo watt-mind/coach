@@ -654,8 +654,10 @@ export function buildDayFuelingPlan(
             })
       const sodiumPerLiter = profile.sodiumTarget ?? 750
       // A leg is fueled at the rate of its whole race. Nobody eats or drinks while swimming.
+      const isSwim = sportFamily(workout.type) === 'Swim'
+      const isSwimLeg = isSwim && Boolean(workout.raceDurationSec)
       const raceSeconds =
-        workout.raceDurationSec && sportFamily(workout.type) !== 'Swim'
+        workout.raceDurationSec && !isSwim
           ? Math.max(workout.raceDurationSec, workout.durationSec)
           : workout.durationSec
       const race = workout.isRace
@@ -692,7 +694,10 @@ export function buildDayFuelingPlan(
       // produced the empty "0g" cards that then counted as critical gaps. Its sweat loss still
       // contributes to the day's fluid target above. Only long endurance sessions keep a zero-carb
       // window, because in-session drinking genuinely needs planning there.
-      if (intraCarbs <= 0 && (workout.sportClass !== 'ENDURANCE' || workout.durationHours < 1)) {
+      if (
+        isSwimLeg ||
+        (intraCarbs <= 0 && (workout.sportClass !== 'ENDURANCE' || workout.durationHours < 1))
+      ) {
         return
       }
 

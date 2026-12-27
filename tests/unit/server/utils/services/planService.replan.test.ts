@@ -311,6 +311,27 @@ describe('planService.replanStructure', () => {
     expect(newWeeks.map((w) => w.volumeTargetMinutes)).toEqual([240, 264])
   })
 
+  it('does not count a week set to 0 hours on the ramp', async () => {
+    seedPlan({ a: 2 })
+    for (const week of [db.weeks[0], db.plan.blocks[0].weeks[0]]) {
+      Object.assign(week, { volumeTargetMinutes: 0, tssTarget: 0 })
+    }
+
+    await replan(['a', 3])
+
+    expect(db.weeks.at(-1).volumeTargetMinutes).toBe(264)
+  })
+
+  it('keeps the recovery override of a block that the request leaves out', async () => {
+    seedPlan({ a: 1 })
+    db.blocks[0].recoveryWeekIndex = 2
+    db.plan.blocks[0].recoveryWeekIndex = 2
+
+    await replan(['a', 2])
+
+    expect(db.weeks.at(-1).isRecovery).toBe(true)
+  })
+
   it('does not add a recovery week next to a stored one', async () => {
     seedPlan({ a: 3, b: 4 })
     const recovery = () => db.weeks.filter((w) => w.isRecovery).map((w) => w.id)

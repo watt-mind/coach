@@ -1047,6 +1047,26 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(tuesday).toMatchObject({ durationSec: 40 * 60, tss: 27 })
   })
 
+  it('counts what was recorded for a locked session against the week', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 180
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    Object.assign(anchor, {
+      completed: true,
+      completedWorkouts: [{ durationSec: 170 * 60, tss: 100 }]
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    // 60 planned minutes would leave room for the 60 of Tuesday, 170 recorded ones do not.
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday!.durationSec).toBeLessThan(60 * 60)
+  })
+
   it('queues no removal for a workout the athlete takes over before the replacement', async () => {
     const legacy = replacedRows.find((row) => row.id === 'legacy')!
     mocks.tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
