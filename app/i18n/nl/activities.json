@@ -161,6 +161,7 @@
   "page_week_number": "Week {week}",
   "page_drop_workout": "Sleep de training hierheen",
   "page_empty_month": "Geen activiteiten deze maand",
+  "page_empty_search": "Geen activiteiten voor deze zoekopdracht",
   "page_commute": "Woon-werk",
   "page_cancel": "Annuleren",
   "page_merge_title": "Trainingen samenvoegen?",

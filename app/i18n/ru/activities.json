@@ -161,6 +161,7 @@
   "page_week_number": "Неделя {week}",
   "page_drop_workout": "Перетащите тренировку сюда",
   "page_empty_month": "В этом месяце нет активностей",
+  "page_empty_search": "По запросу активностей нет",
   "page_commute": "Поездка на работу",
   "page_cancel": "Отмена",
   "page_merge_title": "Объединить тренировки?",

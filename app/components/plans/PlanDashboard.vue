@@ -611,9 +611,7 @@
 
           endDate: week.endDate,
 
-          independentOnly: true,
-
-          limit: 50
+          independentOnly: true
         }
       })
 

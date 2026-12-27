@@ -1887,6 +1887,8 @@ export const nutritionPlanService = {
       }))
 
     const grouped = new Map<string, any>()
+    // Every part of a split recipe lists it in full, so a written amount counts once per recipe.
+    const countedInWords = new Set<string>()
 
     for (const meal of eligibleMeals) {
       // Ingredients retain the full recipe at persistence time. Apply only this row's
@@ -1902,13 +1904,22 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = (parseQuantity(ingredient?.quantity, unit) ?? 0) * allocationRatio
+        const amount = parseQuantity(ingredient?.quantity, unit)
+        const quantity = (amount ?? 0) * allocationRatio
+        let written =
+          amount === null && allocationRatio > 0 ? String(ingredient?.quantity ?? '').trim() : ''
+        if (written && meal.mealJson?.allocation?.splitAcrossWindows) {
+          const part = JSON.stringify([meal.eatingDate, meal.mealJson.title, key, written])
+          if (countedInWords.has(part)) written = ''
+          countedInWords.add(part)
+        }
         const existing = grouped.get(key)
 
         if (!existing) {
           grouped.set(key, {
             ingredient: name,
             quantity,
+            ...(written && { writtenQuantities: [written] }),
             unit,
             category: ingredient?.category || null,
             sourceMeals: [
@@ -1922,6 +1933,7 @@ export const nutritionPlanService = {
         }
 
         existing.quantity += quantity
+        if (written) (existing.writtenQuantities ??= []).push(written)
         existing.sourceMeals.push({
           date: meal.eatingDate,
           title: meal.mealJson?.title || 'Meal'

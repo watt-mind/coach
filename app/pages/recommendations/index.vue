@@ -266,6 +266,9 @@
   const showClearModal = ref(false)
   const selectedCategory = ref<string | undefined>(undefined)
 
+  // Open recommendations are shown in full and sorted here, by priority.
+  const OPEN_LIMIT = 1000
+
   // History grows from the start, so that a restored or new entry cannot shift one past the end.
   const HISTORY_PAGE_SIZE = 50
   const historyLimit = ref(HISTORY_PAGE_SIZE)
@@ -334,11 +337,17 @@
   ] = await Promise.all([
     useFetch('/api/recommendations/categories'),
     useFetch('/api/recommendations', {
-      query: { view: 'summary', isPinned: true, status: 'ACTIVE' },
+      query: { view: 'summary', isPinned: true, status: 'ACTIVE', limit: OPEN_LIMIT },
       key: 'pinned-recs'
     }),
     useFetch('/api/recommendations', {
-      query: { view: 'summary', status: 'ACTIVE', isPinned: false, category: selectedCategory },
+      query: {
+        view: 'summary',
+        status: 'ACTIVE',
+        isPinned: false,
+        category: selectedCategory,
+        limit: OPEN_LIMIT
+      },
       key: 'active-recs',
       watch: [selectedCategory]
     }),

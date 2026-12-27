@@ -60,7 +60,7 @@
             <div class="flex items-center gap-3">
               <span class="text-sm font-medium text-highlighted">{{ item.ingredient }}</span>
               <span class="ml-auto whitespace-nowrap text-sm tabular-nums text-default">
-                {{ formatGroceryQuantity(item.quantity) }}{{ item.unit ? ` ${item.unit}` : '' }}
+                {{ formatGroceryQuantity(item) }}{{ item.unit ? ` ${item.unit}` : '' }}
               </span>
             </div>
             <p class="mt-0.5 text-xs text-muted">
@@ -171,9 +171,11 @@
     }
   }
 
-  function formatGroceryQuantity(value: number) {
-    if (!Number.isFinite(value)) return '0'
-    return roundIngredientQuantity(value)
+  /** The sum of the numbers, and the amounts written as words beside it. */
+  function formatGroceryQuantity(item: { quantity: number; writtenQuantities?: string[] }) {
+    const sum = Number.isFinite(item.quantity) ? roundIngredientQuantity(item.quantity) : 0
+    const written = item.writtenQuantities ?? []
+    return [...(sum || !written.length ? [sum] : []), ...written].join(' + ')
   }
 
   function formatGrocerySources(sourceMeals: Array<{ date: string; title: string }> = []) {

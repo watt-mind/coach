@@ -560,7 +560,7 @@
                 :columns="availableColumns"
                 :loading="status === 'pending'"
                 class="flex-1 w-full"
-                :empty="t('page_empty_month')"
+                :empty="t(tableSearch.trim() ? 'page_empty_search' : 'page_empty_month')"
                 :ui="{
                   root: 'w-full',
                   base: 'w-full table-auto',
@@ -1065,6 +1065,7 @@
 </template>
 
 <script setup lang="ts">
+  import { searchKey } from '~/utils/search-key'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { pendingSyncTextKey } from '~/utils/planned-workout-sync'
@@ -2690,12 +2691,12 @@
 
     result = [...result].sort((a, b) => getActivityTimestamp(b) - getActivityTimestamp(a))
 
-    if (tableSearch.value) {
-      const q = tableSearch.value.toLowerCase()
+    const q = searchKey(tableSearch.value.trim())
+    if (q) {
       // The stored values and the labels that the list shows.
       result = result.filter((a) =>
         [a.title, a.type, activityTypeLabel(a.type), a.status, enumLabel(a.status)].some((text) =>
-          (text || '').toLowerCase().includes(q)
+          searchKey(text).includes(q)
         )
       )
     }

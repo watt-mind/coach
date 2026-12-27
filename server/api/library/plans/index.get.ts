@@ -68,8 +68,19 @@ export default defineEventHandler(async (event) => {
     // Default: filtered by ownerIds (my/coach templates)
     where.userId = { in: ownerIds }
     // A query can't carry null, so plans outside every folder have a word of their own.
-    if (folderId) {
-      where.folderId = folderId === 'unfiled' ? null : folderId
+    if (folderId === 'unfiled') {
+      where.folderId = null
+    } else if (folderId) {
+      // A folder lists what its count includes: the plans of its subfolders too.
+      const folders = await prisma.trainingPlanFolder.findMany({
+        where: { userId: { in: ownerIds } },
+        select: { id: true, parentId: true }
+      })
+      const folderIds = [folderId]
+      for (const id of folderIds) {
+        folderIds.push(...folders.filter((f) => f.parentId === id).map((f) => f.id))
+      }
+      where.folderId = { in: folderIds }
     }
   }
 
