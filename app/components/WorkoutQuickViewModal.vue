@@ -180,12 +180,16 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss || workout.tss"
+                v-if="workout.plannedWorkout.tss != null || getEffectiveTss(workout) != null"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
                 <span class="text-center text-xs font-semibold text-default tabular-nums">
-                  {{ workout.plannedWorkout.tss ? Math.round(workout.plannedWorkout.tss) : '—' }}
+                  {{
+                    workout.plannedWorkout.tss != null
+                      ? Math.round(workout.plannedWorkout.tss)
+                      : '—'
+                  }}
                 </span>
                 <span
                   class="text-right text-sm font-semibold tabular-nums"
@@ -364,7 +368,12 @@
 
 <script setup lang="ts">
   import { formatDuration } from '~/composables/useFormat'
-  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import {
+    getEffectiveTss,
+    formatStressScore,
+    getStressScore,
+    getStressScoreUnit
+  } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
@@ -522,6 +531,7 @@
     const workout = props.workout
     if (!workout) return []
     const { kilojoules } = readWorkoutEnergy(workout)
+    const load = getEffectiveTss(workout)
     return [
       {
         label: t.value('quick_duration'),
@@ -529,7 +539,7 @@
       },
       {
         label: getStressScoreUnit(workout),
-        value: getStressScore(workout) ? Math.round(getStressScore(workout)) : null
+        value: load != null ? Math.round(load) : null
       },
       {
         label: t.value('quick_distance'),
@@ -547,7 +557,7 @@
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }
-    ].filter((stat) => stat.value)
+    ].filter((stat) => stat.value != null && stat.value !== '')
   })
 
   function getComplianceColor(
