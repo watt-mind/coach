@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import { computeStructuredWorkoutMetrics } from '../../../server/utils/structured-workout-persistence'
+import {
+  createZoneProfileSnapshot,
+  paceTargetToCanonical
+} from '../../../shared/structured-workout-contract'
 import { paceToMps } from '../../../shared/pace-units'
 
 describe('paceToMps', () => {
@@ -104,3 +108,21 @@ it('preserves a legacy running speed stored with the Pace unit', () => {
     )
   ).toMatchObject({ distanceMeters: 2160, tss: 14 })
 })
+
+it.each(['% pace', '% threshold', '%threshold', 'pct', 'percent'])(
+  'reads %s as a threshold share',
+  (units) => {
+    const pace = { value: 80, units }
+    const metrics = computeStructuredWorkoutMetrics(
+      { steps: [{ durationSeconds: 3600, pace }] },
+      {
+        workoutType: 'Run',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 },
+        fallbackOrder: ['pace']
+      }
+    )
+    expect(metrics).toMatchObject({ distanceMeters: 11520, tss: 64 })
+    const snapshot = createZoneProfileSnapshot({ thresholdPace: 4 })
+    expect(paceTargetToCanonical(pace, snapshot).target?.rangeMps).toEqual({ min: 3.2, max: 3.2 })
+  }
+)

@@ -45,7 +45,17 @@ export function isLegacyPaceSpeed(value: number, units: string | null): boolean 
 }
 
 export function isRelativePaceUnit(unit: string) {
-  return ['pace', '%pace', '%', 'relative', 'threshold_pace', 'percentpace'].includes(unit)
+  return [
+    'pace',
+    '%pace',
+    '%',
+    'relative',
+    'threshold_pace',
+    'percentpace',
+    '%threshold',
+    'pct',
+    'percent'
+  ].includes(unitText(unit))
 }
 
 /** No one is faster, so a pace that would be is written in seconds. */

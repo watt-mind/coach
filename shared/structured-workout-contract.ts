@@ -4,7 +4,7 @@
  * numeric value: returning `null` means the target is unresolved.
  */
 
-import { paceToMps } from './pace-units'
+import { isRelativePaceUnit, paceToMps } from './pace-units'
 import { markImportedLengths } from './planned-step-distance'
 import { plannedStepReps } from './planned-step-traversal'
 import { zoneTargetBounds } from './step-zone-targets'
@@ -122,7 +122,7 @@ export function paceTargetToCanonical(
 
   // Relative pace is only valid when the captured snapshot carries the threshold
   // it refers to. It is not inferred from an arbitrary numeric magnitude.
-  if (unit === 'pace' || unit === '%pace' || unit === '%' || unit === 'threshold_pace') {
+  if (isRelativePaceUnit(unit)) {
     const threshold = finitePositive(snapshot?.pace?.thresholdMps)
     const relative = range
       ? {
