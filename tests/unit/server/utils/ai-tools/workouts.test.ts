@@ -165,6 +165,7 @@ describe('workoutTools', () => {
             title: 'Morning Ride',
             sport: 'Ride',
             duration: 3600,
+            duration_unit: 'seconds',
             tss: 60,
             intensity: 0.65,
             rpe: 5,

@@ -9,7 +9,7 @@ const { getById, update, create, planned, savePlan, search } = vi.hoisted(() => 
   create: vi.fn(),
   planned: vi.fn(),
   savePlan: vi.fn(),
-  search: vi.fn(async () => [])
+  search: vi.fn(async (): Promise<{ id: string; date: Date; durationSec: number }[]> => [])
 }))
 vi.mock('../../../../../server/utils/db', () => ({ prisma: {} }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
@@ -196,4 +196,11 @@ it('returns the saved load after calculation for a manual run', async () => {
       {} as any
     )
   ).toMatchObject({ workout: { tss: 36 } })
+})
+
+it('names the unit of the existing duration field', async () => {
+  search.mockResolvedValueOnce([{ id: 'run', date: new Date('2026-01-01'), durationSec: 1800 }])
+  expect(await tools.get_recent_workouts.execute!({}, {} as any)).toMatchObject({
+    workouts: [{ duration: 1800, duration_unit: 'seconds' }]
+  })
 })

@@ -312,7 +312,7 @@ export const workoutTools = (
 ) => ({
   get_recent_workouts: tool({
     description:
-      'Get recent workouts with summary metrics (duration, TSS, intensity). Use this to see what the user has done recently. The list can be shorter than the period: "total" is the number of matching workouts, "count" the number listed. Never report "count" as the total.',
+      'Recent workouts with duration in seconds, TSS and intensity. "total" counts all matches and "count" only those listed.',
     inputSchema: z.object({
       limit: z
         .number()
@@ -370,6 +370,7 @@ export const workoutTools = (
           sport: w.source === 'strava' ? w.type : w.type, // Map types if needed
           tags: w.tags,
           duration: w.durationSec,
+          duration_unit: 'seconds',
           ...getStressScoreFields(w),
           intensity: w.intensity,
           calories: w.calories,
