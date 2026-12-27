@@ -16,6 +16,7 @@ import {
 import { withSyncFollowUps } from '../sync-follow-ups'
 import { roundOptionalInt } from '../number'
 import { areConsecutiveSports } from './deduplicationService'
+import { withProviderSnapshots } from '../repositories/providerSnapshots'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { ingestStravaStreamsForWorkout } from '../../../trigger/utils/strava-stream-ingestion'
@@ -150,33 +151,37 @@ export async function runIngestStrava(payload: {
     let detailsFetched = 0
     const queuedRepairWorkoutIds = new Set<string>()
 
-    for await (const { item: activity, matches: similarFromIntervals } of withWorkoutOverlaps(
-      userId,
-      activities,
-      'intervals',
-      30,
-      (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time })
-    )) {
-      const existingFromIntervals = similarFromIntervals.some(
-        (workout) =>
-          !areConsecutiveSports(workout, {
-            date: activity.start_date,
-            durationSec: activity.moving_time,
-            type: activity.sport_type || activity.type
-          })
-      )
-
-      if (existingFromIntervals) {
-        workoutsSkipped++
-        continue
-      }
-
-      const existingStrava = await workoutRepository.getByExternalId(
+    async function* unmatchedActivities() {
+      for await (const { item: activity, matches: similarFromIntervals } of withWorkoutOverlaps(
         userId,
-        'strava',
-        String(activity.id)
-      )
+        activities,
+        'intervals',
+        30,
+        (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time })
+      )) {
+        const existingFromIntervals = similarFromIntervals.some(
+          (workout) =>
+            !areConsecutiveSports(workout, {
+              date: activity.start_date,
+              durationSec: activity.moving_time,
+              type: activity.sport_type || activity.type
+            })
+        )
 
+        if (existingFromIntervals) {
+          workoutsSkipped++
+          continue
+        }
+
+        yield activity
+      }
+    }
+
+    for await (const { item: activity, existing: existingStrava } of withProviderSnapshots(
+      userId,
+      'strava',
+      unmatchedActivities()
+    )) {
       if (existingStrava && !hasStravaSummaryChanged(existingStrava, activity)) {
         workoutsSkipped++
         continue

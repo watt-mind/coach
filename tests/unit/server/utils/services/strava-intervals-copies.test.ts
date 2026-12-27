@@ -36,7 +36,7 @@ vi.mock('../../../../../server/utils/strava', () => {
 })
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
-    getByExternalId: vi.fn(async () => null),
+    getForUser: vi.fn(async () => []),
     upsert: vi.fn(async () => ({ isNew: true, record: { id: 'w1' } }))
   }
 }))
@@ -59,7 +59,7 @@ describe('Strava sync next to Intervals.icu activities', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.workout.findMany).mockReset()
-    vi.mocked(workoutRepository.getByExternalId).mockReset()
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
   })
 
   it('matches the individual date and duration windows in a bounded number of reads', async () => {
