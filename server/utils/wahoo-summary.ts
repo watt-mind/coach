@@ -16,7 +16,7 @@ export async function saveWahooSummary(
     'wahoo',
     normalized.externalId,
     normalized as any,
-    (await buildWahooSummaryUpdate(userId, normalized, Boolean(stored?.fitFile))) as any
+    (await buildWahooSummaryUpdate(userId, normalized, stored)) as any
   )
 
   try {

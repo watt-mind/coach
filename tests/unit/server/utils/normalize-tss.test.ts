@@ -454,6 +454,34 @@ describe('normalizeTSS power load', () => {
     expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(60)
   })
 
+  it.each([
+    ['another load', { tss: 90, trainingLoad: 90 }],
+    ['the same load as our estimate', { tss: 36, trainingLoad: 36 }]
+  ])('keeps %s that a provider sent before the first attempt', async (_name, loads) => {
+    state.loads = {
+      durationSec: 7200,
+      tssEstimate: 36,
+      manuallyEditedFields: ['durationSec', 'pendingLoad'],
+      ...loads
+    }
+    vi.mocked(prisma.workout.update).mockClear()
+    expect((await recalculateDerivedTSS('w-1', 'user-1')).tss).toBe(loads.tss)
+    expect(prisma.workout.update).not.toHaveBeenCalled()
+  })
+
+  it('works it out once more when the heart rate changed meanwhile', async () => {
+    Object.assign(state, {
+      watts: null,
+      heartrate: [],
+      loads: { durationSec: 3600, averageHr: 120 }
+    })
+    vi.mocked(prisma.workout.update).mockClear()
+    changeBeforeSave({ averageHr: 160 })
+    expect((await normalizeTSS('w-1', 'user-1')).tss).toBe(71)
+    const [first] = vi.mocked(prisma.workout.update).mock.calls
+    expect(first![0].where).toMatchObject({ averageHr: 120, durationSec: 3600 })
+  })
+
   it('works it out once more when the duration changed meanwhile', async () => {
     state.loads = { durationSec: 7200, tss: 36, tssEstimate: 36 }
     changeBeforeSave({ durationSec: 10_800 })

@@ -110,14 +110,10 @@ export async function processWahooWebhookEvent(payload: any) {
     const normalized = normalizeWahooWorkout(wahooWorkout, integration.userId)
     const stored = await restoreWahooIdentity(integration.userId, normalized.externalId)
 
-    const update = await buildWahooSummaryUpdate(
-      integration.userId,
-      normalized,
-      Boolean(stored?.fitFile)
-    )
+    const update = await buildWahooSummaryUpdate(integration.userId, normalized, stored)
 
     await refreshFuelingAfterImport(integration.userId, 'WahooWebhook', async () => {
-      const { existing, workout } = await prisma.$transaction(async (tx) => {
+      const { workout, isAnalysisOutdated } = await prisma.$transaction(async (tx) => {
         const { userId } = integration
         const { externalId } = normalized
         await lockUser(tx, userId)
@@ -129,9 +125,14 @@ export async function processWahooWebhookEvent(payload: any) {
           update: keepManualEdits(update, existing)
         })
         await discardAdherenceIfRemeasured(existing, workout, tx)
-        return { existing, workout }
+        const isAnalysisOutdated = await workoutRepository.markAnalysisOutdatedIfRemeasured(
+          existing,
+          workout,
+          tx
+        )
+        return { workout, isAnalysisOutdated }
       }, USER_LOCK_TRANSACTION)
-      await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, workout)
+      if (isAnalysisOutdated) await workoutRepository.announceUpdate(workout)
 
       try {
         await calculateWorkoutStress(workout.id, integration.userId)

@@ -199,6 +199,61 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     }
   )
 
+  it.each([
+    ['the winner', a, 155, 155],
+    ['the copy', b, 140, 140]
+  ])('merges the heart rate that was imported for %s while it waited', async (...args) => {
+    const [, id, averageHr, expected] = args
+    await prisma.workout.update({ where: { id: b }, data: { averageHr: 135 } })
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    let merging: Promise<unknown> | undefined
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      merging = deduplicationService.mergeDuplicateGroup(group)
+      await untilBlocked()
+      await tx.workout.update({ where: { id }, data: { averageHr } })
+    })
+    expect(await merging).toMatchObject({ deletedCount: 1 })
+    expect(await prisma.workout.findUnique({ where: { id: a } })).toMatchObject({
+      averageHr: expected
+    })
+    expect((await visible()).sort()).toEqual([a, c])
+  })
+
+  it('leaves out a group when another duration was imported while it waited', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    await prisma.workout.update({ where: { id: b }, data: { durationSec: 900 } })
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+    expect((await visible()).sort()).toEqual([a, b, c])
+  })
+
+  it('keeps a tag that was added while an import waited', async () => {
+    const activity = {
+      id: 'a',
+      type: 'Ride',
+      name: 'a',
+      start_date: '2026-11-20T08:00:00Z',
+      moving_time: 3600,
+      stream_types: [],
+      tags: ['race']
+    }
+    await prisma.integration.create({
+      data: { userId, provider: 'intervals', accessToken: 'x', ingestWorkouts: true }
+    })
+    let importing: Promise<unknown> | undefined
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      importing = IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', { activity })
+      await untilBlocked()
+      await tx.workout.update({ where: { id: a }, data: { tags: ['local:new'] } })
+    })
+    await importing
+    const { tags } = await prisma.workout.findUniqueOrThrow({ where: { id: a } })
+    expect([...tags].sort()).toEqual(['icu:race', 'local:new'])
+  })
+
   it('deletes a workout with copies on a single connection (CW-1490)', async () => {
     await merge(a, b)
     const pool = new pg.Pool({

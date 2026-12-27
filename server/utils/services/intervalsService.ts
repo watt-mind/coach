@@ -186,13 +186,13 @@ async function upsertIntervalsActivity(userId: string, activity: any) {
   const timezone = await timezoneForActivity(userId, activity)
   const normalized = normalizeIntervalsWorkout(activity, userId, ...timezone)
   const { externalId } = normalized
-  const existing = await workoutRepository.getByExternalId(userId, 'intervals', externalId)
   return await workoutRepository.upsert(
     userId,
     'intervals',
     externalId,
     normalized,
-    existing ? buildIntervalsWorkoutUpdate(activity, userId, existing, ...timezone) : normalized
+    // A tag that the athlete adds while the import waits for the lock is kept
+    (stored) => buildIntervalsWorkoutUpdate(activity, userId, stored, ...timezone)
   )
 }
 
@@ -1608,15 +1608,15 @@ export const IntervalsService = {
             }
             const saved = await tx.workout.update({ where: { id: workoutId }, data: updateData })
             await discardAdherenceIfRemeasured(before, saved, tx)
+            if (isMeasuredDifferently(before, saved)) {
+              // The first recording arrives while a new activity is imported: a run that is still
+              // working compares the power itself.
+              const statuses = storedPowerSummary ? undefined : ['COMPLETED']
+              await workoutRepository.markAnalysisOutdated(workoutId, statuses, tx)
+            }
             return saved
           }, USER_LOCK_TRANSACTION)
           measured = updated
-          if (isMeasuredDifferently(before, updated)) {
-            if (storedPowerSummary) await workoutRepository.markAnalysisOutdated(workoutId)
-            // The first recording arrives while a new activity is imported: a run that is still
-            // working compares the power itself.
-            else await workoutRepository.markAnalysisOutdated(workoutId, ['COMPLETED'])
-          }
           await yieldTaskHeartbeat()
         }
       }

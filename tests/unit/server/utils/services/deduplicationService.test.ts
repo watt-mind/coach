@@ -25,7 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { markAnalysisOutdated: vi.fn() }
+  workoutRepository: { markAnalysisOutdated: vi.fn(), announceUpdate: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -834,6 +834,7 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
 
   const tx = {
     $queryRaw: vi.fn(async () => []),
+    planAdherence: prisma.planAdherence,
     plannedWorkout: {
       update: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -1071,7 +1072,25 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
     const { run } = await merge({ averageHr: 150 }, {}, true)
     await run()
-    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith('a')
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith(
+      'a',
+      undefined,
+      expect.anything()
+    )
+  })
+
+  it.each([
+    ['a new copy', {}, 1],
+    ['a copy that was merged before', { isDuplicate: true, duplicateOf: 'a' }, 0]
+  ])('goes when an estimate gives way to the load of %s: %#', async (_name, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(
+      { averageHr: 150, tss: 36, tssEstimate: 36 },
+      { tss: 70, trainingLoad: null, ...copy }
+    )
+    await run()
+    expect(discarded()).toHaveLength(count)
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
   })
 
   it('goes when a copy brings power, but not again for the same data', async () => {
@@ -2637,7 +2656,8 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
           update: vi.fn()
         },
         workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
-        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) }
+        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) },
+        planAdherence: prisma.planAdherence
       })
     )
     vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)
