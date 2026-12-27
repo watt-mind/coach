@@ -111,13 +111,14 @@
   const startOnce = createRepeatable()
 
   async function confirmUsePlan() {
-    if (!props.plan?.id) return
+    const planId = props.plan?.id
+    if (!planId) return
 
     isApplyingPlan.value = true
     try {
       if (selectedTargetUserId.value === 'self') {
-        await startOnce(`${props.plan.id} ${startDate.value}`, (activationId) =>
-          $fetch<any, string & {}>(`/api/plans/${props.plan.id}/activate`, {
+        await startOnce(`${planId} ${startDate.value}`, (activationId) =>
+          $fetch<any, string & {}>(`/api/plans/${planId}/activate`, {
             method: 'POST',
             body: { startDate: startDate.value, activationId }
           })
@@ -139,9 +140,9 @@
         replaceFutureWorkouts: replaceFutureWorkouts.value
       }
       const response: any = await startOnce(
-        [props.plan.id, ...Object.values(body)].join(' '),
+        [planId, ...Object.values(body)].join(' '),
         (activationId) =>
-          $fetch<any, string & {}>(`/api/library/plans/${props.plan.id}/apply`, {
+          $fetch<any, string & {}>(`/api/library/plans/${planId}/apply`, {
             method: 'POST',
             body: { ...body, activationId }
           })
