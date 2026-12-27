@@ -131,7 +131,7 @@
     return options
   })
 
-  /** The highest coming loading week stands in for a volume chosen in the wizard, which is not stored. */
+  /** Older plans don't store the volume of the wizard: the highest coming loading week stands in. */
   function plannedHours() {
     if (props.plan.weeklyVolumeMinutes) return props.plan.weeklyVolumeMinutes / 60
     const today = getUserLocalDate().getTime()

@@ -55,6 +55,7 @@ export default defineEventHandler(async (event) => {
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
+  const leftOut: string[] = []
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
     await lockUser(tx, user.id)
@@ -96,7 +97,7 @@ export default defineEventHandler(async (event) => {
       )
 
       // Shift dates
-      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx)
+      const movedIds = await shiftPlanDates(planId!, targetOrder - 1, deltaDays, today, tx, leftOut)
       movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
         id: { in: movedIds }
       })
@@ -132,7 +133,9 @@ export default defineEventHandler(async (event) => {
 
     // 4. Create weeks for the new block, inheriting the plan's loading volume (CW-318)
     const baseVolumeMinutes = deriveBaseVolumeMinutesFromWeeks(
-      plan.blocks.flatMap((b: any) => b.weeks || []),
+      plan.blocks.flatMap((b: any) =>
+        (b.weeks || []).map((week: any) => ({ ...week, blockType: b.type }))
+      ),
       { volumeMinutes: (plan as any).weeklyVolumeMinutes, today }
     )
     const recoveryRhythm = recoveryWeekIndex || (plan as any).recoveryRhythm || 4
@@ -193,5 +196,5 @@ export default defineEventHandler(async (event) => {
 
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 
-  return result
+  return leftOut.length > 0 ? { ...result, workoutsNotMoved: leftOut.length } : result
 })

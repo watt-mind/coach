@@ -530,3 +530,52 @@ describe('generating a whole week and late answers', () => {
     ])
   })
 })
+
+describe('a week set to 0 hours (CW-1516)', () => {
+  const open = async (session: object) => {
+    const request = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', request)
+    const day = '2099-03-16T00:00:00Z'
+    const week = {
+      id: 'week-1',
+      weekNumber: 1,
+      startDate: day,
+      endDate: '2099-03-22T00:00:00Z',
+      volumeTargetMinutes: 60,
+      tssTarget: 50,
+      workouts: [{ id: 'ride', date: day, type: 'Ride', ...session }]
+    }
+    const block = { id: 'block-1', type: 'BASE', durationWeeks: 1, startDate: day, weeks: [week] }
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: { plan: { id: 'plan-1', blocks: [block] } as any }
+    })
+    const vm = wrapper.vm as any
+    vm.selectedBlockId = 'block-1'
+    vm.selectedWeekId = 'week-1'
+    const saved = () =>
+      request.mock.calls.filter(([url]) => url === '/api/plans/weeks/week-1').map(([, o]) => o.body)
+    return { vm, saved }
+  }
+
+  it('asks before generated sessions are removed', async () => {
+    const { vm, saved } = await open({ managedBy: 'COACH_WATTS' })
+    await vm.updateWeekVolume(0)
+    expect(vm.showWeekOffModal).toBe(true)
+    expect(saved()).toEqual([])
+
+    await vm.confirmWeekOff()
+    expect(saved()).toEqual([{ volumeTargetMinutes: 0 }])
+    expect(vm.showWeekOffModal).toBe(false)
+  })
+
+  it.each([{ managedBy: 'USER' }, { managedBy: 'COACH_WATTS', completed: true }])(
+    'saves at once when only %j stays',
+    async (session) => {
+      const { vm, saved } = await open(session)
+      await vm.updateWeekVolume(0)
+      expect(vm.showWeekOffModal).toBe(false)
+      expect(saved()).toEqual([{ volumeTargetMinutes: 0 }])
+    }
+  )
+})

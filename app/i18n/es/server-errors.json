@@ -239,6 +239,7 @@
   "plan_ended_generate": "Este plan ha terminado y ya no se pueden generar entrenamientos.",
   "plan_adapt_unavailable": "Este ajuste del plan aún no está disponible. Tu plan no ha cambiado.",
   "plan_move_past": "Este cambio movería entrenamientos próximos al pasado.",
+  "plan_already_over": "Este plan ya habría terminado. Elige una fecha de inicio posterior.",
   "recommendation_accepted": "La recomendación ya se ha aceptado.",
   "recommendation_no_changes": "No hay cambios sugeridos.",
   "recommendation_threshold_changed": "Este umbral ha cambiado desde que se creó la recomendación, así que se ha mantenido tu valor actual.",

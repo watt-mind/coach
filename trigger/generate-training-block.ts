@@ -64,6 +64,8 @@ import { sessionLoad } from '../server/utils/plans/session-load'
 import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
+import { clearEndedPlans } from '../server/utils/plans/replaced-plans'
+import { endGeneratedWeeks, processQueuedRemovals } from '../server/utils/planned-workout-service'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import {
   DEFAULT_PLAN_SPORTS,
@@ -209,6 +211,7 @@ export async function runGenerateTrainingBlock(
           volumeTargetMinutes: true,
           tssTarget: true,
           isRecovery: true,
+          focus: true,
           focusKey: true,
           focusLabel: true,
           workouts: { select: { id: true, date: true } }
@@ -379,6 +382,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   let currentCursor = new Date(
     Date.UTC(rawCursor.getUTCFullYear(), rawCursor.getUTCMonth(), rawCursor.getUTCDate())
   )
+  const firstBlockDay = new Date(currentCursor)
   let calendarContext = ''
 
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
@@ -535,9 +539,10 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const endsByLength =
     planStart && planEnd && calendarDaysBetween(planStart, planEnd) === totalPlanWeeks * 7
   const planGoalDate = endsByLength ? null : planEnd
-  // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
+  // A goal for an event can have its date only as the end of the plan. Of other goals that is a
+  // deadline, and so is the target date of an event goal whose race was deleted.
   const raceDate =
-    goal?.eventDate ?? (goal?.type === 'EVENT' ? (goal.targetDate ?? planGoalDate) : undefined)
+    goal?.eventDate ?? (goal?.type === 'EVENT' && !goal.targetDate ? planGoalDate : undefined)
   const deadline = goal?.targetDate ?? planGoalDate
   const hasRace = events.length > 0 || Boolean(raceDate)
   let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
@@ -888,6 +893,8 @@ Return valid JSON matching the schema provided.`
   const createdExternalIds: string[] = []
   const intervalsDeleteItems: SyncQueue[] = []
 
+  let endedPlanRemovals = 0
+
   try {
     const changedDates: Date[] = []
     const isSaved = await prisma.$transaction(
@@ -945,8 +952,10 @@ Return valid JSON matching the schema provided.`
             volumeTargetMinutes: true,
             tssTarget: true,
             isRecovery: true,
+            focus: true,
             focusKey: true,
-            focusLabel: true
+            focusLabel: true,
+            explanation: true
           }
         })
         // After a restart of the worker, two attempts can run at once.
@@ -962,6 +971,21 @@ Return valid JSON matching the schema provided.`
         const currentDay = getUserLocalDate(timezone)
         const keptIds = [...anchoredIds]
         const keptRaceIds = new Set<string>()
+
+        // From here on the block has a schedule of its own, which replaces what is left of an
+        // earlier plan and what recommendations read about the weeks as they were.
+        const firstOpenDay = currentDay > firstBlockDay ? currentDay : firstBlockDay
+        if (firstOpenDay <= blockEnd) {
+          const cleared = await clearEndedPlans(
+            tx,
+            userId,
+            { from: firstOpenDay, to: blockEnd },
+            anchoredIds
+          )
+          changedDates.push(...cleared.dates)
+          endedPlanRemovals = cleared.queuedRemovals
+          await endGeneratedWeeks(tx, userId, currentBlock.trainingPlanId, firstOpenDay, blockEnd)
+        }
 
         if (weekIds.length > 0) {
           // What the athlete completes or takes over from here on waits for this save, so the
@@ -1245,6 +1269,19 @@ Return valid JSON matching the schema provided.`
             focusKey = originalWeek.focusKey
             focusLabel = originalWeek.focusLabel || focusKey
           }
+          // The generation writes the same text to `focus` and `focusLabel`, and a choice of the
+          // athlete only to the second one. A difference marks the choice, so it is kept.
+          const isChosenFocus = Boolean(
+            originalWeek?.focusKey &&
+            originalWeek.focusLabel &&
+            originalWeek.focusLabel !== originalWeek.focus
+          )
+          const isOver = schedule.endDate < currentDay
+          const keepsFocus = isChosenFocus || Boolean(isOver && originalWeek?.focusKey)
+          if (originalWeek?.focusKey && keepsFocus) {
+            focusKey = originalWeek.focusKey
+            focusLabel = originalWeek.focusLabel || focusKey
+          }
 
           const createdWeek = await tx.trainingWeek.create({
             data: {
@@ -1253,10 +1290,13 @@ Return valid JSON matching the schema provided.`
               weekNumber: schedule.weekNumber,
               startDate: schedule.startDate,
               endDate: schedule.endDate,
-              focus: focusLabel,
+              focus: keepsFocus ? (originalWeek?.focus ?? null) : focusLabel,
               focusKey: focusKey,
               focusLabel: focusLabel,
-              explanation: weekData?.explanation || 'Weekly progression.',
+              explanation:
+                (isOver && originalWeek?.explanation) ||
+                weekData?.explanation ||
+                'Weekly progression.',
               // Without a stored target, the sessions give one: a stored 0 would read as a week off.
               volumeTargetMinutes:
                 originalWeek?.volumeTargetMinutes ??
@@ -1361,6 +1401,7 @@ Return valid JSON matching the schema provided.`
       { timeout: 40000 }
     )
     if (!isSaved) return { success: true, blockId, skipped: true }
+    await processQueuedRemovals(endedPlanRemovals)
 
     return await finishSavedBlock({
       userId,

@@ -239,6 +239,7 @@
   "plan_ended_generate": "Ce plan est terminé, aucune séance ne peut plus être générée.",
   "plan_adapt_unavailable": "Cet ajustement du plan n’est pas encore disponible. Votre plan n’a pas été modifié.",
   "plan_move_past": "Ce changement déplacerait des séances à venir dans le passé.",
+  "plan_already_over": "Ce plan serait déjà terminé. Choisissez une date de début plus tardive.",
   "recommendation_accepted": "La recommandation a déjà été acceptée.",
   "recommendation_no_changes": "Aucune modification proposée.",
   "recommendation_threshold_changed": "Ce seuil a changé depuis la création de la recommandation, votre valeur actuelle a donc été conservée.",

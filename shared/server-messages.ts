@@ -308,6 +308,7 @@ export const SERVER_MESSAGES = {
   plan_ended_generate: 'This plan has ended, so no workouts can be generated for it.',
   plan_adapt_unavailable: 'This plan adjustment is not available yet. Your plan was not changed.',
   plan_move_past: 'This change would move upcoming workouts into the past.',
+  plan_already_over: 'This plan would already be over. Choose a later start date.',
   recommendation_accepted: 'Recommendation already accepted',
   recommendation_no_changes: 'No suggested modifications found',
   recommendation_threshold_changed:

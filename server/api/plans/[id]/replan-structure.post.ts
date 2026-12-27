@@ -9,7 +9,8 @@ const replanSchema = z.object({
       name: z.string(),
       type: z.string(),
       primaryFocus: z.string(),
-      durationWeeks: z.number().int().min(1).max(12),
+      // The service refuses more than 12, except for blocks that are already longer.
+      durationWeeks: z.number().int().min(1).max(104),
       order: z.number().int(),
       recoveryWeekIndex: z.number().int().nullable().optional(),
       progressionLogic: z.string().nullable().optional()

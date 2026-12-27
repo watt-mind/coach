@@ -142,7 +142,14 @@ describe('overlapping block edits', () => {
     blockChangesWhileWaiting(block(2), block(4))
     await remove()
     expect(calls.slice(0, 3)).toEqual(['user', 'lock', 'read'])
-    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith('plan-a', 1, -28, expect.any(Date), tx)
+    expect(shiftPlanDates).toHaveBeenCalledExactlyOnceWith(
+      'plan-a',
+      1,
+      -28,
+      expect.any(Date),
+      tx,
+      []
+    )
   })
 
   it.each([

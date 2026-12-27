@@ -239,6 +239,7 @@
   "plan_ended_generate": "该计划已结束,无法再生成训练。",
   "plan_adapt_unavailable": "此计划调整尚不可用。你的计划未被更改。",
   "plan_move_past": "此更改会把即将进行的训练移到过去。",
+  "plan_already_over": "此计划届时已经结束。请选择更晚的开始日期。",
   "recommendation_accepted": "该建议已被采纳。",
   "recommendation_no_changes": "没有建议的修改。",
   "recommendation_threshold_changed": "该阈值在建议生成后已更改，因此保留了你当前的数值。",

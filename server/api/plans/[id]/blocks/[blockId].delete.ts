@@ -40,6 +40,7 @@ export default defineEventHandler(async (event) => {
 
   let movedPublishedIds: string[] = []
   let queuedRemovals = 0
+  const leftOut: string[] = []
   const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
     await lockUser(tx, user.id)
@@ -66,7 +67,7 @@ export default defineEventHandler(async (event) => {
     )
 
     // 2. Shift subsequent blocks backward
-    const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx)
+    const movedIds = await shiftPlanDates(planId!, block.order, deltaDays, today, tx, leftOut)
     movedPublishedIds = await markMovedPlannedWorkouts(tx, user.id, {
       id: { in: movedIds }
     })
@@ -87,7 +88,7 @@ export default defineEventHandler(async (event) => {
     await trainingBlockRepository.delete(blockId!, tx)
     await relinkPlanWorkouts(tx, planId!, linkedIds)
 
-    return { success: true }
+    return { success: true, ...(leftOut.length > 0 && { workoutsNotMoved: leftOut.length }) }
   }, USER_LOCK_TRANSACTION)
 
   await refreshFueling()

@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { calculateAge, getUserTimezone } from '../../utils/date'
+import { calculateAge, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { addUtcDays } from '../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
@@ -238,6 +238,7 @@ export default defineEventHandler(async (event) => {
   // requested volume; it never raises targets.
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
   const rampBaseMinutes = await getRampBaseMinutes(userId)
+  const today = getUserLocalDate(timezone, requestedAt)
   let loadingWeekOrdinal = 0
 
   const orderedBlocks = finalBlocksConfig.map((block, index) => ({ ...block, order: index + 1 }))
@@ -255,6 +256,7 @@ export default defineEventHandler(async (event) => {
     activityTypes: preferredActivityTypes,
     customInstructions: customInstructions,
     recoveryRhythm,
+    weeklyVolumeMinutes: requestedBaseMinutes,
     description: aiBlocks
       ? aiStructure?.rationale || 'Generated Training Plan'
       : fallbackDescription(locale),
@@ -292,7 +294,8 @@ export default defineEventHandler(async (event) => {
                 recoveryRhythm,
                 blockConfig.type
               )
-              if (!isRecovery) loadingWeekOrdinal++
+              // Weeks that are over trained nobody, so they are no steps of the ramp.
+              if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
 
               const targets = calculateWeekTargets({
                 blockType: blockConfig.type,
