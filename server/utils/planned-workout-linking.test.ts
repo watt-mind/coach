@@ -1051,6 +1051,15 @@ describe('planned workout linking', () => {
       expect((await importAll(race({ type }), legs)).sort()).toEqual(legs.map(({ id }) => id))
     })
 
+    it('keeps walks before and after the race separate, even when imported first', async () => {
+      const walk = leg('4', 'Walking', 180, 10)
+      expect((await importAll(race(), [walk, run(), bike(), swim()])).sort()).toEqual([
+        '1',
+        '2',
+        '3'
+      ])
+    })
+
     it('takes no strength session for a leg', async () => {
       const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
       expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
