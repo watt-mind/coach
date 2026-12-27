@@ -1,4 +1,5 @@
 // @vitest-environment nuxt
+import { useRouter } from '#imports'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { ref } from 'vue'
 import { it, expect, vi, beforeEach } from 'vitest'
@@ -118,4 +119,6 @@ it('hands the numbers of a suggested event goal to the form', async () => {
   const numbers = { metric: '5k_time_seconds', currentValue: 1500, targetValue: 1350 }
   await vm.acceptSuggestion({ type: 'EVENT', title: 'Fast 5k', ...numbers }, 0)
   expect(vm.suggestedEventGoal).toMatchObject(numbers)
+  // The form opens through the address. A navigation that ends after the test finds no window.
+  await vi.waitFor(() => expect(useRouter().currentRoute.value.query).toEqual({ new: 'true' }))
 })
