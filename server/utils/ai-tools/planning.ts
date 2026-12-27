@@ -3,6 +3,7 @@ import {
   flattenStrengthBlocksToExercises,
   normalizeStructuredStrengthWorkout
 } from '../strength-exercise-library'
+import { parseEventStartTime, invalidStartTime } from '../event-schedule'
 import { athleteTakeoverFields } from '../planned-workout-takeover'
 import { PUBLISHED_EVENT_TARGETS } from '../published-event'
 import { refuseWrite } from './write-refusal'
@@ -1644,6 +1645,9 @@ export const planningTools = (
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args, options) => {
+      const startTime = args.time_of_day == null ? undefined : parseEventStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -1754,7 +1758,7 @@ export const planningTools = (
         userId,
         date: parsedDate.date,
         startTime:
-          args.time_of_day ||
+          startTime ||
           (await pickStartTimeForDay({
             userId,
             date: parsedDate.date,
@@ -1900,6 +1904,9 @@ export const planningTools = (
     ),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime = args.time_of_day == null ? undefined : parseEventStartTime(args.time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       const canGenerateStructure =
         !mcpContext ||
         (mcpContext.enabledPhases.has('async') && mcpContext.scopes.has('ai:generate'))
@@ -1921,7 +1928,7 @@ export const planningTools = (
         title: args.title,
         description: args.description,
         type: args.type,
-        startTime: args.time_of_day,
+        startTime,
         duration_minutes: args.duration_minutes,
         tss: args.tss
       }
@@ -2010,6 +2017,10 @@ export const planningTools = (
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
     execute: async (args) => {
+      const startTime =
+        args.new_time_of_day == null ? undefined : parseEventStartTime(args.new_time_of_day)
+      if (startTime === null)
+        return refuseWrite({ success: false, error: invalidStartTime().message })
       let workoutId = args.workout_id
       const parsedNewDate = parsePlanningDateInput('new_date', args.new_date, args)
       if ('error' in parsedNewDate) return parsedNewDate.error
@@ -2078,7 +2089,7 @@ export const planningTools = (
       const saved = await moveUnlessMovedMeanwhile(
         userId,
         existing,
-        { date: parsedNewDate.date, startTime: args.new_time_of_day },
+        { date: parsedNewDate.date, startTime },
         { publishLocal: false, returnPendingOnSyncError: true }
       )
       if ('refused' in saved) return saved.refused

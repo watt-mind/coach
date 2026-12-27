@@ -1,0 +1,84 @@
+import { expect, it, vi, beforeEach } from 'vitest'
+import { planningTools } from '../../../../../server/utils/ai-tools/planning'
+import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
+const { create, update, weekUpdate, generate, adjust } = vi.hoisted(() => ({
+  create: vi.fn(async (data) => ({ ...data, id: 'ride' })),
+  update: vi.fn(async () => ({
+    workout: { id: 'ride', date: new Date('2027-01-03'), startTime: '08:00' },
+    syncStatus: 'LOCAL_ONLY'
+  })),
+  weekUpdate: vi.fn(async (id, fields) => ({
+    id,
+    ...fields,
+    startDate: new Date('2027-01-04'),
+    endDate: new Date('2027-01-10')
+  })),
+  generate: vi.fn(),
+  adjust: vi.fn()
+}))
+vi.mock('../../../../../server/utils/db', () => ({
+  prisma: { plannedWorkout: { findUnique: async () => null } }
+}))
+vi.mock('../../../../../server/utils/repositories/plannedWorkoutRepository', () => ({
+  plannedWorkoutRepository: {
+    create,
+    getById: async () => ({ id: 'ride', date: new Date('2027-01-03'), startTime: '08:00' })
+  }
+}))
+vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () => ({
+  trainingWeekRepository: {
+    getById: async () => ({
+      block: { plan: { userId: 'runner' } },
+      tssTarget: 400,
+      volumeTargetMinutes: 300
+    }),
+    update: weekUpdate
+  }
+}))
+vi.mock('../../../../../server/utils/planned-workout-service', () => ({
+  updatePlannedWorkoutForUser: update,
+  takeOverPlannedWorkout: vi.fn()
+}))
+vi.mock('../../../../../server/utils/quotas/engine', () => ({
+  checkQuota: vi.fn(),
+  isQuotaExceededError: () => false
+}))
+vi.mock('../../../../../server/utils/nutrition/feature', () => ({
+  isNutritionTrackingEnabled: async () => false
+}))
+vi.mock('../../../../../server/utils/intervals-sync', () => ({
+  autoUploadPlannedWorkoutToIntervalsIfEnabled: async () => ({ attempted: false })
+}))
+vi.mock(
+  '../../../../../server/utils/planned-workout-structure-trigger',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    enqueuePlannedWorkoutStructureGeneration: generate,
+    enqueuePlannedWorkoutStructureAdjustment: adjust
+  })
+)
+const tools = planningTools('runner', 'America/Denver', { aiRequireToolApproval: true } as any)
+const ride = {
+  title: 'Tempo',
+  date: '2027-01-03',
+  type: 'Ride',
+  duration_minutes: 45,
+  time_of_day: '08:00',
+  generate_structure: false
+}
+const seen = { workout_id: 'ride', current_date: ride.date, current_time_of_day: '08:00' }
+beforeEach(() => vi.clearAllMocks())
+it('rejects invalid start times on every route to the calendar', async () => {
+  const time = '25:90'
+  const results = [
+    await tools.create_planned_workout.execute!({ ...ride, time_of_day: time }, {} as any),
+    await tools.update_planned_workout.execute!({ ...seen, time_of_day: time }, {} as any),
+    await tools.reschedule_planned_workout.execute!(
+      { ...seen, new_time_of_day: time, new_date: ride.date },
+      {} as any
+    )
+  ]
+  expect(results.map(isWriteRefusal)).toEqual([true, true, true])
+  expect(create).not.toHaveBeenCalled()
+  expect(update).not.toHaveBeenCalled()
+})
