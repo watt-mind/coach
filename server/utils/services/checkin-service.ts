@@ -485,13 +485,17 @@ export async function runGenerateDailyCheckin(
       completedFitness,
       openWorkouts.map((w) => ({ tss: plannedTss(w) }))
     )
-    const projectedMetrics = calculateProjectedPMC(
-      new Date(today.getTime() + 24 * 60 * 60 * 1000),
-      new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
-      endOfToday.ctl,
-      endOfToday.atl,
-      futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
-    )
+    // Without any history the zeros are placeholders, not a fitness to project from.
+    const projectedMetrics =
+      completedFitness.day === null
+        ? []
+        : calculateProjectedPMC(
+            new Date(today.getTime() + 24 * 60 * 60 * 1000),
+            new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000),
+            endOfToday.ctl,
+            endOfToday.atl,
+            futureWorkouts.map((w) => ({ date: w.date, tss: plannedTss(w) }))
+          )
 
     let prompt = `You are Coach Watts generating a Daily Check-in for an athlete.
 

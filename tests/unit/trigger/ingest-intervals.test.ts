@@ -176,6 +176,19 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     expect(integrationUpdate).toHaveBeenCalledTimes(2)
   })
 
+  it('notes a long range until a run has brought it in', async () => {
+    syncActivities.mockRejectedValueOnce(new Error('Intervals.icu API returned 502'))
+    const { runIngestIntervals } = await importTask()
+
+    await expect(runIngestIntervals(PAYLOAD)).rejects.toThrow()
+    const noted = { historySyncStart: PAYLOAD.startDate }
+    expect(integrationUpdate.mock.calls[0]![0].data.settings).toEqual(noted)
+
+    integrationFindUnique.mockResolvedValue({ ...INTEGRATION, settings: noted })
+    await runIngestIntervals(PAYLOAD)
+    expect(integrationUpdate.mock.lastCall![0].data.settings).toEqual({})
+  })
+
   it('skips instead of failing when the row was deleted during a failing run', async () => {
     syncActivities.mockRejectedValue(new Error('Intervals.icu API returned 502'))
     integrationUpdate

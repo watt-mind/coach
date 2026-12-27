@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   integrations: vi.fn(),
   deduplicate: vi.fn(),
   findRecommendation: vi.fn(),
+  recentWorkouts: vi.fn(),
   report: {
     findFirst: vi.fn(async () => null),
     create: vi.fn(async () => ({ id: 'report-1' })),
@@ -27,6 +28,9 @@ vi.mock('../../../server/utils/db', () => ({
     report: h.report,
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
+}))
+vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
+  workoutRepository: { count: h.recentWorkouts }
 }))
 vi.mock('../../../server/utils/trigger-workout-deduplication', () => ({
   triggerWorkoutDeduplicationIfEnabled: h.deduplicate
@@ -60,6 +64,7 @@ describe('ingest-all', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    h.recentWorkouts.mockResolvedValue(1)
     h.integrations.mockResolvedValue([
       { provider: 'oura', lastSyncAt: null },
       { provider: 'polar', lastSyncAt: null }
@@ -109,6 +114,15 @@ describe('ingest-all', () => {
     h.deduplicate.mockResolvedValueOnce(false)
     await run()
     expect(enqueueAutomaticWorkoutAnalysesForUser).toHaveBeenLastCalledWith('user-1', undefined)
+  })
+
+  it('writes no profile when the new workouts are all older than its 30 days', async () => {
+    outputs['ingest-oura'] = { success: true, counts: { workouts: 1 } }
+    h.recentWorkouts.mockResolvedValue(0)
+
+    await run()
+
+    expect(h.report.create).not.toHaveBeenCalled()
   })
 
   it('marks the profile report as failed when its job cannot be started', async () => {

@@ -304,8 +304,9 @@ describe('logged symptoms in the check-in prompt', () => {
     const { generateStructuredAnalysis } = await import('../../../../../server/utils/gemini')
     const { getCurrentFitnessSummary, calculateProjectedPMC } =
       await import('../../../../../server/utils/training-stress')
-    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0 } as any)
-    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+    // No history yet: the zeros are placeholders
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ ctl: 0, atl: 0, day: null } as any)
+    vi.mocked(calculateProjectedPMC).mockReturnValue([{ ctl: 0, atl: 0, tsb: 0 }] as any)
     vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
     const { getUserTimezone } = await import('../../../../../server/utils/date')
     vi.mocked(getUserTimezone).mockResolvedValue('UTC')
@@ -333,6 +334,9 @@ describe('logged symptoms in the check-in prompt', () => {
     expect(formatUserDate).toHaveBeenCalledWith(timestamp, 'UTC', 'yyyy-MM-dd')
     expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain(
       '[2026-03-14] [FATIGUE] SYMPTOM (Severity: 8/10)'
+    )
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).not.toContain(
+      'PROJECTED FITNESS'
     )
   })
 })
