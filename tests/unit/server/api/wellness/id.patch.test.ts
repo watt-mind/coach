@@ -35,7 +35,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     },
     wellness: {
       findUnique: vi.fn(),
-      update: vi.fn()
+      update: vi.fn(),
+      updateMany: vi.fn()
     }
   }
 }))
@@ -187,6 +188,21 @@ describe('PATCH /api/wellness/:id', () => {
         }
       })
     })
+  })
+  it('keeps the other custom metrics of an edit that sends one', async () => {
+    const id = '11111111-1111-4111-8111-111111111111'
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      id,
+      date: new Date('2026-03-04T00:00:00Z'),
+      userId: 'user-1',
+      customMetrics: { a: 3, b: 2 }
+    } as any)
+    const handler = await getHandler()
+
+    await handler({ params: { id }, body: { customMetrics: { b: 4 } } } as any)
+
+    const { data } = vi.mocked(prisma.wellness.update).mock.calls[0]![0] as any
+    expect(data.customMetrics).toEqual({ a: 3, b: 4 })
   })
   // What Prisma reports with the current driver adapter, the previous one, and the classic engine.
   it.each([

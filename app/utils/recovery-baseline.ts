@@ -1,9 +1,9 @@
 /** Fewer readings than this say nothing about what is usual. */
 export const MIN_BASELINE_READINGS = 7
 
-/** The first moment of the baseline window that ends on a day. */
+/** The first of the `days` calendar days that end with `day`, that day included. */
 export function baselineStart(day: number, days: number): number {
-  return day - days * 86_400_000
+  return day - (days - 1) * 86_400_000
 }
 
 /**

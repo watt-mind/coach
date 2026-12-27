@@ -208,6 +208,33 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     expect(await sync()).toBe('current')
   })
 
+  it('renews it when the athlete corrects a score on a day that Garmin measured', async () => {
+    const garmin = { source: 'garmin', changes: 'created' }
+    await prisma.wellness.update({ ...day, data: { history: [garmin] } })
+    await sync()
+    const corrected = { source: 'manual_edit', changes: { recoveryScore: { old: 70, new: 10 } } }
+    await prisma.wellness.update({
+      ...day,
+      data: { recoveryScore: 10, history: [garmin, corrected] }
+    })
+    expect(await sync()).toBe('started')
+  })
+
+  it('renews it for an illness in the recovery log', async () => {
+    await sync()
+    await prisma.athleteJourneyEvent.create({
+      data: {
+        userId,
+        timestamp: new Date('2026-11-09T07:00:00Z'),
+        eventType: 'WELLNESS_CHECK',
+        category: 'FATIGUE',
+        severity: 9
+      }
+    })
+    expect(await sync()).toBe('started')
+    expect(await sync()).toBe('current')
+  })
+
   it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
     await sync()
     await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })

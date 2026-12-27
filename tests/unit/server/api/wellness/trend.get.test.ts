@@ -85,6 +85,26 @@ describe('GET /api/wellness/trend', () => {
     }
   })
 
+  it('does not bring back a cleared HRV from the legacy metrics', async () => {
+    const handler = await getHandler()
+    const date = new Date('2026-03-09')
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'mon', date, hrv: null }
+    ] as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([{ date, hrv: 60 }] as any)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([
+      { date, hrv: null, history: [{ source: 'manual_edit', changedFields: ['hrv'] }] }
+    ] as any)
+
+    try {
+      expect(
+        await handler({ query: { startDate: '2026-03-05', endDate: '2026-03-11' } } as any)
+      ).toMatchObject([{ date: '2026-03-09', hrv: null }])
+    } finally {
+      vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
+    }
+  })
+
   it('keeps both readings when two dates were swapped', async () => {
     const handler = await getHandler()
     vi.mocked(wellnessRepository.getForUser).mockResolvedValue([

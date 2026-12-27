@@ -3,6 +3,7 @@ import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
 import { getTssLoad } from '../../shared/training-load'
 import { prisma } from './db'
+import { withoutClearedMetrics } from './cleared-legacy-metrics'
 import {
   getUserLocalDate,
   getTimestampDateKey,
@@ -107,7 +108,7 @@ export async function getCalendarDataForUser(
   const [
     nutrition,
     wellness,
-    dailyMetrics,
+    storedMetrics,
     workouts,
     plannedWorkouts,
     calendarNotes,
@@ -357,6 +358,7 @@ export async function getCalendarDataForUser(
       ? loadRaceSessions(userId, calendarStart, calendarEnd, timezone)
       : Promise.resolve([])
   ])
+  const dailyMetrics = await withoutClearedMetrics(userId, storedMetrics)
 
   // Determine which planned-workout dates need an estimated fueling plan before running
   // the second parallel wave (stream presence, metabolic states, and batched fueling plans).

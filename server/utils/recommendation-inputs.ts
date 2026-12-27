@@ -59,7 +59,13 @@ function wellnessInputs({
   // Garmin's scores follow what the day used up so far. The raw data can be that of another source.
   const isWrittenBy = (source: string) =>
     ((history ?? []) as any[]).some((entry) => entry?.source === source)
-  const runsDown = isWrittenBy('garmin')
+  // The one who wrote a score last owns it: what the athlete or another source set does count.
+  const isFromGarmin = (field: 'recoveryScore' | 'readiness') => {
+    const write = ((history ?? []) as any[]).findLast(
+      (entry) => entry?.changes === 'created' || entry?.changes?.[field]
+    )
+    return write ? write.source === 'garmin' : isWrittenBy('garmin')
+  }
   // Not simply the last source: a scale that adds a weight would hide what Intervals.icu reported.
   const stressSource = athleteEditedFields(history).has('stress')
     ? 'manual'
@@ -79,8 +85,8 @@ function wellnessInputs({
     hrvSdnn: inSteps(day.hrvSdnn, 1),
     restingHr: inSteps(day.restingHr, 2),
     sleepHours: inSteps(sleepHours ?? (sleepSecs === null ? null : sleepSecs / 3600), 0.25),
-    recoveryScore: runsDown ? null : inSteps(day.recoveryScore, 5),
-    readiness: runsDown ? null : inSteps(day.readiness, 5),
+    recoveryScore: isFromGarmin('recoveryScore') ? null : inSteps(day.recoveryScore, 5),
+    readiness: isFromGarmin('readiness') ? null : inSteps(day.readiness, 5),
     stress: getCanonicalWellnessStress({ stress: day.stress, lastSource: stressSource, rawJson })
   }
 }
@@ -153,7 +159,7 @@ export type RecommendationInputs = {
  */
 async function readInputs(userId: string, today: Date) {
   const date = { gte: new Date(today.getTime() - 7 * DAY_MS) }
-  const [wellness, workouts, planned, races, notes, checkins, user, nutrition, availability] =
+  const [wellness, workouts, planned, races, notes, checkins, user, nutrition, availability, log] =
     await Promise.all([
       prisma.wellness.findMany({
         where: { userId, date },
@@ -264,6 +270,18 @@ async function readInputs(userId: string, today: Date) {
           slots: true,
           notes: true
         }
+      }),
+      prisma.athleteJourneyEvent.findMany({
+        where: { userId, timestamp: date },
+        orderBy: { id: 'asc' },
+        select: {
+          id: true,
+          timestamp: true,
+          eventType: true,
+          category: true,
+          severity: true,
+          description: true
+        }
       })
     ])
 
@@ -281,7 +299,9 @@ async function readInputs(userId: string, today: Date) {
         load: inSteps(getStressScore(load), 5)
       })),
       notes,
-      checkins
+      checkins,
+      // Left out without any, so that the hashes of earlier runs still match.
+      ...(log.length > 0 ? [log] : [])
     ])
   const isToday = (workout: { date: Date }) => workout.date.getTime() === today.getTime()
   const tracksNutrition = user?.nutritionTrackingEnabled !== false
