@@ -1,4 +1,4 @@
-import { paceToMps } from './pace-units'
+import { isSpeedUnit, paceToMps } from './pace-units'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -158,7 +158,7 @@ export function inferStepSpeedMps(
   const units = String(target?.units || target?.sourceUnit || '')
     .trim()
     .toLowerCase()
-  if (units.includes('/')) return paceToMps(value, units)
+  if (units.includes('/') || isSpeedUnit(units)) return paceToMps(value, units)
   if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
   if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
@@ -245,15 +245,15 @@ function swimTargetSpeedMps(
   fallbackOrder: readonly StepMetric[]
 ): number | null {
   const split = splitSpeeds(step?.targetSplit)
-  const isKnownSpeed = step?.pace?.rangeMps || String(step?.pace?.units || '').includes('/')
+  const units = String(step?.pace?.units || '')
+    .trim()
+    .toLowerCase()
+  const isKnownSpeed = step?.pace?.rangeMps || units.includes('/') || isSpeedUnit(units)
   if (split && !isKnownSpeed) return (split.min + split.max) / 2
   if (followsPace(step, fallbackOrder)) {
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)
     if (speed && speed > 0) return speed
     const value = getTargetMidpoint(step?.pace)
-    const units = String(step?.pace?.units || '')
-      .trim()
-      .toLowerCase()
     if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
   }
   if (split) return (split.min + split.max) / 2

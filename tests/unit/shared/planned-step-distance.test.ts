@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import { computeStructuredWorkoutHash } from '../../../server/utils/planned-workout-structure-sync'
-import { prescribedStepLength } from '../../../shared/planned-step-distance'
+import {
+  prescribedStepLength,
+  targetDistanceStepSeconds
+} from '../../../shared/planned-step-distance'
 
 describe('prescribed length of a step with a time and a distance', () => {
   it.each([
@@ -35,4 +38,11 @@ describe('prescribed length of a step with a time and a distance', () => {
       computeStructuredWorkoutHash({ steps: [step] })
     )
   })
+})
+
+it.each(['mph', 'mi/h', 'miles per hour'])('times a mile at 6 %s', (units) => {
+  const step = { distance: 1609.344, pace: { value: 6, units } }
+  expect(targetDistanceStepSeconds(step, { workoutType: 'Run', refs: { thresholdPace: 4 } })).toBe(
+    600
+  )
 })

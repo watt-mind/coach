@@ -22,7 +22,7 @@ const MPS_PER_SPEED: [RegExp, number][] = [
   [/^(m\/s|mps|met(re|er)s\/second)$/, 1],
   [/^(m\/min|mpm|met(re|er)s\/minute)$/, 1 / 60],
   [/^(km\/hr?|kmh|kph)$/, 1 / 3.6],
-  [/^(mi\/hr?|mph)$/, 0.44704]
+  [/^(mi\/hr?|miles?\/hour|mph)$/, 0.44704]
 ]
 
 const unitText = (unit: unknown) =>
