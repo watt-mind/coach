@@ -993,7 +993,7 @@ ${currentStatusContext}
 
 ATHLETE IDENTITY:
 ${formatAthleteIdentity(aiSettings)}
-
+${aiSettings.aiContext ? `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
 ${athleteContext}
 ${planContext}
 ${availabilityContext}

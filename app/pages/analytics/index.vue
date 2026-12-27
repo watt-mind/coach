@@ -269,7 +269,7 @@
     () => [activeDashboard.value?.id, (activeDashboard.value as any)?.dateRange],
     ([dashboardId, savedDateRange]) => {
       const draft = saveQueue.get(dashboardId)
-      const dateRange = draft ? draft.dateRange : savedDateRange
+      const dateRange = draft?.dateRange !== undefined ? draft.dateRange : savedDateRange
       beginHydration('dateRange')
       analyticsLog('activeDashboard.dateRange changed', dateRange)
       activeDateRange.value = (dateRange as any) || null
@@ -337,16 +337,20 @@
     }
   }
 
-  function queueSave() {
+  /** Saves only the part that was edited, so that another window's changes to the rest stay. */
+  function queueSave(part: 'layout' | 'scope' | 'dateRange') {
     const dashboard = activeDashboard.value
     if (!dashboard) return
 
+    const parts = {
+      layout: () => dashboardWidgets.value.map((widget) => ({ ...widget })),
+      scope: () => normalizeScope(activeScope.value),
+      dateRange: () => normalizeDateRange(activeDateRange.value)
+    }
     saveQueue.add({
+      ...saveQueue.get(dashboard.id),
       id: dashboard.id,
-      name: saveQueue.get(dashboard.id)?.name || dashboard.name,
-      layout: dashboardWidgets.value.map((widget) => ({ ...widget })),
-      scope: normalizeScope(activeScope.value),
-      dateRange: normalizeDateRange(activeDateRange.value)
+      [part]: parts[part]()
     })
     debouncedSave()
   }
@@ -394,7 +398,7 @@
           widgetCount: newVal.length,
           previousCount: oldVal.length
         })
-        queueSave()
+        queueSave('layout')
       }
     },
     { deep: true }
@@ -410,7 +414,7 @@
 
       if (activeDashboardId.value) {
         analyticsLog('activeScope watcher triggered save', normalizeScope(activeScope.value))
-        queueSave()
+        queueSave('scope')
       }
     },
     { deep: true }
@@ -429,7 +433,7 @@
           'activeDateRange watcher triggered save',
           normalizeDateRange(activeDateRange.value)
         )
-        queueSave()
+        queueSave('dateRange')
       }
     },
     { deep: true }

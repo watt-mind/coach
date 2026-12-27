@@ -552,7 +552,7 @@
   import { BODY_RANGES, isOutOfRange, isPossibleBirthDate } from '#shared/body-ranges'
   import { useTranslate } from '@tolgee/vue'
   import { LOGIN_LINK_QUERY, LOGIN_LINK_RESULTS, type LoginLinkResult } from '#shared/login-link'
-  import { uiLanguageFormValue } from '#shared/ui-locale'
+  import { isDefaultLanguagePreference, uiLanguageFormValue } from '#shared/ui-locale'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { currentDateLocale } from '~/utils/date-locale'
 
@@ -642,7 +642,11 @@
   // What the form showed when it was loaded: only fields changed since then are saved,
   // so that a form left open cannot undo a later change.
   let baseline: Record<string, unknown> = {}
+  let followsActiveLocale = false
+  const coachingStore = useCoachingStore()
+  const impersonation = useCookie<{ impersonatedUserId?: string }>('auth.impersonation_meta')
   function loadFormProfile(profile: any) {
+    followsActiveLocale = isDefaultLanguagePreference(profile.uiLanguage, profile.language)
     const formProfile = toFormProfile(profile)
     baseline = pickBasicProfilePayload(formProfile)
     return formProfile
@@ -1060,6 +1064,13 @@
           value !== (key === 'weight' ? loadedWeight(current.weightUnits) : baseline[key])
       )
     )
+    // A new AI language makes the stored pair an explicit choice, which must keep the interface
+    // language that the form shows. Someone else's interface is not known here.
+    const isActingForOther =
+      coachingStore.isCoachingMode || Boolean(impersonation.value?.impersonatedUserId)
+    if ('language' in changes && followsActiveLocale && !isActingForOther) {
+      changes.uiLanguage = current.uiLanguage
+    }
     return { current, changes }
   }
 

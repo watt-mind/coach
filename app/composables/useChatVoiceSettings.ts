@@ -57,11 +57,12 @@ export function useChatVoiceSettings() {
   }
 
   function updateCachedVoiceSettings(patch: ChatVoiceSettings) {
-    cachedUserId = currentUserId.value
-    cachedSettings = {
-      ...(cachedSettings || {}),
-      ...patch
+    // A patch of an unloaded cache would pass for the whole settings, so load them afresh
+    if (!cachedSettings || cachedUserId !== currentUserId.value) {
+      resetChatVoiceSettingsCache()
+      return
     }
+    cachedSettings = { ...cachedSettings, ...patch }
   }
 
   return {

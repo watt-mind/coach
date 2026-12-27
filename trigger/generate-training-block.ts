@@ -610,6 +610,7 @@ ${formatAthleteIdentity(aiSettings)}
 - Coach Persona: ${aiSettings.aiPersona}
 - Allowed Workout Types: ${allowedTypesString} (ONLY schedule these types + Rest/Recovery)
 ${athleteProfileContext}
+${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
 
 CURRENT FITNESS STATUS (Source of Truth):
 ${

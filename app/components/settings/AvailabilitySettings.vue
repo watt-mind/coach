@@ -50,6 +50,14 @@
 
   const dayName = (day: any) => days.value[day.dayOfWeek === 0 ? 6 : day.dayOfWeek - 1]
 
+  /** Days saved without sessions can still name the times of day when the athlete can train. */
+  function timesOfDay(day: any) {
+    return ['morning', 'afternoon', 'evening']
+      .filter((time) => day[time])
+      .map((time) => t.value(`availability_time_${time}`))
+      .join(', ')
+  }
+
   function addSlot(day: any, template?: any) {
     if (!day.slots) day.slots = []
 
@@ -284,7 +292,7 @@
             {{ day.slots.length }}
           </UBadge>
           <span v-else class="text-xs font-medium text-muted">{{
-            t('availability_rest_day')
+            timesOfDay(day) || t('availability_rest_day')
           }}</span>
         </div>
 

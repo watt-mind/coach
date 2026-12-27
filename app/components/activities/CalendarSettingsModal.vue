@@ -163,6 +163,9 @@
   // Local state for the form, initialized from store
   const settings = ref(resolveCalendarSettings(userStore.user?.dashboardSettings?.activityCalendar))
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
@@ -171,16 +174,16 @@
         settings.value = resolveCalendarSettings(
           userStore.user?.dashboardSettings?.activityCalendar
         )
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
-  let unsaved = false
-
   async function persist() {
-    if (!unsaved) return
-    unsaved = false
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore
       .updateDashboardSettings({
         activityCalendar: settings.value
@@ -194,7 +197,6 @@
   watch(
     settings,
     () => {
-      unsaved = true
       saveSettings()
     },
     { deep: true }

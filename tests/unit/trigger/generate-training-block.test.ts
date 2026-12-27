@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { refreshStoredFuelingPlans } from '../../../server/utils/nutrition/refresh-stored-fueling'
 import { logger } from '@trigger.dev/sdk/v3'
 import { getCurrentFitnessSummary } from '../../../server/utils/training-stress'
+import { getUserAiSettings } from '../../../server/utils/ai-user-settings'
 import { runGenerateTrainingBlock } from '../../../trigger/generate-training-block'
 
 const mocks = vi.hoisted(() => ({
@@ -1070,6 +1071,15 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
       return mocks.generate.mock.calls[0]![0] as string
     }
+
+    it('includes what the athlete wrote about themselves', async () => {
+      vi.mocked(getUserAiSettings).mockResolvedValueOnce({
+        aiPersona: 'Coach',
+        aiModelPreference: 'flash',
+        aiContext: 'No running for two weeks'
+      } as any)
+      expect(await promptFor({})).toContain('No running for two weeks')
+    })
 
     it('names the kind, number and unit of the goal', async () => {
       const goal = { title: 'Routine', type: 'CONSISTENCY', metric: 'Workouts', targetValue: 5 }

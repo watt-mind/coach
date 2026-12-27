@@ -94,6 +94,26 @@ describe('BasicSettings UI language', () => {
   })
 })
 
+describe('BasicSettings AI language', () => {
+  it('keeps the shown interface language when a default preference gets another one', async () => {
+    const tolgee = useNuxtApp().$tolgee as any
+    await tolgee.changeLanguage('de')
+    onTestFinished(() => tolgee.changeLanguage('en'))
+
+    const form = await mountForm({
+      ...base,
+      heightUnits: 'cm',
+      uiLanguage: 'en',
+      language: 'English'
+    })
+    const vm = form.vm as any
+    vm.localProfile.language = 'German'
+    vm.saveProfile()
+
+    expect(form.emitted('update:modelValue')).toEqual([[{ language: 'German', uiLanguage: 'de' }]])
+  })
+})
+
 describe('BasicSettings login methods', () => {
   const mountMethods = (accounts: unknown[]) =>
     mountSuspended(BasicSettings, {

@@ -413,6 +413,7 @@
           :step="activeMetricSettings.step"
           :show-overlays="activeMetricSettings.showOverlays"
           :default-type="activeMetricSettings.defaultType"
+          :defaults="defaultChartSettings[activeMetricSettings.key]"
           :open="!!activeMetricSettings"
           @update:open="activeMetricSettings = null"
         />
@@ -507,6 +508,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -540,6 +542,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -616,6 +619,8 @@
     trainingLoad: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     weeklyVolume: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     relativeEffort: {
+      type: 'line',
+      opacity: 0.8,
       smooth: true,
       showPoints: true,
       showLabels: false,
@@ -1561,6 +1566,9 @@
     const low = labels.map(() => relativeEffortRange.value.low)
     const high = labels.map(() => relativeEffortRange.value.high)
     const currentIndex = labels.length - 1
+    const settings = chartSettings.value.relativeEffort
+    const isBar = settings.type === 'bar'
+    const target = settings.showTarget ? settings.targetValue : undefined
 
     return {
       labels,
@@ -1583,12 +1591,17 @@
           backgroundColor: chartAlpha('gray', 0.18)
         },
         {
-          type: 'line',
+          type: isBar ? 'bar' : 'line',
           label: t.value('index_weekly_score'),
           data: scores,
-          borderColor: chartAlpha('gray', 0.8),
+          borderColor: chartAlpha('gray', settings.opacity),
+          backgroundColor: (context: any) =>
+            chartAlpha(context.dataIndex === currentIndex ? 'purple' : 'gray', settings.opacity),
           borderWidth: 1.5,
-          pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
+          pointRadius: (context: any) => {
+            if (!settings.showPoints) return 0
+            return context.dataIndex === currentIndex ? 7 : 5
+          },
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
             context.dataIndex === currentIndex ? chartAlpha('purple', 1) : chartColors.gray,
@@ -1596,8 +1609,21 @@
             context.dataIndex === currentIndex
               ? chartAlpha('purple', 0.65)
               : theme.colors.value.chartTooltip.backgroundColor,
-          tension: 0.2
-        }
+          tension: settings.smooth ? 0.2 : 0
+        },
+        ...(typeof target === 'number'
+          ? [
+              {
+                type: 'line',
+                data: labels.map(() => target),
+                borderColor: theme.colors.value.chartMuted,
+                borderDash: [6, 4],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                fill: false
+              }
+            ]
+          : [])
       ]
     }
   })
@@ -1816,6 +1842,8 @@
     },
     scales: {
       x: {
+        // Bars at the two ends would be cut in half without their own space
+        offset: chartSettings.value.relativeEffort.type === 'bar',
         ticks: {
           font: {
             size: 12,
@@ -1827,7 +1855,11 @@
         }
       },
       y: {
-        beginAtZero: true,
+        min:
+          chartSettings.value.relativeEffort.yScale === 'fixed'
+            ? chartSettings.value.relativeEffort.yMin || 0
+            : undefined,
+        beginAtZero: chartSettings.value.relativeEffort.yScale !== 'fixed',
         position: 'right' as const,
         ticks: {
           font: {
