@@ -133,10 +133,14 @@ async function changeNutritionDay(
   return { rejected: refuseWrite(SAVE_CONFLICT) }
 }
 
-/** The average over the days on which this value is known, zeros included. */
-const averageIntake = (days: any[], field: 'calories' | 'protein' | 'carbs') => {
+function summarizeIntake(
+  days: Parameters<typeof knownIntake>[0][],
+  field: Parameters<typeof knownIntake>[1]
+) {
   const values = days.map((day) => knownIntake(day, field)).filter((value) => value !== null)
-  return Math.round(values.reduce((sum, value) => sum + value, 0) / (values.length || 1))
+  if (!values.length) return { total: null, average: null }
+  const total = values.reduce((sum, value) => sum + value, 0)
+  return { total, average: Math.round(total / values.length) }
 }
 
 const roundedIntake = (day: any, field: 'protein' | 'carbs' | 'fat') => {
@@ -261,6 +265,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         return { message: 'No nutrition data found for the specified date range' }
       }
 
+      const calories = summarizeIntake(nutritionEntries, 'calories')
+      const protein = summarizeIntake(nutritionEntries, 'protein')
+      const carbs = summarizeIntake(nutritionEntries, 'carbs')
+      const fat = summarizeIntake(nutritionEntries, 'fat')
       return {
         count: nutritionEntries.length,
         date_range: {
@@ -271,7 +279,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           id: entry.id,
           date: formatDateUTC(entry.date),
           macros: {
-            calories: entry.calories,
+            calories: knownIntake(entry, 'calories'),
             protein: roundedIntake(entry, 'protein'),
             carbs: roundedIntake(entry, 'carbs'),
             fat: roundedIntake(entry, 'fat'),
@@ -288,17 +296,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           ai_analysis: entry.aiAnalysis || null
         })),
         totals: {
-          calories: nutritionEntries.reduce((sum, e) => sum + (e.calories || 0), 0),
-          protein: nutritionEntries.reduce((sum, e) => sum + (e.protein || 0), 0),
-          carbs: nutritionEntries.reduce((sum, e) => sum + (e.carbs || 0), 0),
-          fat: nutritionEntries.reduce((sum, e) => sum + (e.fat || 0), 0),
+          calories: calories.total,
+          protein: protein.total,
+          carbs: carbs.total,
+          fat: fat.total,
           water_ml: nutritionEntries.reduce((sum, e) => sum + (e.waterMl || 0), 0)
         },
         averages: {
           // Average based only on days where something was actually logged, matching dashboard history
-          calories: averageIntake(nutritionEntries, 'calories'),
-          protein: averageIntake(nutritionEntries, 'protein'),
-          carbs: averageIntake(nutritionEntries, 'carbs')
+          calories: calories.average,
+          protein: protein.average,
+          carbs: carbs.average
         }
       }
     }
