@@ -796,40 +796,55 @@
     { statuses: GENERATION_FAILURE_STATUSES }
   )
 
-  onTaskFailed('generate-training-block', async () => {
-    emit('refresh')
-    generatingWorkouts.value = false
-    generatingBlockId.value = null
-    toast.add({
-      title: t.value('dashboard_block_failed'),
-      description: t.value('dashboard_block_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-training-block',
+    async (run) => {
+      emit('refresh')
+      generatingWorkouts.value = false
+      generatingBlockId.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_block_failed'),
+        description: t.value('dashboard_block_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('adapt-training-plan', async (run) => {
-    emit('refresh')
-    adapting.value = null
-    toast.add({
-      title: t.value('dashboard_adapt_failed'),
-      description: run.error?.message || t.value('dashboard_adapt_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'adapt-training-plan',
+    async (run) => {
+      emit('refresh')
+      adapting.value = null
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_adapt_failed'),
+        description: run.error?.message || t.value('dashboard_adapt_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
-  onTaskFailed('generate-weekly-plan', async (run) => {
-    emit('refresh')
-    void fetchIndependentWorkouts()
-    generatingWorkouts.value = false
-    toast.add({
-      title: t.value('dashboard_plan_failed'),
-      description: run.error?.message || t.value('dashboard_plan_failed_description'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-weekly-plan',
+    async (run) => {
+      emit('refresh')
+      void fetchIndependentWorkouts()
+      generatingWorkouts.value = false
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: t.value('dashboard_plan_failed'),
+        description: run.error?.message || t.value('dashboard_plan_failed_description'),
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   onTaskCompleted('adapt-training-plan', async (run) => {
     emit('refresh')
@@ -1298,13 +1313,15 @@
     }
   }
 
-  /** The sessions whose row offers to generate steps, without the skipped ones. */
+  /** The sessions that still need steps, without the skipped and the completed ones. */
   function canGenerateStructure(w: any) {
     return (
       !w.structuredWorkout &&
       w.type !== 'Rest' &&
       w.type !== 'Active Recovery' &&
-      w.completionStatus !== 'SKIPPED'
+      w.completionStatus !== 'SKIPPED' &&
+      !w.completed &&
+      w.completionStatus !== 'COMPLETED'
     )
   }
 

@@ -348,6 +348,7 @@
   } from '~/utils/dashboard-render'
   import { fetchDashboardToday, scheduledWorkoutSummary } from '~/utils/dashboard-today'
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
   import { useDebounceFn, useEventListener, useLocalStorage, useMediaQuery } from '@vueuse/core'
   import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
   import DashboardTrialEndedModal from '~/components/dashboard/TrialEndedModal.vue'
@@ -570,10 +571,11 @@
     )
   }
 
-  async function handleIngestTaskFailed(run: { error?: { message?: string } }) {
+  async function handleIngestTaskFailed(run: { status?: string; error?: { message?: string } }) {
     integrationStore.syncingData = false
     await integrationStore.fetchStatus()
     await refreshOnboardingStatus()
+    if (run.status === 'CANCELED') return
     toast.add({
       title: t.value('sync_toast_failed_title') || 'Sync Failed',
       description:
@@ -588,9 +590,11 @@
   onTaskCompleted('ingest-intervals', handleIngestTaskComplete)
   onTaskCompleted('ingest-strava', handleIngestTaskComplete)
 
-  onTaskFailed('ingest-all', handleIngestTaskFailed)
-  onTaskFailed('ingest-intervals', handleIngestTaskFailed)
-  onTaskFailed('ingest-strava', handleIngestTaskFailed)
+  onTaskFailed('ingest-all', handleIngestTaskFailed, { statuses: GENERATION_FAILURE_STATUSES })
+  onTaskFailed('ingest-intervals', handleIngestTaskFailed, {
+    statuses: GENERATION_FAILURE_STATUSES
+  })
+  onTaskFailed('ingest-strava', handleIngestTaskFailed, { statuses: GENERATION_FAILURE_STATUSES })
 
   // The first profile or recommendation is what completes setup, and only a new status shows it
   async function refreshSetupProgress() {

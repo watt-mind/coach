@@ -389,6 +389,7 @@
 <script setup lang="ts">
   import { useIntervalFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { serverError } = useServerMessage()
 
@@ -562,21 +563,26 @@
     }
   })
 
-  onTaskFailed('generate-daily-checkin', async (run) => {
-    if (viewingHistory.value) return
-    regenerating.value = null
-    loading.value = false
-    error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
-    if (checkin.value) {
-      checkin.value = { ...checkin.value, status: 'FAILED' }
-    }
-    toast.add({
-      title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
-      description: error.value ?? undefined,
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
-  })
+  onTaskFailed(
+    'generate-daily-checkin',
+    async (run) => {
+      if (viewingHistory.value) return
+      regenerating.value = null
+      loading.value = false
+      error.value = run.error?.message || tr('daily_checkin_generation_failed', 'Generation failed')
+      if (checkin.value) {
+        checkin.value = { ...checkin.value, status: 'FAILED' }
+      }
+      if (run.status === 'CANCELED') return
+      toast.add({
+        title: tr('daily_checkin_failed_toast', 'Check-in Failed'),
+        description: error.value ?? undefined,
+        color: 'error',
+        icon: 'i-ph-warning-circle-bold'
+      })
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
 
   function questionTexts(questions: { id: string; text: string }[]) {
     return Object.fromEntries(questions.map((q) => [q.id, q.text]))
