@@ -307,7 +307,12 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
         /(?<![\d.])(\d+(?:\.\d+)?)(?:(\s*[-–]\s*)(\d+(?:\.\d+)?))?(\s*)(%|(?:w(?:atts?)?|bpm|rpm)(?![a-z/]))/gi,
         (token, start, dash, end, space, unit, offset: number, line: string) => {
           const kind = unit[0].toLowerCase()
-          if (kind === '%' && !end && Number(start) === 0 && /^\s*(incline|grade|gradient)\b/i.test(line.slice(offset + token.length))) {
+          if (
+            kind === '%' &&
+            !end &&
+            Number(start) === 0 &&
+            /^\s*(incline|grade|gradient)\b/i.test(line.slice(offset + token.length))
+          ) {
             return protectNameTargets(token, false)
           }
           if (seen.has(kind)) return token
@@ -560,13 +565,18 @@ export const WorkoutParser = {
     }
 
     // 1. Extract Cadence: "90rpm"
-    const rpmMatch = text.match(/(?<![\w.])(?:(?<!\b(?:rpe|z|zone)\s*)([2-9]\d|[1-9]\d{2})\s*[-–]\s*)?(\d+)\s*rpm/i)
+    const rpmMatch = text.match(
+      /(?<![\w.])(?:(?<!\b(?:rpe|z|zone)\s*)([2-9]\d|[1-9]\d{2})\s*[-–]\s*)?(\d+)\s*rpm/i
+    )
     if (rpmMatch) {
       const start = Number(rpmMatch[1] ?? rpmMatch[2])
       const end = Number(rpmMatch[2])
       step.cadence = Math.round((start + end) / 2)
       if (rpmMatch[1]) step.cadenceRange = { start, end }
-      text = text.replace(rpmMatch[0], '').replace(/\s*[-–]\s*$/, '').trim()
+      text = text
+        .replace(rpmMatch[0], '')
+        .replace(/\s*[-–]\s*$/, '')
+        .trim()
     }
 
     const rpeMatch = isSwim ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.-])/i) : null
@@ -698,7 +708,7 @@ export const WorkoutParser = {
       const label = behind?.[1] || text.match(/(?<!\d-?%\s*)\b(lthr|hr|pace)\b(?!-)/i)?.[1]
       return label?.toLowerCase()
     }
-    let rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
+    let rampMatch = text.match(/(?:\bramp\s+)?(\d+)-(\d+)%/i)
     // In "80% 75-85% HR" the range says what it is of, and the share in front is the first target.
     const first = text.match(/(?<![\d.-])(0|[2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
     if (

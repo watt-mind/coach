@@ -1069,3 +1069,11 @@ it('retains the ramp on a progressive warmup pace', () => {
   expect(saved.structure.steps[0]?.pace?.ramp).toBe(true)
   expect(editorText('Run', saved.structure, settings, true)).toContain('ramp 70-90% Pace')
 })
+
+it.each(['ramp 155-125bpm', 'ramp 90-70% LTHR'])('keeps a power range beside %s', (hr) => {
+  const saved = save('Ride', '- Build 5m 50-70% ' + hr, settings)
+  expect(saved.structure.steps[0]).toMatchObject({
+    power: { range: { start: 0.5, end: 0.7 } }, heartRate: { ramp: true }
+  })
+  expect(editorText('Ride', saved.structure, settings, true)).toContain('50-70% ' + hr)
+})
