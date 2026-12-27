@@ -1398,6 +1398,21 @@ export const thresholdDetectionService = {
             data: { title, description, generatedAt: new Date(), history }
           })
         } else {
+          // A later analysis or another channel of the same workout shows the same value again
+          const dismissed = await tx.recommendation.findFirst({
+            where: {
+              userId,
+              metric,
+              status: 'DISMISSED',
+              sourceType: 'workout',
+              AND: [
+                { history: { path: ['workoutId'], equals: workoutId } },
+                { history: { path: ['newValue'], equals: newValue } }
+              ]
+            },
+            select: { id: true }
+          })
+          if (dismissed) return false
           await tx.recommendation.create({
             data: {
               userId,

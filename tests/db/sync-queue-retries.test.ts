@@ -169,6 +169,15 @@ describe('the Intervals.icu queue', () => {
     ).toMatchObject({ syncStatus: 'SYNCED' })
   })
 
+  it('sends nothing of others while an athlete waits for a sync', async () => {
+    update.mockResolvedValue({ id: 123 } as any)
+    await queue()
+    await run({ retryUserId: 'someone-else' })
+    expect(await queued()).toMatchObject({ status: 'PENDING', attempts: 0 })
+    await run()
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
+  })
+
   it('leaves changes of long ago to a sync that the athlete starts', async () => {
     update.mockResolvedValue({ id: 123 } as any)
     const { id } = await queue()

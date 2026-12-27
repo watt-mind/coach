@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CONNECTED_AT_KEY } from '../../utils/activity-source-status'
 import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
 import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
@@ -81,7 +82,12 @@ export default defineEventHandler(async (event) => {
     let settings = sent
     if (settings) {
       const current = await lockIntegrationSettings(tx, userId, provider)
-      for (const key of [DELETED_SPORT_PROFILES_KEY, HISTORY_START_KEY, HISTORY_TRIES_KEY]) {
+      for (const key of [
+        CONNECTED_AT_KEY,
+        DELETED_SPORT_PROFILES_KEY,
+        HISTORY_START_KEY,
+        HISTORY_TRIES_KEY
+      ]) {
         const { [key]: _sent, ...rest } = settings
         const kept = current?.[key]
         settings = kept ? { ...rest, [key]: kept } : rest

@@ -213,6 +213,12 @@ describe('approvals that are given after the data changed', () => {
       await expect(isRefusedAfter(...set, log(soup))).resolves.toBe(true)
     })
 
+    it('allows a new total after a first meal, with which some water is only assumed', async () => {
+      const logRice = () =>
+        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 250 })
+      await expect(isRefusedAfter(...set, logRice)).resolves.toBe(false)
+    })
+
     it('clears the drinks after food that adds its own water', async () => {
       db.day = { snacks: [drink('water-1', '08:00')], waterMl: 1500 }
       const logSoup = () => (db.day = { ...db.day, lunch: [soup], waterMl: 1800 })

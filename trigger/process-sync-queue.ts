@@ -25,19 +25,20 @@ type SyncQueuePayload = {
   /** Athletes whose changes keep failing in this series of runs. */
   skipUserIds?: string[]
   /**
-   * The changes of this athlete, who asked for a sync, do not wait for their next attempt and can
-   * have any age.
+   * Only the changes of this athlete, who waits for a sync. They do not wait for their next attempt
+   * and can have any age. The other athletes' are left to the schedule.
    */
   retryUserId?: string
 }
 
 /**
- * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. Of
- * the athlete who asked for a sync, all.
+ * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. For
+ * an athlete who asked for a sync, all of theirs and no others.
  */
 function recentWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
-  const isRecent = { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
-  return retryUserId ? { OR: [isRecent, { userId: retryUserId }] } : isRecent
+  return retryUserId
+    ? { userId: retryUserId }
+    : { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
 }
 
 /** The waiting changes whose next attempt is due. */

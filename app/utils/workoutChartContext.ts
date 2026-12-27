@@ -50,13 +50,12 @@ export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
     zoneProfile: zoneSnapshot,
     settings: sportSettings
   }
-  // As in the exports: another sport does not take a captured cycling FTP
+  // As in the exports: another sport does not take a captured cycling FTP, nor its zones
   const profile = snapshot?.profile
   const isForeignFtp = !usesGeneralFtp(rootWorkout?.type) && profile && !hasOwnFtp(profile)
-  const power = atCapturedThreshold(
-    pickWorkoutZones('power', sources),
-    isForeignFtp ? 0 : generated('ftp')
-  )
+  const power = isForeignFtp
+    ? pickWorkoutZones('power', { ...sources, generation: null })
+    : atCapturedThreshold(pickWorkoutZones('power', sources), generated('ftp'))
   const heartRate = atCapturedThreshold(pickWorkoutZones('heartRate', sources), generated('lthr'))
 
   return {

@@ -29,8 +29,14 @@ describe('resolveWorkoutChartSportSettings', () => {
   })
 
   it('takes no captured cycling FTP for another sport', () => {
-    const workout = { ...generated({ profile: { isDefault: true } }), type: 'Run' }
+    const power = [{ name: 'Z2', min: 146, max: 195 }]
+    for (const zones of [{ power: [] }, { power }]) {
+      const workout = { ...generated({ profile: { isDefault: true }, zones }), type: 'Run' }
 
-    expect(resolveWorkoutChartSportSettings(workout, settings).ftp).toBe(300)
+      expect(resolveWorkoutChartSportSettings(workout, settings)).toMatchObject({
+        ftp: 300,
+        powerZones: settings.powerZones
+      })
+    }
   })
 })
