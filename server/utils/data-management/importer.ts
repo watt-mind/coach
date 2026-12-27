@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client'
 import { v4 as uuidv4 } from 'uuid'
 import { copyChatFiles, hasPrivateChatFiles } from '../../utils/chat-files'
+import { isCanonicalStructuredWorkout } from '../../../shared/structured-workout-contract'
 import { buildLegacyAdapterWriteData } from '../../utils/canonical-planned-workout-write'
 
 /**
@@ -371,7 +372,7 @@ export class UserUniverseImporter {
     if (universe.activities?.plannedWorkouts) {
       for (const pw of universe.activities.plannedWorkouts) {
         const { publishTargets, ...pwData } = pw
-        if (pwData.structuredWorkout) {
+        if (pwData.structuredWorkout && !isCanonicalStructuredWorkout(pwData.structuredWorkout)) {
           const legacyWrite = buildLegacyAdapterWriteData({
             structure: pwData.structuredWorkout,
             preservePlannedDuration: pwData.durationSec
