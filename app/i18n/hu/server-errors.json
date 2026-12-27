@@ -42,6 +42,7 @@
   "chat_tool_done": "Kész: {tool}.",
   "chat_tool_done_named": "Kész: {tool} ({name}).",
   "chat_tool_started": "Elindult: {tool}. Az eredmény hamarosan megérkezik.",
+  "chat_entry_changed": "A bejegyzés most {entry}. Semmi sem lett törölve. Hívd meg a get_nutrition_log eszközt, és erősítsd meg a bejegyzést.",
   "chat_intervals_failed": "Az edzést mentettük, de az intervallumok létrehozása nem indult el. Csak az intervallumok létrehozását próbáld újra.",
   "chat_tool_failed": "Ez nem sikerült: {tool}. {reason}",
   "chat_zones_not_moved": "Néhány zóna egyéni beállítású, ezért nem követte az új küszöböt, és megmaradtak a régi határai. A Beállításokban, a sportágaknál újraszámolhatod őket.",

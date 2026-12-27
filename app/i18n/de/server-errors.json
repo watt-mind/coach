@@ -42,6 +42,7 @@
   "chat_tool_done": "Erledigt: {tool}.",
   "chat_tool_done_named": "Erledigt: {tool} ({name}).",
   "chat_tool_started": "Gestartet: {tool}. Das Ergebnis folgt in Kürze.",
+  "chat_entry_changed": "Der Eintrag lautet jetzt {entry}. Nichts wurde gelöscht. Rufe get_nutrition_log auf und bestätige den Eintrag.",
   "chat_intervals_failed": "Das Training wurde gespeichert, aber die Intervallerstellung konnte nicht gestartet werden. Versuche nur die Intervalle erneut zu erstellen.",
   "chat_tool_failed": "Das hat nicht geklappt: {tool}. {reason}",
   "chat_zones_not_moved": "Einige Zonen sind individuell angepasst. Sie sind der neuen Schwelle deshalb nicht gefolgt und haben noch ihre alten Grenzen. Du kannst sie in den Einstellungen unter „Sportarten“ neu berechnen.",

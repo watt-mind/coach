@@ -70,6 +70,9 @@ it('keeps the replacement when a food changed name while deletion awaited approv
     {} as any
   )
   expect(isWriteRefusal(result)).toBe(true)
+  expect(result).toMatchObject({
+    message: expect.stringMatching(/Oats.*nothing was deleted.*get_nutrition_log/i)
+  })
   expect(save).not.toHaveBeenCalled()
 })
 
@@ -84,5 +87,33 @@ it('keeps the drink when its volume changed after the deletion request', async (
     {} as any
   )
   expect(isWriteRefusal(result)).toBe(true)
+  expect(result).toMatchObject({
+    message: expect.stringMatching(/750 ml.*nothing was deleted.*get_nutrition_log/i)
+  })
   expect(save).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['[Sport] Banana', 'the banana'],
+  ['Piña  colada', '  piña COLADA '],
+  ['Banana', 'ripe banana']
+])('matches %s by ID despite presentation differences', async (name, item_name) => {
+  read.mockResolvedValueOnce({ id: 'day', breakfast: [{ ...oats, name }] })
+  await tools.delete_nutrition_item.execute!(
+    { ...breakfast, item_id: 'oats', item_name },
+    {} as any
+  )
+  expect(save).toHaveBeenCalledTimes(1)
+})
+it.each([473, 0, 500, 450])(
+  'accepts a drink estimate of %i for a 500 ml bottle',
+  async (volume_ml) => {
+    read.mockResolvedValueOnce({
+      id: 'day',
+      waterMl: 500,
+      snacks: [{ id: 'bottle', entryType: 'HYDRATION', water_ml: 500 }]
+    })
+    await tools.delete_hydration.execute!({ date, item_id: 'bottle', volume_ml }, {} as any)
+    expect(save).toHaveBeenCalledTimes(1)
+  }
+)

@@ -42,6 +42,7 @@
   "chat_tool_done": "Hecho: {tool}.",
   "chat_tool_done_named": "Hecho: {tool} ({name}).",
   "chat_tool_started": "Iniciado: {tool}. El resultado llegará en breve.",
+  "chat_entry_changed": "La entrada ahora es {entry}. No se eliminó nada. Llama a get_nutrition_log y confirma la entrada.",
   "chat_intervals_failed": "El entrenamiento se guardó, pero no se pudo iniciar la generación de intervalos. Vuelve a intentarlo solo con los intervalos.",
   "chat_tool_failed": "No ha funcionado: {tool}. {reason}",
   "chat_zones_not_moved": "Algunas zonas son personalizadas, así que no siguieron el nuevo umbral y conservan sus límites anteriores. Puedes volver a calcularlas en Ajustes, en la sección de deportes.",

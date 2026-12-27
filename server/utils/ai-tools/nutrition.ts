@@ -1,4 +1,3 @@
-import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -81,6 +80,26 @@ const formatMealItems = (items: any, timezone: string) => {
       return parsed ? formatUserTime(parsed, timezone) : null
     })()
   }))
+}
+
+function foodName(value: string) {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .replace(
+      /^(?:the|an?|der|die|das|ein|eine|le|la|les|un|une|el|los|las|il|lo|i|gli|una|de|het|een|az) /,
+      ''
+    )
+    .replace(/^l['’]/, '')
+}
+
+function changedEntry(entry: string) {
+  return {
+    message: `This entry is now ${entry}. Nothing was deleted. Call get_nutrition_log and confirm the entry.`
+  }
 }
 
 const SAVE_CONFLICT = {
@@ -592,7 +611,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .number()
         .optional()
         .describe(
-          'Volume in ml (above 0) of the entry to remove. When given with an ID, both must match. If both are omitted, ALL hydration for the day is cleared.'
+          'With ID, allow ±10% of stored ml or 0 to omit. Without ID, match positive ml. Omit both to clear the day.'
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
@@ -648,12 +667,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               message: `No hydration entry has the ID "${item_id}". Use delete_nutrition_item for food and drinks logged with a meal.`
             }
           }
+          const stored = contributionMl(targets[0])
           if (
             volume_ml !== undefined &&
-            Math.round(contributionMl(targets[0])) !== Math.round(volume_ml)
-          ) {
-            return { message: SERVER_MESSAGES.nutrition_changed_refresh }
-          }
+            volume_ml !== 0 &&
+            Math.abs(stored - volume_ml) > stored * 0.1
+          )
+            return changedEntry(`${targets[0].name || item_id} ${stored} ml`)
         } else if (volume_ml) {
           targets = targets.filter((i) => Math.abs(contributionMl(i) - volume_ml) < 1)
           if (targets.length > 1) {
@@ -717,7 +737,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .string()
         .optional()
         .describe(
-          'Name of the item to remove. Matching is case-insensitive. When several items have the name, nothing is removed and their IDs are returned.'
+          'With ID, either name may contain the other after NFKC, case, space, [slot] and article normalization. Without ID, use a unique case-insensitive name.'
         ),
       item_id: z
         .string()
@@ -764,12 +784,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             return { data: changes }
           }
           const target = currentItems.find((item) => item.id === item_id)
-          if (
-            item_name?.trim() &&
-            itemLabel(target).trim().toLowerCase() !== item_name.trim().toLowerCase()
-          ) {
-            return { message: SERVER_MESSAGES.nutrition_changed_refresh }
-          }
+          const expected = foodName(item_name || '')
+          const actual = foodName(itemLabel(target))
+          if (expected && actual && !expected.includes(actual) && !actual.includes(expected))
+            return changedEntry(itemLabel(target))
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
