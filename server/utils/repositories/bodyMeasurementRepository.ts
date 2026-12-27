@@ -1,6 +1,7 @@
 import { Prisma, type BodyMeasurementEntry } from '@prisma/client'
 import { prisma } from '../db'
 import { getUserTimezone } from '../date'
+import { ATHLETE_SOURCES, isAthleteWrite } from '../wellness-edits'
 import {
   buildSourceWhereFilter,
   isLaterMeasurement,
@@ -117,8 +118,15 @@ export const bodyMeasurementRepository = {
         ? { OR: [{ sourceRefType: null }, { sourceRefType: { not: 'wellness' } }] }
         : { sourceRefType: 'wellness' }
     )
-    if (!rival) return latest
-    return isLaterMeasurement(rival, latest, timezone) ? rival : latest
+    const newest = rival && isLaterMeasurement(rival, latest, timezone) ? rival : latest
+    if (newest.sourceRefType !== 'wellness' || isAthleteWrite(newest.source)) return newest
+    // A weight entered over a synced one has its own record of the same day
+    const entered = await findLatest({
+      sourceRefType: 'wellness',
+      recordedAt: newest.recordedAt,
+      source: { in: ATHLETE_SOURCES }
+    })
+    return entered ?? newest
   },
 
   async getLatestByMetricKeys(userId: string, metricKeys: string[]) {

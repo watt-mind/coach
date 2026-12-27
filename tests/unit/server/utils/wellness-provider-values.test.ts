@@ -123,6 +123,39 @@ describe('provider imports', () => {
     expect(normalize([nap, night]).sleepSecs).toBe(9000)
   })
 
+  it('takes several short Oura sleeps together for the night', () => {
+    const part = (minutes: number, average_hrv: number) => ({
+      type: 'sleep',
+      total_sleep_duration: minutes * 60,
+      deep_sleep_duration: 600,
+      average_hrv
+    })
+    const normalize = (periods: any[]) =>
+      normalizeOuraWellness(null, null, null, periods, userId, date)!
+
+    expect(normalize([part(90, 40), part(110, 55), part(80, 45)])).toMatchObject({
+      sleepSecs: 280 * 60,
+      sleepDeepSecs: 1800,
+      hrv: 55
+    })
+    expect(normalize([part(60, 40), part(80, 45)])).toMatchObject({ sleepSecs: null, hrv: null })
+  })
+
+  it('keeps the analysis when another part of the day hardly moves the Garmin oxygen', async () => {
+    const parts = { 1: { sum: 970, count: 10 } }
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue(
+      stored({ spO2: 97, aiAnalysisStatus: 'COMPLETED', rawJson: { garminSpO2: parts } })
+    )
+
+    await GarminService.processPulseOx(userId, [
+      { calendarDate: '2026-12-20', startTimeInSeconds: 2, timeOffsetSpo2Values: { 0: 95, 60: 96 } }
+    ])
+
+    expect(written()).toMatchObject({ spO2: 97 })
+    expect(written()).not.toHaveProperty('aiAnalysisStatus')
+    expect(written()).not.toHaveProperty('history')
+  })
+
   it('stores Garmin oxygen and respiration averaged over the parts of a day', async () => {
     let row = stored({})
     vi.mocked(prisma.wellness.findUnique).mockImplementation((async () => row) as any)

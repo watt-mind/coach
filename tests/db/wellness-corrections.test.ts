@@ -48,6 +48,34 @@ describe('corrections of a past wellness day', () => {
     expect(await statuses()).toEqual(['COMPLETED', 'NOT_STARTED', 'NOT_STARTED', 'COMPLETED'])
   })
 
+  it('keeps analyses that hold the corrected night only in a 30-day average', async () => {
+    await prisma.wellness.createMany({
+      data: [{ ...analysed('02'), sleepHours: 7 }, analysed('06'), analysed('07')]
+    })
+    await wellnessRepository.upsert(
+      userId,
+      day('02'),
+      { userId, date: day('02'), sleepHours: 8 },
+      { sleepHours: 8 },
+      'manual'
+    )
+    expect(await statuses()).toEqual(['NOT_STARTED', 'NOT_STARTED', 'COMPLETED'])
+  })
+
+  it('drops the analyses of two weeks that name a corrected injury', async () => {
+    await prisma.wellness.createMany({
+      data: [{ ...analysed('02'), injury: '4' }, analysed('16'), analysed('17')]
+    })
+    await wellnessRepository.upsert(
+      userId,
+      day('02'),
+      { userId, date: day('02'), injury: 'Knee' },
+      { injury: 'Knee' },
+      'manual'
+    )
+    expect(await statuses()).toEqual(['NOT_STARTED', 'NOT_STARTED', 'COMPLETED'])
+  })
+
   it('keeps the later analyses after an import', async () => {
     await prisma.wellness.createMany({ data: [{ ...analysed('02'), hrv: 100 }, analysed('03')] })
     await wellnessRepository.upsert(

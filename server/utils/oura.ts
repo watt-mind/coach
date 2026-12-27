@@ -443,10 +443,27 @@ export async function fetchOuraPersonalInfo(tokenOrIntegration: string | Integra
 
 /** Oura records a night of three hours or more as `long_sleep`; `sleep` is anything shorter. */
 const OURA_SHORTEST_NIGHT_SECS = 2 * 60 * 60
+const OURA_LONG_SLEEP_SECS = 3 * 60 * 60
 
 function isOuraNap(period: any) {
   if (['late_nap', 'rest', 'deleted'].includes(period.type)) return true
   return period.type === 'sleep' && period.total_sleep_duration < OURA_SHORTEST_NIGHT_SECS
+}
+
+/** Someone who sleeps in several short parts, as in shift work, has these as the night. */
+function ouraSplitSleep(periods: any[]) {
+  const parts = periods.filter((period) => period.type === 'sleep')
+  const sum = (field: string) => parts.reduce((total, part) => total + (part[field] ?? 0), 0)
+  if (sum('total_sleep_duration') < OURA_LONG_SLEEP_SECS) return undefined
+  const longest = parts.reduce((a, b) => (b.total_sleep_duration > a.total_sleep_duration ? b : a))
+  const durations = [
+    'total_sleep_duration',
+    'deep_sleep_duration',
+    'rem_sleep_duration',
+    'light_sleep_duration',
+    'awake_time'
+  ]
+  return { ...longest, ...Object.fromEntries(durations.map((field) => [field, sum(field)])) }
 }
 
 export function normalizeOuraWellness(
@@ -482,7 +499,9 @@ export function normalizeOuraWellness(
   // Biometrics (HRV/RHR) are in the 'sleep' periods.
   // A nap is not the night: it would keep another device's main sleep of the day out.
   const mainSleep =
-    sleepPeriods?.find((p) => p.type === 'long_sleep') || sleepPeriods?.find((p) => !isOuraNap(p))
+    sleepPeriods?.find((p) => p.type === 'long_sleep') ||
+    sleepPeriods?.find((p) => !isOuraNap(p)) ||
+    ouraSplitSleep(sleepPeriods ?? [])
 
   const sleepSecs = dailySleep?.total_sleep_duration || mainSleep?.total_sleep_duration
   const sleepHours = sleepSecs ? Math.round((sleepSecs / 3600) * 10) / 10 : null

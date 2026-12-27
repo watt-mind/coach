@@ -516,6 +516,7 @@
     }
   }
 
+  /** A measurement changes the weight in effect, which the other tabs calculate with. */
   async function refreshWeight() {
     await refreshProfile()
     const saved = profileData.value?.profile
@@ -651,7 +652,6 @@
     }
   }
 
-  /** A measurement changes the weight in effect, which the other tabs calculate with. */
   const profileHydrated = ref(false)
 
   function applyServerProfile(pData: any) {
