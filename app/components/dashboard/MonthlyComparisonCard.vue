@@ -379,6 +379,7 @@
 
     const lastData = labels.map((day) => {
       const d = parseInt(day)
+      if (d > data.value.lastMonth.days) return null
       const point = isCumulative
         ? data.value.lastMonth.cumulative[d]
         : data.value.lastMonth.daily[d]
