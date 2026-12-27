@@ -3,6 +3,11 @@ import { sportProfileTypes } from './ski-types'
 
 export type SportFamily = 'Ride' | 'Run' | 'Swim' | 'Walk' | 'Hike' | 'Rowing' | 'Strength'
 
+const WHOLE_SESSION = /triathlon|duathlon|aquathlon|aquabike|swim-?run|multi-?sport/i
+
+/** `Aquabike` and `Swimrun` would otherwise read as a ride and a run. */
+export const isWholeSession = (type?: string | null) => WHOLE_SESSION.test(type || '')
+
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
   [/run|treadmill/, 'Run'],
@@ -19,7 +24,7 @@ const FAMILY_WORDS: [RegExp, SportFamily][] = [
  */
 export function sportFamily(type?: string | null): SportFamily | null {
   const key = (type || '').toLowerCase()
-  if (key.includes('motor') || adaptiveSport(key)) return null
+  if (key.includes('motor') || adaptiveSport(key) || isWholeSession(key)) return null
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
 }
 
@@ -57,6 +62,7 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const exact = listing((type) => exactTypes.includes(type))
   if (exact.length > 0) return exact
 
+  if (isWholeSession(activityType)) return []
   const adaptive = adaptiveSport(activityType)
   if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
 

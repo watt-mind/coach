@@ -18,6 +18,7 @@ import { toIntensityFactorFromTarget } from '../../../../server/utils/structured
 import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
 import { usesGeneralFtp } from '../../../../server/utils/workout-ftp'
 import { parseSportRecordType, sportRecordType } from '../../../../shared/personal-best-types'
+import { getWorkoutFamily } from '../../../../shared/cadence'
 import { planSportsOf, textSessionRule } from '../../../../shared/plan-sports'
 import { sportFamily } from '../../../../shared/sport-family'
 
@@ -118,3 +119,12 @@ describe('sports of a plan', () => {
     expect(textSessionRule(['Ride', 'Walk'])).toContain('Walk: write each session as text')
   })
 })
+
+it.each(['Swimrun', 'Aquabike'])(
+  'does not give a whole %s recording a single-sport record',
+  (type) => {
+    expect(getWorkoutFamily(type)).toBe('other')
+    expect(sportCategory(type)).toBe('OTHER')
+    expect(usesGeneralFtp(type)).toBe(false)
+  }
+)

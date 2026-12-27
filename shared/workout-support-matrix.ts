@@ -3,6 +3,7 @@
  * Each cell documents whether a combination is supported end-to-end.
  */
 import { adaptiveSport } from './adaptive-sports'
+import { isWholeSession } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
@@ -234,7 +235,8 @@ export const WORKOUT_SUPPORT_MATRIX: Record<WorkoutSport, Record<TargetKind, Mat
 export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   const normalized = String(type || '').toLowerCase()
   // Motorcycling and horseback riding are no cycling.
-  if (/motor|horse/.test(normalized) || adaptiveSport(normalized)) return 'other'
+  if (/motor|horse/.test(normalized) || adaptiveSport(normalized) || isWholeSession(normalized))
+    return 'other'
   if (/ride|riding|bike|biking|cycl|\bmtb\b|\bspin/.test(normalized)) return 'ride'
   if (/run|walk|\bhik|\bjog|treadmill/.test(normalized)) return 'run'
   if (normalized.includes('swim')) return 'swim'
@@ -257,6 +259,7 @@ export function namedWorkoutSport(type?: string | null): string | null {
   // A hike has the targets of a run, but the steps of a run do not fit it.
   if (sport === 'run' && isHike(type)) return 'hike'
   if (sport !== 'other') return sport
+  if (isWholeSession(type)) return 'multisport'
   const adaptive = adaptiveSport(type)
   if (adaptive) return adaptive
   return OTHER_SPORTS.exec(String(type || '').toLowerCase())?.[0] ?? null
