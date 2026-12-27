@@ -373,7 +373,10 @@ describe('days in the check-in prompt', () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       { id: 'ride', title: 'Recovery spin', date, tss: 0 }
     ] as any)
-    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({ readiness: 0 } as any)
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
+      readiness: 0,
+      sleepSecs: 27000
+    } as any)
     vi.mocked(formatUserDate).mockReturnValue('2026-03-14')
     vi.mocked(generateStructuredAnalysis).mockResolvedValue({
       questions: [{ id: 'q1', text: 'Rested?' }]
@@ -402,6 +405,7 @@ describe('days in the check-in prompt', () => {
     expect(formatUserDate).toHaveBeenCalledWith(date, 'America/Los_Angeles', 'yyyy-MM-dd')
     const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
     expect(prompt).toContain('- 2026-03-14: Recovery spin (0 TSS)')
+    expect(prompt).toContain('Sleep Duration: 7.5 hours')
     expect(prompt).toContain('- Readiness Score: 0/10')
     // The weight the athlete has now, not the one in the profile
     expect(prompt).toContain('- Weight: 71.5')

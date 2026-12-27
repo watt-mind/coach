@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { isAnalysisOutdated } from '../../../shared/analysis-status'
 import { getPreferredAthleteName } from '../athlete-identity'
@@ -244,6 +245,7 @@ export async function buildAthleteContext(
         hrv: true,
         restingHr: true,
         sleepHours: true,
+        sleepSecs: true,
         sleepScore: true,
         readiness: true,
         lastSource: true,
@@ -590,7 +592,8 @@ export async function buildAthleteContext(
       const metrics: string[] = []
       if (wellness.recoveryScore) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
-      if (wellness.sleepHours) metrics.push(`Sleep: ${wellness.sleepHours}h`)
+      const hours = toSleepHours(wellness.sleepHours, wellness.sleepSecs)
+      if (hours != null) metrics.push(`Sleep: ${hours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {
           // Db stores 0-100, but user wants 1-10. Convert back.

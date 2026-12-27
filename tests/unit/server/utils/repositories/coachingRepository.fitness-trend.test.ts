@@ -34,12 +34,14 @@ vi.mock('../../../../../server/utils/db', () => {
       workout: { findMany: async () => [] },
       wellness: {
         groupBy: async () => [{ userId: 'athlete-1', _max: { date: new Date('2026-12-23') } }],
-        findMany: async ({ select }: any) =>
-          athlete.wellness.map((day) => ({
-            userId: 'athlete-1',
-            ...day,
-            ...(select?.readiness ? { readiness: 8, history: edited } : {})
-          }))
+        findMany: async ({ select, take }: any) =>
+          take
+            ? athlete.wellness
+            : athlete.wellness.map((day) => ({
+                userId: 'athlete-1',
+                ...day,
+                ...(select?.readiness ? { readiness: 8, history: edited } : {})
+              }))
       }
     }
   }

@@ -56,6 +56,12 @@ describe('chatContextService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ timezone: 'UTC' } as any)
+    vi.mocked(prisma.goal.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.trainingAvailability.findMany).mockResolvedValue([])
+    vi.mocked(prisma.weeklyTrainingPlan.findFirst).mockResolvedValue(null)
   })
 
   it('leaves out skipped workouts and names an ended weekly plan as such (CW-1411)', async () => {
@@ -139,6 +145,14 @@ describe('chatContextService', () => {
     expect(result.context).not.toContain('**Nickname**')
   })
 
+  it('reports sleep recorded only in seconds', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+      { date: new Date(), sleepSecs: 27000 }
+    ] as any)
+    expect((await buildAthleteContext(userId)).context).toContain('Sleep: 7.5h')
+  })
   it('should adjust training context for today uncompleted planned TSS', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       name: 'John Doe',

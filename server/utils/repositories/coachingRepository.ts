@@ -1,6 +1,6 @@
 import { createError } from 'h3'
 import { getReadinessScore, getReadinessStatus } from '../../../shared/readiness'
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { Prisma } from '@prisma/client'
 import { notEndedEventWhere } from '../event-schedule'
 import { getUserLocalDate } from '../date'
@@ -143,9 +143,13 @@ async function getLatestWellness(days: AthleteDay[]) {
     where: { OR: days.map(({ userId, today }) => ({ userId, date: { lte: today } })) },
     _max: { date: true }
   })
-  if (latest.length === 0) return []
+  return getReadinessRows(latest.map(({ userId, _max }) => ({ userId, date: _max.date! })))
+}
+
+function getReadinessRows(rows: { userId: string; date: Date }[]) {
+  if (!rows.length) return []
   return prisma.wellness.findMany({
-    where: { OR: latest.map(({ userId, _max }) => ({ userId, date: _max.date! })) },
+    where: { OR: rows },
     select: {
       userId: true,
       date: true,
@@ -356,22 +360,6 @@ export const coachingRepository = {
             timezone: true,
             currentFitnessScore: true,
             profileLastUpdated: true,
-            wellness: {
-              select: {
-                id: true,
-                date: true,
-                ctl: true,
-                atl: true,
-                readiness: true,
-                recoveryScore: true,
-                sleepScore: true,
-                hrv: true,
-                restingHr: true,
-                weight: true
-              },
-              orderBy: { date: 'desc' },
-              take: 30
-            },
             workouts: {
               where: {
                 isDuplicate: false
@@ -385,6 +373,9 @@ export const coachingRepository = {
                 type: true,
                 durationSec: true,
                 ...WORKOUT_LOAD_SELECT,
+                source: true,
+                tssEstimate: true,
+                manuallyEditedFields: true,
                 overallScore: true,
                 plannedWorkoutId: true
               }
@@ -400,10 +391,24 @@ export const coachingRepository = {
     const athleteIdStr = athlete.id
     const today = getUserLocalDate(athlete.timezone || 'UTC')
     const days = [{ today, userId: { in: [athleteIdStr] } }]
-    const athleteWellness = await applyMeasurementCorrections<(typeof athlete.wellness)[number]>(
-      athleteIdStr,
-      athlete.wellness.filter(({ date }: { date: Date }) => date <= today)
-    )
+    const rows = await prisma.wellness.findMany({
+      where: { userId: athleteIdStr, date: { lte: today } },
+      select: {
+        id: true,
+        date: true,
+        ctl: true,
+        atl: true,
+        readiness: true,
+        recoveryScore: true,
+        sleepScore: true,
+        hrv: true,
+        restingHr: true,
+        weight: true
+      },
+      orderBy: { date: 'desc' },
+      take: 30
+    })
+    const athleteWellness = await applyMeasurementCorrections(athleteIdStr, rows)
     const latestWellness = athleteWellness[0] ?? null
     const nonTemplateWhere = {
       NOT: {
@@ -482,7 +487,7 @@ export const coachingRepository = {
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
       getCurrentRecommendations(days),
-      getLatestWellness(days),
+      getReadinessRows(latestWellness ? [{ userId: athleteIdStr, date: latestWellness.date }] : []),
       getReadinessScale(athleteIdStr),
       prisma.plannedWorkout.count({
         where: {
@@ -498,6 +503,7 @@ export const coachingRepository = {
 
     return {
       ...athlete,
+      workouts: athlete.workouts?.map(withTssOrigin),
       plannedWorkouts,
       events,
       recommendations,
