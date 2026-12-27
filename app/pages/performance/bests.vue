@@ -23,7 +23,7 @@
           <UiGarminCredit />
         </div>
 
-        <UiPageSkeleton v-if="pending" />
+        <UiPageSkeleton v-if="pending && !data?.personalBests?.length" />
 
         <ProfileTrophyCase
           v-else-if="data && !backfillFailed"
@@ -91,6 +91,6 @@
   )
   // The rebuild can end between the server's answer and the start of the listeners above.
   onMounted(() => {
-    if (data.value?.personalBestsPending && !data.value.personalBests?.length) void refresh()
+    if (data.value?.personalBestsPending) void refresh()
   })
 </script>

@@ -6,6 +6,8 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import pg from 'pg'
 import fs from 'fs/promises'
 import path from 'path'
+import { constants } from 'node:buffer'
+import { randomUUID } from 'node:crypto'
 import zlib from 'zlib'
 import { createWriteStream } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -18,6 +20,34 @@ import transferCommand from './data-transfer'
 const dataCommand = new Command('data').description('Export and import user data universes')
 
 dataCommand.addCommand(transferCommand)
+
+/**
+ * The file gets its name once it is complete. Two exports can write the same file at once, so each
+ * has its own until then.
+ */
+async function saveComplete(outputPath: string, write: (partPath: string) => Promise<void>) {
+  const partPath = `${outputPath}.${randomUUID()}.part`
+  try {
+    await write(partPath)
+    await fs.rename(partPath, outputPath)
+  } catch (error) {
+    await fs.rm(partPath, { force: true })
+    throw error
+  }
+}
+
+/** Explains the errors of Node.js for an archive that does not fit into one string or buffer. */
+function describeError(error: any): string {
+  const isTooLarge =
+    ['ERR_STRING_TOO_LONG', 'ERR_FS_FILE_TOO_LARGE', 'ERR_BUFFER_TOO_LARGE'].includes(error.code) ||
+    /invalid string length/i.test(error.message)
+  if (!isTooLarge) return error.message
+  const limit = Math.floor(constants.MAX_STRING_LENGTH / 1024 / 1024)
+  return (
+    `The export is too large to be read. Uncompressed, it can have up to about ${limit} MB. ` +
+    'Nothing was changed. To copy a larger account between databases, use "cw:cli users data transfer".'
+  )
+}
 
 async function getPrisma(isProd: boolean) {
   const connectionString = isProd ? process.env.DATABASE_URL_PROD : process.env.DATABASE_URL
@@ -84,19 +114,14 @@ dataCommand
         : `${user.email.replace(/[@.]/g, '_')}_${new Date().toISOString().split('T')[0]}.json`
       const outputPath = path.join(outputDir, filename)
 
-      // A big account does not fit into one string. The file gets its name once it is complete.
-      const partPath = `${outputPath}.part`
-      try {
-        await pipeline([
+      // A big account does not fit into one string.
+      await saveComplete(outputPath, (partPath) =>
+        pipeline([
           Readable.from(createJsonStreamFromSections(collector.exportSections())),
           ...(outputPath.endsWith('.gz') ? [zlib.createGzip()] : []),
-          createWriteStream(partPath)
+          createWriteStream(partPath, { flags: 'wx' })
         ])
-        await fs.rename(partPath, outputPath)
-      } catch (error) {
-        await fs.rm(partPath, { force: true })
-        throw error
-      }
+      )
 
       const where = { userId: user.id }
       console.log(chalk.green(`\n✅ Export successful!`))
@@ -169,11 +194,9 @@ dataCommand
       const content = JSON.stringify(bundle)
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
-        const compressed = zlib.gzipSync(content)
-        await fs.writeFile(outputPath, compressed)
-      } else {
-        await fs.writeFile(outputPath, content)
       }
+      const data = outputPath.endsWith('.gz') ? zlib.gzipSync(content) : content
+      await saveComplete(outputPath, (partPath) => fs.writeFile(partPath, data, { flag: 'wx' }))
 
       console.log(chalk.green(`\n✅ Export successful!`))
       console.log(chalk.white(`Package saved to: `) + chalk.cyan(outputPath))
@@ -182,7 +205,7 @@ dataCommand
           chalk.white(`cw:cli users data import ${outputPath} --clear`)
       )
     } catch (e: any) {
-      console.error(chalk.red('Error pulling from API:'), e.message)
+      console.error(chalk.red('Error pulling from API:'), describeError(e))
       process.exit(1)
     }
   })
@@ -228,7 +251,7 @@ dataCommand
       console.log(chalk.white(`User ID: `) + chalk.cyan(user.id))
       console.log(chalk.yellow(`\nYou can now log in locally as this user.`))
     } catch (e: any) {
-      console.error(chalk.red('\n❌ Import failed:'), e.message)
+      console.error(chalk.red('\n❌ Import failed:'), describeError(e))
       if (e.message.includes('already exists')) {
         console.log(chalk.yellow('Hint: Use the --clear flag to replace the existing user.'))
       }

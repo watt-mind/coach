@@ -896,6 +896,21 @@ describe('athleteMetricsService.applySportThresholdChanges', () => {
     refresh.mockRestore()
   })
 
+  it.each([
+    [250, 1],
+    [240, 0]
+  ])('follows an imported indoor FTP of %i', async (indoorFtp, times) => {
+    const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
+    vi.mocked(sportSettingsRepository.getByUserId)
+      .mockResolvedValueOnce([...stored, ride])
+      .mockResolvedValueOnce([...stored, { ...ride, indoorFtp }])
+
+    await athleteMetricsService.withFuelingFollowingIndoorFtp('user-1', async () => {})
+
+    expect(refresh).toHaveBeenCalledTimes(times)
+    refresh.mockRestore()
+  })
+
   it('refreshes the fueling plans after the FTP of the Default profile is cleared', async () => {
     const refresh = vi.spyOn(athleteMetricsService, 'updateFuelingPlans').mockResolvedValue()
 

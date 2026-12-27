@@ -3,7 +3,9 @@ import fs from 'fs/promises'
 import path from 'path'
 import data from '../../../cli/users/data'
 
-vi.mock('fs/promises', () => ({ default: { mkdir: vi.fn(), writeFile: vi.fn() } }))
+vi.mock('fs/promises', () => ({
+  default: { mkdir: vi.fn(), writeFile: vi.fn(), rename: vi.fn(), rm: vi.fn() }
+}))
 vi.mock('../../../server/utils/data-management/collector', () => ({
   UserUniverseCollector: vi.fn()
 }))
@@ -36,10 +38,11 @@ it('creates only the parent directory and sends the dedicated API key header', a
       expect.objectContaining({ headers: { 'X-API-Key': 'fake', Accept: 'application/json' } })
     )
     expect(fs.mkdir).toHaveBeenCalledWith(path.resolve('exports'), { recursive: true })
-    expect(fs.writeFile).toHaveBeenCalledWith(
-      path.resolve('exports/profile.json'),
-      expect.any(String)
-    )
+    const [partPath, content, options] = vi.mocked(fs.writeFile).mock.calls[0]!
+    expect(partPath).not.toBe(path.resolve('exports/profile.json'))
+    expect(content).toEqual(expect.any(String))
+    expect(options).toEqual({ flag: 'wx' })
+    expect(fs.rename).toHaveBeenCalledWith(partPath, path.resolve('exports/profile.json'))
   } finally {
     vi.unstubAllGlobals()
   }
