@@ -2,6 +2,7 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { hasRenderableStructure } from '../../../utils/structured-workout-persistence'
 import { markHandSetLoad } from '../../../utils/template-load'
+import { sportOfType } from '../../../../shared/workout-support-matrix'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -99,6 +100,7 @@ export default defineEventHandler(async (event) => {
         title: sourceData.title,
         description: sourceData.description,
         type: sourceData.type || 'Ride',
+        sport: sportOfType(sourceData.type || 'Ride'),
         category: sourceData.category,
         durationSec: sourceData.durationSec || 0,
         tss: sourceData.tss,

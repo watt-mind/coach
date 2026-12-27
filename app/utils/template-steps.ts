@@ -35,16 +35,7 @@ const PERCENT_UNITS = { power: '%', hr: 'LTHR', pace: 'Pace' } as const
 
 type Thresholds = { ftp?: number | null; lthr?: number | null; thresholdPace?: number | null }
 
-/** The sport of a template by its type, as the library names it. */
-export function sportOfType(type?: string | null): string {
-  const sports: Record<string, string> = {
-    ride: 'Cycling',
-    run: 'Running',
-    swim: 'Swimming',
-    strength: 'Strength'
-  }
-  return sports[normalizeWorkoutSport(type)] ?? 'Other'
-}
+export { sportOfType } from '#shared/workout-support-matrix'
 
 const THRESHOLD_OF = { power: 'ftp', hr: 'lthr', pace: 'thresholdPace' } as const
 

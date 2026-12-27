@@ -7,6 +7,7 @@ import {
   adaptStructuredWorkout,
   isCanonicalStructuredWorkout
 } from '../../../shared/structured-workout-contract'
+import { sportOfType } from '../../../shared/workout-support-matrix'
 import { hasTemplateSteps, prepareTemplateSteps } from '../template-structure'
 
 export const libraryTools = (
@@ -20,7 +21,7 @@ export const libraryTools = (
       title: z.string().describe('The title of the workout'),
       description: z.string().optional().describe('Brief description of the session'),
       type: z.string().describe('Type of workout (e.g. Ride, Run, Swim)'),
-      sport: z.string().default('Cycling').describe('Sport category'),
+      sport: z.string().optional().describe('Sport category'),
       category: z.string().optional().describe('Training category (e.g. Threshold, VO2Max)'),
       structuredWorkout: z.any().describe('The full structured interval JSON definition'),
       durationSec: z.number().int().describe('Total duration in seconds'),
@@ -55,6 +56,7 @@ export const libraryTools = (
           data: {
             userId: ownerUserId,
             ...templateData,
+            sport: templateData.sport ?? sportOfType(templateData.type),
             structuredWorkout: canonical,
             tags: templateData.tags || []
           }
