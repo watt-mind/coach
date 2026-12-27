@@ -59,7 +59,7 @@
   }>()
 
   const theme = useTheme()
-  const { formatDateTime } = useFormat()
+  const { formatDateTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
 
   const chartSettings = computed(() => ({
@@ -162,7 +162,11 @@
           font: { size: 12, weight: 500 },
           maxRotation: 0,
           callback: (value: number | string) =>
-            formatLocalizedDate(new Date(Number(value)), { month: 'short', day: 'numeric' }),
+            formatLocalizedDate(new Date(Number(value)), {
+              month: 'short',
+              day: 'numeric',
+              timeZone: timezone.value
+            }),
           autoSkip: true,
           maxTicksLimit: 8
         },

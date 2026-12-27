@@ -1,0 +1,23 @@
+// @vitest-environment nuxt
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { expect, it, vi } from 'vitest'
+import EfficiencyTrendChart from '../../../../app/components/EfficiencyTrendChart.vue'
+
+mockNuxtImport('useAuth', () => () => ({
+  data: { value: { user: { timezone: 'Pacific/Auckland' } } }
+}))
+vi.mock('@tolgee/vue', () => ({
+  useTranslate: () => ({ t: { value: (key: string) => key } }),
+  useTolgee: () => ({ value: { getLanguage: () => 'en' } })
+}))
+
+it('labels a tick on the same local day as its workout', async () => {
+  const date = '2026-12-31T11:30Z'
+  const wrapper = await mountSuspended(EfficiencyTrendChart, {
+    props: { loading: false, trends: [{ date, efficiencyFactor: 1.1 }] },
+    shallow: true
+  })
+  const { chartOptions } = (wrapper.vm as any).$.setupState
+  expect(chartOptions.scales.x.ticks.callback(Date.parse(date))).toBe('Jan 1')
+  wrapper.unmount()
+})
