@@ -57,22 +57,25 @@ async function drag({ wrapper, state }: any, index: number, share: number) {
 it.each([WorkoutChart, WorkoutRunChart])(
   'edits the steps with the thresholds that the chart and the exports use',
   async (component) => {
-    const wrapper = await mountSuspended(component as any, {
-      props: {
-        workout: {
-          type: 'Ride',
-          structuredWorkout: {
-            steps: [{ durationSeconds: 600, power: { value: 208, units: 'w' } }]
+    const wrapper = await mountSuspended(
+      component as any,
+      {
+        props: {
+          workout: {
+            type: 'Ride',
+            structuredWorkout: {
+              steps: [{ durationSeconds: 600, power: { value: 208, units: 'w' } }]
+            },
+            lastGenerationSettingsSnapshot: { thresholds: { ftp: 260 }, zones: { power: [] } }
           },
-          lastGenerationSettingsSnapshot: { thresholds: { ftp: 260 }, zones: { power: [] } }
+          sportSettings: { ftp: 300 },
+          allowEdit: true,
+          stepsTab: 'edit'
         },
-        sportSettings: { ftp: 300 },
-        allowEdit: true,
-        stepsTab: 'edit'
-      },
-      shallow: true,
-      global: { stubs: { WorkoutStepsEditor: false } }
-    } as any)
+        shallow: true,
+        global: { stubs: { WorkoutStepsEditor: false } }
+      } as any
+    )
     expect((wrapper.findComponent(WorkoutStepsEditor) as any).props('sportSettings').ftp).toBe(260)
     // A save stores the share, which the export turns back into 208 W of the captured 260 W
     expect(editorState(wrapper).editedSteps[0]._intensityStartPct).toBe(80)
