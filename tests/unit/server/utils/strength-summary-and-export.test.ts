@@ -213,6 +213,9 @@ it('takes the unit of a patched load', () => {
 it.each([
   ['45s', 45],
   ['2 min', 120],
+  ['1,5 min', 90],
+  ['1:30', 90],
+  ['1 min 30 sec', 90],
   [60, 60]
 ])('saves a patched duration of %s in seconds', (value, duration) => {
   const structure: any = {
