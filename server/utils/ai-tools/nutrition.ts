@@ -159,6 +159,11 @@ const passedTime = (value: string | undefined, day: Date, timezone: string) =>
     ? value
     : undefined
 
+const CURRENT_STATUS = z
+  .string()
+  .optional()
+  .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
+
 const CURRENT_TITLE = z
   .string()
   .optional()
@@ -1350,10 +1355,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       meal_id: z.string().describe('The NutritionPlanMeal id to replace'),
       meal: z.any().describe('The replacement meal object'),
       current_title: CURRENT_TITLE,
-      current_status: z
-        .string()
-        .optional()
-        .describe('The status of that planned meal as last read, such as PLANNED or DONE.')
+      current_status: CURRENT_STATUS
     }),
     execute: async ({ meal_id, meal, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, 'replace', {
@@ -1371,11 +1373,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
     inputSchema: z.object({
       meal_id: z.string().describe('The NutritionPlanMeal id to update'),
       action: z.enum(['complete', 'skip', 'unlock']).describe('The state transition to apply'),
-      current_title: CURRENT_TITLE
+      current_title: CURRENT_TITLE,
+      current_status: CURRENT_STATUS
     }),
-    execute: async ({ meal_id, action, current_title }) => {
+    execute: async ({ meal_id, action, current_title, current_status }) => {
       const result = await nutritionPlanService.updatePlanMealStatus(userId, meal_id, action, {
-        mealTitle: current_title
+        mealTitle: current_title,
+        mealStatus: current_status
       })
       return { success: true, result }
     }

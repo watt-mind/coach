@@ -71,6 +71,8 @@ export default defineEventHandler(async (event) => {
         looksLikePreWorkout) ||
       // If model provided explicit window binding, enforce it.
       windowMismatch ||
+      // It was made for the windows of today, whose keys the day before and after use as well.
+      Boolean(context.nextFuelingWindow?.planDate) ||
       context.dailyCarbStatus?.reached === true
     // The athlete may have excluded the food after it was recommended
     const isExcluded = async () =>

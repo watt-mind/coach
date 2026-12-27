@@ -2,7 +2,7 @@
   /** What to eat next, how much and when. Reads the answer of `/api/nutrition/active-feed`. */
   import { useTranslate } from '@tolgee/vue'
   import { useDocumentVisibility, useNow } from '@vueuse/core'
-  import { mealIngredientQuantity } from '#shared/meal-share'
+  import { mealIngredientQuantity, mealShare } from '#shared/meal-share'
 
   const props = withDefaults(
     defineProps<{
@@ -22,21 +22,33 @@
   const { windowName } = useFuelingWindowName()
 
   const nextWindow = computed(() => props.feed?.nextWindow ?? null)
-  const plannedMeal = computed(() => nextWindow.value?.lockedMeal ?? null)
+  /** What is still to be eaten of the planned meal, as a part of 1. */
+  const openShare = computed(() => {
+    const total = Number(nextWindow.value?.lockedMeal?.totals?.carbs) || 0
+    const open = nextWindow.value?.plannedCarbs
+    return total > 0 && open != null ? Math.min(1, open / total) : 1
+  })
+  const plannedMeal = computed(() =>
+    openShare.value > 0 ? (nextWindow.value?.lockedMeal ?? null) : null
+  )
   const dailyCarbs = computed(() => props.feed?.dailyCarbStatus)
+  /** The goal of today says nothing about a window that is planned with the day before or after. */
+  const isGoalReached = computed(() => dailyCarbs.value?.reached && !nextWindow.value?.planDate)
   const required = computed(() => Math.max(0, nextWindow.value?.requiredCarbs || 0))
   const covered = computed(() => Math.max(0, (nextWindow.value?.targetCarbs || 0) - required.value))
 
   const state = computed(() => {
     if (!nextWindow.value) return 'done'
-    if (dailyCarbs.value?.reached) return 'daily_reached'
+    if (isGoalReached.value) return 'daily_reached'
     if (plannedMeal.value) return 'meal'
     return required.value > 0 ? 'target' : 'covered'
   })
   const isOpen = computed(() => state.value === 'meal' || state.value === 'target')
 
   const grams = computed(() =>
-    Math.round(plannedMeal.value ? plannedMeal.value.totals?.carbs || 0 : required.value)
+    Math.round(
+      plannedMeal.value ? (plannedMeal.value.totals?.carbs || 0) * openShare.value : required.value
+    )
   )
 
   const headline = computed(() => {
@@ -89,7 +101,7 @@
   /** The suggested amount is a first portion of the window's target, never a second target. */
   const suggestion = computed(() => {
     if (plannedMeal.value) return t.value('next_planned_meal', { meal: plannedMeal.value.title })
-    if (dailyCarbs.value?.reached) {
+    if (isGoalReached.value) {
       return t.value('daily_reached_detail', {
         actual: dailyCarbs.value.actual,
         target: dailyCarbs.value.target
@@ -113,17 +125,26 @@
     return `${first} ${kind}`
   })
 
-  const ingredients = computed(() =>
-    (plannedMeal.value?.ingredients ?? [])
+  const ingredients = computed(() => {
+    const portion = { allocation: { ratio: mealShare(plannedMeal.value) * openShare.value } }
+    return (plannedMeal.value?.ingredients ?? [])
       .map(
         (ingredient: any) =>
-          `${mealIngredientQuantity(plannedMeal.value, ingredient)}${ingredient.unit} ${ingredient.item || ingredient.name}`
+          `${mealIngredientQuantity(portion, ingredient)}${ingredient.unit} ${ingredient.item || ingredient.name}`
       )
       .join(' · ')
-  )
+  })
 
   function openIdeas() {
-    emit('ideas', { ...nextWindow.value, date: props.feed.dateKey, targetCarbs: grams.value })
+    const { planDate, targetProtein, targetKcal } = nextWindow.value
+    const share = plannedMeal.value ? openShare.value : 1
+    emit('ideas', {
+      ...nextWindow.value,
+      date: planDate || props.feed.dateKey,
+      targetCarbs: grams.value,
+      targetProtein: Math.round((targetProtein || 0) * share),
+      targetKcal: Math.round((targetKcal || 0) * share)
+    })
   }
 </script>
 

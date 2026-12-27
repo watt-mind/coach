@@ -301,7 +301,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { absorptionNoteKey } from '~/utils/nutrition-absorption'
   import { parseISO } from 'date-fns'
-  import { resolveWindowKey } from '#shared/window-keys'
+  import { resolveWindowKey, windowWorkoutIds } from '#shared/window-keys'
 
   const { t } = useTranslate('nutrition')
   const { formatLocalizedDate } = useLocalizedDate()
@@ -424,7 +424,17 @@
       label: window.label,
       targetCarbs: Number(window.targetCarbs || 0),
       targetProtein: Number(window.targetProtein || 0),
-      targetKcal: Number(window.targetKcal || 0)
+      targetKcal: Number(window.targetKcal || 0),
+      plannedWorkoutIds: windowWorkoutIds(window),
+      seenMeals: window.planMealId
+        ? [
+            {
+              id: window.planMealId,
+              title: window.lockedMeal?.title,
+              status: window.planMealStatus
+            }
+          ]
+        : []
     }))
   }
 

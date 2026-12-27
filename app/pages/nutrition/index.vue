@@ -356,6 +356,7 @@
           :plan-meal-id="recommendationContext.planMealId"
           :plan-meal-title="recommendationContext.planMealTitle"
           :plan-meal-status="recommendationContext.planMealStatus"
+          :planned-workout-ids="recommendationContext.plannedWorkoutIds"
           :window-assignments="recommendationContext.windowAssignments"
           :day-target-carbs="recommendationContext.dayTargetCarbs"
           :day-planned-carbs="recommendationContext.dayPlannedCarbs"
@@ -563,6 +564,7 @@
     planMealId: null as string | null,
     planMealTitle: '',
     planMealStatus: '',
+    plannedWorkoutIds: [] as string[],
     windowAssignments: [] as any[],
     dayTargetCarbs: 0,
     dayPlannedCarbs: 0 as number | undefined,
@@ -828,10 +830,12 @@
         planMealId: context.planMealId || null,
         planMealTitle: context.mealTitle || context.lockedMeal?.title || '',
         planMealStatus: context.planMealStatus || '',
+        plannedWorkoutIds: context.plannedWorkoutIds || [],
         windowAssignments: Array.isArray(context.windowAssignments)
           ? context.windowAssignments
           : [],
-        ...dayImpact(context, context.date || today.value)
+        // A window planned with the day after counts on the day it is eaten
+        ...dayImpact(context, context.planDate ? today.value : context.date || today.value)
       }
       showRecommendations.value = true
       return
@@ -867,6 +871,7 @@
       planMealId: window.planMealId || null,
       planMealTitle: window.mealTitle || window.lockedMeal?.title || '',
       planMealStatus: window.planMealStatus || '',
+      plannedWorkoutIds: window.plannedWorkoutIds || [],
       windowAssignments: Array.isArray(window.windowAssignments) ? window.windowAssignments : [],
       dayTargetCarbs: window.dayTargetCarbs || 0,
       dayPlannedCarbs: window.dayPlannedCarbs || 0,

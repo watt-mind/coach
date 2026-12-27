@@ -10,13 +10,16 @@ export function eatingDateKey(
   windowType: string,
   startsAt: Date | string | null | undefined,
   planDateKey: string,
-  timezone: string
+  timezone: string,
+  /** The sessions it is planned around. Whatever names them has the time of its window. */
+  sessionIds: string[] = []
 ) {
   if (String(windowType).startsWith('DAILY_BASE') || !startsAt) return planDateKey
   const start = new Date(startsAt)
   const planDay = Date.parse(`${planDateKey}T00:00:00Z`)
-  // UTC midnight of the day stands for "time unknown".
-  if (Number.isNaN(start.getTime()) || start.getTime() === planDay) return planDateKey
+  if (Number.isNaN(start.getTime())) return planDateKey
+  // UTC midnight of the day stands for "time unknown" in a meal that was saved without its window.
+  if (start.getTime() === planDay && sessionIds.length === 0) return planDateKey
 
   const localDay = getTimestampDateKey(start, timezone)
   return Math.abs(Date.parse(localDay) - planDay) === DAY_MS ? localDay : planDateKey

@@ -105,6 +105,18 @@ describe('WeeklyPlanDashboard', () => {
     })
   })
 
+  it('sends the status that the athlete saw with a change', async () => {
+    const vm = (await mountWith([{ ...meal('a', 'kept'), status: 'PLANNED' }])).vm as any
+    const [window] = vm.planDays[0].windows
+    await vm.updateMealStatus(window, 'unlock')
+
+    expect(globalThis.$fetch).toHaveBeenCalledWith('/api/nutrition/plan/meals/a', {
+      method: 'PATCH',
+      body: { action: 'unlock', mealTitle: 'Meal a', mealStatus: 'PLANNED' }
+    })
+    expect(window.plannedWorkoutIds).toEqual(['kept'])
+  })
+
   it("shows a meal time on the athlete's clock", async () => {
     // The test session names no time zone, which counts as UTC, whatever the browser's is.
     vi.stubEnv('TZ', 'America/Los_Angeles')
