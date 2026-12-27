@@ -8,7 +8,7 @@ export type ReportQuotaOperation = 'custom_report_generation' | 'unified_report_
 export const AUTO_WEEKLY_SUMMARY_ACTION = 'AUTO_WEEKLY_SUMMARY'
 
 /** Longer than all attempts of a report and their waits. A quiet one has lost its job. */
-const STALE_REPORT_MS = 60 * 60 * 1000
+export const STALE_REPORT_MS = 60 * 60 * 1000
 
 /** Custom reports without a template have an allowance of their own. */
 const PLAIN_CUSTOM = { type: 'CUSTOM', templateId: null }

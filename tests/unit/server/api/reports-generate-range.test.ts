@@ -59,6 +59,21 @@ describe('custom report of the last N days', () => {
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date('2026-12-25T00:00:00Z'))
   })
 
+  it('reaches to the end of today, where a workout logged without a time may lie', async () => {
+    vi.setSystemTime(new Date('2026-12-25T09:00:00Z'))
+    create.mockClear()
+    findWorkouts.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+
+    await handler({
+      body: { type: 'CUSTOM', config: { dataType: 'workouts', timeframeType: 'days', days: 1 } }
+    } as any)
+
+    const end = new Date('2026-12-25T23:59:59.999Z')
+    expect(findWorkouts.mock.calls[0]![0].where.date.lte).toEqual(end)
+    expect(create.mock.calls[0]![0].data.dateRangeEnd).toEqual(end)
+  })
+
   it.each([
     ['LAST_3_NUTRITION', '2026-12-23T00:00:00Z'],
     ['LAST_7_NUTRITION', '2026-12-19T00:00:00Z']

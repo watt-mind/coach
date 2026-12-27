@@ -54,6 +54,7 @@ import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/pu
 import { lockUser } from '../server/utils/user-lock'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
@@ -157,7 +158,7 @@ export async function runGenerateTrainingBlock(
     /** When the run was asked for, so that a retried attempt finds the unit already taken. */
     requestedAt?: string
   },
-  context?: { attemptNumber?: number }
+  context?: TaskAttemptContext
 ) {
   const { userId, blockId, anchorWorkoutIds, triggerStructureForWeekNumber } = payload
 
@@ -728,7 +729,7 @@ Return valid JSON matching the schema provided.`
       entityId: blockId,
       operation: 'weekly_plan_generation',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
   }
   const generateWeeks = async (promptText: string) => {
@@ -1527,7 +1528,7 @@ export const generateTrainingBlockTask = task({
       requestedAt?: string
     },
     { ctx }
-  ) => runGenerateTrainingBlock(payload, { attemptNumber: ctx.attempt.number })
+  ) => runGenerateTrainingBlock(payload, { ctx })
 })
 
 function getIntensityScore(intensity: string): number {

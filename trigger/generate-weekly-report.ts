@@ -96,7 +96,9 @@ async function loadLateWorkouts(
       type: 'WEEKLY_ANALYSIS',
       status: 'COMPLETED',
       dateRangeStart: { lt: dayStart },
-      dateRangeEnd: { gte: dayStart, lt: periodStart }
+      dateRangeEnd: { gte: dayStart, lt: periodStart },
+      // Only an automatic report says where its data ends. A requested one can be newer than it.
+      analysisJson: { path: ['data_cutoff'], string_contains: 'T' }
     },
     orderBy: { createdAt: 'desc' },
     select: {
@@ -104,10 +106,10 @@ async function loadLateWorkouts(
       workouts: { select: { workoutId: true, workout: { select: { duplicateOf: true } } } }
     }
   })
-  if (!(previous?.analysisJson as { data_cutoff?: string } | null)?.data_cutoff) return []
+  if (!previous) return []
   // A merge since then may have kept another recording of a session it had.
   const known = new Set(
-    previous!.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
+    previous.workouts.flatMap(({ workoutId, workout }) => [workoutId, workout.duplicateOf])
   )
   const found = await workoutRepository.getForUser(userId, {
     startDate: dayStart,

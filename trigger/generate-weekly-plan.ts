@@ -4,6 +4,8 @@ import {
   formatStressScore,
   getEffectiveTss,
   getStressScore,
+  getStressScoreUnit,
+  getTssLoad,
   WORKOUT_LOAD_SELECT
 } from '../shared/training-load'
 import { randomUUID } from 'node:crypto'
@@ -624,9 +626,18 @@ export async function runGenerateWeeklyPlan(payload: {
     const seconds =
       done.reduce((sum, workout) => sum + (workout.durationSec || 0), 0) || w.durationSec
     const isMeasured = done.some((workout) => getEffectiveTss(workout) !== null)
-    const measuredTss = done.reduce((sum, workout) => sum + getStressScore(workout), 0)
-    // What was done without a measured load has an unknown load, and not the planned one.
-    const tss = done.length === 0 ? w.tss : isMeasured ? measuredTss : null
+    const measuredLoad = done.reduce((sum, workout) => sum + getStressScore(workout), 0)
+    // What was done without a measured TSS has an unknown one, and not the planned one. TRIMP
+    // has another unit, so it only counts for the budget below.
+    const scored = done.filter(
+      (workout) => getStressScoreUnit(workout) === 'TSS' && getEffectiveTss(workout) !== null
+    )
+    const tss =
+      done.length === 0
+        ? w.tss
+        : scored.length
+          ? scored.reduce((sum, workout) => sum + getTssLoad(workout), 0)
+          : null
     // It still takes its part of the week's budget, by its duration.
     const unmeasuredSeconds = isMeasured
       ? done
@@ -634,7 +645,7 @@ export async function runGenerateWeeklyPlan(payload: {
           .reduce((sum, workout) => sum + (workout.durationSec || 0), 0)
       : seconds || 0
     const budgetTss =
-      done.length === 0 ? (w.tss ?? 0) : measuredTss + (unmeasuredSeconds / 3600) * TSS_PER_HOUR
+      done.length === 0 ? (w.tss ?? 0) : measuredLoad + (unmeasuredSeconds / 3600) * TSS_PER_HOUR
     const doneMeters = done.reduce((sum, workout) => sum + (workout.distanceMeters || 0), 0)
     // The athlete can have done another sport than the planned one.
     const isSubstituted =

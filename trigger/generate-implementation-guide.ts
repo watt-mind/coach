@@ -39,7 +39,7 @@ export const generateImplementationGuideTask = task({
       entityId: recommendationId,
       operation: 'generate_implementation_guide',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.ctx?.attempt?.number
+      attempt: context
     })
     try {
       if (!isQuotaCounted) await checkQuota(userId, 'generate_implementation_guide')

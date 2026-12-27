@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   reports: vi.fn(),
   createReport: vi.fn(),
   createEntry: vi.fn(),
+  updateReports: vi.fn(),
   dispatch: vi.fn()
 }))
 vi.mock('../../../trigger/init', () => ({}))
@@ -22,7 +23,11 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     user: { findMany: mocks.users },
     reportTemplate: { findUnique: async () => null },
-    report: { findMany: mocks.reports, create: mocks.createReport },
+    report: {
+      findMany: mocks.reports,
+      create: mocks.createReport,
+      updateMany: mocks.updateReports
+    },
     auditLog: { findMany: mocks.entries, create: mocks.createEntry },
     $transaction: (operations: any[]) => Promise.all(operations)
   }
@@ -41,6 +46,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.users.mockResolvedValue([])
   mocks.entries.mockResolvedValue([])
+  mocks.reports.mockResolvedValue([])
   mocks.createEntry.mockResolvedValue({ id: 'entry-1' })
 })
 
@@ -79,4 +85,23 @@ it('queues a stored report again under the same run id', async () => {
     { userId: 'user-1', reportId: 'report-1', automatic: true },
     expect.objectContaining({ id: 'weekly-summary:report-1' })
   )
+})
+
+it('ends a requested report that was never queued, and no automatic one', async () => {
+  mocks.reports.mockResolvedValue([{ id: 'requested' }, { id: 'summary', userId: 'user-1' }])
+  mocks.entries.mockResolvedValue([{ resourceId: 'summary' }])
+
+  await run('2026-11-10T12:20:00Z')
+
+  expect(mocks.updateReports).toHaveBeenCalledExactlyOnceWith({
+    where: {
+      status: { in: ['PENDING', 'QUEUED'] },
+      updatedAt: {
+        gte: new Date('2026-11-03T12:20:00Z'),
+        lt: new Date('2026-11-10T11:20:00Z')
+      },
+      id: { in: ['requested'] }
+    },
+    data: { status: 'FAILED' }
+  })
 })

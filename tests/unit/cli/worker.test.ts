@@ -93,8 +93,15 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
-    report: { updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn() },
-    activityRecommendation: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    report: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(),
+      count: vi.fn(async () => 0)
+    },
+    activityRecommendation: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      count: vi.fn(async () => 0)
+    },
     workout: { updateMany: vi.fn() },
     wellness: { updateMany: vi.fn() },
     integration: { findFirst: findIntegration, findMany: findIntegrations },
@@ -1536,7 +1543,25 @@ describe('a job without another attempt', () => {
     })
     expect(
       model === 'report' ? usage.releaseReportUsage : usage.releaseRecommendationUsage
-    ).toHaveBeenCalledExactlyOnceWith('row')
+    ).toHaveBeenCalledExactlyOnceWith('row', { rethrow: true })
+  })
+
+  it('tries the release again for a report that is already marked as failed', async () => {
+    vi.useFakeTimers()
+    const { prisma } = await import('../../../server/utils/db')
+    const { releaseReportUsage } = await import('../../../server/utils/quotas/run-usage')
+    vi.mocked(releaseReportUsage).mockRejectedValueOnce(error)
+    // The second time the report is not unfinished any more.
+    vi.mocked(prisma.report.updateMany)
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+
+    const done = handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    await vi.runAllTimersAsync()
+    await done
+
+    expect(releaseReportUsage).toHaveBeenCalledTimes(2)
   })
 
   it('is told from one that is tried again, and from one that gives up early', async () => {

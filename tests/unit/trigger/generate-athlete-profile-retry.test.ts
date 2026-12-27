@@ -263,6 +263,24 @@ describe('automatic athlete profile after the AI permission was withdrawn', () =
   })
 })
 
+describe('athlete profile deleted while it was generated', () => {
+  it('gives back the allowance and says that nothing was saved', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    mocks.reportUpdate.mockReset()
+    mocks.generate.mockReset().mockResolvedValue({ athlete_scores: {} })
+    mocks.usages = [
+      { id: 'usage-1', userId: 'user-1', operation: 'athlete_profile_generation', counted: true }
+    ]
+    vi.mocked(prisma.report.findUnique).mockResolvedValueOnce(null)
+
+    await expect(run()).resolves.toMatchObject({ skipped: true, reason: 'REPORT_DELETED' })
+
+    expect(mocks.usages[0].counted).toBe(false)
+    expect(statuses()).toEqual(['PROCESSING'])
+    mocks.usages = []
+  })
+})
+
 describe('athlete profiles finishing out of order', () => {
   it('writes the scores only over those of an earlier request', async () => {
     mocks.userUpdate.mockReset()

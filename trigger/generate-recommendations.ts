@@ -28,7 +28,7 @@ import { filterGoalsForContext } from '../server/utils/goal-context'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import { registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 import { formatStructuredPlanForPrompt } from './utils/planned-workout-targets'
 
 const PLAN_TEXT_MAX_CHARS = 600
@@ -149,7 +149,7 @@ function trendSummary(analysisData: unknown): string {
 
 export async function runGenerateRecommendations(
   payload: GenerateRecommendationsPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { userId, isFollowUp = false, requestedAt } = payload
   const batch = context?.runId ? { userId, runId: context.runId, requestedAt } : null
@@ -186,7 +186,7 @@ export async function runGenerateRecommendations(
       entityId: context.runId,
       operation: 'generate_recommendations',
       requestedAt,
-      attemptNumber: context.attemptNumber
+      attempt: context
     }))
   const takesUnit = !isFollowUp && !isQuotaCounted
 
@@ -735,5 +735,5 @@ export const generateRecommendationsTask = task({
   maxDuration: 600,
   queue: userReportsQueue,
   run: (payload: GenerateRecommendationsPayload, { ctx }) =>
-    runGenerateRecommendations(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runGenerateRecommendations(payload, { runId: ctx.run.id, ctx })
 })
