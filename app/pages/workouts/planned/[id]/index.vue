@@ -2776,7 +2776,8 @@
       if (sData) {
         nutritionSettings.value = sData.settings
       }
-      workoutFuelingPlan.value = wFueling?.fuelingPlan || null
+      // A failed request keeps what is shown
+      if (wFueling) workoutFuelingPlan.value = wFueling.fuelingPlan || null
     } catch (e) {
       console.error('Failed to fetch nutrition or settings for workout date', e)
     }
@@ -2882,7 +2883,11 @@
     await fetchWorkout({ silent: true })
     const after = workout.value
     if (!after || after.id !== before.id) return
-    if (after.date === before.date && after.startTime === before.startTime) return
+    if (after.date === before.date && after.startTime === before.startTime) {
+      // Duration, load or the other sessions of the day can have changed
+      void fetchWorkoutNutrition()
+      return
+    }
     reloadWorkoutNutrition()
   }
 
@@ -2890,6 +2895,11 @@
     if (event.entityType === 'planned_workout') return event.entityId === route.params.id
     return event.entityType !== 'calendar_note'
   })
+  // Other planned sessions of the day share its fueling; bulk changes reload it above
+  useActivityRealtime(
+    () => fetchWorkoutNutrition(),
+    (event) => event.entityType === 'planned_workout' && event.entityId !== route.params.id
+  )
   // A change of any other session can change which ones come before and after this one
   useActivityRealtime(
     refreshNeighbors,
