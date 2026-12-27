@@ -1025,6 +1025,12 @@ describe('planned workout linking', () => {
       expect(plan).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
     })
 
+    it('uses the entered format at an event offering two races', async () => {
+      const plan = race({ title: 'City Triathlon & Duathlon' })
+      expect(await importAll(plan, [bike(), run()])).toEqual([])
+      expect(await importAll(plan, [swim(), bike(), run()])).toEqual(['1', '2', '3'])
+    })
+
     it('leaves the triathlon open without one of its sports', async () => {
       const plan = race()
       expect(await importAll(plan, [swim(), bike()])).toEqual([])

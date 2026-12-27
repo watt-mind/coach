@@ -315,7 +315,10 @@ const isRaceSport = (type?: string | null) => ['Swim', 'Ride', 'Run'].includes(l
 type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 
 /** The sports of a named race. A brick or relay can use any combination. */
-function raceSports(sessionName: string) {
+function raceSports({ type, title }: { type: string | null; title: string }) {
+  const sessionName = /triathlon|duathlon|aquathlon|aquabike|swim-?run/i.test(type || '')
+    ? type!
+    : title
   if (/aquabike/i.test(sessionName)) return ['Swim', 'Ride']
   if (/aquathlon|swim-?run/i.test(sessionName)) return ['Swim', 'Run']
   if (/duathlon/i.test(sessionName)) return ['Run', 'Ride']
@@ -394,7 +397,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   const timezone = await getUserTimezone(workout.userId)
   const sports = new Set<string | null>(legs.map((leg) => legSport(leg.type)))
   const plan = plans.find((candidate) => {
-    const required = raceSports(`${candidate.type} ${candidate.title}`)
+    const required = raceSports(candidate)
     if (required && !required.includes(legSport(workout.type)!)) return false
     if (isLaterLeg) return linkedPlanIds.has(candidate.id)
     if (candidate.completed && candidate.completedWorkouts.length > 0) return false
@@ -403,7 +406,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   })
   if (!plan) return null
 
-  const required = raceSports(`${plan.type} ${plan.title}`)
+  const required = raceSports(plan)
   const legIds = newLegs
     .filter((leg) => !required || required.includes(legSport(leg.type)!))
     .map(({ id }) => id)
