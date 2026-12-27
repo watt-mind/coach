@@ -36,6 +36,11 @@ vi.mock('../../../../server/utils/ai-operation-settings', () => ({
 }))
 
 describe('Gemini Utility & Prompt Formatters', () => {
+  it('uses the available provider load when zero is unedited', () => {
+    const ride = { ...athleteWeek.ride, manuallyEditedFields: [], trainingLoad: null, hrLoad: 48 }
+    expect(buildWorkoutSummary([ride])).toContain('**TSS**: 48')
+    expect(buildConciseWorkoutSummary([{ ...ride, hrLoad: null }])).toContain('TRIMP: 93')
+  })
   it('keeps manual zero load in both summaries and leaves a missing comparison unknown', () => {
     const { ride, timezone } = athleteWeek
     expect(buildWorkoutSummary([ride], timezone)).toContain('**TSS**: 0')

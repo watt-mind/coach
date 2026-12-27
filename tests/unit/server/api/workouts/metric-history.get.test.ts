@@ -144,6 +144,22 @@ it('includes an explicit zero in the TSS history and its averages', async () => 
       findFirst: async () => ({ ...workout, type: 'Ride' }),
       findMany: async () => [
         athleteWeek.ride,
+        {
+          ...athleteWeek.ride,
+          id: 'provider',
+          manuallyEditedFields: [],
+          tss: 0,
+          trainingLoad: null,
+          hrLoad: 48
+        },
+        {
+          ...athleteWeek.ride,
+          id: 'missing',
+          manuallyEditedFields: [],
+          tss: 0,
+          trainingLoad: null,
+          trimp: null
+        },
         { ...athleteWeek.ride, id: 'unknown', tss: null, trainingLoad: null, trimp: null }
       ]
     }
@@ -151,6 +167,6 @@ it('includes an explicit zero in the TSS history and its averages', async () => 
   const { default: handler } =
     await import('../../../../../server/api/workouts/[id]/metric-history.get')
   const { points, periodPoints } = await (handler as any)({})
-  expect(points.map(({ value }: any) => value)).toEqual([0])
-  expect(periodPoints.map(({ value }: any) => value)).toEqual([0])
+  expect(points.map(({ value }: any) => value)).toEqual([0, 48])
+  expect(periodPoints.map(({ value }: any) => value)).toEqual([0, 48])
 })

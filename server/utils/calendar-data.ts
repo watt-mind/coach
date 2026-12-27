@@ -3,7 +3,7 @@ import { getReadinessHistories, getReadinessScale } from './readiness-scale'
 import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
-import { getTssLoad } from '../../shared/training-load'
+import { getTssLoad, hasEditedTss } from '../../shared/training-load'
 import { prisma } from './db'
 import {
   getUserLocalDate,
@@ -203,6 +203,8 @@ export async function getCalendarDataForUser(
         durationSec: true,
         distanceMeters: true,
         tss: true,
+        manuallyEditedFields: true,
+        tssEstimate: true,
         trainingLoad: true,
         hrLoad: true,
         trimp: true,
@@ -704,6 +706,7 @@ export async function getCalendarDataForUser(
       durationSec: w.durationSec,
       distance: w.distanceMeters,
       tss: w.tss,
+      ...(w.tss === 0 && { tssEdited: hasEditedTss(w) }),
       trainingLoad: w.trainingLoad,
       hrLoad: w.hrLoad,
       trimp: w.trimp,

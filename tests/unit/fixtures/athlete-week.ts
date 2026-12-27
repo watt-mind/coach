@@ -10,6 +10,7 @@ export const athleteWeek = {
     elapsedTimeSec: 3200,
     distanceMeters: 16800,
     tss: 0,
+    manuallyEditedFields: ['tss'],
     trainingLoad: 57,
     trimp: 93
   },

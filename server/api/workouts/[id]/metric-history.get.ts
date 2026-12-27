@@ -58,6 +58,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   avgTemp: true,
   trainingLoad: true,
   tss: true,
+  manuallyEditedFields: true,
+  tssEstimate: true,
   intensity: true,
   calories: true,
   kilojoules: true

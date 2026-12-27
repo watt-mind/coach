@@ -30,6 +30,7 @@ export interface CalendarActivity {
   duration?: number // seconds
   distance?: number // meters
   tss?: number
+  tssEdited?: boolean
   intensity?: number // 0-1+
 
   // Note specific

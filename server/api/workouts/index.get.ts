@@ -1,5 +1,5 @@
 import { storedSportTypes } from '../../../app/utils/activity-types'
-import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getEffectiveUserId } from '../../utils/coaching'
 import { parseTagQueryParam } from '../../utils/workout-tags'
@@ -177,6 +177,8 @@ export default defineEventHandler(async (event) => {
           overallScore: true,
           aiAnalysisStatus: true,
           ...WORKOUT_LOAD_SELECT,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           oauthApp: { select: { name: true, sourceName: true } }
         }
       : {
@@ -198,6 +200,8 @@ export default defineEventHandler(async (event) => {
           averageCadence: true,
           maxCadence: true,
           ...WORKOUT_LOAD_SELECT,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           intensity: true,
           overallScore: true,
           deviceName: true,
@@ -215,7 +219,8 @@ export default defineEventHandler(async (event) => {
         }
   })
 
-  if (compact) return workouts
+  if (compact)
+    return workouts.map((workout) => ({ ...withTssOrigin(workout), source: workout.source }))
 
   // Fetch LLM usage for these workouts
   const workoutIds = workouts.map((w) => w.id)
@@ -252,7 +257,8 @@ export default defineEventHandler(async (event) => {
     const usage = usageMap.get(workout.id)
     const stream = streamPresence.get(workout.id)
     return {
-      ...workout,
+      ...withTssOrigin(workout),
+      source: workout.source,
       plannedMatchDisabled: Boolean(autoLinkDisabledAt),
       streams: stream ? { id: stream.id } : null,
       llmUsageId: usage?.id,
