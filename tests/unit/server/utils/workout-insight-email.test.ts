@@ -144,13 +144,11 @@ describe('workout received eligibility rules', () => {
     expect(result).toEqual({ eligible: false, reason: 'workout_older_than_24_hours' })
   })
 
-  it('skips workouts from before the account existed', () => {
-    const now = new Date('2026-02-27T10:00:00.000Z')
+  it('skips workouts that started more than 24 hours ago, however long they took', () => {
     const result = evaluateWorkoutReceivedEligibility({
-      durationSec: 1200,
-      workoutDate: new Date('2026-02-27T07:00:00.000Z'),
-      accountCreatedAt: new Date('2026-02-27T09:00:00.000Z'),
-      now
+      durationSec: 30 * 3600,
+      workoutDate: new Date('2026-02-26T09:00:00.000Z'),
+      now: new Date('2026-02-27T10:00:00.000Z')
     })
 
     expect(result).toEqual({ eligible: false, reason: 'workout_older_than_24_hours' })
@@ -293,7 +291,16 @@ describe('analysis emails that must not be sent', () => {
   it.each([
     ['on-analysis-ready', { isDuplicate: true, date: new Date() }, 'duplicate_workout'],
     ['on-analysis-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours'],
-    ['on-adherence-ready', { date: new Date(Date.now() - 15 * day) }, 'workout_older_than_24_hours']
+    [
+      'on-adherence-ready',
+      { date: new Date(Date.now() - 15 * day) },
+      'workout_older_than_24_hours'
+    ],
+    [
+      'on-analysis-ready',
+      { date: new Date(Date.now() - 1.2 * day), durationSec: day / 1000 },
+      'workout_older_than_24_hours'
+    ]
   ] as const)('%s: %o', async (triggerType, overrides, reason) => {
     await expectSkipped(triggerType, overrides, { workoutAnalysis: true }, reason)
   })

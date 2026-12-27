@@ -100,6 +100,35 @@ describe('deduplicationService.areDuplicates', () => {
     expect(deduplicationService.areDuplicates(second, first)).toBe(expected)
   })
 
+  it('leaves a copy hidden that would count as another activity now', () => {
+    const ride = (id: string, source: string, minute: number, distanceMeters: number) => ({
+      id,
+      source,
+      externalId: id,
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters,
+      date: new Date(Date.UTC(2026, 4, 3, 8, minute)),
+      isDuplicate: false,
+      duplicateOf: null as string | null
+    })
+    const hidden = (copy: ReturnType<typeof ride>) => ({
+      ...copy,
+      isDuplicate: true,
+      duplicateOf: 'shown'
+    })
+    const shown = ride('shown', 'intervals', 0, 2000)
+    const groups = deduplicationService.findDuplicateGroups([
+      shown,
+      hidden(ride('other', 'strava', 5, 2500)),
+      hidden(ride('other-copy', 'garmin', 5, 2500))
+    ])
+    for (const { bestWorkoutId, keepWinnerHidden, toShow } of groups) {
+      expect(bestWorkoutId === 'shown' || keepWinnerHidden).toBe(true)
+      expect(toShow ?? []).toEqual([])
+    }
+  })
+
   describe('sessions of one FIT file', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
     const session = (n: number, type: string, minute: number, minutes: number) => ({

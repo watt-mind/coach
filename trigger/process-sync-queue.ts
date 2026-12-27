@@ -15,12 +15,27 @@ const MAX_FAILURES_PER_ATHLETE = 3
 /** How long a change waits after its first and its second failed attempt. */
 const RETRY_DELAYS_MS = [30 * 60 * 1000, 6 * 60 * 60 * 1000]
 
+/** Changes that nothing touched for longer are too old to be sent without the athlete asking. */
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
 type SyncQueuePayload = {
   after?: { createdAt: string; id: string }
   /** Athletes whose changes keep failing in this series of runs. */
   skipUserIds?: string[]
-  /** The changes of this athlete, who asked for a sync, do not wait for their next attempt. */
+  /**
+   * The changes of this athlete, who asked for a sync, do not wait for their next attempt and can
+   * have any age.
+   */
   retryUserId?: string
+}
+
+/**
+ * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. Of
+ * the athlete who asked for a sync, all.
+ */
+function recentWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
+  const isRecent = { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
+  return retryUserId ? { OR: [isRecent, { userId: retryUserId }] } : isRecent
 }
 
 /** The waiting changes whose next attempt is due. */
@@ -45,12 +60,13 @@ function duePendingWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
  * sync of planned workouts on again. Left in the query, they would take the places of the items
  * that can be processed.
  */
-async function findHeldWorkoutIds(): Promise<string[]> {
+async function findHeldWorkoutIds(isRecent: Prisma.SyncQueueWhereInput): Promise<string[]> {
   const waiting = await prisma.syncQueue.findMany({
     where: {
       status: { in: ['PENDING', 'PROCESSING'] },
       entityType: 'planned_workout',
-      operation: { not: 'DELETE' }
+      operation: { not: 'DELETE' },
+      AND: [isRecent]
     },
     select: { entityId: true },
     distinct: ['entityId']
@@ -99,7 +115,8 @@ export const processSyncQueueTask = task({
       // SyncQueue is a system utility table, not a core domain model like Workout/Nutrition.
       // Direct prisma access here is acceptable as it's not subject to business logic like duplicates.
       const startedAt = Date.now()
-      const heldIds = await findHeldWorkoutIds()
+      const isRecent = recentWhere(payload?.retryUserId)
+      const heldIds = await findHeldWorkoutIds(isRecent)
       const skippedUserIds = new Set(payload?.skipUserIds)
       const after = payload?.after
       const pendingItems = await prisma.syncQueue.findMany({
@@ -110,14 +127,19 @@ export const processSyncQueueTask = task({
             entityId: { in: heldIds }
           },
           ...(skippedUserIds.size > 0 && { userId: { notIn: [...skippedUserIds] } }),
-          ...(after && {
-            AND: {
-              OR: [
-                { createdAt: { gt: new Date(after.createdAt) } },
-                { createdAt: new Date(after.createdAt), id: { gt: after.id } }
-              ]
-            }
-          }),
+          AND: [
+            isRecent,
+            ...(after
+              ? [
+                  {
+                    OR: [
+                      { createdAt: { gt: new Date(after.createdAt) } },
+                      { createdAt: new Date(after.createdAt), id: { gt: after.id } }
+                    ]
+                  }
+                ]
+              : [])
+          ],
           OR: [
             duePendingWhere(payload?.retryUserId),
             {

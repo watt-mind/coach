@@ -233,17 +233,17 @@ describe('ingest-all date ranges', () => {
 })
 
 describe('ingest-all and the waiting Intervals.icu changes', () => {
-  it.each([
-    [true, { retryUserId: 'u1' }],
-    [false, {}]
-  ])('sends those of the athlete at once: %s', async (manualSync, payload) => {
+  // The chat starts the same sync without this flag.
+  it.each([true, undefined])('sends those of the athlete at once: %s', async (manualSync) => {
     vi.mocked(dispatchTaskAndWait).mockReset()
     vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
     h.integrations.mockResolvedValue([])
     await (ingestAllTask as any)
       .run({ userId: 'u1', startDate: '2026-02-01', endDate: '2026-02-10', manualSync })
       .catch(() => {})
-    expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', payload)
+    expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', {
+      retryUserId: 'u1'
+    })
   })
 })
 

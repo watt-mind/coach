@@ -113,6 +113,37 @@ describe('the Intervals.icu queue', () => {
     ).toMatchObject({ syncStatus: 'SYNCED' })
   })
 
+  it('leaves changes of long ago to a sync that the athlete starts', async () => {
+    update.mockResolvedValue({ id: 123 } as any)
+    const { id } = await queue()
+    const longAgo = new Date(Date.now() - 8 * 24 * 3_600_000)
+    await prisma.syncQueue.update({
+      where: { id },
+      data: { createdAt: longAgo, updatedAt: longAgo }
+    })
+    await run()
+    await run({ retryUserId: 'someone-else' })
+    expect(update).not.toHaveBeenCalled()
+    expect(await queued()).toMatchObject({ status: 'PENDING', attempts: 0 })
+
+    await run({ retryUserId: userId })
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
+  })
+
+  it('goes on with a change of long ago that was tried lately', async () => {
+    const { id } = await queue()
+    const longAgo = new Date(Date.now() - 8 * 24 * 3_600_000)
+    await prisma.syncQueue.update({
+      where: { id },
+      data: { createdAt: longAgo, updatedAt: longAgo }
+    })
+    await run({ retryUserId: userId })
+    expect(await queued()).toMatchObject({ status: 'PENDING', attempts: 1 })
+    await hoursPass(1)
+    await run()
+    expect(update).toHaveBeenCalledTimes(2)
+  })
+
   it('sends only removals while the sync of planned workouts is off', async () => {
     update.mockResolvedValue({ id: 123 } as any)
     await queue()

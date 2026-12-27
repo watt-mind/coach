@@ -16,7 +16,7 @@ import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insig
 import { allowsAutomaticAi } from './ai-consent'
 import { adaptiveSport } from '../../shared/adaptive-sports'
 import { formatPromptPace } from './ai-prompt-format'
-import { isRecentForNotices } from './workout-notice-age'
+import { isRecentForNotices, WORKOUT_NOTICE_LOOKBACK_MS } from './workout-notice-age'
 import { workoutCadence } from '../../shared/cadence'
 import { workoutSummaryText, type SummaryText } from './workout-summary-text'
 
@@ -91,19 +91,21 @@ export function buildWorkoutReceivedActivityFingerprint(input: {
   ].join('|')
 }
 
+/** From the start, unlike a notification, so that an athlete gets no more emails than before. */
+function getOldestEmailedWorkoutDate(now = new Date()) {
+  return new Date(now.getTime() - WORKOUT_NOTICE_LOOKBACK_MS)
+}
+
 export function evaluateWorkoutReceivedEligibility(input: {
   durationSec: number
-  elapsedTimeSec?: number | null
   workoutDate: Date
-  accountCreatedAt?: Date | null
   now?: Date
 }) {
   if (input.durationSec < WORKOUT_RECEIVED_MIN_DURATION_SEC) {
     return { eligible: false as const, reason: 'duration_below_10_minutes' as const }
   }
 
-  const workout = { ...input, date: input.workoutDate }
-  if (!isRecentForNotices(workout, input.accountCreatedAt, input.now)) {
+  if (input.workoutDate < getOldestEmailedWorkoutDate(input.now)) {
     return { eligible: false as const, reason: 'workout_older_than_24_hours' as const }
   }
 
@@ -740,7 +742,6 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         aiConsentGranted: true,
         distanceUnits: true,
         uiLanguage: true,
-        createdAt: true,
         deactivatedAt: true
       }
     }),
@@ -1001,9 +1002,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
 
     const eligibility = evaluateWorkoutReceivedEligibility({
       durationSec: workout.durationSec,
-      elapsedTimeSec: workout.elapsedTimeSec,
-      workoutDate: workout.date,
-      accountCreatedAt: user.createdAt
+      workoutDate: workout.date
     })
     if (!eligibility.eligible) {
       logWorkoutInsightSkip({
@@ -1072,7 +1071,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   // Analysing the backlog must not use up the cooldown that a current workout needs
-  if (!isRecentForNotices(workout, user.createdAt)) {
+  if (workout.date < getOldestEmailedWorkoutDate()) {
     logWorkoutInsightSkip({
       ...logContext,
       userId: workout.userId,
@@ -1134,7 +1133,7 @@ export async function queueThresholdUpdateEmail(options: {
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, createdAt: true, deactivatedAt: true, distanceUnits: true }
+      select: { name: true, deactivatedAt: true, distanceUnits: true }
     }),
     prisma.emailPreference.findUnique({
       where: {
@@ -1149,7 +1148,7 @@ export async function queueThresholdUpdateEmail(options: {
   if (!workout || !user) return { queued: false, reason: 'workout_or_user_not_found' }
   if (user.deactivatedAt) return { queued: false, reason: 'user_deactivated' }
 
-  if (!isRecentForNotices(workout, user.createdAt)) {
+  if (!isRecentForNotices(workout)) {
     return { queued: false, reason: 'workout_older_than_24_hours' }
   }
 

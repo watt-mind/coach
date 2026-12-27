@@ -50,12 +50,12 @@ describe('announceWorkoutAnalysis', () => {
     expect(sendExpoPushToUser).not.toHaveBeenCalled()
   })
 
-  it('says nothing about what was recorded before the account existed', async () => {
+  it('tells an athlete who signed up after the ride of the same day', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ createdAt: hoursAgo(1) } as any)
     await announceWorkoutAnalysis(workout)
 
-    expect(createUserNotification).not.toHaveBeenCalled()
-    expect(sendExpoPushToUser).not.toHaveBeenCalled()
+    expect(createUserNotification).toHaveBeenCalledOnce()
+    expect(sendExpoPushToUser).toHaveBeenCalledOnce()
   })
 
   it('sends the push after a race of more than a day', async () => {

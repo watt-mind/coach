@@ -17,12 +17,12 @@ export async function announceWorkoutAnalysis(workout: {
   elapsedTimeSec?: number | null
 }) {
   try {
+    if (!isRecentForNotices(workout)) return
+
     const user = await prisma.user.findUnique({
       where: { id: workout.userId },
-      select: { createdAt: true, uiLanguage: true }
+      select: { uiLanguage: true }
     })
-    if (!isRecentForNotices(workout, user?.createdAt)) return
-
     const { title, message } = coachNotice(
       user?.uiLanguage,
       workout.title ? { kind: 'analysis', title: workout.title } : { kind: 'analysisUntitled' }

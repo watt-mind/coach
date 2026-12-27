@@ -1814,13 +1814,15 @@ describe('thresholdDetectionService', () => {
     })
 
     it.each([
-      ['COMPLETED', 1],
-      ['OUTDATED', 1],
-      ['PROCESSING', 0],
-      ['NOT_STARTED', 0]
-    ])('checks a late recording after an analysis that is %s', async (status, checks) => {
+      ['COMPLETED', 1, 1],
+      ['OUTDATED', 1, 1],
+      ['PROCESSING', 1, 0],
+      ['NOT_STARTED', 1, 0],
+      ['COMPLETED', 700, 0]
+    ])('checks a late recording: analysis %s, %i days old', async (status, days, checks) => {
       vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
-        aiAnalysisStatus: status
+        aiAnalysisStatus: status,
+        date: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
       } as any)
       const run = vi
         .spyOn(thresholdDetectionService, 'detectThresholdIncreases')

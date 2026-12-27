@@ -31,6 +31,9 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
  */
 export const THRESHOLD_PACE_PEAK_DURATION_SEC = 2400
 
+/** As far back as the automatic analysis looks. */
+const LATE_STREAMS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
 /** The length of the effort that each threshold is read from. A max HR is a single peak. */
 const PEAK_DURATION_MINUTES = {
   LTHR: 20,
@@ -553,8 +556,7 @@ export const thresholdDetectionService = {
               // The non-circular reference a first max-HR nomination is
               // measured against (CW-446); without it nothing is nominated.
               dob: true,
-              distanceUnits: true,
-              createdAt: true
+              distanceUnits: true
             }
           }
         }
@@ -587,7 +589,7 @@ export const thresholdDetectionService = {
 
     const castWorkout = workout as any
     // The recommendation still waits in the app for what an import of older days brings
-    const announces = !dryRun && !noNotify && isRecentForNotices(workout, workout.user?.createdAt)
+    const announces = !dryRun && !noNotify && isRecentForNotices(workout)
 
     const results = {
       lthr: null as { old: number; new: number; detected: boolean } | null,
@@ -1098,16 +1100,18 @@ export const thresholdDetectionService = {
 
   /**
    * For a workout that just got its first recording: an analysis that finished before it arrived
-   * found no thresholds. One that is still to finish looks for them itself. Never throws.
+   * found no thresholds. One that is still to finish looks for them itself. An effort from before the
+   * days that are analyzed automatically says little about the athlete of today. Never throws.
    */
   async detectFromLateStreams(workoutId: string): Promise<void> {
     try {
       const workout = await globalPrisma.workout.findUnique({
         where: { id: workoutId },
-        select: { aiAnalysisStatus: true }
+        select: { aiAnalysisStatus: true, date: true }
       })
       // The first power of a recording marks a finished analysis as outdated
-      if (!['COMPLETED', 'OUTDATED'].includes(workout?.aiAnalysisStatus ?? '')) return
+      if (!workout || !['COMPLETED', 'OUTDATED'].includes(workout.aiAnalysisStatus ?? '')) return
+      if (Date.now() - workout.date.getTime() > LATE_STREAMS_MAX_AGE_MS) return
       await this.detectThresholdIncreases(workoutId)
     } catch (error) {
       console.error('[ThresholdDetection] Failed to check a late recording', { workoutId, error })

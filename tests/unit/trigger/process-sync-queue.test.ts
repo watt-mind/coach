@@ -236,7 +236,7 @@ describe('processSyncQueueTask', () => {
       expect(dispatchTask).toHaveBeenCalledExactlyOnceWith('process-sync-queue', { after })
 
       await task.run({ after })
-      expect(syncQueueFindMany.mock.lastCall![0].where.AND).toEqual({
+      expect(syncQueueFindMany.mock.lastCall![0].where.AND).toContainEqual({
         OR: [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: 'queue-49' } }]
       })
     })
