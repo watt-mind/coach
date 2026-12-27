@@ -1031,6 +1031,26 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(tuesday!.durationSec).toBe(minutes * 60)
   })
 
+  it.each([{ type: 'Note' }, { category: 'Note' }])(
+    'plans a session on the day of a note that stays: %j (CW-1505)',
+    async (note) => {
+      Object.assign(anchor, note)
+
+      await runGenerateTrainingBlock({
+        userId: 'user-1',
+        blockId: 'block-1',
+        anchorWorkoutIds: [anchor.id]
+      })
+
+      expect(createdWorkouts().map((w) => w.title)).toContain('Monday')
+      expect(mocks.generate.mock.calls[0]![0]).not.toContain(anchor.title)
+      expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: [anchor.id] } },
+        data: { trainingWeekId: 'new-week-1' }
+      })
+    }
+  )
+
   it('leaves room for a locked session in the volume of the week', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].volumeTargetMinutes = 90

@@ -139,6 +139,33 @@ describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
     expect(vm.independentWorkouts).toHaveLength(3)
   })
 
+  it('offers no notes to keep (CW-1505)', async () => {
+    answerWorkouts = async () => [
+      { id: 'note', type: 'Note' },
+      { id: 'holiday', type: 'Ride', category: 'Note' },
+      { id: 'ride', type: 'Ride' }
+    ]
+    const vm = await mountWithPlan()
+    await vm.fetchIndependentWorkouts()
+    expect(vm.independentWorkouts.map((w: any) => w.id)).toEqual(['ride'])
+    expect(vm.anchorWorkoutIds).toEqual(['ride'])
+  })
+
+  it.each([
+    ['by length', false, ''],
+    ['that ends on an event in its last week', true, '2026-03-25']
+  ])('looks through all days of a plan %s (CW-1505)', async (_name, isEventBased, endDate) => {
+    const vm = await mountWithPlan()
+    vm.endDate = endDate
+    vm.isEventBased = isEventBased
+    await vm.fetchIndependentWorkouts()
+    const call = fetchMock.mock.calls.find(([url]) => url === '/api/planned-workouts')
+    expect(call![1].query).toEqual({
+      startDate: '2026-03-02T00:00:00.000Z',
+      endDate: '2026-03-29T00:00:00.000Z'
+    })
+  })
+
   it('says that the lookup failed and keeps the choice for the next try', async () => {
     const vm = await mountWithPlan()
     vm.step = 4
@@ -255,6 +282,73 @@ describe('PlanWizard goals and late answers (CW-1428)', () => {
     await second
     expect(vm.step).toBe(3)
     expect(vm.generatedPlan.id).toBe('plan-b')
+  })
+
+  it.each([
+    ['weekly hours', (vm: any) => (vm.volumeHours = 9)],
+    ['start date', (vm: any) => (vm.startDate = '2030-01-07')],
+    ['sports', (vm: any) => vm.toggleActivityType('Swim')]
+  ])('drops the plan made before a change of the %s (CW-1505)', async (_name, change) => {
+    const vm = await mountWizard(null)
+    vm.selectGoal(goalA)
+    vm.step = 2
+    const first = vm.initializePlan()
+    change(vm)
+    expect(vm.initializing).toBe(false)
+    const second = vm.initializePlan()
+
+    initializations[0]!.resolve({ plan: { id: 'old', blocks: [] } })
+    await first
+    expect(vm.step).toBe(2)
+    expect(fetchMock).toHaveBeenCalledWith('/api/plans/old/abandon', expect.anything())
+
+    initializations[1]!.resolve({ plan: { id: 'new', blocks: [] } })
+    await second
+    expect(vm.generatedPlan.id).toBe('new')
+  })
+
+  it('stays on the goals after going back during the generation (CW-1505)', async () => {
+    const wrapper = await mountSuspended(PlanWizard, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.selectGoal(goalA)
+    vm.step = 2
+    await nextTick()
+    const pending = vm.initializePlan()
+    wrapper
+      .findAllComponents({ name: 'UButton' })
+      .find((button) => button.props('icon') === 'i-ph-arrow-left-bold')!
+      .vm.$emit('click')
+    initializations[0]!.resolve({ plan: { id: 'old', blocks: [] } })
+    await pending
+    expect(vm.step).toBe(1)
+    expect(vm.generatedPlan).toBeNull()
+  })
+
+  it('makes up no event date for a goal without one (CW-1505)', async () => {
+    const wrapper = await mountSuspended(PlanWizard, { shallow: true })
+    const vm = wrapper.vm as any
+    const isDisabled = () =>
+      wrapper.findAllComponents({ name: 'UButton' }).at(-1)!.props('disabled')
+    vm.selectGoal(goalA)
+    vm.step = 2
+    await nextTick()
+    expect(vm.isEventBased).toBe(false)
+    expect(isDisabled()).toBe(false)
+
+    vm.isEventBased = true
+    await nextTick()
+    expect(vm.endDate).toBe('')
+    expect(isDisabled()).toBe(true)
+  })
+
+  it('takes the last day of the events of a goal without a date (CW-1505)', async () => {
+    const vm = await mountWizard(null)
+    vm.selectGoal({
+      id: 'goal-c',
+      events: [{ date: '2030-05-11', endDate: '2030-05-12' }, { date: '2030-04-01' }]
+    })
+    expect(vm.endDate).toBe('2030-05-12')
+    expect(vm.isEventBased).toBe(true)
   })
 
   it('offers no skipped workout to keep', async () => {

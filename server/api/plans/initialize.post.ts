@@ -5,6 +5,7 @@ import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
 import { calculateAge, getUserTimezone } from '../../utils/date'
+import { addUtcDays } from '../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
 
@@ -125,8 +126,10 @@ export default defineEventHandler(async (event) => {
 
   const locale = dailyRecommendationLocale(user)
 
-  let targetDate = endDate ? new Date(endDate) : goal.targetDate || goal.eventDate
-  if (!targetDate && goal.events.length > 0 && goal.events[0] && !endDate) {
+  let targetDate = goal.targetDate || goal.eventDate
+  if (endDate) targetDate = new Date(endDate)
+  else if (durationWeeks) targetDate = addUtcDays(start, durationWeeks * 7)
+  if (!targetDate && goal.events.length > 0 && goal.events[0]) {
     targetDate = new Date(eventLastDay(goal.events[0]))
   }
 

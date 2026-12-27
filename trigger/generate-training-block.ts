@@ -24,6 +24,7 @@ import {
   loadInterruptions,
   namesDay
 } from '../server/utils/plans/interruptions'
+import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -278,6 +279,7 @@ export async function runGenerateTrainingBlock(
           date: true,
           title: true,
           type: true,
+          category: true,
           durationSec: true,
           startTime: true,
           tss: true,
@@ -288,7 +290,9 @@ export async function runGenerateTrainingBlock(
       })
     : []
 
+  // A note stays as well, but takes no training day.
   const anchoredIds = anchoredWorkouts.map((w) => w.id)
+  const anchoredSessions = anchoredWorkouts.filter((w) => !isPlannedNote(w))
 
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
@@ -377,7 +381,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   let calendarContext = ''
 
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
-  const anchoredDays = new Set(anchoredWorkouts.map((w) => formatDateUTC(w.date)))
+  const anchoredDays = new Set(anchoredSessions.map((w) => formatDateUTC(w.date)))
   const blockEnd = new Date(currentCursor.getTime() + (block.durationWeeks * 7 - 1) * 86400000)
   const eventDays = await loadEventDays(prisma, userId, currentCursor, blockEnd)
   const isRaceFree = (day: Date) =>
@@ -673,8 +677,8 @@ ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
 ${
-  anchoredWorkouts.length > 0
-    ? anchoredWorkouts
+  anchoredSessions.length > 0
+    ? anchoredSessions
         .map(
           (w) =>
             `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min) - KEEP THIS.`
@@ -785,7 +789,7 @@ Return valid JSON matching the schema provided.`
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
-      ...lockedLoad(anchoredWorkouts, schedule, userLocalToday),
+      ...lockedLoad(anchoredSessions, schedule, userLocalToday),
       allowsRest:
         schedule.validDays.filter(
           (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
@@ -1110,6 +1114,7 @@ Return valid JSON matching the schema provided.`
                 id: true,
                 date: true,
                 type: true,
+                category: true,
                 durationSec: true,
                 tss: true,
                 completed: true,
@@ -1157,7 +1162,9 @@ Return valid JSON matching the schema provided.`
           !currentEventDays.has(formatDateUTC(day)) &&
           !isIllOrInjured(formatDateUTC(day), currentNotes) &&
           !isUnavailable(day, currentAvailability) &&
-          !currentAnchors.some((anchor) => formatDateUTC(anchor.date) === formatDateUTC(day))
+          !currentAnchors.some(
+            (anchor) => !isPlannedNote(anchor) && formatDateUTC(anchor.date) === formatDateUTC(day)
+          )
 
         // The answer was checked against the weeks from before the generation. It must also fit
         // the targets and the sessions that the athlete has changed or moved meanwhile. A race is
@@ -1166,12 +1173,17 @@ Return valid JSON matching the schema provided.`
         const lockedNow = [
           ...currentAnchors,
           ...keptWorkouts.filter(({ id }) => !currentAnchors.some((anchor) => anchor.id === id))
-        ].filter(({ id }) => anchoredIds.includes(id) || !keptRaceIds.has(id))
+        ].filter(
+          (workout) =>
+            !isPlannedNote(workout) &&
+            (anchoredIds.includes(workout.id) || !keptRaceIds.has(workout.id))
+        )
         // Don't prescribe again what the athlete already did or skipped that day.
         const isAlreadyDone = (day: Date, type: string) =>
           keptWorkouts.some(
             (kept) =>
               kept.managedBy !== 'USER' &&
+              !isPlannedNote(kept) &&
               kept.type === type &&
               formatDateUTC(kept.date) === formatDateUTC(day)
           )
