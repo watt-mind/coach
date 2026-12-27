@@ -16,7 +16,7 @@ import { sportCategory } from '../../../../server/utils/services/pbDetectionServ
 import { normalizeStravaSportType } from '../../../../server/utils/strava'
 import { toIntensityFactorFromTarget } from '../../../../server/utils/structured-workout-persistence'
 import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
-import { usesGeneralFtp } from '../../../../server/utils/workout-ftp'
+import { canDetectFtp, usesGeneralFtp } from '../../../../server/utils/workout-ftp'
 import { parseSportRecordType, sportRecordType } from '../../../../shared/personal-best-types'
 import { getWorkoutFamily } from '../../../../shared/cadence'
 import { planSportsOf, textSessionRule } from '../../../../shared/plan-sports'
@@ -125,6 +125,7 @@ it.each(['Swimrun', 'Aquabike'])(
   (type) => {
     expect(getWorkoutFamily(type)).toBe('other')
     expect(sportCategory(type)).toBe('OTHER')
-    expect(usesGeneralFtp(type)).toBe(false)
+    expect(canDetectFtp(type, false)).toBe(false)
+    expect(usesGeneralFtp(type)).toBe(true)
   }
 )

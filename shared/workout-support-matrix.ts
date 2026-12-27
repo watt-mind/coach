@@ -301,19 +301,21 @@ export type DestinationValidationIssue = {
 /** Formats that hold bike workouts only. */
 const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc', 'erg'])
 
-/** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
-export function isRideOnlyExportType(type?: string | null): boolean {
+/** Whole sessions use cycling FTP for their power targets and load. */
+export function usesGeneralFtp(type?: string | null): boolean {
   const sport = namedWorkoutSport(type)
-  return sport === null || sport === 'ride'
+  return sport === null || sport === 'ride' || sport === 'multisport'
 }
+
+/** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
+export const isRideOnlyExportType = usesGeneralFtp
 
 /**
  * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
  * other workouts that aren't rides it is the cycling FTP that an earlier calculation used.
  */
 export function hasFtpOfItsSport(workout: { type?: string | null; source?: string | null }) {
-  const sport = namedWorkoutSport(workout.type)
-  return sport === null || sport === 'ride' || workout.source === 'intervals'
+  return usesGeneralFtp(workout.type) || workout.source === 'intervals'
 }
 
 const hasStepLength = (step: any) =>

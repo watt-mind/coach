@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
-import { hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
+import { canDetectFtp, hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
 import { findThresholdTarget } from '../threshold-target'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
@@ -792,7 +792,7 @@ export const thresholdDetectionService = {
       const peak20mPower = peak20m?.value
 
       // Without a profile of its own, the FTP of a run would be stored as the one for cycling.
-      if (peak20m && peak20mPower && (isGeneralFtp || hasOwnProfile)) {
+      if (peak20m && peak20mPower && canDetectFtp(workout.type, hasOwnProfile)) {
         const estimatedFtp = Math.round(peak20mPower * 0.95)
 
         // Same two questions as the LTHR branch above, and the same decision

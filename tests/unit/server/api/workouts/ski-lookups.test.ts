@@ -146,6 +146,15 @@ describe('thresholds detected from workouts', () => {
   // One minute at each end of 20 minutes, with nothing recorded in between
   const gappy = [...hour.slice(0, 60), ...hour.slice(1141, 1201)]
 
+  it('ignores a whole race when detecting FTP for a multisport profile', async () => {
+    const { ftp } = await detect(
+      { time: hour, watts: hour.map(() => 300) },
+      { types: ['Triathlon'], ftp: 200 },
+      { type: 'Triathlon' }
+    )
+    expect(ftp.available).toBe(false)
+  })
+
   it('does not take two minutes of power for a 20-minute test', async () => {
     const { ftp } = await detect(
       { time: gappy, watts: gappy.map(() => 300) },
