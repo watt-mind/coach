@@ -125,3 +125,15 @@ it.each(['1 500 ml', '1 500,0 ml'])('logs the entire drink for %s', (quantity) =
   expect(normalizeFluidFields({ name: 'Eau', quantity }).fluidMl).toBe(1500)
   expect(parseQuantity(quantity)).toEqual({ amount: 1500, unit: 'ml' })
 })
+
+it.each([
+  ['Agua', '0,5 litros', 500],
+  ['Eau', '50 centilitres', 500],
+  ['Wasser', '500 Milliliter', 500],
+  ['Víz', '2 deciliter', 200],
+  ['水', '500ミリリットル', 500],
+  ['水', '５００ｍｌ', 500]
+] as const)('logs %s measured in %s', (name, quantity, expected) => {
+  expect(normalizeFluidFields({ name, quantity }).fluidMl).toBe(expected)
+  expect(extractFluidIntakeMl(name + ' ' + quantity)).toBe(expected)
+})

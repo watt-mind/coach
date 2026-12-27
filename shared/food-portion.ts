@@ -63,7 +63,22 @@ export interface Volume {
   onlyForDrinks: boolean
 }
 
-const VOLUME_UNITS = String.raw`fl\.?\s?oz|ml|milliliters?|millilitres?|cl|dl|l|liters?|litres?|oz|ounces?`
+const VOLUME_SPELLINGS: [string, Volume][] = [
+  [
+    'ml|millilit(?:er|re)s?|mililitros?|millilitr[oi]|ミリリットル|毫升|мл',
+    { ml: 1, onlyForDrinks: false }
+  ],
+  ['l|lit(?:er|re|ro)s?|litri|リットル|升|л', { ml: 1000, onlyForDrinks: false }],
+  [String.raw`fl\.?\s?oz`, { ml: OUNCE_TO_ML, onlyForDrinks: false }],
+  ['oz|ounces?', { ml: OUNCE_TO_ML, onlyForDrinks: true }],
+  ['cl|centilit(?:er|re|ro)s?|centilitri', { ml: 10, onlyForDrinks: true }],
+  ['dl|decilit(?:er|re|ro)s?|decilitri', { ml: 100, onlyForDrinks: true }]
+]
+const VOLUME_UNITS = VOLUME_SPELLINGS.map(([pattern]) => pattern).join('|')
+const VOLUME_NAMES = VOLUME_SPELLINGS.map(([pattern, volume]) => ({
+  match: new RegExp('^(?:' + pattern + ')$', 'iu'),
+  volume
+}))
 const VOLUME_PATTERN = new RegExp(
   String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
   'giu'
@@ -71,23 +86,20 @@ const VOLUME_PATTERN = new RegExp(
 
 /** How many ml one of this unit is; null for a unit that is no volume. */
 export function volumeOfUnit(unit: string): Volume | null {
-  const name = unit.toLowerCase().replace(/[.\s]/g, '')
-  if (/^(ml|millilit(er|re)s?)$/.test(name)) return { ml: 1, onlyForDrinks: false }
-  if (/^(l|lit(er|re)s?)$/.test(name)) return { ml: 1000, onlyForDrinks: false }
-  if (name === 'floz') return { ml: OUNCE_TO_ML, onlyForDrinks: false }
-  if (/^(oz|ounces?)$/.test(name)) return { ml: OUNCE_TO_ML, onlyForDrinks: true }
-  if (name === 'cl') return { ml: 10, onlyForDrinks: true }
-  if (name === 'dl') return { ml: 100, onlyForDrinks: true }
-  return null
+  const name = unit.trim().normalize('NFKC').replace(/[.\s]/g, '')
+  return VOLUME_NAMES.find(({ match }) => match.test(name))?.volume ?? null
 }
 
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
-  return Array.from(text.matchAll(VOLUME_PATTERN)).flatMap(([, count, amount, unit, times]) => {
-    const volume = volumeOfUnit(unit!)!
-    const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1) * volume.ml
-    return ml > 0 ? [{ ...volume, ml }] : []
-  })
+  const normalized = text.replace(/[０-９Ａ-Ｚａ-ｚ．，]+/g, (part) => part.normalize('NFKC'))
+  return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap(
+    ([, count, amount, unit, times]) => {
+      const volume = volumeOfUnit(unit!)!
+      const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1) * volume.ml
+      return ml > 0 ? [{ ...volume, ml }] : []
+    }
+  )
 }
 
 /** The number and unit of a quantity such as "150g", "2 cups" or "3 x 40 g"; null for any other text. */
