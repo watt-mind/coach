@@ -39,6 +39,7 @@ import {
   type MetricUsability,
   type MetricUsabilitySignals
 } from '../../trigger/utils/workout-metric-priority'
+import { isSwimActivity, swimPaceText } from '../../shared/swim-pace'
 import { formatPromptPace } from './ai-prompt-format'
 import {
   estimateDistanceStepSeconds,
@@ -2819,7 +2820,9 @@ export function formatActualIntervalsForPrompt(
       const avgPace = paceCapable
         ? ` | ${
             interval.avgSpeed != null && Number.isFinite(interval.avgSpeed) && interval.avgSpeed > 0
-              ? formatPromptPace(1000 / interval.avgSpeed)
+              ? isSwimActivity(workoutType)
+                ? swimPaceText(1000 / interval.avgSpeed)
+                : formatPromptPace(1000 / interval.avgSpeed)
               : 'N/A'
           }`
         : ''
