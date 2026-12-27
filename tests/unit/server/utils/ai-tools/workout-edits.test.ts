@@ -186,3 +186,14 @@ it('refuses stale note replacements and destructive tag edits after approval', a
   expect(savePlan).not.toHaveBeenCalled()
   expect(update).not.toHaveBeenCalled()
 })
+
+it('returns the saved load after calculation for a manual run', async () => {
+  create.mockImplementation(async (data) => ({ ...data, id: 'run' }))
+  getById.mockResolvedValue({ id: 'run', tss: 36, tssEstimate: 36 })
+  expect(
+    await tools.create_manual_workout.execute!(
+      { date: '2026-01-03', title: 'Run', duration_seconds: 1800 },
+      {} as any
+    )
+  ).toMatchObject({ workout: { tss: 36 } })
+})

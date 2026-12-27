@@ -1166,10 +1166,21 @@ export const workoutTools = (
         }
         const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
 
+        let load = getStressScoreFields(workout)
         try {
           await calculateWorkoutStress(workout.id, userId)
         } catch (error) {
           console.error('Error calculating workout stress metrics:', error)
+        }
+        if (workout.tss == null) {
+          try {
+            const calculated = await workoutRepository.getById(workout.id, userId, {
+              select: WORKOUT_LOAD_SELECT
+            })
+            if (calculated) load = getStressScoreFields(calculated)
+          } catch (error) {
+            console.error('Failed to read the saved workout load:', error)
+          }
         }
 
         try {
@@ -1189,7 +1200,7 @@ export const workoutTools = (
             type: workout.type,
             date: formatUserDate(workout.date, timezone),
             duration_seconds: workout.durationSec,
-            tss: workout.tss,
+            ...load,
             rpe: workout.rpe
           }
         }
