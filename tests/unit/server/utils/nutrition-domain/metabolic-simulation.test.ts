@@ -211,3 +211,13 @@ describe('the water assumed with a meal', () => {
     expect(at(points, '19:00').eventFluid).toBe(150)
   })
 })
+
+it('keeps the previous evening out of the energy curve when midnight is skipped', () => {
+  const timeline = (date: string) =>
+    calculateEnergyTimeline({ date }, [], { bmr: 1600, weight: 75 }, 'America/Santiago')
+  const before = timeline('2027-09-04')
+  const after = timeline('2027-09-05')
+  expect(before).toHaveLength(24 * 4 + 1)
+  expect(after).toHaveLength(23 * 4 + 1)
+  expect(after[0]!.time).toBe('01:00')
+})
