@@ -1,12 +1,15 @@
 import { sportFamily } from '../../shared/sport-family'
 import { strengthSessionTss } from '../../shared/strength-load'
 
+export const WALKING_INTENSITY = 0.4
+
 const roundToOne = (value: number) => Math.round(value * 10) / 10
 
 export const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | null) => {
   const family = sportFamily(type)
   if (family === 'Strength') return strengthSessionTss(durationMinutes * 60)
-  if (family === 'Walk' || family === 'Hike') return roundToOne((durationMinutes / 60) * 16)
+  if (family === 'Walk' || family === 'Hike')
+    return roundToOne((durationMinutes / 60) * WALKING_INTENSITY ** 2 * 100)
   const normalizedType = (type || '').toLowerCase()
   const hourlyTss =
     normalizedType.includes('recovery') || normalizedType.includes('easy')

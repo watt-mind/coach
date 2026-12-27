@@ -1468,7 +1468,8 @@ OUTPUT JSON matching the schema.`
               powerZones: Array.isArray(sportSettings?.powerZones) ? sportSettings.powerZones : [],
               paceZones: Array.isArray(sportSettings?.paceZones) ? sportSettings.paceZones : []
             },
-            targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>
+            targetPolicy.fallbackOrder as Array<'power' | 'heartRate' | 'pace' | 'rpe'>,
+            stepContext.workoutType
           )
 
           if (stepDuration > 0) {

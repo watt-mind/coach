@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { computeStructuredWorkoutMetrics } from '../../../../server/utils/structured-workout-persistence'
 import { plannedTss } from '../../../../server/utils/planned-tss'
 
 describe('plannedTss', () => {
@@ -25,3 +26,23 @@ it.each(['Gym', 'WeightTraining', 'Strength Training'])(
 it.each(['Hike', 'Walking', 'Walk'])('uses walking effort for a planned %s', (type) => {
   expect(plannedTss({ type, durationSec: 10800 })).toBe(48)
 })
+
+it.each(['Walk', 'Hike', 'Treadmill walk'])(
+  'uses the same hourly load with and without %s steps',
+  (type) => {
+    const load = (step: object) =>
+      computeStructuredWorkoutMetrics(
+        {
+          steps: [{ durationSeconds: 3600, ...step }]
+        },
+        {
+          workoutType: type,
+          refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+          fallbackOrder: ['rpe']
+        }
+      ).tss
+    expect(plannedTss({ type, durationSec: 3600 })).toBe(16)
+    expect(load({ type: 'Active' })).toBe(16)
+    expect(load({ rpe: 6 })).toBe(36)
+  }
+)

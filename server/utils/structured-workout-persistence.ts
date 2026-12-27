@@ -34,6 +34,7 @@ import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { WALKING_INTENSITY } from './planned-tss'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
@@ -262,7 +263,8 @@ export function selectStepIntensity(
     powerZones?: any[]
     paceZones?: any[]
   },
-  fallbackOrder: StepMetric[]
+  fallbackOrder: StepMetric[],
+  workoutType?: string | null
 ) {
   const orderedMetrics: StepMetric[] = []
   const primaryTarget = normalizePrimaryTarget(step, fallbackOrder)
@@ -280,6 +282,8 @@ export function selectStepIntensity(
     if (intensity !== null) return intensity
   }
 
+  const family = sportFamily(workoutType)
+  if (family === 'Walk' || family === 'Hike') return WALKING_INTENSITY
   if (step?.type === 'Rest' || step?.type === 'Cooldown') return 0.4
   if (step?.type === 'Warmup') return 0.5
   return 0.75
@@ -710,7 +714,8 @@ export function computeStructuredWorkoutMetrics(
         const intensity = selectStepIntensity(
           pace ? { ...step, pace } : step,
           context.refs,
-          context.fallbackOrder
+          context.fallbackOrder,
+          context.workoutType
         )
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0
       }
