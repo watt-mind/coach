@@ -1,5 +1,5 @@
 import { isOutOfRange } from './body-ranges'
-import { getGoalLiveMetric } from './goal-current-value'
+import { getGoalLiveMetric, getWeeklyMetric, type WeeklyMetric } from './goal-current-value'
 
 const VALUE_FIELDS = ['startValue', 'currentValue', 'targetValue'] as const
 
@@ -11,10 +11,10 @@ export type GoalError =
 export const MAX_WEEKLY_HOURS = 168
 export const MAX_WEEKLY_TSS = 10_000
 
-const WEEKLY_LIMITS: Record<string, { max: number; error: GoalError }> = {
-  Hours: { max: MAX_WEEKLY_HOURS, error: 'hours' },
-  Workouts: { max: 50, error: 'workouts' },
-  TSS: { max: MAX_WEEKLY_TSS, error: 'load' }
+const WEEKLY_LIMITS: Record<WeeklyMetric, { max: number; error: GoalError }> = {
+  hours: { max: MAX_WEEKLY_HOURS, error: 'hours' },
+  workouts: { max: 50, error: 'workouts' },
+  tss: { max: MAX_WEEKLY_TSS, error: 'load' }
 }
 
 type CheckedGoal = {
@@ -49,7 +49,8 @@ export function findGoalErrors(
   const type = goal.type ?? stored?.type
   const metric = goal.metric ?? stored?.metric
   const isWeight = getGoalLiveMetric({ type, metric, title: goal.title }) === 'weight'
-  const weekly = type === 'CONSISTENCY' ? WEEKLY_LIMITS[metric ?? ''] : undefined
+  const weeklyMetric = getWeeklyMetric({ type, metric })
+  const weekly = weeklyMetric && WEEKLY_LIMITS[weeklyMetric]
   for (const field of VALUE_FIELDS) {
     const value = goal[field]
     if (value == null || value === stored?.[field]) continue

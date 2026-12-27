@@ -932,6 +932,16 @@ describe('log_hydration_intake SET', () => {
     expect(row).toMatchObject({ calories: null, waterMl: 0 })
   })
 
+  it.each([true, undefined])('keeps a meal that the user named: %s', async (meal_stated) => {
+    await run(tools().log_nutrition_meal, {
+      date,
+      meal_type: 'lunch',
+      meal_stated,
+      items: [{ name: 'Rice', calories: 200, protein: 4, carbs: 50, fat: 1 }]
+    })
+    expect(row.lunch.at(-1).mealChosen).toBe(meal_stated)
+  })
+
   it('confirms a saved drink when the fueling plan cannot be read', async () => {
     vi.mocked(metabolicService.calculateFuelingPlanForDate).mockRejectedValueOnce(new Error('down'))
     await expect(hydrate(500, 'ADD')).resolves.toMatchObject({

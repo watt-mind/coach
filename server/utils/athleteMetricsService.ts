@@ -3,7 +3,7 @@ import { prisma } from './db'
 import { athleteEditedFields } from './wellness-edits'
 import { userRepository } from './repositories/userRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { findThresholdTarget } from './threshold-target'
+import { findThresholdTarget, isFromOtherSport } from './threshold-target'
 import { canDetectFtp } from './workout-ftp'
 import { calculatePowerZones, calculateHrZones } from './zones'
 import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-update'
@@ -419,6 +419,7 @@ export const athleteMetricsService = {
           oldValue?: unknown
           newValue?: unknown
           workoutId?: unknown
+          workoutType?: unknown
           sportName?: unknown
           sportProfileId?: unknown
         }
@@ -453,12 +454,8 @@ export const athleteMetricsService = {
     }
 
     const profilesToUpdate = new Map<string, any>()
-    const { defaultProfile, sportProfile, isOwnThreshold, isMissing } = await findThresholdTarget(
-      recommendation.userId,
-      metric,
-      history,
-      client
-    )
+    const target = await findThresholdTarget(recommendation.userId, metric, history, client)
+    const { defaultProfile, sportProfile, isOwnThreshold, isMissing } = target
     if (isMissing) {
       throw new ThresholdConflictError(
         'The sport profile of this recommendation no longer exists, so nothing was changed.'
@@ -484,6 +481,13 @@ export const athleteMetricsService = {
       if (metric === 'FTP' && !canDetectFtp(workout.type, isOwnThreshold)) {
         throw new ThresholdConflictError(
           "This value comes from the power of another sport, which can't be compared with your cycling FTP, so nothing was changed. You can dismiss this recommendation."
+        )
+      }
+      if (
+        await isFromOtherSport(recommendation.userId, metric, history, workout.type, target, client)
+      ) {
+        throw new ThresholdConflictError(
+          'The activity behind this recommendation belongs to another sport now, so nothing was changed. You can dismiss this recommendation.'
         )
       }
     }
@@ -549,8 +553,8 @@ export const athleteMetricsService = {
     }
 
     if (updatesDefault) profilesToUpdate.set(defaultProfile!.id, defaultProfile)
-    const target = sportProfile ?? defaultProfile
-    if (target && !isApplied) profilesToUpdate.set(target.id, target)
+    const ownProfile = sportProfile ?? defaultProfile
+    if (ownProfile && !isApplied) profilesToUpdate.set(ownProfile.id, ownProfile)
 
     for (const profile of profilesToUpdate.values()) {
       // Calculated zones follow the new threshold; custom zones are kept. HR zones depend on

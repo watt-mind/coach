@@ -2,7 +2,7 @@
 
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import WeeklyPlanDashboard from '../../../../../app/components/nutrition/WeeklyPlanDashboard.vue'
 
@@ -70,7 +70,13 @@ const windowsFor = async (meals: any[]) =>
   ((await mountWith(meals)).vm as any).planDays[0].windows.map((w: any) => [w.mealTitle, w.status])
 
 describe('WeeklyPlanDashboard', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(`${day}T06:00:00.000Z`), toFake: ['Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('shows a meal of a removed session beside the window that took over its key', async () => {
     expect(await windowsFor([meal('a', 'removed')])).toEqual([
@@ -118,6 +124,16 @@ describe('WeeklyPlanDashboard', () => {
       missingCount: 0,
       criticalMissingCount: 0
     })
+  })
+
+  it('does not count a window that is over as a gap, nor its day as complete', async () => {
+    expect((await mountWith([])).vm).toMatchObject({
+      weeklyStats: { daysComplete: 0, daysWithGaps: 1 }
+    })
+    vi.setSystemTime(new Date(`${day}T20:00:00.000Z`))
+    const vm = (await mountWith([])).vm as any
+    expect(vm.planDays[0]).toMatchObject({ missingCount: 0, criticalMissingCount: 0 })
+    expect(vm.weeklyStats).toMatchObject({ daysComplete: 0, daysWithGaps: 0 })
   })
 
   it('replaces the saved meal itself, on the day it is planned with', async () => {

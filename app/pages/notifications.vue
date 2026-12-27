@@ -13,6 +13,7 @@
   }
 
   const notificationStore = useNotificationStore()
+  const notificationText = useNotificationText()
   const { notifications, loading, total, unreadCount, error } = storeToRefs(notificationStore)
 
   const page = ref(1)
@@ -175,9 +176,11 @@
                       <span v-if="!notification.read" class="sr-only"
                         >{{ $t({ key: 'unread', ns: 'a11y' }) }}:
                       </span>
-                      {{ notification.title }}
+                      {{ notificationText(notification.title) }}
                     </span>
-                    <span class="mt-0.5 block text-sm text-toned">{{ notification.message }}</span>
+                    <span class="mt-0.5 block text-sm text-toned">{{
+                      notificationText(notification.message)
+                    }}</span>
                     <span class="mt-1 block text-xs text-muted">
                       {{ formatDate(notification.createdAt, 'MMM d, p') }}
                     </span>

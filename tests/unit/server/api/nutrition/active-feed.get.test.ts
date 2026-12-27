@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 import handler from '../../../../../server/api/nutrition/active-feed.get'
+import { metabolicService } from '../../../../../server/utils/services/metabolicService'
 import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
 
 const stored = vi.hoisted(() => {
@@ -46,6 +47,25 @@ describe('GET /api/nutrition/active-feed', () => {
     stored.recommendation = null
 
     expect(result.includes('peanut butter')).toBe(Boolean(item))
+  })
+
+  it.each([
+    [{ reasoning: 'Eat this before your ride' }, false],
+    [{ reasoning: 'Refuel', windowType: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#1' }, false],
+    [{ reasoning: 'Refuel', windowType: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#2' }, true]
+  ])('keeps the advice %j for a later recovery window: %s', async (advice, kept) => {
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValue([])
+    vi.mocked(metabolicService.getMealTargetContext).mockResolvedValueOnce({
+      nextFuelingWindow: { type: 'POST_WORKOUT', windowKey: 'POST_WORKOUT#2' }
+    } as any)
+    stored.recommendation = {
+      analysisJson: { meal_recommendation: { item: 'Toast', timing: 'Now', ...advice } }
+    }
+
+    const result: any = await (handler as any)({})
+    stored.recommendation = null
+
+    expect(Boolean(result.mealRecommendation)).toBe(kept)
   })
 
   it.each([

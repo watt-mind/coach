@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeGoalTarget } from '../../../../server/utils/goal-target'
+import { describeGoalProgress, describeGoalTarget } from '../../../../server/utils/goal-target'
 
 describe('describeGoalTarget (CW-1428)', () => {
   const commitment = { type: 'CONSISTENCY', metric: 'Workouts', targetValue: 3 }
@@ -22,6 +22,18 @@ describe('describeGoalTarget (CW-1428)', () => {
   it('takes the current value of an FTP goal from the profile', () => {
     const goal = { type: 'PERFORMANCE', metric: 'FTP (Watts)', targetValue: 280, currentValue: 200 }
     expect(describeGoalTarget(goal, { profile: { ftp: 250 } })).toContain('(Current: 250)')
+  })
+
+  it('gives the AI the progress that the goal card shows', () => {
+    const week = { hours: 4, workouts: 0, tss: 200 }
+    const weight = { type: 'BODY_COMPOSITION', startValue: 80, targetValue: 76 }
+    expect(describeGoalProgress(weight, { weight: 75 })).toBe(
+      ' (Current: 75, Start: 80, Progress: 100%)'
+    )
+    expect(describeGoalProgress(commitment, { week })).toBe(
+      ' (Completed this week since Monday: 0, Progress: 0%)'
+    )
+    expect(describeGoalProgress({ ...commitment, currentValue: 1 }, {})).toBe('')
   })
 
   it('states a limit only when the available days do not allow the commitment', () => {

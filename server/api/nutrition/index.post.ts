@@ -19,6 +19,7 @@ import {
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
+import { withProviderSnapshot } from '../../utils/nutrition/synced-day'
 
 const foodItemSchema = z.object({
   id: z
@@ -275,7 +276,7 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: rawJson || (existing as any)?.rawJson || null
+      rawJson: withProviderSnapshot(rawJson, (existing as any)?.rawJson)
     }
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of

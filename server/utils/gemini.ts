@@ -17,7 +17,7 @@ import {
   getInjuryLabel,
   normalizeStressScore
 } from './wellness'
-import { formatPromptDistance } from './ai-prompt-format'
+import { formatPromptDistance, formatPromptTemperature } from './ai-prompt-format'
 import { metresPerSecondToKmh } from '../../shared/units'
 
 import type { GeminiModel } from './ai-config'
@@ -1063,7 +1063,8 @@ export async function generateStructuredAnalysis<T>(
 export function buildWorkoutSummary(
   workouts: any[],
   timezone?: string,
-  distanceUnits?: string | null
+  distanceUnits?: string | null,
+  temperatureUnits?: string | null
 ): string {
   return workouts
     .map((w, idx) => {
@@ -1146,7 +1147,7 @@ export function buildWorkoutSummary(
 
       // Environmental
       if (w.avgTemp !== null && w.avgTemp !== undefined)
-        lines.push(`- **Avg Temperature**: ${w.avgTemp.toFixed(1)}°C`)
+        lines.push(`- **Avg Temperature**: ${formatPromptTemperature(w.avgTemp, temperatureUnits)}`)
       if (w.trainer) lines.push(`- **Indoor Trainer**: Yes`)
 
       // Balance

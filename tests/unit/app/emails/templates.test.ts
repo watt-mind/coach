@@ -270,3 +270,29 @@ it.each([
     for (const phrase of ['PRO', ...phrases]) expect(normalized).toContain(phrase.toLowerCase())
   }
 })
+
+it('writes the workout received email in the language of the athlete', async () => {
+  const props = {
+    name: 'Anna',
+    workoutId: 'workout-1',
+    workoutTitle: 'Tempo',
+    heroTitle: 'Workout synced and momentum building.',
+    ctaLabel: 'Open Workout Details',
+    distanceValue: 10.5,
+    distanceUnitLabel: 'km',
+    tss: 62.4,
+    shareUrl: 'https://coachwatts.com/workouts/workout-1?share=true'
+  }
+  const localized = localizedEmailProps('WorkoutReceived', 'de', props, 'Europe/Berlin')
+  const { html, text } = await render('WorkoutReceived.vue', { ...props, ...localized })
+
+  expect(html).toContain('lang="de"')
+  expect(text).toContain('Hallo Anna,')
+  expect(text).toContain('10,5')
+  expect(text).toContain('62,4')
+  for (const english of ['Hi Anna', 'Volume', 'Open Workout Details', 'momentum', 'You can'])
+    expect(text).not.toContain(english)
+  expect(resolveEmailSubject('WorkoutReceived', 'de', undefined, { ...props, ...localized })).toBe(
+    'Training erfasst – Anna, 10,5 km'
+  )
+})

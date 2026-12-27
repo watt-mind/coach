@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
 import { CHAT_TOOL_EXECUTION_STATUS, CHAT_TURN_STATUS, isMutatingChatTool } from './turns'
@@ -36,13 +37,23 @@ function answersApproval(part: any, approvalId: string) {
   )
 }
 
+export function isDeclinedResponse(metadata: unknown, approvalId: string) {
+  const parts = (metadata as any)?.toolResponse
+  return (
+    Array.isArray(parts) &&
+    parts.some(
+      (part: any) => approvalResponseMatchesId(part, approvalId) && part.approved === false
+    )
+  )
+}
+
 /** The turn of the approval failed without a change that is saved or may be saved. */
-async function failedWithoutChange(message: {
-  turnId: string | null
-  turn?: { status: string } | null
-}) {
+async function failedWithoutChange(
+  message: { turnId: string | null; turn?: { status: string } | null },
+  db: Prisma.TransactionClient
+) {
   if (!message.turnId || message.turn?.status !== CHAT_TURN_STATUS.FAILED) return false
-  const executions = await prisma.chatTurnToolExecution.findMany({
+  const executions = await db.chatTurnToolExecution.findMany({
     where: {
       turnId: message.turnId,
       status: { in: [CHAT_TOOL_EXECUTION_STATUS.STARTED, CHAT_TOOL_EXECUTION_STATUS.COMPLETED] }
@@ -50,6 +61,39 @@ async function failedWithoutChange(message: {
     select: { toolName: true }
   })
   return !executions.some(({ toolName }) => isMutatingChatTool(toolName))
+}
+
+/**
+ * Whether a saved message settles the approval. A denial always does. An approved action can be
+ * approved again when it was refused, or when its turn failed without a change.
+ */
+export async function settlesApproval(
+  message: { turnId: string | null; metadata: unknown; turn?: { status: string } | null },
+  approvalId: string,
+  db: Prisma.TransactionClient = prisma
+) {
+  if (isDeclinedResponse(message.metadata, approvalId)) return true
+  const parts = (message.metadata as any)?.toolResponse
+  return (
+    Array.isArray(parts) &&
+    parts.some((part: any) => answersApproval(part, approvalId)) &&
+    !(await failedWithoutChange(message, db))
+  )
+}
+
+/** A denial that was saved and has no turn yet. */
+export async function findUnstartedDenial(
+  db: Prisma.TransactionClient,
+  roomId: string,
+  approvalId: string
+) {
+  const messages = await db.chatMessage.findMany({
+    where: { roomId, senderId: 'system_tool', turnId: null },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { id: true, metadata: true }
+  })
+  return messages.find((message) => isDeclinedResponse(message.metadata, approvalId)) || null
 }
 
 export async function findExistingApprovalResponseMessage(roomId: string, approvalId: string) {
@@ -69,15 +113,7 @@ export async function findExistingApprovalResponseMessage(roomId: string, approv
   })
 
   for (const message of messages) {
-    const toolResponse = (message.metadata as any)?.toolResponse
-    if (!Array.isArray(toolResponse)) continue
-
-    if (
-      toolResponse.some((part: any) => answersApproval(part, approvalId)) &&
-      !(await failedWithoutChange(message))
-    ) {
-      return message
-    }
+    if (await settlesApproval(message, approvalId)) return message
   }
 
   return null

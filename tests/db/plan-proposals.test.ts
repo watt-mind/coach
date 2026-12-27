@@ -427,6 +427,34 @@ describe('plan proposals (CW-1384)', () => {
     )
   })
 
+  it('leaves a session out of a low week once it is done, also without a link (CW-1479)', async () => {
+    const userId = await athlete('low-week-done')
+    await workout(userId, '2026-05-18', { tss: 100 })
+    for (const date of ['2026-06-06', '2026-06-07', '2026-06-08']) {
+      await planned(userId, date, { tss: 100 })
+    }
+    const ahead = { durationSec: 6000, tss: 100 }
+    const today = await planned(userId, '2026-06-10', ahead)
+    const tomorrow = await planned(userId, '2026-06-11', { ...ahead, type: 'Run' })
+    await tick()
+    // Equally long sessions come in no fixed order
+    expect((await current(userId))?.changes.map(({ workoutId }) => workoutId).sort()).toEqual(
+      [today.id, tomorrow.id].sort()
+    )
+
+    await workout(userId, '2026-06-10', { ...ahead, date: new Date('2026-06-10T06:00:00Z') })
+
+    // The new suggestion is younger than the one it replaces
+    vi.setSystemTime(new Date(NOW).getTime() + 60_000)
+    await expect(answer(userId, 'accept')).rejects.toMatchObject({ statusCode: 409 })
+    const offer = await current(userId)
+    expect(offer?.kind).toBe('LOW_WEEK')
+    expect(offer?.changes.map(({ workoutId }) => workoutId)).toEqual([tomorrow.id])
+    expect((await workouts(userId)).slice(-2).map(({ durationSec }) => durationSec)).toEqual([
+      6000, 6000
+    ])
+  })
+
   it('cannot be undone while it is still being accepted, unless that was cut off', async () => {
     const userId = await athlete('running')
     await planned(userId, '2026-06-11')

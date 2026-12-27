@@ -1,10 +1,11 @@
-import { getStressScore } from '../../../shared/training-load'
+import { getTssLoad } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
 import { subDays } from 'date-fns'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import {
+  getEndOfDayUTC,
   getStartOfYearUTC,
   getTimestampDateKey,
   getUserLocalDate,
@@ -90,7 +91,8 @@ export default defineEventHandler(async (event) => {
   const [workouts, wellness] = await Promise.all([
     workoutRepository.getForUser(userId, {
       startDate,
-      endDate: now,
+      // A workout entered without a time sits at noon of its day, also before noon.
+      endDate: getEndOfDayUTC(timezone, now),
       tags,
       includeDuplicates: false,
       select: {
@@ -125,7 +127,7 @@ export default defineEventHandler(async (event) => {
     // If not available, maybe HRV or Sleep Score
     const recovery = metric?.recoveryScore ?? metric?.sleepScore ?? null
 
-    const load = getStressScore(workout)
+    const load = getTssLoad(workout)
     if (recovery !== null && load) {
       points.push({
         x: recovery, // Recovery Score (0-100)

@@ -8,6 +8,8 @@ import { applyGoalRaceType } from '../../utils/goal-race-type'
 import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 import { eventRepository } from '../../utils/repositories/eventRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
+import type { Prisma } from '@prisma/client'
 
 defineRouteMeta({
   // ... (omitting openAPI for brevity)
@@ -145,7 +147,7 @@ export default defineEventHandler(async (event) => {
   const data = result.data
 
   const timezone = data.targetDate || data.eventDate ? await getUserTimezone(user.id) : 'UTC'
-  let finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
+  const finalTargetDate = data.targetDate ? toStoredDay(new Date(data.targetDate), timezone) : null
   assertPossibleGoal({ ...data, targetDate: finalTargetDate?.toISOString().slice(0, 10) }, timezone)
 
   // Consistency Check: Event driven goals must have at least one event
@@ -245,7 +247,13 @@ export default defineEventHandler(async (event) => {
         const eventRecord = existing
           ? isRaceEdited
             ? existing
-            : await updateEventForUser(user.id, existing.id, fields)
+            : // Edited since this look: the race stays as it is now.
+              await updateEventForUser(user.id, existing.id, fields, existing.updatedAt).catch(
+                (error: any) => {
+                  if (error?.statusCode !== 409) throw error
+                  return existing
+                }
+              )
           : await prisma.event.upsert({
               where,
               update: {},
@@ -307,23 +315,6 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Determine targetDate if not set (use latest event date)
-    if (!finalTargetDate && eventsToConnect.length > 0) {
-      // We need to fetch the dates of the events to determine the latest one
-      // Optimization: If we just created one, we know the date.
-      // If we only have IDs, we need to query.
-      const eventIds = eventsToConnect.map((e) => e.id)
-      const linkedEvents = await prisma.event.findMany({
-        where: { id: { in: eventIds } },
-        select: { date: true, endDate: true }
-      })
-
-      if (linkedEvents.length > 0) {
-        // Events store their local time as UTC, so their day is the UTC one
-        finalTargetDate = new Date(linkedEvents.map(eventLastDay).sort().at(-1)!)
-      }
-    }
-
     // Prepare Goal Data
     // We strictly avoid duplicating event data for EVENT goals
     const isEventGoal = data.type === 'EVENT'
@@ -353,21 +344,39 @@ export default defineEventHandler(async (event) => {
       aiContext: data.aiContext || `Goal: ${data.title}. Type: ${data.type}.`,
       phase: data.phase ?? null
     }
+    /**
+     * Takes the lock that moving a race takes, so that the deadline comes from the days that the
+     * linked races have when they are linked. Without a date of its own, the goal gets the last one.
+     */
+    const lockedGoalData = async (tx: Prisma.TransactionClient) => {
+      await lockUser(tx, user.id)
+      await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
+      if (finalTargetDate || eventsToConnect.length === 0) return goalData
+
+      const linkedEvents = await tx.event.findMany({
+        where: { id: { in: eventsToConnect.map((e) => e.id) } },
+        select: { date: true, endDate: true }
+      })
+      if (linkedEvents.length === 0) return goalData
+      // Events store their local time as UTC, so their day is the UTC one
+      return { ...goalData, targetDate: new Date(linkedEvents.map(eventLastDay).sort().at(-1)!) }
+    }
+
     /** Null when the goal was changed after `seenAt`. */
     const updateCreatedGoal = async (id: string, createdAt?: Date, seenAt?: Date) => {
       const update = prisma.$transaction(async (tx) => {
-        await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
+        const fields = await lockedGoalData(tx)
         return tx.goal.update({
           where: { id, userId: user.id, updatedAt: seenAt },
           data: {
-            ...goalData,
+            ...fields,
             // Still as created: a third try can bring another change of the form
             updatedAt: createdAt,
             // Without events in the request, keep those linked to the goal since
             events: eventsToConnect.length > 0 ? { set: eventsToConnect } : undefined
           }
         })
-      })
+      }, USER_LOCK_TRANSACTION)
       return update.catch((error: any) => {
         if (error?.code === 'P2025') return null
         throw error
@@ -380,16 +389,16 @@ export default defineEventHandler(async (event) => {
     } else {
       try {
         goal = await prisma.$transaction(async (tx) => {
-          await eventRepository.markGoalsChanged(uniqueExistingEventIds, user.id, tx)
+          const fields = await lockedGoalData(tx)
           return tx.goal.create({
             data: {
               ...(data.id && { id: data.id }),
               userId: user.id,
-              ...goalData,
+              ...fields,
               events: eventsToConnect.length > 0 ? { connect: eventsToConnect } : undefined
             }
           })
-        })
+        }, USER_LOCK_TRANSACTION)
       } catch (error: any) {
         // The same request arrived twice at once.
         if (!data.id || error?.code !== 'P2002') throw error

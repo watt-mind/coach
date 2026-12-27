@@ -26,6 +26,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       findMany: vi.fn()
     },
     bodyMeasurementEntry: { findMany: vi.fn(async () => []) },
+    wellness: { findMany: vi.fn(async () => []) },
     integration: {
       findUnique: vi.fn()
     },
@@ -49,6 +50,34 @@ describe('GET /api/wellness/trend', () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([] as any)
+  })
+
+  it('shows a moved weight on a day without a record, and no zero', async () => {
+    const handler = await getHandler()
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date: new Date('2026-03-10'), weight: 0 }
+    ] as any)
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([
+      {
+        userId: 'user-1',
+        sourceRefId: 'w-0',
+        metricKey: 'weight',
+        value: 70,
+        recordedAt: new Date('2026-03-11'),
+        customMetrics: { userEdited: true }
+      }
+    ] as any)
+
+    try {
+      expect(
+        await handler({ query: { startDate: '2026-03-05', endDate: '2026-03-11' } } as any)
+      ).toMatchObject([
+        { date: '2026-03-10', weight: null },
+        { date: '2026-03-11', weight: 70 }
+      ])
+    } finally {
+      vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([])
+    }
   })
 
   it('converts sleepSecs to hours when wellness sleepHours is null', async () => {
@@ -280,5 +309,26 @@ describe('GET /api/wellness/trend', () => {
     } as any)
 
     expect(result[0]).toMatchObject({ date: '2026-03-11', vo2max: 52.5 })
+  })
+
+  it('returns the readings that the Today card draws trends from', async () => {
+    const readings = { fatigue: 8, bodyFat: 15.5, respiration: 14, skinTemp: 33.2 }
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w1', date: new Date('2026-12-20T00:00:00Z'), ...readings }
+    ] as any)
+    vi.mocked(prisma.dailyMetric.findMany).mockResolvedValue([])
+
+    const handler = (await import('../../../../../server/api/wellness/trend.get')).default
+    const result = await (handler as any)({
+      query: { startDate: '2026-12-20', endDate: '2026-12-20' }
+    })
+
+    expect(result[0]).toMatchObject(readings)
+    expect(vi.mocked(wellnessRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
+      fatigue: true,
+      bodyFat: true,
+      respiration: true,
+      skinTemp: true
+    })
   })
 })

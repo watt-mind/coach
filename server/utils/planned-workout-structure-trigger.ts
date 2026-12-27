@@ -10,7 +10,12 @@ import {
   beginStructureGenerationRun,
   attachTriggerRunId,
   markStructureGenerationRunFailed,
+  isRestartOutdated,
+  IS_RESTART_KEY,
+  type BeginStructureGenerationRunResult,
   type findActiveStructureGenerationRun,
+  type findInterruptedRestarts,
+  type RestartOrigin,
   type StructureGenerationMode
 } from './structure-generation-run'
 
@@ -37,17 +42,71 @@ async function markEnqueueRunFailed(runId: string | null, error: unknown) {
   }
 }
 
-/** Throws the quota error when `quotaCheckedAtEnqueue` is set and no allowance is left. */
-export async function enqueuePlannedWorkoutStructureGeneration(options: {
-  userId: string
-  plannedWorkoutId: string
+type GenerationRequest = {
   targetingOverride?: WorkoutTargetingOverride | null
   generatorOverride?: StructuredWorkoutGeneratorMode | null
-  source?: StructureRunSource
   quotaCheckedAtEnqueue?: boolean
   /** Hash of the remote version that the athlete chose to replace with the new steps. */
   resolvedConflictHash?: string | null
+}
+
+/** Starts the job of a saved run. The key of the run keeps a repeated call from adding another. */
+async function dispatchGeneration(options: {
+  userId: string
+  plannedWorkoutId: string
+  source: StructureRunSource
+  generation: BeginStructureGenerationRunResult
+  request: GenerationRequest
 }): Promise<StructureEnqueueResult> {
+  const { userId, plannedWorkoutId, source, generation, request } = options
+  const tags = structureGenerationRunTags({
+    userId,
+    plannedWorkoutId,
+    source
+  })
+  const handle = await dispatchTask(
+    'generate-structured-workout',
+    {
+      plannedWorkoutId,
+      targetingOverride: request.targetingOverride ?? null,
+      generatorOverride: request.generatorOverride ?? null,
+      generationRevision: generation.generationRevision,
+      generationRunId: generation.runId,
+      quotaCheckedAtEnqueue: Boolean(request.quotaCheckedAtEnqueue),
+      ...(request.resolvedConflictHash && { resolvedConflictHash: request.resolvedConflictHash }),
+      requestedAt: new Date().toISOString()
+    },
+    {
+      tags,
+      concurrencyKey: userId,
+      id: generation.idempotencyKey
+    }
+  )
+  await attachTriggerRunId(generation.runId, handle.id)
+  try {
+    await publishTaskRunStartedEvent(userId, 'generate-structured-workout', handle, { tags })
+  } catch (eventError) {
+    // The Trigger task is already running; do not mark the DB run failed.
+    console.error('Failed to publish structure generation started event:', eventError)
+  }
+  return {
+    status: 'queued',
+    runId: handle.id,
+    generationRunId: generation.runId,
+    generationRevision: generation.generationRevision
+  }
+}
+
+/** Throws the quota error when `quotaCheckedAtEnqueue` is set and no allowance is left. */
+export async function enqueuePlannedWorkoutStructureGeneration(
+  options: GenerationRequest & {
+    userId: string
+    plannedWorkoutId: string
+    source?: StructureRunSource
+    /** Starts nothing when this restart is outdated. */
+    restartOf?: RestartOrigin
+  }
+): Promise<StructureEnqueueResult> {
   const {
     userId,
     plannedWorkoutId,
@@ -55,8 +114,10 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
     generatorOverride = null,
     source = 'chat',
     quotaCheckedAtEnqueue = false,
-    resolvedConflictHash = null
+    resolvedConflictHash = null,
+    restartOf
   } = options
+  const request = { targetingOverride, generatorOverride, quotaCheckedAtEnqueue }
 
   let generationRunId: string | null = null
   try {
@@ -65,55 +126,19 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
       userId,
       mode: 'generate',
       source,
-      requestSnapshot: {
-        targetingOverride,
-        generatorOverride,
-        quotaCheckedAtEnqueue
-      },
-      reserveQuota: quotaCheckedAtEnqueue
+      requestSnapshot: { ...request, ...(restartOf && { [IS_RESTART_KEY]: true }) },
+      reserveQuota: quotaCheckedAtEnqueue,
+      ...(restartOf && { restartOf })
     })
+    if (!generation) return { status: 'failed', error: 'A newer change replaced this restart' }
     generationRunId = generation.runId
-    const tags = structureGenerationRunTags({
+    return await dispatchGeneration({
       userId,
       plannedWorkoutId,
-      source
+      source,
+      generation,
+      request: { ...request, resolvedConflictHash }
     })
-    const handle = await dispatchTask(
-      'generate-structured-workout',
-      {
-        plannedWorkoutId,
-        targetingOverride,
-        generatorOverride,
-        generationRevision: generation.generationRevision,
-        generationRunId: generation.runId,
-        quotaCheckedAtEnqueue,
-        ...(resolvedConflictHash && { resolvedConflictHash }),
-        requestedAt: new Date().toISOString()
-      },
-      {
-        tags,
-        concurrencyKey: userId,
-        id: generation.idempotencyKey
-      }
-    )
-    try {
-      await attachTriggerRunId(generation.runId, handle.id)
-    } catch (attachError) {
-      await markEnqueueRunFailed(generationRunId, attachError)
-      throw attachError
-    }
-    try {
-      await publishTaskRunStartedEvent(userId, 'generate-structured-workout', handle, { tags })
-    } catch (eventError) {
-      // The Trigger task is already running; do not mark the DB run failed.
-      console.error('Failed to publish structure generation started event:', eventError)
-    }
-    return {
-      status: 'queued',
-      runId: handle.id,
-      generationRunId: generation.runId,
-      generationRevision: generation.generationRevision
-    }
   } catch (error) {
     if (isQuotaExceededError(error)) throw error
     await markEnqueueRunFailed(generationRunId, error)
@@ -122,9 +147,29 @@ export async function enqueuePlannedWorkoutStructureGeneration(options: {
   }
 }
 
+/** Starts the job of a run whose request ended between saving and dispatching it. Never throws. */
+export async function dispatchSavedGeneration(
+  userId: string,
+  run: Awaited<ReturnType<typeof findInterruptedRestarts>>['toDispatch'][number]
+) {
+  try {
+    await dispatchGeneration({
+      userId,
+      plannedWorkoutId: run.plannedWorkoutId,
+      source: run.source as StructureRunSource,
+      generation: { ...run, runId: run.id },
+      request: run.requestSnapshot as GenerationRequest
+    })
+  } catch (error) {
+    // The run stays as it is, so the next repeat of the save can try again.
+    console.error('Failed to start a saved structure generation:', error)
+  }
+}
+
 /**
  * Generates a workout again whose edit superseded `run`. The earlier run has no result, so the unit
- * it took goes to the new one. Never throws: the edit itself is saved.
+ * it took goes to the new one. Does nothing when a newer generation was started or the steps were
+ * changed since. Never throws: the edit itself is saved.
  */
 export async function restartStructureGeneration(options: {
   userId: string
@@ -132,9 +177,13 @@ export async function restartStructureGeneration(options: {
   run: NonNullable<Awaited<ReturnType<typeof findActiveStructureGenerationRun>>>
   /** Targets and generator chosen for the earlier run do not fit another sport. */
   keepOverrides: boolean
+  /** Of the workout as the edit saved it. */
+  structureRevision: number
 }) {
-  const { userId, plannedWorkoutId, run, keepOverrides } = options
+  const { userId, plannedWorkoutId, run, keepOverrides, structureRevision } = options
+  const restartOf = { runId: run.id, structureRevision }
   try {
+    if (await isRestartOutdated(prisma, plannedWorkoutId, restartOf)) return
     const operation = structureUsageOperation(run.mode as StructureGenerationMode)
     const usage =
       run.startedAt &&
@@ -158,7 +207,8 @@ export async function restartStructureGeneration(options: {
       targetingOverride: request?.targetingOverride,
       generatorOverride: request?.generatorOverride,
       source: run.source as StructureRunSource,
-      quotaCheckedAtEnqueue: true
+      quotaCheckedAtEnqueue: true,
+      restartOf
     })
   } catch (error) {
     console.error('Failed to restart structure generation after an edit:', error)

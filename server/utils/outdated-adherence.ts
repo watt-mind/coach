@@ -33,9 +33,15 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
 
 /**
  * The comparison with the plan no longer fits the activity. An analysis that is still running cannot
- * save its result without the record. Call it after the activity is saved.
+ * save its result without the record. Call it after the activity is saved, or with the transaction
+ * that saves it, so that a failure between the two cannot leave the comparison.
  */
-export async function discardPlanAdherence(workoutId: string) {
+export async function discardPlanAdherence(workoutId: string, tx?: Prisma.TransactionClient) {
+  // In a transaction a failure has to abort it
+  if (tx) {
+    await tx.planAdherence.deleteMany({ where: { workoutId } })
+    return
+  }
   try {
     await prisma.planAdherence.deleteMany({ where: { workoutId } })
   } catch (error) {
@@ -75,19 +81,34 @@ export function isReplanned(before: PlannedSession, written: Record<string, any>
 /**
  * Discards comparisons together with the update of their planned workouts, so that an interrupted
  * request leaves none behind. Call it last in the transaction. It skips a comparison that another
- * transaction holds, as waiting for it could end in a deadlock: call `discardAdherenceIfReplanned`
- * after the commit as well.
+ * transaction holds, as waiting for it could end in a deadlock: pass the returned ids to
+ * `discardAdherenceRecords` after the commit.
  */
 export async function discardReplannedAdherence(
   tx: Prisma.TransactionClient,
   plannedWorkoutIds: string[]
-) {
-  if (plannedWorkoutIds.length === 0) return
+): Promise<string[]> {
+  if (plannedWorkoutIds.length === 0) return []
   await tx.$queryRaw`
     DELETE FROM "PlanAdherence" WHERE "id" IN (
       SELECT "id" FROM "PlanAdherence" WHERE "plannedWorkoutId" = ANY(${plannedWorkoutIds})
       FOR UPDATE SKIP LOCKED
     ) RETURNING "id"`
+  const skipped = await tx.planAdherence.findMany({
+    where: { plannedWorkoutId: { in: plannedWorkoutIds } },
+    select: { id: true }
+  })
+  return skipped.map(({ id }) => id)
+}
+
+/** By their ids, as comparisons with the new version of the plan can have started since. */
+export async function discardAdherenceRecords(ids: string[]) {
+  if (ids.length === 0) return
+  try {
+    await prisma.planAdherence.deleteMany({ where: { id: { in: ids } } })
+  } catch (error) {
+    console.error('[PlanAdherence] Failed to discard outdated comparisons', { ids, error })
+  }
 }
 
 /**
@@ -112,8 +133,8 @@ export async function discardAdherenceIfReplanned(
 }
 
 /** The recorded exercises and sets in their order, to see whether an import changed them. */
-export async function readRecordedSets(workoutId: string) {
-  const exercises = await prisma.workoutExercise.findMany({
+export async function readRecordedSets(workoutId: string, tx?: Prisma.TransactionClient) {
+  const exercises = await (tx ?? prisma).workoutExercise.findMany({
     where: { workoutId },
     orderBy: { order: 'asc' },
     select: {
@@ -159,14 +180,15 @@ export function hasSetAnalysis(
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
   workout: Pick<Workout, 'id' | 'plannedWorkoutId'> &
-    Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>
+    Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>,
+  tx?: Prisma.TransactionClient
 ) {
   if (!before || (!workout.plannedWorkoutId && !hasSetAnalysis(workout))) return
-  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id))) return
-  if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id)
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx))) return
+  if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id, tx)
   if (hasSetAnalysis(workout)) {
     const { workoutRepository } = await import('./repositories/workoutRepository')
-    await workoutRepository.markAnalysisOutdated(workout.id)
+    await workoutRepository.markAnalysisOutdated(workout.id, undefined, tx)
   }
 }
 
@@ -176,8 +198,9 @@ export async function discardAdherenceIfSetsChanged(
  */
 export async function discardAdherenceIfRemeasured(
   before: MeasuredWorkout | null | undefined,
-  after: MeasuredWorkout & Pick<Workout, 'id' | 'plannedWorkoutId'>
+  after: MeasuredWorkout & Pick<Workout, 'id' | 'plannedWorkoutId'>,
+  tx?: Prisma.TransactionClient
 ) {
   if (!before || !after.plannedWorkoutId || !isMeasuredDifferently(before, after)) return
-  await discardPlanAdherence(after.id)
+  await discardPlanAdherence(after.id, tx)
 }

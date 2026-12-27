@@ -9,9 +9,9 @@ const windowAssignmentSchema = z
     windowKey: z.string().optional(),
     slotName: z.string().optional(),
     label: z.string().optional(),
-    targetCarbs: z.number().optional(),
-    targetProtein: z.number().optional(),
-    targetKcal: z.number().optional()
+    targetCarbs: z.number().min(0).optional(),
+    targetProtein: z.number().min(0).optional(),
+    targetKcal: z.number().min(0).optional()
   })
   .passthrough()
 

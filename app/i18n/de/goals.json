@@ -16,6 +16,7 @@
   "card_event_completed": "Event abgeschlossen!",
   "card_edit": "Ziel bearbeiten",
   "card_progress": "Aktuell {current}, Ziel {target}",
+  "card_progress_week": "{unit} diese Woche: {current}, Ziel {target}",
   "description": "Egal ob Podiumsplatzierung, Leistungsziel oder Gewichtsverlust – Coach Watts hält dich mit personalisiertem, adaptivem Coaching auf Kurs.",
   "event_badge": "Fällig am 12. Okt.",
   "event_example": "Gran Fondo New York",

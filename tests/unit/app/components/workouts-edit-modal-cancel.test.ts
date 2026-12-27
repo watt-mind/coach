@@ -88,3 +88,51 @@ describe('WorkoutsEditModal', () => {
     expect(sent()).toBeUndefined()
   })
 })
+
+describe('WorkoutsEditModal corrections', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps what was typed when the page reloads the workout', async () => {
+    const { wrapper, save, sent } = await open()
+
+    await wrapper.find('input').setValue('Renamed')
+    await wrapper.setProps({ workout: { ...workout, aiAnalysisStatus: 'COMPLETED' } })
+    await save()
+
+    await vi.waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toEqual({ title: 'Renamed' })
+  })
+
+  it('takes over another workout while it is open', async () => {
+    const { wrapper } = await open()
+
+    await wrapper.setProps({ workout: { ...workout, id: 'w2', title: 'Run' } })
+
+    expect((wrapper.find('input').element as HTMLInputElement).value).toBe('Run')
+  })
+
+  it('shows recorded zeros and saves an entered one', async () => {
+    const { wrapper, save, sent } = await open({ distanceMeters: 0, elevationGain: 0 })
+    const state = (wrapper.vm as any).state
+
+    expect(state).toMatchObject({ distanceKm: 0, elevationGain: 0 })
+    await wrapper.find(distance).setValue('5')
+    await wrapper.find(distance).setValue('0')
+    await save()
+
+    await vi.waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toEqual({})
+  })
+
+  it('sends a distance changed to zero as zero', async () => {
+    const { wrapper, save, sent } = await open()
+
+    await wrapper.find(distance).setValue('0')
+    await save()
+
+    await vi.waitFor(() => expect(sent()).toBeDefined())
+    expect(sent()).toEqual({ distanceMeters: 0 })
+  })
+})

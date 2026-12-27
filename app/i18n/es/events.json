@@ -37,6 +37,7 @@
   "page_detail_start_time": "Hora de salida",
   "page_detail_status_done": "Finalizado",
   "page_detail_status_active": "Activo",
+  "page_detail_status_archived": "Archivado",
   "page_detail_visit_website": "Visitar el sitio",
   "page_meta_description": "Gestiona tu calendario de carreras y tus hitos de entrenamiento.",
   "form_title": "Título del evento",

@@ -38,13 +38,12 @@ export default defineEventHandler(async (event) => {
   }
 
   // Allow deleting DRAFT plans and Templates
-  if (plan.status !== 'DRAFT' && !plan.isTemplate) {
-    throw createError({
-      statusCode: 400,
-      message:
-        'Only drafts or templates can be permanently deleted. Active plans should be abandoned or archived.'
-    })
+  const notDeletable = {
+    statusCode: 400,
+    message:
+      'Only drafts or templates can be permanently deleted. Active plans should be abandoned or archived.'
   }
+  if (plan.status !== 'DRAFT' && !plan.isTemplate) throw createError(notDeletable)
 
   // Manual cleanup of AI-managed workouts (Cascade setNull leaves them as orphans)
   const where = {
@@ -60,6 +59,12 @@ export default defineEventHandler(async (event) => {
 
   const queuedRemovals = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
+    // A draft that is being activated right now is no longer one once its row is free.
+    const [deletable] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "TrainingPlan"
+      WHERE "id" = ${id} AND "userId" = ${userId} AND ("status" = 'DRAFT' OR "isTemplate")
+      FOR UPDATE`
+    if (!deletable) throw createError(notDeletable)
     const weeks = await tx.trainingWeek.findMany({
       where: { block: { trainingPlanId: id } },
       select: { id: true }

@@ -971,7 +971,7 @@ describe('nutritionPlanService', () => {
         startTime: '2026-02-15T07:00:00.000Z',
         endTime: '2026-02-15T08:00:00.000Z'
       })
-      const reggeli = slot('Reggeli', 'DAILY_BASE:reggeli')
+      const early = slot('Early fuel', 'DAILY_BASE:early-fuel')
       const oats = (at: string) => ({
         id: 'oats',
         mealType: 'breakfast',
@@ -980,19 +980,19 @@ describe('nutritionPlanService', () => {
       })
       const match = (windows: any[], at = '2026-02-15T07:15:00.000Z') =>
         nutritionPlanService.matchLoggedItemToPlanMeal(
-          { windowType: 'DAILY_BASE:reggeli' },
+          { windowType: 'DAILY_BASE:early-fuel' },
           windows,
           [oats(at)],
           new Set()
         )
 
       it('takes the meal logged in its hour', () => {
-        expect(match([reggeli])).toMatchObject({ id: 'oats' })
-        expect(match([reggeli], '2026-02-15T12:00:00.000Z')).toBeNull()
+        expect(match([early])).toMatchObject({ id: 'oats' })
+        expect(match([early], '2026-02-15T12:00:00.000Z')).toBeNull()
       })
 
       it('leaves the meal to a slot of that hour that carries its name', () => {
-        expect(match([reggeli, slot('Breakfast', 'DAILY_BASE:breakfast')])).toBeNull()
+        expect(match([early, slot('Breakfast', 'DAILY_BASE:breakfast')])).toBeNull()
       })
     })
 
@@ -1053,7 +1053,7 @@ describe('nutritionPlanService', () => {
     })
 
     it.each([
-      ['17:45', 'dinner', 'Pasta', 'Kisétkezés'],
+      ['17:45', 'dinner', 'Pasta', 'Vacsora'],
       ['18:10', 'dinner', 'Pasta', 'Vacsora'],
       ['18:10', 'snacks', '[kisétkezés] Alma', 'Kisétkezés'],
       ['18:25', 'snacks', 'Apple', 'Snack'],

@@ -207,6 +207,7 @@
   "bests_summary_swimming": "游泳",
   "chart_load_failed": "无法加载功率曲线",
   "chart_empty": "暂无数据",
+  "chart_last_near_best": "最近一次接近最佳的表现：{time}",
   "chart_power": "功率",
   "chart_heart_rate": "心率",
   "ftp_message_aging": "FTP 估算值正在过时，建议近期做一次阈值测试。",

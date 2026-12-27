@@ -100,5 +100,23 @@
     "heading": "Suscripción cancelada",
     "intro": "Tu suscripción a {tier} ha finalizado. Tu cuenta ahora está en el plan Free. Conservas tus datos de entrenamiento.",
     "action": "Reactivar suscripción"
+  },
+  "WorkoutReceived": {
+    "preview": "{title} ya está sincronizado. Ábrelo para ver el análisis y el contexto de tu carga.",
+    "heading": "Tu entrenamiento está sincronizado y listo para revisar.",
+    "intro": "{title} ya forma parte de tu historial de entrenamiento.",
+    "synthesis": "Síntesis del entrenador",
+    "load": "Carga",
+    "volume": "Volumen",
+    "output": "Rendimiento",
+    "minutes": "min",
+    "averagePower": "W med.",
+    "next": "Mira cómo ha influido esta sesión en tu forma y tu fatiga.",
+    "action": "Ver entrenamiento",
+    "insights": "Datos de las series",
+    "shareTitle": "¿Orgulloso de esta actividad?",
+    "shareText": "Comparte tu esfuerzo y las observaciones de tu entrenador con tus amigos.",
+    "share": "Compartir entrenamiento",
+    "chat": "Chatear con el entrenador"
   }
 }

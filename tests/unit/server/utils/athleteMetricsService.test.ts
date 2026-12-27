@@ -355,12 +355,35 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
   it.each([
     ['its profile id', { sportProfileId: 'run', sportName: 'Renamed' }],
     ['only its profile name', { sportName: 'Run' }]
-  ])('keeps to the run profile by %s, whatever the workout is now', async (_case, target) => {
-    findUniqueWorkoutMock.mockResolvedValue({ type: 'Ride' })
+  ])('keeps to the run profile by %s', async (_case, target) => {
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'TrailRun' })
     await apply('LTHR', { oldValue: 170, newValue: 178, workoutId: 'edited', ...target })
 
     expect(updateUserMock).not.toHaveBeenCalled()
     expect(updatedProfiles()).toEqual(['run'])
+  })
+
+  it.each([
+    ['LTHR', 'Ride', { oldValue: 170, newValue: 178, sportProfileId: 'run' }],
+    ['LTHR', 'Ride', { oldValue: 170, newValue: 178, sportName: 'Run' }],
+    ['THRESHOLD_PACE', 'Wheelchair', { newValue: 250, sportProfileId: 'run' }],
+    ['THRESHOLD_PACE', 'WheelchairRun', { newValue: 250, sportProfileId: 'run' }],
+    ['THRESHOLD_PACE', 'Walk', { newValue: 250, sportProfileId: 'default' }],
+    [
+      'LTHR',
+      'Run',
+      { oldValue: 160, newValue: 172, workoutType: 'Walk', sportProfileId: 'default' }
+    ]
+  ])('refuses a %s whose activity is a %s now', async (metric, type, history) => {
+    findUniqueWorkoutMock.mockResolvedValue({ type })
+    await expectRefused(apply(metric, { ...history, workoutId: 'edited' }))
+  })
+
+  it('accepts a general value of a sport that got a profile since then', async () => {
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'Run' })
+    const history = { oldValue: 160, newValue: 172, workoutId: 'run', workoutType: 'Run' }
+    await apply('LTHR', { ...history, sportProfileId: 'default' })
+    expect(updatedProfiles()).toContain('default')
   })
 
   it.each(['FTP', 'LTHR', 'MAX_HR', 'THRESHOLD_PACE'])(

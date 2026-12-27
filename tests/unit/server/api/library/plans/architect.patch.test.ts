@@ -57,7 +57,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
       findMany: vi.fn(async (): Promise<any> => []),
       updateMany: vi.fn()
     },
-    planAdherence: { deleteMany: vi.fn() },
+    planAdherence: { deleteMany: vi.fn(), findMany: vi.fn(async (): Promise<any> => []) },
     user: { findUnique: vi.fn(async () => ({ timezone: 'UTC' })) },
     event: { findMany: vi.fn(async (): Promise<any> => []) },
     syncQueue: {
@@ -1045,7 +1045,8 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(queueMoved).toHaveBeenCalledWith('coach-1', ['w2'])
     expect(refreshFueling).toHaveBeenCalledWith(
       'coach-1',
-      ['2027-01-11', '2027-01-18', '2027-01-18', '2027-01-25'].map(day),
+      // First the session of week 1, whose duration the fixture stores nowhere, and the copied one
+      ['2027-01-04', '2027-01-11', '2027-01-11', '2027-01-18', '2027-01-18', '2027-01-25'].map(day),
       'PlanArchitect'
     )
     expect(result).not.toHaveProperty('raceBeforeLastWeek')
@@ -1068,7 +1069,7 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     plan.targetDate = day('2027-01-23')
     plan.goal = { targetDate: null, eventDate: null, events: [{ date: day('2027-01-23') }] }
     plan.blocks[1].weeks[0].workouts = [
-      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A' }),
+      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A', managedBy: 'USER' }),
       workout('listed', '2027-01-19', { dayIndex: 1 }),
       workout('done', '2027-01-20', { dayIndex: 2, completed: true })
     ]
@@ -1088,6 +1089,20 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     expect(vi.mocked(prisma.$executeRaw).mock.calls[0]).toContainEqual(['w3', 'listed', 'done'])
     expect(written(prisma.trainingPlan, 'plan-1').targetDate).toBeUndefined()
     expect(result).toMatchObject({ raceBeforeLastWeek: '2027-01-23' })
+  })
+
+  it('moves a race copied from a template with its week, as on the timeline', async () => {
+    plan.blocks[1].weeks[0].workouts = [
+      workout('w3', '2027-01-23', { dayIndex: 5, category: 'RACE_A', managedBy: 'COACH_WATTS' })
+    ]
+    const blocks = withCopyAt(2)
+    blocks[1]!.weeks[0]!.workouts = [
+      { ...sentWorkout, id: 'w3', dayIndex: 5, category: 'RACE_A' }
+    ] as any
+
+    await save(blocks)
+
+    expect(written(prisma.plannedWorkout, 'w3').date).toEqual(day('2027-01-30'))
   })
 
   describe('from an editor that may be older than the plan (CW-1441)', () => {
@@ -1133,6 +1148,10 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
       for (const older of [blocks, withoutWeek]) {
         await expect(save(older)).rejects.toMatchObject({ statusCode: 409 })
       }
+      const loaded = unchanged()
+      plan.blocks.push({ ...plan.blocks[0], id: 'empty', order: 9, weeks: [] })
+      await expect(save(loaded)).rejects.toMatchObject({ statusCode: 409 })
+      plan.blocks.pop()
       nothingWritten()
 
       expect(await saveSeen()).toMatchObject({ success: true })
@@ -1146,7 +1165,9 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
     })
 
     it('does not call a race moved that is still in its old week (CW-1446)', async () => {
-      plan.blocks[0].weeks[0].workouts = [workout('w1', '2027-01-06', { category: 'RACE_A' })]
+      plan.blocks[0].weeks[0].workouts = [
+        workout('w1', '2027-01-06', { category: 'RACE_A', managedBy: 'USER' })
+      ]
       const race = { ...sentWorkout, id: 'w1', dayIndex: 2, category: 'RACE_A' }
       const sent = (raceWeek: number) => {
         const blocks = unchanged()
@@ -1293,7 +1314,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     id: 'workout-1',
     structuredWorkout: structure as any
   }
-  const save = async (workout: object, before: object = {}) => {
+  const save = async (workout: object, before: object = {}, sendsNullLoads?: boolean) => {
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
       id: 'plan-1',
       userId: 'coach-1',
@@ -1306,6 +1327,7 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
       params: { id: 'plan-1' },
       body: {
         name: 'Renamed',
+        sendsNullLoads,
         blocks: [
           {
             ...baseBlockPayload,
@@ -1369,21 +1391,80 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
     )
     expect(markMoved).toHaveBeenCalledWith(prisma, 'coach-1', { id: { in: ['workout-1'] } })
     expect(queueMoved).toHaveBeenCalledWith('coach-1', ['workout-1'])
-    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledExactlyOnceWith({
-      where: { plannedWorkoutId: 'workout-1' }
-    })
+    expect(prisma.$queryRaw).toHaveBeenCalledWith(
+      expect.arrayContaining([expect.stringContaining('DELETE FROM "PlanAdherence"')]),
+      ['workout-1']
+    )
     expect(restartGeneration).not.toHaveBeenCalled()
+  })
+
+  it('discards after the commit only a comparison that it had to skip (CW-1476)', async () => {
+    await save({ durationSec: 5400 })
+    expect(prisma.planAdherence.deleteMany).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.planAdherence.findMany).mockResolvedValueOnce([{ id: 'locked' }] as any)
+    await save({ durationSec: 5400 })
+    expect(prisma.planAdherence.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ['locked'] } }
+    })
+  })
+
+  it('refreshes the fueling of a day whose session changed, was added or removed (CW-1476)', async () => {
+    const refreshed = () => refreshFueling.mock.lastCall![1]
+    const day = new Date('2027-01-04')
+    await save({ title: 'Renamed' })
+    expect(refreshed()).toEqual([])
+    await save({ durationSec: 7200 })
+    expect(refreshed()).toEqual([day])
+
+    // Another id: the stored session is removed, and a new one takes its day.
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValueOnce({ id: 'new' } as any)
+    vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+      id: 'plan-1',
+      userId: 'coach-1',
+      isTemplate: false,
+      startDate: day,
+      blocks: [{ id: 'block-1', weeks: [{ id: 'week-1', startDate: day, workouts: [stored] }] }]
+    } as any)
+    const { default: handler } =
+      await import('../../../../../../server/api/library/plans/[id]/architect.patch')
+    const { planRevision } = await import('../../../../../../server/utils/plans/plan-revision')
+    const plan = await prisma.trainingPlan.findFirst()
+    await (handler as any)({
+      params: { id: 'plan-1' },
+      body: {
+        revision: planRevision(plan as any),
+        blocks: [
+          {
+            ...baseBlockPayload,
+            id: 'block-1',
+            weeks: [
+              {
+                ...baseBlockPayload.weeks[0],
+                id: 'week-1',
+                workouts: [{ ...sent, id: 'temp-1', dayIndex: 2 }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    expect(refreshed()).toEqual([new Date('2027-01-06'), day])
   })
 
   it('starts the generation of a session without steps again for its new duration', async () => {
     const run = { mode: 'generate', source: 'user', createdAt: new Date(), startedAt: null }
     vi.mocked(prisma.workoutStructureGenerationRun.findFirst).mockResolvedValueOnce(run as any)
 
-    await save({ durationSec: 5400, structuredWorkout: null }, { structuredWorkout: null })
+    await save(
+      { durationSec: 5400, structuredWorkout: null },
+      { structuredWorkout: null, structureRevision: 2 }
+    )
 
     expect(restartGeneration).toHaveBeenCalledExactlyOnceWith({
       userId: 'coach-1',
       plannedWorkoutId: 'workout-1',
+      structureRevision: 2,
       run,
       keepOverrides: true
     })
@@ -1435,6 +1516,15 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
 
     expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 0 })).toMatchObject({ tss: 0 })
     expect(markMoved).not.toHaveBeenCalled()
+  })
+
+  it('stores a zero entered over the load of a session with steps', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockReturnValue({ data: { tss: 40 } } as any)
+
+    expect(await save({ tss: 0 }, { syncStatus: 'SYNCED', tss: 40 }, true)).toMatchObject({
+      tss: 0,
+      structuredWorkout: expect.objectContaining({ isLoadHandSet: true })
+    })
   })
 
   it('takes a plan without a description (CW-1460)', async () => {
@@ -1534,12 +1624,13 @@ describe('PATCH /api/library/plans/:id/architect sessions it did or did not chan
 
     it('starts a stopped generation again, and only once', async () => {
       const requestSnapshot = { restartAfterEdit: { keepOverrides: true } }
-      const withoutSteps = { structuredWorkout: null }
+      const withoutSteps = { structuredWorkout: null, structureRevision: 2 }
       await repeat(withoutSteps, { status: 'SUPERSEDED', requestSnapshot })
       expect(restartGeneration).toHaveBeenCalledExactlyOnceWith({
         userId: 'coach-1',
         plannedWorkoutId: 'workout-1',
-        run: { ...run, requestSnapshot },
+        structureRevision: 2,
+        run: expect.objectContaining({ ...run, requestSnapshot }),
         keepOverrides: true
       })
 

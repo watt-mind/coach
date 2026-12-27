@@ -1,9 +1,18 @@
-import { getGoalLiveMetric, resolveGoalCurrentValue } from '../../shared/goal-current-value'
+import {
+  getGoalLiveMetric,
+  getWeeklyMetric,
+  resolveGoalCurrentValue,
+  type GoalWeek,
+  type WeeklyMetric
+} from '../../shared/goal-current-value'
+import { getGoalProgress } from '../../shared/goal-progress'
 
 type GoalTarget = {
   type?: string | null
   title?: string | null
   metric?: string | null
+  status?: string | null
+  startValue?: number | null
   targetValue?: number | null
   currentValue?: number | null
 }
@@ -15,8 +24,7 @@ type AvailableDay = {
   evening?: boolean | null
 }
 
-/** The units that the goal form offers for a weekly commitment. */
-const WEEKLY_UNITS: Record<string, string> = {
+const WEEKLY_UNITS: Record<WeeklyMetric, string> = {
   hours: 'hours of training',
   workouts: 'workouts',
   tss: 'TSS'
@@ -41,6 +49,32 @@ function countAvailableDays(availability: AvailableDay[]): number {
 }
 
 /**
+ * How far a goal is, in brackets, for AI prompts; empty when its current value is not known. The
+ * numbers are those of the goal card.
+ */
+export function describeGoalProgress(
+  goal: GoalTarget,
+  live: { weight?: number | null; ftp?: number | null; week?: GoalWeek | null }
+): string {
+  const currentValue = resolveGoalCurrentValue(
+    { ...goal, currentValue: goal.currentValue ?? null },
+    live
+  )
+  const isWeekly = getWeeklyMetric(goal) !== null
+  if (currentValue === null || (!currentValue && !isWeekly)) return ''
+
+  const percent = getGoalProgress({ ...goal, currentValue })
+  const parts = [
+    isWeekly
+      ? `Completed this week since Monday: ${round(currentValue)}`
+      : `Current: ${round(currentValue)}`,
+    !isWeekly && goal.startValue && `Start: ${round(goal.startValue)}`,
+    percent !== null && `Progress: ${percent}%`
+  ]
+  return ` (${parts.filter(Boolean).join(', ')})`
+}
+
+/**
  * The number a goal aims for, for AI prompts; empty for a goal without one. With `availability`,
  * a weekly commitment also says how far the plan may go to meet it. The current value is only
  * given with `profile`, because the stored one of a weight or FTP goal can be out of date.
@@ -57,7 +91,8 @@ export function describeGoalTarget(
   const metric = goal.metric?.trim()
 
   if (goal.type === 'CONSISTENCY') {
-    const weeklyUnit = metric && WEEKLY_UNITS[metric.toLowerCase()]
+    const weeklyMetric = getWeeklyMetric(goal)
+    const weeklyUnit = weeklyMetric && WEEKLY_UNITS[weeklyMetric]
     // Suggested goals name their own metric, which can count something else than weeks.
     const commitment =
       metric && !weeklyUnit
@@ -75,10 +110,5 @@ export function describeGoalTarget(
 
   const liveMetric = getGoalLiveMetric(goal)
   const name = metric || (liveMetric && LIVE_METRIC_NAMES[liveMetric])
-  const current =
-    options.profile &&
-    resolveGoalCurrentValue({ ...goal, currentValue: goal.currentValue ?? null }, options.profile)
-  return `Target: ${name ? `${name} = ${target}` : `${target} ${NO_UNIT}`}${
-    current ? ` (Current: ${round(current)})` : ''
-  }`
+  return `Target: ${name ? `${name} = ${target}` : `${target} ${NO_UNIT}`}${options.profile ? describeGoalProgress(goal, options.profile) : ''}`
 }

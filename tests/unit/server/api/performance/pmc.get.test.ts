@@ -293,4 +293,22 @@ describe('GET /api/performance/pmc', () => {
     expect(data).toHaveLength(1)
     expect(summary.avgTSS).toBe(0)
   })
+
+  it('leaves workouts with TRIMP alone out of the values called TSS', async () => {
+    const handler = await getHandler()
+    const { calculatePMCForDateRange, getInitialPMCValues } =
+      await import('../../../../../server/utils/training-stress')
+    vi.mocked(getCurrentFitnessSummary).mockResolvedValue({ formStatus: {} } as any)
+    vi.mocked(getInitialPMCValues).mockResolvedValue({ ctl: 0, atl: 0 })
+    const date = new Date('2026-03-09T00:00:00Z')
+    const day = { date, ctl: 5, atl: 9, tsb: -4, tss: 140, workoutCount: 2 }
+    vi.mocked(calculatePMCForDateRange).mockResolvedValue([
+      { ...day, trimpLoad: 60, trimpWorkoutCount: 1 }
+    ])
+
+    const { data, summary } = await handler({ query: { days: '7' } } as any)
+
+    expect(summary).toMatchObject({ weeklyTSS: 80, avgTSS: 80 })
+    expect(data[0]).toMatchObject({ ctl: 5, tss: 80, workoutCount: 1 })
+  })
 })

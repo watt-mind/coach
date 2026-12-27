@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateEnergyTimeline,
-  calculateGlycogenState
+  calculateGlycogenState,
+  hasLoggedNutritionData
 } from '../../../../../server/utils/nutrition-domain/metabolic-simulation'
 import { summariseIntakeConfidence } from '../../../../../server/utils/nutrition/intake-confidence'
 
@@ -258,5 +259,48 @@ describe('water before a ride', () => {
 
   it('still lets food stand for the meal', () => {
     expect(meals({ snacks: [drink({ name: 'Bar', carbs: 40, calories: 200 })] })).toEqual([])
+  })
+})
+
+describe('food logged during a long ride (CW-1480)', () => {
+  const window = (type: string, start: string, end: string, targetCarbs: number) => ({
+    type,
+    windowKey: `${type}#1`,
+    startTime: `${DATE}T${start}:00Z`,
+    endTime: `${DATE}T${end}:00Z`,
+    targetCarbs
+  })
+  const fuelingPlan = { windows: [window('INTRA_WORKOUT', '10:00', '15:00', 300)] }
+  const drink = (time: string, carbs: number) => ({
+    name: 'Mix',
+    carbs,
+    calories: carbs * 4,
+    logged_at: `${DATE}T${time}:00Z`
+  })
+  const meals = (snacks: object[], now = PAST_NOW) =>
+    run({ fuelingPlan, snacks }, [], now)
+      .filter((p) => p.eventType === 'meal')
+      .map((p) => [p.time, p.event, p.eventCarbs])
+
+  it.each(['10:15', '12:30', '14:45'])('stands for the plan when logged at %s', (time) => {
+    expect(meals([drink(time, 300)])).toEqual([[time, 'Mix', 300]])
+  })
+
+  it('keeps the rest of the plan for a ride that is still going on', () => {
+    expect(meals([drink('12:30', 100)], new Date(`${DATE}T13:00:00Z`))).toEqual([
+      ['12:30', 'Mix', 100],
+      ['13:00', 'Planned INTRA_WORKOUT', 200]
+    ])
+    expect(meals([drink('12:30', 100)])).toEqual([['12:30', 'Mix', 100]])
+  })
+})
+
+describe('hasLoggedNutritionData', () => {
+  it('does not take water for food', () => {
+    const water = { name: 'Water', entryType: 'HYDRATION', carbs: 0, water_ml: 250 }
+    expect(hasLoggedNutritionData({ snacks: [water] })).toBe(false)
+    expect(hasLoggedNutritionData({ snacks: [{ name: 'Water', fluidMl: 250 }] })).toBe(false)
+    expect(hasLoggedNutritionData({ snacks: [{ ...water, carbs: 30 }] })).toBe(true)
+    expect(hasLoggedNutritionData({ snacks: [water], lunch: [{ name: 'Rice' }] })).toBe(true)
   })
 })

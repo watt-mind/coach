@@ -52,6 +52,7 @@ defineRouteMeta({
 const MAX_SAVE_ATTEMPTS = 3
 
 export default defineEventHandler(async (event) => {
+  const receivedAt = new Date()
   const session = await getServerSession(event)
 
   if (!session?.user) {
@@ -97,14 +98,16 @@ export default defineEventHandler(async (event) => {
   // Let's assume full object return is fine or we should modify the repo.
   // The client likely expects just the updated fields or the full object.
   // Given the API contract returns { workout: updatedWorkout }, full object is safe.
-  // Saving the same note again must not date it after the analysis that has read it
+  // Saving the same note again must not date it after the analysis that has read it.
+  // A note has the date of its request, so that the later request wins, whichever is saved first.
   const save = async () => {
     for (let attempt = 1; ; attempt++) {
+      if (workout.notesUpdatedAt && new Date(workout.notesUpdatedAt) > receivedAt) return null
       const isSameNote = noteText(workout.notes) === noteText(notes)
       try {
         return await workoutRepository.update(
           workoutId,
-          { notes, ...(isSameNote ? {} : { notesUpdatedAt: new Date() }) },
+          { notes, ...(isSameNote ? {} : { notesUpdatedAt: receivedAt }) },
           { notes: workout.notes }
         )
       } catch (error: any) {

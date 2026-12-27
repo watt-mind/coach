@@ -32,6 +32,14 @@ it('compares descending HRV data with the oldest week', async () => {
   expect(vm.hrvTrend).toBe(25)
 })
 
+it('shows a moved weight without a record in the chart, not in the table', async () => {
+  const { vm } = await page()
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = [{ id: null, date: endDate.toISOString(), weight: 70 }]
+  expect(vm.chartDataByKey.weight.datasets[0].data).toEqual([70])
+  expect(vm.tableWellness).toEqual([])
+})
+
 it('keeps the newest period when a slow request finishes last', async () => {
   const { vm, requests } = await page()
   vm.selectedPeriod = 90

@@ -183,6 +183,18 @@ describe('steps of a library template', () => {
   })
 })
 
+it('keeps a load of 0 entered for a new template with intervals', async () => {
+  h.create.mockClear()
+  h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
+  const power = { value: 0.8, units: '%' }
+  const steps = [{ type: 'Active', name: 'Steady', durationSeconds: 3600, power }]
+  await create({ body: { title: 'Zero', type: 'Ride', tss: 0, structuredWorkout: { steps } } })
+  expect(h.create.mock.calls[0]![0].data).toMatchObject({
+    tss: 0,
+    structuredWorkout: { isLoadHandSet: true }
+  })
+})
+
 it('refuses to overwrite a template moved by another tab', async () => {
   h.findFirst.mockResolvedValue(template())
   h.update.mockImplementationOnce(async ({ where }) => {
@@ -195,4 +207,18 @@ it('refuses to overwrite a template moved by another tab', async () => {
       body: { title: 'Renamed', folderId: null, expectedUpdatedAt: new Date(0).toISOString() }
     })
   ).rejects.toMatchObject({ statusCode: 409 })
+})
+
+it('keeps the intervals of a new ride template sent with an empty exercise list', async () => {
+  h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
+  h.create.mockClear()
+  const interval = { type: 'Active', durationSeconds: 600, power: { value: 0.8, units: '%' } }
+
+  await create({
+    body: { title: 'Ride', type: 'Ride', structuredWorkout: { steps: [interval], exercises: [] } }
+  })
+
+  const { structuredWorkout } = h.create.mock.calls[0]![0].data
+  expect(structuredWorkout.blocks).toBeUndefined()
+  expect(structuredWorkout.steps[0].power).toMatchObject({ value: 0.8 })
 })

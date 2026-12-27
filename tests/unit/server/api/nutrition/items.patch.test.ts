@@ -102,6 +102,23 @@ describe('PATCH /api/nutrition/:id/items', () => {
     expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
   })
 
+  it.each([true, undefined])(
+    'stores whether the meal of new food was chosen: %s',
+    async (chosen) => {
+      vi.mocked(nutritionRepository.getById).mockResolvedValue(baseNutrition() as any)
+      vi.mocked(nutritionRepository.updateWithVersionCheck).mockResolvedValue(
+        baseNutrition() as any
+      )
+      const { items } = (await (
+        await getHandler()
+      )({
+        params: { id: 'n1' },
+        body: { action: 'add', mealType: 'lunch', mealChosen: chosen, item: { name: 'Rice' } }
+      } as any)) as any
+      expect(items.at(-1).mealChosen).toBe(chosen)
+    }
+  )
+
   describe('cross-meal move (action: update)', () => {
     it('commits the source-meal removal and target-meal addition as a single atomic write', async () => {
       const nutrition = baseNutrition()

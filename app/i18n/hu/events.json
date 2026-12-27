@@ -37,6 +37,7 @@
   "page_detail_start_time": "Rajt időpontja",
   "page_detail_status_done": "Kész",
   "page_detail_status_active": "Aktív",
+  "page_detail_status_archived": "Archivált",
   "page_detail_visit_website": "Weboldal megnyitása",
   "page_meta_description": "Kezeld a versenynaptáradat és az edzésmérföldköveidet.",
   "form_title": "Esemény neve",

@@ -43,6 +43,12 @@ const parseSeconds = (raw: any, fallbackSeconds: number) => {
   if (!restText) return fallbackSeconds
   const mmss = parseMmSsToSeconds(restText)
   if (mmss !== null) return mmss
+  // "1m30s" is one time, not its minutes alone.
+  const compound =
+    /^(?:(\d+)\s*h\s*)?(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+)\s*s(?:ec(?:ond)?s?)?\b/.exec(restText)
+  if (compound) {
+    return Number(compound[1] || 0) * 3600 + Number(compound[2]) * 60 + Number(compound[3])
+  }
   // The unit follows the number: "30 s max" is no time in minutes.
   if (/^[\d.]+(\s*[-–]\s*[\d.]+)?\s*m(?!s)/.test(restText)) {
     return (parseFloat(restText) || 0) * 60
@@ -54,11 +60,22 @@ const parseSeconds = (raw: any, fallbackSeconds: number) => {
 /** Seconds that the sets of a strength exercise take, in the editor and when saving. */
 export function estimateStrengthExerciseDurationSec(exercise: any) {
   const distanceToMeters = (value: any, prescriptionMode: any): number | null => {
-    const text = typeof value === 'string' ? value : String(value || '')
-    const match = text.match(/(\d+(\.\d+)?)/)
+    // A comma can be the decimal sign, as in the export.
+    const text = String(value || '').replace(/,/g, '.')
+    const match = text.match(/(\d+(?:\.\d+)?)(?:\s*(km|miles?|mi|meters?|m|ft|yd)(?![a-z]))?/i)
     const n = match ? Number(match[1]) : NaN
     if (!Number.isFinite(n) || n <= 0) return null
-    const mode = String(prescriptionMode || '').trim()
+    // A unit written with the value counts, as in the export.
+    const unit = match![2]?.toLowerCase()
+    const mode = !unit
+      ? String(prescriptionMode || '').trim()
+      : unit === 'km'
+        ? 'distance_km'
+        : unit.startsWith('mi')
+          ? 'distance_miles'
+          : unit.startsWith('m')
+            ? 'distance_meters'
+            : `distance_${unit}`
     if (mode === 'distance_meters') return n
     if (mode === 'distance_km') return n * 1000
     if (mode === 'distance_ft') return n * 0.3048

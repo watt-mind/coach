@@ -645,6 +645,14 @@ describe('calculate-workout-stress', () => {
       expect(dispatchTask).not.toHaveBeenCalled()
     })
 
+    it('are requested again when the job cannot be dispatched', async () => {
+      vi.mocked(dispatchTask).mockRejectedValueOnce(new Error('offline'))
+
+      await scheduleStressRecalculation('user-1', new Date('2026-03-02'))
+
+      expect(dispatchTask).toHaveBeenCalledTimes(2)
+    })
+
     it('do not fail the import when the recalculation cannot be scheduled', async () => {
       add('x', '2026-03-02', 40)
       add('old', '2026-03-10', 60, stale)

@@ -36,6 +36,7 @@ vi.mock('../../../../../../server/utils/db', () => {
     syncQueue: { createMany: mocks.queueMany },
     user: { findUnique: vi.fn(async () => ({ timezone: mocks.timezone })) },
     trainingWeek: { findMany: mocks.findWeeks },
+    event: { findMany: async () => [{ externalId: '900' }] },
     integration: { findUnique: mocks.findIntegration, findFirst: mocks.findIntegration },
     plannedWorkout: {
       findMany: mocks.findMany,
@@ -61,6 +62,9 @@ const future = async () =>
   (await import('../../../../../../server/api/plans/workouts/future.delete')).default
 const orphaned = async () =>
   (await import('../../../../../../server/api/plans/workouts/orphaned.delete')).default
+
+/** The races that ending a plan leaves on the calendar. */
+const isNoRace = expect.objectContaining({ externalId: { notIn: ['900'] } })
 
 describe('clear schedule endpoints', () => {
   beforeEach(() => {
@@ -273,7 +277,7 @@ describe('clear schedule endpoints', () => {
           { trainingWeekId: null },
           { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
         ],
-        AND: [NOT_COMPLETED]
+        AND: [NOT_COMPLETED, isNoRace]
       }
     })
     expect(result).toMatchObject({ localCount: 2, pendingCount: 1 })
@@ -344,6 +348,15 @@ describe('clear schedule endpoints', () => {
     )({} as any)
     const planOrphans = mocks.findMany.mock.calls[0]![0].where.OR[1]
     expect(planOrphans.trainingWeek).toEqual(notTemplate)
+  })
+
+  it('keeps the races that an ended plan left behind (CW-1479)', async () => {
+    mocks.findMany.mockClear()
+    await (
+      await orphaned()
+    )({} as any)
+    const orphanReads = mocks.findMany.mock.calls.slice(0, 2).map(([query]) => query.where.AND)
+    expect(orphanReads).toEqual(Array(2).fill([NOT_COMPLETED, isNoRace]))
   })
 
   it("uses the athlete's local day for orphans without a plan", async () => {

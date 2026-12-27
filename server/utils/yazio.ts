@@ -71,6 +71,7 @@ export interface YazioRecipePortion {
   serving?: string | null
   amount?: number | null
   serving_quantity?: number | null
+  portion_count?: number | null
   nutrients?: Record<string, number> | null
   recipe?: {
     name?: string
@@ -227,18 +228,10 @@ function getMealSummaryMacros(summaryMeals: any, mealTime: MealGroupKey): MacroT
   return extractMacroFields(summaryMeals?.[mealSummaryKey]?.nutrients || null)
 }
 
+/** The number of portions eaten, which can be a fraction of one. */
 function getRecipePortionWeight(item: YazioRecipePortion): number {
-  const portionCount =
-    typeof (item as any).portion_count === 'number' && Number.isFinite((item as any).portion_count)
-      ? (item as any).portion_count
-      : 0
-  const amount = typeof item.amount === 'number' && Number.isFinite(item.amount) ? item.amount : 0
-  const servingQuantity =
-    typeof item.serving_quantity === 'number' && Number.isFinite(item.serving_quantity)
-      ? item.serving_quantity
-      : 0
-
-  return Math.max(portionCount, amount, servingQuantity, 1)
+  const counts = [item.portion_count, item.amount, item.serving_quantity]
+  return counts.find((count): count is number => Number.isFinite(count) && Number(count) > 0) ?? 1
 }
 
 /** Throws an error that can be shown to the athlete when the password cannot be decrypted. */
@@ -644,8 +637,11 @@ export function normalizeYazioData(
       product_name: name,
       product_brand: null,
       serving: item.serving ?? null,
-      amount: item.amount ?? item.serving_quantity ?? null,
+      amount: item.amount ?? item.portion_count ?? item.serving_quantity ?? null,
+      // Without a serving label the amount counts portions, not grams
+      ...(item.serving ? {} : { unit: 'serving' }),
       serving_quantity: item.serving_quantity ?? null,
+      portion_count: item.portion_count ?? null,
       source: 'yazio',
       yazioTimeDerived: true,
       yazioMealDerived: true,

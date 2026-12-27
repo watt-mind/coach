@@ -386,3 +386,28 @@ describe('FTP stream storage compatibility', () => {
     })
   })
 })
+
+describe('FTP evolution of the last days', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    queryState.profiles = []
+    vi.stubGlobal('defineRouteMeta', vi.fn())
+  })
+
+  it('covers the asked days only and reports an unchanged FTP as 0', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-26T12:00:00Z'), toFake: ['Date'] })
+    queryState.query = { days: '7', includeEstimates: 'false' }
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      { id: 'ride', type: 'Ride', date: new Date('2026-12-24T10:00:00Z'), ftp: 280 }
+    ] as any)
+
+    const handler = (await import('../../../../../server/api/performance/ftp-evolution.get'))
+      .default
+    const result = await handler({} as any).finally(() => vi.useRealTimers())
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      startDate: new Date('2026-12-20T00:00:00Z')
+    })
+    expect(result.summary.improvement).toBe(0)
+  })
+})

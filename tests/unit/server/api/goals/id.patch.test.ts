@@ -41,6 +41,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+vi.mock('../../../../../server/utils/goal-live-values', () => ({
+  loadGoalProfile: async () => ({ ftp: 210, weight: 70 })
+}))
+
 const getHandler = async () => (await import('../../../../../server/api/goals/[id].patch')).default
 
 const ownedGoal = {
@@ -86,6 +90,28 @@ describe('PATCH /api/goals/:id event IDOR', () => {
         body: { type: 'EVENT', eventIds: [] }
       } as any)
     ).rejects.toMatchObject({ statusCode: 400 })
+  })
+  it('also when the request leaves the events out, but not when it brings one', async () => {
+    const goal = { ...ownedGoal, type: 'PERFORMANCE' }
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue(goal as any)
+    vi.mocked(prisma.event.create).mockResolvedValue({ id: 'new', date: new Date() } as any)
+    const patch = async (body: any) =>
+      (await getHandler())({ context: { params: { id: 'goal-1' } }, body } as any)
+
+    await expect(patch({ type: 'EVENT' })).rejects.toMatchObject({ statusCode: 400 })
+    await expect(patch({ type: 'EVENT', eventData: { title: 'Race' } })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+    await expect(
+      patch({ type: 'EVENT', eventData: { title: 'Race', date: '2027-05-01' } })
+    ).resolves.toMatchObject({ success: true })
+
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...goal,
+      events: [{ id: 'race' }]
+    } as any)
+    await expect(patch({ type: 'EVENT' })).resolves.toMatchObject({ success: true })
   })
   it('rejects removing the last event from an event goal', async () => {
     vi.mocked(prisma.goal.findUnique).mockResolvedValue({
@@ -247,6 +273,10 @@ describe('PATCH /api/goals/:id editable fields', () => {
   })
 
   it('preserves every editable field and converts both dates', async () => {
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({
+      ...ownedGoal,
+      events: [{ id: 'race' }]
+    } as any)
     const handler = await getHandler()
     const edits = {
       type: 'EVENT',
@@ -279,6 +309,39 @@ describe('PATCH /api/goals/:id editable fields', () => {
         updatedAt: expect.any(Date)
       }
     })
+  })
+
+  it('starts a goal with another metric anew, and lets a goal that ends keep its value', async () => {
+    const stored = {
+      ...ownedGoal,
+      type: 'PERFORMANCE',
+      status: 'ACTIVE',
+      metric: 'VO2 Max',
+      startValue: 50,
+      currentValue: 52
+    }
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue(stored as any)
+    const saved = async (body: any) => {
+      vi.mocked(prisma.goal.update).mockClear()
+      await (
+        await getHandler()
+      )({ context: { params: { id: 'goal-1' } }, body } as any)
+      return vi.mocked(prisma.goal.update).mock.calls[0]![0].data
+    }
+
+    expect(await saved({ metric: 'FTP (Watts)', targetValue: 250 })).toMatchObject({
+      startValue: 210,
+      currentValue: 210
+    })
+    expect(await saved({ metric: 'Max Heart Rate' })).toMatchObject({
+      startValue: null,
+      currentValue: null
+    })
+    expect(await saved({ metric: 'VO2 Max', targetValue: 60 })).not.toHaveProperty('startValue')
+
+    vi.mocked(prisma.goal.findUnique).mockResolvedValue({ ...stored, metric: 'FTP' } as any)
+    expect(await saved({ status: 'COMPLETED' })).toMatchObject({ currentValue: 210 })
+    expect(await saved({ title: 'Other' })).not.toHaveProperty('currentValue')
   })
 
   it('refuses a blank title and a changed deadline in the past, not old values', async () => {

@@ -4,7 +4,7 @@
     <div class="grid grid-cols-3 gap-3">
       <UiStatCard
         flat
-        label="eFTP"
+        label="FTP"
         :value="ftpData?.summary?.currentFTP || '-'"
         :unit="ftpData?.summary?.currentFTP ? 'W' : undefined"
         :loading="loadingFTP"

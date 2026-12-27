@@ -19,7 +19,8 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
-    bodyMeasurementEntry: { findMany: vi.fn() },
+    bodyMeasurementEntry: { findMany: vi.fn(async () => []) },
+    wellness: { findMany: vi.fn(async () => []) },
     llmUsage: {
       findMany: vi.fn()
     }
@@ -119,6 +120,34 @@ describe('GET /api/wellness', () => {
     const handler = await getHandler()
 
     expect(await handler({ query: {} } as any)).toMatchObject([{ weight: 72 }])
+  })
+
+  it('adds a weight that was moved to a day without a record to the chart data only', async () => {
+    const moved = {
+      userId: 'user-1',
+      sourceRefId: 'w-1',
+      metricKey: 'weight',
+      value: 70,
+      recordedAt: new Date('2026-07-02T09:00:00.000Z'),
+      customMetrics: { userEdited: true }
+    }
+    vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([moved] as any)
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([
+      { id: 'w-1', date: new Date('2026-07-01'), weight: null }
+    ] as any)
+    const handler = await getHandler()
+    const weights = async (query: object) =>
+      ((await handler({ query } as any)) as any[]).map(({ id, weight }) => [id, weight])
+
+    try {
+      expect(await weights({ compact: 'true' })).toEqual([
+        [null, 70],
+        ['w-1', null]
+      ])
+      expect(await weights({})).toEqual([['w-1', null]])
+    } finally {
+      vi.mocked(prisma.bodyMeasurementEntry.findMany).mockResolvedValue([])
+    }
   })
 
   it('defaults to the last 90 days when startDate/endDate are omitted', async () => {

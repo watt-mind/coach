@@ -7,6 +7,7 @@ import {
 } from '../../server/utils/workout-analysis-facts'
 import { formatStrengthWorkoutText } from '../../server/utils/strength-exercise-library'
 import { weightToKg } from '../../server/utils/strength-intensity'
+import { expandWallRests } from '../../shared/planned-wall-rests'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
 import {
   plannedStepDurationSeconds,
@@ -278,16 +279,33 @@ export function formatCompletedExercisesForPrompt(exercises: any[] | null | unde
     .join('\n')
 }
 
+/**
+ * Adherence facts skip steps without a time or a distance and know nothing of the rests at the wall,
+ * so neither takes a number.
+ */
+function markNumberedSteps(step: any): any {
+  if (!step || typeof step !== 'object') return step
+  if (step.steps?.length) return { ...step, steps: step.steps.map(markNumberedSteps) }
+  const isNumbered = plannedStepDurationSeconds(step) > 0 || Number(step.distance) > 0
+  return { ...step, isNumbered }
+}
+
 export function formatStructuredPlanForPrompt(
   structuredWorkout: unknown,
-  options: { ftp?: number | null; workoutType?: string | null } = {}
+  options: {
+    ftp?: number | null
+    thresholdPace?: number | null
+    workoutType?: string | null
+  } = {}
 ): string {
   if (isStrengthStructure(structuredWorkout)) return formatStrengthPlan(structuredWorkout)
 
   const steps = extractTopLevelSteps(structuredWorkout)
   if (!steps.length) return 'N/A'
 
-  const flattened = traversePlannedSteps(steps)
+  const flattened = traversePlannedSteps(
+    expandWallRests(steps.map(markNumberedSteps), { thresholdPace: options.thresholdPace })
+  )
   if (!flattened.length) return 'N/A'
 
   let stepNumber = 0
@@ -298,8 +316,7 @@ export function formatStructuredPlanForPrompt(
 
       const { step } = row
       const seconds = plannedStepDurationSeconds(step)
-      // Adherence facts skip steps without a time or a distance, so they do not take a number.
-      const label = seconds > 0 || Number(step.distance) > 0 ? `Step ${++stepNumber}` : '-'
+      const label = step.isNumbered ? `Step ${++stepNumber}` : '-'
       const type = step.type || 'Interval'
       const target = extractTarget(step, options.ftp)
       const cadence = extractCadence(step, options.workoutType)

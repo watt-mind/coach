@@ -29,6 +29,7 @@ vi.mock('../../../server/utils/db', () => ({
     goal: { findMany: vi.fn() },
     weeklyTrainingPlan: { findFirst: vi.fn() },
     event: { findMany: vi.fn() },
+    userNutritionSettings: { findUnique: vi.fn() },
     activityRecommendation: { update: vi.fn() }
   }
 }))

@@ -13,6 +13,7 @@ vi.mock('../../../../server/utils/db', () => ({
     $transaction: vi.fn(),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
+    event: { findMany: vi.fn(async () => []) },
     trainingBlock: {
       findMany: vi.fn()
     },
@@ -144,6 +145,29 @@ describe('Plan Logic Utils', () => {
       else await expect(shift).rejects.toMatchObject({ statusCode: 409 })
     })
 
+    it('leaves the races of the athlete on their day, but not a race copied from a template (CW-1476)', async () => {
+      const session = (id: string, values: object = {}) => ({
+        id,
+        userId: 'user1',
+        externalId: id,
+        category: null,
+        managedBy: 'COACH_WATTS',
+        date: today,
+        ...values
+      })
+      vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([{ id: 'block1' }] as any)
+      vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([{ id: 'week1' }] as any)
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+        session('ride'),
+        session('with-event'),
+        session('imported', { category: 'RACE_A', managedBy: 'USER' }),
+        session('copied', { category: 'RACE_A' })
+      ] as any)
+      vi.mocked(prisma.event.findMany).mockResolvedValueOnce([{ externalId: 'with-event' }] as any)
+
+      expect(await shiftPlanDates('plan1', 1, 7, today)).toEqual(['ride', 'copied'])
+    })
+
     it('locks the workouts before it checks which ones are open', async () => {
       vi.mocked(prisma.trainingBlock.findMany).mockResolvedValue([{ id: 'block1' }] as any)
       vi.mocked(prisma.trainingWeek.findMany).mockResolvedValue([{ id: 'week1' }] as any)
@@ -167,6 +191,7 @@ describe('Plan Logic Utils', () => {
       const tx = {
         $executeRaw: vi.fn(),
         $queryRaw: vi.fn(),
+        event: { findMany: vi.fn(async () => []) },
         trainingBlock: { findMany: vi.fn().mockResolvedValue([{ id: 'block1' }]) },
         trainingWeek: { findMany: vi.fn().mockResolvedValue([{ id: 'week1' }]) },
         plannedWorkout: { findMany: vi.fn().mockResolvedValue([{ id: 'workout1', date: today }]) }

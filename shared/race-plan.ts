@@ -247,22 +247,24 @@ export function raceTarget(
   distanceM: number
 ): Pick<RacePlan, 'target' | 'unlikelyDuration'> {
   const { fastSec, slowSec } = prediction
-  const likelySec = prediction.shortLongestRunM !== null ? slowSec : prediction.middleSec
+  // 0 when there was no run at all, which is short too.
+  const isLongRunShort = prediction.shortLongestRunM !== null
+  const likelySec = isLongRunShort ? slowSec : prediction.middleSec
   if (!(expectedSec > 0)) {
     return { target: { seconds: likelySec, source: 'prediction' }, unlikelyDuration: null }
   }
 
-  const { basis, middleSec, shortLongestRunM } = prediction
+  const { basis, middleSec } = prediction
   const isBeyondHalf = distanceM > HALF_MARATHON_M
   let limitSec = isBeyondHalf ? fastSec : Math.min(fastSec, middleSec * 0.85)
-  if (shortLongestRunM !== null) limitSec = middleSec * 0.95
+  if (isLongRunShort) limitSec = middleSec * 0.95
   // Nobody holds the pace of a shorter run for a longer race.
   if (distanceM > basis.distanceM * 1.02) {
     limitSec = Math.max(limitSec, (basis.durationSec * distanceM) / basis.distanceM)
   }
 
   const isFollowed = expectedSec >= limitSec
-  const likelyFromSec = shortLongestRunM !== null ? middleSec : fastSec
+  const likelyFromSec = isLongRunShort ? middleSec : fastSec
   const isLikely = isFollowed && expectedSec >= likelyFromSec && expectedSec <= slowSec
   return {
     target: isFollowed
@@ -308,6 +310,41 @@ function carbsPerHour(seconds: number, limit: number) {
   return Math.min(90, limit)
 }
 
+/** For an athlete who did not set one. */
+export const DEFAULT_SWEAT_RATE_LPH = 0.8
+
+/** What to drink on the way, and the sodium that goes with it. */
+export function raceFluid(options: {
+  seconds: number
+  weightKg: number | null
+  sweatRateLph: number
+  sodiumMgPerLiter: number
+}) {
+  const { seconds, weightKg } = options
+  // Drinking more than is sweated out is the bigger danger, most of all for light and slow athletes.
+  const isAtRisk = seconds > 4 * HOUR || (weightKg !== null && weightKg < 60)
+  const limit = Math.min(options.sweatRateLph, isAtRisk ? 0.6 : 0.8) * 1000
+  const perHourMl = { low: roundTo(limit / 2, 50), high: roundTo(limit, 50) }
+  const sodium = (options.sodiumMgPerLiter * (perHourMl.low + perHourMl.high)) / 2 / 1000
+  return { perHourMl, sodiumPerHourMg: roundTo(sodium, 50) }
+}
+
+function carbsForWeight(weightKg: number | null, low: number, high: number) {
+  // Nobody needs more than about 800 g a day, however heavy they are.
+  const eatingWeight = Math.min(weightKg ?? 0, 80)
+  return eatingWeight > 0
+    ? { low: roundTo(low * eatingWeight, 10), high: roundTo(high * eatingWeight, 10) }
+    : null
+}
+
+/** How many days before a long race the carbohydrate stores are filled. */
+export const RACE_LOADING_DAYS = 2
+
+/** Grams a day on the days before a race; null when the race is too short for it. */
+export function raceLoadingCarbs(seconds: number, weightKg: number | null) {
+  return seconds >= CARB_LOADING_FROM_SEC ? carbsForWeight(weightKg, 8, 10) : null
+}
+
 export function raceFueling(options: {
   seconds: number
   weightKg: number | null
@@ -319,20 +356,7 @@ export function raceFueling(options: {
   // Rounding must not lift either number over the athlete's maximum.
   const limit = options.carbLimitPerHour
   const carbs = Math.min(roundTo(carbsPerHour(seconds, limit), 5), limit)
-
-  // Drinking more than is sweated out is the bigger danger, most of all for light and slow athletes.
-  const isAtRisk = seconds > 4 * HOUR || (weightKg !== null && weightKg < 60)
-  const high = Math.min(options.sweatRateLph, isAtRisk ? 0.6 : 0.8) * 1000
-  const fluid = { low: roundTo(high / 2, 50), high: roundTo(high, 50) }
-  const sodium = (options.sodiumMgPerLiter * (fluid.low + fluid.high)) / 2 / 1000
-
-  // Nobody needs more than about 800 g a day, however heavy they are.
-  const eatingWeight = Math.min(weightKg ?? 0, 80)
-  const perKg = (low: number, up: number) =>
-    eatingWeight > 0
-      ? { low: roundTo(low * eatingWeight, 10), high: roundTo(up * eatingWeight, 10) }
-      : null
-  const hasCarbLoading = seconds >= CARB_LOADING_FROM_SEC
+  const fluid = raceFluid(options)
 
   return {
     isShort: seconds < 0.75 * HOUR,
@@ -341,11 +365,12 @@ export function raceFueling(options: {
       roundTo((carbs * seconds) / HOUR, 5),
       Math.floor((limit * seconds) / HOUR)
     ),
-    fluidPerHourMl: seconds >= 0.75 * HOUR ? fluid : null,
-    sodiumPerHourMg: seconds >= 2 * HOUR ? roundTo(sodium, 50) : null,
-    mealCarbs: seconds >= 1.25 * HOUR ? perKg(2, 3) : perKg(1, 2),
-    loadingCarbsPerDay: hasCarbLoading ? perKg(8, 10) : null,
-    hasCarbLoading
+    fluidPerHourMl: seconds >= 0.75 * HOUR ? fluid.perHourMl : null,
+    sodiumPerHourMg: seconds >= 2 * HOUR ? fluid.sodiumPerHourMg : null,
+    mealCarbs:
+      seconds >= 1.25 * HOUR ? carbsForWeight(weightKg, 2, 3) : carbsForWeight(weightKg, 1, 2),
+    loadingCarbsPerDay: raceLoadingCarbs(seconds, weightKg),
+    hasCarbLoading: seconds >= CARB_LOADING_FROM_SEC
   }
 }
 
@@ -363,7 +388,9 @@ export function raceWeek(options: {
   // A C race is part of the training.
   if (options.priority !== 'C') steps.push({ step: 'taper', daysBefore: 7 })
   steps.push({ step: 'gear', daysBefore: 3 })
-  if (hasNutrition && options.hasCarbLoading) steps.push({ step: 'carbs', daysBefore: 2 })
+  if (hasNutrition && options.hasCarbLoading) {
+    steps.push({ step: 'carbs', daysBefore: RACE_LOADING_DAYS })
+  }
   steps.push({ step: 'logistics', daysBefore: 1 })
   if (hasNutrition) steps.push({ step: 'breakfast', daysBefore: 0 })
   if (!FAST_START.test((options.subType ?? '').replaceAll('_', ' '))) {

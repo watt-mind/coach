@@ -207,6 +207,7 @@
   "bests_summary_swimming": "Плавание",
   "chart_load_failed": "Не удалось загрузить кривую мощности",
   "chart_empty": "Пока нет данных",
+  "chart_last_near_best": "Последнее усилие, близкое к лучшему: {time}",
   "chart_power": "Мощность",
   "chart_heart_rate": "Пульс",
   "ftp_message_aging": "Оценка FTP устаревает; скоро стоит подтвердить её пороговым усилием.",

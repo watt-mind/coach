@@ -17,7 +17,18 @@ export async function findRaceIds(
   return new Set(races.map((race) => race.externalId))
 }
 
-/** Matches the races among an athlete's planned workouts, and everything else. */
+/**
+ * Whether a planned workout is a race of the athlete. One that Coach Watts copied from a plan
+ * template is not, unless it has an event: it is a session of its plan.
+ */
+export const isAthleteRace = (
+  workout: { externalId: string; category: string | null; managedBy: string },
+  raceIds: Set<string | null>
+) =>
+  raceIds.has(workout.externalId) ||
+  (workout.managedBy === 'USER' && RACE_CATEGORIES.includes(workout.category ?? ''))
+
+/** `isAthleteRace` as filters: the races among an athlete's planned workouts, and the others. */
 export async function loadRaceFilters(client: Prisma.TransactionClient, userId: string) {
   const races = await client.event.findMany({
     where: { userId, source: 'intervals', externalId: { not: null } },
@@ -26,11 +37,22 @@ export async function loadRaceFilters(client: Prisma.TransactionClient, userId: 
   const externalIds = races.map((race) => race.externalId!)
   return {
     isRace: {
-      OR: [{ externalId: { in: externalIds } }, { category: { in: RACE_CATEGORIES } }]
+      OR: [
+        { externalId: { in: externalIds } },
+        { category: { in: RACE_CATEGORIES }, managedBy: 'USER' }
+      ]
     },
     isNoRace: {
       externalId: { notIn: externalIds },
-      AND: [{ OR: [{ category: null }, { category: { notIn: RACE_CATEGORIES } }] }]
+      AND: [
+        {
+          OR: [
+            { category: null },
+            { category: { notIn: RACE_CATEGORIES } },
+            { managedBy: { not: 'USER' } }
+          ]
+        }
+      ]
     }
   } satisfies Record<string, Prisma.PlannedWorkoutWhereInput>
 }

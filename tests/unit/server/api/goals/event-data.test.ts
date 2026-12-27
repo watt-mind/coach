@@ -61,10 +61,22 @@ it.each([
 
 it('saves an imported race of a new goal through the event service', async () => {
   const { default: handler } = (await import('../../../../../server/api/goals/index.post')) as any
+  const updatedAt = new Date('2026-04-01T10:00:00Z')
+  prisma.event.findUnique.mockResolvedValue({ id: 'race', updatedAt })
   await handler({ body: { type: 'EVENT', title: 'Goal', eventData: imported } })
 
-  expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', 'race', saved)
+  expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', 'race', saved, updatedAt)
   expect(prisma.event.upsert).not.toHaveBeenCalled()
+})
+
+it('keeps a race that was edited while its new goal was sent', async () => {
+  const { default: handler } = (await import('../../../../../server/api/goals/index.post')) as any
+  updateEventForUser.mockRejectedValue(Object.assign(new Error('Changed'), { statusCode: 409 }))
+
+  await expect(
+    handler({ body: { type: 'EVENT', title: 'Goal', eventData: imported } })
+  ).resolves.toMatchObject({ success: true })
+  expect(prisma.goal.create.mock.calls[0]![0].data.events).toEqual({ connect: [{ id: 'race' }] })
 })
 
 const patchGoal = async (body: object, events = [{ id: 'race' }]) => {

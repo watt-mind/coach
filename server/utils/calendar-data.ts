@@ -1,7 +1,7 @@
 import { sleepQualityPercent } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
-import { getStressScore } from '../../shared/training-load'
+import { getTssLoad } from '../../shared/training-load'
 import { prisma } from './db'
 import {
   getUserLocalDate,
@@ -228,6 +228,7 @@ export async function getCalendarDataForUser(
             distanceMeters: true,
             tss: true,
             type: true,
+            category: true,
             fuelingStrategy: true,
             startTime: true,
             structuredWorkout: true
@@ -835,7 +836,7 @@ export async function getCalendarDataForUser(
               ? 'low'
               : 'unknown',
       ...sessions,
-      completedTss: completed.reduce((sum, item) => sum + getStressScore(item), 0)
+      completedTss: completed.reduce((sum, item) => sum + getTssLoad(item), 0)
     }
   }
 

@@ -34,7 +34,12 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
     const [, , where] = h.remove.mock.lastCall as any
     expect(where.externalId).toEqual({ notIn: ['104'] })
     expect(where.AND).toContainEqual({
-      OR: [{ category: null }, { category: { notIn: ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'] } }]
+      OR: [
+        { category: null },
+        { category: { notIn: ['EVENT', 'RACE_A', 'RACE_B', 'RACE_C'] } },
+        // Copied from a template
+        { managedBy: { not: 'USER' } }
+      ]
     })
   })
 

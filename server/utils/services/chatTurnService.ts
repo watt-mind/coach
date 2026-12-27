@@ -10,6 +10,7 @@ import {
 import { attachTurnSkillSelections } from '../chat/turn-skill-selection'
 import { getToolResultError } from '../chat/tool-execution'
 import { answerText, getChatAnswerLocale } from '../chat/answer-texts'
+import { findUnstartedDenial, settlesApproval } from '../chat/approval-continuation'
 import { resolveSavedChange } from '../chat/uncertain-changes'
 import { getJsonObject, toPrismaInputJsonValue } from '../prisma-json'
 import {
@@ -130,31 +131,36 @@ class ChatTurnService {
           roomId,
           OR: [
             { userMessageId },
-            ...(approvalId
-              ? [
-                  {
-                    status: { in: ACTIVE_CHAT_TURN_STATUSES },
-                    metadata: { path: ['approvalId'], equals: approvalId }
-                  }
-                ]
-              : [])
+            ...(approvalId ? [{ metadata: { path: ['approvalId'], equals: approvalId } }] : [])
           ]
         },
         orderBy: { createdAt: 'desc' }
       })
       if (
         existing &&
-        (existing.userMessageId === userMessageId || !(await this.wasApprovalRefused(tx, existing)))
+        (existing.userMessageId === userMessageId ||
+          !(await this.canAnswerAgain(tx, existing, approvalId!)))
       ) {
         return { turn: existing, created: false }
       }
 
-      const where = { id: userMessageId, roomId }
-      if (messageMetadata) {
+      // A saved denial wins over an approval that reaches the lock first.
+      const denial = approvalId ? await findUnstartedDenial(tx, roomId, approvalId) : null
+      const messageId = denial?.id || userMessageId
+      if (messageId !== userMessageId) {
+        await tx.chatMessage.deleteMany({ where: { id: userMessageId, roomId, turnId: null } })
+      }
+
+      const where = { id: messageId, roomId }
+      if (messageMetadata && !denial) {
         await tx.chatMessage.updateMany({ where, data: { metadata: messageMetadata } })
       }
-      const messages = await this.buildStableRequestMessages(roomId, userMessageId, 25, tx)
-      const turn = await this.insertTurn(tx, { ...newTurn, request: { ...request, messages } })
+      const messages = await this.buildStableRequestMessages(roomId, messageId, 25, tx)
+      const turn = await this.insertTurn(tx, {
+        ...newTurn,
+        userMessageId: messageId,
+        request: { ...request, lastMessageId: messageId, messages }
+      })
       const saved = await tx.chatMessage.findFirst({ where, select: { metadata: true } })
       await tx.chatMessage.updateMany({
         where,
@@ -167,17 +173,16 @@ class ChatTurnService {
     }, CREATE_TURN_TRANSACTION)
   }
 
-  /** The result of the action replaces the approval. After a refusal it can be approved again. */
-  private async wasApprovalRefused(tx: Prisma.TransactionClient, turn: { userMessageId: string }) {
+  private async canAnswerAgain(
+    tx: Prisma.TransactionClient,
+    turn: { userMessageId: string },
+    approvalId: string
+  ) {
     const message = await tx.chatMessage.findUnique({
       where: { id: turn.userMessageId },
-      select: { metadata: true }
+      select: { turnId: true, metadata: true, turn: { select: { status: true } } }
     })
-    const parts = getJsonObject(message?.metadata)?.toolResponse
-    return (
-      Array.isArray(parts) &&
-      parts.some((part: any) => part?.type === 'tool-result' && getToolResultError(part.result))
-    )
+    return !!message && !(await settlesApproval(message, approvalId, tx))
   }
 
   private async insertTurn(tx: Prisma.TransactionClient, params: NewTurn) {

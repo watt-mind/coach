@@ -23,7 +23,8 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { isPlannedNote } from '../shared/planned-note'
-import { resolveGoalCurrentValue } from '../shared/goal-current-value'
+import { describeGoalProgress } from '../server/utils/goal-target'
+import { loadGoalWeek } from '../server/utils/goal-live-values'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
   formatPromptWeight,
@@ -283,7 +284,8 @@ export const generateWeeklyReportTask = task({
             maxHr: true,
             language: true,
             uiLanguage: true,
-            distanceUnits: true
+            distanceUnits: true,
+            temperatureUnits: true
           }
         }),
         prisma.goal.findMany({
@@ -339,22 +341,28 @@ export const generateWeeklyReportTask = task({
 
       // Build goals context
       let goalsContext = ''
-      const liveValues = { weight: effectiveWeight.value, ftp: user?.ftp }
+      const liveValues = {
+        weight: effectiveWeight.value,
+        ftp: user?.ftp,
+        week: await loadGoalWeek(userId, activeGoals, timezone, requestedAt)
+      }
       if (activeGoals.length > 0) {
         goalsContext = `
 
 CURRENT GOALS (for context):
 ${activeGoals
   .map((g) => {
-    const daysToTarget = g.targetDate ? daysUntilStoredDay(new Date(g.targetDate), timezone) : null
-    const daysToEvent = g.eventDate ? daysUntilStoredDay(new Date(g.eventDate), timezone) : null
+    // Counted from the day of the report, like its data.
+    const daysTo = (date: Date | null) =>
+      date ? daysUntilStoredDay(new Date(date), timezone, requestedAt) : null
+    const daysToTarget = daysTo(g.targetDate)
+    const daysToEvent = daysTo(g.eventDate)
 
     let goalInfo = `- [${g.priority}] ${g.title} (${g.type})`
     if (g.description) goalInfo += ` - ${g.description}`
     if (g.metric && g.targetValue) {
       goalInfo += ` | Target: ${g.metric} = ${g.targetValue}`
-      const currentValue = resolveGoalCurrentValue(g, liveValues)
-      if (currentValue) goalInfo += ` (Current: ${currentValue})`
+      goalInfo += describeGoalProgress(g, liveValues)
     }
     if (daysToTarget !== null) goalInfo += ` | ${daysToTarget} days to target`
     if (daysToEvent !== null) goalInfo += ` | Event in ${daysToEvent} days`
@@ -380,7 +388,7 @@ ${formatAthleteIdentity(aiSettings)}
 - W/kg: ${user?.ftp && effectiveWeight.value ? (user.ftp / effectiveWeight.value).toFixed(2) : 'Unknown'}
 
 WORKOUTS (Last 7 days):
-${buildWorkoutSummary(workouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(workouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 PLANNED SESSIONS OF THE PERIOD:
 ${hasPlan ? describeSchedule(schedule, today, interruptions) : 'No sessions were planned. Do not judge adherence to a plan.'}

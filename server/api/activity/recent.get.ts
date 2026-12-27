@@ -79,7 +79,8 @@ export default defineEventHandler(async (event) => {
     const [workouts, nutrition, wellness] = await Promise.all([
       workoutRepository.getForUser(userId, {
         startDate: rangeStart,
-        endDate: endDate,
+        // A workout entered without a time sits at noon of its day, also before noon.
+        endDate: getEndOfDayUTC(timezone, endDate),
         limit: 10,
         orderBy: { date: 'desc' },
         select: {

@@ -77,3 +77,38 @@ it('loads the whole history and counts the logged days only', async () => {
   expect(page.avgCalories).toBe(4000)
   expect(page.avgScore).toBe(7)
 })
+
+it('keeps the newer history when an older reload answers last', async () => {
+  const page = await mount()
+  const answers: ((value: unknown) => void)[] = []
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(() => new Promise((resolve) => answers.push(resolve)))
+  )
+  const older = page.fetchNutrition()
+  const newer = page.fetchNutrition()
+  const day = (id: string) => ({ nutrition: [{ id, date: '2026-05-01', calories: 2000 }] })
+
+  answers[1]!(day('new'))
+  await newer
+  answers[0]!(day('old'))
+  await older
+
+  expect(page.allNutrition.map(({ id }: any) => id)).toEqual(['new'])
+})
+
+it('lists the recommendations from high to low priority', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn(async (url: string, options?: any) => {
+      if (url === '/api/nutrition') return { nutrition: [] }
+      if (url !== '/api/scores/explanation' || options.query.metric !== 'overall') return []
+      const recommendations = ['low', 'high', 'medium'].map((priority) => ({ priority }))
+      return { cached: true, analysis: { recommendations } }
+    })
+  )
+  const page = (await mountSuspended(NutritionHistoryPage, { shallow: true })).vm as any
+  await flushPromises()
+
+  expect(page.allRecommendations.map((r: any) => r.priority)).toEqual(['high', 'medium', 'low'])
+})

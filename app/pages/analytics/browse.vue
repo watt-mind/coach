@@ -219,7 +219,7 @@
 
   const effectiveTimeRange = computed(() => resolveEffectiveTimeRange())
 
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, getUserLocalDate } = useFormat()
 
   function rangeText(value: string) {
     const key = RANGE_LABEL_KEYS[value]
@@ -391,11 +391,10 @@
   }
 
   function activateCustomRange() {
-    const now = new Date()
-    const start = new Date()
-    start.setDate(now.getDate() - 29)
+    const today = getUserLocalDate()
+    const start = new Date(today.getTime() - 29 * 86_400_000)
     customStartDate.value ||= toDateInputValue(start)
-    customEndDate.value ||= toDateInputValue(now)
+    customEndDate.value ||= toDateInputValue(today)
     selectedRangeKey.value = 'custom'
     rangeTouched.value = true
   }

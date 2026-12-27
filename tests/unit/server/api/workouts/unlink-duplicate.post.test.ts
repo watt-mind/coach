@@ -3,10 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import unlinkDuplicateHandler from '../../../../../server/api/workouts/[id]/unlink-duplicate.post'
 import mergeHandler from '../../../../../server/api/workouts/merge.post'
 import promoteHandler from '../../../../../server/api/workouts/[id]/promote.post'
+import { prisma } from '../../../../../server/utils/db'
+import { USER_LOCK_TRANSACTION } from '../../../../../server/utils/user-lock'
 import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { deduplicationService } from '../../../../../server/utils/services/deduplicationService'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
+const { backfilledAt, clearedAt } = vi.hoisted(() => ({
+  backfilledAt: new Date('2026-01-01'),
+  clearedAt: new Date('2026-03-01')
+}))
 // Hoisted so the globals exist when the handler modules are evaluated.
 const db = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -62,9 +68,13 @@ vi.mock('../../../../../server/utils/db', () => {
       updateMany: async ({ where, data }: any) =>
         db.workouts.filter((w) => matches(w, where)).forEach((w) => Object.assign(w, data))
     },
-    personalBest: { updateMany: async () => ({ count: 0 }) }
+    personalBest: { updateMany: async () => ({ count: 0 }), findMany: async () => [] },
+    user: {
+      findUnique: async () => ({ personalBestsBackfilledAt: backfilledAt }),
+      update: async () => ({ updatedAt: clearedAt })
+    }
   }
-  client.$transaction = async (fn: any) => fn(client)
+  client.$transaction = vi.fn(async (fn: any) => fn(client))
   return { prisma: client }
 })
 
@@ -102,7 +112,7 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
   const detect = vi.spyOn(pbDetectionService, 'detectPBs')
   beforeEach(() => {
     vi.mocked(dispatchTask).mockClear()
-    reconcile.mockReset().mockResolvedValue()
+    reconcile.mockReset().mockResolvedValue({ isRebuilt: true })
     detect.mockReset().mockResolvedValue([])
     db.workouts = [
       copy('garmin', 'garmin'),
@@ -156,7 +166,10 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
   })
 
   it('enqueues reconciliation of both activities in order once they are apart', async () => {
-    reconcile.mockImplementation(async () => expect(row('strava').isDuplicate).toBe(false))
+    reconcile.mockImplementation(async () => {
+      expect(row('strava').isDuplicate).toBe(false)
+      return { isRebuilt: true }
+    })
     await separate('strava')
 
     expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
@@ -165,7 +178,8 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
         userId: 'user-1',
         mode: 'reconcile',
         reconcileWorkoutId: 'garmin',
-        detectWorkoutId: 'strava'
+        detectWorkoutId: 'strava',
+        clearedMarker: { backfilledAt, clearedAt }
       },
       { concurrencyKey: 'user-1', tags: ['user:user-1'] }
     )
@@ -182,7 +196,7 @@ describe('POST /api/workouts/[id]/unlink-duplicate', () => {
 
 describe('the plans of merged activities', () => {
   beforeEach(() => {
-    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue()
+    vi.spyOn(pbDetectionService, 'reconcileWorkout').mockResolvedValue({ isRebuilt: true })
     vi.spyOn(pbDetectionService, 'detectPBs').mockResolvedValue([])
     db.plans = {}
     db.workouts = [
@@ -206,6 +220,16 @@ describe('the plans of merged activities', () => {
 
     expect(row('strava').isDuplicate).toBe(false)
     expect(db.plans).toEqual({ 'plan-hidden': 'COMPLETED', 'plan-visible': 'PENDING' })
+  })
+
+  it.each([
+    ['separation', () => separate('strava')],
+    ['promotion', () => (promoteHandler as any)({ context: { params: { id: 'strava' } } })],
+    ['merge', () => merge('strava', 'garmin')]
+  ])('a %s waits as long as a plan of the athlete can hold the lock', async (_name, run) => {
+    vi.mocked(prisma.$transaction).mockClear()
+    await run()
+    expect(vi.mocked(prisma.$transaction).mock.calls[0]![1]).toEqual(USER_LOCK_TRANSACTION)
   })
 
   it('takes the plan of the visible activity when a hidden copy is merged', async () => {

@@ -1,6 +1,6 @@
 import { prisma } from '../db'
 import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
 import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
@@ -8,6 +8,7 @@ import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -288,12 +289,20 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>
+    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>,
+    /** Runs in the same transaction as the update. */
+    afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
   ) {
-    const updated = await prisma.workout.update({
-      where: { ...condition, id },
-      data
-    })
+    const args = { where: { ...condition, id }, data }
+    const updated = afterUpdate
+      ? await prisma.$transaction(async (tx) => {
+          const owner = await tx.workout.findUnique({ where: { id }, select: { userId: true } })
+          if (owner) await lockUser(tx, owner.userId)
+          const saved = await tx.workout.update(args)
+          await afterUpdate(saved, tx)
+          return saved
+        }, USER_LOCK_TRANSACTION)
+      : await prisma.workout.update(args)
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -332,9 +341,10 @@ export const workoutRepository = {
     id: string,
     statuses: string[],
     data: Prisma.WorkoutUpdateManyMutationInput,
-    where?: Prisma.WorkoutWhereInput
+    where?: Prisma.WorkoutWhereInput,
+    client: Prisma.TransactionClient = prisma
   ): Promise<boolean> {
-    const [updated] = await prisma.workout.updateManyAndReturn({
+    const [updated] = await client.workout.updateManyAndReturn({
       where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data,
       select: { userId: true }
@@ -359,14 +369,18 @@ export const workoutRepository = {
    */
   async markAnalysisOutdated(
     id: string,
-    statuses: string[] = ['COMPLETED', 'PROCESSING']
+    statuses: string[] = ['COMPLETED', 'PROCESSING'],
+    client: Prisma.TransactionClient = prisma
   ): Promise<boolean> {
-    const isOutdated = await this.updateAnalysis(id, statuses, {
-      aiAnalysisStatus: 'OUTDATED',
-      ...WITHOUT_ANALYSIS_SCORES
-    })
+    const isOutdated = await this.updateAnalysis(
+      id,
+      statuses,
+      { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
+      undefined,
+      client
+    )
     if (!isOutdated) {
-      await prisma.workout.updateMany({
+      await client.workout.updateMany({
         where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
         data: WITHOUT_ANALYSIS_SCORES
       })
@@ -473,17 +487,10 @@ export const workoutRepository = {
             ? await pbDetectionService.clearBackfillMarker(userId, tx)
             : undefined
         return { deleted, pbTypes, recalculateFrom, clearedMarker }
-      }
+      },
+      USER_LOCK_TRANSACTION
     )
-    const isRebuilt = await pbDetectionService.rebuildPBs(userId, pbTypes)
-    try {
-      if (promotedId) await pbDetectionService.detectPBs(promotedId)
-      if (isRebuilt && clearedMarker) {
-        await pbDetectionService.restoreBackfillMarker(userId, clearedMarker)
-      }
-    } catch (error) {
-      console.error('[WorkoutDelete] Failed to check personal bests:', error)
-    }
+    await pbDetectionService.rebuildAfterDeletion(userId, pbTypes, promotedId, clearedMarker)
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

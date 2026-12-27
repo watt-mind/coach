@@ -45,6 +45,11 @@ import { analyzeWellness } from '../server/utils/services/wellness-analysis'
 import { getCheckinHistoryContext } from '../server/utils/services/checkin-service'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { metabolicService } from '../server/utils/services/metabolicService'
+import {
+  dietaryConstraintValues,
+  namesExcludedFood
+} from '../server/utils/nutrition/dietary-constraints'
+import { nutritionSettingsRepository } from '../server/utils/repositories/nutritionSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { userReportsQueue } from './queues'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
@@ -134,6 +139,9 @@ interface RecommendationAnalysis {
     absorptionType: 'RAPID' | 'FAST' | 'BALANCED' | 'DENSE' | 'HYPER_LOAD'
     timing: string
     reasoning: string
+    /** The fueling window the advice was made for. Set by us, not by the model. */
+    windowType?: string
+    windowKey?: string
   }
   key_factors?: string[]
 }
@@ -319,7 +327,8 @@ export async function runRecommendTodayActivity(
         nutritionTrackingEnabled: true,
         aiAutoAnalyzeReadiness: true,
         aiConsentGranted: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
 
@@ -890,6 +899,26 @@ ${
 `
       : ''
 
+    // Food advice can turn up anywhere in the answer, so the whole prompt is bound by these
+    const dietarySettings = await nutritionSettingsRepository.getByUserId(userId)
+    const dietaryValues = dietaryConstraintValues(dietarySettings)
+    const dietaryContext = dietaryValues.length
+      ? `
+DIETARY RESTRICTIONS (MUST FOLLOW in every part of your answer):
+- Dietary Profile: ${dietarySettings?.dietaryProfile?.join(', ') || 'None'}
+- Allergies: ${dietarySettings?.foodAllergies?.join(', ') || 'None'}
+- Intolerances: ${dietarySettings?.foodIntolerances?.join(', ') || 'None'}
+- Exclusions: ${dietarySettings?.lifestyleExclusions?.join(', ') || 'None'}
+Never suggest a food or ingredient that breaks them. The food examples in these instructions never override them.
+`
+      : ''
+    const bedtimeProtein = ['Casein', 'Cottage Cheese'].filter(
+      (food) => !namesExcludedFood([food], dietaryValues)
+    )
+    const bedtimeExamples = bedtimeProtein.length
+      ? `like ${bedtimeProtein.join(' or ')}`
+      : 'from a source that fits the dietary restrictions'
+
     // Build focused recommendations context
     let focusedRecsContext = ''
     if (focusedRecommendations && focusedRecommendations.length > 0) {
@@ -950,6 +979,7 @@ ${availabilityContext}
 ${weeklyAvailabilityContext}
 ${focusedRecsContext}
 
+${dietaryContext}
 TODAY'S PLANNED WORKOUT(S):
 ${
   plannedWorkouts.length > 0
@@ -1008,10 +1038,10 @@ ${mealTargetContextText}
 ${checkinsSummary}
 
 TODAY'S COMPLETED TRAINING:
-${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits) : 'None so far'}
+${todaysWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, todaysWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'None so far'}
 
 RECENT TRAINING (Last 7 days):
-${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits) : 'No recent workouts'}
+${pastWorkouts.length > 0 ? buildWorkoutSummary(await correctWorkoutLoads(userId, pastWorkouts), userTimezone, user?.distanceUnits, user?.temperatureUnits) : 'No recent workouts'}
 
 ${
   userFeedback
@@ -1067,7 +1097,7 @@ DECISION CRITERIA:
 - **Completed Training**: If user already trained today, recommend REST or mark as complete.
 
 **NUTRITION & RECOVERY SENSOR (Hunger Sensor)**:
-- If Sleep Score < 60% OR HRV Balance is "Low", explicitly recommend: "Consider 30-40g of slow-digesting protein (like Casein or Cottage Cheese) before bed tonight to aid overnight repair."
+- If Sleep Score < 60% OR HRV Balance is "Low", explicitly recommend: "Consider 30-40g of slow-digesting protein (${bedtimeExamples}) before bed tonight to aid overnight repair."
 - If Training Load > 100 TSS yesterday, recommend "Ensure you hit your carb targets to refill glycogen stores."
 
 **MEAL RECOMMENDATION LOGIC**:
@@ -1186,6 +1216,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       delete analysis.planned_workout
       delete analysis.suggested_modifications
     }
+    const meal = analysis.meal_recommendation
+    if (meal && namesExcludedFood([meal.item, meal.reasoning], dietaryValues)) {
+      delete analysis.meal_recommendation
+    } else if (meal && mealTargetContext?.nextFuelingWindow) {
+      // Lets the feed drop the advice once another window is next
+      meal.windowType = mealTargetContext.nextFuelingWindow.type
+      meal.windowKey = mealTargetContext.nextFuelingWindow.windowKey
+    }
+
     const decisionLabel = getDecisionLabel(analysis.recommendation, !!primaryPlannedWorkout)
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })

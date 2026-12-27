@@ -1,3 +1,4 @@
+import { LBS_TO_KG } from '../../utils/number'
 import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
@@ -191,14 +192,19 @@ export default defineEventHandler(async (event) => {
 
   const change = startingWeight && currentWeight ? currentWeight - startingWeight : 0
 
+  // The points stay in kilograms, which the chart converts; the summary is in the named unit.
+  const factor = user.weightUnits === 'Pounds' ? 1 / LBS_TO_KG : 1
+  const inUnit = (kg: number | null) =>
+    kg === null || factor === 1 ? kg : Math.round(kg * factor * 10) / 10
+
   return {
     data,
     summary: {
-      current: currentWeight,
-      starting: startingWeight,
-      min: minWeight,
-      max: maxWeight,
-      change: Math.round(change * 10) / 10,
+      current: inUnit(currentWeight),
+      starting: inUnit(startingWeight),
+      min: inUnit(minWeight),
+      max: inUnit(maxWeight),
+      change: Math.round(change * factor * 10) / 10,
       unit: user.weightUnits || 'kg'
     }
   }

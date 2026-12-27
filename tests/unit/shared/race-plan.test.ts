@@ -135,6 +135,13 @@ describe('predictRace', () => {
     expect(predict(MARATHON, efforts, { longestRunM: 32000 }).shortLongestRunM).toBeNull()
   })
 
+  it('treats no run at all like a short longest run', () => {
+    const options = { threshold: thresholdEffort(4), longestRunM: 0 }
+    const prediction = predict(MARATHON, [], options)!
+    expect(prediction.shortLongestRunM).toBe(0)
+    expect(raceTarget(prediction, 0, MARATHON).target!.seconds).toBe(prediction.slowSec)
+  })
+
   it('needs a run or a threshold pace', () => {
     expect(predict(10000, [])).toBeNull()
     expect(predict(10000, [], { threshold: thresholdEffort(4) }).basis.workout).toBeUndefined()

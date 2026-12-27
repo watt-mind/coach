@@ -17,6 +17,7 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: { findUnique: vi.fn() },
     goal: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
     event: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))
@@ -52,6 +53,18 @@ describe('goal race type on the linked event', () => {
       where: { id: 'event-1', userId: 'user-1' }
     })
     // The event service also changes the workout of an imported race.
+    saved('event-1', { type: 'Run', subType: 'Half Marathon' })
+  })
+
+  it('refuses a race type picked for a race that the goal has lost since', async () => {
+    const choice = { eventType: 'Half Marathon', raceTypeChosen: true }
+    await expect(patch({ ...choice, raceTypeEventId: 'old-race' })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    expect(prisma.goal.update).not.toHaveBeenCalled()
+    expect(updateEventForUser).not.toHaveBeenCalled()
+
+    await patch({ ...choice, raceTypeEventId: 'event-1' })
     saved('event-1', { type: 'Run', subType: 'Half Marathon' })
   })
 

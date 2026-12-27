@@ -571,7 +571,9 @@
     }
   )
 
-  const { formatDate, formatUserDate, getUserLocalDate, timezone } = useFormat()
+  const { formatDate, formatUserDate, timezone } = useFormat()
+  // Moves on at midnight and when the page is shown again.
+  const { localDay } = useAthleteDay()
   const { t } = useTranslate('workout')
   const { formatLocalizedDate } = useLocalizedDate()
   const formatMonthDay = (date: Date) =>
@@ -793,7 +795,7 @@
   }
 
   const summaryPeriodWindow = computed(() => {
-    const today = getUserLocalDate()
+    const today = localDay.value
     if (selectedPeriod.value !== ALL_TIME) return getPeriodWindow(today, selectedPeriod.value)
 
     // All time reaches back to the first activity, however old
@@ -1175,7 +1177,8 @@
         query: {
           type: 'workout',
           period: selectedPeriod.value.toString(),
-          metric: metricName
+          metric: metricName,
+          score
         }
       })
 
@@ -1188,7 +1191,8 @@
           query: {
             type: 'workout',
             period: selectedPeriod.value.toString(),
-            metric: metricName
+            metric: metricName,
+            score
           }
         })
         if (request !== latestModalRequest) return
@@ -1196,7 +1200,7 @@
         modalData.value.explanation = null
       } else if (response.cached === false && !response.generating) {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('index_no_insights')
+        modalData.value.explanation = t.value('index_no_insights')
       } else {
         modalData.value.analysisData = response.analysis
         modalData.value.explanation = null
@@ -1314,7 +1318,7 @@
   }
 
   const dailyLoadSeries = computed(() => {
-    const startDate = addDays(getUserLocalDate(), -29)
+    const startDate = addDays(localDay.value, -29)
 
     const labels: string[] = []
     const keys: string[] = []
@@ -1346,7 +1350,7 @@
   })
 
   const weeklySeries = computed(() => {
-    const startWeek = addDays(weekStartMonday(getUserLocalDate()), -7 * 7)
+    const startWeek = addDays(weekStartMonday(localDay.value), -7 * 7)
 
     const buckets = Array.from({ length: 8 }, (_, index) => {
       const start = addDays(startWeek, index * 7)

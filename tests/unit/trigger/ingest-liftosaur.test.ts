@@ -104,7 +104,7 @@ describe('Liftosaur first workout import', () => {
     ] as any)
     const upsert = vi.fn().mockRejectedValue(new Error('stop after upsert'))
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
-      fn({ workout: { upsert } })
+      fn({ $queryRaw: vi.fn(), workout: { upsert } })
     )
     await expect((ingestLiftosaurTask as any).run(payload)).rejects.toThrow('stop after upsert')
     expect(upsert.mock.calls[0]![0]).toMatchObject({ create: { tss: 30 }, update: { tss: 30 } })
@@ -195,6 +195,7 @@ describe('Liftosaur resync with a set that can not be read', () => {
       findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
     }
     const tx = {
+      $queryRaw: vi.fn(),
       workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
       workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
       exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
@@ -211,6 +212,9 @@ describe('Liftosaur resync with a set that can not be read', () => {
     if (!notation.includes('not-a-set')) {
       expect(prisma.workoutExercise.findMany).not.toHaveBeenCalled()
     }
+    expect(tx.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.workout.upsert.mock.invocationCallOrder[0]!
+    )
     expect(tx.workoutExercise.deleteMany).toHaveBeenCalledTimes(replaces ? 1 : 0)
     const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
     expect(rawJson.liftosaur.warnings).toHaveLength(notation.includes('not-a-set') ? 1 : 0)

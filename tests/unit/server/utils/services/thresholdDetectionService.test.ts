@@ -20,7 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
     $transaction: (run: any) => run(prisma),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
-    workout: { findFirst: vi.fn(), findMany: vi.fn() },
+    workout: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     metricHistory: {
       create: vi.fn(),
       createMany: vi.fn(),
@@ -176,6 +176,8 @@ describe('thresholdDetectionService', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ type: null } as any)
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([])
     vi.mocked(prisma.recommendation.create).mockResolvedValue({ id: 'rec-1' } as any)
     vi.mocked(prisma.metricHistory.create).mockResolvedValue({ id: 'mh-1' } as any)
     vi.mocked(prisma.metricHistory.createMany).mockResolvedValue({ count: 0 } as any)
@@ -1613,6 +1615,61 @@ describe('thresholdDetectionService', () => {
       expect(createUserNotification).toHaveBeenCalledTimes(notifications)
     }
   )
+
+  it('reads no running pace from a wheelchair recording', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      id: 'default',
+      isDefault: true,
+      thresholdPace: 3
+    } as any)
+    const detect = (type: string) =>
+      thresholdDetectionService.detectThresholdIncreases(
+        {
+          id: 'w',
+          userId: 'user-1',
+          type,
+          durationSec: 2700,
+          user: {},
+          streams: runWithSustained40mEffort(4)
+        },
+        { dryRun: true }
+      )
+
+    expect((await detect('TrailRun'))?.thresholdPace).toMatchObject({ detected: true })
+    expect((await detect('WheelchairRun'))?.thresholdPace).toBeNull()
+  })
+
+  it('ignores a stronger open one whose activity has another sport by now', async () => {
+    const run = { id: 'run', name: 'Run', types: ['Run'] }
+    vi.mocked(prisma.recommendation.findMany).mockResolvedValue([
+      {
+        id: 'open',
+        history: { newValue: 200, oldValue: 300, workoutId: 'retagged', sportProfileId: 'run' }
+      }
+    ] as any)
+    vi.mocked(prisma.workout.findFirst).mockImplementation((async ({ where }: any) => ({
+      type: where.id === 'retagged' ? 'Wheelchair' : 'Run',
+      date: new Date('2026-03-10')
+    })) as any)
+    vi.mocked(sportSettingsRepository.getByUserId).mockResolvedValue([run] as any)
+
+    await expect(
+      thresholdDetectionService.createThresholdRecommendation(
+        'user-1',
+        'run-1',
+        'THRESHOLD_PACE',
+        300,
+        280,
+        280,
+        'Run',
+        new Date('2026-03-01'),
+        undefined,
+        true,
+        undefined,
+        'run'
+      )
+    ).resolves.toBe(true)
+  })
 
   describe('createThresholdRecommendation with one already open', () => {
     const profiles = [

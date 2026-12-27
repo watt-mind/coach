@@ -11,6 +11,7 @@ import {
   hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -144,39 +145,6 @@ export const ingestHevyTask = task({
             // Actually, safe to just update.
           }
 
-          // Normalize and Upsert Workout
-          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-
-          const workout = await prisma.workout.upsert({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: normalized.externalId
-              }
-            },
-            // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
-            update: keepManualEdits(
-              { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
-              existingWorkout
-            ),
-            create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
-          })
-          loads.record(existingWorkout, workout)
-          await discardAdherenceIfRemeasured(existingWorkout, workout)
-          const storedSets =
-            existingWorkout && (workout.plannedWorkoutId || hasSetAnalysis(workout))
-              ? await readRecordedSets(existingWorkout.id)
-              : null
-
-          // An interrupted import may have committed the row before it saved the sets.
-          if (
-            !existingWorkout ||
-            !integration.lastSyncAt ||
-            existingWorkout.createdAt > integration.lastSyncAt
-          )
-            newWorkouts++
-
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
@@ -263,14 +231,50 @@ export const ingestHevyTask = task({
             })
           }
 
-          // 3. Replace the stored exercises in one step, so a failure can't leave half of them
-          await prisma.$transaction([
-            prisma.workoutExercise.deleteMany({ where: { workoutId: workout.id } }),
-            ...exercises.map((data) =>
-              prisma.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
-            )
-          ])
-          await discardAdherenceIfSetsChanged(storedSets, workout)
+          const normalized = normalizeHevyWorkout(hevyWorkout, userId)
+          // Only an analysis or a comparison with a plan can be outdated by new sets
+          const storedSets =
+            existingWorkout && (existingWorkout.plannedWorkoutId || hasSetAnalysis(existingWorkout))
+              ? await readRecordedSets(existingWorkout.id)
+              : null
+
+          // 3. Save the workout, its exercises and what that outdates in one step, so a failure
+          // can't leave half of them
+          const workout = await prisma.$transaction(async (tx) => {
+            // First, as in a merge of copies: that one locks the sets before this workout
+            await lockUser(tx, userId)
+            const workout = await tx.workout.upsert({
+              where: {
+                userId_source_externalId: {
+                  userId,
+                  source: 'hevy',
+                  externalId: normalized.externalId
+                }
+              },
+              // Also clears `kilojoules`, which earlier syncs filled with the lifted weight.
+              update: keepManualEdits(
+                { ...normalized, ...importedStrengthLoad(normalized.durationSec, existingWorkout) },
+                existingWorkout
+              ),
+              create: { ...normalized, ...importedStrengthLoad(normalized.durationSec) }
+            })
+            await discardAdherenceIfRemeasured(existingWorkout, workout, tx)
+            await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
+            for (const data of exercises) {
+              await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
+            }
+            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            return workout
+          }, USER_LOCK_TRANSACTION)
+          loads.record(existingWorkout, workout)
+
+          // An interrupted import may have committed the row before it saved the sets.
+          if (
+            !existingWorkout ||
+            !integration.lastSyncAt ||
+            existingWorkout.createdAt > integration.lastSyncAt
+          )
+            newWorkouts++
         }
 
         totalSynced += workouts.length

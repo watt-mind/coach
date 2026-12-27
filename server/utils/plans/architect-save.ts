@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
-import { findRaceIds, RACE_CATEGORIES } from '../planned-sessions'
+import { findRaceIds, isAthleteRace } from '../planned-sessions'
 import { architectWorkoutWrite, changedSessionFields } from './architect-workout'
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
@@ -84,12 +84,18 @@ export function assignStoredIds<B extends SentBlock>(plan: any, blocks: StableBl
   return { blocks: assigned, idMap }
 }
 
-/** Whether the request leaves out a week or a workout that this version of the plan has. */
+/** Whether the request leaves out a block, week or workout that this version of the plan has. */
 export function removesStoredItems(plan: any, blocks: StableBlock[]) {
-  const ids = (weeks: any[]): string[] =>
-    weeks.flatMap((week) => [week.id, ...week.workouts.map((workout: any) => workout.id)])
-  const sent = new Set(ids(blocks.flatMap((block) => block.weeks)))
-  return ids(plan.blocks.flatMap((block: any) => block.weeks)).some((id) => !sent.has(id))
+  const ids = (blocks: any[]): string[] =>
+    blocks.flatMap((block) => [
+      block.id,
+      ...block.weeks.flatMap((week: any) => [
+        week.id,
+        ...week.workouts.map((workout: any) => workout.id)
+      ])
+    ])
+  const sent = new Set(ids(blocks))
+  return ids(plan.blocks).some((id) => !sent.has(id))
 }
 
 const PLAN_FIELDS = [
@@ -103,7 +109,10 @@ const PLAN_FIELDS = [
   'isPublic'
 ] as const
 
-type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & { blocks: StableBlock[] }
+type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & {
+  blocks: StableBlock[]
+  sendsNullLoads?: boolean
+}
 
 export const isCompletedInPlan = (workout: any) =>
   Boolean(
@@ -159,13 +168,10 @@ export async function isPlanAlreadySaved(
   for (const { workout, weekId } of sent) {
     const stored = storedWorkouts.get(workout.id ?? '')
     if (!stored) return false
-    const { fields } = architectWorkoutWrite(workout, stored, profiles)
+    const { fields } = architectWorkoutWrite(workout, stored, profiles, request.sendsNullLoads)
     // These keep their day when the weeks move, and so end up in the week that has it then.
     const isDone = plan.isTemplate === false && isCompletedInPlan(stored)
-    const isRace =
-      mayShiftWeeks &&
-      plan.isTemplate === false &&
-      (raceIds.has(stored.externalId) || RACE_CATEGORIES.includes(stored.category ?? ''))
+    const isRace = mayShiftWeeks && plan.isTemplate === false && isAthleteRace(stored, raceIds)
     const week = weeks.get(isDone || isRace ? stored.week.id : (weekId ?? ''))
     const weekday = isDone ? planWeekday(plan, stored) : workout.dayIndex
     week?.workouts.push({

@@ -600,7 +600,7 @@
     }
 
     const metric = getWorkoutMetricName(title)
-    const cacheKey = `${period.value}-${scope.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}-${score}`
 
     // Check memory cache first
     if (workoutExplanations.value[cacheKey]) {
@@ -616,7 +616,8 @@
         query: {
           type: 'workout',
           period: period.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -633,7 +634,7 @@
         refreshRuns()
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights_available')
+        modalData.value.explanation = t.value('no_insights_available')
       }
     } catch (error) {
       if (request !== latestModalRequest) return
@@ -682,7 +683,7 @@
     }
 
     const metric = getNutritionMetricName(title)
-    const cacheKey = `${period.value}-${scope.value}-${metric}`
+    const cacheKey = `${period.value}-${scope.value}-${metric}-${score}`
 
     // Check memory cache first
     if (nutritionExplanations.value[cacheKey]) {
@@ -698,7 +699,8 @@
         query: {
           type: 'nutrition',
           period: period.value,
-          metric
+          metric,
+          score
         }
       })
 
@@ -715,7 +717,7 @@
         refreshRuns()
       } else {
         // Not cached and not generating (manual trigger required)
-        modalData.value.explanation = response.message || t.value('no_insights_available')
+        modalData.value.explanation = t.value('no_insights_available')
       }
     } catch (error) {
       if (request !== latestModalRequest) return

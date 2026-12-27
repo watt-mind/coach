@@ -3,6 +3,7 @@ import { adaptStructuredWorkout } from '../../../shared/structured-workout-contr
 import { buildTemplateStructureWriteData } from '../canonical-planned-workout-write'
 import { isIntervalsEventId } from '../intervals'
 import { plannedStepsHash } from '../outdated-adherence'
+import { markHandSetLoad } from '../template-load'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 
 export type ArchitectWorkout = {
@@ -29,12 +30,14 @@ const hasSameSteps = (stored: unknown, sent: unknown) =>
 /**
  * What a save of the plan editor writes to a workout, new or `stored`. The editor sends every
  * workout, so steps that are as stored stay untouched: a new revision would cancel their pending
- * update for Intervals.icu.
+ * update for Intervals.icu. `sendsNullLoads` says that the editor sends null for a session without a
+ * load, so that its 0 is an entered one.
  */
 export function architectWorkoutWrite(
   sent: ArchitectWorkout,
   stored: any,
-  profiles: any[]
+  profiles: any[],
+  sendsNullLoads = false
 ): {
   fields: Omit<ArchitectWorkout, 'structuredWorkout'> & Record<string, any>
   structureChanged: boolean
@@ -66,9 +69,15 @@ export function architectWorkoutWrite(
   })
   if (!write) return { fields, structureChanged: false }
   const data: Record<string, any> = { ...write.data }
-  // A TSS the coach entered stands over the structure's estimate. The editor sends 0 for a library
-  // session that has none, also when it repeats the save that calculated one. A stored 0 stays.
-  if ((tss ?? 0) > 0 || (tss === 0 && stored?.tss === 0 && stored.structuredWorkout)) data.tss = tss
+  // A TSS the coach entered stands over the structure's estimate. Pages opened before a release send
+  // 0 for a library session that has none, also when they repeat the save that calculated one. A
+  // stored 0 stays.
+  const keepsZero = sendsNullLoads || (stored?.tss === 0 && stored.structuredWorkout)
+  if ((tss ?? 0) > 0 || (tss === 0 && keepsZero)) data.tss = tss
+  // Later recalculations keep a 0 only with this mark, and an emptied load loses it.
+  const marksZero = sendsNullLoads && tss === 0 && stored?.tss !== 0
+  const unmarks = sendsNullLoads && tss === null && stored?.structuredWorkout?.isLoadHandSet
+  const isHandSet = marksZero ? true : unmarks ? false : null
 
   if (hasSameSteps(stored?.structuredWorkout, structuredWorkout)) {
     const isSameSession =
@@ -76,6 +85,9 @@ export function architectWorkoutWrite(
     return {
       fields: {
         ...fields,
+        ...(isHandSet !== null && {
+          structuredWorkout: markHandSetLoad(stored.structuredWorkout, isHandSet)
+        }),
         // A save of something else leaves a session without a load as it is.
         tss: isSameSession && tss === null && stored.tss == null ? null : data.tss,
         ...(isSameSession
@@ -93,6 +105,11 @@ export function architectWorkoutWrite(
   if (stored?.syncStatus === 'PENDING' || isIntervalsEventId(stored?.externalId)) {
     delete data.syncStatus
     delete data.syncError
+  }
+  // New steps keep the mark of a stored 0.
+  const keepsMark = tss === 0 && stored?.structuredWorkout?.isLoadHandSet
+  if (isHandSet !== null || keepsMark) {
+    data.structuredWorkout = markHandSetLoad(data.structuredWorkout, isHandSet ?? true)
   }
   return { fields: { ...fields, ...data }, structureChanged: true }
 }

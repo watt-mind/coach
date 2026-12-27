@@ -2,6 +2,7 @@ import { knownIntake } from '../../shared/nutrition-intake'
 import { reportActivityTypes } from '../../app/utils/activity-types'
 import { prisma } from './db'
 import { filterGoalsForContext } from './goal-context'
+import { loadGoalWeek } from './goal-live-values'
 import { resolveGoalCurrentValue } from '../../shared/goal-current-value'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
@@ -65,7 +66,8 @@ export async function fetchReportContext(
         sex: true,
         language: true,
         nutritionTrackingEnabled: true,
-        distanceUnits: true
+        distanceUnits: true,
+        temperatureUnits: true
       }
     })
   }
@@ -156,7 +158,8 @@ export async function fetchReportContext(
           context[`${key}_summary`] = buildWorkoutSummary(
             await correctWorkoutLoads(userId, data),
             timezone,
-            context.user?.distanceUnits
+            context.user?.distanceUnits,
+            context.user?.temperatureUnits
           )
           break
         }
@@ -242,15 +245,16 @@ export async function fetchReportContext(
             },
             include: { events: goalRaces(userId) }
           })
-          // An active goal whose day has passed is not a current one, and weight and FTP goals
-          // follow the profile.
+          const week = await loadGoalWeek(userId, goals, timezone, requestedAt)
+          // An active goal whose day has passed is not a current one, and weight, FTP and
+          // weekly goals follow what they measure.
           data = (
             source.filter?.status === 'ACTIVE'
               ? filterGoalsForContext(goals, timezone, requestedAt)
               : goals
           ).map((goal) => ({
             ...goal,
-            currentValue: resolveGoalCurrentValue(goal, context.user ?? {})
+            currentValue: resolveGoalCurrentValue(goal, { ...context.user, week })
           }))
           context[key] = data
 

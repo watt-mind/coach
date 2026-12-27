@@ -245,6 +245,22 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
     expect(summary.zoneDistribution!.power.zones.map((z: any) => z.timeSeconds)).toEqual([0, 2])
   })
 
+  it('leaves the time when the power meter was off out of the power figures', async () => {
+    streams.current = {
+      time: [0, 1, 2, 3, 4],
+      watts: [200, 200, 200, 0, 0],
+      extrasMeta: { powerReadings: { gaps: [[3, 4]] } }
+    }
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start: 0,
+      end: 4,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary).toMatchObject({ averageWatts: 200, normalizedPower: 200, maxWatts: 200 })
+  })
+
   it('computes normalized power from seconds, not samples', async () => {
     const time = Array.from({ length: 24 }, (_, i) => i * 5)
     const metrics = calculateSegmentMetricsFromStreams(

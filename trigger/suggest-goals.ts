@@ -1,4 +1,4 @@
-import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
@@ -76,7 +76,8 @@ const goalSuggestionsSchema = {
           },
           metric: {
             type: 'string',
-            description: "Metric to track (e.g., 'weight_kg', 'ftp_watts', 'weekly_hours')"
+            description:
+              "Metric to track (e.g., 'weight_kg', 'ftp_watts'). For a weekly amount of training in all sports together, exactly 'Hours', 'Workouts' or 'TSS'"
           },
           currentValue: {
             type: 'number',
@@ -335,7 +336,7 @@ export const suggestGoalsTask = task({
       )
 
       // Build context from data
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
+      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getTssLoad(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60

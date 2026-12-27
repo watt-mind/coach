@@ -4,6 +4,7 @@ import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
 import { nutritionRepository } from '../server/utils/repositories/nutritionRepository'
+import { metabolicService } from '../server/utils/services/metabolicService'
 import { userAnalysisQueue } from './queues'
 import {
   getUserTimezone,
@@ -430,6 +431,9 @@ export async function runAnalyzeNutrition(
 
     // Build comprehensive nutrition data for analysis
     const nutritionData = buildNutritionAnalysisData(nutrition)
+    if (nutritionData.water_ml) {
+      nutritionData.water_goal_ml = await dailyFluidTarget(nutrition)
+    }
 
     // Generate the prompt
     const prompt = buildNutritionAnalysisPrompt(
@@ -544,6 +548,23 @@ export const analyzeNutritionTask = task({
   }
 })
 
+/** The fluid goal of the day, as the day's page shows it. */
+async function dailyFluidTarget(nutrition: any): Promise<number | undefined> {
+  const stored = Number(nutrition.fuelingPlan?.dailyTotals?.fluid)
+  if (stored > 0) return stored
+  try {
+    const computed = await metabolicService.calculateFuelingPlanForDate(
+      nutrition.userId,
+      nutrition.date,
+      { persist: false }
+    )
+    return Number((computed.plan as any)?.dailyTotals?.fluid) || undefined
+  } catch (error) {
+    logger.warn('No fluid target for the nutrition analysis', { nutritionId: nutrition.id, error })
+    return undefined
+  }
+}
+
 function buildNutritionAnalysisData(nutrition: any) {
   const data: any = {
     id: nutrition.id,
@@ -631,7 +652,8 @@ ${formatAthleteIdentity(athlete)}
   }
 
   if (nutritionData.water_ml) {
-    prompt += `- **Water**: ${formatMetric(nutritionData.water_ml / 1000, 1)}L (target: 2-3L daily)\n`
+    const goal = nutritionData.water_goal_ml
+    prompt += `- **Water**: ${formatMetric(nutritionData.water_ml / 1000, 1)}L${goal ? ` / ${formatMetric(goal / 1000, 1)}L goal of this day` : ''}\n`
   }
 
   // Meal breakdown

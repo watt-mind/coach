@@ -138,6 +138,32 @@ describe('FoodItemModal', () => {
     expect(vm.state).toMatchObject({ calories: 380, carbs: 60, protein: 13, fat: 7, fiber: 10 })
   })
 
+  it('says that the meal was picked, not only suggested', async () => {
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add', initialData: { mealType: 'snacks' } },
+      global: {
+        stubs: {
+          UModal: { template: '<div><slot name="body" /></div>' },
+          NutritionFoodSearchModal: true,
+          UForm: { template: '<form><slot /></form>' },
+          UFormField: { template: '<div><slot /></div>' },
+          USelect: { template: `<i class="pick" @click="$emit('update:modelValue', 'lunch')" />` }
+        }
+      }
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    const lastBody = () => fetchMock.mock.lastCall![1].body
+    await vm.onSubmit()
+    expect(lastBody()).not.toHaveProperty('mealChosen')
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await wrapper.find('.pick').trigger('click')
+    await vm.onSubmit()
+    expect(lastBody()).toMatchObject({ mealType: 'lunch', mealChosen: true })
+  })
+
   it('adds a food under one id until the form is opened again (CW-1428)', async () => {
     const wrapper = await mountSuspended(FoodItemModal, {
       props: { open: false, date: '2026-07-21', mode: 'add' },
@@ -222,6 +248,30 @@ describe('FoodItemModal', () => {
       original: { name: 'Toast', calories: 0, mealType: 'breakfast' },
       originalMealType: 'breakfast'
     })
+  })
+
+  it('leaves a dialog opened again alone when the earlier save is answered', async () => {
+    let answer: () => void = () => {}
+    fetchMock.mockReturnValueOnce(new Promise<void>((resolve) => (answer = resolve)))
+    const wrapper = await mountSuspended(FoodItemModal, {
+      props: { open: false, date: '2026-07-21', mode: 'add' },
+      shallow: true
+    })
+    await wrapper.setProps({ open: true })
+    const vm = wrapper.vm as any
+    vm.state.name = 'Porridge'
+    const saving = vm.onSubmit()
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    vm.state.name = 'Banana'
+    answer()
+    await saving
+
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.emitted('updated')).toHaveLength(1)
+    expect(vm.state.name).toBe('Banana')
+    expect(vm.loading).toBe(false)
   })
 })
 

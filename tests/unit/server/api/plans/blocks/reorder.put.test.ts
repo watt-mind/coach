@@ -168,6 +168,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     const tx = {
       $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
+      event: { findMany: vi.fn(async () => []) },
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) => {
           const weekId = where.trainingWeekId.in[0]
@@ -254,6 +255,7 @@ describe('PUT /api/plans/:id/blocks/reorder IDOR', () => {
     const tx = {
       $queryRaw: vi.fn(async () => []),
       $executeRaw: vi.fn(),
+      event: { findMany: vi.fn(async () => []) },
       plannedWorkout: {
         findMany: vi.fn(async ({ where }: any) =>
           where.trainingWeekId.in[0] === 'week-block-attacker-b'

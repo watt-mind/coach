@@ -529,7 +529,10 @@
     syncToday()
     itemModalMode.value = 'add'
     const meals = window?.meals ?? (window?.slotName ? [window.slotName] : [])
-    itemModalData.value = { mealType: mealTypeForWindow({ type: window?.type, meals }) }
+    itemModalData.value = {
+      mealType: mealTypeForWindow({ type: window?.type, meals }),
+      mealChosen: meals.length > 0
+    }
     showItemModal.value = true
   }
 

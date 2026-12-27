@@ -4,6 +4,7 @@ import { getReadinessHistories, getReadinessScales } from '../../../utils/readin
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
+  getTssLoad,
   WORKOUT_LOAD_SELECT,
   type WorkoutLoad
 } from '../../../../shared/training-load'
@@ -297,7 +298,7 @@ function resolveWorkoutValue(
   workout: WorkoutLoad & { durationSec?: number | null },
   mode: 'volume' | 'load'
 ) {
-  return mode === 'load' ? getStressScore(workout) : Number(workout.durationSec || 0) / 3600
+  return mode === 'load' ? getTssLoad(workout) : Number(workout.durationSec || 0) / 3600
 }
 
 function normalizeWorkoutType(type?: string | null) {
@@ -585,7 +586,7 @@ async function buildComplianceChart(
     const previousTotals = new Map<string, number>()
 
     for (const workout of currentWorkouts) {
-      addToBucket(currentTotals, toWeekKey(workout.date), getStressScore(workout))
+      addToBucket(currentTotals, toWeekKey(workout.date), getTssLoad(workout))
     }
 
     // By days into the block, not by calendar week: the two blocks start on different weekdays,
@@ -600,7 +601,7 @@ async function buildComplianceChart(
     for (const workout of previousWorkouts) {
       const shift = blockDays.get(zones.get(workout.userId) || 'UTC') || 0
       const aligned = new Date(workout.date.getTime() + shift)
-      addToBucket(previousTotals, toWeekKey(aligned), getStressScore(workout))
+      addToBucket(previousTotals, toWeekKey(aligned), getTssLoad(workout))
     }
 
     return {
@@ -949,8 +950,7 @@ async function buildCorrelationChart(
               mode === 'readiness-performance'
                 ? (wellnessForDay?.readiness ?? wellnessForDay?.recoveryScore ?? null)
                 : (wellnessForDay?.recoveryScore ?? wellnessForDay?.readiness ?? null)
-            const y =
-              mode === 'readiness-performance' ? workout.overallScore : getStressScore(workout)
+            const y = mode === 'readiness-performance' ? workout.overallScore : getTssLoad(workout)
 
             if (x === null || y === null || y <= 0) return null
             return { x, y, date: workout.date }
@@ -1498,7 +1498,7 @@ async function buildTeamComparisonChart(
     if (!current) continue
     current.set(
       toWeekKey(workout.date),
-      (current.get(toWeekKey(workout.date)) || 0) + getStressScore(workout)
+      (current.get(toWeekKey(workout.date)) || 0) + getTssLoad(workout)
     )
   }
 

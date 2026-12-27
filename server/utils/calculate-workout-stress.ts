@@ -417,16 +417,27 @@ const LATER_LOADS_DELAY_SEC = 120
 /** How far back a delayed recalculation looks for changes that no recorded day tells about. */
 const RECENT_CHANGE_MS = 24 * 60 * 60 * 1000
 
+/** A recorded day starts no job by itself, so a failed request is worth repeating. */
+const SCHEDULE_RETRY_DELAYS_MS = [250, 1000]
+
 /** Request a recalculation from a day on. Several requests become one, from the earliest day. */
 export async function scheduleStressRecalculation(userId: string, from: Date): Promise<void> {
-  try {
-    await recordLoadChange(userId, from)
-    const { payload, key } = loadRecalculationRequest(userId, from)
-    await dispatchTask('recalculate-training-load', payload, {
-      debounce: { key, delaySec: LATER_LOADS_DELAY_SEC }
-    })
-  } catch (error) {
-    console.error('Failed to schedule the training load recalculation:', error)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await recordLoadChange(userId, from)
+      const { payload, key } = loadRecalculationRequest(userId, from)
+      await dispatchTask('recalculate-training-load', payload, {
+        debounce: { key, delaySec: LATER_LOADS_DELAY_SEC }
+      })
+      return
+    } catch (error) {
+      const delayMs = SCHEDULE_RETRY_DELAYS_MS[attempt]
+      if (delayMs === undefined) {
+        console.error('Failed to schedule the training load recalculation:', error)
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
   }
 }
 

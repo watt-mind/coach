@@ -332,6 +332,18 @@ export async function recalculateDerivedTSS(
   throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)
 }
 
+/** Works out the FTP and intensity that a workout with power lacks, and leaves its load alone. */
+export async function fillPowerValues(workoutId: string, userId: string): Promise<void> {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const record = await prisma.workout.findUnique({ where: { id: workoutId } })
+    if (!record) throw new Error(`Workout ${workoutId} not found`)
+    const workout = await attachStreamToWorkout(record)
+    const power = await calculatePowerLoad(userId, workout, withParsedPower(workout.streams))
+    if (!power || (await saveCalculatedLoad(record, power.values))) return
+  }
+  throw new Error(`Workout ${workoutId} kept changing while its FTP was looked up`)
+}
+
 function withParsedPower(streams: NormalizedStream | null) {
   return (
     streams && {

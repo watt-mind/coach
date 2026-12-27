@@ -24,6 +24,7 @@ describe('activity load in the list and table (CW-1221)', () => {
     expect(page).toContain('calendarText.loadText(activity)')
     expect(page).toContain('getStressScore(row.original) || row.original.plannedTss')
     expect(page).not.toMatch(/(activity|row\.original)\.tss \|\|/)
+    expect(page).toContain(`v-if="getStressScoreUnit(row.original) === 'TRIMP'">TRIMP`)
   })
 })
 

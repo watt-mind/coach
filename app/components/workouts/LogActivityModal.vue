@@ -72,20 +72,17 @@
 
   const { t } = useTranslate('workout')
   const { serverError } = useServerMessage()
-  const { formatDateUTC, getUserLocalDate, getUserDateFromLocal } = useFormat(
-    useAthleteDay().timezone
-  )
+  const { dayKey: today, timezone } = useAthleteDay()
+  const { getUserDateFromLocal } = useFormat(timezone)
   const toast = useToast()
   const formId = useId()
   const typeOptions = useWorkoutTypeOptions()
 
   const type = ref('Ride')
-  const { draft, values, errors, isValid, reset } = useManualWorkout(() => type.value)
+  const { draft, values, errors, isValid, withEntryId, reset } = useManualWorkout(() => type.value)
   const day = ref('')
   const startTime = ref('')
-  const today = ref('')
   const saving = ref(false)
-  const entryId = ref('')
 
   const isFutureDay = computed(() => day.value > today.value)
   const canSave = computed(() => isValid.value && Boolean(day.value) && !isFutureDay.value)
@@ -95,10 +92,8 @@
     (open) => {
       if (!open) return
       reset()
-      entryId.value = crypto.randomUUID()
       const known = typeOptions.value.find(({ value }) => value === props.defaultType)
       if (known) type.value = known.value
-      today.value = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
       day.value = props.date || today.value
       startTime.value = ''
     },
@@ -111,16 +106,14 @@
     try {
       await $fetch<any, string & {}>('/api/workouts/manual', {
         method: 'POST',
-        body: {
+        body: withEntryId({
           ...values.value,
           type: type.value,
           // Without a time, the server puts the workout on the day in the athlete's timezone.
           date: startTime.value
             ? getUserDateFromLocal(day.value, `${startTime.value}:00`).toISOString()
-            : day.value,
-          // The same when it is sent again, so that a lost answer does not save it twice.
-          entryId: entryId.value
-        }
+            : day.value
+        })
       })
       toast.add({ title: t.value('log_created'), color: 'success' })
       isOpen.value = false

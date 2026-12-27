@@ -161,6 +161,7 @@
   const { activityTypeLabel } = useEnumLabel()
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
   const userStore = useUserStore()
 
   const props = defineProps<{
@@ -471,12 +472,21 @@
   )
   const historyChartLabels = computed(() =>
     historyChartPoints.value.map((p) => {
-      return formatLocalizedDate(p.date, { month: 'short', day: 'numeric' })
+      return formatLocalizedDate(p.date, {
+        month: 'short',
+        day: 'numeric',
+        timeZone: timezone.value
+      })
     })
   )
 
   function formatHistoryDate(value: string) {
-    return formatLocalizedDate(value, { month: 'short', day: 'numeric', year: 'numeric' })
+    return formatLocalizedDate(value, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: timezone.value
+    })
   }
 
   function formatHistoryValue(value: number) {
@@ -500,26 +510,10 @@
     return Number.isFinite(numeric) ? numeric : null
   }
 
-  function computeAverageInDays(days: number): number | null {
-    const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
-    const from = new Date(anchor)
-    from.setDate(anchor.getDate() - days)
-    const values = history.value.periodPoints
-      .filter((point) => {
-        const d = new Date(point.date)
-        return d >= from && d < anchor
-      })
-      .map((point) => point.value)
-      .filter((v) => Number.isFinite(v))
-
-    if (!values.length) return null
-    return values.reduce((sum, v) => sum + v, 0) / values.length
-  }
-
+  /** Elapsed days, as the server counts them: the zone of the device changes nothing. */
   function getValuesInDays(days: number): number[] {
     const anchor = history.value.currentDate ? new Date(history.value.currentDate) : new Date()
-    const from = new Date(anchor)
-    from.setDate(anchor.getDate() - days)
+    const from = new Date(anchor.getTime() - days * 24 * 60 * 60 * 1000)
     return history.value.periodPoints
       .filter((point) => {
         const d = new Date(point.date)
@@ -527,6 +521,12 @@
       })
       .map((point) => point.value)
       .filter((v) => Number.isFinite(v))
+  }
+
+  function computeAverageInDays(days: number): number | null {
+    const values = getValuesInDays(days)
+    if (!values.length) return null
+    return values.reduce((sum, v) => sum + v, 0) / values.length
   }
 
   /** In the unit that is shown, like the averages it is compared with. */

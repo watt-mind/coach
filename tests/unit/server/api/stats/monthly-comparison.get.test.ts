@@ -256,7 +256,7 @@ describe('GET /api/stats/monthly-comparison', () => {
 })
 
 describe('GET /api/stats/monthly-comparison without TSS', () => {
-  it('counts the training load of completed workouts and selects the fields for it', async () => {
+  it('counts the training load of completed workouts, but no TRIMP, as TSS', async () => {
     vi.clearAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(getEffectiveUserId).mockResolvedValue('user-1')
@@ -272,7 +272,7 @@ describe('GET /api/stats/monthly-comparison without TSS', () => {
 
     const result = await (await getHandler())({ query: {} } as any)
 
-    expect(result.currentMonth.cumulative[3].tss).toBe(60)
+    expect(result.currentMonth.cumulative[3].tss).toBe(42)
     expect(workoutRepositoryMock.getForUser.mock.calls[0]![1].select).toMatchObject({
       tss: true,
       trainingLoad: true,

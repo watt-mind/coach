@@ -23,7 +23,8 @@ async function page(request: any) {
         NuxtLayout: slot,
         UDashboardPanel: { template: '<div><slot name="header"/><slot name="body"/></div>' },
         UDashboardNavbar: { template: '<div><slot name="right"/></div>' },
-        UCard: slot
+        UCard: slot,
+        UBadge: slot
       }
     }
   })
@@ -46,4 +47,10 @@ it('hides actions when the event failed to load', async () => {
   const w = await page(vi.fn().mockRejectedValue(new Error('offline')))
   expect(w.html()).toContain('page_detail_data_error')
   expect(w.html()).not.toMatch(/i-ph-trash-bold|i-ph-note-pencil-bold/)
+})
+it('names an archived goal as such', async () => {
+  const goals = [{ id: 'goal', title: 'Finish', targetDate: null, status: 'ARCHIVED' }]
+  const w = await page(vi.fn().mockResolvedValue({ title: 'Race', date: '2026-07-01', goals }))
+  expect(w.html()).toContain('page_detail_status_archived')
+  expect(w.html()).not.toContain('page_detail_status_active')
 })

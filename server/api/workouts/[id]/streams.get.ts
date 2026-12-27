@@ -124,6 +124,9 @@ export default defineEventHandler(async (event) => {
       sportSettingsRepository.getForActivityType(workout.userId, workout.type || '')
     ])
 
+    // A leg of a triathlon is compared with its own part of the plan
+    const { plannedWorkout } = (await withPlanOfLeg(workout)).workout
+
     // CW-436: the pacing card and the AI analysis must agree about whether this
     // session's pacing was gradeable at all, so both are gated on the same v2
     // analysis facts, built with the same builder the workout detail endpoint uses.
@@ -141,7 +144,7 @@ export default defineEventHandler(async (event) => {
         analysisFactsV2 = buildWorkoutAnalysisFactsV2({
           workout: { ...workout, streams: workoutStream } as any,
           sportSettings,
-          plannedWorkout: (await withPlanOfLeg(workout as any)).workout.plannedWorkout,
+          plannedWorkout,
           userProfile: user || undefined
         })
       } catch (factsError) {
@@ -248,7 +251,7 @@ export default defineEventHandler(async (event) => {
         end_index: displayIndex(segment.end_index)
       })
       const { intervals } = resolveWorkoutIntervals(
-        { ...workout, streams: workoutStream },
+        { ...workout, plannedWorkout, streams: workoutStream },
         resolveIntervalRefs(workout, sportSettings, user)
       )
       processedStream.detectedIntervals = intervals

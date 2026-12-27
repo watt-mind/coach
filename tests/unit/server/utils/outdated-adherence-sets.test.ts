@@ -55,7 +55,9 @@ it.each(['p', null])(
       aiAnalysisStatus: 'COMPLETED',
       aiAnalyzedAt: new Date()
     }
-    await discardAdherenceIfSetsChanged(await readRecordedSets('w'), analyzed)
-    expect(markAnalysisOutdated).toHaveBeenCalledWith('w')
+    // The import holds the row until it commits, so the scores must go in the same transaction
+    const tx = { workoutExercise: { findMany }, planAdherence: { deleteMany } } as any
+    await discardAdherenceIfSetsChanged(await readRecordedSets('w'), analyzed, tx)
+    expect(markAnalysisOutdated).toHaveBeenCalledWith('w', undefined, tx)
   }
 )

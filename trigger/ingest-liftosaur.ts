@@ -11,6 +11,7 @@ import {
   hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
@@ -219,6 +220,8 @@ export const ingestLiftosaurTask = task({
             !!storedSets?.some((exercise) => exercise.sets.length > 0)
 
           const saved = await prisma.$transaction(async (tx) => {
+            // First, as in a merge of copies: that one locks the sets before this workout
+            await lockUser(tx, userId)
             const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
@@ -270,6 +273,7 @@ export const ingestLiftosaurTask = task({
               )
             })
 
+            await discardAdherenceIfRemeasured(existing, workout, tx)
             if (keepStoredSets) return workout
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
@@ -320,11 +324,10 @@ export const ingestLiftosaurTask = task({
                 })
               }
             }
+            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
             return workout
-          })
+          }, USER_LOCK_TRANSACTION)
           loads.record(existing, saved)
-          await discardAdherenceIfRemeasured(existing, saved)
-          if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
 
           if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)
             newWorkouts++

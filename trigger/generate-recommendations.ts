@@ -213,6 +213,7 @@ export async function runGenerateRecommendations(
       name: true,
       language: true,
       distanceUnits: true,
+      temperatureUnits: true,
       currentFitnessExplanationJson: true,
       recoveryCapacityExplanationJson: true,
       nutritionComplianceExplanationJson: true,
@@ -385,7 +386,7 @@ ${trends
 
 RECENT DAILY INSIGHTS (Last 7 Days):
 Workouts:
-${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits)}
+${buildWorkoutSummary(recentWorkouts, timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 PLANS BEHIND THESE WORKOUTS (what the athlete was asked to do):
 ${linkedPlansContext}

@@ -13,7 +13,7 @@ type SwimStepLike = {
 
 /** The "100m" of a pace such as "1:40/100m" is not a distance. */
 const SWIM_DISTANCE_TOKEN_RE =
-  /(?<!(?:\/|\bper)\s*)(?<![\d.])\b([1-9],\d{3}(?=\s*(?:m(?!i)|y))|\d+(?:\.\d+|,\d{1,2})?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
+  /(?<!:\d{2}-?\s*(?:min\s*)?\/\s*|\S\/|\bper\s*)(?<![\d.])\b([1-9],\d{3}(?=\s*(?:m(?!i)|y))|\d+(?:\.\d+|,\d{1,2})?)\s*(km|mtrs?|m|y(?:r?ds?|ards?)?)\b/i
 
 const METERS_PER_YARD = 0.9144
 

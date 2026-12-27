@@ -486,15 +486,11 @@ export default defineEventHandler(async (event) => {
       const loggedAt = grouped.hydrationLoggedAt ? new Date(grouped.hydrationLoggedAt) : new Date()
       // The drink is saved by now. An error here would make the athlete log it again.
       try {
-        const planResult = await metabolicService.calculateFuelingPlanForDate(userId, targetDate, {
-          persist: false
-        })
-        intraWorkout = getIntraWorkoutFluidStatus(
-          (planResult.plan as any)?.windows,
-          targetNutrition,
+        intraWorkout = await getIntraWorkoutFluidStatus(
+          userId,
+          { date: targetDate, nutrition: targetNutrition },
           loggedAt,
-          timezone,
-          targetDate
+          timezone
         )
         if (intraWorkout) intraWorkout.type = 'INTRA_WORKOUT'
       } catch (err) {

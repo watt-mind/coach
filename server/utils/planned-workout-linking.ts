@@ -767,44 +767,47 @@ export async function unlinkFromPlan(
 /**
  * After the athlete moved an activity from `from` to another day: it no longer completes the plan
  * of its old day. A link that was across days before stays, and so does the leg of a race that went
- * on after midnight.
+ * on after midnight. Call it in the transaction that saves the new date. Returns the plan that lost
+ * the activity, for `publishLinkEvents` after the commit.
  */
-export async function unlinkMovedWorkout(userId: string, workoutId: string, from: Date) {
-  const timezone = await getUserTimezone(userId)
-  const plannedWorkoutId = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
-    const workout = await tx.workout.findFirst({
-      where: { id: workoutId, userId, isDuplicate: false },
-      include: { plannedWorkout: { select: { id: true, date: true, category: true } } }
-    })
-    const plan = workout?.plannedWorkout
-    if (!plan) return null
-
-    const venueStart = startAtVenue({ date: from, rawJson: workout.rawJson })
-    const isOnDay = (date: Date) =>
-      isOnPlanDay(
-        {
-          date,
-          rawJson: venueStart && {
-            startTimeOffsetInSeconds: (venueStart.getTime() - from.getTime()) / 1000
-          }
-        },
-        plan,
-        timezone
-      )
-    if (!isOnDay(from) || isOnDay(workout.date)) return null
-    if (isOnDay(new Date(workout.date.getTime() - 24 * 60 * 60 * 1000))) {
-      const otherLegs = await tx.workout.count({
-        where: { plannedWorkoutId: plan.id, isDuplicate: false, id: { not: workoutId } }
-      })
-      if (otherLegs > 0) return null
-    }
-
-    await unlinkFromPlan(tx, workout, plan.id)
-    return plan.id
+export async function unlinkMovedWorkout(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workoutId: string,
+  from: Date,
+  timezone: string
+): Promise<string | null> {
+  await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
+  const workout = await tx.workout.findFirst({
+    where: { id: workoutId, userId, isDuplicate: false },
+    include: { plannedWorkout: { select: { id: true, date: true, category: true } } }
   })
-  if (plannedWorkoutId) await publishLinkEvents(userId, workoutId, plannedWorkoutId)
-  return plannedWorkoutId !== null
+  const plan = workout?.plannedWorkout
+  if (!plan) return null
+
+  const venueStart = startAtVenue({ date: from, rawJson: workout.rawJson })
+  const isOnDay = (date: Date, day = plan.date) =>
+    isOnPlanDay(
+      {
+        date,
+        rawJson: venueStart && {
+          startTimeOffsetInSeconds: (venueStart.getTime() - from.getTime()) / 1000
+        }
+      },
+      { ...plan, date: day },
+      timezone
+    )
+  if (!isOnDay(from) || isOnDay(workout.date)) return null
+  // Plan dates are UTC midnights, so this is the next day also when the clocks change
+  if (isOnDay(workout.date, new Date(plan.date.getTime() + 24 * 60 * 60 * 1000))) {
+    const otherLegs = await tx.workout.count({
+      where: { plannedWorkoutId: plan.id, isDuplicate: false, id: { not: workoutId } }
+    })
+    if (otherLegs > 0) return null
+  }
+
+  await unlinkFromPlan(tx, workout, plan.id)
+  return plan.id
 }
 
 /** Completes the plan of an activity that duplicate handling linked or made visible again. */

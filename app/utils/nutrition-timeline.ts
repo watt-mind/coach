@@ -1,6 +1,10 @@
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
-import { DEFAULT_MEAL_TIMES, mealTypeForSlotName, type MealType } from '../../shared/meal-slot'
+import {
+  DEFAULT_MEAL_TIMES,
+  mealTypeForSlotName as mealOfSlot,
+  type MealType
+} from '../../shared/meal-slot'
 import { mayLackStartTime } from '../../shared/undated-start'
 
 // A time without an offset, as Yazio sends it, is the athlete's local time
@@ -566,34 +570,6 @@ export const loggedCarbs = (window: { items?: any[] }) => sumCarbs(loggedItems(w
 /** The carbs planned for a window: its target, or its share of the day where it has none. */
 export const plannedCarbs = (window: { targetCarbs?: number; items?: any[] }) =>
   window.targetCarbs || sumCarbs((window.items || []).filter((item) => item.isSynthetic))
-
-/** What the app calls the meals in its other languages, which athletes also name their slots. */
-const TRANSLATED_MEALS: Record<MealType, string[]> = {
-  breakfast: [
-    'frühstück',
-    'desayuno',
-    'petit-déjeuner',
-    'reggeli',
-    'colazione',
-    '朝食',
-    'ontbijt',
-    'завтрак',
-    '早餐'
-  ],
-  lunch: ['mittagessen', 'comida', 'déjeuner', 'ebéd', 'pranzo', '昼食', 'обед', '午餐'],
-  dinner: ['abendessen', 'cena', 'dîner', 'vacsora', '夕食', 'avondeten', 'ужин', '晚餐'],
-  snacks: ['tentempiés', 'collations', 'kisétkezések', 'spuntini', '間食', 'перекусы', '加餐']
-}
-
-function mealOfSlot(name: unknown): MealType | null {
-  const written = String(name || '')
-    .trim()
-    .toLowerCase()
-  const translated = (Object.keys(TRANSLATED_MEALS) as MealType[]).find((meal) =>
-    TRANSLATED_MEALS[meal].includes(written)
-  )
-  return translated ?? mealTypeForSlotName(name)
-}
 
 /** Where the meal chosen for an entry belongs, when its time points somewhere else. */
 function windowOfMeal(

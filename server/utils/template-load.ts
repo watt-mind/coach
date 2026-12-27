@@ -176,7 +176,7 @@ type LoadedSession = {
 
 function handSetLoadOf(session: LoadedSession, targetings: Targeting[]) {
   const { tss, workIntensity, durationSec, structuredWorkout } = session
-  if (!tss) return null
+  if (!tss) return isZeroLoadHandSet(tss, structuredWorkout) ? 0 : null
   // Intervals.icu calculates this one from the steps, in its own way.
   const remoteLoad = Number((session.rawJson as any)?.icu_training_load)
   if (remoteLoad > 0 && Math.abs(remoteLoad - tss) <= 0.1) return null
@@ -201,7 +201,6 @@ export async function findHandSetLoad(
   template: LoadedSession & { type: string },
   userIds: string[]
 ) {
-  if (!template.tss) return isZeroLoadHandSet(template.tss, template.structuredWorkout) ? 0 : null
   return handSetLoadOf(template, await targetingsFor(userIds, template.type))
 }
 
@@ -223,7 +222,7 @@ export function findEditedSessionLoad(
   targeting: Targeting,
   mode: 'keep' | 'scale'
 ) {
-  if (!previous?.tss || !hasRenderableStructure(previous.structuredWorkout)) return null
+  if (previous?.tss == null || !hasRenderableStructure(previous.structuredWorkout)) return null
   const load = handSetLoadOf(previous, [
     targeting,
     withoutZones(targeting),

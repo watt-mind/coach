@@ -77,10 +77,21 @@ export function isEstimatedTSS(workout: {
   return !(workout.source === 'intervals' && raw?.tss === workout.tss)
 }
 
-/** The stored values that `keepManualEdits` needs to keep the session-RPE load in step. */
-export const EFFORT_SELECT = { rpe: true, durationSec: true } as const
+/** The stored values that `keepManualEdits` needs to keep the session-RPE load and speed in step. */
+export const EFFORT_SELECT = {
+  rpe: true,
+  durationSec: true,
+  distanceMeters: true,
+  averageSpeed: true
+} as const
 
-type StoredEffort = { rpe?: number | null; durationSec?: number; sessionRpe?: number | null }
+type StoredEffort = {
+  rpe?: number | null
+  durationSec?: number
+  sessionRpe?: number | null
+  distanceMeters?: number | null
+  averageSpeed?: number | null
+}
 
 /** An import's update without the values the athlete corrected on the stored workout. */
 export function keepManualEdits<T extends object>(
@@ -94,9 +105,17 @@ export function keepManualEdits<T extends object>(
   for (const field of edited) Reflect.deleteProperty(kept, field)
   if (edited.includes('tss')) Reflect.deleteProperty(kept, 'tssEstimate')
 
-  // It was worked out again from the corrected value.
+  // It follows the corrected value and the one that the import can still change.
   if (edited.includes('distanceMeters') || edited.includes('durationSec')) {
+    const speed = kept.averageSpeed || stored!.averageSpeed
     Reflect.deleteProperty(kept, 'averageSpeed')
+    const meters = kept.distanceMeters === undefined ? stored!.distanceMeters : kept.distanceMeters
+    const seconds = kept.durationSec ?? stored!.durationSec
+    const isUpdated = kept.distanceMeters !== undefined || kept.durationSec !== undefined
+    if (speed && isUpdated && meters !== undefined && seconds !== undefined) {
+      kept.averageSpeed =
+        Number(meters) > 0 && Number(seconds) > 0 ? Number(meters) / Number(seconds) : null
+    }
   }
 
   // The athlete can't enter the session-RPE load itself: an edited one was derived from effort and

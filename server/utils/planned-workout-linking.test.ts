@@ -52,7 +52,11 @@ describe('planned workout linking', () => {
       category
     })
 
-    async function move(to: string, plan: object, { rawJson = null as object | null, legs = 0 }) {
+    async function move(
+      to: string,
+      plan: object,
+      { rawJson = null as object | null, legs = 0, start = from, timezone = 'Europe/Budapest' }
+    ) {
       const tx = {
         $queryRaw: vi.fn(async () => []),
         workout: {
@@ -71,13 +75,13 @@ describe('planned workout linking', () => {
         plannedWorkout: { update: vi.fn() },
         planAdherence: { deleteMany: vi.fn() }
       }
-      vi.mocked(prisma.$transaction).mockImplementation((async (run: any) => run(tx)) as any)
-      return { tx, unlinked: await unlinkMovedWorkout('user-1', 'workout-1', from) }
+      const unlinked = await unlinkMovedWorkout(tx as any, 'user-1', 'workout-1', start, timezone)
+      return { tx, unlinked }
     }
 
     it('plans the session again that the recording was moved away from', async () => {
       const { tx, unlinked } = await move('2026-04-19T05:41:08Z', day('2026-04-17'), {})
-      expect(unlinked).toBe(true)
+      expect(unlinked).toBe('plan-1')
       expect(tx.workout.update).toHaveBeenCalledWith({
         where: { id: 'workout-1' },
         data: { plannedWorkoutId: null, autoLinkDisabledAt: expect.any(Date) }
@@ -95,6 +99,13 @@ describe('planned workout linking', () => {
       ['was linked across days before', '2026-04-19T05:41:08Z', day('2026-04-16'), {}],
       ['is a leg after midnight', '2026-04-17T22:06:00Z', day('2026-04-17'), { legs: 1 }],
       [
+        // From 23:50 to 00:10 in New York, at the end of a day of 23 hours
+        'is a leg after midnight of a day when the clocks changed',
+        '2026-03-09T04:10:00Z',
+        day('2026-03-08'),
+        { legs: 1, start: new Date('2026-03-09T03:50:00Z'), timezone: 'America/New_York' }
+      ],
+      [
         'is a race on the day of its venue',
         '2026-04-17T05:50:00Z',
         day('2026-04-16', 'RACE_A'),
@@ -102,7 +113,7 @@ describe('planned workout linking', () => {
       ]
     ])('keeps the link when it %s', async (_name, to, plan, options) => {
       const { tx, unlinked } = await move(to, plan, options)
-      expect(unlinked).toBe(false)
+      expect(unlinked).toBeNull()
       expect(tx.workout.update).not.toHaveBeenCalled()
     })
   })

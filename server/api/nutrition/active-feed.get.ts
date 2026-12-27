@@ -54,11 +54,15 @@ export default defineEventHandler(async (event) => {
     const mealRecCandidate = (latestRec?.analysisJson as any)?.meal_recommendation
     const nextWindowType = context.nextFuelingWindow?.type as string | undefined
     const recWindowType = mealRecCandidate?.windowType as string | undefined
-    const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoningText || ''}`
+    const recommendationText = `${mealRecCandidate?.timing || ''} ${mealRecCandidate?.reasoning || ''}`
     const looksLikePreWorkout = /before\s+your\s+(ride|workout)|pre-?workout|head out/i.test(
       recommendationText
     )
-    const windowMismatch = !!(recWindowType && nextWindowType && recWindowType !== nextWindowType)
+    const nextWindowKey = (context.nextFuelingWindow as any)?.windowKey
+    const recWindowKey = mealRecCandidate?.windowKey
+    const windowMismatch =
+      !!(recWindowType && nextWindowType && recWindowType !== nextWindowType) ||
+      !!(recWindowKey && nextWindowKey && recWindowKey !== nextWindowKey)
     const staleMealRec =
       // No remaining workout-linked window to fuel, but recommendation is still pre-workout.
       (!nextWindowType && looksLikePreWorkout) ||

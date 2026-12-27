@@ -224,6 +224,7 @@
   import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
+  import { findWeightGoal } from '#shared/goal-current-value'
   import {
     getWellnessEventsForDate,
     wellnessOverlayPlugin,
@@ -420,16 +421,11 @@
     (useFetch as any)('/api/performance/ftp-evolution', {
       query: computed(() => ({
         includeEstimates: false,
-        months:
-          selectedPeriod.value === 'YTD'
-            ? 'YTD'
-            : selectedPeriod.value === ALL_TIME
-              ? 'ALL'
-              : Math.ceil(
-                  (typeof selectedPeriod.value === 'string'
-                    ? parseInt(selectedPeriod.value)
-                    : selectedPeriod.value) / 30
-                )
+        ...(selectedPeriod.value === 'YTD'
+          ? { months: 'YTD' }
+          : selectedPeriod.value === ALL_TIME
+            ? { months: 'ALL' }
+            : { days: selectedPeriod.value })
       }))
     }),
     (useFetch as any)('/api/goals'),
@@ -568,7 +564,8 @@
 
   // The filters narrow the table; the charts show the whole period.
   const tableWellness = computed(() => {
-    let wellness = [...periodWellness.value]
+    // Without an ID it is only a weight that was moved to a day without a record.
+    let wellness = periodWellness.value.filter((w) => w.id !== null)
 
     if (filterRecovery.value) {
       wellness = wellness.filter((w) => {
@@ -603,13 +600,7 @@
     return withHRV.reduce((sum, w) => sum + w.hrv, 0) / withHRV.length
   })
 
-  const weightGoal = computed(() => {
-    if (!goalsData.value?.goals) return null
-    return goalsData.value.goals.find(
-      (g: any) =>
-        g.status === 'ACTIVE' && (g.metric === 'weight_kg' || g.type === 'BODY_COMPOSITION')
-    )
-  })
+  const weightGoal = computed<any>(() => findWeightGoal(goalsData.value?.goals))
 
   const toDisplayWeight = (weightKg: number) => {
     if (userStore.profile?.weightUnits === 'Pounds') {

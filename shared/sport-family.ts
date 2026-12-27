@@ -49,6 +49,11 @@ export function sportFamily(type?: string | null): SportFamily | null {
   return FAMILY_WORDS.find(([pattern]) => pattern.test(key))?.[1] ?? null
 }
 
+/** Whether the pace of an activity says something about running. */
+export function hasRunningPace(type?: string | null): boolean {
+  return sportFamily(type) === 'Run'
+}
+
 /** Families whose names have nothing in common: Strava's `Gym` is a `WeightTraining` elsewhere. */
 const FAMILY_SEARCH_WORDS: Partial<Record<SportFamily, string[]>> = {
   Rowing: ['row'],

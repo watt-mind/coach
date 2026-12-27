@@ -1879,19 +1879,38 @@
       (intervalAnalysis.value?.intervals ?? []).filter(({ type }: any) => type === 'WORK').length
   )
 
+  /** What the shown analysis was made from. */
+  let analyzedInputs = ''
+
+  function intervalInputs(current: any) {
+    return JSON.stringify([
+      ...['type', 'date', 'durationSec', 'ftp', 'maxHr', 'averageHr'].map((key) => current[key]),
+      ...['averageWatts', 'normalizedPower', 'decoupling', 'wPrime'].map((key) => current[key]),
+      current.streams?.updatedAt,
+      current.plannedWorkout?.structuredWorkout,
+      current.rawJson?.icu_intervals
+    ])
+  }
+
   async function fetchIntervalAnalysis(request: number) {
     const id = workout.value?.id
     if (!id || !shouldShowDetailedPacing(workout.value)) {
       intervalAnalysis.value = null
       return
     }
+    const inputs = intervalInputs(workout.value)
     try {
       const result = await $fetch<any, string & {}>(`/api/workouts/${id}/intervals`, {
         query: { includeSeries: false }
       })
-      if (isPageActive.value && request === latestRequest) intervalAnalysis.value = result
+      if (!isPageActive.value || request !== latestRequest) return
+      intervalAnalysis.value = result
+      analyzedInputs = inputs
     } catch (e) {
       console.error('Error fetching interval analysis:', e)
+      // An older analysis would show the values from before a change. Without one, the sections
+      // load their own and tell when that fails.
+      if (request === latestRequest && inputs !== analyzedInputs) intervalAnalysis.value = null
     }
   }
 

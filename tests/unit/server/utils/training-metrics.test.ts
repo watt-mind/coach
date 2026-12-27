@@ -578,4 +578,23 @@ describe('generateTrainingContext workout query reuse (Finding 16)', () => {
     expect(ctx.activityBreakdown[0]).toMatchObject({ type: 'Ride', count: 1, totalTSS: 70 })
     expect(ctx.intensityDistribution.endurance).toBe(100)
   })
+
+  it('sorts a fractional reading between two bands into the upper one', () => {
+    const zones = [
+      { name: 'Z1', min: 0, max: 110 },
+      { name: 'Z2', min: 111, max: 150 }
+    ]
+    expect(getZoneIndex(110.5, zones)).toBe(1)
+    expect(calculateZoneSeconds(undefined, [110.5, 110.5], zones)).toEqual([0, 2])
+  })
+
+  it('does not read a computed intensity above 2 as a percentage', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([
+      { intensity: null, tss: 8, durationSec: 60 }
+    ] as any)
+
+    const distribution = await calculateIntensityDistribution('user-1', new Date(), new Date())
+
+    expect(distribution.vo2max).toBe(100)
+  })
 })

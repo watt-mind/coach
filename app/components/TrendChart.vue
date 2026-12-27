@@ -53,7 +53,7 @@
   }>()
 
   const theme = useTheme()
-  const { formatDate: baseFormatDate } = useFormat()
+  const { formatDate: baseFormatDate, formatDateUTC } = useFormat()
 
   const chartSettings = computed(() => ({
     type: 'line',
@@ -128,7 +128,8 @@
   })
 
   const formatDate = (date: string) => {
-    return baseFormatDate(date, 'MMM d')
+    // Nutrition days are calendar dates at UTC midnight; workouts happened at a time.
+    return props.type === 'nutrition' ? formatDateUTC(date, 'MMM d') : baseFormatDate(date, 'MMM d')
   }
 
   const hasValues = computed(() =>

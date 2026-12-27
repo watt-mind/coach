@@ -373,7 +373,7 @@
   const workoutTypeOptions = useWorkoutTypeOptions()
 
   function storedDistanceInput(meters: number | null | undefined) {
-    return meters ? Number(convertDistance(meters, units.value).toFixed(2)) : null
+    return meters == null ? null : Number(convertDistance(meters, units.value).toFixed(2))
   }
 
   // An emptied number input holds an empty text.
@@ -411,12 +411,17 @@
       name: 'distanceKm' | 'trainingLoad' | 'calories' | 'elevationGain',
       stored: number | null | undefined,
       field: LimitedWorkoutField,
-      shown: (value: number) => number = (value) => value
+      shown: (value: number) => number = (value) => value,
+      // Set where the entered value is compared in stored units, not with the rounded limits.
+      toStored?: (value: number) => number
     ) => {
       const value: unknown = state[name]
       if (value === null || value === undefined || value === '' || value === stored) return
       const { min, max } = WORKOUT_LIMITS[field]
-      if (Number(value) >= shown(min) && Number(value) <= shown(max)) return
+      const isWithin = toStored
+        ? isWithinWorkoutLimit(field, toStored(Number(value)))
+        : Number(value) >= shown(min) && Number(value) <= shown(max)
+      if (isWithin) return
       errors.push({
         name,
         message: t.value('editor_error_number_range', {
@@ -426,23 +431,30 @@
       })
     }
     const { workout } = props
-    check('distanceKm', storedDistanceInput(workout?.distanceMeters), 'distanceMeters', (meters) =>
-      Math.floor(convertDistance(meters, units.value))
+    check(
+      'distanceKm',
+      loaded.distance,
+      'distanceMeters',
+      (meters) => Math.floor(convertDistance(meters, units.value)),
+      (value) => distanceInputToKm(value, units.value)! * 1000
     )
-    const isDistanceKept = state.distanceKm === storedDistanceInput(workout?.distanceMeters)
-    const meters = (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
+    const isDistanceKept = state.distanceKm === loaded.distance
+    // An untouched field shows a rounded value of what stays stored.
+    const meters = isDistanceKept
+      ? workout?.distanceMeters
+      : (distanceInputToKm(state.distanceKm, units.value) ?? 0) * 1000
     if (
       !errors.length &&
-      !(isDistanceKept && enteredSeconds() === (workout?.durationSec || 0)) &&
+      !(isDistanceKept && enteredSeconds() === loaded.seconds) &&
       !isPossibleSpeed(state.type, meters, enteredSeconds())
     ) {
       errors.push({ name: 'distanceKm', message: t.value('editor_error_speed') })
     }
     check('trainingLoad', loaded.load as number | null, 'tss')
-    check('calories', workout?.calories, 'calories')
+    check('calories', loaded.calories as number | null, 'calories')
     check(
       'elevationGain',
-      elevationInputValue(workout?.elevationGain || null, units.value),
+      loaded.elevation,
       'elevationGain',
       (meters) => elevationInputValue(meters, units.value) ?? 0
     )
@@ -530,8 +542,7 @@
   watch(units, () => {
     if (!props.workout) return
     state.distanceKm = storedDistanceInput(props.workout.distanceMeters)
-    state.elevationGain =
-      elevationInputValue(props.workout.elevationGain || null, units.value) ?? null
+    state.elevationGain = elevationInputValue(props.workout.elevationGain, units.value) ?? null
     loaded.distance = state.distanceKm
     loaded.elevation = state.elevationGain
   })
@@ -539,7 +550,9 @@
   // Also on each opening: the dialog stays mounted, and cancelled entries must not come back.
   watch(
     [() => props.workout, isOpen],
-    ([newWorkout, open], [oldWorkout]) => {
+    ([newWorkout, open], [oldWorkout, wasOpen]) => {
+      // The page reloads the workout when its analysis ends: an open form keeps what was typed.
+      if (open && wasOpen && newWorkout?.id === oldWorkout?.id) return
       if (newWorkout && (open || newWorkout !== oldWorkout)) {
         state.title = newWorkout.title || ''
         state.type = newWorkout.type || 'Ride'
@@ -547,8 +560,7 @@
         state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
         state.trainingLoad = newWorkout.tss ?? newWorkout.trainingLoad ?? null
         state.calories = newWorkout.calories ?? null
-        state.elevationGain =
-          elevationInputValue(newWorkout.elevationGain || null, units.value) ?? null
+        state.elevationGain = elevationInputValue(newWorkout.elevationGain, units.value) ?? null
 
         if (newWorkout.date) {
           // Use useFormat helper to get local date and time strings
@@ -646,9 +658,8 @@
   async function onSubmit() {
     if (!props.workout?.id) return
 
-    const distanceMeters = state.distanceKm
-      ? Math.round(distanceInputToKm(state.distanceKm, units.value)! * 1000)
-      : null
+    const kilometers = distanceInputToKm(state.distanceKm, units.value)
+    const distanceMeters = kilometers === null ? null : Math.round(kilometers * 1000)
 
     // Reconstruct UTC date from local date and time strings
     // getUserDateFromLocal expects (dateStr: YYYY-MM-DD, timeStr: HH:mm:ss)

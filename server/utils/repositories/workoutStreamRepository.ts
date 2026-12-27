@@ -1511,7 +1511,7 @@ export const workoutStreamRepository = {
           ...writeData
         },
         update: { ...updateData, updatedAt: new Date() },
-        select: { id: true, workoutId: true }
+        select: { id: true, workoutId: true, updatedAt: true }
       })
 
     // Retrying once handles any concurrent unique-key race on workoutId (CW-1053).

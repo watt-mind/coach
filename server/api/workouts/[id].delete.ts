@@ -11,6 +11,7 @@ import {
   type ClearedBackfillMarker
 } from '../../utils/services/pbDetectionService'
 import { dispatchTask } from '../../utils/task-dispatcher'
+import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
 defineRouteMeta({
   openAPI: {
@@ -82,15 +83,16 @@ export default defineEventHandler(async (event) => {
     let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+        promotedId = promoted
+      })
+
       // Delete associated FitFile if it exists to allow re-upload
       // Note: We use deleteMany to avoid errors if no FitFile is associated
       await tx.fitFile.deleteMany({
         where: { workoutId: id }
       })
 
-      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
-        promotedId = promoted
-      })
       pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
 
       const { plannedWorkoutId } = await tx.workout.delete({
@@ -100,7 +102,7 @@ export default defineEventHandler(async (event) => {
       if (pbTypes.length > 0 || promotedId) {
         clearedMarker = await pbDetectionService.clearBackfillMarker(userId, tx)
       }
-    })
+    }, USER_LOCK_TRANSACTION)
 
     if (pbTypes.length > 0 || promotedId) {
       await dispatchTask(

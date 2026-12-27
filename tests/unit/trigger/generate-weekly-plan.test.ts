@@ -1128,6 +1128,24 @@ describe('generateWeeklyPlan task', () => {
         expect(createdDays()).toEqual(['2026-03-18'])
       })
 
+      it('takes nothing of the volume for a race that arrives meanwhile (CW-1479)', async () => {
+        const rows: any[] = []
+        onCalendar(rows)
+        const { days, deletes } = await run(() => {
+          rows.push(
+            session('race', '2026-03-22', {
+              externalId: '9000',
+              category: 'RACE_A',
+              durationSec: 400 * 60
+            })
+          )
+        })
+
+        expect(deletes('race')).toBe(false)
+        expect(days.map(([date]: string[]) => date)).toEqual(compliantDays.map(({ date }) => date))
+        expect(createdDays()).toHaveLength(compliantDays.length)
+      })
+
       it('keeps a session the athlete moved to another day', async () => {
         const moved = session('moved', '2026-03-17')
         onCalendar([moved])

@@ -10,6 +10,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { refreshStoredFuelingPlans } from '../../../utils/nutrition/refresh-stored-fueling'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
+import { loadRaceFilters } from '../../../utils/planned-sessions'
 import { NOT_COMPLETED } from '../../../utils/plan-logic'
 import {
   COMPLETION_FIELDS,
@@ -47,13 +48,16 @@ export default defineEventHandler(async (event) => {
   // PlannedWorkout.date is a calendar date, so "today" is the athlete's local day.
   const today = getUserLocalDate(await getUserTimezone(userId))
 
+  // Ending a plan leaves its races on the calendar without a week.
+  const { isNoRace } = await loadRaceFilters(prisma, userId)
+
   const orphanSelect = { id: true, date: true } as const
 
   const localOrphans = await prisma.plannedWorkout.findMany({
     where: {
       userId,
       managedBy: 'COACH_WATTS',
-      AND: [NOT_COMPLETED],
+      AND: [NOT_COMPLETED, isNoRace],
       OR: [
         {
           trainingWeekId: null,
@@ -77,7 +81,7 @@ export default defineEventHandler(async (event) => {
       managedBy: 'COACH_WATTS',
       trainingWeekId: null,
       date: { gt: today },
-      AND: [NOT_COMPLETED]
+      AND: [NOT_COMPLETED, isNoRace]
     },
     select: orphanSelect
   })
@@ -190,6 +194,7 @@ export default defineEventHandler(async (event) => {
   // 4. Final local cleanup. The scan takes a while, so the rules are checked again at the deletion.
   const removal = await prisma.$transaction(async (tx) => {
     await lockUser(tx, userId)
+    const { isNoRace: isStillNoRace } = await loadRaceFilters(tx, userId)
     return deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
       id: { in: [...orphans.keys()] },
       managedBy: 'COACH_WATTS',
@@ -197,7 +202,7 @@ export default defineEventHandler(async (event) => {
         { trainingWeekId: null },
         { trainingWeek: { block: { plan: { isTemplate: false, status: { not: 'ACTIVE' } } } } }
       ],
-      AND: [NOT_COMPLETED]
+      AND: [NOT_COMPLETED, isStillNoRace]
     })
   }, USER_LOCK_TRANSACTION)
   pendingCount += removal.queued
