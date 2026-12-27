@@ -1,5 +1,5 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { startOfDay, endOfDay, subDays, startOfYear } from 'date-fns'
+import { endOfDay, startOfYear } from 'date-fns'
 import { prisma } from './db'
 import { startOfWeekUtc } from '../../shared/calendar-week'
 import { calendarDaysBetween } from '../../shared/event-dates'
@@ -49,20 +49,7 @@ export async function getUserTimezone(userId: string): Promise<string> {
  * will return 15:00 UTC previous day (00:00 Tokyo).
  */
 export function getStartOfDayUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    // Convert UTC date to Zoned Time
-    const zonedDate = toZonedTime(date, timezone)
-    // Get start of day in that zone (keeps the "face value" time but is just a Date struct)
-    const zonedStart = startOfDay(zonedDate)
-    // Convert that "face value" start time back to a real UTC timestamp
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return new Date(new Date(date).setUTCHours(0, 0, 0, 0))
-  }
+  return getStartOfLocalDateUTC(timezone, formatUserDate(date, timezone))
 }
 
 /**
@@ -90,17 +77,8 @@ export function getStartOfDaysAgoUTC(
   days: number,
   date: Date = new Date()
 ): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const pastDate = subDays(zonedDate, days)
-    const zonedStart = startOfDay(pastDate)
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    return startOfDay(subDays(date, days))
-  }
+  const day = shiftUtcCalendarDate(getUserLocalDate(timezone, date), -days)
+  return getStartOfLocalDateUTC(timezone, formatDateUTC(day))
 }
 
 /**
@@ -474,6 +452,12 @@ export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date 
     // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
     if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
       throw new RangeError('Invalid time value')
+    }
+    // A skipped midnight can resolve to the previous evening. Start after its last second.
+    if (Number.isFinite(result.getTime()) && formatUserDate(result, timezone) < dateStr) {
+      const previous = shiftUtcCalendarDate(new Date(dateStr), -1)
+      const last = fromZonedTime(`${formatDateUTC(previous)}T23:59:59.999`, timezone)
+      return new Date(last.getTime() + 1)
     }
     return result
   } catch (e) {

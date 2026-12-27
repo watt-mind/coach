@@ -4,6 +4,7 @@ import {
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
+  getStartOfDaysAgoUTC,
   getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
@@ -97,6 +98,14 @@ describe('day bounds', () => {
   it('does not roll an impossible calendar day over to the next month', () => {
     expect(getStartOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
     expect(getEndOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
+  })
+
+  it('starts at the first instant of a day that skips midnight', () => {
+    const zone = 'America/Santiago'
+    const first = new Date('2027-09-05T04:00:00Z')
+    expect(getStartOfLocalDateUTC(zone, '2027-09-05')).toEqual(first)
+    expect(getStartOfDayUTC(zone, new Date('2027-09-05T15:00Z'))).toEqual(first)
+    expect(getStartOfDaysAgoUTC(zone, 6, new Date('2027-09-11T15:00Z'))).toEqual(first)
   })
 
   it('keeps DST-aware bounds for a valid timezone', () => {
