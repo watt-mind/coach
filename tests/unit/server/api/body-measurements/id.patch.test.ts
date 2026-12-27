@@ -46,6 +46,29 @@ describe('PATCH /api/body-measurements/:id user-edit marker', () => {
     }
   )
 
+  it.each([
+    ['withings', { isDeleted: true }, 1],
+    ['withings', { value: 79 }, 1],
+    ['withings', { recordedAt: '2026-03-02' }, 0],
+    ['manual_measurement', { isDeleted: true }, 0]
+  ])('takes a %s reading back from the profile for %o', async (source, body, calls) => {
+    const { athleteMetricsService } =
+      await import('../../../../../server/utils/athleteMetricsService')
+    vi.spyOn(athleteMetricsService, 'withFuelingFollowingWeight').mockImplementation(
+      async (_userId, write) => write()
+    )
+    const release = vi.spyOn(athleteMetricsService, 'releaseSyncedWeight').mockResolvedValue()
+    release.mockClear()
+    const entry = await prisma.bodyMeasurementEntry.findFirst({})
+    vi.mocked(prisma.bodyMeasurementEntry.findFirst).mockResolvedValue({ ...entry!, source })
+    const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
+
+    await handler({ params: { id: 'entry-1' }, body } as any)
+
+    expect(release).toHaveBeenCalledTimes(calls)
+    vi.restoreAllMocks()
+  })
+
   it('keeps the stored kilograms when only a unit is sent', async () => {
     const handler = (await import('../../../../../server/api/body-measurements/[id].patch')).default
     await handler({ params: { id: 'entry-1' }, body: { unit: 'lb' } } as any)

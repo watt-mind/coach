@@ -84,6 +84,21 @@ describe('Intervals.icu wellness webhook (CW-1188)', () => {
     expect(bodyMeasurementService.recordWellnessMetrics).toHaveBeenCalledTimes(2)
   })
 
+  it('applies the later of two weights of one day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T12:00:00Z') })
+    await IntervalsService.ingestWebhookWellnessRecords('user-1', [
+      { id: '2026-12-24', weight: 70 },
+      { id: '2026-12-24', weight: 72 }
+    ])
+    vi.useRealTimers()
+
+    expect(athleteMetricsService.updateMetrics).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      { weight: 72, date: new Date('2026-12-24T00:00:00Z') },
+      { weightUpdateSource: 'sync' }
+    )
+  })
+
   it.each([
     [undefined, 0],
     [71, 0],

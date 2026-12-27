@@ -222,13 +222,22 @@ export default defineEventHandler(async (event) => {
   // A script with an API key writes as 'manual' too, but only the web app is the athlete.
   const isAthlete = athleteEntry || event.context.authType === 'session'
   let impossible = impossibleFields(data)
-  if (impossible.length > 0 && isAthlete) {
+  // One pressure value on its own has to fit the stored one.
+  const isHalfPressure = (data.systolic === undefined) !== (data.diastolic === undefined)
+  if (isHalfPressure || (impossible.length > 0 && isAthlete)) {
     const stored = await prisma.wellness.findUnique({
       where: { userId_date: { userId: user.id, date: targetDate } }
     })
-    impossible = impossibleFields(data, stored)
-    if (impossible.length > 0) {
-      throw impossibleWellnessError(impossible)
+    if (isAthlete) {
+      impossible = impossibleFields(data, stored)
+      if (impossible.length > 0) {
+        throw impossibleWellnessError(impossible)
+      }
+    } else {
+      const { systolic, diastolic } = data
+      impossible = [
+        ...new Set([...impossible, ...impossibleFields({ systolic, diastolic }, stored)])
+      ]
     }
   }
   // One odd reading of a device must not stop its sync, so the upload goes on without it.

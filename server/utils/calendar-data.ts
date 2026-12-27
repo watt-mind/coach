@@ -12,6 +12,7 @@ import {
   formatStoredDay
 } from './date'
 import { nutritionRepository } from './repositories/nutritionRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { wellnessRepository } from './repositories/wellnessRepository'
 import { calendarNoteRepository } from './repositories/calendarNoteRepository'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -149,21 +150,24 @@ export async function getCalendarDataForUser(
           }
         })
       : Promise.resolve([]),
-    wellnessRepository.getForUser(userId, {
-      startDate: calendarStart,
-      endDate: calendarEnd,
-      orderBy: { date: 'asc' },
-      select: {
-        date: true,
-        hrv: true,
-        restingHr: true,
-        sleepQuality: true,
-        sleepScore: true,
-        sleepHours: true,
-        recoveryScore: true,
-        weight: true
-      }
-    }),
+    wellnessRepository
+      .getForUser(userId, {
+        startDate: calendarStart,
+        endDate: calendarEnd,
+        orderBy: { date: 'asc' },
+        select: {
+          id: true,
+          date: true,
+          hrv: true,
+          restingHr: true,
+          sleepQuality: true,
+          sleepScore: true,
+          sleepHours: true,
+          recoveryScore: true,
+          weight: true
+        }
+      })
+      .then((rows) => applyMeasurementCorrections(userId, rows)),
     prisma.dailyMetric.findMany({
       where: {
         userId,

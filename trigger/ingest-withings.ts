@@ -33,6 +33,7 @@ import { getUserTimezone, getStartOfDayUTC } from '../server/utils/date'
 import { normalizeTSS } from '../server/utils/normalize-tss'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
 import { roundToTwoDecimals } from '../server/utils/number'
+import { isOutOfRange } from '../shared/body-ranges'
 import { triggerReadinessCheckIfNeeded } from '../server/utils/services/wellness-analysis'
 import { athleteMetricsService } from '../server/utils/athleteMetricsService'
 import { bodyMeasurementService } from '../server/utils/services/bodyMeasurementService'
@@ -182,6 +183,9 @@ export const ingestWithingsTask = task({
             rawJson: { withings: reading.withings }
           }
           if (reading.weight) cleanWellness.weight = roundToTwoDecimals(reading.weight)
+          if (reading.fatRatio !== null && !isOutOfRange('bodyFat', reading.fatRatio)) {
+            cleanWellness.bodyFat = roundToTwoDecimals(reading.fatRatio)
+          }
           if (reading.spO2 !== null) cleanWellness.spO2 = reading.spO2
           if (reading.restingHr !== null) cleanWellness.restingHr = reading.restingHr
 

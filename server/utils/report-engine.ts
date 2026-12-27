@@ -6,6 +6,7 @@ import { loadGoalWeek } from './goal-live-values'
 import { resolveGoalCurrentValue } from '../../shared/goal-current-value'
 import { workoutRepository } from './repositories/workoutRepository'
 import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { wellnessRepository } from './repositories/wellnessRepository'
 import { nutritionRepository } from './repositories/nutritionRepository'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -165,11 +166,14 @@ export async function fetchReportContext(
         }
 
         case 'wellness':
-          data = await wellnessRepository.getForUser(userId, {
-            startDate: startDay,
-            endDate: today,
-            orderBy: source.orderBy || { date: 'asc' }
-          })
+          data = await applyMeasurementCorrections(
+            userId,
+            await wellnessRepository.getForUser(userId, {
+              startDate: startDay,
+              endDate: today,
+              orderBy: source.orderBy || { date: 'asc' }
+            })
+          )
           context[key] = data
           context[`${key}_summary`] = buildMetricsSummary(
             data,

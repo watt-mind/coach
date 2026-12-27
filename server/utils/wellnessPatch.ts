@@ -13,6 +13,7 @@ import {
   bodyMeasurementService
 } from './services/bodyMeasurementService'
 import { isUniqueConflict } from './unique-conflict'
+import { athleteEditedFields } from './wellness-edits'
 import { getWellnessEventInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
@@ -245,7 +246,7 @@ export async function handleWellnessPatch(
       ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
       : {}
 
-  const save = () =>
+  const write = () =>
     prisma.$transaction(async (tx) => {
       const updated = await tx.wellness.update({
         // An import may have written since the read above; its history must not get lost.
@@ -285,6 +286,19 @@ export async function handleWellnessPatch(
       )
       return updated
     })
+
+  const save = async () => {
+    const updated = await write()
+    // The weight taken back here may be a synced one that was copied into the profile.
+    if (
+      updateData.weight !== undefined &&
+      shown.weight != null &&
+      !athleteEditedFields(wellness.history, wellness).has('weight')
+    ) {
+      await athleteMetricsService.releaseSyncedWeight(user.id, shown.weight)
+    }
+    return updated
+  }
 
   try {
     const changesWeight = updateData.weight !== undefined || updateData.date !== undefined

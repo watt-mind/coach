@@ -15,6 +15,8 @@ import { resolveZoneConfiguration, resolveZonesForUpdate } from './sport-zone-up
 import { roundToTwoDecimals } from './number'
 import { getGoalLiveMetric } from '../../shared/goal-current-value'
 import { bodyMetricResolver } from './services/bodyMetricResolver'
+import { bodyMeasurementRepository } from './repositories/bodyMeasurementRepository'
+import { applyMeasurementCorrections } from './services/bodyMeasurementService'
 import { metabolicService } from './services/metabolicService'
 import { getUserLocalDate, getUserTimezone } from './date'
 import { isNutritionTrackingEnabled } from './nutrition/feature'
@@ -53,13 +55,23 @@ export const athleteMetricsService = {
     }
 
     // A sync must not replace a weight the athlete corrected for that day.
+    let isWeightCorrected = false
     if (weightUpdateSource === 'sync' && metrics.weight != null) {
       const stored = await prisma.wellness.findUnique({
         where: { userId_date: { userId, date: measurementDay() } },
-        select: { weight: true, history: true }
+        select: { id: true, date: true, weight: true, history: true }
       })
       if (athleteEditedFields(stored?.history, stored).has('weight')) {
         metrics = { ...metrics, weight: stored?.weight ?? undefined }
+      } else if (stored) {
+        // Nor one the athlete corrected or deleted in Measurements.
+        const [shown] = await applyMeasurementCorrections(userId, [
+          { id: stored.id, date: stored.date, weight: metrics.weight }
+        ])
+        const weight = shown!.weight ?? undefined
+        // The day keeps what the provider sent, so that the next sync finds nothing new.
+        isWeightCorrected = weight !== metrics.weight
+        metrics = { ...metrics, weight }
       }
     }
 
@@ -189,7 +201,7 @@ export const athleteMetricsService = {
     }
 
     // 5. Weight History
-    if (metrics.weight !== undefined && metrics.weight !== null) {
+    if (metrics.weight !== undefined && metrics.weight !== null && !isWeightCorrected) {
       const day = measurementDay()
       const roundedWeight = roundToTwoDecimals(metrics.weight)
 
@@ -229,6 +241,45 @@ export const athleteMetricsService = {
     }
 
     return updatedUser
+  },
+
+  /**
+   * A synced weight is copied into the profile. When the athlete takes that reading back, the copy
+   * follows what is left in Measurements. A value they typed into the profile stays.
+   */
+  async releaseSyncedWeight(userId: string, removed: number) {
+    // The athlete's change is saved by now, so a failure here must not fail it.
+    try {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { weight: true, weightSourceMode: true }
+      })
+      if (!user?.weight || user.weightSourceMode === 'PROFILE_LOCK') return
+      const weight = roundToTwoDecimals(user.weight)
+      if (weight !== roundToTwoDecimals(removed)) return
+
+      const typed = await prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey: 'weight',
+          source: 'profile_manual',
+          value: weight,
+          isDeleted: false
+        },
+        select: { id: true }
+      })
+      if (typed) return
+
+      const latest = await bodyMeasurementRepository.getLatestForMetric(userId, 'weight', {
+        value: { gt: 0 }
+      })
+      await prisma.user.update({
+        where: { id: userId },
+        data: { weight: latest?.value ?? null }
+      })
+    } catch (error) {
+      console.error('[MetricsService] Failed to update the profile weight:', error)
+    }
   },
 
   /**

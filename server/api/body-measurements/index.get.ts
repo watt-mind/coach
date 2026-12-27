@@ -59,7 +59,7 @@ export default defineEventHandler(async (event) => {
   const latestByMetricSource = new Map<string, Map<string, (typeof items)[number]>>()
 
   for (const item of latestCandidates) {
-    if (!isRecordedByNow(item)) continue
+    if (!isRecordedByNow(item, timezone)) continue
 
     const latest = latestByMetric.get(item.metricKey)
     if (!latest || isLaterMeasurement(item, latest, timezone)) {

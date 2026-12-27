@@ -981,19 +981,39 @@ export const GarminService = {
    * Process Garmin Body Composition (Weight)
    */
   async processBodyComp(userId: string, data: any[]) {
-    for (const record of data) {
+    const takenAt = (record: any): number => record.measurementTimeInSeconds ?? 0
+    for (const record of [...data].sort((a, b) => takenAt(a) - takenAt(b))) {
       const utcDate = this.resolveWellnessDate(record, {
         timestampField: 'measurementTimeInSeconds',
         offsetField: 'measurementTimeOffsetInSeconds'
       })
       if (!utcDate) continue
 
+      // An earlier weigh-in can arrive after a later one of the same day.
+      const raw = (await wellnessRepository.getByDate(userId, utcDate))?.rawJson as any
+      // A day stored without these times still holds that of its last weigh-in.
+      const measuredAt: { weight?: number; bodyFat?: number } = {
+        ...(raw?.garminBodyComp ?? {
+          ...(raw?.weightInGrams ? { weight: takenAt(raw) } : {}),
+          ...(raw?.bodyFatInPercent ? { bodyFat: takenAt(raw) } : {})
+        })
+      }
+      const newer = (metric: 'weight' | 'bodyFat', value: number | null) => {
+        if (value === null || (measuredAt[metric] ?? 0) > takenAt(record)) return null
+        measuredAt[metric] = takenAt(record)
+        return value
+      }
+      const weight = newer('weight', record.weightInGrams ? record.weightInGrams / 1000 : null)
+      const bodyFat = newer('bodyFat', record.bodyFatInPercent || null)
+      const hasReading = record.weightInGrams || record.bodyFatInPercent
+      if (hasReading && weight === null && bodyFat === null) continue
+
       const weightData: any = {
         userId,
         date: utcDate,
-        weight: record.weightInGrams ? record.weightInGrams / 1000 : null,
-        bodyFat: record.bodyFatInPercent || null,
-        rawJson: record
+        weight,
+        bodyFat,
+        rawJson: { ...record, garminBodyComp: measuredAt }
       }
 
       const { record: savedRecord } = await wellnessRepository.upsert(

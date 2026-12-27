@@ -1,3 +1,4 @@
+import { applyMeasurementCorrections } from '../../utils/services/bodyMeasurementService'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
@@ -213,7 +214,8 @@ export default defineEventHandler(async (event) => {
     const wellness = await prisma.wellness.findUnique({
       where: { id: shareToken.resourceId }
     })
-    data = wellness ? sanitizeSharedWellness(wellness) : null
+    const [shown] = wellness ? await applyMeasurementCorrections(wellness.userId, [wellness]) : []
+    data = shown ? sanitizeSharedWellness(shown) : null
     if (data && wellness?.readiness != null) {
       const readinessScale = await getReadinessScale(wellness.userId)
       data.readinessOutOf = readinessOutOf(wellness.readiness, { ...wellness, readinessScale })
