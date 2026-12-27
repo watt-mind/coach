@@ -695,3 +695,11 @@ describe('strength rests and distances', () => {
     expect(estimateStrengthExerciseDurationSec(exercise)).toBe(seconds)
   })
 })
+
+it('uses a timed run step in durationSec for duration, distance and load', () => {
+  const steps = [{ durationSec: 900, pace: { value: 3, units: 'm/s' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+  expect(
+    computeStructuredWorkoutMetrics({ steps }, { refs, workoutType: 'Run', fallbackOrder: ['pace'] })
+  ).toMatchObject({ durationSec: 900, distanceMeters: 2700, tss: 14 })
+})

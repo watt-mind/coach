@@ -4,7 +4,7 @@ import {
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
 import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
-import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { plannedStepDurationSeconds, plannedStepReps } from '../../shared/planned-step-traversal'
 import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -290,7 +290,7 @@ export function estimateStepDurationSeconds(
   const fromTarget = isByDistance ? targetDistanceStepSeconds(step, context) : null
   if (fromTarget) return fromTarget
 
-  const explicitDuration = Number(step?.durationSeconds || step?.duration || 0)
+  const explicitDuration = plannedStepDurationSeconds(step ?? {})
   if (explicitDuration > 0) return explicitDuration
 
   const fromDistance = estimateDistanceStepSeconds(step, context)
@@ -357,7 +357,7 @@ export function estimateStepDistanceMeters(
 
   if (normalizeWorkoutSport(context.workoutType) !== 'run') return explicitDistance
 
-  const durationSec = Number(step?.durationSeconds || step?.duration || 0)
+  const durationSec = plannedStepDurationSeconds(step ?? {})
   if (durationSec <= 0) return explicitDistance
 
   const speedMps =
