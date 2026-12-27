@@ -46,6 +46,7 @@
   "chat_observed_time": "current_time_of_day に元の開始時刻を指定し、時刻がなければ \"\" にしてください。変更はありません。",
   "chat_fixed_workout_date": "完了したワークアウトには、先に resolve_temporal_reference を使い、YYYY-MM-DD を指定してください。",
   "chat_workout_changed": "ワークアウトが変更されました。何も保存されていません。再度読み込み、再試行の前にアスリートに確認してください。",
+  "chat_note_unchanged": "メモは変わっていません。何も追加されていません。",
   "chat_intervals_failed": "ワークアウトは保存されましたが、インターバルの生成を開始できませんでした。インターバルの生成だけを再試行してください。",
   "chat_tool_failed": "うまくいきませんでした：{tool}。{reason}",
   "chat_zones_not_moved": "一部のゾーンはカスタム設定のため、新しい閾値に合わせて変わらず、以前の範囲のままです。設定のスポーツの項目で再計算できます。",

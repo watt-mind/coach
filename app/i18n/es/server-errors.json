@@ -46,6 +46,7 @@
   "chat_observed_time": "Indica la hora original en current_time_of_day o \"\" si no hay hora. Nada cambió.",
   "chat_fixed_workout_date": "Usa primero resolve_temporal_reference y pasa YYYY-MM-DD para un entrenamiento realizado.",
   "chat_workout_changed": "El entrenamiento cambió. No se guardó nada. Vuelve a leer el entrenamiento y pregunta al deportista antes de reintentar.",
+  "chat_note_unchanged": "Las notas no han cambiado. No se añadió nada.",
   "chat_intervals_failed": "El entrenamiento se guardó, pero no se pudo iniciar la generación de intervalos. Vuelve a intentarlo solo con los intervalos.",
   "chat_tool_failed": "No ha funcionado: {tool}. {reason}",
   "chat_zones_not_moved": "Algunas zonas son personalizadas, así que no siguieron el nuevo umbral y conservan sus límites anteriores. Puedes volver a calcularlas en Ajustes, en la sección de deportes.",

@@ -144,6 +144,8 @@ export function describeToolOutcome(
     return answerText(locale, 'chat_tool_failed', { tool, reason: toolText(locale, error) })
   }
   const message = typeof result?.message === 'string' ? result.message.trim() : ''
+  if (toolName === 'update_workout_notes' && result?.added === false)
+    return answerText(locale, 'chat_note_unchanged')
   if (result?.workout_saved && result.structure_generation === 'failed')
     return answerText(locale, 'chat_intervals_failed')
   if (locale === 'en') return message || `Completed ${tool}.`

@@ -46,6 +46,7 @@
   "chat_observed_time": "A current_time_of_day értéke az eredeti kezdés vagy időpont hiányában \"\" legyen. Semmi sem változott.",
   "chat_fixed_workout_date": "Először használd a resolve_temporal_reference eszközt, majd add meg az elvégzett edzés dátumát YYYY-MM-DD formátumban.",
   "chat_workout_changed": "Az edzés megváltozott. Semmi sem lett mentve. Olvasd be újra az edzést, és kérdezd meg a sportolót, mielőtt újra próbálkozol.",
+  "chat_note_unchanged": "A jegyzetek változatlanok. Semmi sem lett hozzáadva.",
   "chat_intervals_failed": "Az edzést mentettük, de az intervallumok létrehozása nem indult el. Csak az intervallumok létrehozását próbáld újra.",
   "chat_tool_failed": "Ez nem sikerült: {tool}. {reason}",
   "chat_zones_not_moved": "Néhány zóna egyéni beállítású, ezért nem követte az új küszöböt, és megmaradtak a régi határai. A Beállításokban, a sportágaknál újraszámolhatod őket.",

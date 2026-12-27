@@ -64,11 +64,19 @@ it.each([true, false])(
     write.mockImplementation(async (...args) => {
       saved = args[isPlanned ? 2 : 1][field]
     })
+    const results = []
     for (let i = 0; i < 2; i++)
-      await tools.update_workout_notes.execute!(
-        { workout_id: 'run', notes: 'Felt strong' },
-        {} as any
+      results.push(
+        await tools.update_workout_notes.execute!(
+          { workout_id: 'run', notes: 'Felt strong' },
+          {} as any
+        )
       )
+    expect(results[1]).toMatchObject({
+      success: true,
+      added: false,
+      message: expect.stringMatching(/nothing was added/i)
+    })
     expect(saved).toBe('Hills\n\nFelt strong')
     expect(write).toHaveBeenCalledTimes(1)
   }

@@ -822,6 +822,11 @@ export const workoutTools = (
       const stale = (value?: string | null) =>
         mode === 'REPLACE' && current_notes !== undefined && current_notes !== (value ?? '')
       const success = { success: true, message: `Workout notes update prepared (${mode}).` }
+      const unchanged = {
+        success: true,
+        added: false,
+        message: SERVER_MESSAGES.chat_note_unchanged
+      }
       const merge = (previous?: string | null) => {
         const value = notes.trim()
         const text = previous?.trim()
@@ -836,7 +841,7 @@ export const workoutTools = (
           if (workout) {
             if (stale(workout.notes)) return refuseWrite({ error: workoutChanged })
             const nextNotes = merge(workout.notes)
-            if (nextNotes === workout.notes) return success
+            if (nextNotes === workout.notes) return unchanged
             await workoutRepository.update(
               workout_id,
               {
@@ -862,7 +867,7 @@ export const workoutTools = (
             // published event follow.
             if (stale(plan.description)) return refuseWrite({ error: workoutChanged })
             const description = merge(plan.description)
-            if (description === plan.description) return success
+            if (description === plan.description) return unchanged
             await updatePlannedWorkoutForUser(
               userId,
               workout_id,
