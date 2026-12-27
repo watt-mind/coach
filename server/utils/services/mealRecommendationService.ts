@@ -374,7 +374,11 @@ export const mealRecommendationService = {
   /**
    * Generates meal recommendations for a specific user, date, and optionally a window.
    */
-  async getRecommendations(userId: string, date: Date, options: MealRecommendationOptions) {
+  async getRecommendations(
+    userId: string,
+    date: Date,
+    options: MealRecommendationOptions
+  ): Promise<any> {
     const {
       scope,
       windowType,
@@ -389,6 +393,17 @@ export const mealRecommendationService = {
 
     try {
       const targetContext = await metabolicService.getMealTargetContext(userId, date)
+      const next: any = targetContext?.nextFuelingWindow
+      if (!windowType && next?.planDate) {
+        // Around midnight the next window can be planned with the day before or after, where its
+        // key names another window than on this day.
+        const result: any = await this.getRecommendations(userId, new Date(next.planDate), {
+          ...options,
+          windowType: next.windowKey,
+          recommendationId: recommendation.id
+        })
+        return { ...result, date: next.planDate }
+      }
       const found = findWindow(targetContext, windowType)
       const windowKey: string | undefined = found?.windowKey
       const window = windowKey ?? windowType

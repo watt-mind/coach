@@ -543,6 +543,27 @@ describe('a Yazio sync of food without figures of its own', () => {
     expect(merged).toMatchObject({ calories: 500, carbs: 100 })
   })
 
+  it('keeps an uploaded total below the last figure of Yazio after a food was replaced', () => {
+    const uploaded = { ...replace(normalize(simple)), calories: 580 }
+
+    expect(mergeYazioNutritionWithExisting(normalize(simple), uploaded).calories).toBe(580)
+  })
+
+  it('does not hold on to that figure on a day with other food either', () => {
+    const own = { id: 'own', name: 'Rice', source: 'manual', calories: 300, carbs: 60 }
+    const stored = normalize(simple)
+    Object.assign(stored.lunch![0]!, { calories: 0, carbs: 0 })
+    Object.assign(stored, { dinner: [own], calories: 900, carbs: 140 })
+    const smaller = normalize(simple)
+    Object.assign(smaller, { calories: 400, carbs: 50 })
+    Object.assign(smaller.lunch![0]!, { calories: 400, carbs: 50 })
+
+    expect(mergeYazioNutritionWithExisting(smaller, stored)).toMatchObject({
+      calories: 700,
+      carbs: 110
+    })
+  })
+
   it('does not hold on to the figure of a day stored before items had a part of it', () => {
     const stored = normalize(simple)
     Object.assign(stored.lunch![0]!, { calories: 0, carbs: 0 })

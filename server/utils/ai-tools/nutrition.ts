@@ -1236,7 +1236,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
   get_meal_recommendations: tool({
     description:
-      'Get tailored meal recommendations for a specific window (PRE_WORKOUT, POST_WORKOUT, etc.) based on metabolic needs. Returns multiple options from the catalog or AI-generated.',
+      'Get tailored meal recommendations for a specific window (PRE_WORKOUT, POST_WORKOUT, etc.) based on metabolic needs. Returns multiple options from the catalog or AI-generated. When the result has a date, the window is planned with that day: lock the meal on it.',
     inputSchema: z.object({
       date: z.string().describe('Date in ISO format (YYYY-MM-DD)'),
       window_type: z

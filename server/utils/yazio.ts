@@ -473,7 +473,8 @@ export function mergeYazioNutritionWithExisting(
     stored: existingNutrition,
     merged: mergedMeals,
     lastSync,
-    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities)
+    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities),
+    identityOf: getYazioIdentity
   })
   Object.assign(totals, independent.kept)
 

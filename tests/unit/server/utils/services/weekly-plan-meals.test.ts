@@ -1201,6 +1201,17 @@ describe('days of the weekly plan without stored targets', () => {
 })
 
 describe('a generated meal that no longer fits', () => {
+  it('makes room for another one on a plain recalculation', async () => {
+    generated(slot('Lunch', 12), {
+      mealJson: { id: 'gone', ingredients: [{ item: 'Greek Yoghurt' }], totals: { carbs: 57 } }
+    })
+    state.settings = { foodAllergies: ['MILK'] }
+
+    await recalculate([slot('Lunch', 12)])
+
+    expect(titles()).toEqual([['DAILY_BASE:lunch', 'Rice BASE']])
+  })
+
   it('is replaced by the next draft when it names a new allergy', async () => {
     generated(slot('Lunch', 12), {
       mealJson: { id: 'gone', ingredients: [{ item: 'Greek Yoghurt' }], totals: { carbs: 57 } }
