@@ -327,6 +327,21 @@ describe('Intervals.icu Parsing Logic', () => {
 
 describe.each(['typed', 'imported'])('%s swim distances', (source) => {
   it.each([
+    ['Set 2 400m', 400],
+    ['Set 2 400m', 400],
+    ['Zone 2 400m', 400],
+    ['Zone 2 400m', 400],
+    ['RPE 7 200m', 200],
+    ['RPE 7 200m', 200],
+    ['Descend 1-4 100m', 100],
+    ['Descend 1-4 100m', 100],
+    ['Descend 1–4 100m', 100],
+    ['Échauffement 1 000m', 1000],
+    ['Z2 1 000m', 1000],
+    ['4 100m', 100],
+    ['25 200m', 200],
+    ['Lane 1 100yd', 91.44],
+    ['Série 1 200m', 200],
     ['RPE 7 200m', 200],
     ['Descend 1-4 100m', 100],
     ['Round 2 400m', 400],

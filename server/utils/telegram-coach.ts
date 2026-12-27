@@ -313,13 +313,21 @@ async function answerMessage(
   let roomId: string
 
   if (shouldCreateNewRoom) {
-    const timestamp = new Intl.DateTimeFormat(locale, {
-      timeZone: integration.user?.timezone || 'UTC',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(now)
+    const formatTime = (timeZone: string) =>
+      new Intl.DateTimeFormat(locale, {
+        timeZone,
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(now)
+    let timestamp: string
+    try {
+      timestamp = formatTime(integration.user?.timezone || 'UTC')
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      timestamp = formatTime('UTC')
+    }
     const newRoom = await prisma.chatRoom.create({
       data: {
         name: `Telegram Chat (${timestamp})`,

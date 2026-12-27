@@ -230,6 +230,9 @@ const replaceProtected = (text: string, replacement: string) =>
 const NAME_BEFORE_NUMBER =
   /(?:[x×]|(?<![\p{L}\d-]|\d\s)(?!(?:ramp|warm-?up|cool-?down|at|from|power)\s)\p{L}+)\s+$/iu
 
+const STEP_NUMBER_PREFIX =
+  /(?:\d\s*[-–—]|(?<!\p{L})(?:set|zone|rpe|round|rep|block|lap|lane|step|interval|satz|runde|bahn|série|serie|tour|couloir|étape|ronda|calle|paso|kör|sorozat))\s*$/iu
+
 /**
  * Writes numbers the way the patterns below read them: a point as the decimal sign, and whole
  * numbers for watts, beats and percentages, which the text of a workout has no decimals for.
@@ -241,7 +244,13 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
       // French grouping spaces in distances, including pasted non-breaking spaces.
       .replace(
         /(?<![\p{L}\d.,:])([1-9]\d{0,2})([ \u00a0\u202f])(\d{3})(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?)\b)/giu,
-        (token, first, space, last, index) => (space === ' ' && index !== 0 ? token : first + last)
+        (token, first, space, last, index) => {
+          if (last.startsWith('0')) return first + last
+          if (STEP_NUMBER_PREFIX.test(text.slice(0, index))) return token
+          // Bare swim counts such as "4 100m" leave the distance on the right.
+          if (space === ' ' && (index !== 0 || (isSwim && first !== '1'))) return token
+          return first + last
+        }
       )
       // "1,500m" and "1.500m" are a thousand and more: nobody plans thousandths of a metre.
       .replace(
