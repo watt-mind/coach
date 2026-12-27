@@ -15,3 +15,15 @@ it('shows the figures of a nutrition report', async () => {
   expect(wrapper.text()).toContain('Total calories')
   expect(wrapper.text()).toContain('130 g')
 })
+
+it('shows distances to a visitor in the units of the athlete', async () => {
+  const slot = defineComponent({ template: '<div><slot name="header"/><slot/></div>' })
+  const wrapper = await mountSuspended(ReportBody, {
+    props: {
+      analysis: { metrics_summary: { total_distance_km: 160.9344 } },
+      distanceUnits: 'Miles'
+    },
+    global: { stubs: { UCard: slot } }
+  })
+  expect(wrapper.text()).toMatch(/100(\.0+)? mi/)
+})

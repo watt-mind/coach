@@ -1,6 +1,7 @@
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
+import { withoutRecordFigures } from './report-records'
 
 function pickFields<T extends Record<string, unknown>>(
   source: T,
@@ -187,7 +188,8 @@ const SHARED_REPORT_FIELDS = [
 
 /** Allowlisted REPORT / ATHLETE_PROFILE payload for public share links. */
 export function sanitizeSharedReport(report: Record<string, unknown>) {
-  return pickFields(report, SHARED_REPORT_FIELDS)
+  const shared = pickFields(report, SHARED_REPORT_FIELDS)
+  return { ...shared, analysisJson: withoutRecordFigures(report.analysisJson) }
 }
 
 const SHARED_PLAN_WORKOUT_FIELDS = [

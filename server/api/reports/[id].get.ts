@@ -1,6 +1,7 @@
 import { WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { coveredDays } from '../../utils/report-period'
+import { haveRecordsChanged, withoutRecordFigures } from '../../utils/report-records'
 
 defineRouteMeta({
   openAPI: {
@@ -41,38 +42,6 @@ defineRouteMeta({
   }
 })
 
-/**
- * Whether a record shown beside the report was changed after it was written. A sync touches
- * imported activities without changing them, so only the athlete's own entries and corrections
- * and merged recordings count.
- */
-function haveRecordsChanged(
-  report: {
-    workouts?: {
-      workout: {
-        source: string
-        isDuplicate: boolean
-        manuallyEditedFields: string[]
-        updatedAt: Date
-      }
-    }[]
-    nutrition?: { nutrition: { updatedAt: Date } }[]
-  },
-  writtenAt: Date
-) {
-  return (
-    Boolean(
-      report.workouts?.some(
-        ({ workout }) =>
-          workout.isDuplicate ||
-          (workout.updatedAt > writtenAt &&
-            (workout.source === 'manual' ||
-              workout.manuallyEditedFields?.some((field) => field !== 'plannedWorkoutId')))
-      )
-    ) || Boolean(report.nutrition?.some(({ nutrition }) => nutrition.updatedAt > writtenAt))
-  )
-}
-
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['profile:read'])
 
@@ -104,10 +73,7 @@ export default defineEventHandler(async (event) => {
               averageWatts: true,
               ...WORKOUT_LOAD_SELECT,
               distanceMeters: true,
-              source: true,
-              isDuplicate: true,
-              manuallyEditedFields: true,
-              updatedAt: true
+              isDuplicate: true
             }
           }
         },
@@ -131,8 +97,7 @@ export default defineEventHandler(async (event) => {
               caloriesGoal: true,
               proteinGoal: true,
               carbsGoal: true,
-              fatGoal: true,
-              updatedAt: true
+              fatGoal: true
             }
           }
         },
@@ -162,7 +127,6 @@ export default defineEventHandler(async (event) => {
     orderBy: { createdAt: 'desc' },
     select: {
       id: true,
-      createdAt: true,
       feedback: true,
       feedbackText: true
     }
@@ -176,7 +140,8 @@ export default defineEventHandler(async (event) => {
 
   return {
     ...report,
-    recordsChanged: haveRecordsChanged(report, llmUsage?.createdAt ?? report.updatedAt),
+    analysisJson: withoutRecordFigures(report.analysisJson),
+    recordsChanged: haveRecordsChanged(report),
     ...coveredDays(report.type, report.nutrition),
     template: accessibleTemplate,
     llmUsageId: llmUsage?.id,

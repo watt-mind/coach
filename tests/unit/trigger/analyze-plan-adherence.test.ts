@@ -107,6 +107,16 @@ describe('plan adherence allowance (CW-1242)', () => {
     expect(checkQuota).not.toHaveBeenCalled()
     expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
   })
+
+  it('takes no second unit when the job starts again after its worker died', async () => {
+    vi.clearAllMocks()
+    usageFindFirst.mockResolvedValueOnce({ id: 'usage-1' })
+    await (analyzePlanAdherenceTask as any).run(payload, {
+      ctx: { attempt: { number: 1, isRestart: true }, run: {} }
+    })
+
+    expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
 })
 
 describe('allowance of a comparison without a result', () => {

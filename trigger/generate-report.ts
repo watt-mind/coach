@@ -15,6 +15,7 @@ import { isReportContextEmpty } from '../server/utils/report-data'
 import { withCurrentDefinition } from '../server/utils/report-template'
 import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-schedule'
 
+import { withRecordFigures } from '../server/utils/report-records'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
   BACKGROUND_AI_RETRY,
@@ -177,6 +178,11 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
 
     logger.log('Analysis generated successfully, saving to database')
 
+    const recordsOf = (entity: string, defaultKey: string): any[] =>
+      (template.inputConfig as any).sources
+        .filter((source: any) => source.entity === entity)
+        .flatMap((source: any) => context[source.key || defaultKey] ?? [])
+
     // 6. Save results to database in a transaction
     await prisma.$transaction(async (tx) => {
       // Update the report record
@@ -185,7 +191,10 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
         data: {
           status: 'COMPLETED',
           markdown: markdownAnalysis,
-          analysisJson: structuredAnalysis as any,
+          analysisJson: withRecordFigures(structuredAnalysis, {
+            workouts: recordsOf('workout', 'workouts'),
+            nutrition: recordsOf('nutrition', 'data')
+          }) as any,
           modelVersion: modelPreference,
           // The range that was analyzed, which a count of records cannot know up front
           ...(context.dateRange && {

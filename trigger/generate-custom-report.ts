@@ -30,6 +30,7 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
   assertReportHasContent,
@@ -371,7 +372,7 @@ export const generateCustomReportTask = task({
           data: {
             status: 'COMPLETED',
             ...(isCount ? { dateRangeStart: startDate } : {}),
-            analysisJson: analysisJson as any,
+            analysisJson: withRecordFigures(analysisJson, { workouts, nutrition }) as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             // Store scores if available
             overallScore: analysisJson.scores?.overall ?? null,

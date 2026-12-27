@@ -93,7 +93,7 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
-    report: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    report: { updateMany: vi.fn(async () => ({ count: 1 })), deleteMany: vi.fn() },
     activityRecommendation: { updateMany: vi.fn(async () => ({ count: 1 })) },
     workout: { updateMany: vi.fn() },
     wellness: { updateMany: vi.fn() },
@@ -1546,6 +1546,19 @@ describe('a job without another attempt', () => {
 
     await handleMainTaskFailure(makeJob({ reportId: 'row' }, 1), new UnrecoverableError('gone'))
     expect(prisma.report.updateMany).toHaveBeenCalledOnce()
+  })
+
+  it('leaves no failed weekly report that nobody asked for', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const job = makeJob({ reportId: 'row', automatic: true })
+    await handleMainTaskFailure(
+      Object.assign(job, { name: 'generate-weekly-report' }) as unknown as Job,
+      error
+    )
+    expect(prisma.report.updateMany).not.toHaveBeenCalled()
+    expect(prisma.report.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'row', userId: 'a', status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } }
+    })
   })
 
   it('waits for the database to come back', async () => {

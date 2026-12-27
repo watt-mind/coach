@@ -180,14 +180,21 @@
   import { getAnalysisStatusClass } from '~/utils/analysis-status'
 
   /** The structured text of a report: its sections, recommendations and figures. */
-  const props = defineProps<{ analysis: any }>()
+  const props = defineProps<{
+    analysis: any
+    /** Those of the athlete, on a page whose visitor is somebody else. */
+    distanceUnits?: string | null
+  }>()
 
   const userStore = useUserStore()
   const { formatDateTime } = useFormat()
   const { tr } = useReportI18n()
 
   function formatDistance(meters: number): string {
-    return formatDist(meters, userStore.profile?.distanceUnits || 'Kilometers')
+    return formatDist(
+      meters,
+      props.distanceUnits || userStore.profile?.distanceUnits || 'Kilometers'
+    )
   }
 
   const nutritionSummary = computed(() => {
