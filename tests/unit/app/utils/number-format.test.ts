@@ -26,6 +26,27 @@ describe('formatNumber', () => {
     expect(formatNumber(-5)).toBe('-5')
   })
 
+  it.each([
+    ['en', '1,500', '1.500'],
+    ['ja', '1,500', '1.500'],
+    ['de', '1.500', '1,500'],
+    ['fr', '1.500', '1,500'],
+    ['hu', '1.500', '1,500'],
+    ['es', '1.500', '1,500']
+  ])(
+    'uses the %s decimal separator when there are three trailing digits',
+    async (language, grouped, fraction) => {
+      await loadDateLocale(language)
+      setDateLanguageSource(() => language)
+      expect(parseNumberInput(grouped)).toBe(1500)
+      expect(parseNumberInput(fraction)).toBe(1.5)
+      expect(parseNumberInput('0.500')).toBe(0.5)
+      expect(parseNumberInput('0,500')).toBe(0.5)
+      expect(parseNumberInput(1.234)).toBe(1.234)
+      expect(parseNumberInput(formatNumber(1.234, 3))).toBe(1.234)
+      expect(parseNumberInput('72.53')).toBe(72.53)
+    }
+  )
   it('shows a dash when there is no number', () => {
     expect(formatNumber(null)).toBe('–')
     expect(formatNumber(undefined, 1)).toBe('–')

@@ -46,6 +46,12 @@ describe('FitnessWellnessEditModal', () => {
     vi.unstubAllGlobals()
   })
 
+  it('reads grouped English hydration volume without changing prefilled fields', async () => {
+    const { wrapper, save } = await open()
+    await wrapper.get('input[name="hydrationVolume"]').setValue('1,500')
+    expect(await save()).toEqual({ hydrationVolume: 1500 })
+  })
+
   it('sends only what the athlete changed', async () => {
     const { wrapper, save } = await open()
 

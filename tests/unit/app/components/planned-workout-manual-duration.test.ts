@@ -132,3 +132,11 @@ it('submits localized numbers from the manual workout fields', async () => {
   expect(values.value.distanceMeters).toBeNull()
   wrapper.unmount()
 })
+
+it('reads grouped English minutes and training load', async () => {
+  const { useManualWorkout } = await import('../../../../app/composables/useManualWorkout')
+  const { draft, values } = useManualWorkout(() => 'Ride')
+  draft.value.durationMinutes = '1,500'
+  draft.value.tss = '1,500'
+  expect(values.value).toMatchObject({ durationSec: 90000, tss: 1500 })
+})
