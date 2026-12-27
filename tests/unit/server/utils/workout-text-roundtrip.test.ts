@@ -844,3 +844,38 @@ it.each(['200%', '250%', '300%', '350%', '625w'])(
     expect(metrics.tss).toBe(27)
   }
 )
+
+it.each([0, null])('publishes the heart rate over a stored power of %s', (value) => {
+  const step = {
+    type: 'Active',
+    durationSeconds: 300,
+    power: { value },
+    heartRate: { value: 0.6, units: 'LTHR' }
+  }
+  const profile = { ...settings, loadPreference: 'POWER_HR_PACE' }
+  expect(editorText('Ride', { steps: [step] }, profile)).toBe('- 5m 60% LTHR')
+})
+
+it.each(['0%', '0w'])('reads %s beside a heart rate without inventing a rest', (power) => {
+  const text = '- 5m ' + power + ' 75% LTHR'
+  const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })
+  expect(step).toMatchObject({
+    type: 'Active',
+    power: { value: 0 },
+    heartRate: { value: 0.75, units: 'LTHR' }
+  })
+  expect(step?.name).toBeUndefined()
+  expect(editorText('Ride', { steps: [step] }, settings, true)).toBe(text)
+  const [reversed] = WorkoutParser.parseIntervalsICU('- 5m 75% LTHR ' + power, {
+    workoutType: 'Ride'
+  })
+  expect(reversed).toEqual(step)
+  for (const type of ['Run', 'Ride']) {
+    const { structure } = save(type, text, settings)
+    expect(structure.steps[0]).toMatchObject({
+      type: 'Active',
+      power: { value: 0 },
+      heartRate: { value: 0.75 }
+    })
+  }
+})

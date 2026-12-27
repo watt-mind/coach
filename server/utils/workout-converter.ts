@@ -940,7 +940,7 @@ export const WorkoutConverter = {
             units: normalizeUnits(target.units)
           }
         }
-        if (target.value !== undefined) {
+        if (target.value !== undefined && !(workout.exactTargets && target.value === null)) {
           return {
             value: Number(target.value) || 0,
             units: normalizeUnits(target.units),
@@ -1178,7 +1178,7 @@ export const WorkoutConverter = {
 
       if (target.range) return formatRange(target.range.start ?? 0, target.range.end ?? 0)
       if (typeof target.value === 'number') {
-        if (kind === 'power' ? target.value >= 0 : target.value > 0.01)
+        if (target.value > 0.01 || (workout.exactTargets && kind === 'power' && target.value >= 0))
           return formatValue(target.value)
       }
       return ''

@@ -307,7 +307,7 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
           const kind = unit[0].toLowerCase()
           if (seen.has(kind)) return token
           // "6.5 %" is a grade, and so is "6.5%" with a "90%" on the line, which goes before "80 %".
-          const isGrade = kind === '%' && Number(end ?? start) < 20
+          const isGrade = kind === '%' && Number(end ?? start) < 20 && start !== '0'
           const hasOther = kind === '%' && /(?:[2-9]\d|\d{3})(?:\.\d+)?%/.test(line)
           // The watts of "90% (225 W)" explain the target.
           const isExplanation =
@@ -692,7 +692,7 @@ export const WorkoutParser = {
     }
     let rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
     // In "80% 75-85% HR" the range says what it is of, and the share in front is the first target.
-    const first = text.match(/(?<![\d.-])([2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
+    const first = text.match(/(?<![\d.-])(0|[2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
     if (
       rampMatch &&
       first &&
@@ -795,6 +795,11 @@ export const WorkoutParser = {
       )
     }
 
+    if (!step.power && step.heartRate && /(?:^|\s)0%(?=\s|$)/.test(text)) {
+      step.power = { value: 0, units: '%' }
+      text = text.replace(/(?:^|\s)0%(?=\s|$)/, ' ').trim()
+    }
+
     const effortMatch = isSwim ? null : text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.]|\s*[-–])/i)
     if (effortMatch) {
       step.rpe = Number(effortMatch[1])
@@ -834,7 +839,7 @@ export const WorkoutParser = {
       // A speed is no share of the threshold, so it does not tell an easy step.
       const pace = step.pace?.units === 'm/s' ? undefined : step.pace
       const targetValue =
-        step.power?.value ??
+        (step.power?.value === 0 && step.heartRate ? undefined : step.power?.value) ??
         (step.power?.range
           ? (step.power.range.start + step.power.range.end) / 2
           : (step.heartRate?.value ??
