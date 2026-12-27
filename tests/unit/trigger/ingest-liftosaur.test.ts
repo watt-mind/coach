@@ -103,7 +103,7 @@ describe('Liftosaur first workout import', () => {
     ] as any)
     const upsert = vi.fn().mockRejectedValue(new Error('stop after upsert'))
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
-      fn({ $queryRaw: vi.fn(), workout: { upsert } })
+      fn({ $queryRaw: vi.fn(), workout: { findUnique: vi.fn(), upsert } })
     )
     await expect((ingestLiftosaurTask as any).run(payload)).rejects.toThrow('stop after upsert')
     expect(upsert.mock.calls[0]![0]).toMatchObject({ create: { tss: 30 }, update: { tss: 30 } })
@@ -127,12 +127,17 @@ describe('Liftosaur first workout import', () => {
       }
     ] as any)
     const error = new Error('database unavailable')
-    if (failure === 'lookup') vi.mocked(prisma.workout.findUnique).mockRejectedValueOnce(error)
+    if (failure === 'lookup') {
+      const findUnique = vi.fn().mockRejectedValue(error)
+      vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
+        fn({ $queryRaw: vi.fn(), workout: { findUnique } })
+      )
+    }
     if (failure === 'transaction') vi.mocked(prisma.$transaction).mockRejectedValueOnce(error)
     const run = (ingestLiftosaurTask as any).run(payload)
     if (failure === 'malformed') {
       await expect(run).resolves.toMatchObject({ skipped: 3, success: true })
-      expect(prisma.workout.findUnique).not.toHaveBeenCalled()
+      expect(prisma.$transaction).not.toHaveBeenCalled()
     } else {
       await expect(run).rejects.toThrow('database unavailable')
       expect(
@@ -165,17 +170,17 @@ describe('Liftosaur resync with a set that can not be read', () => {
     vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
       { id: 1, text: `2026-03-01T10:00:00Z / exercises: {\nSquat / ${notation}\n}` }
     ] as any)
-    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
-      id: 'w',
-      rawJson: liftosaur && { liftosaur }
-    } as any)
-    ;(prisma as any).workoutExercise = {
-      findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }])
-    }
     const tx = {
       $queryRaw: vi.fn(),
-      workout: { upsert: vi.fn(async (_args: any) => ({ id: 'w' })) },
-      workoutExercise: { deleteMany: vi.fn(), create: vi.fn(async () => ({ id: 'we' })) },
+      workout: {
+        findUnique: vi.fn(async () => ({ id: 'w', rawJson: liftosaur && { liftosaur } })),
+        upsert: vi.fn(async (_args: any) => ({ id: 'w' }))
+      },
+      workoutExercise: {
+        findMany: vi.fn(async () => [{ exerciseId: 'squat', sets: [{ reps: 5, weight: 100 }] }]),
+        deleteMany: vi.fn(),
+        create: vi.fn(async () => ({ id: 'we' }))
+      },
       exercise: { upsert: vi.fn(async () => ({ id: 'squat' })) },
       workoutSet: { createMany: vi.fn() }
     }
@@ -194,5 +199,50 @@ describe('Liftosaur resync with a set that can not be read', () => {
     const { rawJson } = tx.workout.upsert.mock.calls[0]![0].update
     expect(rawJson.liftosaur.warnings).toHaveLength(notation.includes('not-a-set') ? 1 : 0)
     expect(rawJson.liftosaur.keptSets).toBe(replaces ? undefined : true)
+  })
+})
+
+describe('Liftosaur exercise rows', () => {
+  it('are saved in one order, whatever the order of the workout', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { shouldIngestActivities } = await import('../../../server/utils/integration-settings')
+    const { fetchAllLiftosaurHistory } = await import('../../../server/utils/liftosaur')
+    const { ingestLiftosaurTask } = await import('../../../trigger/ingest-liftosaur')
+
+    const run = async (names: string[]) => {
+      const tx = {
+        $queryRaw: vi.fn(),
+        workout: { findUnique: vi.fn(), upsert: vi.fn(async () => ({ id: 'w' })) },
+        workoutExercise: {
+          deleteMany: vi.fn(),
+          create: vi.fn(async (_args: any) => ({ id: 'we' }))
+        },
+        exercise: {
+          upsert: vi.fn(async ({ where }: any) => ({ id: where.externalId }))
+        },
+        workoutSet: { createMany: vi.fn() }
+      }
+      vi.mocked(shouldIngestActivities).mockReturnValueOnce(true)
+      vi.mocked(prisma.$transaction).mockImplementationOnce((fn: any) => fn(tx))
+      const lines = names.map((name) => `${name} / 1x5 60kg`).join('\n')
+      vi.mocked(fetchAllLiftosaurHistory).mockResolvedValueOnce([
+        { id: 1, text: `2026-03-01T10:00:00Z / exercises: {\n${lines}\n}` }
+      ] as any)
+      await (ingestLiftosaurTask as any).run({
+        userId: 'user-1',
+        startDate: '2026-03-01',
+        endDate: '2026-03-03'
+      })
+      return {
+        locked: tx.exercise.upsert.mock.calls.map(([args]) => args.where.externalId),
+        saved: tx.workoutExercise.create.mock.calls.map(([args]) => args.data.exerciseId)
+      }
+    }
+
+    const first = await run(['Squat', 'Bench Press'])
+    const second = await run(['Bench Press', 'Squat'])
+
+    expect(second.locked).toEqual(first.locked)
+    expect(second.saved).toEqual([...first.saved].reverse())
   })
 })

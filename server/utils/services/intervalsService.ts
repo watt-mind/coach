@@ -1532,10 +1532,20 @@ export const IntervalsService = {
           // What no longer fits goes before the streams are stored: a repeated sync finds those
           // unchanged.
           const updated = await prisma.$transaction(async (tx) => {
+            // A correction can have been saved since the workout was read
+            if (updateData.elevationGain !== undefined) {
+              await lockUser(tx, userId)
+              const current = await tx.workout.findUnique({
+                where: { id: workoutId },
+                select: { manuallyEditedFields: true }
+              })
+              if (current?.manuallyEditedFields?.includes('elevationGain'))
+                delete updateData.elevationGain
+            }
             const saved = await tx.workout.update({ where: { id: workoutId }, data: updateData })
             await discardAdherenceIfRemeasured(before, saved, tx)
             return saved
-          })
+          }, USER_LOCK_TRANSACTION)
           measured = updated
           if (storedPowerSummary && isMeasuredDifferently(before, updated)) {
             await workoutRepository.markAnalysisOutdated(workoutId)

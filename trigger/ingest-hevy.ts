@@ -11,6 +11,7 @@ import {
   readRecordedSets
 } from '../server/utils/outdated-adherence'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
+import { lockImportedWorkout } from './utils/lock-imported-workout'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,
@@ -124,26 +125,6 @@ export const ingestHevyTask = task({
             continue
           }
 
-          // Check if workout exists to optimize "incremental" sync
-          const existingWorkout = await prisma.workout.findUnique({
-            where: {
-              userId_source_externalId: {
-                userId,
-                source: 'hevy',
-                externalId: hevyWorkout.id
-              }
-            }
-          })
-
-          if (existingWorkout && !fullSync) {
-            // If we found an existing workout and not doing full sync, we might stop
-            // But Hevy sort is by date desc? Usually API default.
-            // Let's assume date desc.
-            // keepFetching = false
-            // break
-            // Actually, safe to just update.
-          }
-
           // Handle Exercises & Sets
           const exercises: Omit<Prisma.WorkoutExerciseUncheckedCreateInput, 'workoutId'>[] = []
 
@@ -231,16 +212,18 @@ export const ingestHevyTask = task({
           }
 
           const normalized = normalizeHevyWorkout(hevyWorkout, userId)
-          // Only a workout with a plan has a comparison that new sets can outdate
-          const storedSets = existingWorkout?.plannedWorkoutId
-            ? await readRecordedSets(existingWorkout.id)
-            : null
 
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them
-          const workout = await prisma.$transaction(async (tx) => {
+          const { workout, existingWorkout } = await prisma.$transaction(async (tx) => {
             // First, as in a merge of copies: that one locks the sets before this workout
             await lockUser(tx, userId)
+            // Held until the commit, so that no correction is saved between reading and writing
+            const existingWorkout = await lockImportedWorkout(tx, userId, 'hevy', hevyWorkout.id)
+            // Only a workout with a plan has a comparison that new sets can outdate
+            const storedSets = existingWorkout?.plannedWorkoutId
+              ? await readRecordedSets(existingWorkout.id, tx)
+              : null
             const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: {
@@ -262,7 +245,7 @@ export const ingestHevyTask = task({
               await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
             }
             await discardAdherenceIfSetsChanged(storedSets, workout, tx)
-            return workout
+            return { workout, existingWorkout }
           }, USER_LOCK_TRANSACTION)
           loads.record(existingWorkout, workout)
 

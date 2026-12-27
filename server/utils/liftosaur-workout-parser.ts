@@ -106,7 +106,7 @@ function parseSetGroup(source: string, type: ParsedLiftosaurSet['type']) {
 
   const count = Number(match[1])
   const reps = Number(match[2])
-  const suffix = match[3]!.trim()
+  const suffix = match[3]!.replace(LABELS, ' ').trim()
   const weightMatch = suffix.match(WEIGHT)
   const durationMatch = suffix.match(DURATION)
   const rpeMatch = suffix.match(RPE)

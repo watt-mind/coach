@@ -157,6 +157,13 @@ describe('remembering what the athlete corrected', () => {
     })
   })
 
+  it('discards the comparison with the plan in the transaction that saves the edit', async () => {
+    const deleteMany = vi.fn()
+    saveIn(stored, { planAdherence: { deleteMany } })
+    await patch({ distanceMeters: 10_000 })
+    expect(deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { workoutId: 'w' } })
+  })
+
   it('adds custom metrics and tags to those that another editor saved meanwhile', async () => {
     const read = { ...stored, customMetrics: { sauna: 1 }, tags: [] }
     const row = { ...read, customMetrics: { stomachFeel: 5, sauna: 1 }, tags: ['local:hot'] }

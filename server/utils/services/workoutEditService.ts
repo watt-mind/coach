@@ -126,6 +126,16 @@ async function saveEditedFields(
   }
 }
 
+/** Whether an edit changed what the comparison with the plan is based on. */
+function changesComparison(before: Workout, after: Workout) {
+  return (
+    after.type !== before.type ||
+    after.durationSec !== before.durationSec ||
+    getStressScore(after) !== getStressScore(before) ||
+    (after.distanceMeters || 0) !== (before.distanceMeters || 0)
+  )
+}
+
 async function isOtherDay(userId: string, before: Date, after: Date) {
   const timezone = await getUserTimezone(userId)
   return getTimestampDateKey(before, timezone) !== getTimestampDateKey(after, timezone)
@@ -277,8 +287,13 @@ async function applyEdit(
   const timezone = editedFields.includes('date') ? await getUserTimezone(userId) : null
   // An update without values would only read the row, without the lock that `merge` counts on.
   if (merge) updateData.updatedAt = new Date()
+  // The comparison goes with the save: a repeated request would no longer see the change.
+  const isComparisonInput = ['type', 'durationSec', 'distanceMeters', 'tss'].some((f) =>
+    editedFields.includes(f)
+  )
+  let isComparisonDiscarded = false
   const updateTogether =
-    isRecordEdited || merge
+    isRecordEdited || isComparisonInput || isLoadCleared || merge
       ? async (updated: Workout, tx: Prisma.TransactionClient) => {
           if (merge) {
             const data = merge(updated)
@@ -291,6 +306,10 @@ async function applyEdit(
           }
           if (isRecordEdited) {
             recordRebuild = await pbDetectionService.updateForEdit(workout, updated, tx)
+          }
+          if (changesComparison(workout, updated)) {
+            await discardPlanAdherence(workout.id, tx)
+            isComparisonDiscarded = true
           }
         }
       : undefined
@@ -365,12 +384,10 @@ async function applyEdit(
     }
   }
 
-  const adherenceInputsChanged =
-    updatedWorkout.type !== workout.type ||
-    updatedWorkout.durationSec !== workout.durationSec ||
-    getStressScore(updatedWorkout) !== getStressScore(workout) ||
-    (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0)
-  if (adherenceInputsChanged) await discardPlanAdherence(workout.id)
+  // Again for a load that was only calculated after the save
+  if (!isComparisonDiscarded && changesComparison(workout, updatedWorkout)) {
+    await discardPlanAdherence(workout.id)
+  }
 
   // Fitness and fatigue depend on the date and load of every non-duplicate workout
   const dateChanged = updatedWorkout.date.getTime() !== workout.date.getTime()
