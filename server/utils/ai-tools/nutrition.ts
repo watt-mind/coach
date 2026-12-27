@@ -1,3 +1,4 @@
+import { SERVER_MESSAGES } from '../../../shared/server-messages'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -747,6 +748,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             const changes = separateDuplicateIds(day)
             separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${itemLabel(i)} (${i.id})`).join(', ')}.`
             return { data: changes }
+          }
+          const target = currentItems.find((item) => item.id === item_id)
+          if (
+            item_name?.trim() &&
+            itemLabel(target).trim().toLowerCase() !== item_name.trim().toLowerCase()
+          ) {
+            return { message: SERVER_MESSAGES.nutrition_changed_refresh }
           }
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`

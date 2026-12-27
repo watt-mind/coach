@@ -63,3 +63,12 @@ describe('nutrition changes from chat', () => {
     expect(save).not.toHaveBeenCalled()
   })
 })
+
+it('keeps the replacement when a food changed name while deletion awaited approval', async () => {
+  const result = await tools.delete_nutrition_item.execute!(
+    { ...breakfast, item_id: 'oats', item_name: 'Toast' },
+    {} as any
+  )
+  expect(isWriteRefusal(result)).toBe(true)
+  expect(save).not.toHaveBeenCalled()
+})
