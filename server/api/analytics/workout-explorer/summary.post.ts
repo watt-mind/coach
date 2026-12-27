@@ -1,3 +1,4 @@
+import { readAverageSpeed } from '../../../../shared/units'
 import { z } from 'zod/v3'
 import { zoneColorNames, type ChartColor } from '#shared/colors/chart-color'
 import { requireAuth } from '../../../utils/auth-guard'
@@ -549,11 +550,13 @@ export default defineEventHandler(async (event) => {
         normalizeWorkoutMetricValue(
           field,
           // A segment comes with its cadence already converted
-          field === 'averageCadence' && !range
-            ? workoutCadence(owner, (workout as any)[field])
-            : field === 'tss' && !range
-              ? getStressScoreFields(workout as WorkoutLoad).tss
-              : (workout as any)[field]
+          field === 'averageSpeed' && !range
+            ? readAverageSpeed(workout)
+            : field === 'averageCadence' && !range
+              ? workoutCadence(owner, (workout as any)[field])
+              : field === 'tss' && !range
+                ? getStressScoreFields(workout as WorkoutLoad).tss
+                : (workout as any)[field]
         )
       ]
     })),

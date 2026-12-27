@@ -10,7 +10,8 @@
 import { workoutCadence, getCadenceStreamScale, getWorkoutFamily } from '../../../shared/cadence'
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity, type AthleteIdentity } from '../athlete-identity'
-import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { readAverageSpeed } from '../../../shared/units'
+import { getEffectiveTss, getStressScoreUnit } from '../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../shared/workout-energy'
 import { formatUserDate } from '../date'
 import {
@@ -435,19 +436,17 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     data.max_cadence = workoutCadence(workout, workout.maxCadence)
   }
 
-  // Speed
-  // `workout.averageSpeed` is stored in m/s by every sync writer (Intervals.icu, Strava,
-  // Polar, Rouvy, FIT, Garmin, Wahoo), so it is passed through untouched. This used to be
-  // divided by 3.6 as if it were km/h, which told the model the athlete moved 3.6x slower
-  // than they did -- badly corrupting pace commentary for runs (CW-382).
-  if (workout.averageSpeed) data.avg_speed_ms = workout.averageSpeed
+  // The prompt expects metres per second, including after distance or duration edits.
+  const speed = readAverageSpeed(workout)
+  if (speed) data.avg_speed_ms = speed
 
   // Training metrics
-  if (workout.tss) data.tss = workout.tss
-  if (workout.trainingLoad) data.training_load = workout.trainingLoad
-  if (!workout.tss && !workout.trainingLoad && getStressScore(workout) > 0) {
-    data.load = getStressScore(workout)
-    data.load_unit = getStressScoreUnit(workout)
+  const load = getEffectiveTss(workout)
+  if (load != null) {
+    if (getStressScoreUnit(workout) === 'TRIMP') {
+      data.load = load
+      data.load_unit = 'TRIMP'
+    } else data.tss = load
   }
   if (workout.intensity) data.intensity = workout.intensity
   const energy = readWorkoutEnergy(workout)
@@ -1614,7 +1613,7 @@ When analyzing "Execution" and "Effort", specifically reference how well the ath
   }
 
   prompt += '\n## Training Load\n'
-  if (workoutData.tss) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
+  if (workoutData.tss != null) prompt += `- TSS: ${formatMetric(workoutData.tss, 0)}\n`
   if (workoutData.training_load)
     prompt += `- Training Load: ${formatMetric(workoutData.training_load, 1)}\n`
   if (workoutData.load)

@@ -1,3 +1,4 @@
+import { readAverageSpeed } from '../../../shared/units'
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
@@ -911,13 +912,8 @@ function scaleFontByRatio(value: number, ratioScale = 1) {
 }
 
 function getPaceString(workout: WorkoutData) {
-  const speed =
-    workout.averageSpeed && workout.averageSpeed > 0
-      ? workout.averageSpeed
-      : workout.durationSec > 0
-        ? (workout.distanceMeters || 0) / workout.durationSec
-        : 0
-  if (!(speed > 0)) return 'N/A'
+  const speed = readAverageSpeed(workout)
+  if (!speed || speed <= 0) return 'N/A'
   return formatSplitPace(1000 / speed, workout.distanceUnits, workout.type).split('/')[0]!
 }
 
