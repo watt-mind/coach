@@ -778,3 +778,11 @@ it('retains the secondary target of a ride through the editor', () => {
     heartRate: first.structure.steps[0].heartRate
   })
 })
+
+it('estimates the same load for a 250% sprint as its equivalent in watts', () => {
+  const relative = save('Ride', '- Sprint 1m 250%', settings)
+  const absolute = save('Ride', '- Sprint 1m 625w', settings)
+  expect(relative.metrics.tss).toBe(absolute.metrics.tss)
+  const imported = importWorkout('Ride', [{ duration: 60, power: { value: 250, units: '%ftp' } }])
+  expect(metricsOf('Ride', imported, settings).tss).toBe(absolute.metrics.tss)
+})

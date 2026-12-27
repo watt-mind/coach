@@ -406,3 +406,10 @@ it('keeps target-level ramp flags on the way back from Intervals', () => {
     WorkoutConverter.toERG({ title: 'Build', description: '', steps: structuredWorkout!.steps })
   ).toContain('0.00\t100\r\n5.00\t200')
 })
+
+it('exports an imported 350% sprint at the prescribed power', () => {
+  const event = createEvent([{ duration: 10, power: { value: 350, units: '%ftp' } }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  const workout = { title: 'Sprint', description: '', steps: structuredWorkout!.steps, ftp: 250 }
+  expect(WorkoutConverter.toERG(workout)).toContain('0.00\t875')
+})

@@ -1513,12 +1513,11 @@ function normalizeWorkoutSteps(steps: any[], paceProfile?: ZoneProfileSnapshot['
         units.includes('%') || (!units && (step.power.value > 5 || step.power.range?.start > 5))
 
       if (isPercent) {
-        if (step.power.value !== undefined && step.power.value > 2) step.power.value /= 100
+        const normalizePower = (value: number) => (value > 2 && value <= 300 ? value / 100 : value)
+        if (step.power.value !== undefined) step.power.value = normalizePower(step.power.value)
         if (step.power.range) {
-          if (step.power.range.start !== undefined && step.power.range.start > 2)
-            step.power.range.start /= 100
-          if (step.power.range.end !== undefined && step.power.range.end > 2)
-            step.power.range.end /= 100
+          step.power.range.start = normalizePower(step.power.range.start)
+          step.power.range.end = normalizePower(step.power.range.end)
         }
       }
     }
