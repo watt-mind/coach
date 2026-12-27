@@ -727,7 +727,7 @@
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
   const toast = useToast()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { tr } = useCoachingI18n()
   const { t } = useTranslate('coaching')
 
@@ -952,7 +952,12 @@
 
   const toolbarLabel = computed(() => {
     return viewMode.value === 'week-board'
-      ? `${formatDay(panelDates.value.primary)} - ${formatDay(addDays(panelDates.value.primary, 6), { year: 'numeric' })}`
+      ? formatLocalizedDateRange(panelDates.value.primary, addDays(panelDates.value.primary, 6), {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
       : formatLocalizedDate(panelDates.value.primary, {
           month: 'long',
           year: 'numeric',

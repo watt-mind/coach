@@ -177,3 +177,13 @@ it('asks for the whole wellness history for all time', async () => {
   expect(queries.at(-1)).not.toHaveProperty('startDate')
   expect(+vm.getSelectedPeriodRange().startDate).toBe(0)
 })
+
+it('distinguishes the same calendar date in different years on fitness charts', async () => {
+  const { vm } = await page()
+  vm.selectedPeriod = 3650
+  vm.allWellness = [
+    { date: '2025-01-01', weight: 74 },
+    { date: '2026-01-01', weight: 72 }
+  ]
+  expect(vm.chartDataByKey.weight.labels).toEqual(['Jan 1, 2025', 'Jan 1, 2026'])
+})

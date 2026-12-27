@@ -59,7 +59,7 @@
   }>()
 
   const theme = useTheme()
-  const { formatDateTime } = useFormat()
+  const { formatDateTime, timezone } = useFormat()
   const { formatLocalizedDate } = useLocalizedDate()
 
   const chartSettings = computed(() => ({
@@ -93,6 +93,14 @@
         }
       ]
     }
+  })
+
+  const spansYears = computed(() => {
+    const { trends } = props
+    return (
+      trends.length > 1 &&
+      formatDateTime(trends[0].date, 'yyyy') !== formatDateTime(trends.at(-1).date, 'yyyy')
+    )
   })
 
   // Chart options
@@ -162,7 +170,12 @@
           font: { size: 12, weight: 500 },
           maxRotation: 0,
           callback: (value: number | string) =>
-            formatLocalizedDate(new Date(Number(value)), { month: 'short', day: 'numeric' }),
+            formatLocalizedDate(new Date(Number(value)), {
+              month: 'short',
+              day: 'numeric',
+              year: spansYears.value ? 'numeric' : undefined,
+              timeZone: timezone.value
+            }),
           autoSkip: true,
           maxTicksLimit: 8
         },

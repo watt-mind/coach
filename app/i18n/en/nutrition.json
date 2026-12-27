@@ -313,6 +313,7 @@
   "field_carbs_g": "Carbs (g)",
   "field_protein_g": "Protein (g)",
   "field_fat_g": "Fat (g)",
+  "invalid_local_time": "That time does not exist on this day. Choose another time.",
   "field_time": "Time (optional)",
   "save_changes": "Save changes",
   "add_item": "Add item",

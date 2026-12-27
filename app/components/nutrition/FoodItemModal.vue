@@ -116,6 +116,7 @@
 </template>
 
 <script setup lang="ts">
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
@@ -350,7 +351,7 @@
     const wasMealChosen = mealChosen.value
     let lost = unanswered
     try {
-      const { getUserDateFromLocal } = useFormat()
+      const { timezone } = useFormat()
       const payload = { ...state.value }
       payload.calories = Number(payload.calories ?? 0) || 0
       payload.carbs = Number(payload.carbs ?? 0) || 0
@@ -362,10 +363,12 @@
         payload.logged_at = openedItem.value.logged_at
       } else if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
         const localTime = payload.logged_at.slice(0, 5)
-        const dateObj = getUserDateFromLocal(openedDay.date, localTime)
-        if (!isNaN(dateObj.getTime())) {
-          payload.logged_at = dateObj.toISOString()
+        const dateObj = parseLocalClockTime(`${openedDay.date}T${localTime}`, timezone.value)
+        if (isNaN(dateObj.getTime()) && isKnownClockZone(timezone.value)) {
+          toast.add({ title: t.value('invalid_local_time'), color: 'error' })
+          return
         }
+        payload.logged_at = isNaN(dateObj.getTime()) ? localTime : dateObj.toISOString()
       }
 
       const url = itemsUrl()

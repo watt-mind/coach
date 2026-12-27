@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getUserLocalDate } from '../../../../../server/utils/date'
 import { prisma } from '../../../../../server/utils/db'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
@@ -81,6 +82,17 @@ describe('GET /api/performance/weight-evolution', () => {
       ['2026-03-08', 70],
       ['2026-03-09', 69]
     ])
+  })
+
+  it('starts a year of weight history on February 28 when today is leap day', async () => {
+    vi.mocked(getUserLocalDate).mockImplementation(() => new Date('2028-02-29'))
+    try {
+      expect(await run([entry('2027-02-28', 78), entry('2027-02-27', 79)])).toEqual([
+        ['2027-02-28', 78]
+      ])
+    } finally {
+      vi.mocked(getUserLocalDate).mockReset()
+    }
   })
 
   it('moves a point to its corrected date', async () => {

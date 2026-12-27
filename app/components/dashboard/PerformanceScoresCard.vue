@@ -125,6 +125,7 @@
 </template>
 
 <script setup lang="ts">
+  import { calendarDaysBetween } from '#shared/event-dates'
   import { useTranslate } from '@tolgee/vue'
 
   const { t } = useTranslate('dashboard')
@@ -136,7 +137,7 @@
       userStore.user?.nutritionTrackingEnabled !== false
   )
   const { getScoreColor: getScoreBadgeColor } = useScoreColor()
-  const { formatDate, formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDate, getUserLocalDate } = useFormat()
 
   const isOnboarded = computed(() => {
     // 1. Check if Intervals is connected (current behavior)
@@ -365,18 +366,11 @@
   // Helper to format score date
   function formatScoreDate(date: string | Date): string {
     const scoreDate = new Date(date)
-    const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-
-    const dStr = formatDate(scoreDate, 'yyyy-MM-dd')
-    const tStr = formatDateUTC(today, 'yyyy-MM-dd')
-    const yStr = formatDateUTC(yesterday, 'yyyy-MM-dd')
-
-    if (dStr === tStr) return t.value('navigation_search_nutrition_today').toLowerCase()
-    if (dStr === yStr) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
-
-    const diffDays = Math.floor((today.getTime() - scoreDate.getTime()) / (1000 * 60 * 60 * 24))
+    const day = formatDate(scoreDate, 'yyyy-MM-dd')
+    if (!day) return ''
+    const diffDays = calendarDaysBetween(day, getUserLocalDate())
+    if (diffDays === 0) return t.value('navigation_search_nutrition_today').toLowerCase()
+    if (diffDays === 1) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
     if (diffDays > 1 && diffDays < 7)
       return t.value('athlete_profile_days_ago', { count: diffDays })
     return formatDate(scoreDate, 'MMM d')

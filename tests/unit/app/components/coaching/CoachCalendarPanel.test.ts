@@ -168,3 +168,10 @@ it('uses the same readiness as the coach list when recovery differs', async () =
   })
   expect(panel.findComponent(CoachCalendarDayCard).props('readinessScore')).toBe(8)
 })
+
+it('identifies both years of a week spanning New Year', async () => {
+  const panel = mountPanel()
+  await panel.setProps({ currentDate: new Date('2026-12-28'), showDateLabel: true })
+  expect(panel.text()).toMatch(/2026.*2027/)
+  panel.unmount()
+})

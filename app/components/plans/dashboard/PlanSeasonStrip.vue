@@ -77,7 +77,7 @@
   )
   const planStart = computed(() => {
     const start = props.plan.startDate || blocks.value[0]?.startDate
-    return start ? Math.floor(new Date(start).getTime() / DAY) * DAY : null
+    return start ? Date.parse(formatStoredDay(start, timezone.value, 'yyyy-MM-dd')) : null
   })
 
   /** Where a date lies on the strip, in percent, or null when it is outside the plan. */
@@ -87,7 +87,10 @@
     return share >= 0 && share <= 1 ? share * 100 : null
   }
 
-  const todayPosition = computed(() => positionOf(Date.parse(today.value)))
+  const todayPosition = computed(() => {
+    const position = positionOf(Date.parse(today.value))
+    return position === 100 ? null : position
+  })
   // Counted in whole days: a share of the strip can round a week's first day into the week before.
   const currentWeek = computed(() => {
     if (todayPosition.value === null) return null

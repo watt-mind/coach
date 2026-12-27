@@ -21,3 +21,12 @@ it.each([
   })
   expect((wrapper.vm as any).chartData.labels).toEqual([label])
 })
+
+it.each([
+  ['nutrition', '2026-12-31T00:00Z', '2027-01-01T00:00Z'],
+  ['workout', '2027-01-01T07:30Z', '2027-01-01T08:30Z']
+] as const)('shows both years for %s across New Year', async (type, first, last) => {
+  const data = [first, last].map((date) => ({ date, overallScore: 7 }))
+  const wrapper = await mountSuspended(TrendChart, { props: { type, data }, shallow: true })
+  expect((wrapper.vm as any).chartData.labels).toEqual(['Dec 31, 2026', 'Jan 1, 2027'])
+})

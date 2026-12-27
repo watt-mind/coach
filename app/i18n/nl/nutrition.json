@@ -313,6 +313,7 @@
   "field_carbs_g": "Koolhydraten (g)",
   "field_protein_g": "Eiwit (g)",
   "field_fat_g": "Vet (g)",
+  "invalid_local_time": "Dit tijdstip bestaat niet op deze dag. Kies een ander tijdstip.",
   "field_time": "Tijd (optioneel)",
   "save_changes": "Wijzigingen opslaan",
   "add_item": "Item toevoegen",

@@ -313,6 +313,7 @@
   "field_carbs_g": "碳水 (g)",
   "field_protein_g": "蛋白质 (g)",
   "field_fat_g": "脂肪 (g)",
+  "invalid_local_time": "当天不存在这个时间。请选择其他时间。",
   "field_time": "时间（可选）",
   "save_changes": "保存更改",
   "add_item": "添加项目",

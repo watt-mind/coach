@@ -56,3 +56,31 @@ it('ends the projection and the plan with the month', async () => {
   expect(line('monthly_comparison_projected').slice(26)).toEqual([810, 840, null, null, null])
   expect(line('monthly_comparison_planned').slice(27)).toEqual([0, null, null, null])
 })
+
+it('stops the comparison line on the last day of February', async () => {
+  const wrapper = await mountSuspended(MonthlyComparisonCard)
+  const state = (wrapper.vm as any).$.setupState
+  state.data.lastMonth.days = 28
+  for (let day = 28; day <= 31; day++) {
+    state.data.lastMonth.cumulative[day] = { tss: 50, duration: 50 }
+  }
+  const last = state.chartData.datasets.find((line: any) => line.label === state.lastMonthName)
+  expect(last.data.slice(27)).toEqual([50, null, null, null])
+  wrapper.unmount()
+})
+
+it('renames both months when the dashboard refreshes in January', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-31T12:00Z'), toFake: ['Date'] })
+  try {
+    const wrapper = await mountSuspended(MonthlyComparisonCard)
+    const state = (wrapper.vm as any).$.setupState
+    expect(state.currentMonthName).toBe('December')
+    vi.setSystemTime(new Date('2027-01-01T12:00Z'))
+    state.data = { ...state.data, todayDay: 1 }
+    expect(state.currentMonthName).toBe('January')
+    expect(state.lastMonthName).toBe('December')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})

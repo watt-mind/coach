@@ -1,3 +1,4 @@
+import { dateForFormat } from '../../shared/clock-time'
 import { format, toZonedTime, fromZonedTime } from 'date-fns-tz'
 import { formatDistanceToNow, type Locale } from 'date-fns'
 import { currentDateLocale, localizedPattern } from '~/utils/date-locale'
@@ -41,7 +42,8 @@ export const formatUserDate = (
   if (!date) return ''
   try {
     const locale = currentDateLocale()
-    return format(toZonedTime(new Date(date), tz), localizedPattern(formatStr, locale), { locale })
+    const local = dateForFormat(new Date(date), tz, formatStr)
+    return format(local, localizedPattern(formatStr, locale), { locale })
   } catch (e) {
     return ''
   }
@@ -97,15 +99,10 @@ export const useFormat = (zone?: Ref<string>) => {
   const timezone = computed(() => knownZone() || 'UTC')
 
   // "Today" is mostly read once, in setup, so it can't wait for the cookie like the formatted dates do.
-  const nowZoned = () => {
+  const currentZone = () => {
     const known = knownZone()
     const browser = !known && import.meta.client && Intl.DateTimeFormat().resolvedOptions().timeZone
-    return toZonedTime(new Date(), known || browser || 'UTC')
-  }
-
-  // Helper to convert date to Zoned Date
-  const toZoned = (date: string | Date) => {
-    return toZonedTime(new Date(date), timezone.value)
+    return known || browser || 'UTC'
   }
 
   const formatDate = (
@@ -124,7 +121,8 @@ export const useFormat = (zone?: Ref<string>) => {
       }
 
       const locale = options?.locale ?? currentDateLocale()
-      return format(toZoned(date), localizedPattern(formatStr, locale), { ...options, locale })
+      const local = dateForFormat(new Date(date), timezone.value, formatStr)
+      return format(local, localizedPattern(formatStr, locale), { ...options, locale })
     } catch (e) {
       return ''
     }
@@ -173,7 +171,7 @@ export const useFormat = (zone?: Ref<string>) => {
    */
   const getUserLocalDate = (): Date => {
     try {
-      const dateStr = format(nowZoned(), 'yyyy-MM-dd')
+      const dateStr = format(toZonedTime(new Date(), currentZone()), 'yyyy-MM-dd')
       return new Date(`${dateStr}T00:00:00Z`)
     } catch (e) {
       const now = new Date()
@@ -186,7 +184,7 @@ export const useFormat = (zone?: Ref<string>) => {
    */
   const getUserLocalTime = (): string => {
     try {
-      return format(nowZoned(), 'HH:mm')
+      return format(dateForFormat(new Date(), currentZone(), 'HH:mm'), 'HH:mm')
     } catch (e) {
       const now = new Date()
       return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
