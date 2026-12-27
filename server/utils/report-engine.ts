@@ -41,15 +41,16 @@ function describeZones(settings: any): string {
 
 /**
  * Fetches data for a report based on the template input configuration. Its periods end on the day
- * of `requestedAt`, however late the job runs.
+ * of `requestedAt`, however late the job runs, and in the time zone of the request, when it is known.
  * Returns a context object that can be used to render prompts.
  */
 export async function fetchReportContext(
   userId: string,
   inputConfig: any,
-  requestedAt: Date = new Date()
+  requestedAt: Date = new Date(),
+  requestTimezone?: string
 ) {
-  const timezone = await getUserTimezone(userId)
+  const timezone = requestTimezone ?? (await getUserTimezone(userId))
   const context: any = {
     timezone,
     user: await prisma.user.findUnique({

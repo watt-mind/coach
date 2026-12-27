@@ -175,6 +175,7 @@
       <UButton
         color="primary"
         :disabled="!isConfigValid"
+        :loading="submitting"
         @click="
           () => {
             void handleGenerate()
@@ -205,6 +206,8 @@
     workoutTypes: string[]
     focusArea: string
   }
+
+  defineProps<{ submitting?: boolean }>()
 
   const emit = defineEmits<{
     generate: [config: ReportConfig]
@@ -350,6 +353,5 @@
   const handleGenerate = () => {
     if (!isConfigValid.value) return
     emit('generate', { ...config.value })
-    emit('close')
   }
 </script>

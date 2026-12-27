@@ -147,10 +147,19 @@
           body: {
             startDate: startDate.value,
             athleteId: selectedTargetUserId.value,
-            replaceFutureWorkouts: replaceFutureWorkouts.value
+            replaceFutureWorkouts: replaceFutureWorkouts.value,
+            activationId: activationIdFor(
+              [
+                props.plan.id,
+                startDate.value,
+                selectedTargetUserId.value,
+                replaceFutureWorkouts.value
+              ].join(' ')
+            )
           }
         }
       )
+      activation = null
 
       toast.add({
         title: t.value('overview_plan_applied'),

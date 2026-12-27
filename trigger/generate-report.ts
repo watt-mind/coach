@@ -35,6 +35,8 @@ export async function runGenerateReport(
     userId: string
     reportId: string
     templateId?: string
+    /** The one the athlete had at the request. Jobs queued by older releases have none. */
+    timezone?: string
   },
   context?: TaskAttemptContext
 ) {
@@ -104,7 +106,12 @@ export async function runGenerateReport(
 
   try {
     // 2. Fetch Context Data based on template configuration
-    const context = await fetchReportContext(userId, template.inputConfig, report.dateRangeEnd)
+    const context = await fetchReportContext(
+      userId,
+      template.inputConfig,
+      report.dateRangeEnd,
+      payload.timezone
+    )
 
     // Check if this is a nutrition report and if nutrition tracking is disabled
     const isNutritionReport = template.name.toLowerCase().includes('nutrition')
@@ -193,7 +200,8 @@ Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles
           markdown: markdownAnalysis,
           analysisJson: withRecordFigures(structuredAnalysis, {
             workouts: recordsOf('workout', 'workouts'),
-            nutrition: recordsOf('nutrition', 'data')
+            nutrition: recordsOf('nutrition', 'data'),
+            timezone: context.timezone
           }) as any,
           modelVersion: modelPreference,
           // The range that was analyzed, which a count of records cannot know up front
@@ -265,7 +273,7 @@ export const generateReportTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600,
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string; templateId?: string }, context) => {
+  run: async (payload: Parameters<typeof runGenerateReport>[0], context) => {
     return runGenerateReport(payload, context)
   }
 })

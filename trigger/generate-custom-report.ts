@@ -185,7 +185,11 @@ export const generateCustomReportTask = task({
   retry: BACKGROUND_AI_RETRY,
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
-  run: async (payload: { userId: string; reportId: string; config: any }, context) => {
+  run: async (
+    /** `timezone`: the one the athlete had at the request. Older jobs have none. */
+    payload: { userId: string; reportId: string; config: any; timezone?: string },
+    context
+  ) => {
     const { userId, reportId, config } = payload
 
     logger.log('Starting custom report generation', {
@@ -245,7 +249,7 @@ export const generateCustomReportTask = task({
 
       logger.log('Fetching data', { startDate, endDate, dataType: config.dataType })
 
-      const timezone = await getUserTimezone(userId)
+      const timezone = payload.timezone ?? (await getUserTimezone(userId))
 
       // Nutrition and wellness are stored per calendar day, workouts by timestamp
       const dayRange = reportDayRange(config, { startDate, endDate }, timezone)
@@ -372,7 +376,7 @@ export const generateCustomReportTask = task({
           data: {
             status: 'COMPLETED',
             ...(isCount ? { dateRangeStart: startDate } : {}),
-            analysisJson: withRecordFigures(analysisJson, { workouts, nutrition }) as any,
+            analysisJson: withRecordFigures(analysisJson, { workouts, nutrition, timezone }) as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             // Store scores if available
             overallScore: analysisJson.scores?.overall ?? null,

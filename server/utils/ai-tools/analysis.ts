@@ -462,7 +462,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       try {
         await dispatchTask(
           'generate-report',
-          { userId, reportId: report.id, templateId },
+          { userId, reportId: report.id, templateId, timezone },
           {
             tags: [`user:${userId}`, `report:${report.id}`],
             concurrencyKey: userId

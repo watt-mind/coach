@@ -15,7 +15,10 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'hu' } })
 }))
 
-const fetchReports = vi.hoisted(() => vi.fn())
+const { fetchReports, generateReport } = vi.hoisted(() => ({
+  fetchReports: vi.fn(),
+  generateReport: vi.fn()
+}))
 const statuses = ['QUEUED', 'PENDING', 'PROCESSING', 'COMPLETED', 'FAILED', 'ON_HOLD']
 
 mockNuxtImport('useReportStore', () => () => ({
@@ -23,8 +26,10 @@ mockNuxtImport('useReportStore', () => () => ({
   generating: false,
   reports: statuses.map((status) => ({ id: status, type: 'CUSTOM', status })),
   hasMore: true,
-  fetchReports
+  fetchReports,
+  generateReport
 }))
+mockNuxtImport('navigateTo', () => vi.fn())
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFormat', () => () => ({
   formatDate: () => '',
@@ -67,4 +72,23 @@ describe('reports page status badge', () => {
     expect(fetchReports).toHaveBeenLastCalledWith(true)
     vi.unstubAllGlobals()
   })
+})
+
+it('closes the settings of a custom report only once it has started (CW-1508)', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue([]))
+  const wrapper = await mountSuspended(ReportsPage, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openCustomReportConfig()
+  generateReport.mockRejectedValueOnce(new Error('nothing to analyze'))
+  await vm.handleCustomReport({})
+  expect(vm.showConfigModal).toBe(true)
+
+  const started = Promise.withResolvers<string>()
+  generateReport.mockClear().mockReturnValueOnce(started.promise)
+  const clicks = [vm.handleCustomReport({}), vm.handleCustomReport({})]
+  started.resolve('r1')
+  await Promise.all(clicks)
+  expect(generateReport).toHaveBeenCalledOnce()
+  expect(vm.showConfigModal).toBe(false)
+  vi.unstubAllGlobals()
 })
