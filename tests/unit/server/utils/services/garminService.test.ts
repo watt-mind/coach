@@ -903,6 +903,11 @@ describe('GarminService.processBodyComp measurements', () => {
       isNew: false,
       isChanged: true
     })
+    let last = 1773097200
+    const day = async () => ({ rawJson: { garminBodyComp: { weight: last } } })
+    prismaMock.$transaction.mockImplementation(async (run: any) =>
+      run({ $queryRaw: vi.fn(), wellness: { findUnique: day } })
+    )
     const record = vi.spyOn(bodyMeasurementService, 'recordWellnessMetrics').mockResolvedValue()
 
     await GarminService.processBodyComp('user-1', [
@@ -912,8 +917,17 @@ describe('GarminService.processBodyComp measurements', () => {
     expect(record).toHaveBeenCalledWith(
       'user-1',
       expect.objectContaining({ id: 'wellness-1', weight: 71, bodyFat: null }),
-      'garmin'
+      'garmin',
+      [],
+      expect.anything()
     )
+
+    // A later weigh-in was saved before this one reached Measurements
+    last += 3600
+    await GarminService.processBodyComp('user-1', [
+      { measurementTimeInSeconds: 1773097200, weightInGrams: 71000 }
+    ])
+    expect(record.mock.lastCall![1]).toMatchObject({ weight: null })
   })
 })
 
@@ -924,6 +938,9 @@ describe('GarminService.processBodyComp order', () => {
     const { bodyMeasurementService } =
       await import('../../../../../server/utils/services/bodyMeasurementService')
     let stored: any = null
+    prismaMock.$transaction.mockImplementation(async (run: any) =>
+      run({ $queryRaw: vi.fn(), wellness: { findUnique: async () => stored } })
+    )
     vi.spyOn(wellnessRepository, 'getByDate').mockImplementation(async () => stored)
     const upsert = vi
       .spyOn(wellnessRepository, 'upsert')

@@ -500,8 +500,8 @@ export function normalizeOuraWellness(
   // A nap is not the night: it would keep another device's main sleep of the day out.
   const mainSleep =
     sleepPeriods?.find((p) => p.type === 'long_sleep') ||
-    sleepPeriods?.find((p) => !isOuraNap(p)) ||
-    ouraSplitSleep(sleepPeriods ?? [])
+    ouraSplitSleep(sleepPeriods ?? []) ||
+    sleepPeriods?.find((p) => !isOuraNap(p))
 
   const sleepSecs = dailySleep?.total_sleep_duration || mainSleep?.total_sleep_duration
   const sleepHours = sleepSecs ? Math.round((sleepSecs / 3600) * 10) / 10 : null

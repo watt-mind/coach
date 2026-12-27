@@ -33,6 +33,7 @@ import {
   getActiveWellnessEventsForDate,
   getWellnessEventOverlaysForUser
 } from './wellnessEventService'
+import { ANALYSIS_LOOKBACK_DAYS, analysisDaysAfter } from '../wellness-analysis-reset'
 import { formatReadiness } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
 import { isAthleteEntry } from '../wellness-edits'
@@ -113,6 +114,52 @@ function average(values: (number | null)[], decimals: number, unit: string) {
   return `${(known.reduce((sum, value) => sum + value, 0) / known.length).toFixed(decimals)}${unit}`
 }
 
+const EARLIER_DAY_FIELDS = { id: true, date: true, history: true, tags: true, comments: true }
+type EarlierDay = Prisma.WellnessGetPayload<{ select: typeof EARLIER_DAY_FIELDS }>
+
+/** What a run reads besides its own record. */
+interface AnalysisContext {
+  earlierDays: EarlierDay[]
+  /** As corrected in Measurements */
+  weight: number | null
+}
+
+function getEarlierDays(userId: string, date: Date, ids: string[] = []) {
+  const first = new Date(date.getTime() - ANALYSIS_LOOKBACK_DAYS * 86_400_000)
+  return wellnessRepository.getForUser(userId, {
+    // By id too, so that a day that was moved away since is still compared
+    where: { OR: [{ date: { gte: first, lt: date } }, { id: { in: ids } }] },
+    select: EARLIER_DAY_FIELDS
+  }) as Promise<EarlierDay[]>
+}
+
+/** Whether the athlete has corrected an earlier day or the weight since the run read them. */
+async function isContextOutdated(
+  snapshot: Prisma.WellnessGetPayload<object>,
+  context: AnalysisContext
+) {
+  const [measured] = await applyMeasurementCorrections(snapshot.userId, [snapshot])
+  if (measured!.weight !== context.weight) return true
+
+  const read = new Map(context.earlierDays.map((day) => [day.id, day]))
+  const days = await getEarlierDays(snapshot.userId, snapshot.date, [...read.keys()])
+  return days.some((day) => {
+    const before = read.get(day.id)
+    const entries = ((day.history as any[]) || [])
+      .slice(((before?.history as any[]) || []).length)
+      .filter(isAthleteEntry)
+    if (entries.length === 0) return false
+    const reach = analysisDaysAfter(
+      entries.flatMap((entry) => entry.changedFields ?? Object.keys(entry.changes ?? {})),
+      getWellnessEventInputs(before ?? {}) !== getWellnessEventInputs(day)
+    )
+    return [before?.date ?? day.date, day.date].some((date) => {
+      const distance = (snapshot.date.getTime() - date.getTime()) / 86_400_000
+      return distance > 0 && distance <= reach
+    })
+  })
+}
+
 /**
  * Stores the outcome of a run that started from `snapshot`, unless the record's inputs
  * changed or another run published in the meantime. Returns whether it was stored.
@@ -120,6 +167,7 @@ function average(values: (number | null)[], decimals: number, unit: string) {
 async function saveAnalysisOutcome(
   snapshot: Prisma.WellnessGetPayload<object>,
   data: Prisma.WellnessUpdateInput,
+  context: AnalysisContext | undefined,
   attempt = 1
 ): Promise<boolean> {
   const current = await prisma.wellness.findUnique({ where: { id: snapshot.id } })
@@ -155,6 +203,9 @@ async function saveAnalysisOutcome(
       )
     if (resetByEdit || current.aiAnalysisStatus !== 'PROCESSING') return false
     write = { aiAnalysisStatus: 'NOT_STARTED' }
+  } else if (context && (await isContextOutdated(snapshot, context))) {
+    // The correction has reset this day as well, so PROCESSING would belong to a newer run.
+    return false
   } else if (
     data.aiAnalysisStatus === 'FAILED' &&
     current.aiAnalyzedAt?.getTime() !== snapshot.aiAnalyzedAt?.getTime()
@@ -170,7 +221,7 @@ async function saveAnalysisOutcome(
     })
   } catch (error: any) {
     if (error.code !== 'P2025' || attempt >= 3) throw error
-    return saveAnalysisOutcome(snapshot, data, attempt + 1)
+    return saveAnalysisOutcome(snapshot, data, context, attempt + 1)
   }
 
   return isCurrent
@@ -201,6 +252,8 @@ export async function analyzeWellness(
     if (count === 0) return { success: true, skipped: true, reason: 'SUPERSEDED' }
   }
 
+  let analysisContext: AnalysisContext | undefined
+
   try {
     const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
@@ -230,6 +283,11 @@ export async function analyzeWellness(
       })
       return { success: true, skipped: true, reason: 'EMPTY_RECORD' }
     }
+
+    // Read before what the prompt is built from, so that no correction goes unnoticed.
+    const earlierDays = await getEarlierDays(userId, wellness.date)
+    const [measured] = await applyMeasurementCorrections(userId, [wellness])
+    analysisContext = { earlierDays, weight: measured!.weight }
 
     // Fetch 30-day history for context
     const endDate = wellness.date
@@ -266,8 +324,6 @@ export async function analyzeWellness(
       }
       throw quotaError
     }
-
-    const [measured] = await applyMeasurementCorrections(userId, [wellness])
 
     const activeWellnessEvents = getActiveWellnessEventsForDate(wellnessEvents, wellness.date)
     const activeWellnessEventsContext =
@@ -321,7 +377,7 @@ export async function analyzeWellness(
         if (h.restingHr) parts.push(`RHR:${h.restingHr}`)
         const hours = getSleepHours(h)
         if (hours != null) parts.push(`Sleep:${hours.toFixed(1)}h`)
-        if (h.recoveryScore) parts.push(`Rec:${h.recoveryScore}%`)
+        if (h.recoveryScore != null) parts.push(`Rec:${h.recoveryScore}%`)
         if (h.readiness != null) {
           parts.push(`Ready:${formatReadiness(h.readiness, { ...h, readinessScale })}`)
         }
@@ -479,11 +535,15 @@ ${formatAthleteIdentity(aiSettings)}
     )
 
     // Save the result
-    const published = await saveAnalysisOutcome(wellness, {
-      aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
-      aiAnalysisStatus: 'COMPLETED',
-      aiAnalyzedAt: new Date()
-    })
+    const published = await saveAnalysisOutcome(
+      wellness,
+      {
+        aiAnalysisJson: analysis as any, // Cast to any for Prisma JSON compatibility
+        aiAnalysisStatus: 'COMPLETED',
+        aiAnalyzedAt: new Date()
+      },
+      analysisContext
+    )
 
     if (!published) {
       return { success: false, skipped: true, reason: 'INPUTS_CHANGED' }
@@ -501,7 +561,7 @@ ${formatAthleteIdentity(aiSettings)}
     console.error('Wellness analysis failed:', error)
 
     if (!willRetryTask(error, context)) {
-      await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' })
+      await saveAnalysisOutcome(wellness, { aiAnalysisStatus: 'FAILED' }, analysisContext)
     }
 
     throw error

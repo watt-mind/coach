@@ -637,10 +637,6 @@ function needsReadinessHistory(scale: string | undefined, records: any[]) {
 async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   const date = parseIntervalsWellnessDate(record?.id)
   if (!date) return false
-  const existing = await wellnessRepository.getByDate(userId, date)
-  const imported = existing?.rawJson as Record<string, any> | null | undefined
-  if (!imported) return false
-
   const ignored = [
     'updated',
     'kcalConsumed',
@@ -653,9 +649,15 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
     )
-  if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
-  if (record.updated) await wellnessRepository.advanceRevision(userId, date, record.updated)
-  return true
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const existing = await wellnessRepository.getByDate(userId, date)
+    const imported = existing?.rawJson as Record<string, any> | null | undefined
+    if (!existing || !imported) return false
+    if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
+    if (!record.updated) return true
+    if (await wellnessRepository.advanceRevision(existing, record.updated)) return true
+  }
+  return false
 }
 
 type RefusedDays = { refusedDays?: Date[] }
@@ -709,8 +711,7 @@ async function upsertIntervalsWellnessSnapshot(
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  } & RefusedDays,
-  intervalsWebhook = false
+  } & RefusedDays
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -739,7 +740,6 @@ async function upsertIntervalsWellnessSnapshot(
     'intervals',
     {
       readinessScale: context.readinessScale,
-      intervalsWebhook,
       clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation', 'injury', 'comments'],
       replaceRawJson: true
     }
@@ -1836,7 +1836,7 @@ export const IntervalsService = {
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)
-          : await upsertIntervalsWellnessSnapshot(userId, record, context, true)
+          : await upsertIntervalsWellnessSnapshot(userId, record, context)
 
       if (isNew) upsertedCount++
     }
