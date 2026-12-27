@@ -276,6 +276,78 @@ describe('ChatPlannedWorkoutCard', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    [404, 1],
+    [503, 3]
+  ])('bounds catch-up reads after a workout returns %i', async (status, attempts) => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const live = trackIntervals()
+    const wrapper = mount(ChatPlannedWorkoutCard, {
+      props: {
+        toolName: 'create_planned_workout',
+        response: { workout_id: 'workout-1', structure_generation: 'pending' },
+        args: { generate_structure: true }
+      },
+      global: { stubs }
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(132_000)
+      fetchMock
+        .mockClear()
+        .mockRejectedValue(Object.assign(new Error('Cannot load workout'), { status }))
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(fetchMock).toHaveBeenCalledTimes(attempts)
+      expect(live.size).toBe(0)
+      expect(wrapper.text()).toContain('Cannot load workout')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('does not start either timer for a deleted workout', async () => {
+    const live = trackIntervals()
+    fetchMock
+      .mockResolvedValueOnce({ status: 'EXECUTING' })
+      .mockRejectedValue(Object.assign(new Error('Deleted'), { statusCode: 404 }))
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    try {
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(live.size).toBe(0)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('gives a completed run a fresh attempt after repeated workout failures', async () => {
+    const live = trackIntervals()
+    let completed = false
+    let reads = 0
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.startsWith('/api/runs/')) return { status: completed ? 'COMPLETED' : 'EXECUTING' }
+      reads++
+      if (!completed) throw new Error('offline')
+      return structured('Regenerated', 900)
+    })
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    try {
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(reads).toBe(3)
+      completed = true
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(reads).toBe(4)
+      expect(wrapper.text()).toContain('Regenerated')
+      expect(live.size).toBe(0)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('starts no polling timer during server rendering (CW-1245)', async () => {
     const live = trackIntervals()
 

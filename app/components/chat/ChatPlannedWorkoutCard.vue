@@ -42,6 +42,7 @@
   ])
   const SYNC_PENDING_STATUSES = new Set(['PENDING', 'QUEUED_FOR_SYNC'])
   const POLL_TIMEOUT_MS = 15_000
+  const MAX_WORKOUT_FAILURES = 3
   const STRUCTURE_WAIT_TIMEOUT_MS = 120_000
   const EXPECTS_STRUCTURE_TOOL_NAMES = new Set([
     'create_planned_workout',
@@ -436,9 +437,10 @@
         liveSportSettings.value = data.sportSettings
       }
       pollError.value = null
-      return true
+      return 'loaded'
     } catch (error: any) {
       pollError.value = errorText(error) || t.value('planned_refresh_failed')
+      return (error?.statusCode ?? error?.status) === 404 ? 'missing' : 'failed'
     }
   }
 
@@ -515,44 +517,63 @@
     }
 
     let needsFreshWorkout = false
-    if (hasWorkout) {
-      const loaded = await fetchWorkout()
-      needsFreshWorkout = !loaded && runStatus.value === 'COMPLETED'
+    let failures = 0
+
+    const readWorkout = async () => {
+      // Completion during this read requires another one, even if this one succeeds.
+      needsFreshWorkout = false
+      const result = await fetchWorkout()
       if (isSuperseded()) return
+      if (result === 'missing') return clearPolling()
+      if (result === 'loaded') {
+        failures = 0
+      } else {
+        needsFreshWorkout = true
+        failures++
+        if (failures >= MAX_WORKOUT_FAILURES) {
+          workoutPoll.stop()
+          if (!runPoll.isActive()) clearPolling()
+        }
+      }
+    }
+
+    const checkWorkout = async (resumed: boolean) => {
+      if (!resumed && !needsFreshWorkout && checkStructureWaitTimeout()) {
+        pollError.value = t.value('planned_no_generation')
+        clearPolling()
+        return
+      }
+
+      await readWorkout()
+      if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending() && !runPoll.isActive()) {
+        clearPolling()
+      }
+    }
+
+    if (hasWorkout) {
+      await readWorkout()
+      if (isSuperseded() || !isPolling.value) return
     }
 
     if (hasRun && runOverAt === null) {
       runPoll.start(async () => {
         await fetchRunStatus()
-        if (isSuperseded()) return
+        if (isSuperseded() || !isPolling.value || runOverAt === null) return
 
-        if (runOverAt !== null) {
-          runPoll.stop()
-          needsFreshWorkout = hasWorkout && runStatus.value === 'COMPLETED'
-          await workoutPoll.refresh()
-          if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending()) clearPolling()
+        runPoll.stop()
+        if (!hasWorkout) return clearPolling()
+        if (runStatus.value === 'COMPLETED') {
+          failures = 0
+          needsFreshWorkout = true
+          if (!workoutPoll.isActive()) workoutPoll.start(checkWorkout, 4000)
         }
+        if (workoutPoll.isActive()) await workoutPoll.refresh()
+        else clearPolling()
       }, 3000)
     }
 
     if (hasWorkout && (needsFreshWorkout || isWorkoutPending() || runPoll.isActive())) {
-      workoutPoll.start(async (resumed) => {
-        if (resumed) needsFreshWorkout = true
-        // Check for a structure delivered while hidden before reporting a timeout.
-        if (!needsFreshWorkout && checkStructureWaitTimeout()) {
-          pollError.value = t.value('planned_no_generation')
-          clearPolling()
-          return
-        }
-
-        // Completion during this read requires another one, even if this one succeeds.
-        needsFreshWorkout = false
-        if (!(await fetchWorkout())) needsFreshWorkout = true
-
-        if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending() && !runPoll.isActive()) {
-          clearPolling()
-        }
-      }, 4000)
+      workoutPoll.start(checkWorkout, 4000)
     }
 
     if (!workoutPoll.isActive() && !runPoll.isActive()) {
