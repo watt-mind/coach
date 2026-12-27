@@ -23,15 +23,26 @@ const ORIGIN_KEYS: Record<string, string> = {
   manual: 'recovery_context_origin_manual'
 }
 
+/** What an athlete logged, by the name that the form gives it, or null for an unknown one. */
+export function useJourneyEventName() {
+  const { t } = useTranslate('dashboard')
+  return (event: { category?: string | null; eventType?: string | null }) => {
+    const kind = journeyEventKind({ category: event.category || '', eventType: event.eventType })
+    const key = JOURNEY_LABEL_KEYS[kind]
+    return key ? t.value(key) : null
+  }
+}
+
 /** The server names check-ins and logged events in English; athletes see their own language. */
 export function useRecoveryContextLabels() {
   const { t } = useTranslate('fitness')
   const { t: tEvent } = useTranslate('dashboard')
+  const eventName = useJourneyEventName()
 
   function journeyLabel(item: RecoveryContextItem) {
     const eventType = item.metadata?.eventType as string | undefined
-    const key = JOURNEY_LABEL_KEYS[journeyEventKind({ category: item.category || '', eventType })]
-    return key ? `${tEvent.value(key)} ${item.severity}/10` : item.label
+    const name = eventName({ category: item.category, eventType })
+    return name ? `${name} ${item.severity}/10` : item.label
   }
 
   function originText(item: RecoveryContextItem) {

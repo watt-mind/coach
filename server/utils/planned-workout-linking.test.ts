@@ -1042,6 +1042,11 @@ describe('planned workout linking', () => {
       expect(await importAll(plan, [swim(), bike(), run()])).toEqual(['1', '2', '3'])
     })
 
+    it('links the legs of one athlete in a relay that only the title names', async () => {
+      const plan = race({ type: 'Triathlon', title: 'City Triathlon Relay' })
+      expect(await importAll(plan, [bike(), run()])).toEqual(['2', '3'])
+    })
+
     it('leaves the triathlon open without one of its sports', async () => {
       const plan = race()
       expect(await importAll(plan, [swim(), bike()])).toEqual([])

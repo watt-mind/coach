@@ -78,6 +78,6 @@ it('keeps the note and Save after removing the last question', async () => {
   await button(en.daily_checkin_save)!.trigger('click')
   expect(request).toHaveBeenCalledWith('/api/checkin/current', {
     method: 'PATCH',
-    body: { questions: [], userNotes: 'Rest day' }
+    body: { questions: [], expectedQuestions: today.questions, userNotes: 'Rest day' }
   })
 })

@@ -607,13 +607,14 @@
     ]
   ])
 
+  const journeyEventName = useJourneyEventName()
   const nutritionRecoveryItems = computed<RecoveryContextItem[]>(() =>
     journeyEvents.value.map((event: any) => ({
       id: `recovery:journey:${event.id}`,
       sourceRecordId: event.id,
       kind: 'journey_event',
       sourceType: 'manual_event',
-      label: `${String(event.category || t.value('event_fallback')).replace(/_/g, ' ')} ${event.severity}/10`,
+      label: `${journeyEventName(event) ?? t.value('event_fallback')} ${event.severity}/10`,
       description: event.description || t.value('logged_manually'),
       severity: event.severity || null,
       startAt: new Date(event.timestamp).toISOString(),

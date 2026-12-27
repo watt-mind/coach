@@ -169,7 +169,7 @@ export default defineEventHandler(async (event) => {
               include: {
                 workouts: {
                   include: {
-                    _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } }
+                    completedWorkouts: { where: { isDuplicate: false }, select: { id: true } }
                   }
                 }
               }

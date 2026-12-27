@@ -255,7 +255,12 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
       { id: 'legacy', date: new Date('2026-03-26'), dayIndex: null },
       { id: 'finished', date: new Date('2026-03-23'), dayIndex: 0, completed: true },
       { id: 'checked', date: new Date('2026-03-23'), dayIndex: 0, completionStatus: 'COMPLETED' },
-      { id: 'linked', date: new Date('2026-03-23'), dayIndex: 0, _count: { completedWorkouts: 1 } },
+      {
+        id: 'linked',
+        date: new Date('2026-03-23'),
+        dayIndex: 0,
+        completedWorkouts: [{ id: 'ride' }]
+      },
       { id: 'move', date: new Date('2026-03-23'), dayIndex: null }
     ]
     vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
@@ -1230,7 +1235,7 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
 
   it('leaves a workout on its day that was completed while the save waited (CW-1446)', async () => {
     const completed = structuredClone(plan)
-    completed.blocks[0].weeks[1].workouts[0]._count = { completedWorkouts: 1 }
+    completed.blocks[0].weeks[1].workouts[0].completedWorkouts = [{ id: 'ride' }]
     vi.mocked(prisma.trainingPlan.findFirst)
       .mockResolvedValueOnce(plan)
       .mockResolvedValueOnce(completed)

@@ -125,12 +125,13 @@ describe('sports of a plan', () => {
   })
 })
 
-it.each(['Swimrun', 'Aquabike'])(
-  'does not give a whole %s recording a single-sport record',
-  (type) => {
-    expect(getWorkoutFamily(type)).toBe('other')
-    expect(sportCategory(type)).toBe('OTHER')
-    expect(canDetectFtp(type, false)).toBe(false)
-    expect(usesGeneralFtp(type)).toBe(true)
-  }
-)
+it.each([
+  ['Swimrun', false],
+  ['Aquathlon', false],
+  ['Aquabike', true]
+])('does not give a whole %s recording a single-sport record', (type, hasRide) => {
+  expect(getWorkoutFamily(type)).toBe('other')
+  expect(sportCategory(type)).toBe('OTHER')
+  expect(canDetectFtp(type, false)).toBe(false)
+  expect(usesGeneralFtp(type)).toBe(hasRide)
+})

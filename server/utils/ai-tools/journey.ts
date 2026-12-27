@@ -95,6 +95,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           id: result.event.id,
           timestamp: result.event.timestamp,
           category: result.event.category,
+          kind: journeyEventKind(result.event),
           severity: result.event.severity
         },
         analysis: result.rca,
@@ -163,7 +164,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         .nativeEnum(JourneyEventType)
         .optional()
         .describe(
-          'With the category FATIGUE: WELLNESS_CHECK is an illness, SYMPTOM is tiredness, RECOVERY_NOTE is a general note.'
+          'With the category FATIGUE: WELLNESS_CHECK is an illness, SYMPTOM is tiredness, RECOVERY_NOTE is a general note. With MUSCLE_PAIN: WELLNESS_CHECK is an explicitly reported injury, SYMPTOM is soreness. A new category without an event type is saved as SYMPTOM.'
         ),
       severity: z.number().min(1).max(10).optional(),
       description: z.string().optional(),
@@ -187,15 +188,19 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
         if (!eventTime) return invalidEventTime(timestamp!)
         if (isFutureRecoveryEvent(eventTime, timezone, existing.timestamp)) return futureEvent
 
+        // What the old type said about the old category, an illness say, is not true of the new one.
+        const isNewCategory = category !== undefined && category !== existing.category
+        const eventType = event_type ?? (isNewCategory ? 'SYMPTOM' : undefined)
+
         const explained = await reexplainedFields(userId, existing, {
           timestamp: eventTime,
           category: category ?? existing.category,
-          eventType: event_type ?? existing.eventType
+          eventType: eventType ?? existing.eventType
         })
 
         const updated = await updateJourneyEventAsRead(existing, {
           category: category ?? undefined,
-          eventType: event_type ?? undefined,
+          eventType,
           severity: severity ?? undefined,
           description: description ?? undefined,
           ...(timestamp ? { timestamp: eventTime } : {}),
@@ -209,6 +214,7 @@ export const journeyTools = (userId: string, timezone: string, aiSettings: AiSet
           event: {
             id: updated.id,
             category: updated.category,
+            kind: journeyEventKind(updated),
             severity: updated.severity,
             timestamp: updated.timestamp
           },

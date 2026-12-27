@@ -189,6 +189,7 @@ export const ingestLiftosaurTask = task({
             },
             select: {
               id: true,
+              createdAt: true,
               date: true,
               manuallyEditedFields: true,
               plannedWorkoutId: true,
@@ -325,7 +326,8 @@ export const ingestLiftosaurTask = task({
           await discardAdherenceIfRemeasured(existing, saved)
           if (!keepStoredSets) await discardAdherenceIfSetsChanged(storedSets, saved)
 
-          if (!existing) newWorkouts++
+          if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)
+            newWorkouts++
           if (parsed.warnings.length > 0) {
             logger.warn(`[Liftosaur] Parsed record ${externalId} with warnings`, {
               warningCount: parsed.warnings.length

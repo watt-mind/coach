@@ -30,9 +30,39 @@ function makeWorkout(id: number) {
 describe('fetchAllWahooWorkouts pagination', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(fetchWahooWorkouts).mockReset()
     vi.useRealTimers()
   })
 
+  it('stops after descending starts and uploads both pass the window', async () => {
+    const row = (id: number, day: string, upload = day) => ({
+      ...makeWorkout(id),
+      starts: day,
+      created_at: upload
+    })
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: [row(1, '2026-03-05'), row(2, '2026-03-02')], total: 6 })
+      .mockResolvedValueOnce({
+        workouts: [row(3, '2026-02-20', '2026-03-01'), row(4, '2026-02-16')],
+        total: 6
+      })
+      .mockResolvedValueOnce({ workouts: [row(5, '2026-02-15'), row(6, '2026-02-14')], total: 6 })
+    const result = await fetchAllWahooWorkouts({} as any, new Date('2026-03-01'))
+    expect(result.map((w) => w.id)).toEqual([1, 2, 3])
+    expect(fetchWahooWorkouts).toHaveBeenCalledTimes(2)
+  })
+  it('continues past out-of-order uploads and keeps a late arrival', async () => {
+    const row = (id: number, day: string, upload = day) => ({
+      ...makeWorkout(id),
+      starts: day,
+      created_at: upload
+    })
+    vi.mocked(fetchWahooWorkouts)
+      .mockResolvedValueOnce({ workouts: [row(1, '2026-02-01'), row(2, '2026-02-02')], total: 3 })
+      .mockResolvedValueOnce({ workouts: [row(3, '2026-01-30', '2026-03-04')], total: 3 })
+    const result = await fetchAllWahooWorkouts({} as any, new Date('2026-03-01'))
+    expect(result.map((w) => w.id)).toEqual([3])
+  })
   it('follows pagination across multiple pages until a short page is returned', async () => {
     const page1 = Array.from({ length: 100 }, (_, i) => makeWorkout(i))
     const page2 = Array.from({ length: 100 }, (_, i) => makeWorkout(100 + i))

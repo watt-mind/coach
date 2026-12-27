@@ -32,6 +32,27 @@ describe('useRecommendationStore Pinia Store', () => {
     vi.stubGlobal('$fetch', vi.fn())
   })
 
+  it('discards late results for another athlete on the same day', async () => {
+    const store = useRecommendationStore()
+    store.startDay('2026-04-04', 'a')
+    store.setTodayWorkouts([{ id: 'a' }])
+    store.todayRecommendation = { id: 'a' }
+    let finish!: (rows: unknown[]) => void
+    vi.stubGlobal(
+      '$fetch',
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    const pending = store.fetchTodayWorkout()
+    store.startDay('2026-04-04', 'b')
+    finish([{ id: 'late' }])
+    await pending
+    expect(store.todayWorkouts).toEqual([])
+    expect(store.todayRecommendation).toBeNull()
+    expect(store.loadingWorkout).toBe(false)
+  })
   it('reloads advice and sessions on an acceptance conflict', async () => {
     const fetch = vi
       .fn()

@@ -97,11 +97,18 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, message: 'Invalid format' })
   }
 
+  const title = workout.title.replace(/[\\/\p{Cc}]/gu, '_').trim() || 'workout'
+  const encoded = encodeURIComponent(title).replace(
+    /['()*]/g,
+    (c) => '%' + c.charCodeAt(0).toString(16)
+  )
+  const fallback =
+    title.replace(/[^a-z0-9]/gi, '_') + (/[^\p{ASCII}]/u.test(title) ? '-' + workout.id : '')
   setResponseHeader(event, 'Content-Type', contentType)
   setResponseHeader(
     event,
     'Content-Disposition',
-    `attachment; filename="${workout.title.replace(/[^a-z0-9]/gi, '_')}.${fileExt}"`
+    `attachment; filename="${fallback}.${fileExt}"; filename*=UTF-8''${encoded}.${fileExt}`
   )
 
   return fileData

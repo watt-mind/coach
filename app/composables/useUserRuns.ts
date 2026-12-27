@@ -115,6 +115,7 @@ function stopPing() {
 
 function cleanupUserRunsConnection() {
   connectionGeneration++
+  isLoading.value = false
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout)
     reconnectTimeout = null
@@ -143,7 +144,12 @@ function teardownGlobalListeners() {
 
 export function useUserRuns() {
   const { data: session } = useAuth()
-  const hasUserSession = computed(() => Boolean(getSessionUserId(session.value)))
+  const actingAs = useActingAsUserId()
+  const runOwner = computed(() => {
+    const account = getSessionUserId(session.value)
+    return account && (actingAs.value || account)
+  })
+  const hasUserSession = computed(() => Boolean(runOwner.value))
 
   // --- Initial Fetch ---
   const fetchActiveRuns = async () => {
@@ -154,7 +160,8 @@ export function useUserRuns() {
 
     if (isLoading.value) return
 
-    const requestedFor = getSessionUserId(session.value)
+    const requestedFor = runOwner.value
+    const generation = connectionGeneration
     isLoading.value = true
     lastPollAt = Date.now()
     try {
@@ -170,8 +177,8 @@ export function useUserRuns() {
         (run) => isUnlisted(run) && !lookedUpIds.has(run.id)
       )
       // The user may have changed while the requests ran.
-      const userId = getSessionUserId(session.value)
-      if (userId !== requestedFor) return
+      const userId = runOwner.value
+      if (generation !== connectionGeneration || userId !== requestedFor) return
       const mergedRuns = mergeActiveRunsFromApi(runs.value, [
         ...data,
         ...lookedUp,
@@ -181,7 +188,7 @@ export function useUserRuns() {
     } catch {
       // Failed to fetch active runs
     } finally {
-      isLoading.value = false
+      if (generation === connectionGeneration) isLoading.value = false
     }
   }
 
@@ -222,7 +229,7 @@ export function useUserRuns() {
   // --- WebSocket ---
   const connectWebSocket = () => {
     if (ws || activeSubscribers <= 0) return
-    if (!getSessionUserId(session.value)) {
+    if (!runOwner.value) {
       return
     }
 
@@ -236,7 +243,7 @@ export function useUserRuns() {
       if (ws !== socket) return
       isConnected.value = true
       startPing()
-      if (getSessionUserId(session.value)) {
+      if (runOwner.value) {
         try {
           const { token } = await ($fetch as any)('/api/websocket-token')
           if (ws !== socket || socket.readyState !== WebSocket.OPEN) return
@@ -301,7 +308,7 @@ export function useUserRuns() {
   }
 
   const handleRunUpdate = (update: any) => {
-    const userId = getSessionUserId(session.value)
+    const userId = runOwner.value
     const updateTags = Array.isArray(update.tags) ? update.tags : undefined
     if (updateTags && updateTags.length > 0 && userId && !updateTags.includes(`user:${userId}`)) {
       return
@@ -365,23 +372,20 @@ export function useUserRuns() {
     if (!sessionWatcherScope) {
       sessionWatcherScope = effectScope(true)
       sessionWatcherScope.run(() => {
-        watch(
-          () => getSessionUserId(session.value),
-          (newId, oldId) => {
-            if (newId && newId !== oldId) {
-              cleanupUserRunsConnection()
-              runs.value = []
-              initPromise = null
-              void init()
-            } else if (newId) {
-              void init()
-            } else {
-              cleanupUserRunsConnection()
-              runs.value = []
-              initPromise = null
-            }
+        watch(runOwner, (newId, oldId) => {
+          if (newId && newId !== oldId) {
+            cleanupUserRunsConnection()
+            runs.value = []
+            initPromise = null
+            void init()
+          } else if (newId) {
+            void init()
+          } else {
+            cleanupUserRunsConnection()
+            runs.value = []
+            initPromise = null
           }
-        )
+        })
       })
     }
 

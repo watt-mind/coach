@@ -116,3 +116,15 @@ describe('GET /api/scores/workout-trends', () => {
     expect(only.workouts.map((w: any) => w.isGhost)).toEqual([false, true])
   })
 })
+
+it('treats the Performance all-time selection as full history with bounded gaps', async () => {
+  query.days = '3650'
+  getForUser
+    .mockReset()
+    .mockResolvedValueOnce([{ date: new Date('2000-01-01') }])
+    .mockResolvedValueOnce([{ id: 'old', date: new Date('2000-01-01'), overallScore: 8 }])
+  const handler = (await import('../../../../../server/api/scores/workout-trends.get')).default
+  const result = await handler({} as any)
+  expect(result.workouts[0]).toMatchObject({ id: 'old', overallScore: 8 })
+  expect(result.workouts.length).toBeLessThan(10)
+})

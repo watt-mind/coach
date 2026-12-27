@@ -37,3 +37,13 @@ it('keeps the first page at its size', async () => {
   expect(store.notifications.map((n) => n.id)).toEqual(['c', 'b'])
   expect(store.total).toBe(3)
 })
+
+it('keeps a read item read on late delivery of its creation event', async () => {
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({}))
+  const store = useNotificationStore()
+  store.addNotification(item('a'))
+  await store.markAsRead('a')
+  expect(store.addNotification(item('a'))).toBe(false)
+  expect(store.notifications[0]?.read).toBe(true)
+  expect(store.unreadCount).toBe(0)
+})

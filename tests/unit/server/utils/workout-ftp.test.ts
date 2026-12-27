@@ -53,7 +53,7 @@ vi.mock('../../../../server/utils/repositories/userRepository', () => ({
   userRepository: { getAltitudeForDate: async () => 0, findFtpForDate: async () => 250 }
 }))
 
-it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike', 'Swimrun'])(
+it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike'])(
   'uses general FTP for %s power load and planned exports',
   async (type) => {
     state.run = { isDefault: true, ftp: 250 }

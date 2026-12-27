@@ -90,6 +90,11 @@ describe('what changes the fueling', () => {
     ).toBe('LOW_FIBER_LIQUID')
   })
 
+  it('is soreness but no injury, which stops the training', () => {
+    expect(changesFueling(event('MUSCLE_PAIN', 'SYMPTOM', '12') as any)).toBe(true)
+    expect(changesFueling(event('MUSCLE_PAIN', 'WELLNESS_CHECK', '12') as any)).toBe(false)
+  })
+
   it('is real fatigue', () => {
     expect(
       resolveFuelingOverrideFromEvents([event('FATIGUE', 'SYMPTOM', '12')], at('13'))

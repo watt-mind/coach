@@ -126,14 +126,15 @@
   }
 
   async function addComment() {
-    if (!newComment.value.trim()) return
+    if (sendingComment.value || !newComment.value.trim()) return
+    const content = newComment.value
     sendingComment.value = true
     try {
       await $fetch<any, string & {}>(`/api/admin/issues/${id.value}/comments`, {
         method: 'POST',
-        body: { content: newComment.value, type: newCommentType.value }
+        body: { content, type: newCommentType.value }
       })
-      newComment.value = ''
+      if (newComment.value === content) newComment.value = ''
       await refreshComments()
       toast.add({ title: 'Comment added', color: 'success' })
     } catch (error: any) {

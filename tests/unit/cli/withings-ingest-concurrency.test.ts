@@ -103,6 +103,23 @@ describe('Withings ingestion concurrency', () => {
     expect(handler).toHaveBeenCalledTimes(1)
   })
 
+  it('distinguishes a retry waiting for a shared slot from retry backoff', async () => {
+    set.mockClear().mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+    const updateData = vi.fn()
+    const job = {
+      id: 'retry',
+      name: 'ingest-withings',
+      data: { payload: {} },
+      opts: { attempts: 3 },
+      attemptsMade: 1,
+      moveToDelayed: vi.fn(),
+      updateData
+    } as unknown as Job
+    await expect(processMainTaskJob(job, createKeyedLimiter(), 'token', 1)).rejects.toMatchObject({
+      name: 'DelayedError'
+    })
+    expect(updateData).toHaveBeenCalledWith({ payload: {}, slotWaitAttempt: 1 })
+  })
   it('starts the queued deadline after acquiring the shared slot', async () => {
     vi.useFakeTimers()
     try {

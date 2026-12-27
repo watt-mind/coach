@@ -326,7 +326,8 @@ type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 function requiredLegSports({ type, title }: Pick<PlannedWorkout, 'type' | 'title'>) {
   const format = raceSports(type)
   const name = format ? type! : title
-  if (/triathlon/i.test(name) && /relay/i.test(name)) return null
+  // The type names the format, but often only the title says that others did the rest.
+  if (/triathlon/i.test(name) && /relay/i.test(`${type} ${title}`)) return null
   return format ?? raceSports(title)
 }
 

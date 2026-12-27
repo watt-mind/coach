@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import tokens from '#shared/colors/tokens.json'
 import BaseWidget from '~/components/analytics/BaseWidget.vue'
 import { setDarkChartColors } from '~/utils/chart-colors'
+
+import { ref } from 'vue'
 
 vi.mock('@tolgee/vue', async () => {
   const { ref } = await import('vue')
@@ -16,6 +18,7 @@ vi.mock('~/composables/useFormat', () => ({
   useFormat: () => ({ getUserLocalDate: () => new Date('2026-06-15T00:00:00.000Z') })
 }))
 
+enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
 describe('custom chart', () => {
@@ -266,4 +269,122 @@ describe('custom chart', () => {
     const chart = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
     expect(chart.datasets[0].data).toEqual([30])
   })
+})
+
+it('discards the pending shorter range when returning to the displayed range', async () => {
+  const result = (label: string) => ({ labels: [label], datasets: [{ label: 'Form', data: [1] }] })
+  const pending = Promise.withResolvers<ReturnType<typeof result>>()
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(result('90'))
+    .mockResolvedValueOnce(result('90'))
+    .mockReturnValueOnce(pending.promise)
+  vi.stubGlobal('$fetch', fetch)
+  const config = (value: string) => ({
+    name: 'Form',
+    type: 'line',
+    metrics: [{ field: 'tsb' }],
+    timeRange: { type: 'rolling', value }
+  })
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('90d') } })
+  await flushPromises()
+  await wrapper.setProps({ config: config('30d') })
+  await wrapper.setProps({ config: config('90d') })
+  pending.resolve(result('30'))
+  await flushPromises()
+  expect(wrapper.findComponent({ name: 'ChartRenderer' }).props('data').labels).toEqual(['90'])
+  wrapper.unmount()
+})
+
+it('requests event markers for the selected historical dates', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce({ labels: [], datasets: [] })
+    .mockResolvedValueOnce([])
+  vi.stubGlobal('$fetch', fetch)
+  const timeRange = {
+    type: 'fixed',
+    startDate: '2026-03-01T00:00:00.000Z',
+    endDate: '2026-03-07T23:59:59.999Z'
+  }
+  const wrapper = mount(BaseWidget, {
+    shallow: true,
+    props: {
+      config: {
+        name: 'History',
+        type: 'line',
+        metrics: [],
+        source: 'wellness',
+        scope: { target: 'self' },
+        timeRange,
+        defaultOverlays: ['events'],
+        availableOverlays: [{ id: 'events', type: 'wellnessEvents' }]
+      }
+    }
+  })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledWith('/api/recovery-context', {
+    query: { startDate: timeRange.startDate, endDate: timeRange.endDate }
+  })
+  wrapper.unmount()
+})
+const localDay = ref(new Date('2026-06-15'))
+vi.mock('~/composables/useAthleteDay', () => ({
+  useAthleteDay: () => ({ localDay, timezone: ref('UTC') })
+}))
+it('refreshes rolling widgets when the athlete day advances', async () => {
+  const fetch = vi.fn().mockResolvedValue({ labels: [], datasets: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = mount(BaseWidget, {
+    shallow: true,
+    props: { config: { type: 'line', timeRange: { type: 'rolling', value: '30d' } } }
+  })
+  await flushPromises()
+  localDay.value = new Date('2026-06-16')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(fetch.mock.calls[1]?.[1].body.timeRange.endDate).toBe('2026-06-16T23:59:59.999Z')
+  await wrapper.setProps({
+    config: {
+      type: 'line',
+      timeRange: { type: 'fixed', startDate: '2026-03-01', endDate: '2026-03-07' }
+    }
+  })
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(3)
+  localDay.value = new Date('2026-06-17')
+  await flushPromises()
+  expect(fetch).toHaveBeenCalledTimes(3)
+  wrapper.unmount()
+})
+
+it('keeps the new markers when an earlier overlay request finishes last', async () => {
+  const first = Promise.withResolvers<unknown[]>()
+  const points = { labels: ['Day'], datasets: [{ label: 'Form', data: [1] }] }
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(points)
+    .mockReturnValueOnce(first.promise)
+    .mockResolvedValueOnce(points)
+    .mockResolvedValueOnce([{ id: 'current' }])
+  vi.stubGlobal('$fetch', fetch)
+  const config = (value: string) => ({
+    name: 'Recovery',
+    type: 'line',
+    metrics: [],
+    source: 'wellness',
+    scope: { target: 'self' },
+    timeRange: { type: 'rolling', value },
+    defaultOverlays: ['events'],
+    availableOverlays: [{ id: 'events', type: 'wellnessEvents' }]
+  })
+  const wrapper = mount(BaseWidget, { shallow: true, props: { config: config('30d') } })
+  await flushPromises()
+  await wrapper.setProps({ config: config('90d') })
+  await flushPromises()
+  const markers = () => wrapper.findComponent({ name: 'ChartRenderer' }).props('wellnessEvents')
+  expect(markers()).toEqual([{ id: 'current' }])
+  first.resolve([{ id: 'stale' }])
+  await flushPromises()
+  expect(markers()).toEqual([{ id: 'current' }])
 })

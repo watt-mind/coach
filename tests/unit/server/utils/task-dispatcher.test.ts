@@ -144,6 +144,16 @@ describe('Task Dispatcher Framework', () => {
       expect(result).toEqual({ id: 'run_trigger_999' })
     })
 
+    it('uses a range-specific BullMQ key released on completion or failure', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      vi.mocked(mainTaskQueue.add).mockResolvedValue({ id: 'job' } as any)
+      for (const days of [7, 30, 30])
+        await dispatchTask('ingest-all', {}, { activeKey: 'sync-u-' + days })
+      const keys = vi.mocked(mainTaskQueue.add).mock.calls.map((call) => call[2]!.deduplication)
+      expect(keys[0]).toEqual({ id: expect.any(String) })
+      expect(keys[1]).not.toEqual(keys[0])
+      expect(keys[2]).toEqual(keys[1])
+    })
     it('postpones the pending run of a debounced task', async () => {
       const options = { debounce: { key: 'u1', delaySec: 120 } }
       process.env.TASK_QUEUE_DRIVER = 'redis'
@@ -341,6 +351,31 @@ describe('Task Dispatcher Framework', () => {
       await expect(isTaskRunningForUser('ingest-strava', 'u1', 'request-2')).resolves.toBe(false)
     })
 
+    it('counts waiting for a worker slot as queued and keeps postponed imports delayed', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const delayed = { getState: vi.fn().mockResolvedValue('delayed'), attemptsMade: 0 }
+      const jobs = [
+        redisJob({ ...delayed, id: 'slot', delay: 5000, processedOn: Date.now() }),
+        redisJob({ ...delayed, id: 'webhook', delay: 120000, processedOn: undefined }),
+        redisJob({
+          ...delayed,
+          id: 'retry-slot',
+          attemptsMade: 1,
+          delay: 10000,
+          data: { slotWaitAttempt: 1, options: { tags: ['user:u1'] } }
+        }),
+        redisJob({
+          ...delayed,
+          id: 'backoff',
+          attemptsMade: 2,
+          delay: 60000,
+          data: { slotWaitAttempt: 1, options: { tags: ['user:u1'] } }
+        })
+      ]
+      vi.mocked(mainTaskQueue.getJobs).mockResolvedValue(jobs as any)
+      const active = await listActiveTaskRuns('ingest-strava', 'u1')
+      expect(active.map((run) => run.status)).toEqual(['QUEUED', 'DELAYED', 'QUEUED', 'DELAYED'])
+    })
     it('reads only unfinished Redis jobs, in one call, and only the state of matching ones', async () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const other = [

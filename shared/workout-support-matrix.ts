@@ -3,7 +3,7 @@
  * Each cell documents whether a combination is supported end-to-end.
  */
 import { adaptiveSport } from './adaptive-sports'
-import { isWholeSession } from './sport-family'
+import { isWholeSession, raceSports } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
@@ -301,10 +301,11 @@ export type DestinationValidationIssue = {
 /** Formats that hold bike workouts only. */
 const RIDE_ONLY_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy', 'mrc', 'erg'])
 
-/** Whole sessions use cycling FTP for their power targets and load. */
+/** Whole sessions with a ride in them use cycling FTP for their power targets and load. */
 export function usesGeneralFtp(type?: string | null): boolean {
   const sport = namedWorkoutSport(type)
-  return sport === null || sport === 'ride' || sport === 'multisport'
+  if (sport === 'multisport') return raceSports(type)?.includes('Ride') ?? true
+  return sport === null || sport === 'ride'
 }
 
 /** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */

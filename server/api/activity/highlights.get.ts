@@ -3,7 +3,12 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
 import { requireAuth } from '../../utils/auth-guard'
-import { getUserTimezone, getStartOfYearUTC, getStartOfDaysAgoUTC } from '../../utils/date'
+import {
+  getEndOfDayUTC,
+  getUserTimezone,
+  getStartOfYearUTC,
+  getStartOfDaysAgoUTC
+} from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { sportTypeFilter } from '../../../shared/sport-family'
 
@@ -105,7 +110,7 @@ export default defineEventHandler(async (event) => {
   const [unionWorkouts, historyCount] = await Promise.all([
     workoutRepository.getForUser(userId, {
       startDate: allTime ? undefined : unionStartDate,
-      endDate: now,
+      endDate: getEndOfDayUTC(timezone, now),
       tags,
       includeDuplicates: false,
       where: sportTypeFilter(sport),
