@@ -506,6 +506,22 @@ const TOTAL_FIELDS = new Set<string>([
 /** Largest start difference that areDuplicates accepts. */
 const MAX_COPY_START_GAP_MS = 3 * 60 * 60 * 1000
 
+// Keep input order: it breaks ties between equally good matches, and manual logs can be
+// appended in priority order. Each start can match its own three-hour bucket or either neighbour.
+function nearbyRecordings(workouts: any[]) {
+  const buckets = new Map<number, any[]>()
+  const bucket = (w: any) => Math.floor(+new Date(w.date) / MAX_COPY_START_GAP_MS)
+  for (const workout of workouts) {
+    const key = bucket(workout)
+    for (const index of [key - 1, key, key + 1]) {
+      const rows = buckets.get(index)
+      if (rows) rows.push(workout)
+      else buckets.set(index, [workout])
+    }
+  }
+  return (workout: any) => buckets.get(bucket(workout)) ?? []
+}
+
 /**
  * Uploads of one recording that were merged before. Which one is visible stays, because it can be
  * the one that the athlete corrected or that has the GPS track, which the score doesn't know.
@@ -637,13 +653,14 @@ function assignManualLogs(logs: any[], recordings: any[], areSeparated: Separati
       a.log.id.localeCompare(b.log.id) ||
       a.recording.id.localeCompare(b.recording.id)
   )
+  const nearby = nearbyRecordings(sorted)
   const taken = new Set<string>()
   for (const { recording, log } of pairs) {
     if (assignments.has(log.id) || taken.has(recording.id)) continue
     assignments.set(log.id, recording)
     taken.add(recording.id)
     // The same session from another source is no second one to assign a log to.
-    for (const copy of sorted) {
+    for (const copy of nearby(recording)) {
       if (
         copy.source !== recording.source &&
         !areSeparated(recording, copy) &&
@@ -861,7 +878,7 @@ export const deduplicationService = {
     const copiesToHide = new Set([...legsToShow.keys()].flatMap((id) => copiesByLeg.get(id) ?? []))
 
     const collect = (rows: any[], mayJoin: (members: any[], other: any) => boolean) => {
-      const starts = rows.map((w) => new Date(w.date).getTime())
+      const nearby = nearbyRecordings(rows)
       for (let i = 0; i < rows.length; i++) {
         if (processed.has(rows[i].id)) continue
 
@@ -870,10 +887,10 @@ export const deduplicationService = {
         let uncertain = false
         processed.add(workout.id)
 
-        for (let j = i + 1; j < rows.length; j++) {
-          if (Math.abs(starts[i]! - starts[j]!) > MAX_COPY_START_GAP_MS) continue
-          const other = rows[j]
+        for (const other of nearby(workout)) {
           if (processed.has(other.id)) continue
+          if (Math.abs(+new Date(workout.date) - +new Date(other.date)) > MAX_COPY_START_GAP_MS)
+            continue
           const assigned = assignments.get(other.id)
           if (assigned && !duplicates.includes(assigned)) continue
 
@@ -1242,11 +1259,12 @@ export const deduplicationService = {
     const legs = workouts.filter((w) => splitActivities.has(splitActivityId(w)))
     const assigned = new Map<string, any>(legs.map((leg) => [leg.id, leg]))
     if (legs.length === 0) return assigned
+    const nearby = nearbyRecordings(legs)
 
     for (const workout of workouts) {
       if (assigned.has(workout.id)) continue
 
-      const best = this.findBestMatch(workout, legs)
+      const best = this.findBestMatch(workout, nearby(workout))
       if (best) assigned.set(workout.id, best)
     }
 

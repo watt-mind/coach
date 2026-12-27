@@ -3244,3 +3244,33 @@ it('offers unmatched manual entries for explicit review and keeps the best recor
   const repeat = { ...commute, id: 'again', plannedWorkoutId: 'p' }
   expect(review([repeat, { ...repeat, id: 'copy' }])[0]!.uncertain).toBeFalsy()
 })
+
+it.each([40, 80])('bounds comparisons across %i days of manual logs and split files', (days) => {
+  const workouts = Array.from({ length: days }, (_, day) => {
+    const ride = {
+      date: new Date(Date.UTC(2026, 0, day + 1, 12)),
+      type: 'Ride',
+      title: 'Ride',
+      durationSec: 3600
+    }
+    return [
+      { ...ride, source: 'manual', id: 'a' + day, plannedWorkoutId: 'p' + day },
+      { ...ride, source: 'manual', id: 'b' + day, plannedWorkoutId: 'q' + day },
+      { ...ride, source: day % 2 ? 'strava' : 'polar', id: 'c' + day },
+      {
+        ...ride,
+        source: 'fit_file',
+        id: 'd' + day,
+        externalId: day + '_session_1',
+        date: new Date(Date.UTC(2026, 0, day + 1, 5))
+      }
+    ]
+  }).flat()
+  const compare = vi.spyOn(deduplicationService, 'areDuplicates')
+  try {
+    expect(deduplicationService.findDuplicateGroups(workouts)).toHaveLength(days)
+    expect(compare.mock.calls.length).toBeLessThan(20 * days)
+  } finally {
+    compare.mockRestore()
+  }
+})
