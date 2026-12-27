@@ -146,3 +146,8 @@ it('distinguishes weeks of different years in the all-time chart', async () => {
     'Jan 4, 2027'
   ])
 })
+
+it('keeps long week labels horizontal on narrow screens', async () => {
+  const wrapper = await mount()
+  expect((wrapper.vm as any).chartOptions.scales.x.ticks.maxRotation).toBe(0)
+})

@@ -208,6 +208,7 @@
           grid: { display: false },
           ticks: {
             font: { size: 12, weight: 500 },
+            maxRotation: 0,
             autoSkip: true,
             maxTicksLimit: 8
           },
