@@ -18,6 +18,8 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   assertPlannedDuration(body)
   const result = await createPlannedWorkoutForUser(athleteId, body)
-  await countScheduledLibrarySession(event, user, body.libraryTemplateId)
+  if (!result.repeated) {
+    await countScheduledLibrarySession(event, user, body.libraryTemplateId)
+  }
   return result
 })

@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Définissez votre rythme hebdomadaire pour aider le coach IA à planifier vos séances efficacement.",
   "availability_header_title": "Planning d'entraînement",
+  "availability_load_failed": "Impossible de charger votre planning d'entraînement.",
   "athlete_title": "Profil de l'athlète",
   "athlete_toast_copied_title": "Copié",
   "athlete_toast_copied_description": "Lien copié dans le presse-papiers.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Valeur manquante",
   "measurements_toast_save_failed_desc": "Impossible d'enregistrer la mesure.",
   "measurements_toast_save_failed_title": "Échec de l'enregistrement",
+  "measurements_toast_skipped_time_desc": "Cette heure n'existe pas ce jour-là : les horloges la sautent.",
   "measurements_toast_update_failed_desc": "Impossible de mettre à jour la mesure.",
   "measurements_toast_update_failed_title": "Échec de la mise à jour",
   "measurements_toast_updated_desc": "La mesure a été mise à jour.",

@@ -404,6 +404,37 @@
             <span class="ml-2 text-sm text-muted">{{ t('modal_loading_workouts') }}</span>
           </div>
 
+          <div v-else-if="workoutsFailed" class="text-center py-4">
+            <p class="text-sm text-muted mb-3">
+              {{ t('modal_workouts_failed') }}
+            </p>
+            <div class="flex gap-2 justify-center">
+              <UButton
+                color="primary"
+                size="sm"
+                @click="
+                  () => {
+                    void fetchAvailableWorkouts()
+                  }
+                "
+              >
+                {{ t('detail_retry') }}
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="outline"
+                size="sm"
+                @click="
+                  () => {
+                    showWorkoutSelector = false
+                  }
+                "
+              >
+                {{ t('detail_cancel') }}
+              </UButton>
+            </div>
+          </div>
+
           <!-- No Workouts -->
           <div v-else-if="availableWorkouts.length === 0" class="text-center py-4">
             <p class="text-sm text-muted mb-3">
@@ -564,7 +595,9 @@
             </UButton>
           </div>
 
-          <ManualWorkoutFields v-model="manualWorkout" :errors="manualWorkoutErrors" />
+          <fieldset :disabled="loading" class="min-w-0">
+            <ManualWorkoutFields v-model="manualWorkout" :errors="manualWorkoutErrors" />
+          </fieldset>
 
           <div class="flex gap-2 pt-2">
             <UButton
@@ -912,6 +945,7 @@
   const selectedWorkoutId = ref<string | null>(null)
   const availableWorkouts = ref<any[]>([])
   const loadingWorkouts = ref(false)
+  const workoutsFailed = ref(false)
   const generating = ref(false)
   const updatingStrategy = ref(false)
   const showManualEntry = ref(false)
@@ -1063,6 +1097,7 @@
     showWorkoutSelector.value = false
     selectedWorkoutId.value = null
     availableWorkouts.value = []
+    workoutsFailed.value = false
     showManualEntry.value = false
     showDeleteConfirm.value = false
     showMarkCompleteConfirm.value = false
@@ -1097,12 +1132,17 @@
 
     const isLatest = workoutChoices.begin()
     loadingWorkouts.value = true
+    workoutsFailed.value = false
     try {
       const date = new Date(props.plannedWorkout.date).toISOString().split('T')[0]
       const response = await $fetch<any[], string & {}>(`/api/workouts/by-date?date=${date}`)
       if (isLatest()) availableWorkouts.value = response
     } catch (error) {
       console.error('Error fetching workouts:', error)
+      if (isLatest()) {
+        availableWorkouts.value = []
+        workoutsFailed.value = true
+      }
     } finally {
       if (isLatest()) loadingWorkouts.value = false
     }

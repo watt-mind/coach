@@ -10,7 +10,13 @@
         @click="$emit('settings')"
       />
     </div>
-    <EfficiencyTrendChart :trends="trends" :loading="pending" :settings="settings" />
+    <div v-if="error && !pending" class="space-y-2 py-4">
+      <p class="text-sm text-muted" role="alert">{{ t('pmc_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="refresh()">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+    <EfficiencyTrendChart v-else :trends="trends" :loading="pending" :settings="settings" />
   </UiFold>
 </template>
 
@@ -33,7 +39,7 @@
   const { t } = useTranslate('performance')
   const { enumLabel } = useEnumLabel()
 
-  const { data, pending } = (useFetch as any)('/api/scores/efficiency-trends', {
+  const { data, pending, error, refresh } = (useFetch as any)('/api/scores/efficiency-trends', {
     server: false,
     lazy: true,
     query: computed(() => ({
@@ -41,7 +47,7 @@
       sport: props.sport,
       tags: joinTagQuery(props.tags)
     }))
-  }) as { data: Ref<any>; pending: Ref<boolean> }
+  }) as { data: Ref<any>; pending: Ref<boolean>; error: Ref<unknown>; refresh: () => Promise<void> }
 
   const trends = computed<any[]>(() => data.value?.trends ?? [])
 

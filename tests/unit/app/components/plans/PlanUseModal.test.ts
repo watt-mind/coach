@@ -93,6 +93,29 @@ describe('PlanUseModal athlete picker availability', () => {
     wrapper.unmount()
   })
 
+  it('repeats applying a plan to an athlete with the same id (CW-1508)', async () => {
+    isCoachingModeState.value = false
+    const wrapper = await mountModal()
+    await flushPromises()
+    ;(wrapper.vm as any).selectedTargetUserId = 'athlete-1'
+    fetchMock.mockClear()
+    fetchMock
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValue({ success: true, createdCount: 1 })
+    for (let i = 0; i < 3; i++) {
+      await wrapper.findAll('button').at(-1)!.trigger('click')
+      await flushPromises()
+    }
+
+    const ids = fetchMock.mock.calls
+      .filter(([url]) => String(url).endsWith('/apply'))
+      .map(([, options]) => options.body.activationId)
+    expect(ids).toHaveLength(3)
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
+    wrapper.unmount()
+  })
+
   it('takes a new id once the plan of the old one has ended', async () => {
     isCoachingModeState.value = true
     const wrapper = await mountModal()

@@ -162,7 +162,8 @@ describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/planned-workouts')
     expect(call![1].query).toEqual({
       startDate: '2026-03-02T00:00:00.000Z',
-      endDate: '2026-03-29T00:00:00.000Z'
+      endDate: '2026-03-29T00:00:00.000Z',
+      withoutStructure: true
     })
   })
 

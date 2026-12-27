@@ -62,7 +62,8 @@ describe(`plan start date requests (TZ=${process.env.TZ})`, () => {
     expect(sentTo('/api/library/plans/plan-1/apply')).toEqual({
       startDate: '2026-01-01',
       athleteId: 'athlete-1',
-      replaceFutureWorkouts: false
+      replaceFutureWorkouts: false,
+      activationId: expect.any(String)
     })
   })
 

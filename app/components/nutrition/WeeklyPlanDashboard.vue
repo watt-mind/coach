@@ -607,6 +607,7 @@
     durationSec?: number | null
     tss?: number | null
     source?: string
+    syncStatus?: string | null
   }
 
   type WindowStatus = 'target' | 'planned' | 'done' | 'skipped'
@@ -791,7 +792,8 @@
             title: workout.title,
             durationSec: workout.durationSec,
             tss: workout.tss,
-            source: workout.source
+            source: workout.source,
+            syncStatus: workout.syncStatus
           })
           return acc
         },
@@ -971,7 +973,7 @@
 
       const syncLabel = (key: string) => (integrationStore.intervalsConnected ? t.value(key) : '')
       const trainingSourceLabel = workoutsFromRange.length
-        ? workoutsFromRange.some((workout: any) => workout.syncStatus === 'SYNCED')
+        ? workoutsFromRange.some((workout) => workout.syncStatus === 'SYNCED')
           ? syncLabel('source_intervals')
           : ''
         : workoutsFromSummary.length

@@ -2,18 +2,24 @@ import { activityRecommendationRepository } from '../repositories/activityRecomm
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import { recommendationRepository } from '../repositories/recommendationRepository'
-import { nutritionPlanService } from '../services/nutritionPlanService'
+import { nutritionPlanService, windowOfSessions } from '../services/nutritionPlanService'
 import { isOrdinarySnack } from '../ai-tools/nutrition'
 import { findWorkoutsToReschedule } from '../ai-tools/planning'
 import { parseCalendarDate } from '../date'
 import { formatErrorForLog } from '../errorFormatter'
-import { normalizeFluidFields } from '../nutrition/totals'
-import { isUntouchedGeneratedMeal } from '../../../shared/window-keys'
+import { fluidsInFood, normalizeFluidFields, waterBeyondItems } from '../nutrition/totals'
+import {
+  isUntouchedGeneratedMeal,
+  mealOfWindow,
+  windowWorkoutIds
+} from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { getToolResultError } from './tool-execution'
 import { hashToolArgs, type ChatToolRefusal } from './turns'
 
 type ReadTarget = (userId: string, args: any) => Promise<unknown>
+/** The sessions that a meal is for, when only the approval names them, not its arguments. */
+type SessionIds = string[] | undefined
 
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
@@ -80,39 +86,83 @@ const TARGET_READERS: Record<string, ReadTarget> = {
   }
 }
 
+const sessionsOfMeal = (args: any, sessionIds: SessionIds) =>
+  windowWorkoutIds({
+    plannedWorkoutIds: args.planned_workout_ids?.length ? args.planned_workout_ids : sessionIds
+  })
+
 /** The record that holds the target of an action, for tools that can check it as they write. */
-const RECORD_READERS: Record<string, ReadTarget> = {
-  lock_meal_to_plan: async (userId, { date }) => {
-    const day = parseCalendarDate(String(date))
-    return day && (await nutritionPlanService.findPlanForDate(userId, day))
+const RECORD_READERS: Record<
+  string,
+  (userId: string, args: any, sessionIds: SessionIds) => Promise<unknown>
+> = {
+  lock_meal_to_plan: async (userId, args, sessionIds) => {
+    const day = parseCalendarDate(String(args.date))
+    if (!day) return null
+    const sessions = sessionsOfMeal(args, sessionIds)
+    const [plan, windows] = await Promise.all([
+      nutritionPlanService.findPlanForDate(userId, day),
+      sessions.length > 0
+        ? nutritionPlanService.dayWindowsWith(userId, day, (windows) =>
+            windowOfSessions(windows, String(args.window_type), sessions)
+          )
+        : []
+    ])
+    return { meals: plan?.meals ?? [], windows }
   },
   delete_nutrition_item: (userId, { date }) => readDay(userId, date),
   delete_hydration: (userId, { date }) => readDay(userId, date),
   log_hydration_intake: (userId, { date }) => readDay(userId, date)
 }
 
+// The draft swaps its own picks whenever the targets change. The athlete chose none of them.
+const chosenMeals = (day: any): any[] =>
+  (day?.meals || []).filter((meal: any) => !isUntouchedGeneratedMeal(meal))
+
+const describeMeals = (meals: any[]) =>
+  meals
+    .map((meal) => {
+      const { title = null, savedAt } = meal.mealJson ?? {}
+      // Another portion can have the same title. Older meals have no `savedAt`.
+      return [meal.id, title, meal.status, ...(savedAt ? [savedAt] : [])]
+    })
+    .sort()
+
+const describeMealsOfType = ({ window_type }: any, day: any) => {
+  const [type, slot] = String(window_type).split(':')
+  return describeMeals(
+    chosenMeals(day).filter((meal) => {
+      // Numbers such as PRE_WORKOUT#2 are counted anew when sessions change.
+      const [mealType, mealSlot] = String(meal.windowType).split(':')
+      return (
+        mealType!.split('#')[0] === type!.split('#')[0] && (!slot || !mealSlot || mealSlot === slot)
+      )
+    })
+  )
+}
+
+const drinksToDelete = ({ volume_ml }: any, day: any) =>
+  readDrinks(day).filter(
+    (item) =>
+      !volume_ml ||
+      Math.abs((normalizeFluidFields(item).hydrationContributionMl || 0) - volume_ml) < 1
+  )
+
 /** The target within such a record, undefined like in TARGET_READERS. */
-const TARGETS_IN_RECORD: Record<string, (args: any, record: any) => unknown> = {
-  lock_meal_to_plan: ({ date, window_type }, plan) => {
-    if (!parseCalendarDate(String(date))) return undefined
-    const [type, slot] = String(window_type).split(':')
-    return (plan?.meals || [])
-      .filter((meal: any) => {
-        // The draft swaps its own picks whenever the targets change. The athlete chose none of them.
-        if (isUntouchedGeneratedMeal(meal)) return false
-        // Numbers such as PRE_WORKOUT#2 are counted anew when sessions change.
-        const [mealType, mealSlot] = String(meal.windowType).split(':')
-        return (
-          mealType!.split('#')[0] === type!.split('#')[0] &&
-          (!slot || !mealSlot || mealSlot === slot)
-        )
-      })
-      .map((meal: any) => {
-        const { title = null, savedAt } = meal.mealJson ?? {}
-        // Another portion can have the same title. Older meals have no `savedAt`.
-        return [meal.id, title, meal.status, ...(savedAt ? [savedAt] : [])]
-      })
-      .sort()
+const TARGETS_IN_RECORD: Record<
+  string,
+  (args: any, record: any, sessionIds?: SessionIds) => unknown
+> = {
+  lock_meal_to_plan: (args, day, sessionIds) => {
+    if (!parseCalendarDate(String(args.date))) return undefined
+    const sessions = sessionsOfMeal(args, sessionIds)
+    const windows = day?.windows ?? []
+    const window =
+      sessions.length > 0 && windowOfSessions(windows, String(args.window_type), sessions)
+    if (!window || windowWorkoutIds(window).length === 0) return describeMealsOfType(args, day)
+    // The one that the new meal replaces
+    const meal = mealOfWindow(chosenMeals(day), window, windows)
+    return describeMeals(meal ? [meal] : [])
   },
 
   delete_nutrition_item: ({ meal_type, item_id, item_name }, day) => {
@@ -128,30 +178,59 @@ const TARGETS_IN_RECORD: Record<string, (args: any, record: any) => unknown> = {
     )
   },
 
-  delete_hydration: ({ item_id, volume_ml }, day) => {
-    if (item_id) return undefined
-    const drinks = readDrinks(day).filter(
-      (item) =>
-        !volume_ml ||
-        Math.abs((normalizeFluidFields(item).hydrationContributionMl || 0) - volume_ml) < 1
-    )
-    // Without entries, clearing the day sets its total to zero.
-    return drinks.length > 0 || volume_ml ? describeItems(drinks) : (day?.waterMl ?? null)
+  delete_hydration: (args, day) => {
+    if (args.item_id) return undefined
+    const drinks = describeItems(drinksToDelete(args, day))
+    // Clearing the day also takes away the water that no entry explains.
+    return args.volume_ml ? drinks : { drinks, otherMl: waterBeyondItems(day ?? {}) }
   },
 
-  // SET removes the plain drinks of the day.
+  // SET removes the plain drinks of the day, and its total takes the place of all other fluid. The
+  // water that is only assumed with a meal is left out: any food logged meanwhile would change it.
   log_hydration_intake: ({ mode }, day) =>
-    mode === 'SET' ? describeItems(readDrinks(day)) : undefined
+    mode === 'SET'
+      ? {
+          drinks: describeItems(readDrinks(day)),
+          otherMl: waterBeyondItems(day ?? {}),
+          foodMl: fluidsInFood(day ?? {}).sort((a, b) => a - b)
+        }
+      : undefined
+}
+
+/** The same targets as earlier versions stored them, for the approvals that still wait. */
+const EARLIER_TARGETS_IN_RECORD: typeof TARGETS_IN_RECORD = {
+  lock_meal_to_plan: describeMealsOfType,
+  delete_hydration: (args, day) => {
+    const drinks = drinksToDelete(args, day)
+    return drinks.length > 0 || args.volume_ml ? describeItems(drinks) : (day?.waterMl ?? null)
+  },
+  log_hydration_intake: (_args, day) => describeItems(readDrinks(day))
 }
 
 const hashTarget = (target: unknown) => (target === undefined ? undefined : hashToolArgs(target))
 
-async function readTargetHash(userId: string, toolName: string, args: any) {
+type Approval = { toolName: string; args: any } & PreparedTarget
+
+/** Whether the target in this record is the one that the approval was prepared with. */
+function isSameTarget(
+  { toolName, args, targetHash, plannedWorkoutIds }: Approval,
+  record: unknown
+) {
+  return [TARGETS_IN_RECORD, EARLIER_TARGETS_IN_RECORD].some(
+    (targets) => targetHash === hashTarget(targets[toolName]?.(args, record, plannedWorkoutIds))
+  )
+}
+
+async function readTargetHash(
+  userId: string,
+  { toolName, args, plannedWorkoutIds }: Approval
+): Promise<string | undefined> {
   const targetIn = TARGETS_IN_RECORD[toolName]
   if (!targetIn) return hashTarget(await TARGET_READERS[toolName]?.(userId, args))
   // The arguments alone tell whether they name the target.
   if (targetIn(args, null) === undefined) return undefined
-  return hashTarget(targetIn(args, await RECORD_READERS[toolName]!(userId, args)))
+  const record = await RECORD_READERS[toolName]!(userId, args, plannedWorkoutIds)
+  return hashTarget(targetIn(args, record, plannedWorkoutIds))
 }
 
 type PreparedTarget = {
@@ -167,7 +246,6 @@ async function readPreparedTarget(
   toolName: string,
   args: any
 ): Promise<PreparedTarget> {
-  const targetHash = await readTargetHash(userId, toolName, args)
   const day =
     toolName === 'lock_meal_to_plan' &&
     !args.planned_workout_ids?.length &&
@@ -175,6 +253,7 @@ async function readPreparedTarget(
   const plannedWorkoutIds = day
     ? await nutritionPlanService.workoutIdsOfWindow(userId, day, String(args.window_type))
     : []
+  const targetHash = await readTargetHash(userId, { toolName, args, plannedWorkoutIds })
   return {
     ...(targetHash && { targetHash }),
     ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
@@ -218,24 +297,21 @@ const refuseUnchecked = (): ChatToolRefusal => ({
  * Refuses an approved action when what it applies to is no longer what the athlete was shown.
  * Approvals that an older version prepared without a stored target run as before.
  */
-export async function refuseChangedTarget(
-  userId: string,
-  approval: { toolName: string; args: any } & PreparedTarget
-) {
-  const { toolName, args, targetHash, isTargetUnknown } = approval
+export async function refuseChangedTarget(userId: string, approval: Approval) {
+  const { toolName, args, targetHash, isTargetUnknown, plannedWorkoutIds } = approval
   if (isTargetUnknown) return refuseUnchecked()
-  if (!targetHash || targetHash === (await readTargetHash(userId, toolName, args))) return null
-  return refuseChanged()
+  if (!targetHash) return null
+  const readRecord = RECORD_READERS[toolName]
+  const isSame = readRecord
+    ? isSameTarget(approval, await readRecord(userId, args, plannedWorkoutIds))
+    : targetHash === (await readTargetHash(userId, approval))
+  return isSame ? null : refuseChanged()
 }
 
 /** `refuseChangedTarget` for the record as a tool has read it for its write. */
-export function refuseChangedRecord(
-  approval: { toolName: string; args: any; targetHash?: string },
-  record: unknown
-) {
-  const { toolName, args, targetHash } = approval
-  const readTarget = TARGETS_IN_RECORD[toolName]
-  if (!targetHash || !readTarget || targetHash === hashTarget(readTarget(args, record))) return null
+export function refuseChangedRecord(approval: Approval, record: unknown) {
+  const { toolName, targetHash } = approval
+  if (!targetHash || !TARGETS_IN_RECORD[toolName] || isSameTarget(approval, record)) return null
   return refuseChanged()
 }
 
@@ -265,7 +341,7 @@ export async function runBesideOtherApprovals<T>(
     const pinned = await Promise.all(
       unchanged.map(async (approval) => ({
         ...approval,
-        targetHash: await readTargetHash(userId, approval.toolName, approval.args)
+        targetHash: await readTargetHash(userId, approval)
       }))
     )
     if (pinned.every(({ targetHash }, index) => targetHash === unchanged[index].targetHash)) {

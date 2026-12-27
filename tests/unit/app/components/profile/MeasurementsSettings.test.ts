@@ -1,5 +1,6 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
+import { flushPromises } from '@vue/test-utils'
 import { computed, nextTick } from 'vue'
 import { format, fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -237,6 +238,130 @@ it('keeps loading until the latest filter request settles', async () => {
   newer.resolve({ items: [] })
   await second
   expect(vm.loading).toBe(false)
+  wrapper.unmount()
+})
+
+async function mountWith(handler: (url: string, options?: any) => Promise<unknown>) {
+  const fetch = vi.fn(handler)
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings)
+  await flushPromises()
+  return { fetch, wrapper, vm: wrapper.vm as any }
+}
+
+const toastTitles = () => toast.mock.calls.map(([options]) => options.title)
+
+it('reports a saved entry as saved when only the history reload fails, and offers it again', async () => {
+  let offline = false
+  const { wrapper, vm } = await mountWith(async (_url, options) => {
+    if (options?.method === 'POST') offline = true
+    else if (offline) throw new Error('offline')
+    return { items: [] }
+  })
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  await vm.saveMeasurement()
+  await flushPromises()
+
+  expect(toastTitles()).toContain('measurements_toast_added_title')
+  expect(toastTitles()).not.toContain('measurements_toast_save_failed_title')
+  offline = false
+  await wrapper.get('[data-testid="measurements-retry"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.find('[data-testid="measurements-retry"]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('refuses a time the clocks skip', async () => {
+  const { fetch, wrapper, vm } = await mountWith(async () => ({ items: [] }))
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  vm.recordedAt = '2026-09-27T02:30'
+  await vm.saveMeasurement()
+
+  expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false)
+  expect(toast).toHaveBeenCalledWith(
+    expect.objectContaining({ description: 'measurements_toast_skipped_time_desc' })
+  )
+  wrapper.unmount()
+})
+
+it('leaves another entry open when an earlier save finishes', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  const { wrapper, vm } = await mountWith((_url, options) =>
+    options?.method === 'PATCH' ? pending.promise : Promise.resolve({ items: [] })
+  )
+  const entry = (id: string, metricKey: string) => ({
+    id,
+    metricKey,
+    unit: 'cm',
+    value: 80,
+    recordedAt: '2026-12-01T00:00:00.000Z'
+  })
+  vm.openEditModal(entry('a', 'weight'))
+  const saving = vm.saveEdit()
+  vm.showEditModal = false
+  vm.openEditModal(entry('b', 'waist'))
+  pending.resolve({})
+  await saving
+
+  expect(vm.showEditModal).toBe(true)
+  expect(wrapper.emitted('changed')).toHaveLength(1)
+  wrapper.unmount()
+})
+
+it('keeps the filters when nothing matches them', async () => {
+  const { wrapper, vm } = await mountWith(async () => ({ items: [] }))
+  expect(wrapper.text()).toContain('measurements_empty_history')
+  vm.historySourceFilter = 'oauth'
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('measurements_empty_filtered')
+  expect(wrapper.text()).toContain('measurements_form_source')
+  expect(wrapper.text()).not.toContain('measurements_empty_history')
+  wrapper.unmount()
+})
+
+it('saves the prefilled moment in the second of two repeated hours', async () => {
+  // Auckland shows 02:30 at 13:30Z and again at 14:30Z
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-04T14:30:20Z') })
+  try {
+    const { fetch, wrapper, vm } = await mountWith(async () => ({ items: [] }))
+    expect(vm.recordedAt).toBe('2026-04-05T02:30')
+    vm.selectedMetric = 'weight'
+    vm.value = 70
+    await vm.saveMeasurement()
+    const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST')
+    expect(post![1].body.recordedAt).toBe('2026-04-04T14:30:00.000Z')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not blame the clocks for a time that was left out', async () => {
+  const { wrapper, vm } = await mountWith(async () => ({ items: [] }))
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  vm.recordedAt = ''
+  await vm.saveMeasurement()
+  expect(toast.mock.calls.at(-1)![0].description).toBe('measurements_toast_save_failed_desc')
+  wrapper.unmount()
+})
+
+it('frees the form after a save without waiting for the history', async () => {
+  let isSaved = false
+  const { wrapper, vm } = await mountWith((_url, options) => {
+    if (options?.method === 'POST') isSaved = true
+    else if (isSaved) return new Promise(() => {})
+    return Promise.resolve({ items: [] })
+  })
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  void vm.saveMeasurement()
+  await flushPromises()
+  expect(vm.saving).toBe(false)
   wrapper.unmount()
 })
 

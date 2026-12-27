@@ -82,6 +82,49 @@ it('reloads shared plans and favorites when the plan tab changes', async () => {
   }
 })
 
+it('repeats a failed creation with its id and starts the next one with another (CW-1508)', async () => {
+  const state = await mountCalendar()
+  const answers = [Promise.reject(new Error('offline')), Promise.resolve({}), Promise.resolve({})]
+  answers[0]!.catch(() => {})
+  fetchMock.mockImplementation((_url: string, options: any) =>
+    options?.method === 'POST' ? answers.shift() : Promise.resolve(template)
+  )
+  for (let i = 0; i < 3; i++) {
+    await state.onDuplicatePlannedWorkout({
+      sourceAthleteId: 'b',
+      targetAthleteId: 'a',
+      workoutId: 'w',
+      date: new Date(date)
+    })
+  }
+  const ids = fetchMock.mock.calls
+    .filter(([, options]) => options?.method === 'POST')
+    .map(([, options]) => options.body.creationId)
+  expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
+it('adds another workout once the panel shows the first one (CW-1508)', async () => {
+  const state = await mountCalendar()
+  const ids: string[] = []
+  fetchMock.mockImplementation(async (url: string, options: any) => {
+    if (options?.method === 'POST') {
+      ids.push(options.body.creationId)
+      throw new Error('offline')
+    }
+    return url.endsWith('/calendar') ? { activities: [{ id: ids[0] }] } : template
+  })
+  const drop = { athleteId: 'a', template, date: new Date(date) }
+  await state.onScheduleTemplate(drop)
+  await state.onScheduleTemplate(drop)
+  expect(ids[1]).toBe(ids[0])
+  state.primaryAthleteId = 'a'
+  await state.fetchPanel('primary')
+  await state.onScheduleTemplate(drop)
+  expect(ids[2]).not.toBe(ids[0])
+})
+
 it('identifies both years of a week spanning New Year in the toolbar', async () => {
   const state = await mountCalendar()
   state.setPanelDate('primary', new Date('2027-01-01'))

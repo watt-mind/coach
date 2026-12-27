@@ -12,7 +12,11 @@
     :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
   >
     <template #body>
-      <ReportConfigModal @generate="handleCustomReport" @close="showConfigModal = false" />
+      <ReportConfigModal
+        :submitting="startingCustomReport"
+        @generate="handleCustomReport"
+        @close="showConfigModal = false"
+      />
     </template>
   </UModal>
 
@@ -462,14 +466,19 @@
     showSelectModal.value = false
   }
 
-  const handleCustomReport = async (config: any) => {
-    showConfigModal.value = false
+  const startingCustomReport = ref(false)
 
+  const handleCustomReport = async (config: any) => {
+    if (startingCustomReport.value) return
+    startingCustomReport.value = true
     try {
       const reportId = await reportStore.generateReport('CUSTOM', config)
+      showConfigModal.value = false
       navigateTo(`/report/${reportId}`)
     } catch (error) {
-      // Error handling is done in store
+      // Error handling is done in store. The dialog stays open with its settings.
+    } finally {
+      startingCustomReport.value = false
     }
   }
 

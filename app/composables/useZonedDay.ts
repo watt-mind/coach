@@ -1,6 +1,9 @@
 import { today } from '@internationalized/date'
 import { onMounted, onUnmounted, shallowRef, watch, type Ref } from 'vue'
 
+/** Every open tab of a timezone sees midnight together, and each asks the server for the new day. */
+export const MIDNIGHT_SPREAD_MS = 15000
+
 function localDate(zone: string) {
   try {
     return { day: today(zone), zone }
@@ -20,7 +23,13 @@ export function useZonedDay(timezone: Ref<string>) {
     const next = local.add({ days: 1 }).toDate(zone)
     const date = local.toDate('UTC')
     if (+date !== +day.value) day.value = date
-    timer = setTimeout(refresh, Math.max(1, next.getTime() - Date.now()))
+    const wait = Math.max(1, next.getTime() - Date.now())
+    timer = setTimeout(onMidnight, wait + Math.random() * MIDNIGHT_SPREAD_MS)
+  }
+
+  function onMidnight() {
+    // A hidden tab catches up when it is shown again
+    if (document.visibilityState !== 'hidden') refresh()
   }
 
   function onVisibilityChange() {

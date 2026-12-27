@@ -1039,6 +1039,23 @@ describe('GarminService.runIngestGarmin', () => {
     }
   )
 
+  it('counts what the attempts before a retry have saved', async () => {
+    const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
+    const { activities, dailies } = await mockRecovery()
+    dailies.mockResolvedValue([{}, {}] as any)
+    const save = vi.spyOn(GarminService, 'processWellness').mockResolvedValue(undefined as any)
+    activities.mockRejectedValueOnce(new Error('Garmin API error (503): transient'))
+    const updateRetryPayload = vi.fn()
+    await expect(
+      executeRegisteredTask('ingest-garmin', recovery, { updateRetryPayload })
+    ).rejects.toThrow('transient')
+
+    const result = await GarminService.runIngestGarmin(updateRetryPayload.mock.calls[0]![0])
+    expect(result.counts).toMatchObject({ dailies: 2, activities: 0 })
+    expect(save).toHaveBeenCalledTimes(1)
+    save.mockRestore()
+  })
+
   it('retries only the activity slice that neither pull nor backfill recovered', async () => {
     const { executeRegisteredTask } = await import('../../../../../server/utils/task-registry')
     prismaMock.integration.findUnique.mockResolvedValue(

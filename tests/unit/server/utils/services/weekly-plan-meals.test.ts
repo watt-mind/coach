@@ -634,6 +634,16 @@ describe('locking a meal', () => {
       expect(state.meals).toEqual([])
     })
 
+    it('does not save a meal for a ride when the day has no plan at all', async () => {
+      live([])
+      await expect(
+        lock('PRE_WORKOUT#1', {}, { plannedWorkoutIds: ['morning'] })
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(state.meals).toEqual([])
+      await lock('PRE_WORKOUT#1')
+      expect(state.meals).toHaveLength(1)
+    })
+
     it('follows the ride to the key it has now', async () => {
       live([session('PRE_WORKOUT', '1', 'afternoon', 14)])
       await lock('PRE_WORKOUT#2', {}, { plannedWorkoutIds: ['afternoon'] })

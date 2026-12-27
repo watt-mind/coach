@@ -287,3 +287,24 @@ it('averages the readings of the last 30 seconds, however far apart they are', a
 
   expect(result.datasets[1].data.at(-1).y).toBe(300)
 })
+
+it('counts only the part of the oldest reading that lies inside the 30 seconds', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z'),
+    streams: { time: [0, 20, 40], watts: [100, 100, 300] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1' } }
+  })
+
+  expect(result.datasets[1].data.at(-1).y).toBe(233)
+})

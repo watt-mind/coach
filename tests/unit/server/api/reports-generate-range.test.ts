@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { create, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(() => {
+const { create, dispatch, findFirstTemplate, findWorkouts, findNutrition } = vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (fn: any) => fn)
   vi.stubGlobal('defineRouteMeta', () => {})
   vi.stubGlobal('readBody', async (event: any) => event.body)
   vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
   return {
     create: vi.fn(async (_args: any) => ({ id: 'report-1' })),
+    dispatch: vi.fn(async (..._args: any[]) => ({ id: 'run-1' })),
     findWorkouts: vi.fn(async (_args: any) => [{ id: 'workout-1' }]),
     findNutrition: vi.fn(async (_args: any) => [{ id: 'nutrition-1' }]),
     findFirstTemplate: vi.fn(
@@ -36,7 +37,7 @@ vi.mock('../../../../server/utils/date', async (original) => ({
 }))
 vi.mock('../../../../server/utils/quotas/http', () => ({ assertQuotaAllowed: vi.fn() }))
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: async () => ({ id: 'run-1' })
+  dispatchTask: dispatch
 }))
 vi.mock('../../../../server/utils/task-run-events', () => ({
   publishTaskRunStartedEvent: vi.fn()
@@ -57,6 +58,31 @@ describe('custom report of the last N days', () => {
     } as any)
 
     expect(create.mock.calls[0]![0].data.dateRangeStart).toEqual(new Date('2026-12-25T00:00:00Z'))
+  })
+
+  it.each([
+    ['CUSTOM', undefined, 'generate-custom-report'],
+    ['TEMPLATE', 'tpl-ok', 'generate-report'],
+    ['LAST_3_NUTRITION', undefined, 'analyze-last-3-nutrition'],
+    ['LAST_7_NUTRITION', undefined, 'analyze-last-7-nutrition']
+  ])('hands the time zone of a %s request to its job (CW-1508)', async (type, templateId, task) => {
+    dispatch.mockClear()
+    create.mockClear()
+    const { default: handler } = await import('../../../../server/api/reports/generate.post')
+    const config = { dataType: 'workouts', timeframeType: 'days', days: 1 }
+
+    await handler({ body: { type, templateId, ...(type === 'CUSTOM' && { config }) } } as any)
+
+    expect(dispatch.mock.calls[0]!.slice(0, 2)).toEqual([
+      task,
+      expect.objectContaining({ timezone: 'UTC' })
+    ])
+    if (type === 'CUSTOM') {
+      expect(create.mock.calls[0]![0].data.analysisJson).toEqual({
+        _customConfig: config,
+        timezone: 'UTC'
+      })
+    }
   })
 
   it('reaches to the end of today, where a workout logged without a time may lie', async () => {

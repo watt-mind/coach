@@ -3,14 +3,14 @@ import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import {
-  getEndOfDayUTC,
-  getStartOfLocalDateUTC,
-  getUserLocalDate,
   formatDateUTC,
-  getUserTimezone,
+  getEndOfDayUTC,
   getStartOfDaysAgoUTC,
+  getStartOfLocalDateUTC,
   getStartOfYearUTC,
-  getTimestampDateKey
+  getTimestampDateKey,
+  getUserLocalDate,
+  getUserTimezone
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { findWorkoutFtp, usesGeneralFtp } from '../../utils/workout-ftp'

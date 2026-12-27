@@ -7,30 +7,36 @@
   >
     <template #body>
       <form :id="formId" novalidate @submit.prevent="save">
-        <ManualWorkoutFields v-model="draft" :errors="errors">
-          <UFormField :label="t('editor_activity_type')" required>
-            <USelectMenu
-              v-model="type"
-              :items="typeOptions"
-              value-key="value"
-              label-key="label"
-              class="w-full"
-            />
-          </UFormField>
+        <!-- Success resets the form, so nothing new is typed into it while it is sent. -->
+        <fieldset :disabled="saving" class="min-w-0">
+          <ManualWorkoutFields v-model="draft" :errors="errors">
+            <UFormField :label="t('editor_activity_type')" required>
+              <USelectMenu
+                v-model="type"
+                :items="typeOptions"
+                value-key="value"
+                label-key="label"
+                class="w-full"
+              />
+            </UFormField>
 
-          <div class="grid grid-cols-2 gap-4">
-            <UFormField
-              :label="t('editor_date')"
-              :error="isFutureDay ? t('log_future_day') : undefined"
-              required
-            >
-              <UInput v-model="day" type="date" :max="today" class="w-full" />
-            </UFormField>
-            <UFormField :label="t('editor_start_time')">
-              <UInput v-model="startTime" type="time" class="w-full" />
-            </UFormField>
-          </div>
-        </ManualWorkoutFields>
+            <div class="grid grid-cols-2 gap-4">
+              <UFormField
+                :label="t('editor_date')"
+                :error="isFutureDay ? t('log_future_day') : undefined"
+                required
+              >
+                <UInput v-model="day" type="date" :max="today" class="w-full" />
+              </UFormField>
+              <UFormField
+                :label="t('editor_start_time')"
+                :error="isSkippedTime ? t('log_skipped_time') : undefined"
+              >
+                <UInput v-model="startTime" type="time" class="w-full" />
+              </UFormField>
+            </div>
+          </ManualWorkoutFields>
+        </fieldset>
       </form>
     </template>
 
@@ -60,6 +66,7 @@
   import ManualWorkoutFields from '~/components/workouts/ManualWorkoutFields.vue'
   import { useManualWorkout } from '~/composables/useManualWorkout'
   import { useWorkoutTypeOptions } from '~/composables/useWorkoutTypeOptions'
+  import { localTimeInstant } from '~/utils/local-time'
 
   const props = defineProps<{
     /** The day it opens with, as YYYY-MM-DD; today when there is none. */
@@ -73,7 +80,6 @@
   const { t } = useTranslate('workout')
   const { serverError } = useServerMessage()
   const { dayKey: today, timezone } = useAthleteDay()
-  const { getUserDateFromLocal } = useFormat(timezone)
   const toast = useToast()
   const formId = useId()
   const typeOptions = useWorkoutTypeOptions()
@@ -84,8 +90,18 @@
   const startTime = ref('')
   const saving = ref(false)
 
-  const isFutureDay = computed(() => day.value > today.value)
-  const canSave = computed(() => isValid.value && Boolean(day.value) && !isFutureDay.value)
+  // A year of five digits sorts before this one
+  const isFutureDay = computed(() => day.value.length > 10 || day.value > today.value)
+  // Null without a time, and for one the clocks skip on that day
+  const startInstant = computed(() =>
+    day.value && startTime.value
+      ? localTimeInstant(day.value, `${startTime.value}:00`, timezone.value)
+      : null
+  )
+  const isSkippedTime = computed(() => Boolean(day.value && startTime.value && !startInstant.value))
+  const canSave = computed(
+    () => isValid.value && Boolean(day.value) && !isFutureDay.value && !isSkippedTime.value
+  )
 
   watch(
     isOpen,
@@ -110,9 +126,7 @@
           ...values.value,
           type: type.value,
           // Without a time, the server puts the workout on the day in the athlete's timezone.
-          date: startTime.value
-            ? getUserDateFromLocal(day.value, `${startTime.value}:00`).toISOString()
-            : day.value
+          date: startInstant.value?.toISOString() ?? day.value
         })
       })
       toast.add({ title: t.value('log_created'), color: 'success' })

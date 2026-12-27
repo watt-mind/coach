@@ -5,7 +5,7 @@
       <UiStatCard
         flat
         :label="t('highlights_total_distance')"
-        :value="distanceValue(data?.period.totalDistance)"
+        :value="data ? distanceValue(data.period.totalDistance) : '–'"
         :unit="distanceUnit"
       />
       <UiStatCard
@@ -17,7 +17,7 @@
       <UiStatCard
         flat
         :label="t('highlights_training_load')"
-        :value="formatNumber(data?.period.totalTSS || 0)"
+        :value="formatNumber(data?.period.totalTSS)"
         :unit="t('highlights_points')"
       />
       <UiStatCard
@@ -25,7 +25,7 @@
         :label="t('highlights_load_ratio')"
         :value="hasRatio ? formatNumber(data!.load.workloadRatio, 2) : '–'"
       >
-        <template #badge>
+        <template v-if="data" #badge>
           <UBadge :color="ratio.color" size="sm" variant="subtle" class="ml-1">
             {{ ratio.label }}
           </UBadge>
@@ -40,6 +40,12 @@
           </UTooltip>
         </template>
       </UiStatCard>
+    </div>
+    <div v-if="error" class="mt-3 flex flex-wrap items-center gap-2">
+      <p class="text-sm text-muted" role="alert">{{ t('pmc_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="refresh()">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
     </div>
   </section>
 </template>
@@ -62,7 +68,7 @@
   const { t } = useTranslate('performance')
   const { distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { data } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
+  const { data, error, refresh } = await useFetch<ActivityHighlightsResponse, Error, string & {}>(
     '/api/activity/highlights',
     {
       query: computed(() => ({
@@ -74,6 +80,7 @@
   )
 
   const formatDuration = (seconds: number | undefined) => {
+    if (seconds === undefined) return '–'
     if (!seconds) return '0'
     return formatNumber(seconds / 3600, 1)
   }

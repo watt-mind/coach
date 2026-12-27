@@ -1,3 +1,4 @@
+import { recordConnection } from './activity-source-status'
 import { getUserTimezone } from './date'
 import { prisma } from './db'
 import { PROVIDER_INGEST_TASKS } from './integration-sync-guard'
@@ -40,6 +41,8 @@ export async function triggerInitialProviderIngest(userId: string, provider: str
   const timezone = await getUserTimezone(userId)
   const endDate = getSyncEnd(provider, timezone)
   const startDate = getFirstImportStart(provider, windowDays, timezone)
+
+  await recordConnection(userId, provider)
 
   // Set before the job is queued, so that a quick job can't be overwritten. Until the job starts,
   // the athlete would otherwise read that nothing was found.

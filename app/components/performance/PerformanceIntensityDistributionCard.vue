@@ -19,7 +19,18 @@
         @click="$emit('settings')"
       />
     </div>
-    <WeeklyZoneChart v-model:type="zoneType" :source="{ data, pending }" :settings="settings" />
+    <div v-if="error && !pending" class="space-y-2 py-4">
+      <p class="text-sm text-muted" role="alert">{{ t('pmc_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="refresh()">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+    <WeeklyZoneChart
+      v-else
+      v-model:type="zoneType"
+      :source="{ data, pending }"
+      :settings="settings"
+    />
   </UiFold>
 </template>
 
@@ -41,7 +52,7 @@
 
   defineEmits(['settings'])
 
-  const { data, pending } = (useFetch as any)('/api/analytics/weekly-zones', {
+  const { data, pending, error, refresh } = (useFetch as any)('/api/analytics/weekly-zones', {
     server: false,
     lazy: true,
     query: computed(() => ({
@@ -49,7 +60,12 @@
       sport: props.sport,
       tags: joinTagQuery(props.tags)
     }))
-  }) as { data: Ref<WeeklyZonesResponse | null>; pending: Ref<boolean> }
+  }) as {
+    data: Ref<WeeklyZonesResponse | null>
+    pending: Ref<boolean>
+    error: Ref<unknown>
+    refresh: () => Promise<void>
+  }
 
   const zoneType = ref<'power' | 'hr' | null>(null)
 

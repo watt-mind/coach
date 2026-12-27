@@ -159,6 +159,13 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     expect(schedule.mock.calls[0]![2]).toEqual({ replaceFrom: new Date('2026-01-08') })
   })
 
+  it('hands on the id that keeps a repeated request from applying it twice (CW-1508)', async () => {
+    const activationId = '7b0d0c5e-3f0f-4d0e-9a56-0f0a4a4f5a11'
+    await handler({ body: { startDate: '2026-01-01', athleteId: 'athlete-1', activationId } })
+
+    expect(schedule.mock.calls[0]![2]).toEqual({ scheduleId: activationId })
+  })
+
   it('refuses a template without workouts before clearing the calendar', async () => {
     db.trainingPlan.findFirst.mockResolvedValue({
       blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts: [] }] }]

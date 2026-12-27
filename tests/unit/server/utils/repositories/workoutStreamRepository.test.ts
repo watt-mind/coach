@@ -313,7 +313,8 @@ describe('workoutStreamRepository', () => {
 
     it.each([
       ['the first recording', [], [0, 1], 1],
-      ['a recording that was there', [{ workoutId: 'w', hasData: true }], [0, 1], 0],
+      ['a recording that was there', [{ watts: true }], [0, 1], 0],
+      ['the first power of a recording', [{ heartrate: true, watts: false }], [0, 1], 1],
       ['an empty recording', [], [], 0]
     ])('looks for thresholds after %s', async (_name, stored, time, checks) => {
       vi.mocked(prisma.$queryRaw).mockResolvedValue(stored)

@@ -74,7 +74,7 @@
             class="mt-4"
             @click="
               () => {
-                void generate(true)
+                void (loadFailed ? fetchToday() : generate(true))
               }
             "
           />
@@ -233,7 +233,7 @@
             class="mt-4"
             @click="
               () => {
-                void generate(true)
+                void fetchToday()
               }
             "
           />
@@ -415,6 +415,10 @@
   const submitting = ref(false)
   const showManualRefresh = ref(false)
   const error = ref<string | null>(null)
+  // The saved check-in is unknown, so trying again must not replace it
+  const loadFailed = ref(false)
+  // Moves on with every load and every opened entry; older answers are then dropped
+  let editorVersion = 0
   const checkin = ref<any>(null)
   const regenerating = ref<{ id: string; updatedAt: string; questions: string } | null>(null)
   const answers = ref<Record<string, string>>({})
@@ -593,14 +597,20 @@
 
   async function fetchToday(silent = false, taskCompleted = false) {
     if (import.meta.server) return
+    const version = silent ? editorVersion : ++editorVersion
     try {
       const requestedEntry = checkin.value
-      if (!silent) loading.value = true
-      error.value = null
+      if (!silent) {
+        loading.value = true
+        error.value = null
+      }
       const data = (await ($fetch as any)('/api/checkin/today')) as any
+      if (version !== editorVersion) return
       // A background refresh must not replace another entry the athlete has opened
       if (silent && requestedEntry !== checkin.value) return
       if (silent && checkin.value?.id && data?.id !== checkin.value.id) return data
+      error.value = null
+      loadFailed.value = false
       if (data) {
         // The queue returns PENDING before the worker touches the previous completed row.
         if (regenerating.value && data.id === regenerating.value.id) {
@@ -645,9 +655,12 @@
       }
       return data
     } catch (e: any) {
-      if (!silent) error.value = e.message
+      if (!silent && version === editorVersion) {
+        error.value = e.message
+        loadFailed.value = true
+      }
     } finally {
-      if (!silent) loading.value = false
+      if (!silent && version === editorVersion) loading.value = false
     }
   }
 
@@ -663,6 +676,7 @@
   }
 
   async function generate(force: boolean = false) {
+    const version = ++editorVersion
     try {
       loading.value = true
       error.value = null
@@ -670,12 +684,19 @@
         method: 'POST',
         body: { force }
       })) as any
-      if (force && data.id && data.status === 'PENDING') {
+      refreshRuns()
+      const isRegenerating = force && data.id && data.status === 'PENDING'
+      // Also with another entry open: today's keeps its old questions until the job has started
+      if (isRegenerating) {
         regenerating.value = {
           id: data.id,
           updatedAt: data.updatedAt,
           questions: JSON.stringify(data.questions)
         }
+      }
+      if (version !== editorVersion) return
+      loadFailed.value = false
+      if (isRegenerating) {
         showCheckin({ ...data, questions: [] })
         localQuestions.value = []
         answers.value = {}
@@ -684,9 +705,9 @@
         if (data.status === 'COMPLETED') localQuestions.value = data.questions || []
       }
       loadNotes(data.userNotes)
-
-      refreshRuns()
     } catch (e: any) {
+      if (version !== editorVersion) return
+      loadFailed.value = !force
       const statusCode = e?.statusCode ?? e?.status
       if (statusCode === 429) {
         error.value = tr(
@@ -703,13 +724,21 @@
         error.value = serverError(e) || tr('daily_checkin_failed_toast', 'Check-in failed')
       }
     } finally {
-      loading.value = false
+      if (version === editorVersion) loading.value = false
     }
   }
+
+  /** What the athlete has entered, to tell whether it changed while it was being saved. */
+  const draftState = () =>
+    JSON.stringify([localQuestions.value.map((q) => [q.id, answers.value[q.id]]), userNotes.value])
 
   async function submit() {
     if (!checkin.value) return
     const checkinId = checkin.value.id
+    const version = editorVersion
+    const draft = draftState()
+    const sentNotes = userNotes.value
+    let saved: any
     try {
       submitting.value = true
       // Only send answers for remaining questions
@@ -724,7 +753,7 @@
       const notes = userNotes.value === loadedNotes.value ? {} : { userNotes: userNotes.value }
       // Answering keeps every stored question, so a removal saves the reduced list instead
       if (localQuestions.value.length < (checkin.value.questions?.length ?? 0)) {
-        await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+        saved = await ($fetch as any)(`/api/checkin/${checkinId}`, {
           method: 'PATCH',
           body: {
             expectedQuestions: checkin.value.questions,
@@ -738,7 +767,7 @@
           }
         })
       } else {
-        await ($fetch as any)('/api/checkin/answer', {
+        saved = await ($fetch as any)('/api/checkin/answer', {
           method: 'POST',
           body: {
             checkinId,
@@ -751,12 +780,18 @@
       await useCheckinStore().fetchToday()
       await fetchHistory()
       trackDailyCheckinComplete()
-      emit('update:open', false)
+      if (version !== editorVersion) return
+      if (draftState() === draft) emit('update:open', false)
+      else {
+        // The next save compares with what is stored now, and is refused otherwise
+        loadedNotes.value = sentNotes
+        if (saved?.questions) checkin.value = { ...checkin.value, ...saved }
+      }
       // Maybe toast success?
     } catch (e: any) {
       const current = e.data?.data
       if ((e.statusCode ?? e.status) === 409 && Array.isArray(current?.questions)) {
-        if (checkin.value?.id !== checkinId) return
+        if (version !== editorVersion) return
         const draft = userNotes.value
         loadCheckinIntoEditor({ ...checkin.value, ...current })
         userNotes.value = draft
@@ -796,6 +831,9 @@
   }
 
   function loadCheckinIntoEditor(entry: any) {
+    editorVersion++
+    loading.value = false
+    error.value = null
     checkin.value = entry
     localQuestions.value = entry.questions || []
     loadNotes(entry.userNotes)
@@ -815,14 +853,17 @@
     if (!window.confirm(prompt)) return
 
     deleting.value = true
+    const deletedId = checkin.value.id
     try {
-      await ($fetch as any)(`/api/checkin/${checkin.value.id}`, {
+      await ($fetch as any)(`/api/checkin/${deletedId}`, {
         method: 'DELETE'
       })
-      checkin.value = null
-      localQuestions.value = []
-      answers.value = {}
-      loadNotes('')
+      if (checkin.value?.id === deletedId) {
+        checkin.value = null
+        localQuestions.value = []
+        answers.value = {}
+        loadNotes('')
+      }
       await Promise.all([useCheckinStore().fetchToday(), fetchHistory()])
       toast.add({
         title: tr('daily_checkin_deleted_toast', 'Daily check-in deleted'),

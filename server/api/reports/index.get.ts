@@ -121,8 +121,16 @@ export default defineEventHandler(async (event) => {
     }
   })
 
-  // Fetch LLM usage for these reports
   const reportIds = reports.map((r) => r.id)
+  // Only this value, since the analyses of a page are large
+  const zones = reportIds.length
+    ? await prisma.$queryRaw<{ id: string; timezone: string | null }[]>`
+        SELECT "id", "analysisJson"->>'timezone' AS "timezone"
+        FROM "Report" WHERE "id" = ANY(${reportIds})`
+    : []
+  const zoneOf = new Map(zones.map(({ id, timezone }) => [id, timezone]))
+
+  // Fetch LLM usage for these reports
   const llmUsages = await prisma.llmUsage.findMany({
     where: {
       entityId: { in: reportIds },
@@ -147,7 +155,7 @@ export default defineEventHandler(async (event) => {
     const usage = usageMap.get(report.id)
     return {
       ...report,
-      ...coveredDays(report.type, nutrition),
+      ...coveredDays(report, nutrition, zoneOf.get(report.id)),
       llmUsageId: usage?.id,
       feedback: usage?.feedback,
       feedbackText: usage?.feedbackText

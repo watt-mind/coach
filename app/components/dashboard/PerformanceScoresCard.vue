@@ -125,8 +125,8 @@
 </template>
 
 <script setup lang="ts">
-  import { calendarDaysBetween } from '#shared/event-dates'
   import { useTranslate } from '@tolgee/vue'
+  import { calendarDaysBetween } from '#shared/event-dates'
 
   const { t } = useTranslate('dashboard')
   const integrationStore = useIntegrationStore()
@@ -137,7 +137,8 @@
       userStore.user?.nutritionTrackingEnabled !== false
   )
   const { getScoreColor: getScoreBadgeColor } = useScoreColor()
-  const { formatDate, getUserLocalDate } = useFormat()
+  const { formatDate } = useFormat()
+  const { dayKey, timezone } = useAthleteDay()
 
   const isOnboarded = computed(() => {
     // 1. Check if Intervals is connected (current behavior)
@@ -366,9 +367,9 @@
   // Helper to format score date
   function formatScoreDate(date: string | Date): string {
     const scoreDate = new Date(date)
-    const day = formatDate(scoreDate, 'yyyy-MM-dd')
-    if (!day) return ''
-    const diffDays = calendarDaysBetween(day, getUserLocalDate())
+    // Calendar days: the time of the update does not make it a day younger
+    const diffDays = calendarDaysBetween(formatUserDate(scoreDate, timezone.value), dayKey.value)
+
     if (diffDays === 0) return t.value('navigation_search_nutrition_today').toLowerCase()
     if (diffDays === 1) return t.value('navigation_search_nutrition_yesterday').toLowerCase()
     if (diffDays > 1 && diffDays < 7)

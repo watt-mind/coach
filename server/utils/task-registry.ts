@@ -17,6 +17,7 @@ const executionStorage = new AsyncLocalStorage<{
   updateRetryPayload?: TaskExecutionContext['updateRetryPayload']
   runId?: string
   signal?: AbortSignal
+  attemptNumber?: number
 }>()
 
 /**
@@ -78,6 +79,7 @@ export async function executeRegisteredTask(
       taskId,
       runId: context?.runId,
       signal: context?.signal,
+      attemptNumber: context?.attemptNumber,
       updateRetryPayload: context?.updateRetryPayload
     },
     () => handler(payload, context)

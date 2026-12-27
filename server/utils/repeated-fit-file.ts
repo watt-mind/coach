@@ -43,6 +43,13 @@ type Session = {
   /** Channels that older imports did not read, so a stored recording may lack them. */
   newChannels?: string[]
 }
+type StoredSummary = {
+  durationSec: number | null
+  distanceMeters: number | null
+  calories?: number | null
+  averageHr?: number | null
+  maxHr?: number | null
+}
 type StoredWorkout = { [K in SummaryField]: number | null } & {
   tssEstimate: number | null
   manuallyEditedFields: string[]
@@ -150,6 +157,41 @@ const MIN_AGREEING_SHARE = 0.9
 /** Fewer can agree by chance. */
 const MIN_SHARED_SAMPLES = 10
 
+/** Two exports of one recording round or recalculate a value, but hardly change it by more. */
+const CLEAR_DIFFERENCE = 0.05
+
+/**
+ * Whether the summaries alone tell two recordings apart. A corrected export changes some values, so
+ * the length has to differ and something else has to confirm it.
+ */
+function isOtherSummary(
+  workout: StoredSummary,
+  session: any,
+  storedSport: string | null | undefined
+): boolean {
+  const differs = (a: unknown, b: unknown, share = 0) =>
+    Boolean(a && b) &&
+    Math.abs(Number(a) - Number(b)) > Math.max(TOLERANCE, share * Math.max(Number(a), Number(b)))
+  if (!differs(workout.durationSec, session.total_timer_time)) return false
+  if (isOtherSport(storedSport, session.sport)) return true
+  if (workout.distanceMeters && session.total_distance) {
+    return differs(workout.distanceMeters, session.total_distance)
+  }
+  const others = [
+    [workout.calories, session.total_calories],
+    [workout.averageHr, session.avg_heart_rate],
+    [workout.maxHr, session.max_heart_rate]
+  ].filter(([stored, stated]) => stored && stated)
+  return (
+    differs(workout.durationSec, session.total_timer_time, CLEAR_DIFFERENCE) &&
+    others.length > 1 &&
+    others.every(([stored, stated]) => differs(stored, stated, CLEAR_DIFFERENCE))
+  )
+}
+
+const isOtherSport = (stored: string | null | undefined, stated: string | null | undefined) =>
+  [stored, stated].every((sport) => sport && sport !== 'generic') && stored !== stated
+
 const recordsStartOf = (records: any[]) => {
   const first = records.find((record) => record.timestamp)?.timestamp
   return first ? new Date(first).getTime() : null
@@ -162,24 +204,20 @@ const recordsStartOf = (records: any[]) => {
  * halfway.
  */
 export async function isSameRecording(
-  workout: { id: string; durationSec: number | null; distanceMeters: number | null },
+  workout: { id: string } & StoredSummary,
   { session, records }: { session: any; records: any[] }
 ): Promise<boolean> {
   const stored = await workoutStreamRepository.findByWorkoutIdOrThrow(workout.id)
   const streams = extractFitStreams(records)
-  const isOther = (a: unknown, b: unknown) =>
-    Boolean(a && b) && Math.abs(Number(a) - Number(b)) > TOLERANCE
-  if (!stored?.time?.length || streams.time.length === 0) {
-    return !(
-      isOther(workout.durationSec, session.total_timer_time) &&
-      isOther(workout.distanceMeters, session.total_distance)
-    )
-  }
-
-  const meta = stored.extrasMeta as {
+  const meta = (stored?.extrasMeta ?? null) as {
     recordsStart?: string | null
     sessionSummary?: { sport?: string | null } | null
   } | null
+  const storedSport = meta?.sessionSummary?.sport
+  if (!stored?.time?.length || streams.time.length === 0) {
+    return !isOtherSummary(workout, session, storedSport)
+  }
+
   const start = recordsStartOf(records)
   const offsetSec =
     meta?.recordsStart && start !== null
@@ -201,11 +239,8 @@ export async function isSameRecording(
   })
   if (agrees) return true
 
-  const sports = [meta?.sessionSummary?.sport, session.sport]
-  const isOtherSport =
-    sports.every((sport) => sport && sport !== 'generic') && sports[0] !== sports[1]
   return (
-    !isOtherSport &&
+    !isOtherSport(storedSport, session.sport) &&
     Math.abs(storedTimes[0]! - streams.time[0]!) <= TOLERANCE &&
     Math.abs(storedTimes.at(-1)! - streams.time.at(-1)!) <= TOLERANCE
   )

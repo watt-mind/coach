@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   split: vi.fn(),
   analyze: vi.fn(),
   getForUser: vi.fn(),
-  queryRaw: vi.fn()
+  queryRaw: vi.fn(),
+  isOn: vi.fn()
 }))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../trigger/queues', () => ({ userDeduplicationQueue: {} }))
@@ -18,6 +19,9 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
   logger: { log: vi.fn(), error: vi.fn() }
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: { $queryRaw: mocks.queryRaw } }))
+vi.mock('../../../server/utils/ingestion-settings', () => ({
+  shouldAutoDeduplicateWorkoutsAfterIngestion: mocks.isOn
+}))
 vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: { getForUser: mocks.getForUser }
 }))
@@ -113,6 +117,22 @@ it('only looks for workouts to analyze when deduplication is off', async () => {
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
   expect(mocks.split).not.toHaveBeenCalled()
   expect(mocks.merge).not.toHaveBeenCalled()
+})
+it.each([
+  ['merges nothing after an import when the athlete switched it off meanwhile', false, 0],
+  ['merges after an import while it is on', true, 3]
+])('%s', async (_name, isOn, merges) => {
+  mocks.isOn.mockResolvedValue(isOn)
+  mocks.merge.mockResolvedValue({ deletedCount: 1, keptCount: 1 })
+  await run({ automatic: true })
+  expect(mocks.merge).toHaveBeenCalledTimes(merges)
+  expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
+})
+it('merges what the athlete picked, also with the automatic merging off', async () => {
+  mocks.isOn.mockResolvedValue(false)
+  mocks.merge.mockResolvedValue({ deletedCount: 1, keptCount: 1 })
+  await run({ targetBestWorkoutIds: ['b'] })
+  expect(mocks.merge).toHaveBeenCalledTimes(1)
 })
 it('leaves the scan to the next attempt when there is one', async () => {
   mocks.merge.mockRejectedValue(new Error('merge failed'))

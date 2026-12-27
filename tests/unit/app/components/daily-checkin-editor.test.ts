@@ -81,3 +81,121 @@ it('keeps the note and Save after removing the last question', async () => {
     body: { questions: [], expectedQuestions: today.questions, userNotes: 'Rest day' }
   })
 })
+
+const failing = () => Promise.reject(new Error('offline'))
+const generated = (request: any) =>
+  request.mock.calls.filter(([url]: [string]) => url.includes('/generate'))
+
+it('loads the saved answers again after a failed load instead of replacing them (CW-1508)', async () => {
+  const { vm, request, button } = await editor()
+  request.mockImplementationOnce(failing as any)
+  await vm.fetchToday()
+  await nextTick()
+  await button(en.daily_checkin_try_again)!.trigger('click')
+  await vi.waitFor(() => expect(vm.error).toBe(null))
+  expect(generated(request)).toHaveLength(0)
+  expect(vm.answers).toEqual({ q: 'YES' })
+})
+
+it('generates again after a failed generation', async () => {
+  const { vm, request, button } = await editor()
+  vm.checkin = { ...today, status: 'FAILED' }
+  await nextTick()
+  await button(en.daily_checkin_try_again)!.trigger('click')
+  expect(generated(request)[0][1].body).toEqual({ force: true })
+})
+
+it('keeps the answers of today after a history entry was deleted', async () => {
+  const { vm, request, button } = await editor()
+  vi.stubGlobal('confirm', () => true)
+  vm.loadCheckinIntoEditor({ ...today, id: 'previous', date: '2026-03-28T00:00:00.000Z' })
+  await vm.deleteCheckin()
+  await nextTick()
+  await button(en.daily_checkin_generate)!.trigger('click')
+  await vi.waitFor(() => expect(vm.checkin?.id).toBe('current'))
+  expect(generated(request)).toHaveLength(0)
+})
+
+it('drops a slow load, and its failure, once a newer one has answered', async () => {
+  for (const end of ['resolve', 'reject'] as const) {
+    const { vm, request } = await editor()
+    const slow = Promise.withResolvers<any>()
+    request.mockImplementationOnce((() => slow.promise) as any)
+    const first = vm.fetchToday()
+    await vm.fetchToday()
+    vm.userNotes = 'Typed'
+    slow[end]({ ...today, userNotes: 'Old' })
+    await first
+    expect(vm.userNotes).toBe('Typed')
+    expect(vm.error).toBe(null)
+  }
+})
+
+it.each(['submit', 'deleteCheckin'])('leaves another entry open when %s ends', async (action) => {
+  const { vm, wrapper, request } = await editor()
+  vi.stubGlobal('confirm', () => true)
+  const saving = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => saving.promise) as any)
+  const ended = vm[action]()
+  vm.loadCheckinIntoEditor({ ...today, id: 'previous', date: '2026-03-28T00:00:00.000Z' })
+  vm.userNotes = 'Typed'
+  saving.resolve({})
+  await ended
+  expect(wrapper.emitted('update:open')).toBeUndefined()
+  expect(vm.checkin.id).toBe('previous')
+  expect(vm.userNotes).toBe('Typed')
+})
+
+it('closes after saving, unless something was typed meanwhile', async () => {
+  const { vm, wrapper, request } = await editor()
+  const saving = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => saving.promise) as any)
+  const ended = vm.submit()
+  vm.userNotes = 'Typed'
+  saving.resolve({})
+  await ended
+  expect(wrapper.emitted('update:open')).toBeUndefined()
+  await vm.submit()
+  expect(wrapper.emitted('update:open')).toEqual([[false]])
+})
+
+it('saves what was typed during a save against the questions that are stored now (CW-1508)', async () => {
+  const { vm, request } = await editor()
+  const questions = [...today.questions, { id: 'r', text: 'Sore?', answer: 'NO' }]
+  vm.loadCheckinIntoEditor({ ...today, questions })
+  vm.removeQuestion('r')
+  const saving = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => saving.promise) as any)
+  const ended = vm.submit()
+  vm.userNotes = 'Typed'
+  saving.resolve({ ...today, userNotes: null })
+  await ended
+  request.mockClear()
+  await vm.submit()
+  expect(request.mock.calls[0]).toEqual([
+    '/api/checkin/answer',
+    {
+      method: 'POST',
+      body: {
+        checkinId: 'current',
+        answers: {},
+        questionTexts: { q: 'Rested?' },
+        userNotes: 'Typed'
+      }
+    }
+  ])
+})
+
+it('waits for new questions after another entry was opened during the request (CW-1508)', async () => {
+  const { vm, request } = await editor()
+  const asking = Promise.withResolvers<any>()
+  request.mockImplementationOnce((() => asking.promise) as any)
+  const ended = vm.generate(true)
+  vm.loadCheckinIntoEditor({ ...today, id: 'previous', date: '2026-03-28T00:00:00.000Z' })
+  asking.resolve({ ...today, status: 'PENDING' })
+  await ended
+  expect(vm.checkin.id).toBe('previous')
+  // The worker has not touched the completed row yet
+  await vm.fetchToday()
+  expect(vm.checkin).toMatchObject({ id: 'current', status: 'PENDING', questions: [] })
+})

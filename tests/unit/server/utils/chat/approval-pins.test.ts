@@ -8,6 +8,7 @@ import {
   refuseChangedTarget,
   runBesideOtherApprovals
 } from '../../../../../server/utils/chat/approval-pins'
+import { hashToolArgs } from '../../../../../server/utils/chat/turns'
 
 const db = vi.hoisted(() => ({
   day: null as any,
@@ -192,6 +193,115 @@ describe('approvals that are given after the data changed', () => {
     ['delete_planned_workout', { workout_id: 'run-1' }, () => (db.workouts = [])]
   ])('runs %s %j when something else changed', async (toolName, args, change) => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
+  })
+
+  describe('the water of a day', () => {
+    const set = ['log_hydration_intake', { date, mode: 'SET', volume_ml: 2000 }] as const
+    const clear = ['delete_hydration', { date }] as const
+    const soup = { id: 'soup', name: 'Soup', fluidMl: 300, calories: 150 }
+
+    it.each([set, clear])(
+      'refuses %s %j after a newer total without entries',
+      async (...action) => {
+        await expect(isRefusedAfter(...action, () => (db.day.waterMl = 2500))).resolves.toBe(true)
+      }
+    )
+
+    it('refuses a new total after food with fluid, but not after a change of other food', async () => {
+      const log = (item: any) => () => (db.day = { ...db.day, breakfast: [banana, oats, item] })
+      await expect(isRefusedAfter(...set, log({ id: 'x', name: 'Rice' }))).resolves.toBe(false)
+      await expect(isRefusedAfter(...set, log(soup))).resolves.toBe(true)
+    })
+
+    it('allows a new total after a first meal, with which some water is only assumed', async () => {
+      const logRice = () =>
+        (db.day = { ...db.day, lunch: [{ id: 'x', name: 'Rice' }], waterMl: db.day.waterMl + 250 })
+      await expect(isRefusedAfter(...set, logRice)).resolves.toBe(false)
+    })
+
+    it('clears the drinks after food that adds its own water', async () => {
+      db.day = { snacks: [drink('water-1', '08:00')], waterMl: 1500 }
+      const logSoup = () => (db.day = { ...db.day, lunch: [soup], waterMl: 1800 })
+      await expect(isRefusedAfter(...clear, logSoup)).resolves.toBe(false)
+    })
+
+    it.each([set, clear])('runs %s %j that an earlier version prepared', async (toolName, args) => {
+      const targetHash = hashToolArgs([
+        JSON.stringify(['water-1', 'Water', null, null, 0, 500, `${date}T08:00:00.000Z`])
+      ])
+      const approval = { toolName, args, targetHash }
+      db.day.waterMl = 2500
+      await expect(refuseChangedTarget('user-1', approval)).resolves.toBeNull()
+      expect(refuseChangedRecord(approval, db.day)).toBeNull()
+      db.day.snacks = []
+      await expect(refuseChangedTarget('user-1', approval)).resolves.not.toBeNull()
+    })
+  })
+
+  describe('a meal for one of two sessions', () => {
+    const window = (id: string, number: number) => ({
+      type: 'PRE_WORKOUT',
+      windowKey: `PRE_WORKOUT#${number}`,
+      plannedWorkoutIds: [id],
+      startTime: `${date}T${id === 'morning' ? '06' : '16'}:00:00.000Z`
+    })
+    const mealOf = (id: string, number: number, values = {}) =>
+      dinner({
+        id: `meal-${id}`,
+        windowType: `PRE_WORKOUT#${number}`,
+        targetJson: { plannedWorkoutIds: [id] },
+        ...values
+      })
+    const args = { date, window_type: 'PRE_WORKOUT#2', meal: {} }
+
+    beforeEach(() => {
+      db.day = { fuelingPlan: { windows: [window('morning', 1), window('afternoon', 2)] } }
+      db.meals = [mealOf('morning', 1), mealOf('afternoon', 2)]
+    })
+
+    it.each([{}, { planned_workout_ids: ['afternoon'] }])(
+      'depends on the meal of that session only %j',
+      async (named) => {
+        const lock = { ...args, ...named }
+        const eat = (id: string, number: number) => () =>
+          (db.meals = db.meals.map((meal) =>
+            meal.id === `meal-${id}` ? mealOf(id, number, { status: 'DONE' }) : meal
+          ))
+        await expect(isRefusedAfter('lock_meal_to_plan', lock, eat('morning', 1))).resolves.toBe(
+          false
+        )
+        await expect(isRefusedAfter('lock_meal_to_plan', lock, eat('afternoon', 2))).resolves.toBe(
+          true
+        )
+      }
+    )
+
+    it('follows the session when the other one is removed with its meal', async () => {
+      const remove = () => {
+        db.day = { fuelingPlan: { windows: [window('afternoon', 1)] } }
+        db.meals = [mealOf('afternoon', 2)]
+      }
+      await expect(isRefusedAfter('lock_meal_to_plan', args, remove)).resolves.toBe(false)
+    })
+
+    it('notices a first meal chosen for the session', async () => {
+      db.meals = [mealOf('morning', 1)]
+      const choose = () => db.meals.push(mealOf('afternoon', 2))
+      await expect(isRefusedAfter('lock_meal_to_plan', args, choose)).resolves.toBe(true)
+    })
+
+    it('runs one that an earlier version prepared', async () => {
+      const approval = {
+        toolName: 'lock_meal_to_plan',
+        args,
+        plannedWorkoutIds: ['afternoon'],
+        targetHash: hashToolArgs([
+          ['meal-afternoon', 'Pasta', 'PLANNED'],
+          ['meal-morning', 'Pasta', 'PLANNED']
+        ])
+      }
+      await expect(refuseChangedTarget('user-1', approval)).resolves.toBeNull()
+    })
   })
 
   const clearBreakfast = {

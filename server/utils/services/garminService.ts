@@ -1889,6 +1889,8 @@ export const GarminService = {
     retryRanges?: RecoveryRange[]
     hadSuccess?: boolean
     hadRefusal?: boolean
+    /** What earlier attempts of this run have saved. */
+    savedCounts?: Record<GarminBackfillType, number>
   }) {
     const { userId } = payload
 
@@ -2019,13 +2021,29 @@ export const GarminService = {
       if (activities.length > 0)
         await GarminService.processActivities(userId, activities, integration)
 
+      const saved = payload.savedCounts
+      const counts = {
+        dailies: dailies.length + (saved?.dailies ?? 0),
+        sleeps: sleeps.length + (saved?.sleeps ?? 0),
+        hrv: hrv.length + (saved?.hrv ?? 0),
+        bodyComps: bodyComps.length + (saved?.bodyComps ?? 0),
+        userMetrics: userMetrics.length + (saved?.userMetrics ?? 0),
+        activities: activities.length + (saved?.activities ?? 0)
+      }
+
       if (unauthorized || (hadRefusal && !hadSuccess && !retryRanges.length)) {
         throw new AbortTaskRunError(failures.join('; '))
       }
       if (retryRanges.length) {
         const task = getCurrentTaskExecution()
         if (task?.taskId === 'ingest-garmin') {
-          await task.updateRetryPayload?.({ ...payload, retryRanges, hadSuccess, hadRefusal })
+          await task.updateRetryPayload?.({
+            ...payload,
+            retryRanges,
+            hadSuccess,
+            hadRefusal,
+            savedCounts: counts
+          })
         }
         throw new Error(failures.join('; '))
       }
@@ -2051,14 +2069,7 @@ export const GarminService = {
       return {
         success: true,
         backfillTriggered,
-        counts: {
-          dailies: dailies.length,
-          sleeps: sleeps.length,
-          hrv: hrv.length,
-          bodyComps: bodyComps.length,
-          userMetrics: userMetrics.length,
-          activities: activities.length
-        }
+        counts
       }
     } catch (error) {
       await prisma.integration.update({

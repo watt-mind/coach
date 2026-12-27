@@ -1,61 +1,70 @@
 <template>
   <div class="space-y-5">
-    <div>
-      <h3 class="font-semibold">{{ t('settings_title') }}</h3>
-      <p class="text-sm text-muted">{{ t('settings_hint') }}</p>
-    </div>
+    <!-- Saving closes the dialog, so nothing is changed while it runs. The selects need their own
+      lock: they open on pointerdown, which browsers still send inside a disabled fieldset. -->
+    <fieldset :disabled="isLocked" class="min-w-0 space-y-5">
+      <div>
+        <h3 class="font-semibold">{{ t('settings_title') }}</h3>
+        <p class="text-sm text-muted">{{ t('settings_hint') }}</p>
+      </div>
 
-    <UFormField :label="`${t('wizard_weekly_volume')} (${t('wizard_hours_per_week')})`">
-      <UInput v-model.number="volumeHours" type="number" min="1" max="40" step="0.5" />
-    </UFormField>
+      <UFormField :label="`${t('wizard_weekly_volume')} (${t('wizard_hours_per_week')})`">
+        <UInput v-model.number="volumeHours" type="number" min="1" max="40" step="0.5" />
+      </UFormField>
 
-    <UFormField :label="t('wizard_recovery_cycle')">
-      <USelect v-model="recoveryRhythm" :items="rhythmOptions" class="w-full" />
-    </UFormField>
+      <UFormField :label="t('wizard_recovery_cycle')">
+        <USelect
+          v-model="recoveryRhythm"
+          :items="rhythmOptions"
+          :disabled="isLocked"
+          class="w-full"
+        />
+      </UFormField>
 
-    <UFormField :label="t('wizard_training_approach')">
-      <USelect v-model="strategy" :items="strategyOptions" class="w-full" />
-    </UFormField>
+      <UFormField :label="t('wizard_training_approach')">
+        <USelect v-model="strategy" :items="strategyOptions" :disabled="isLocked" class="w-full" />
+      </UFormField>
 
-    <UFormField :label="t('wizard_custom_instructions')">
-      <UTextarea
-        v-model="customInstructions"
-        :placeholder="t('wizard_instructions_placeholder')"
-        :maxlength="5000"
-        :rows="4"
-        class="w-full"
-      />
-    </UFormField>
+      <UFormField :label="t('wizard_custom_instructions')">
+        <UTextarea
+          v-model="customInstructions"
+          :placeholder="t('wizard_instructions_placeholder')"
+          :maxlength="5000"
+          :rows="4"
+          class="w-full"
+        />
+      </UFormField>
 
-    <div>
-      <UButton
-        color="neutral"
-        variant="outline"
-        icon="i-ph-calendar-dots-bold"
-        :loading="loadingAvailability"
-        :aria-expanded="showAvailability"
-        @click="
-          () => {
-            void toggleAvailability()
-          }
-        "
-      >
-        {{ t('settings_availability') }}
-      </UButton>
-      <AvailabilitySettings
-        v-if="availability"
-        v-show="showAvailability"
-        ref="availabilityForm"
-        class="mt-4"
-        :initial-availability="availability"
-        :loading="savingAvailability"
-        @save="
-          (days: any[]) => {
-            void saveAvailability(days)
-          }
-        "
-      />
-    </div>
+      <div>
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-ph-calendar-dots-bold"
+          :loading="loadingAvailability"
+          :aria-expanded="showAvailability"
+          @click="
+            () => {
+              void toggleAvailability()
+            }
+          "
+        >
+          {{ t('settings_availability') }}
+        </UButton>
+        <AvailabilitySettings
+          v-if="availability"
+          v-show="showAvailability"
+          ref="availabilityForm"
+          class="mt-4"
+          :initial-availability="availability"
+          :loading="savingAvailability"
+          @save="
+            (days: any[]) => {
+              void saveAvailability(days)
+            }
+          "
+        />
+      </div>
+    </fieldset>
 
     <div class="flex flex-wrap justify-end gap-2">
       <UButton
@@ -194,6 +203,7 @@
   const availabilityForm = ref<InstanceType<typeof AvailabilitySettings> | null>(null)
   const loadingAvailability = ref(false)
   const savingAvailability = ref(false)
+  const isLocked = computed(() => saving.value || savingAvailability.value)
 
   async function toggleAvailability() {
     // Collapsing only hides the editor, so that its changes are still saved

@@ -212,7 +212,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (reportConfig) {
-    reportData.analysisJson = { _customConfig: reportConfig }
+    reportData.analysisJson = { _customConfig: reportConfig, timezone }
   }
 
   const report = await createReportWithinAllowance(reportData, quotaOperation, (options) =>
@@ -230,6 +230,7 @@ export default defineEventHandler(async (event) => {
         {
           userId,
           reportId: report.id,
+          timezone,
           templateId: resolvedTemplateId
         },
         {
@@ -244,6 +245,7 @@ export default defineEventHandler(async (event) => {
         {
           userId,
           reportId: report.id,
+          timezone,
           config: reportConfig
         },
         {
@@ -256,7 +258,8 @@ export default defineEventHandler(async (event) => {
         'analyze-last-3-nutrition',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,
@@ -268,7 +271,8 @@ export default defineEventHandler(async (event) => {
         'analyze-last-7-nutrition',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,
@@ -281,7 +285,8 @@ export default defineEventHandler(async (event) => {
         'generate-weekly-report',
         {
           userId,
-          reportId: report.id
+          reportId: report.id,
+          timezone
         },
         {
           concurrencyKey: userId,

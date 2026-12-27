@@ -179,7 +179,10 @@
         </h2>
       </template>
 
-      <div v-if="entries.length > 0" class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div
+        v-if="entries.length > 0 || isFiltered"
+        class="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2"
+      >
         <UFormField :label="t('measurements_form_measurement')">
           <USelectMenu
             v-model="historyMetricFilter"
@@ -311,7 +314,22 @@
         </div>
       </div>
       <USkeleton v-if="loading" class="h-24 w-full" />
-      <p v-else-if="entries.length === 0" class="text-sm text-muted">
+      <div v-else-if="loadFailed" class="space-y-3 pt-4">
+        <p class="text-sm text-muted">{{ t('measurements_toast_load_failed_desc') }}</p>
+        <UButton
+          data-testid="measurements-retry"
+          color="neutral"
+          variant="outline"
+          @click="
+            () => {
+              void loadHistory()
+            }
+          "
+        >
+          {{ $t({ key: 'retry', ns: 'common' }) }}
+        </UButton>
+      </div>
+      <p v-else-if="entries.length === 0 && !isFiltered" class="text-sm text-muted">
         {{ t('measurements_empty_history') }}
       </p>
       <p v-else-if="filteredEntries.length === 0" class="text-sm text-muted">
@@ -325,7 +343,7 @@
       :description="t('measurements_modal_edit_desc')"
     >
       <template #body>
-        <div class="space-y-4">
+        <fieldset :disabled="savingEdit" class="min-w-0 space-y-4">
           <div>
             <p class="text-sm font-medium text-highlighted">
               {{ editingEntry ? formatMetricName(editingEntry) : '' }}
@@ -373,7 +391,7 @@
               class="w-full"
             />
           </UFormField>
-        </div>
+        </fieldset>
       </template>
 
       <template #footer>
@@ -407,6 +425,7 @@
 <script setup lang="ts">
   import { measurementSourceLabel, normalizeSourceKey } from '~/utils/measurement-source'
   import { safeRandomUUID } from '~/utils/uuid'
+  import { localTimeInstant } from '~/utils/local-time'
   import { useTranslate } from '@tolgee/vue'
   import { profileSettingsCardUi } from '~/utils/mobile-surface-ui'
   import { parseNumberInput } from '~/utils/number-format'
@@ -422,7 +441,7 @@
   }
 
   const toast = useToast()
-  const { formatDateUTC, formatUserDate, getUserDateFromLocal, timezone } = useFormat()
+  const { formatDateUTC, formatUserDate, timezone } = useFormat()
   const emit = defineEmits<{ changed: [] }>()
   const userStore = useUserStore()
   const PAGE_SIZE = 250
@@ -493,6 +512,10 @@
   const notes = ref('')
   const historyMetricFilter = ref('all')
   const historySourceFilter = ref('all')
+  const isFiltered = computed(
+    () => historyMetricFilter.value !== 'all' || historySourceFilter.value !== 'all'
+  )
+  const loadFailed = ref(false)
   const saving = ref(false)
   const deletingId = ref<string | null>(null)
   const editingId = ref<string | null>(null)
@@ -510,7 +533,10 @@
   const editedValueKey = () =>
     JSON.stringify([parseNumberInput(editValue.value), editHeightFt.value, editHeightIn.value])
   // Entered and shown in the athlete's timezone, which may differ from the browser's.
-  const recordedAt = ref(toDateTimeLocalInput(new Date()))
+  const recordedAt = ref('')
+  // The text alone names two moments in the hour that the clocks repeat
+  let prefilled = { text: '', instant: new Date() }
+  prefillRecordedAt()
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
   const entries = ref<any[]>([])
   const latestMetricEntries = ref<Record<string, any>>({})
@@ -686,10 +712,12 @@
   async function loadHistory() {
     hasMoreEntries.value = false
     nextCursor.value = null
+    loadFailed.value = false
     try {
       await refreshMeasurements()
     } catch (error: any) {
       console.error('Failed to load body measurements', error)
+      loadFailed.value = true
       toast.add({
         title: tr('measurements_toast_load_failed_title', 'Load Failed'),
         description:
@@ -787,6 +815,13 @@
       return Number((displayValue * 2.54).toFixed(2))
     }
     return displayValue
+  }
+
+  function prefillRecordedAt() {
+    const instant = new Date()
+    instant.setSeconds(0, 0)
+    prefilled = { text: toDateTimeLocalInput(instant), instant }
+    recordedAt.value = prefilled.text
   }
 
   function toDateTimeLocalInput(date: Date) {
@@ -913,9 +948,22 @@
         : fromDisplayValue(entered!, buildMetricKey(), selectedUnit.value)
 
       const metricKey = buildMetricKey()
-      const measuredAt = getUserDateFromLocal(
-        ...(recordedAt.value.split('T') as [string, string])
-      ).toISOString()
+      const [day, time] = recordedAt.value.split('T') as [string, string]
+      const instant =
+        recordedAt.value === prefilled.text
+          ? prefilled.instant
+          : localTimeInstant(day, time, timezone.value)
+      if (!instant) {
+        toast.add({
+          title: t.value('measurements_toast_save_failed_title'),
+          description: t.value(
+            time ? 'measurements_toast_skipped_time_desc' : 'measurements_toast_save_failed_desc'
+          ),
+          color: 'error'
+        })
+        return
+      }
+      const measuredAt = instant.toISOString()
 
       await $fetch<any, string & {}>('/api/body-measurements', {
         method: 'POST',
@@ -937,15 +985,16 @@
       customUnitKind.value = 'cm'
       heightFt.value = null
       heightIn.value = null
-      recordedAt.value = toDateTimeLocalInput(new Date())
-      if (selectedMetric.value === 'weight') emit('changed')
-      await refreshMeasurements()
+      prefillRecordedAt()
+      if (metricKey === 'weight') emit('changed')
 
       toast.add({
         title: t.value('measurements_toast_added_title'),
         description: t.value('measurements_toast_added_desc'),
         color: 'success'
       })
+      // It reports its own failure, and the form is free again without it
+      void loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_save_failed_title'),
@@ -968,12 +1017,12 @@
       })
 
       if (entry.metricKey === 'weight') emit('changed')
-      await refreshMeasurements()
       toast.add({
         title: t.value('measurements_toast_deleted_title'),
         description: t.value('measurements_toast_deleted_desc'),
         color: 'success'
       })
+      await loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_delete_failed_title'),
@@ -985,8 +1034,11 @@
     }
   }
 
+  // Tells a save whether the dialog still shows what it was sent from
+  let editSession = 0
+
   function openEditModal(entry: any) {
-    editingId.value = entry.id
+    editSession++
     editingEntry.value = entry
     editNotes.value = entry.notes || ''
     if (entry.metricKey === 'height' && prefersImperialHeight.value) {
@@ -1020,12 +1072,15 @@
       return
     }
 
+    const entry = editingEntry.value
+    const session = editSession
     savingEdit.value = true
+    editingId.value = entry.id
     try {
       const nextValue = imperialHeight
         ? ftInToCm(Number(editHeightFt.value), Number(editHeightIn.value))
-        : fromDisplayValue(entered!, editingEntry.value.metricKey, editingEntry.value.unit)
-      await $fetch<any, string & {}>(`/api/body-measurements/${editingEntry.value.id}`, {
+        : fromDisplayValue(entered!, entry.metricKey, entry.unit)
+      await $fetch<any, string & {}>(`/api/body-measurements/${entry.id}`, {
         method: 'PATCH',
         body: {
           // Sending the rounded display value back would count as a correction
@@ -1034,14 +1089,14 @@
         }
       })
 
-      if (editingEntry.value.metricKey === 'weight') emit('changed')
-      await refreshMeasurements()
-      showEditModal.value = false
+      if (entry.metricKey === 'weight') emit('changed')
+      if (session === editSession) showEditModal.value = false
       toast.add({
         title: t.value('measurements_toast_updated_title'),
         description: t.value('measurements_toast_updated_desc'),
         color: 'success'
       })
+      await loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_update_failed_title'),

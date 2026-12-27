@@ -159,8 +159,8 @@ export const generateWeeklyReportTask = task({
   queue: userReportsQueue,
   run: async (
     /**
-     * `automatic`: started by weekly-summary.ts, not by the athlete. `timezone`: the one it counted
-     * the week in.
+     * `automatic`: started by weekly-summary.ts, not by the athlete. `timezone`: the one the week
+     * is counted in, which the athlete may have left since.
      */
     payload: { userId: string; reportId: string; automatic?: boolean; timezone?: string },
     context
@@ -398,7 +398,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           where: { id: reportId },
           data: {
             status: 'COMPLETED',
-            analysisJson: withRecordFigures(analysisJson, { workouts }) as any,
+            analysisJson: withRecordFigures(analysisJson, { workouts, timezone }) as any,
             modelVersion: aiSettings.aiModelPreference,
             dateRangeStart: startDate,
             dateRangeEnd: endDate,

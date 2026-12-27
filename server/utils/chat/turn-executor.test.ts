@@ -1144,7 +1144,12 @@ describe('executeChatTurn approval continuation', () => {
     await expect(context.refuseBeforeRun()).resolves.toMatchObject({ success: false })
     expect(context.refuseIfChanged({ id: 'day' })).toBe(refusal)
     expect(refuse).toHaveBeenCalledWith(
-      { toolName: pendingCall.toolName, args: pendingCall.args, targetHash: 'shown' },
+      {
+        toolName: pendingCall.toolName,
+        args: pendingCall.args,
+        targetHash: 'shown',
+        plannedWorkoutIds: ['ride']
+      },
       { id: 'day' }
     )
   })

@@ -115,7 +115,12 @@ describe('POST /api/plans/:id/save-template', () => {
                   distanceMeters: null,
                   workIntensity: null
                 }),
-                workout('structured', { durationSec: 3600, tss: 50, structuredWorkout: {} })
+                workout('structured', {
+                  durationSec: 3600,
+                  tss: 50,
+                  distanceMeters: 30000,
+                  structuredWorkout: {}
+                })
               ]
             }
           ]
@@ -141,8 +146,7 @@ describe('POST /api/plans/:id/save-template', () => {
       distanceMeters: null,
       workIntensity: null
     })
-    expect(structured).toMatchObject({ durationSec: 1200, tss: 20 })
-    expect(structured).not.toHaveProperty('distanceMeters')
+    expect(structured).toMatchObject({ durationSec: 1200, tss: 20, distanceMeters: 30000 })
   })
 
   it('saves templates as private and computes dayIndex using UTC weekday', async () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getServerSession } from '../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../utils/acting-as-athlete'
+import { recordConnection } from '../../utils/activity-source-status'
 import { fetchLiftosaurPrograms, LiftosaurApiError } from '../../utils/liftosaur'
 
 const connectLiftosaurSchema = z.object({
@@ -65,6 +66,8 @@ export default defineEventHandler(async (event) => {
         settings: true
       }
     })
+
+    await recordConnection(session.user.id, 'liftosaur')
 
     return { success: true, integration }
   } catch (error) {

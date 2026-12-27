@@ -19,7 +19,9 @@ import {
 const applyPlanSchema = z.object({
   startDate: z.string(),
   athleteId: z.string().optional(),
-  replaceFutureWorkouts: z.boolean().optional()
+  replaceFutureWorkouts: z.boolean().optional(),
+  // Keeps a repeated request from scheduling the plan twice.
+  activationId: z.string().uuid().nullish()
 })
 
 function normalizeStartDate(value: unknown) {
@@ -169,7 +171,10 @@ export default defineEventHandler(async (event) => {
   const { deletedCount, createdCount } = await schedulePreparedPlannedWorkouts(
     targetUserId,
     prepared,
-    body.replaceFutureWorkouts ? { replaceFrom: startDate > today ? startDate : today } : {}
+    {
+      ...(body.replaceFutureWorkouts && { replaceFrom: startDate > today ? startDate : today }),
+      ...(body.activationId && { scheduleId: body.activationId })
+    }
   )
 
   return {

@@ -26,6 +26,13 @@
       <USkeleton class="h-12 w-full" />
     </div>
 
+    <div v-else-if="!nutrition && loadFailed" class="space-y-2">
+      <p class="text-sm text-muted" role="alert">{{ tNutrition('detail_load_error') }}</p>
+      <UButton size="sm" color="neutral" variant="outline" @click="emit('refresh')">
+        {{ $t({ key: 'retry', ns: 'common' }) }}
+      </UButton>
+    </div>
+
     <div v-else-if="!nutrition" class="space-y-3">
       <p class="text-sm text-muted">{{ t('nutrition_fueling_empty_unlock') }}</p>
       <div class="flex gap-2">
@@ -150,6 +157,8 @@
     settings?: any
     weight?: number
     loading?: boolean
+    /** The journal of the day could not be read, which says nothing about whether there is one. */
+    loadFailed?: boolean
   }>()
 
   const emit = defineEmits<{
@@ -158,6 +167,7 @@
   }>()
 
   const { t } = useTranslate('dashboard')
+  const { t: tNutrition } = useTranslate('nutrition')
   const userStore = useUserStore()
   const { windowName } = useFuelingWindowName()
   const toast = useToast()

@@ -60,6 +60,12 @@ describe.each([
     expect(h.executeRaw).not.toHaveBeenCalled()
   })
 
+  it('is not counted again for a repeated request (CW-1508)', async () => {
+    h.create.mockResolvedValue({ success: true, workout: { id: 'workout-1' }, repeated: true })
+    await handler({ body, context: {} })
+    expect(h.executeRaw).not.toHaveBeenCalled()
+  })
+
   it('keeps the created workout when counting fails', async () => {
     h.executeRaw.mockRejectedValue(new Error('database busy'))
     await expect(handler({ body, context: {} })).resolves.toMatchObject({ success: true })

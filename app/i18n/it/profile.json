@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Definisci il tuo ritmo settimanale per aiutare il coach IA a pianificare i tuoi allenamenti in modo efficace.",
   "availability_header_title": "Programma di allenamento",
+  "availability_load_failed": "Impossibile caricare il tuo programma di allenamento.",
   "athlete_title": "Profilo atleta",
   "athlete_toast_copied_title": "Copiato",
   "athlete_toast_copied_description": "Link copiato negli appunti.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Valore mancante",
   "measurements_toast_save_failed_desc": "Impossibile salvare la misurazione.",
   "measurements_toast_save_failed_title": "Salvataggio non riuscito",
+  "measurements_toast_skipped_time_desc": "Quest'ora non esiste in quel giorno: gli orologi la saltano.",
   "measurements_toast_update_failed_desc": "Impossibile aggiornare la misurazione.",
   "measurements_toast_update_failed_title": "Aggiornamento non riuscito",
   "measurements_toast_updated_desc": "La misura è stata aggiornata.",

@@ -14,7 +14,7 @@ export async function triggerWorkoutDeduplicationIfEnabled(userId: string): Prom
   // one always follows. Imports in quick succession share it.
   await dispatchTask(
     'deduplicate-workouts',
-    { userId, dryRun: false, ...(!isEnabled && { analysisOnly: true }) },
+    { userId, dryRun: false, automatic: true, ...(!isEnabled && { analysisOnly: true }) },
     {
       concurrencyKey: userId,
       tags: [`user:${userId}`],

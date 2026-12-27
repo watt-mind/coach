@@ -183,6 +183,7 @@
 
   const { t } = useTranslate('events')
   const { formatLocalizedDate } = useLocalizedDate()
+  const { timezone } = useFormat()
   const { units, distanceUnit } = useDistanceUnits()
 
   const plan = ref<RacePlan | null>(null)
@@ -210,7 +211,11 @@
     return t.value('race_plan_basis_run', {
       distance: distanceLabel(basis.distanceM, 1),
       time: formatClock(basis.durationSec),
-      date: formatLocalizedDate(basis.workout.date, { month: 'short', day: 'numeric' })
+      date: formatLocalizedDate(basis.workout.date, {
+        month: 'short',
+        day: 'numeric',
+        timeZone: timezone.value
+      })
     })
   })
 

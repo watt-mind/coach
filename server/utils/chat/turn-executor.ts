@@ -1580,10 +1580,11 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
                     toolName,
                     args,
                     targetHash,
-                    isTargetUnknown
+                    isTargetUnknown,
+                    plannedWorkoutIds
                   }),
                 refuseIfChanged: (record: unknown) =>
-                  refuseChangedRecord({ toolName, args, targetHash }, record)
+                  refuseChangedRecord({ toolName, args, targetHash, plannedWorkoutIds }, record)
               }
             })
         )
