@@ -353,6 +353,43 @@ describe('generating a whole week and late answers', () => {
     )
   })
 
+  it('stops at the quota, also when another request of its group failed first', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.includes('/one/')) throw Object.assign(new Error('gone'), { statusCode: 404 })
+      if (url.includes('/two/')) throw Object.assign(new Error('Quota'), { statusCode: 403 })
+      return []
+    })
+    const ids = ['one', 'two', 'three', 'four']
+    const { vm } = await open(
+      [
+        week(
+          'a',
+          ids.map((id) => session(id))
+        )
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    expect(asked(request)).toEqual(['one', 'two', 'three'])
+    expect([...vm.pendingBatchStructureWorkoutIds]).toEqual(['three'])
+  })
+
+  it('does not list a removed session in the week opened meanwhile', async () => {
+    let finish!: (value: unknown) => void
+    const request = vi.fn((url: string) =>
+      url.endsWith('/unlink') ? new Promise((resolve) => (finish = resolve)) : Promise.resolve([])
+    )
+    const { wrapper, vm } = await open([week('a', [session('ride')]), week('b')], request)
+    vm.showIndependentWorkouts = true
+    const unlinking = vm.unlinkWorkout(session('ride'))
+    vm.selectedWeekId = 'b'
+    await wrapper.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve))
+    finish({})
+    await unlinking
+    expect(vm.visibleWorkouts).toEqual([])
+  })
+
   it('keeps the row busy when another workout finishes', async () => {
     const { vm } = await open([week('a', [session('mine')])])
     await vm.generateStructureForWorkout('mine')

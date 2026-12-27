@@ -466,6 +466,7 @@ export async function dispatchTask(
       jobOptions.delay = parseDelay(options.delay)
     }
 
+    if (jobOptions.jobId) await forgetCanceledRun(jobOptions.jobId)
     const job = await mainTaskQueue.add(
       taskIdentifier,
       {
@@ -867,6 +868,15 @@ async function rememberCanceledRun(rawId: string, userIds: string[]) {
     await getRedisConnection().set(canceledRunKey(rawId), userIds.join(','), 'EX', 7 * 86_400)
   } catch (error) {
     console.warn(`Failed to remember the cancellation of run ${rawId}:`, error)
+  }
+}
+
+/** A new run can take the ID of a cancelled one. */
+async function forgetCanceledRun(rawId: string) {
+  try {
+    await getRedisConnection().del(canceledRunKey(rawId))
+  } catch (error) {
+    console.warn(`Failed to forget the cancellation of run ${rawId}:`, error)
   }
 }
 

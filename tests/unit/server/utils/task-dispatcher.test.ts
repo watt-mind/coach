@@ -521,6 +521,31 @@ describe('Task Dispatcher Framework', () => {
         reason: 'ALREADY_RUNNING'
       })
     })
+
+    it('forgets a cancellation when a new run takes the same ID', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        del: async (key: string) => stored.delete(key),
+        zrem: vi.fn(),
+        srem: vi.fn()
+      } as any)
+      vi.mocked(mainTaskQueue.add).mockImplementation(
+        async (_name: any, _data: any, options: any) => ({ id: options.jobId }) as any
+      )
+      const dispatch = () => dispatchTask('ingest-strava', {}, { idempotencyKey: 'block-1' })
+      const { id } = await dispatch()
+      vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(
+        redisJob({ getState: vi.fn().mockResolvedValue('waiting') }) as any
+      )
+      await cancelTaskRun(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(true)
+
+      expect((await dispatch()).id).toBe(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(false)
+    })
   })
 
   it('uses the remaining work for an awaited child retry', async () => {

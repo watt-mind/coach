@@ -1934,8 +1934,11 @@
     }
   }
 
+  let sentQuickViewRefreshes = 0
+  let shownQuickViewRefresh = 0
   /** The open dialog holds its own copy, which has to follow changes made elsewhere. */
   async function refreshQuickView() {
+    const sent = ++sentQuickViewRefreshes
     const views = [
       {
         open: showPlannedWorkoutModal,
@@ -1959,7 +1962,10 @@
         if (!id) return
         try {
           const fresh = await $fetch<any, string & {}>(url(id))
-          if (open.value && selected.value?.id === id) selected.value = fresh
+          // A slow answer can be older than what is already shown.
+          if (sent < shownQuickViewRefresh || !open.value || selected.value?.id !== id) return
+          shownQuickViewRefresh = sent
+          selected.value = fresh
         } catch (error: any) {
           if (error?.statusCode !== 404 || selected.value?.id !== id) return
           open.value = false

@@ -1154,6 +1154,7 @@
   }
 
   async function unlinkWorkout(workout: any) {
+    const weekId = selectedWeekId.value
     try {
       console.log('[Dashboard] Unlinking workout', { workoutId: workout.id })
       await $fetch<any, string & {}>(`/api/workouts/planned/${workout.id}/unlink`, {
@@ -1161,7 +1162,7 @@
       })
 
       // Optimistically add to independent list if showing
-      if (showIndependentWorkouts.value) {
+      if (showIndependentWorkouts.value && selectedWeekId.value === weekId) {
         if (!independentWorkouts.value.some((w) => w.id === workout.id)) {
           independentWorkouts.value.push({ ...workout })
         }
@@ -1315,14 +1316,14 @@
       const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
 
       // Over the quota, no further request would be taken.
-      const stopped =
-        errors.length > 0 &&
+      const stopped = errors.some((error) =>
         handleQuotaError(
-          errors[0],
+          error,
           t.value('dashboard_batch_design'),
           t.value('dashboard_batch_limit'),
           'generate_structured_workout'
         )
+      )
       if (errors.length && !stopped) batchReason = serverError(errors[0])
 
       results.forEach((result, index) => {

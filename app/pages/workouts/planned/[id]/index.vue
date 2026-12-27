@@ -2813,21 +2813,25 @@
     try {
       const data: any = await ($fetch as any)(`/api/workouts/planned/${workoutId}`)
       // Also in the background: the page may show another workout by now.
+      if (requestId !== latestWorkoutRequest) return
       // A slow answer can be older than what is already shown.
-      if (requestId !== latestWorkoutRequest || sent < shownWorkoutFetch) return
-      shownWorkoutFetch = sent
-      workout.value = data.workout
+      const isOutdated = sent < shownWorkoutFetch
+      if (isOutdated && options.silent) return
+      if (!isOutdated) {
+        shownWorkoutFetch = sent
+        workout.value = data.workout
+        userFtp.value = data.userFtp
+        llmUsageId.value = data.llmUsageId
+        initialFeedback.value = data.initialFeedback
+        initialFeedbackText.value = data.initialFeedbackText
+        sportSettings.value = data.sportSettings
+        settingsStaleness.value = data.settingsStaleness
+        structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
+        workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      }
       loadError.value = null
       // The page was cleared for this load, so the editor starts again from the new workout.
-      if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
-      userFtp.value = data.userFtp
-      llmUsageId.value = data.llmUsageId
-      initialFeedback.value = data.initialFeedback
-      initialFeedbackText.value = data.initialFeedbackText
-      sportSettings.value = data.sportSettings
-      settingsStaleness.value = data.settingsStaleness
-      structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
-      workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      if (!options.silent && editedWorkout.value) editedWorkout.value = workout.value
 
       if (!options.silent) {
         void fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
