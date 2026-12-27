@@ -4,6 +4,7 @@ import { getReadinessScale } from '../../utils/readiness-scale'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import { attachStreamToWorkout } from '../../utils/repositories/workoutStreamRepository'
+import { toSleepHours } from '../../utils/wellness'
 import { resolveShareTokenAccessMode } from '../../utils/public-plans'
 import {
   sanitizeSharedNutrition,
@@ -216,6 +217,9 @@ export default defineEventHandler(async (event) => {
     })
     const [shown] = wellness ? await applyMeasurementCorrections(wellness.userId, [wellness]) : []
     data = shown ? sanitizeSharedWellness(shown) : null
+    // Some providers send sleepSecs only
+    const sleepHours = shown && toSleepHours(shown.sleepHours, shown.sleepSecs)
+    if (data && sleepHours != null) data.sleepHours = sleepHours
     if (data && wellness?.readiness != null) {
       const readinessScale = await getReadinessScale(wellness.userId)
       data.readinessOutOf = readinessOutOf(wellness.readiness, { ...wellness, readinessScale })

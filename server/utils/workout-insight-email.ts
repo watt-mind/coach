@@ -1,4 +1,9 @@
-import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import {
+  getEffectiveTss,
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
@@ -858,17 +863,18 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const generalFtp = workout.ftp || sportSettings?.ftp
   const ftp = (await findShownFtp(workout.userId, workout, generalFtp)) || undefined
   // The emails label this value TSS, so a TRIMP-only load is left out.
+  // A recorded 0 is a load; a workout without any has none.
   const emailTss =
-    getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
+    getStressScoreUnit(workout) === 'TSS' ? (getEffectiveTss(workout) ?? undefined) : undefined
   const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
-  const tss7d = windowWorkouts.reduce((sum, entry) => {
-    return entry.date >= start7d ? sum + getStressScore(entry) : sum
-  }, 0)
+  const lastWeek = windowWorkouts.filter((entry) => entry.date >= start7d)
+  const tss7d = lastWeek.reduce((sum, entry) => sum + getStressScore(entry), 0)
+  const hasWeekLoad = lastWeek.some((entry) => getEffectiveTss(entry) !== null)
   const weeklyTssBaseline28d = tss28d > 0 ? Math.round((tss28d / 4) * 10) / 10 : undefined
   const { loadContextLabel, loadContextBody, loadDeltaPct } = buildLoadContext(
     say,
-    tss7d > 0 ? Math.round(tss7d) : undefined,
+    hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d
   )
   const averageCadence = workoutCadence(workout, workout.averageCadence) || undefined
@@ -952,7 +958,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
     tss: emailTss,
     kilojoules: readWorkoutEnergy(workout).kilojoules || undefined,
     calories: readWorkoutEnergy(workout).calories || undefined,
-    tss7d: tss7d > 0 ? Math.round(tss7d) : undefined,
+    tss7d: hasWeekLoad ? Math.round(tss7d) : undefined,
     weeklyTssBaseline28d,
     loadContextLabel,
     loadContextBody,

@@ -243,3 +243,25 @@ it('exports links on reports belonging to this athlete', async () => {
     })
   )
 })
+
+it('exports the folders, favorites and sample weeks of the plan library', async () => {
+  const findMany = vi.fn(async () => [])
+  const collector = new UserUniverseCollector(
+    {
+      goal: { findMany },
+      event: { findMany },
+      trainingPlan: { findMany },
+      trainingPlanFolder: { findMany: vi.fn(async () => [{ id: 'f' }]) },
+      favoriteTrainingPlan: { findMany: vi.fn(async () => [{ id: 'fav' }]) },
+      weeklyTrainingPlan: { findMany }
+    },
+    'a'
+  )
+
+  const plans = await collector.collectPlans()
+
+  expect(plans).toMatchObject({ planFolders: [{ id: 'f' }], favoritePlans: [{ id: 'fav' }] })
+  expect(findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ include: expect.objectContaining({ sampleWeeks: true }) })
+  )
+})

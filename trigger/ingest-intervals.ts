@@ -1,7 +1,7 @@
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
-import type { Prisma } from '@prisma/client'
 import { withoutPendingHistory, withPendingHistory } from '../server/utils/sync-range'
+import { changeIntegrationSettings } from '../server/utils/integration-settings-write'
 import { userIngestionQueue } from './queues'
 import { prisma } from '../server/utils/db'
 import { IntervalsService } from '../server/utils/services/intervalsService'
@@ -81,13 +81,10 @@ export async function runIngestIntervals(
   // Update sync status. The row can be deleted between the fetch above and this
   // write if the user disconnects mid-flight — that is a clean skip, not a failure.
   // A long range is noted first, so that a retry after a failure asks for it again.
-  const pendingHistory = withPendingHistory(integration.settings, new Date(startDate))
-  if (
-    !(await writeSyncStatus(integration.id, {
-      syncStatus: 'SYNCING',
-      ...(pendingHistory && { settings: pendingHistory as Prisma.InputJsonValue })
-    }))
-  ) {
+  await changeIntegrationSettings(userId, 'intervals', (settings) =>
+    withPendingHistory(settings, new Date(startDate))
+  )
+  if (!(await writeSyncStatus(integration.id, { syncStatus: 'SYNCING' }))) {
     return integrationDisconnectedResult('Intervals.icu', payload)
   }
 
@@ -218,19 +215,15 @@ export async function runIngestIntervals(
     throw error
   }
 
-  // Read again: the athlete can change the settings during a long import.
-  const current = await prisma.integration.findUnique({
-    where: { id: integration.id },
-    select: { settings: true }
-  })
-  const settledSettings = withoutPendingHistory(current?.settings, new Date(startDate))
+  await changeIntegrationSettings(userId, 'intervals', (settings) =>
+    withoutPendingHistory(settings, new Date(startDate))
+  )
 
   await writeSyncStatus(integration.id, {
     syncStatus: 'SUCCESS',
     lastSyncAt: new Date(),
     errorMessage: null,
-    initialSyncCompleted: true,
-    ...(settledSettings && { settings: settledSettings as Prisma.InputJsonValue })
+    initialSyncCompleted: true
   })
 
   return result

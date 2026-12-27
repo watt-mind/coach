@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
 import { DELETED_SPORT_PROFILES_KEY } from '../../utils/deleted-sport-profiles'
+import { lockIntegrationSettings } from '../../utils/integration-settings-write'
 import { HISTORY_START_KEY, HISTORY_TRIES_KEY } from '../../utils/sync-range'
 
 defineRouteMeta({
@@ -70,38 +72,40 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Settings are replaced as a whole, so carry over what the server itself keeps there. The copy
-  // that the client read earlier can be out of date, for example from before an import ended.
-  let settings = body.settings
-  if (settings) {
-    const current = await prisma.integration.findUnique({
-      where: { userId_provider: { userId: (session.user as any).id, provider } },
-      select: { settings: true }
-    })
-    for (const key of [DELETED_SPORT_PROFILES_KEY, HISTORY_START_KEY, HISTORY_TRIES_KEY]) {
-      const { [key]: _sent, ...rest } = settings
-      const kept = (current?.settings as Record<string, any> | null)?.[key]
-      settings = kept ? { ...rest, [key]: kept } : rest
-    }
-  }
+  const userId = (session.user as any).id
+  const sent = body.settings
 
-  const integration = await prisma.integration.update({
-    where: {
-      userId_provider: {
-        userId: (session.user as any).id,
-        provider
+  const integration = await prisma.$transaction(async (tx) => {
+    // Settings are replaced as a whole, so carry over what the server itself keeps there. The copy
+    // that the client read earlier can be out of date, for example from before an import ended.
+    let settings = sent
+    if (settings) {
+      const current = await lockIntegrationSettings(tx, userId, provider)
+      for (const key of [DELETED_SPORT_PROFILES_KEY, HISTORY_START_KEY, HISTORY_TRIES_KEY]) {
+        const { [key]: _sent, ...rest } = settings
+        const kept = current?.[key]
+        settings = kept ? { ...rest, [key]: kept } : rest
       }
-    },
-    data: {
-      ingestWorkouts: body.ingestWorkouts,
-      settings
-    },
-    select: {
-      id: true,
-      provider: true,
-      ingestWorkouts: true,
-      settings: true
     }
+
+    return tx.integration.update({
+      where: {
+        userId_provider: {
+          userId,
+          provider
+        }
+      },
+      data: {
+        ingestWorkouts: body.ingestWorkouts,
+        settings
+      },
+      select: {
+        id: true,
+        provider: true,
+        ingestWorkouts: true,
+        settings: true
+      }
+    })
   })
 
   return {

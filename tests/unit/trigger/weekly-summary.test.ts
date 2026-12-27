@@ -18,8 +18,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: mocks.dispatch,
-  listTaskRunsForUser: mocks.runs,
-  getTaskRunOutcome: (status: string) => (status === 'QUEUED' ? 'running' : 'failed')
+  findActiveRunTags: mocks.runs
 }))
 vi.mock('../../../server/utils/quotas/engine', () => ({
   resolveEffectiveTierForUser: async () => 'PRO'
@@ -52,7 +51,7 @@ beforeEach(() => {
   mocks.users.mockResolvedValue([])
   mocks.entries.mockResolvedValue([])
   mocks.reports.mockResolvedValue([])
-  mocks.runs.mockResolvedValue([])
+  mocks.runs.mockResolvedValue(new Set())
   mocks.createEntry.mockResolvedValue({ id: 'entry-1' })
 })
 
@@ -120,10 +119,7 @@ it('leaves a requested report alone while its run still waits (CW-1490)', async 
     { id: 'waiting', userId: 'user-1' },
     { id: 'ended', userId: 'user-1' }
   ])
-  mocks.runs.mockResolvedValue([
-    { status: 'QUEUED', tags: ['user:user-1', 'report:waiting'] },
-    { status: 'FAILED', tags: ['user:user-1', 'report:ended'] }
-  ])
+  mocks.runs.mockResolvedValue(new Set(['report:waiting']))
 
   await run('2026-11-10T12:20:00Z')
 

@@ -410,3 +410,37 @@ describe('workout summary in the language of the athlete', () => {
     expect(props.loadContextBody).toContain('Belastungsrichtwert')
   })
 })
+
+describe('recorded zero load in the activity email', () => {
+  it('shows a TSS of 0 and compares a week of zeros with the training before', async () => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueWorkoutInsightEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce({
+      workoutAnalysis: true
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'UTC',
+      aiAutoAnalyzeWorkouts: true
+    } as any)
+    const today = { id: 'walk', userId: 'user', type: 'Ride', date: new Date(), tss: 0 }
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      ...today,
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.workout.findMany).mockResolvedValueOnce([
+      today,
+      { date: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), tss: 200 }
+    ] as any)
+    vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+
+    await queueWorkoutInsightEmail({ workoutId: 'walk', triggerType: 'on-analysis-ready' })
+
+    const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
+    expect(props).toMatchObject({ tss: 0, tss7d: 0, loadDeltaPct: -100 })
+  })
+})

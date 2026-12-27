@@ -45,6 +45,18 @@ describe('email templates', () => {
     expect(result.html).toContain('manage your email preferences')
   })
 
+  it('WorkoutAnalysisReady shows an adherence score and a load of zero', async () => {
+    const result = await render('WorkoutAnalysisReady.vue', {
+      workoutId: 'workout-1',
+      tss: 0,
+      adherenceScore: 0
+    })
+
+    const text = result.html.replace(/<!--.*?-->|<[^>]*>/gs, '')
+    expect(text).toContain('0/100')
+    expect(text).toContain('TSS')
+  })
+
   it('DailyRecommendation snapshot + unsubscribe footer', async () => {
     const result = await render('DailyRecommendation.vue', {
       name: 'Alex Athlete',

@@ -21,6 +21,13 @@ describe('getSyncStart', () => {
     expect(start({ provider: 'intervals', initialSyncCompleted: true })).toEqual(requested)
   })
 
+  it('gives up a first import that failed nine times, so that routine syncs work', () => {
+    const settings = { historySyncStart: '2025-03-20T00:00:00.000Z', historySyncTries: 9 }
+    expect(start({ provider: 'intervals', initialSyncCompleted: false, settings })).toEqual(
+      requested
+    )
+  })
+
   it('does not ask for the long window again when a later sync fails', () => {
     const failed = { provider: 'strava', lastSyncAt: day('2026-03-29'), syncStatus: 'FAILED' }
     expect(start(failed)).toEqual(requested)

@@ -12,14 +12,11 @@ import { prisma } from '../server/utils/db'
 import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import {
   AUTO_WEEKLY_SUMMARY_ACTION,
-  STALE_REPORT_MS
+  STALE_REPORT_MS,
+  STRANDED_REPORT_WINDOW_MS
 } from '../server/utils/quotas/report-allowance'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
-import {
-  dispatchTask,
-  getTaskRunOutcome,
-  listTaskRunsForUser
-} from '../server/utils/task-dispatcher'
+import { dispatchTask, findActiveRunTags } from '../server/utils/task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const AUDIT_ACTION = AUTO_WEEKLY_SUMMARY_ACTION
@@ -131,9 +128,6 @@ async function resumeSummaries(now: Date) {
   }
 }
 
-/** Older ones are left as they are, instead of changing the whole history at once. */
-const STRANDED_REPORT_WINDOW_MS = 7 * DAY_MS
-
 /**
  * Ends requested reports whose run was never queued, because the server stopped right after storing
  * them: the open page would wait for them forever. One whose run still waits, such as behind a long
@@ -160,9 +154,10 @@ async function failStrandedReports(now: Date) {
   const requested = stranded.filter((report) => !summaries.has(report.id))
   const waiting = new Set<string>()
   for (const userId of new Set(requested.map((report) => report.userId))) {
-    for (const { status, tags } of await listTaskRunsForUser(userId, 200)) {
-      if (getTaskRunOutcome(status) === 'running') tags?.forEach((tag) => waiting.add(tag))
-    }
+    const tags = requested
+      .filter((report) => report.userId === userId)
+      .map(({ id }) => `report:${id}`)
+    for (const tag of await findActiveRunTags(userId, tags)) waiting.add(tag)
   }
   const lost = requested.filter(({ id }) => !waiting.has(`report:${id}`))
   await prisma.report.updateMany({

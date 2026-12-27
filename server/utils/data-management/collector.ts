@@ -115,8 +115,15 @@ export class UserUniverseCollector {
             include: {
               weeks: true
             }
-          }
+          },
+          sampleWeeks: true
         }
+      }),
+      planFolders: await this.prisma.trainingPlanFolder.findMany({
+        where: { userId: this.userId }
+      }),
+      favoritePlans: await this.prisma.favoriteTrainingPlan.findMany({
+        where: { userId: this.userId }
       }),
       weeklyTrainingPlans: this.rows('weeklyTrainingPlan', DOCUMENT_BATCH_SIZE)
     }
