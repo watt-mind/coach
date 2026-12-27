@@ -12,6 +12,8 @@ import {
   getUserTimezone,
   formatUserDate,
   formatDateUTC,
+  formatUserTime,
+  parseDateTimeInTimezone,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
   getUserLocalDate
@@ -809,6 +811,12 @@ ${formatAthleteIdentity(athlete)}
         prompt += `  ${index + 1}. ${itemName}`
         if (itemAmount) prompt += ` (${itemAmount})`
         if (item.product_brand) prompt += ` - ${item.product_brand}`
+        const at = parseDateTimeInTimezone(
+          item.logged_at || item.date,
+          timezone,
+          nutritionData.date
+        )
+        if (at) prompt += ` at ${formatUserTime(at, timezone)}`
         prompt += '\n'
 
         // Aggregate macros
@@ -832,7 +840,8 @@ ${formatAthleteIdentity(athlete)}
       ? 'No meal data logged. Only daily totals are available.\n'
       : 'No meal data logged. What the athlete ate is unknown; it does not mean that they ate nothing.\n'
   } else {
-    prompt += `\n**Total Meals Logged**: ${mealCount} meals with ${totalItems} food items\n`
+    // A category, the snacks above all, can hold food from several times of the day
+    prompt += `\n**Total Logged**: ${totalItems} food items in ${mealCount} of the ${MEALS.length} meal categories. These are categories, not a count of how often the athlete ate: tell that from the times of the items, where they have one.\n`
   }
 
   if (nutritionData.workouts?.length) {

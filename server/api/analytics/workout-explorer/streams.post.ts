@@ -23,6 +23,7 @@ import { formatUserDate } from '../../../utils/date'
 import { hasReading, toStreamReadings } from '../../../../shared/stream-readings'
 import { findWorkoutFtp } from '../../../utils/workout-ftp'
 import { measuredPower } from '../../../../shared/power-gaps'
+import { measuredAltitude } from '../../../../shared/altitude-gaps'
 import { toCanonicalCadenceStream } from '../../../../shared/cadence'
 import { sampleCoverageSeconds } from '../../../../shared/sample-clock'
 
@@ -282,8 +283,13 @@ export default defineEventHandler(async (event) => {
 
   function resolveFieldValues(field: string): (number | null)[] {
     if (rawFields.includes(field)) {
+      const stored = (workout!.streams as any)[field]
       let values = toStreamReadings(
-        field === 'watts' ? rawStreams.watts : (workout!.streams as any)[field],
+        field === 'watts'
+          ? rawStreams.watts
+          : field === 'altitude'
+            ? measuredAltitude(stored)
+            : stored,
         field
       )
       if (field === 'velocity') {

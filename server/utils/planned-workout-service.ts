@@ -286,8 +286,9 @@ export async function preparePlannedWorkoutForUser(
     description: body.description || '',
     type: body.type || 'Ride',
     category: body.category,
-    // A rest day or a note lasts no time; anything else without a duration counts as an hour.
-    durationSec: hasNoDuration(body) && body.durationSec === 0 ? 0 : body.durationSec || 3600,
+    // A rest day or a note lasts no time. Anything else without a duration counts as an hour, also
+    // with 0: that is what the calendars send for a session whose duration is not known.
+    durationSec: body.durationSec || (hasNoDuration(body) ? 0 : 3600),
     tss: body.tss,
     workIntensity: body.workIntensity,
     fuelingStrategy: body.fuelingStrategy || 'STANDARD',
@@ -1135,6 +1136,11 @@ export async function updatePlannedWorkoutForUser(
         })
       : { fields: {}, supersedesGeneration: false }
 
+  // The duration of a rest day or a note can go; for a session 0 means that it is not known.
+  const clearsDuration =
+    (body.duration_minutes ?? body.durationSec) === 0 &&
+    hasNoDuration({ type: body.type || existing.type, category: existing.category })
+
   const changes: Prisma.PlannedWorkoutUpdateInput = {
     ...structureEdit.fields,
     ...(adoptedEventId && { externalId: adoptedEventId }),
@@ -1148,6 +1154,7 @@ export async function updatePlannedWorkoutForUser(
     ...(body.durationSec && !body.structuredWorkout && { durationSec: body.durationSec }),
     ...(body.duration_minutes &&
       !body.structuredWorkout && { durationSec: body.duration_minutes * 60 }),
+    ...(clearsDuration && !body.structuredWorkout && { durationSec: 0 }),
     ...(body.tss !== undefined && !body.structuredWorkout && { tss: body.tss }),
     ...(body.workIntensity !== undefined &&
       !body.structuredWorkout && { workIntensity: body.workIntensity }),

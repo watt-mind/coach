@@ -296,6 +296,20 @@ describe('workout explorer summaries without some readings (CW-1431)', () => {
     expect(radar.datasets[0].data[radar.labels.indexOf('Pedaling')]).toBeNull()
   })
 
+  it('leaves the time without a power meter out of the halves, but not coasting', async () => {
+    const seconds = Array.from({ length: 3600 }, (_, i) => i)
+    state.streams = {
+      time: seconds,
+      watts: seconds.map((s) => ((s >= 600 && s < 1200) || s >= 2700 ? 0 : 200)),
+      heartrate: seconds.map(() => 150),
+      extrasMeta: { powerReadings: { gaps: [[600, 1199]] } }
+    }
+
+    const split = await advanced('half_split_power_hr')
+
+    expect(split.datasets[0].data).toEqual([200, 100])
+  })
+
   it('leaves heart rate dropouts out of the halves', async () => {
     const seconds = Array.from({ length: 60 }, (_, i) => i)
     state.streams = {

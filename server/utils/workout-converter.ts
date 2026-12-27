@@ -519,6 +519,11 @@ function isStepInstruction(line: string, workout: WorkoutData) {
   )
 }
 
+/** Two decimals, or up to four where a second needs them. */
+function courseMinutes(minutes: number): string {
+  return minutes.toFixed(4).replace(/0{1,2}$/, '')
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
     if (hasStepTarget(workout.steps, 'heartRate')) assertHasPowerTargets(workout)
@@ -757,8 +762,8 @@ export const WorkoutConverter = {
 
       // Add points
       // Format: Time(min) Value(%)
-      lines.push(`${currentTime.toFixed(2)}	${startPercent.toFixed(0)}`)
-      lines.push(`${endTime.toFixed(2)}	${endPercent.toFixed(0)}`)
+      lines.push(`${courseMinutes(currentTime)}	${startPercent.toFixed(0)}`)
+      lines.push(`${courseMinutes(endTime)}	${endPercent.toFixed(0)}`)
 
       currentTime = endTime
     })
@@ -805,8 +810,8 @@ export const WorkoutConverter = {
       }
 
       // Add points
-      lines.push(`${currentTime.toFixed(2)}	${Math.round(startWatts)}`)
-      lines.push(`${endTime.toFixed(2)}	${Math.round(endWatts)}`)
+      lines.push(`${courseMinutes(currentTime)}	${Math.round(startWatts)}`)
+      lines.push(`${courseMinutes(endTime)}	${Math.round(endWatts)}`)
 
       currentTime = endTime
     })
