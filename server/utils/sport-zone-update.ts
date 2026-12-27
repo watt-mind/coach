@@ -12,7 +12,7 @@ import {
   calculateProfileHrZones
 } from './zones'
 
-const sameZones = (a: any, b: any) =>
+export const sameZones = (a: any, b: any) =>
   Array.isArray(a) &&
   Array.isArray(b) &&
   a.length === b.length &&

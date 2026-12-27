@@ -8,7 +8,7 @@ import {
 } from '../../../../../server/utils/services/wellnessEventService'
 
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { calendarNote: { findMany: vi.fn() } }
+  prisma: { calendarNote: { findMany: vi.fn() }, athleteJourneyEvent: { findMany: vi.fn() } }
 }))
 vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
   wellnessRepository: { getForUser: vi.fn(async () => []) }
@@ -148,6 +148,34 @@ describe('the injury field of a day', () => {
       await import('../../../../../server/utils/repositories/wellnessRepository')
     expect(vi.mocked(wellnessRepository.getForUser).mock.lastCall![1]!.select).toMatchObject({
       injury: true
+    })
+  })
+})
+
+describe('logged events in the prompts', () => {
+  it('lists a logged illness with its severity on the athlete day', async () => {
+    vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
+    vi.mocked(prisma.athleteJourneyEvent.findMany).mockResolvedValue([
+      {
+        id: 'e1',
+        timestamp: new Date('2026-03-06T05:00:00Z'),
+        eventType: 'WELLNESS_CHECK',
+        category: 'FATIGUE',
+        severity: 9,
+        description: 'Fever since Monday'
+      }
+    ] as any)
+    const range = { startDate: new Date('2026-03-01'), endDate: new Date('2026-03-05') }
+
+    expect(await getWellnessEventOverlaysForUser('user-1', range)).toEqual([])
+    const events = await getWellnessEventOverlaysForUser('user-1', {
+      ...range,
+      loggedEventsTimezone: 'Pacific/Honolulu'
+    })
+    const [active] = getActiveWellnessEventsForDate(events, new Date('2026-03-05'))
+    expect(active).toMatchObject({
+      label: 'Illness, severity 9/10',
+      description: 'Fever since Monday'
     })
   })
 })

@@ -16,6 +16,7 @@ import {
   type RaceEffort,
   type RacePlan
 } from '../../shared/race-plan'
+import { adaptiveSport } from '../../shared/adaptive-sports'
 import { getEndOfDayUTC, getUserLocalDate, getUserTimezone } from './date'
 import { prisma } from './db'
 import { getUserNutritionSettings } from './nutrition/settings'
@@ -134,7 +135,7 @@ export async function buildRacePlan(
   }
   const plan: RacePlan = {
     prediction: null,
-    noPrediction: sport === 'RUN' ? noPredictionReason(race) : null,
+    noPrediction: null,
     target: null,
     unlikelyDuration: null,
     sections: [],
@@ -144,7 +145,10 @@ export async function buildRacePlan(
   }
 
   const distanceM = raceDistance(race)
-  if (sport === 'RUN' && !plan.noPrediction && distanceM) {
+  // Running history says nothing about a wheelchair race, which still gets fueling and its week.
+  const isOnFoot = sport === 'RUN' && !adaptiveSport(`${event.type} ${event.subType}`)
+  if (isOnFoot) plan.noPrediction = noPredictionReason(race)
+  if (isOnFoot && !plan.noPrediction && distanceM) {
     const [{ efforts, longestRunM }, settings] = await Promise.all([
       recentRunEfforts(user.id, now, timezone),
       sportSettingsRepository.getForActivityType(user.id, 'Run', undefined, {

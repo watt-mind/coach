@@ -30,6 +30,8 @@ export const SPORT_SETTING_ERRORS: Record<SportSettingField, string> = {
 
 export const LTHR_ABOVE_MAX_HR_ERROR =
   'The threshold heart rate must not be higher than the maximum heart rate.'
+export const ZONE_BOUNDS_ERROR =
+  'Each zone needs a lower and an upper limit, in ascending order and without overlaps.'
 export const THRESHOLD_PACE_ERROR =
   'This threshold pace cannot be right for this sport. Check the pace and its unit.'
 

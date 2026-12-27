@@ -62,8 +62,8 @@ export default defineEventHandler(async (event) => {
 
   await assertQuotaAllowed(
     (session.user as any).id,
-    'workout_analysis',
-    'Workout analysis quota exceeded. Please wait or upgrade your plan.',
+    'analyze_plan_adherence',
+    'Plan comparison quota exceeded. Please wait or upgrade your plan.',
     event
   )
 

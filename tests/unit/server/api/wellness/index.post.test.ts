@@ -21,7 +21,7 @@ vi.mock('../../../../../server/utils/repositories/wellnessRepository', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     oAuthApp: { findUnique: vi.fn() },
-    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    wellness: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     dailyMetric: { findMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
     bodyMeasurementEntry: {
@@ -132,6 +132,23 @@ describe('POST /api/wellness measurement attribution', () => {
 
     await upload({ weight: 610, sleepHours: 7 }, { authType: 'session' })
     expect(wellnessRepository.upsert).toHaveBeenCalled()
+  })
+
+  it('checks one blood pressure value against the stored other one', async () => {
+    vi.mocked(prisma.wellness.findUnique).mockResolvedValue({
+      systolic: 120,
+      diastolic: 80
+    } as any)
+
+    await expect(upload({ systolic: 75 }, { authType: 'session' })).rejects.toMatchObject({
+      statusCode: 400
+    })
+    expect(wellnessRepository.upsert).not.toHaveBeenCalled()
+
+    await upload({ systolic: 75, hrv: 50 })
+    const saved = vi.mocked(wellnessRepository.upsert).mock.calls[0]![2] as any
+    expect(saved).toMatchObject({ hrv: 50 })
+    expect(saved.systolic).toBeUndefined()
   })
 
   it('records only the supplied metrics, including zero', async () => {

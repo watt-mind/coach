@@ -36,6 +36,8 @@ import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-sto
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import { findShownFtp, usesGeneralFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
+import { generatedWorkoutLabels } from '../server/utils/generated-workout-labels'
 import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
 const adHocWorkoutSchema = {
@@ -165,8 +167,10 @@ export async function runGenerateAdHocWorkout(
           weight: true,
           maxHr: true,
           aiPersona: true,
+          aiContext: true,
           distanceUnits: true,
           temperatureUnits: true,
+          language: true,
           defaultWorkoutStartTime: true
         }
       }),
@@ -197,11 +201,13 @@ export async function runGenerateAdHocWorkout(
     ])
   const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
+  const settings = withIndoorFtp(sportSettings, settingsType, user?.ftp)
+
   // Build Context
   const ftp = await findShownFtp(
     userId,
     { date: today, type: settingsType },
-    sportSettings?.ftp || user?.ftp
+    settings?.ftp || user?.ftp
   )
   let ftpContext = 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
   if (ftp) {
@@ -210,6 +216,9 @@ export async function runGenerateAdHocWorkout(
     ftpContext = `no threshold power for ${settingsType} (describe intensity by heart rate, pace or RPE, never in watts)`
   }
   let context = `Athlete: ${ftpContext}. Persona: ${user?.aiPersona || 'Supportive'}.\n${formatAthleteIdentity(user)}`
+  if (user?.aiContext) {
+    context += `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${user.aiContext}`
+  }
   if (todayMetric) {
     const sleepHours =
       todayMetric.sleepHours ??
@@ -227,7 +236,7 @@ export async function runGenerateAdHocWorkout(
       ? `for ${requestedType}`
       : 'and FTP for cycling, never to be used for another sport'
     context += `\n\nDEFINED ZONES ${scope} (Use these for intensity):\n`
-    context += formatSportZones(sportSettings, {
+    context += formatSportZones(settings!, {
       type: settingsType,
       ftp,
       distanceUnits: user?.distanceUnits
@@ -293,6 +302,7 @@ export async function runGenerateAdHocWorkout(
     - Use the athlete's defined zones/thresholds when setting intensity language.
     - Provide concise athlete-facing execution cues.
     - ${formatPromptDistanceUnitRule(user?.distanceUnits)}
+    - Write every text the athlete reads in ${user?.language || 'English'}. Keep type and intensity as the listed values.
     
     OUTPUT:
     JSON with title, description, type (${allowedTypes.join('/')}), durationMinutes, targetTss, intensity, objective, executionCues, and reasoning.`
@@ -323,6 +333,8 @@ export async function runGenerateAdHocWorkout(
   }
   const type = normalizeGeneratedWorkoutType(suggestion.type)
 
+  const labels = generatedWorkoutLabels(user?.language)
+
   // Create Planned Workout
   const workoutData = {
     id: workoutId,
@@ -336,11 +348,11 @@ export async function runGenerateAdHocWorkout(
       defaultStartTime: user?.defaultWorkoutStartTime
     }),
     title: suggestion.title,
-    description: `${suggestion.description}\n\nObjective: ${suggestion.objective}\n${
+    description: `${suggestion.description}\n\n${labels.objective}: ${suggestion.objective}\n${
       Array.isArray(suggestion.executionCues) && suggestion.executionCues.length > 0
-        ? `Execution Cues: ${suggestion.executionCues.join(' | ')}\n`
+        ? `${labels.cues}: ${suggestion.executionCues.join(' | ')}\n`
         : ''
-    }\nReasoning: ${suggestion.reasoningText}`,
+    }\n${labels.reasoning}: ${suggestion.reasoningText}`,
     type,
     durationSec: suggestion.durationMinutes * 60,
     tss: suggestion.targetTss,

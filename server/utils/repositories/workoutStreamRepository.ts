@@ -312,6 +312,18 @@ type ZoneSeries = {
 
 export interface FindManyByWorkoutIdsOptions {
   /**
+   * Throw when the database could not answer, for callers that conclude something from a missing
+   * recording. A row that can't be decoded is still left out: another attempt would not read it.
+   */
+  throwOnFailure?: boolean
+
+  /**
+   * Reads through this transaction. Only for `fields: []`. A failed query aborts the transaction, so
+   * use it with `throwOnFailure`.
+   */
+  tx?: Prisma.TransactionClient
+
+  /**
    * Extra columns to fetch beyond the mandatory baseline. When omitted
    * (undefined), every column is fetched -- this is the original/default
    * behavior and should be kept for callers that need full-fidelity stream
@@ -590,7 +602,8 @@ async function readV2Chunk(
   workoutIds: readonly string[],
   select: Record<string, true> | undefined,
   operation: string,
-  numericJson = false
+  numericJson = false,
+  throwOnFailure = false
 ): Promise<any[]> {
   if (workoutIds.length === 0) return []
   const findManyArgs = {
@@ -605,7 +618,10 @@ async function readV2Chunk(
     logStreamReadFailure(operation, 'WorkoutStreamV2', workoutIds, error)
     // Not a decode failure -> there is nothing for the repair read to fix, and
     // retrying a struggling database harder is the last thing it needs.
-    if (extractDecodeColumn(error) === null) return []
+    if (extractDecodeColumn(error) === null) {
+      if (throwOnFailure) throw error
+      return []
+    }
   }
 
   const columns = select ? Object.keys(select) : ALL_V2_COLUMNS
@@ -615,7 +631,10 @@ async function readV2Chunk(
     logStreamReadFailure(`${operation}:null-repair`, 'WorkoutStreamV2', workoutIds, error)
     // Same gate: per-row isolation only earns its N queries when the failure is
     // a decode error that a subset of the rows may not share.
-    if (extractDecodeColumn(error) === null) return []
+    if (extractDecodeColumn(error) === null) {
+      if (throwOnFailure) throw error
+      return []
+    }
   }
 
   const rows = await readInPairs(workoutIds, async (workoutId) => {
@@ -626,6 +645,7 @@ async function readV2Chunk(
       })
     } catch (error) {
       logStreamReadFailure(`${operation}:per-row`, 'WorkoutStreamV2', [workoutId], error)
+      if (throwOnFailure && extractDecodeColumn(error) === null) throw error
       return null
     }
   })
@@ -773,12 +793,14 @@ function toPresenceStream(row: StreamPresenceRow): NormalizedStream {
 async function findStreamPresenceByWorkoutIds(
   workoutIds: string[],
   /** Collects the workouts whose usable data is in the legacy V1 table. */
-  v1Ids?: Set<string>
+  v1Ids?: Set<string>,
+  throwOnFailure = false,
+  db: Pick<Prisma.TransactionClient, '$queryRaw'> = prisma
 ): Promise<Map<string, NormalizedStream>> {
   const result = new Map<string, NormalizedStream>()
 
   const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
-    prisma
+    db
       .$queryRaw<StreamPresenceRow[]>(
         Prisma.sql`
             SELECT "id", "workoutId", "createdAt", "updatedAt", ${V2_HAS_DATA_SQL} AS "hasData",
@@ -792,6 +814,7 @@ async function findStreamPresenceByWorkoutIds(
       )
       .catch((error) => {
         logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStreamV2', chunk, error)
+        if (throwOnFailure) throw error
         return [] as StreamPresenceRow[]
       })
   )
@@ -813,7 +836,7 @@ async function findStreamPresenceByWorkoutIds(
   if (missingIds.length === 0) return result
 
   const v1Chunks = await readInPairs(chunkArray(missingIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
-    prisma
+    db
       .$queryRaw<StreamPresenceRow[]>(
         Prisma.sql`
             SELECT "id", "workoutId", "createdAt", "updatedAt", ${V1_HAS_DATA_SQL} AS "hasData",
@@ -829,6 +852,7 @@ async function findStreamPresenceByWorkoutIds(
       )
       .catch((error) => {
         logStreamReadFailure('findStreamPresenceByWorkoutIds', 'WorkoutStream', chunk, error)
+        if (throwOnFailure) throw error
         return [] as StreamPresenceRow[]
       })
   )
@@ -848,14 +872,19 @@ export const workoutStreamRepository = {
     options?: FindManyByWorkoutIdsOptions
   ): Promise<NormalizedStream | null> {
     if (options?.series) {
-      const map = await this.findSeriesByWorkoutIds([workoutId], options.series)
+      const map = await this.findSeriesByWorkoutIds([workoutId], options.series, options)
       return map.get(workoutId) ?? null
     }
 
     const baselineOnly = options?.baselineOnly === true
     const fields = baselineOnly ? [] : options?.fields
     if (!baselineOnly && fields !== undefined && fields.length === 0) {
-      const presence = await findStreamPresenceByWorkoutIds([workoutId])
+      const presence = await findStreamPresenceByWorkoutIds(
+        [workoutId],
+        undefined,
+        options?.throwOnFailure,
+        options?.tx
+      )
       return presence.get(workoutId) ?? null
     }
 
@@ -863,7 +892,9 @@ export const workoutStreamRepository = {
     // readV2Chunk() falls back to the NULL-repairing raw read, so a row with
     // NULL array elements yields usable series instead of dropping through to
     // the (production-empty) V1 table and returning null. CW-453.
-    const [v2] = await normalizeV2Rows(await readV2Chunk([workoutId], v2Select, 'findByWorkoutId'))
+    const [v2] = await normalizeV2Rows(
+      await readV2Chunk([workoutId], v2Select, 'findByWorkoutId', false, options?.throwOnFailure)
+    )
     if (v2 && hasUsableStreamData(v2)) return v2
 
     const v1Select = buildV1Select(fields) as any
@@ -871,6 +902,7 @@ export const workoutStreamRepository = {
       .findUnique({ where: { workoutId }, ...(v1Select ? { select: v1Select } : {}) })
       .catch((error) => {
         logStreamReadFailure('findByWorkoutId', 'WorkoutStream', [workoutId], error)
+        if (options?.throwOnFailure) throw error
         return null
       })
     if (!v1) return null
@@ -903,7 +935,7 @@ export const workoutStreamRepository = {
     if (workoutIds.length === 0) return result
 
     if (options?.series) {
-      return this.findSeriesByWorkoutIds(workoutIds, options.series)
+      return this.findSeriesByWorkoutIds(workoutIds, options.series, options)
     }
 
     // `baselineOnly` wins over `fields`: it means "the mandatory baseline and
@@ -916,13 +948,20 @@ export const workoutStreamRepository = {
     // it in SQL instead of hauling six per-second arrays per workout across
     // the wire (CW-296).
     if (!baselineOnly && fields !== undefined && fields.length === 0) {
-      return findStreamPresenceByWorkoutIds(workoutIds)
+      return findStreamPresenceByWorkoutIds(
+        workoutIds,
+        undefined,
+        options?.throwOnFailure,
+        options?.tx
+      )
     }
 
     const v2Select = buildV2Select(fields)
 
     const v2Chunks = await readInPairs(chunkArray(workoutIds, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
-      readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds').then(normalizeV2Rows)
+      readV2Chunk(chunk, v2Select, 'findManyByWorkoutIds', false, options?.throwOnFailure).then(
+        normalizeV2Rows
+      )
     )
     const v2Records = v2Chunks.flat()
 
@@ -951,6 +990,7 @@ export const workoutStreamRepository = {
           })
           .catch((error) => {
             logStreamReadFailure('findManyByWorkoutIds', 'WorkoutStream', chunk, error)
+            if (options?.throwOnFailure) throw error
             return []
           })
       )
@@ -976,12 +1016,12 @@ export const workoutStreamRepository = {
   async findSeriesByWorkoutIds(
     workoutIds: string[],
     series: ReadonlyArray<WorkoutStreamSeriesField>,
-    options: { numericJson?: boolean } = {}
+    options: { numericJson?: boolean; throwOnFailure?: boolean } = {}
   ): Promise<Map<string, NormalizedStream>> {
     if (workoutIds.length === 0) return new Map()
 
     const v1Ids = new Set<string>()
-    const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids)
+    const streams = await findStreamPresenceByWorkoutIds(workoutIds, v1Ids, options.throwOnFailure)
     const v2Select: Record<string, true> = { workoutId: true }
     const v1Select: Record<string, true> = { workoutId: true }
     for (const column of series) {
@@ -1000,7 +1040,13 @@ export const workoutStreamRepository = {
     const v2Ids = [...streams.keys()].filter((id) => !v1Ids.has(id))
     const [v2Chunks, v1Chunks] = await Promise.all([
       readInPairs(chunkArray(v2Ids, WORKOUT_ID_CHUNK_SIZE), (chunk) =>
-        readV2Chunk(chunk, v2Select, 'findSeriesByWorkoutIds', options.numericJson)
+        readV2Chunk(
+          chunk,
+          v2Select,
+          'findSeriesByWorkoutIds',
+          options.numericJson,
+          options.throwOnFailure
+        )
       ),
       v1Ids.size
         ? readInPairs(chunkArray([...v1Ids], WORKOUT_ID_CHUNK_SIZE), (chunk) =>
@@ -1008,6 +1054,7 @@ export const workoutStreamRepository = {
               .findMany({ where: { workoutId: { in: chunk } }, select: v1Select as any })
               .catch((error) => {
                 logStreamReadFailure('findSeriesByWorkoutIds', 'WorkoutStream', chunk, error)
+                if (options.throwOnFailure) throw error
                 return []
               })
           )

@@ -96,6 +96,23 @@ describe('PlanSettingsForm (CW-1218)', () => {
     expect(wrapper.emitted('saved')).toEqual([[true]])
   })
 
+  it('keeps availability changes while the editor is collapsed', async () => {
+    const { vm, fetchMock } = await mountForm()
+    fetchMock.mockResolvedValueOnce([])
+    await vm.toggleAvailability()
+    await flushPromises()
+    const days = [{ dayOfWeek: 1, slots: [] }]
+    vm.availabilityForm.getChangedDays = () => days
+    await vm.toggleAvailability()
+    await flushPromises()
+
+    await vm.save(false)
+    expect(fetchMock.mock.calls[1]).toEqual([
+      '/api/availability',
+      { method: 'PATCH', body: { availability: days } }
+    ])
+  })
+
   it('does not accept an emptied volume', async () => {
     const { vm } = await mountForm()
     vm.volumeHours = ''

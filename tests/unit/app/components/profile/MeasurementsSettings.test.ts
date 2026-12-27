@@ -156,6 +156,20 @@ it('sends an entry again with its id and locks the form while saving', async () 
   wrapper.unmount()
 })
 
+it('tells the page after a saved measurement, so that the weight in effect is read again', async () => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'weight'
+  vm.value = 80
+  await vm.saveMeasurement()
+
+  expect(wrapper.emitted('changed')).toHaveLength(1)
+  wrapper.unmount()
+})
+
 it('starts a new history page when filtering for an older measurement', async () => {
   const height = { metricKey: 'height', source: 'manual_edit', value: 180, unit: 'cm' }
   const fetch = vi

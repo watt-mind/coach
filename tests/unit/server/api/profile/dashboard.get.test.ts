@@ -108,6 +108,7 @@ describe('GET /api/profile/dashboard', () => {
     vi.mocked(prisma.integration.findMany).mockResolvedValue([] as any)
     vi.mocked(prisma.oAuthConsent.findMany).mockResolvedValue([] as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValue([])
   })
 
   it('keeps the interface locale separate from the coaching language', async () => {

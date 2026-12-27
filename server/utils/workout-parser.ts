@@ -174,8 +174,23 @@ function isUnclearSet(text: string, step: ParsedWorkoutStep, isSwim: boolean) {
 /** "8 %" is the grade of a climb. "80 %" is a target. */
 const SMALL_PERCENTAGE = /(?<![\d.,])1?\d(?:[.,]\d+)?\s+%/g
 
+/** A share that says what it is of, as in "90% HR". One kept in a name has a hyphen: "90-% HR". */
+const LABELLED_SHARE =
+  /(ramp\s+)?(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*%?\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%\s*(ftp|lthr|hr|pace)\b(?!-)/gi
+
+const LABEL_IN_FRONT = String.raw`\b(ftp|lthr|hr|pace)\s*[:@]?\s*(\d+(?:[.,]\d+)?(?:\s*%?\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*%)`
+/** "HR 85% FTP 90%". Not "Threshold pace 90% LTHR", where the label of the share is behind it. */
+const LABELS_IN_FRONT = new RegExp(
+  String.raw`(?<!%\s*)${LABEL_IN_FRONT}(?:[\s,;/+&]*${LABEL_IN_FRONT})*(?!\s*(?:ftp|lthr|hr|pace)\b)`,
+  'gi'
+)
+
+/** Watts per kilo are no target that a step can hold. In brackets they only explain one. */
+const PER_KILO = /\d\s*w(?:atts?)?\s*\/\s*kg\b/i
+
 /** Whether a target was left in the name: all of it, or the other end of a ramp. */
 function hasUnreadTarget({ name, power, heartRate, pace, rpe }: ParsedWorkoutStep) {
+  if (PER_KILO.test((name || '').replace(/\([^)]*\)/g, ' '))) return true
   if ((power || heartRate || pace || rpe) && !/\bramp\b/i.test(name || '')) return false
   const text = (name || '').replace(SMALL_PERCENTAGE, ' ')
   // Cadence is no intensity, and the name can repeat it.
@@ -513,6 +528,10 @@ export const WorkoutParser = {
     const sport = normalizeWorkoutSport(options?.workoutType)
     const isRun = sport === 'run'
     const isRide = sport === 'ride' || !options?.workoutType
+    text = text.replace(LABELS_IN_FRONT, (shares) =>
+      shares.replace(new RegExp(LABEL_IN_FRONT, 'gi'), '$2 $1')
+    )
+    const labelledShares = [...text.matchAll(LABELLED_SHARE)]
     text = normalizeNumbers(text, isSwim, isRide)
     const originalText = text
     const step: ParsedWorkoutStep = {
@@ -652,8 +671,9 @@ export const WorkoutParser = {
     // Percentage: "50%", "ramp 50-70%", "50-70%"
     // The label behind the percentage decides; other words on the line are only a fallback.
     const percentLabel = (match: RegExpMatchArray) => {
-      const behind = text.slice(match.index! + match[0].length).match(/^\s*(lthr|hr|pace)\b/i)
-      const label = behind?.[1] || text.match(/\b(lthr|hr|pace)\b(?!-)/i)?.[1]
+      const behind = text.slice(match.index! + match[0].length).match(/^\s*(ftp|lthr|hr|pace)\b/i)
+      // The label of another percentage, as in "80% 90% LTHR", is not one for this.
+      const label = behind?.[1] || text.match(/(?<!\d-?%\s*)\b(lthr|hr|pace)\b(?!-)/i)?.[1]
       return label?.toLowerCase()
     }
     const rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
@@ -716,6 +736,34 @@ export const WorkoutParser = {
     } else if (bpmMatch) {
       step.heartRate = { value: parseInt(bpmMatch[1] || '0', 10), units: 'bpm' }
       text = text.replace(bpmMatch[0] || '', '').trim()
+    }
+
+    // A second target of another kind, as in "80% FTP 90% HR" or "70% LTHR 80% Pace"
+    for (const [, ramp, from, to, label] of labelledShares) {
+      const kind = label!.toLowerCase()
+      const field = kind === 'ftp' ? 'power' : kind === 'pace' ? 'pace' : 'heartRate'
+      const written = [from!, to ?? from!].map((value) => value.replace(',', '.'))
+      const [start, end] = written.map((value) => Math.round(Number(value)) / 100) as [
+        number,
+        number
+      ]
+      // A small share is the grade of a climb or the like.
+      if (step[field] || start < 0.2) continue
+      const units = kind === 'ftp' ? '%' : kind === 'pace' ? 'Pace' : kind === 'hr' ? 'HR' : 'LTHR'
+      step[field] = to
+        ? { range: { start, end }, ramp: Boolean(ramp), units }
+        : { value: start, units }
+      // It was kept in the name, as only the first percentage is read above. Decimals are too.
+      const share = (to ? written : written.slice(0, 1)).map(
+        (value) => `(?:${value.replace('.', String.raw`\.`)}|${Math.round(Number(value))})`
+      )
+      text = text.replace(
+        new RegExp(
+          String.raw`(?:ramp\s+)?(?<![\d.])${share.join(String.raw`-?\s*%?\s*[-–]\s*`)}-?\s*%`,
+          'i'
+        ),
+        ''
+      )
     }
 
     // The serializer writes an effort where a step has nothing else.

@@ -5,8 +5,7 @@ import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { normalizeTSS } from '../normalize-tss'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
+import { hasEditedTss, isEstimatedTSS } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { refreshFuelingAfterImport, withFuelingRefresh } from '../nutrition/refresh-stored-fueling'
@@ -43,6 +42,7 @@ import {
   type FitData
 } from '../fit'
 import { completeLinkedPlan } from '../planned-workout-linking'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
@@ -610,6 +610,8 @@ export const GarminService = {
     const bodyComps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.bodyComps)
     const stress = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.stress)
     const userMetrics = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.userMetrics)
+    const pulseOx = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.pulseOx)
+    const respiration = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.respiration)
     const userId = integration.userId
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
@@ -622,6 +624,11 @@ export const GarminService = {
     if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
     if (wellnessEnabled && userMetrics.length > 0) {
       await this.processUserMetrics(userId, userMetrics)
+    }
+    // After the sleeps, whose oxygen reading stands for the day.
+    if (wellnessEnabled && pulseOx.length > 0) await this.processPulseOx(userId, pulseOx)
+    if (wellnessEnabled && respiration.length > 0) {
+      await this.processRespiration(userId, respiration)
     }
     if (activitiesEnabled && (activities.length > 0 || activityFiles.length > 0)) {
       await refreshFuelingAfterImport(userId, 'GarminWebhook', async () => {
@@ -891,23 +898,125 @@ export const GarminService = {
     }
   },
 
+  async processPulseOx(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'spO2',
+      rawKey: 'garminSpO2',
+      samplesKey: 'timeOffsetSpo2Values',
+      averageKey: 'averagePulseOx',
+      hasSummaryValue: (raw) => extractGarminSpO2Percentage(raw) !== null
+    })
+  },
+
+  async processRespiration(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'respiration',
+      rawKey: 'garminRespiration',
+      samplesKey: 'timeOffsetEpochToBreaths',
+      averageKey: 'averageRespiration',
+      hasSummaryValue: (raw) => raw?.averageRespiration != null
+    })
+  },
+
+  /**
+   * Garmin splits a day into several of these summaries, so each one's total is kept and the day
+   * gets the average of all of them. A value of a daily or sleep summary is left as it is.
+   */
+  async processDaySamples(
+    userId: string,
+    data: any[],
+    metric: {
+      field: 'spO2' | 'respiration'
+      rawKey: string
+      samplesKey: string
+      averageKey: string
+      hasSummaryValue: (raw: Record<string, unknown> | null) => boolean
+    }
+  ) {
+    for (const record of data) {
+      // A spot check is not the day's average.
+      if (record.onDemand === true) continue
+      const utcDate = this.resolveWellnessDate(record, {
+        dateFields: ['calendarDate'],
+        timestampField: 'startTimeInSeconds',
+        offsetField: 'startTimeOffsetInSeconds'
+      })
+      if (!utcDate) continue
+
+      // Garmin marks an unreadable sample with zero or a negative number.
+      const isReading = (value: unknown): value is number =>
+        typeof value === 'number' && value > 0 && value <= 100
+      let values = Object.values(record[metric.samplesKey] ?? {}).filter(isReading)
+      if (values.length === 0) values = [record[metric.averageKey]].filter(isReading)
+      if (values.length === 0) continue
+
+      const existing = await wellnessRepository.getByDate(userId, utcDate)
+      const raw = existing?.rawJson as Record<string, any> | null | undefined
+      const parts: Record<string, { sum: number; count: number }> = {
+        ...raw?.[metric.rawKey],
+        [String(record.startTimeInSeconds ?? record.summaryId)]: {
+          sum: values.reduce((sum, value) => sum + value, 0),
+          count: values.length
+        }
+      }
+      const totals = Object.values(parts).reduce((a, b) => ({
+        sum: a.sum + b.sum,
+        count: a.count + b.count
+      }))
+
+      const sampleData: any = {
+        userId,
+        date: utcDate,
+        rawJson: { [metric.rawKey]: parts }
+      }
+      if (!metric.hasSummaryValue(raw ?? null)) {
+        // Garmin measures oxygen in whole percents. A tenth would move with every part of the day,
+        // and each move drops the stored analysis.
+        const precision = metric.field === 'spO2' ? 1 : 10
+        sampleData[metric.field] = Math.round((totals.sum / totals.count) * precision) / precision
+      }
+
+      await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin')
+    }
+  },
+
   /**
    * Process Garmin Body Composition (Weight)
    */
   async processBodyComp(userId: string, data: any[]) {
-    for (const record of data) {
+    const takenAt = (record: any): number => record.measurementTimeInSeconds ?? 0
+    for (const record of [...data].sort((a, b) => takenAt(a) - takenAt(b))) {
       const utcDate = this.resolveWellnessDate(record, {
         timestampField: 'measurementTimeInSeconds',
         offsetField: 'measurementTimeOffsetInSeconds'
       })
       if (!utcDate) continue
 
+      // An earlier weigh-in can arrive after a later one of the same day.
+      const raw = (await wellnessRepository.getByDate(userId, utcDate))?.rawJson as any
+      // A day stored without these times still holds that of its last weigh-in.
+      const measuredAt: { weight?: number; bodyFat?: number } = {
+        ...(raw?.garminBodyComp ?? {
+          ...(raw?.weightInGrams ? { weight: takenAt(raw) } : {}),
+          ...(raw?.bodyFatInPercent ? { bodyFat: takenAt(raw) } : {})
+        })
+      }
+      const newer = (metric: 'weight' | 'bodyFat', value: number | null) => {
+        if (value === null || (measuredAt[metric] ?? 0) > takenAt(record)) return null
+        measuredAt[metric] = takenAt(record)
+        return value
+      }
+      const weight = newer('weight', record.weightInGrams ? record.weightInGrams / 1000 : null)
+      const bodyFat = newer('bodyFat', record.bodyFatInPercent || null)
+      const hasReading = record.weightInGrams || record.bodyFatInPercent
+      if (hasReading && weight === null && bodyFat === null) continue
+
       const weightData: any = {
         userId,
         date: utcDate,
-        weight: record.weightInGrams ? record.weightInGrams / 1000 : null,
-        bodyFat: record.bodyFatInPercent || null,
-        rawJson: record
+        weight,
+        bodyFat,
+        rawJson: { ...record, garminBodyComp: measuredAt }
       }
 
       const { record: savedRecord } = await wellnessRepository.upsert(
@@ -1444,13 +1553,14 @@ export const GarminService = {
     if (!file) return
 
     await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       const workout = await tx.workout.update({
         where: { id: workoutId },
         data: { isDuplicate: false, duplicateOf: null },
         select: { plannedWorkoutId: true }
       })
       await completeLinkedPlan(tx, workout.plannedWorkoutId)
-    })
+    }, USER_LOCK_TRANSACTION)
     await this.ingestFitArtifactsForWorkout(
       userId,
       workoutId,
@@ -1550,15 +1660,7 @@ export const GarminService = {
       ...(fitMetrics?.avgTemp != null && { avgTemp: fitMetrics.avgTemp })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      const stored = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
-      })
-      const updated = await prisma.workout.update({
-        where: { id: workoutId },
-        data: keepManualEdits(workoutUpdate, stored)
-      })
-      await discardAdherenceIfRemeasured(stored, updated)
+      await workoutRepository.updateFromImport(workoutId, () => workoutUpdate)
     }
 
     await workoutStreamRepository.upsert(workoutId, {
@@ -1584,7 +1686,15 @@ export const GarminService = {
       const isEstimate = isEstimatedTSS(workout)
       if (!hasEditedTss(workout) && (!workout.tss || isEstimate)) {
         if (deviceTss && deviceTss > 0) {
-          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+          // Unless the athlete has entered a load meanwhile
+          await prisma.workout.updateMany({
+            where: {
+              id: workoutId,
+              tss: workout.tss,
+              NOT: { manuallyEditedFields: { has: 'tss' } }
+            },
+            data: { tss: deviceTss }
+          })
         } else {
           // Forced for an estimate, so that a corrected summary updates it too.
           await normalizeTSS(workoutId, userId, isEstimate)

@@ -27,6 +27,7 @@ import { recommendationRepository } from './repositories/recommendationRepositor
 import { activityRecommendationRepository } from './repositories/activityRecommendationRepository'
 import { athleteMetricsService, ThresholdConflictError } from './athleteMetricsService'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 function refuseRecommendation(result: { error: string; code?: 'not_found' | 'conflict' }) {
   return refuseWrite(result)
@@ -122,6 +123,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
   let updatedWorkout: PlannedWorkout | null
   try {
     updatedWorkout = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       const day = recommendation.date.toISOString().slice(0, 10)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`accept-advice:${userId}:${day}`}))`
       const latest = await tx.activityRecommendation.findFirst({
@@ -217,7 +219,7 @@ export async function acceptActivityRecommendation(userId: string, recommendatio
         data: { plannedWorkoutId: workout.id, analysisJson: { ...analysis, acceptance } }
       })
       return workout
-    })
+    }, USER_LOCK_TRANSACTION)
   } catch (error) {
     if (error instanceof RecommendationChangedError)
       return refuseRecommendation({ error: error.message, code: 'conflict' })
@@ -376,6 +378,7 @@ export async function completeProfileRecommendation(
   let ftpApplied = false
   try {
     const found = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
       // The locks keep a detection or a change by the athlete from coming between check and write.
       await tx.$queryRaw`SELECT "id" FROM "Recommendation" WHERE "id" = ${recommendationId} AND "userId" = ${userId} FOR UPDATE`
       const rec = await tx.recommendation.findUnique({ where: { id: recommendationId, userId } })
@@ -389,7 +392,6 @@ export async function completeProfileRecommendation(
         )
       }
 
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`
       const applied = await athleteMetricsService.applyThresholdRecommendation(rec, tx)
       ftpApplied = applied && rec.metric === 'FTP' && rec.status !== 'COMPLETED'
@@ -401,7 +403,7 @@ export async function completeProfileRecommendation(
         })
       }
       return true
-    })
+    }, USER_LOCK_TRANSACTION)
     if (!found)
       return refuseRecommendation({ error: 'Recommendation not found', code: 'not_found' })
   } catch (error) {

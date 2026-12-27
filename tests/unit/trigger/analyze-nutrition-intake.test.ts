@@ -4,7 +4,7 @@ import { runAnalyzeNutrition } from '../../../trigger/analyze-nutrition'
 
 const mocks = vi.hoisted(() => ({
   row: {} as Record<string, unknown>,
-  workoutCount: vi.fn(async (_args: any) => 1),
+  workouts: vi.fn(async (_args: any): Promise<object[]> => []),
   generate: vi.fn(),
   updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown) => true),
   checkQuota: vi.fn(),
@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
-    workout: { count: mocks.workoutCount },
+    workout: { findMany: mocks.workouts },
     user: { findUnique: vi.fn(async () => ({ language: 'English' })) }
   }
 }))
@@ -41,6 +41,8 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   }
 }))
 
+const run = { title: 'Long run', type: 'Run', durationSec: 5400, tss: 95 }
+
 const analysis = {
   title: 't',
   executive_summary: 's',
@@ -54,17 +56,79 @@ describe('nutrition analysis and the intake it describes', () => {
     vi.clearAllMocks()
     mocks.row = { id: 'n1', userId: 'u1', date: new Date('2026-07-20T00:00:00Z') }
     mocks.generate.mockResolvedValue(analysis)
-    mocks.workoutCount.mockResolvedValue(1)
+    mocks.workouts.mockResolvedValue([run])
   })
 
   it('counts workouts over the whole local day', async () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
 
-    expect(mocks.workoutCount.mock.calls[0]![0].where.date).toEqual({
+    expect(mocks.workouts.mock.calls[0]![0].where.date).toEqual({
       gte: new Date('2026-07-20T04:00:00.000Z'),
       lte: new Date('2026-07-21T03:59:59.999Z')
     })
     expect(mocks.generate).toHaveBeenCalled()
+  })
+
+  const SCORES = ['overall', 'macro_balance', 'quality', 'adherence', 'hydration']
+  const FULL_DAY = {
+    calories: 2000,
+    caloriesGoal: 2500,
+    protein: 100,
+    carbs: 250,
+    fat: 60,
+    waterMl: 2000,
+    lunch: [{ name: 'Rice', calories: 2000 }]
+  }
+
+  it.each<[string, object, string[]]>([
+    ['a workout alone', {}, []],
+    ['notes alone', { notes: 'Stomach upset' }, []],
+    ['water alone', { calories: 0, protein: 0, carbs: 0, fat: 0, waterMl: 2000 }, ['hydration']],
+    [
+      'calories alone',
+      { calories: 2000, caloriesGoal: 2500, protein: 0, carbs: 0, fat: 0 },
+      ['overall', 'adherence']
+    ],
+    ['a logged day', FULL_DAY, SCORES]
+  ])('asks for and saves only the scores that %s supports', async (_name, day, supported) => {
+    Object.assign(mocks.row, day)
+    const scores = Object.fromEntries(
+      SCORES.flatMap((key) => [
+        [key, 5],
+        [`${key}_explanation`, 'Because.']
+      ])
+    )
+    mocks.generate.mockResolvedValue({ ...analysis, scores })
+
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+
+    const [prompt, schema] = mocks.generate.mock.lastCall!
+    const asked = schema.properties.scores?.required ?? []
+    expect(asked.filter((key: string) => SCORES.includes(key))).toEqual(supported)
+    expect(schema.required.includes('scores')).toBe(supported.length > 0)
+    expect(prompt.includes('### Not Assessable')).toBe(supported.length < SCORES.length)
+
+    const saved = mocks.updateAnalysis.mock.lastCall![2] as any
+    const value = (key: string) => (supported.includes(key) ? 5 : null)
+    expect(saved).toMatchObject({
+      overallScore: value('overall'),
+      macroBalanceScore: value('macro_balance'),
+      qualityScore: value('quality'),
+      adherenceScore: value('adherence'),
+      hydrationScore: value('hydration'),
+      hydrationStatusExplanation: supported.includes('hydration') ? 'Because.' : null
+    })
+    expect(Object.keys(saved.aiAnalysisJson.scores)).toHaveLength(supported.length * 2)
+  })
+
+  it('tells the model about the training and the notes of the day', async () => {
+    mocks.row.notes = 'Stomach upset'
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+
+    const prompt = mocks.generate.mock.lastCall![0]
+    expect(prompt).toContain('- Long run (Run, 90 min, 95 TSS)')
+    expect(prompt).toContain('Stomach upset')
+    expect(prompt).toContain('it does not mean that they ate nothing')
   })
 
   it('drops a result for food that changed during the generation', async () => {
@@ -174,7 +238,7 @@ describe('nutrition analysis and the intake it describes', () => {
   })
 
   it('analyses a rest day of which only macros are known', async () => {
-    mocks.workoutCount.mockResolvedValue(0)
+    mocks.workouts.mockResolvedValue([])
     Object.assign(mocks.row, { calories: null, protein: 25, carbs: 100 })
 
     await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.toMatchObject({
@@ -183,7 +247,7 @@ describe('nutrition analysis and the intake it describes', () => {
   })
 
   it.each([
-    ['an empty day', 'EMPTY_DAY', () => mocks.workoutCount.mockResolvedValueOnce(0)],
+    ['an empty day', 'EMPTY_DAY', () => mocks.workouts.mockResolvedValueOnce([])],
     [
       'a used up allowance',
       'QUOTA_EXCEEDED',

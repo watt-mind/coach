@@ -166,7 +166,7 @@ describe('ingest-hevy', () => {
     })
     mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1, workouts: [makeWorkout(1)] })
     await (ingestHevyTask as any).run({ userId: 'user-1' })
-    expect(readRecordedSets).toHaveBeenCalledWith('analyzed')
+    expect(readRecordedSets).toHaveBeenCalledWith('analyzed', expect.anything())
   })
 
   it('retains shared superset ids including zero and leaves standalone exercises ungrouped', async () => {
@@ -233,7 +233,10 @@ describe('ingest-hevy', () => {
     mocks.workoutFindUnique.mockResolvedValue({ id: 'w', date: before, plannedWorkoutId: 'p' })
     const tx = {
       $queryRaw: vi.fn(),
-      workout: { upsert: vi.fn(async () => ({ id: 'w', date: new Date('2026-07-10') })) },
+      workout: {
+        findUnique: mocks.workoutFindUnique,
+        upsert: vi.fn(async () => ({ id: 'w', date: new Date('2026-07-10') }))
+      },
       workoutExercise: { deleteMany: vi.fn(), create: vi.fn() }
     }
     vi.mocked(prisma.$transaction).mockImplementationOnce((run: any) => run(tx))
@@ -250,6 +253,26 @@ describe('ingest-hevy', () => {
     expect(vi.mocked(prisma.$transaction).mock.lastCall![1]).toMatchObject({ timeout: 30_000 })
     expect(mocks.discardSets.mock.calls[0]![2]).toBe(tx)
     expect(mocks.recalculateLoads).toHaveBeenCalledWith('user-1', before)
+  })
+
+  it('keeps a correction that was saved while the workout was imported', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    // Nothing is corrected until the import holds its locks
+    let locks = 0
+    vi.mocked(prisma.$queryRaw).mockImplementation((async () => ++locks) as any)
+    mocks.workoutFindUnique.mockImplementation(async () => ({
+      id: 'w',
+      manuallyEditedFields: locks === 2 ? ['title'] : []
+    }))
+    mocks.workoutUpsert.mockResolvedValue({ id: 'w', date: new Date('2026-07-10') })
+    mocks.fetchHevyWorkouts.mockResolvedValueOnce({ page_count: 1, workouts: [makeWorkout(1)] })
+
+    await (ingestHevyTask as any).run({ userId: 'user-1' })
+
+    expect(mocks.workoutUpsert.mock.calls[0]![0].update).not.toHaveProperty('title')
+    const [user, workout] = vi.mocked(prisma.$queryRaw).mock.calls as any[]
+    expect(user[0].join('?')).toContain('FROM "User"')
+    expect(workout[0].join('?')).toContain('FROM "Workout"')
   })
 
   it('looks up the template again for an exercise that was stored without it', async () => {

@@ -387,7 +387,7 @@
                     {{ workout.durationSec ? formatDuration(workout.durationSec) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-toned">
-                    {{ workout.tss ? Math.round(workout.tss) : '-' }}
+                    {{ workout.tss != null ? Math.round(workout.tss) : '-' }}
                   </td>
                   <td class="px-4 py-3 whitespace-nowrap text-sm">
                     <span

@@ -225,7 +225,7 @@
         type: 'bar',
         order: 3,
         label: t.value('chart_sleep_title'),
-        data: data.map((w) => w.sleepHours || 0),
+        data: data.map((w) => w.sleepHours ?? null),
         backgroundColor: chartAlpha('blue', theme.isDark.value ? 0.1 : 0.05),
         borderColor: 'transparent',
         borderWidth: 0,
@@ -266,7 +266,7 @@
               w.injury?.toLowerCase().includes('sick'))
           )
             events.push(`🤒 ${t.value('hrv_chart_event_sickness')}`)
-          if (settings.value.showSleep && w.sleepHours > 0 && w.sleepHours < 6)
+          if (settings.value.showSleep && w.sleepHours != null && w.sleepHours < 6)
             events.push(`😴 ${t.value('hrv_chart_event_poor_sleep')}`)
 
           // High Strain: Check if TSS is high relative to baseline (CTL)
@@ -341,7 +341,9 @@
         },
         tooltip: {
           ...theme.colors.value.chartTooltip,
-          filter: (item: any) => !item.dataset.isBand,
+          // A night without a reading has no bar and no line in the tooltip
+          filter: (item: any) =>
+            !item.dataset.isBand && !(item.dataset.yAxisID === 'y2' && item.raw === null),
           callbacks: tooltip
         }
       },

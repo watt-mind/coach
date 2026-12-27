@@ -51,6 +51,7 @@ import {
 } from '../server/utils/nutrition/dietary-constraints'
 import { nutritionSettingsRepository } from '../server/utils/repositories/nutritionSettingsRepository'
 import { checkQuota } from '../server/utils/quotas/engine'
+import { releaseRecommendationUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import { userReportsQueue } from './queues'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
@@ -280,10 +281,19 @@ export async function runRecommendTodayActivity(
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
 
+  // An attempt that ends without a saved recommendation takes nothing from the allowance.
+  let usageId: string | undefined
+  const releaseUsage = async () => {
+    if (usageId) await releaseRunUsage({ userId, operation: 'activity_recommendation', usageId })
+    usageId = undefined
+  }
+
   try {
     if (recommendationId && isRetryAttempt(context)) {
       const current = await activityRecommendationRepository.findById(recommendationId, userId)
       if (!current || current.status === 'COMPLETED') return SUPERSEDED_RUN_RESULT
+      // An attempt that died after the model had answered could not do this itself.
+      await releaseRecommendationUsage(recommendationId)
     }
 
     const aiSettings = await getUserAiSettings(userId)
@@ -554,7 +564,8 @@ export async function runRecommendTodayActivity(
 
       getWellnessEventOverlaysForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
-        endDate: today
+        endDate: today,
+        loggedEventsTimezone: userTimezone
       })
     ])
     const activeGoals = filterGoalsForContext(
@@ -609,6 +620,16 @@ export async function runRecommendTodayActivity(
           logger.error('Failed to run inline wellness analysis', { err })
         }
         // We continue without the analysis rather than failing the whole recommendation
+      }
+
+      if (enrichedTodayMetric === todayMetric) {
+        // The values may have been corrected meanwhile, which also drops their analysis. An
+        // unfinished status means that a stored analysis is about earlier values.
+        const latest = await wellnessRepository.getByDate(userId, today)
+        enrichedTodayMetric =
+          latest && latest.aiAnalysisStatus !== 'COMPLETED'
+            ? { ...latest, aiAnalysisJson: null }
+            : latest
       }
     }
 
@@ -972,7 +993,7 @@ ${currentStatusContext}
 
 ATHLETE IDENTITY:
 ${formatAthleteIdentity(aiSettings)}
-
+${aiSettings.aiContext ? `\nUSER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTIONS:\n${aiSettings.aiContext}\n` : ''}
 ${athleteContext}
 ${planContext}
 ${availabilityContext}
@@ -1181,7 +1202,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         operation: 'activity_recommendation',
         counted,
         entityType: 'ActivityRecommendation',
-        entityId: recommendationId
+        entityId: recommendationId,
+        onUsageLogged: (id) => {
+          if (counted) usageId = id
+        }
       }
     )
 
@@ -1247,6 +1271,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         logger.warn('Recommendation was deleted during generation, skipping update', {
           recommendationId
         })
+        await releaseUsage()
         return { success: true, skipped: true, reason: 'RECOMMENDATION_DELETED' }
       }
 
@@ -1283,6 +1308,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       })
     }
 
+    usageId = undefined
     logger.log('Recommendation saved', {
       recommendationId: recommendation.id,
       decision: analysis.recommendation
@@ -1347,6 +1373,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       recommendationId,
       error
     })
+    await releaseUsage()
 
     if (recommendationId && !willRetryTask(error, context)) {
       // The card shows `reasoning`, so the raw error stays in the log.

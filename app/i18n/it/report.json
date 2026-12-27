@@ -163,5 +163,11 @@
   "store_failed_desc": "Impossibile creare il report.",
   "store_started": "Creazione del report in corso",
   "store_started_desc": "Stiamo creando il tuo report. Potrebbe volerci un minuto.",
-  "store_start_failed_desc": "Impossibile avviare la creazione del report. Riprova."
+  "store_start_failed_desc": "Impossibile avviare la creazione del report. Riprova.",
+  "total_calories": "Calorie totali",
+  "avg_protein": "Proteine medie",
+  "avg_carbs": "Carboidrati medi",
+  "avg_fat": "Grassi medi",
+  "data_cutoff_note": "Include le attività ricevute fino a {time}. Quelle successive non sono in questo report.",
+  "records_changed_note": "Alcune delle registrazioni qui sotto sono state modificate dopo la stesura di questo report. L’analisi potrebbe non corrispondere."
 }

@@ -10,6 +10,7 @@ import {
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
 
@@ -110,7 +111,10 @@ async function targetingsFor(userIds: string[], workoutType: string): Promise<Ta
     [...new Set(userIds)].map((id) => sportSettingsRepository.getForActivityType(id, workoutType))
   )
   return [...settings, null].flatMap((entry: any) => {
-    const targeting = { ...resolveSportLoadTargeting(entry), workoutType }
+    const targeting = {
+      ...resolveSportLoadTargeting(withIndoorFtp(entry, workoutType)),
+      workoutType
+    }
     return entry ? [targeting, withoutZones(targeting)] : [targeting]
   })
 }
@@ -148,7 +152,7 @@ function isCalculated(
 }
 
 /** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
-const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
+export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
   load === 0 && Boolean((structure as any)?.isLoadHandSet)
 
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */

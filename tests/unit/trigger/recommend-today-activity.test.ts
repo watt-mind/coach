@@ -4,6 +4,8 @@ const {
   activityRecommendationUpdate,
   activityRecommendationCreate,
   activityRecommendationFindById,
+  releaseRunUsage,
+  releaseRecommendationUsage,
   generateStructuredAnalysis,
   createUserNotification,
   sendExpoPushToUser
@@ -11,6 +13,8 @@ const {
   activityRecommendationUpdate: vi.fn(),
   activityRecommendationCreate: vi.fn(),
   activityRecommendationFindById: vi.fn(),
+  releaseRunUsage: vi.fn(),
+  releaseRecommendationUsage: vi.fn(),
   generateStructuredAnalysis: vi.fn(),
   createUserNotification: vi.fn(),
   sendExpoPushToUser: vi.fn()
@@ -49,6 +53,11 @@ vi.mock('../../../server/utils/repositories/activityRecommendationRepository', (
 
 vi.mock('../../../server/utils/quotas/engine', () => ({
   checkQuota: vi.fn().mockResolvedValue(undefined)
+}))
+
+vi.mock('../../../server/utils/quotas/run-usage', () => ({
+  releaseRunUsage,
+  releaseRecommendationUsage
 }))
 
 vi.mock('../../../server/utils/ai-user-settings', () => ({
@@ -189,12 +198,10 @@ describe('recommendTodayActivityTask', () => {
     async (sleepQuality, poorSleep) => {
       const { wellnessRepository } =
         await import('../../../server/utils/repositories/wellnessRepository')
-      vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
-        id: 'w',
-        lastSource: 'fitbit',
-        sleepQuality,
-        sleepHours: 8
-      } as any)
+      const metric = { id: 'w', lastSource: 'fitbit', sleepQuality, sleepHours: 8 } as any
+      vi.mocked(wellnessRepository.getByDate)
+        .mockResolvedValueOnce(metric)
+        .mockResolvedValueOnce(metric)
       const { recommendTodayActivityTask } =
         await import('../../../trigger/recommend-today-activity')
       await expect(
@@ -685,6 +692,108 @@ describe('recommendTodayActivityTask', () => {
     expect(prompt).toContain('No threshold power for TrailRun')
     expect(vi.mocked(prisma.plannedWorkout.findMany).mock.calls[0]![0]!.orderBy).toEqual({
       tss: { sort: 'desc', nulls: 'last' }
+    })
+  })
+
+  describe('recovery values corrected during the wellness analysis', () => {
+    const before = {
+      id: 'w',
+      hrv: 60,
+      aiAnalysisStatus: 'NOT_STARTED',
+      aiAnalysisJson: { status: 'ready', executive_summary: 'HRV of 60 ms' }
+    }
+    const promptWith = async (latest: object, analyze: () => Promise<any>) => {
+      const { wellnessRepository } =
+        await import('../../../server/utils/repositories/wellnessRepository')
+      vi.mocked(wellnessRepository.getByDate)
+        .mockResolvedValueOnce(before as any)
+        .mockResolvedValueOnce(latest as any)
+      const { analyzeWellness } = await import('../../../server/utils/services/wellness-analysis')
+      vi.mocked(analyzeWellness).mockImplementationOnce(analyze)
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      await (recommendTodayActivityTask as any)
+        .run({ userId: 'user-1', date: new Date('2026-03-10') })
+        .catch(() => {})
+      return generateStructuredAnalysis.mock.lastCall![0] as string
+    }
+
+    it.each([
+      ['rejected', async () => ({ success: false, reason: 'INPUTS_CHANGED' })],
+      ['failed', () => Promise.reject(new Error('Gemini unavailable'))]
+    ])('replace the old ones when the analysis was %s', async (_name, analyze) => {
+      const prompt = await promptWith({ ...before, hrv: 30 }, analyze)
+      expect(prompt).toContain('- HRV (rMSSD): 30 ms')
+      expect(prompt).not.toContain('60 ms')
+    })
+
+    it('come with their own analysis when another run has finished it', async () => {
+      const prompt = await promptWith(
+        {
+          ...before,
+          hrv: 30,
+          aiAnalysisStatus: 'COMPLETED',
+          aiAnalysisJson: { executive_summary: 'HRV has halved' }
+        },
+        async () => ({ success: false, reason: 'INPUTS_CHANGED' })
+      )
+      expect(prompt).toContain('HRV has halved')
+    })
+  })
+
+  describe('the allowance', () => {
+    const run = async (attemptNumber = 1, isRenewal = false) => {
+      generateStructuredAnalysis.mockImplementationOnce(
+        async (_prompt: string, _schema: unknown, _model: string, tracking: any) => {
+          await tracking.onUsageLogged('usage-1')
+          return { recommendation: 'rest', confidence: 0.9, reasoning: 'Tired' }
+        }
+      )
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      return (recommendTodayActivityTask as any).run(
+        {
+          userId: 'user-1',
+          date: new Date('2026-03-10T00:00:00.000Z'),
+          recommendationId: 'rec-1',
+          isRenewal
+        },
+        { ctx: { attempt: { number: attemptNumber }, run: { maxAttempts: 3 } } }
+      )
+    }
+
+    it('is given back when saving fails, before the next attempt checks it', async () => {
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('Database is down'))
+
+      await expect(run()).rejects.toThrow('Database is down')
+
+      expect(releaseRunUsage).toHaveBeenCalledExactlyOnceWith({
+        userId: 'user-1',
+        operation: 'activity_recommendation',
+        usageId: 'usage-1'
+      })
+    })
+
+    it('is given back first by an attempt that follows one that died', async () => {
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockResolvedValue({ id: 'rec-1' })
+      const { checkQuota } = await import('../../../server/utils/quotas/engine')
+
+      await expect(run(2)).resolves.toMatchObject({ success: true })
+
+      expect(releaseRecommendationUsage).toHaveBeenCalledExactlyOnceWith('rec-1')
+      expect(releaseRecommendationUsage.mock.invocationCallOrder[0]).toBeLessThan(
+        vi.mocked(checkQuota).mock.invocationCallOrder[0]!
+      )
+      expect(releaseRunUsage).not.toHaveBeenCalled()
+    })
+
+    it('is not touched by a renewal that fails', async () => {
+      activityRecommendationFindById.mockResolvedValue({ id: 'rec-1', status: 'PROCESSING' })
+      activityRecommendationUpdate.mockRejectedValueOnce(new Error('Database is down'))
+      await expect(run(1, true)).rejects.toThrow('Database is down')
+      expect(releaseRunUsage).not.toHaveBeenCalled()
     })
   })
 

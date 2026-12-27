@@ -129,3 +129,22 @@ it('recognizes an athlete profile carried by a report link', async () => {
   expect(wrapper.html()).toContain('profile_owner')
   expect(wrapper.text()).toContain('Ready')
 })
+
+it('shows a shared report with sections as on the report page', async () => {
+  vi.stubGlobal(
+    '$fetch',
+    vi.fn().mockResolvedValue({
+      resourceType: 'REPORT',
+      user: { distanceUnits: 'Miles' },
+      data: {
+        type: 'CUSTOM',
+        createdAt: '2026-11-01T00:00:00Z',
+        analysisJson: { executive_summary: 'Solid', sections: [{ title: 'Load' }] }
+      }
+    })
+  )
+  const wrapper = await mountSuspended(Profile, { shallow: true })
+  expect(wrapper.text()).toContain('Solid')
+  expect(wrapper.html()).toContain('report-body-stub')
+  expect(wrapper.html()).toContain('Miles')
+})

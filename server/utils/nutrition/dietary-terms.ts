@@ -79,7 +79,7 @@ export const DAIRY_TERMS: LocalTerms = {
   words: `*milch*, *käse*, *sahne*, rahm*, *joghurt*, *jogurt*, *quark*, *schmand, butter(?!nut|nuss|nuß|fl|bohne|bean)*,
     (?!erdnuss|erdnuß|mandel|nuss|nuß|cashew|kakao|shea|apfel)*butter, laktose*,
     *melk*, *kaas, *kaas(?:saus|plakken|blokjes)*, kazen, room, roomkaas, roomboter, roomsaus,
-    slagroom, kookroom, *boter, boter(?!ham)*, boterham*, kwark, vla, wei, zuivel*,
+    slagroom, kookroom, *boter, boter(?!ham)*, kwark, vla, wei, zuivel*,
     lait, laits, laitier*, laitage*, petit lait, crème*, beurre*, yaourt*, emmental*,
     leche*, lácteo*, queso*, nata, mantequilla*, yogur*, crema*, requesón, cuajada, natilla*,
     latticin*, formagg*, burro, panna, grana padano, parmigiano, stracchino, gorgonzola,

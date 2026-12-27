@@ -22,6 +22,7 @@ vi.mock('../../../server/utils/db', () => ({
     scoreTrendExplanation: {
       upsert: vi.fn(),
       count: vi.fn(),
+      updateMany: vi.fn(),
       findMany: vi.fn().mockResolvedValue([])
     }
   }
@@ -44,6 +45,7 @@ vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: () => new Date('2026-12-01'),
+  getEndOfDayUTC: () => new Date('2026-12-26T23:59:59.999Z'),
   getUserLocalDate: () => new Date('2026-12-01'),
   formatDateUTC: () => '2026-12-20',
   formatUserDate: () => '2026-12-20'
@@ -118,7 +120,37 @@ describe('generate-score-explanations (CW-850)', () => {
     })
     const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
     expect(prompt.match(/kcal \(P:/g)).toHaveLength(1)
-    expect(prompt).toContain('N/A kcal (P:20% C:80% F:0%)')
+    expect(prompt).toContain('N/A kcal (P:20% C:80% F:N/A) Water: N/A')
+  })
+
+  it('reads no workout of a later day, as the trend chart does', async () => {
+    await run()
+
+    expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      endDate: new Date('2026-12-26T23:59:59.999Z')
+    })
+  })
+
+  it('expires explanations of a changed score and of a period left without one', async () => {
+    const row = (type: string, score: number) => ({ type, period: 7, metric: 'overall', score })
+    vi.mocked(prisma.scoreTrendExplanation.findMany).mockResolvedValue([
+      row('workout', 9),
+      row('nutrition', 7)
+    ] as any)
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([])
+
+    await run({ force: false })
+
+    expect(prisma.scoreTrendExplanation.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        userId: 'user-1',
+        OR: [
+          { type: 'nutrition', period: 7, metric: 'overall' },
+          { type: 'workout', period: 7, metric: 'overall' }
+        ]
+      },
+      data: { expiresAt: expect.any(Date) }
+    })
   })
 
   it('passes the original request time to the follow-up batch', async () => {
@@ -208,7 +240,9 @@ describe('generate-score-explanations (CW-850)', () => {
       ['overall', 'macroBalance', 'quality', 'adherence', 'hydration'].map((metric) => ({
         type: 'nutrition',
         period: 7,
-        metric
+        metric,
+        // Of the score that the data still gives, else it is generated again
+        score: metric === 'overall' ? 7 : null
       })) as any
     )
     vi.mocked(generateStructuredAnalysis).mockImplementation(
@@ -242,6 +276,20 @@ describe('generate-score-explanations (CW-850)', () => {
       .mock.calls.map((call) => call[0])
       .find((text) => text.includes('kcal'))!
     expect(prompt).toContain('Quality: 8.0/10')
+  })
+
+  it('does not read the zeros of a day with calories alone as macros', async () => {
+    const zeros = { protein: 0, carbs: 0, fat: 0, waterMl: 0 }
+    vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
+      { date: new Date('2026-12-20'), calories: 2000, overallScore: 8, ...zeros }
+    ] as any)
+
+    await run()
+
+    const prompts = vi.mocked(generateStructuredAnalysis).mock.calls.map((call) => call[0])
+    expect(prompts.find((text) => text.includes('kcal'))).toContain(
+      '2000kcal (P:N/A C:N/A F:N/A) Water: N/A'
+    )
   })
 
   it('averages each score over the workouts that have it', async () => {

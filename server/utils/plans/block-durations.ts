@@ -49,14 +49,38 @@ const BLOCK_NAMES: Record<UiLocale, [base: string, build: string, peak: string]>
   zh: ['基础期', '强化期', '巅峰与减量期']
 }
 
-/** Base, build and a two-week taper, for a plan of at least four weeks. */
-export function linearBlocks(totalWeeks: number, locale: UiLocale = 'en'): BlockConfig[] {
+/** In the place of the AI's rationale, when it gave no usable structure. */
+const FALLBACK_DESCRIPTIONS: Record<UiLocale, string> = {
+  en: 'The AI could not design this plan, so it follows a standard structure.',
+  de: 'Die KI konnte diesen Plan nicht entwerfen, deshalb folgt er einem Standardaufbau.',
+  es: 'La IA no ha podido diseñar este plan, así que sigue una estructura estándar.',
+  fr: 'L’IA n’a pas pu concevoir ce plan, il suit donc une structure standard.',
+  hu: 'A mesterséges intelligencia nem tudta megtervezni ezt a tervet, ezért szokásos felépítést követ.',
+  it: 'L’IA non è riuscita a progettare questo piano, che segue quindi una struttura standard.',
+  ja: 'AIがこのプランを設計できなかったため、標準的な構成になっています。',
+  nl: 'De AI kon dit plan niet ontwerpen, daarom volgt het een standaardopbouw.',
+  ru: 'ИИ не смог составить этот план, поэтому он построен по стандартной схеме.',
+  zh: 'AI 未能设计此计划，因此采用标准结构。'
+}
+
+export const fallbackDescription = (locale: UiLocale) => FALLBACK_DESCRIPTIONS[locale]
+
+/**
+ * Base, build and a two-week taper, for a plan of at least four weeks. An athlete who is ready to
+ * build or to peak gets no base phase.
+ */
+export function linearBlocks(
+  totalWeeks: number,
+  locale: UiLocale = 'en',
+  startingPhase: 'BASE' | 'BUILD' | 'PEAK' = 'BASE'
+): BlockConfig[] {
   const taper = 2
   const training = totalWeeks - taper
-  const base = Math.floor(training * 0.6)
+  const base = startingPhase === 'BASE' ? Math.floor(training * 0.6) : 0
   const [baseName, buildName, peakName] = BLOCK_NAMES[locale]
+  const baseBlock = { name: baseName, type: 'BASE', focus: 'SWEET_SPOT', durationWeeks: base }
   return [
-    { name: baseName, type: 'BASE', focus: 'SWEET_SPOT', durationWeeks: base },
+    ...(base > 0 ? [baseBlock] : []),
     { name: buildName, type: 'BUILD', focus: 'THRESHOLD', durationWeeks: training - base },
     { name: peakName, type: 'PEAK', focus: 'RACE_SPECIFIC', durationWeeks: taper }
   ]

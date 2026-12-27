@@ -11,7 +11,8 @@ const windowAssignmentSchema = z
     label: z.string().optional(),
     targetCarbs: z.number().min(0).optional(),
     targetProtein: z.number().min(0).optional(),
-    targetKcal: z.number().min(0).optional()
+    targetKcal: z.number().min(0).optional(),
+    plannedWorkoutIds: z.array(z.string()).optional()
   })
   .passthrough()
 
@@ -21,7 +22,19 @@ const lockMealSchema = z.object({
   meal: planMealSchema,
   slotName: z.string().optional(),
   windowKey: z.string().optional(),
-  windowAssignments: z.array(windowAssignmentSchema).optional()
+  windowAssignments: z.array(windowAssignmentSchema).optional(),
+  /** The sessions of the window the athlete saw. Its key can pass to another session. */
+  plannedWorkoutIds: z.array(z.string()).optional(),
+  /** The saved meals the athlete saw there, empty for none. Others are not written over. */
+  seenMeals: z
+    .array(
+      z.object({
+        id: z.string(),
+        title: z.string().nullish(),
+        status: z.string().nullish()
+      })
+    )
+    .optional()
 })
 
 export default defineEventHandler(async (event) => {
@@ -59,7 +72,9 @@ export default defineEventHandler(async (event) => {
       body.slotName,
       {
         windowKey: body.windowKey,
-        windowAssignments: body.windowAssignments
+        windowAssignments: body.windowAssignments,
+        plannedWorkoutIds: body.plannedWorkoutIds,
+        seenMeals: body.seenMeals
       }
     )
     console.log('[nutrition/plan/meal.post] locked', {

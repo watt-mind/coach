@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../../../../server/utils/db'
 import {
+  fetchIntervalsAthleteProfile,
   normalizeIntervalsPlannedWorkout,
   fetchIntervalsEvent,
   fetchIntervalsPlannedWorkouts,
@@ -79,6 +80,8 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
 
 vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () => ({
   sportSettingsRepository: {
+    getByUserId: vi.fn(async () => []),
+    upsertSettings: vi.fn(),
     getForActivityType: vi.fn().mockResolvedValue({ paceZones: [{ min: 0, max: 1 }] })
   }
 }))
@@ -201,9 +204,13 @@ describe('calendar reconciliation with skipExisting', () => {
     vi.mocked(prisma.calendarNote.findMany).mockResolvedValue([])
     vi.mocked(prisma.event.findMany).mockResolvedValue([])
     let refreshed = false
-    const refresh = vi.spyOn(IntervalsService, 'syncProfile').mockImplementation(async () => {
+    vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({ settings: {} } as any)
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValueOnce({
+      sportSettings: [{ externalId: 'ride', types: ['Ride'], powerZones: [{ min: 0, max: 250 }] }]
+    } as any)
+    vi.mocked(sportSettingsRepository.upsertSettings).mockImplementationOnce(async () => {
       refreshed = true
-      return {} as any
+      return [] as any
     })
     vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(
       async () =>
@@ -212,17 +219,13 @@ describe('calendar reconciliation with skipExisting', () => {
           powerZones: refreshed ? [{ min: 0, max: 250 }] : []
         }) as any
     )
-    try {
-      await IntervalsService.syncPlannedWorkouts(userId, start, end)
-      const zones = vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map((call) => call[2])
-      expect(zones.map((z) => z?.pace?.ranges[0]?.max)).toEqual(
-        remote.map((_, i) => (i < 50 ? 4 : 5))
-      )
-      expect(refresh).toHaveBeenCalledTimes(1)
-      expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(4)
-    } finally {
-      refresh.mockRestore()
-    }
+    await IntervalsService.syncPlannedWorkouts(userId, start, end)
+    const zones = vi.mocked(normalizeIntervalsPlannedWorkout).mock.calls.map((call) => call[2])
+    expect(zones.map((z) => z?.pace?.ranges[0]?.max)).toEqual(
+      remote.map((_, i) => (i < 50 ? 4 : 5))
+    )
+    expect(fetchIntervalsAthleteProfile).toHaveBeenCalledTimes(1)
+    expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledTimes(4)
   })
 
   it('hands on local exercises in the form in which they are stored', async () => {

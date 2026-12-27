@@ -225,13 +225,14 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     async (sleepQuality, flag) => {
       const { wellnessRepository } =
         await import('../../../server/utils/repositories/wellnessRepository')
-      vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
         lastSource: 'fitbit',
         sleepQuality,
         sleepHours: 8,
         date: new Date('2026-11-09')
       } as any)
       await emailAt('UTC', '2026-11-09T07:00:00Z')
+      vi.mocked(wellnessRepository.getByDate).mockResolvedValue(null)
       expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain(`poorSleep:${flag}`)
     }
   )

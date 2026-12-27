@@ -100,6 +100,7 @@
               </UAlert>
 
               <ProfileSportSettings
+                ref="sportSettingsForm"
                 :settings="sportSettings"
                 :profile="profile"
                 :highlight-sections="highlightedSections"
@@ -475,6 +476,7 @@
   const savingProfile = ref(false)
   const savingSportSettings = ref(false)
   const showSportSettingsWarningModal = ref(false)
+  const sportSettingsForm = ref<{ reopenDraft?: () => void } | null>(null)
 
   // Fetch availability, profile, and nutrition settings in parallel
   const [
@@ -516,12 +518,14 @@
     }
   }
 
+  /** A measurement changes the weight in effect, which the other tabs calculate with. */
   async function refreshWeight() {
     await refreshProfile()
     const saved = profileData.value?.profile
     if (!saved) return
     for (const target of [profile.value, userStore.profile]) {
       if (!target) continue
+      target.weight = saved.weight
       target.effectiveWeight = saved.effectiveWeight
       target.effectiveWeightSource = saved.effectiveWeightSource
     }
@@ -614,9 +618,8 @@
     }
 
     const updatePayload = { ...updatedProfile }
-    // Detected weight comes in the athlete's unit; the API takes kg unless told otherwise
-    if (updatePayload.weight) updatePayload.weightUnits = profile.value.weightUnits
-    Object.assign(profile.value, withWeightInKg(updatePayload))
+    // A detected weight is in kg, as page state and the API without a unit are
+    Object.assign(profile.value, updatePayload)
 
     try {
       await $fetch<any, string & {}>('/api/profile', {
@@ -886,6 +889,12 @@
     sportSettingsSaveWarnings.value = []
     sportSettingsBeforePendingSave.value = null
     showSportSettingsWarningModal.value = false
+    reopenSportDraft()
+  }
+
+  /** After the restored settings have reached the form. */
+  function reopenSportDraft() {
+    nextTick(() => sportSettingsForm.value?.reopenDraft?.())
   }
 
   async function persistSportSettings(updatedSettings: any[]) {
@@ -940,6 +949,7 @@
         pendingSportSettingsSave.value = null
         sportSettingsBeforePendingSave.value = null
         showSportSettingsWarningModal.value = false
+        reopenSportDraft()
       }
     } finally {
       savingSportSettings.value = false

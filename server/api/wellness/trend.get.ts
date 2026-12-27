@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from '../../utils/readiness-scale'
 import {
@@ -104,7 +105,7 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
 
-  const [storedWellness, dailyMetrics] = await Promise.all([
+  const [storedWellness, storedMetrics] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
@@ -152,6 +153,8 @@ export default defineEventHandler(async (event) => {
       }
     })
   ])
+
+  const dailyMetrics = await withoutClearedMetrics(userId, storedMetrics)
 
   const [wellness, movedMeasurements] = await Promise.all([
     applyMeasurementCorrections(userId, storedWellness),
@@ -222,10 +225,14 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  for (const { date, weight } of movedMeasurements) {
+  for (const { date, weight, bodyFat } of movedMeasurements) {
     const dateKey = date.toISOString().slice(0, 10)
-    if (weight !== null)
-      dataByDate.set(dateKey, { ...dataByDate.get(dateKey), date: dateKey, weight })
+    dataByDate.set(dateKey, {
+      ...dataByDate.get(dateKey),
+      date: dateKey,
+      ...(weight !== null && { weight }),
+      ...(bodyFat !== null && { bodyFat })
+    })
   }
 
   // Convert map to array and sort by date

@@ -282,3 +282,24 @@ describe('the sport of an ad-hoc workout', () => {
     expect(prompt()).toContain('**Reference LTHR:** 168 bpm')
   })
 })
+
+it("writes the headings of the description in the athlete's language", async () => {
+  vi.clearAllMocks()
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ language: 'Japanese' } as never)
+  vi.mocked(generateStructuredAnalysis).mockResolvedValueOnce({
+    type: 'Ride',
+    durationMinutes: 60,
+    objective: 'o',
+    executionCues: ['c'],
+    reasoningText: 'r'
+  })
+  h.create.mockResolvedValue({ id: 'pw-1' })
+  h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
+
+  await run()
+
+  expect(h.create.mock.calls[0]![0].data.description).toContain(
+    '目的: o\n実行のポイント: c\n\n理由: r'
+  )
+  expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('in Japanese')
+})

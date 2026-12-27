@@ -77,6 +77,19 @@ export function isEstimatedTSS(workout: {
   return !(workout.source === 'intervals' && raw?.tss === workout.tss)
 }
 
+/**
+ * Among the edited fields while a load of our own still has to follow a corrected value. The load
+ * is marked as an estimate with it, so that one which a provider sends since then is not replaced.
+ */
+export const PENDING_LOAD = 'pendingLoad'
+
+/** Whether an edit was saved, but the calculation of the load that follows it never ended. */
+export function isLoadPending(
+  workout: Parameters<typeof isEstimatedTSS>[0] & { manuallyEditedFields?: string[] | null }
+): boolean {
+  return Boolean(workout.manuallyEditedFields?.includes(PENDING_LOAD)) && isEstimatedTSS(workout)
+}
+
 /** The stored values that `keepManualEdits` needs to keep the session-RPE load and speed in step. */
 export const EFFORT_SELECT = {
   rpe: true,

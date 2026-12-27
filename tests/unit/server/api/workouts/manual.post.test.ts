@@ -253,6 +253,17 @@ describe('POST /api/workouts/manual', () => {
       expect(extra).toEqual({ rpe: 6, sessionRpe: 270 })
     })
 
+    it.each([
+      [20, true],
+      [undefined, false]
+    ])('knows that a load of %s was entered: %s', async (tss, isLoadEntered) => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
+      await (
+        await getHandler()
+      )({ context: {}, body: { ...again, tss } } as any)
+      expect(vi.mocked(editWorkout).mock.calls[0]![5]).toEqual({ isLoadEntered })
+    })
+
     it('does so when the first request is saved at the same moment', async () => {
       vi.mocked(prisma.workout.findUnique)
         .mockResolvedValueOnce(null)

@@ -1,4 +1,4 @@
-import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { getEffectiveTss, getStressScore, getStressScoreUnit } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
@@ -1276,11 +1276,10 @@ export function buildWorkoutSummary(
           const plannedTSS = Math.round(w.plannedWorkout.tss)
           const actualTSS = Math.round(getStressScore(w))
           const diff = actualTSS - plannedTSS
-          lines.push(
-            getStressScoreUnit(w) === 'TRIMP'
-              ? `- **TSS**: ${plannedTSS} (Actual: ${actualTSS} TRIMP)`
-              : `- **TSS**: ${plannedTSS} (Actual: ${actualTSS}, ${diff > 0 ? '+' : ''}${diff})`
-          )
+          let actual = `${actualTSS}, ${diff > 0 ? '+' : ''}${diff}`
+          if (getEffectiveTss(w) === null) actual = 'not measured'
+          else if (getStressScoreUnit(w) === 'TRIMP') actual = `${actualTSS} TRIMP`
+          lines.push(`- **TSS**: ${plannedTSS} (Actual: ${actual})`)
         }
       }
 

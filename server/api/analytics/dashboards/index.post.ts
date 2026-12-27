@@ -7,7 +7,7 @@ import {
 
 const saveDashboardSchema = z.object({
   id: z.string().uuid().optional(),
-  name: z.string().min(1).max(100),
+  name: z.string().min(1).max(100).optional(),
   layout: z.array(z.any()).optional(),
   order: z.number().int().min(0).optional(),
   scope: z
@@ -33,7 +33,8 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   const result = saveDashboardSchema.safeParse(body)
-  if (!result.success) {
+  // An update can leave the name out, a new dashboard needs one
+  if (!result.success || !(result.data.id || result.data.name)) {
     throw createError({
       statusCode: 400,
       statusMessage: 'Invalid dashboard data'
@@ -78,7 +79,7 @@ export default defineEventHandler(async (event) => {
 
     return await prisma.dashboard.create({
       data: {
-        name,
+        name: name!,
         layout: encodeDashboardLayout(layout ?? [], scope, dateRange),
         ownerId: user.id,
         order: order ?? (await prisma.dashboard.count({ where: { ownerId: user.id } }))

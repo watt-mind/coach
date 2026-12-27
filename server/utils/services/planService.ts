@@ -10,7 +10,8 @@ import {
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
-  isRecoveryWeek,
+  isAddedWeekRecovery,
+  rhythmWeeks,
   recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
@@ -186,7 +187,16 @@ export const planService = {
         // 2. Process and Order Blocks
         const currentCursor = new Date(plan.startDate!)
 
-        for (const config of newBlockConfigs) {
+        const weeksOf = (config: any) => {
+          const stored = plan.blocks.find((b) => b.id === config?.id) as any
+          const kept = (stored?.weeks ?? []).filter(
+            (w: any) => w.weekNumber <= config.durationWeeks
+          )
+          return rhythmWeeks([{ type: config?.type, order: 0, weeks: kept }])
+        }
+        const before: ReturnType<typeof rhythmWeeks> = []
+
+        for (const [index, config] of newBlockConfigs.entries()) {
           let blockId = config.id
           const isNew = !blockId || blockId.startsWith('new-')
 
@@ -241,13 +251,20 @@ export const planService = {
             (w: any) => w.weekNumber <= newDuration && !w.isRecovery && isUpcoming(w.weekNumber)
           ).length
 
+          before.push(...weeksOf(config))
           if (newDuration > oldDuration) {
             const recoveryRhythm = config.recoveryWeekIndex || plan.recoveryRhythm || 4
             for (let i = oldDuration + 1; i <= newDuration; i++) {
               const weekStart = dayInBlock((i - 1) * 7)
               const weekEnd = dayInBlock(i * 7 - 1)
 
-              const isRecovery = isRecoveryWeek(i, recoveryRhythm, config.type)
+              const isRecovery = isAddedWeekRecovery({
+                before,
+                next: i === newDuration ? weeksOf(newBlockConfigs[index + 1])[0] : undefined,
+                recoveryRhythm,
+                blockType: config.type
+              })
+              before.push({ isRecovery, blockType: config.type })
               if (!isRecovery && isUpcoming(i)) loadingWeekOrdinal++
               const targets = calculateWeekTargets({
                 blockType: config.type,

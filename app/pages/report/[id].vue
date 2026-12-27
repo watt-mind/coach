@@ -104,6 +104,20 @@
             class="mb-6 mx-4 sm:mx-0"
           />
 
+          <UAlert
+            v-if="report.status === 'COMPLETED' && report.recordsChanged"
+            color="neutral"
+            variant="subtle"
+            icon="i-ph-info-bold"
+            :description="
+              tr(
+                'records_changed_note',
+                'Some of the records below were changed after this report was written. The analysis may not match them.'
+              )
+            "
+            class="mb-6 mx-4 sm:mx-0"
+          />
+
           <!-- Content - Structured JSON Display -->
           <div
             v-if="report.status === 'COMPLETED' && report.analysisJson"
@@ -119,17 +133,6 @@
               <p class="text-default leading-relaxed">
                 {{ report.analysisJson.executive_summary }}
               </p>
-            </UCard>
-
-            <UCard v-if="nutritionSummary.length" :ui="mobileListCardUi">
-              <template #header>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ tr('nutrition_averages', 'Daily nutrition averages') }}
-                </h2>
-              </template>
-              <ul class="grid gap-2 sm:grid-cols-2 tabular-nums">
-                <li v-for="line in nutritionSummary" :key="line">{{ line }}</li>
-              </ul>
             </UCard>
 
             <!-- Athlete Profile Sections -->
@@ -525,140 +528,7 @@
               </UCard>
             </template>
 
-            <!-- Standard Report Sections (for non-athlete-profile reports) -->
-            <template v-else>
-              <UCard
-                v-for="section in report.analysisJson.sections"
-                :key="section.title"
-                :ui="mobileListCardUi"
-              >
-                <template #header>
-                  <div class="flex items-center justify-between">
-                    <h2 class="text-base font-semibold text-highlighted">{{ section.title }}</h2>
-                    <UBadge
-                      v-if="section.status_label"
-                      color="neutral"
-                      :class="getStatusBadgeClass(section.status)"
-                      variant="subtle"
-                      size="lg"
-                    >
-                      {{ section.status_label }}
-                    </UBadge>
-                  </div>
-                </template>
-
-                <div class="space-y-3">
-                  <div
-                    v-for="(point, idx) in section.analysis_points"
-                    :key="idx"
-                    class="flex gap-3"
-                  >
-                    <UIcon
-                      name="i-ph-caret-right-bold"
-                      class="w-5 h-5 text-primary mt-0.5 flex-shrink-0"
-                    />
-                    <p class="text-default">{{ point }}</p>
-                  </div>
-                </div>
-              </UCard>
-            </template>
-
-            <!-- Recommendations -->
-            <UCard v-if="report.analysisJson.recommendations?.length" :ui="mobileListCardUi">
-              <template #header>
-                <h2 class="text-base font-semibold text-highlighted flex items-center gap-2">
-                  <UIcon name="i-ph-lightbulb-bold" class="w-6 h-6" />
-                  {{ tr('recommendations', 'Recommendations') }}
-                </h2>
-              </template>
-
-              <div class="space-y-4">
-                <div
-                  v-for="rec in report.analysisJson.recommendations"
-                  :key="rec.title"
-                  class="border-l-4 pl-4"
-                  :class="getPriorityBorderClass(rec.priority)"
-                >
-                  <div class="flex items-start justify-between gap-4 mb-2">
-                    <h3 class="text-sm font-semibold text-highlighted">{{ rec.title }}</h3>
-                    <UBadge :color="getPriorityBadgeColor(rec.priority) as any" variant="subtle">
-                      {{
-                        upperFirst(
-                          tr('priority_badge', '{priority} priority', {
-                            priority: priorityLabel(rec.priority)
-                          })
-                        )
-                      }}
-                    </UBadge>
-                  </div>
-                  <p class="text-default">{{ rec.description }}</p>
-                </div>
-              </div>
-            </UCard>
-
-            <!-- Metrics Summary -->
-            <UCard v-if="report.analysisJson.metrics_summary" :ui="mobileListCardUi">
-              <template #header>
-                <h2 class="text-base font-semibold text-highlighted">
-                  {{ tr('metrics_summary', 'Metrics Summary') }}
-                </h2>
-              </template>
-
-              <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_duration_minutes"
-                  class="text-center"
-                >
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ formatNumber(report.analysisJson.metrics_summary.total_duration_minutes) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('minutes', 'Minutes') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.total_tss" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ formatNumber(report.analysisJson.metrics_summary.total_tss) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('total_tss', 'Total TSS') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.avg_power" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_power) }} W
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('avg_power', 'Avg Power') }}
-                  </div>
-                </div>
-
-                <div v-if="report.analysisJson.metrics_summary.avg_heart_rate" class="text-center">
-                  <div class="text-2xl font-semibold text-primary">
-                    {{ Math.round(report.analysisJson.metrics_summary.avg_heart_rate) }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('avg_hr', 'Avg HR') }}
-                  </div>
-                </div>
-
-                <div
-                  v-if="report.analysisJson.metrics_summary.total_distance_km"
-                  class="text-center"
-                >
-                  <div class="text-2xl font-semibold text-primary">
-                    {{
-                      formatDistance(report.analysisJson.metrics_summary.total_distance_km * 1000)
-                    }}
-                  </div>
-                  <div class="text-sm text-toned mt-1">
-                    {{ tr('distance', 'Distance') }}
-                  </div>
-                </div>
-              </div>
-            </UCard>
+            <ReportBody :analysis="report.analysisJson" />
           </div>
 
           <!-- Content - Markdown Fallback -->
@@ -927,6 +797,7 @@
     nutrition?: any[]
     workouts?: any[]
     suggestions?: any
+    recordsChanged?: boolean
     modelVersion?: string
     llmUsageId?: string
     feedback?: string
@@ -970,26 +841,6 @@
 
   definePageMeta({
     middleware: 'auth'
-  })
-
-  const nutritionSummary = computed(() => {
-    const summary = report.value?.analysisJson?.nutrition_summary
-    if (!summary) return []
-    const fields = [
-      ['avg_calories', 'nutrition_calories', '{value} cal'],
-      ['avg_protein', 'nutrition_protein', '{value} g protein'],
-      ['avg_carbs', 'nutrition_carbs', '{value} g carbs'],
-      ['avg_fat', 'nutrition_fat', '{value} g fat'],
-      ['avg_fiber', 'nutrition_fiber', '{value} g fiber'],
-      ['calories_vs_goal_pct', 'nutrition_calorie_goal', '{value}% of calorie goal'],
-      ['protein_vs_goal_pct', 'nutrition_protein_goal', '{value}% of protein goal'],
-      ['consistency_score', 'nutrition_consistency', 'Consistency score: {value}']
-    ] as const
-    return fields
-      .filter(([field]) => Number.isFinite(summary[field]))
-      .map(([field, key, label]) =>
-        tr(key, label, { value: formatNumber(summary[field], 1, { trimZeros: true }) })
-      )
   })
 
   const reportTitle = computed(() => {

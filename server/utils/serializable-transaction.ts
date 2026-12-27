@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
+import { USER_LOCK_TRANSACTION } from './user-lock'
 
 const ATTEMPTS = 3
 /** Postgres: serialization failure and deadlock. */
@@ -21,7 +22,10 @@ export async function runSerializable<T>(
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await prisma.$transaction(change, { isolationLevel: 'Serializable' })
+      return await prisma.$transaction(change, {
+        ...USER_LOCK_TRANSACTION,
+        isolationLevel: 'Serializable'
+      })
     } catch (error) {
       if (attempt === ATTEMPTS || !isConflict(error)) throw error
     }

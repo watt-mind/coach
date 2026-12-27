@@ -69,10 +69,17 @@ describe('activity list filters', () => {
     vm.selectedPeriod = 30
     expect(vm.totalWorkouts).toBe(0)
 
+    const trendRequests = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/api/scores/workout-trends').length
+    const before = trendRequests()
+
     vi.setSystemTime(new Date('2026-07-21T13:00:00Z'))
     document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
 
     expect(vm.totalWorkouts).toBe(1)
+    // The scoreboard comes from the server, which has to be asked again.
+    expect(trendRequests()).toBeGreaterThan(before)
     vi.useRealTimers()
   })
 
@@ -95,6 +102,17 @@ describe('activity list filters', () => {
       previousLabel: '0.67 h',
       percentDeltaLabel: 'index_percent_vs_previous'
     })
+  })
+
+  it('loads the score trends again after an activity is logged', async () => {
+    const vm = await mount()
+    const trendRequests = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/api/scores/workout-trends').length
+    const before = trendRequests()
+
+    await vm.refreshAfterLogging()
+
+    expect(trendRequests()).toBe(before + 1)
   })
 
   it('drops the rows of the old tags when the new ones cannot be loaded', async () => {

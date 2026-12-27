@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Prisma } from '@prisma/client'
-import type { Job } from 'bullmq'
+import { UnrecoverableError, type Job } from 'bullmq'
 import * as Sentry from '@sentry/node'
 import {
   buildWebhookJob,
@@ -78,6 +78,12 @@ vi.mock('../../../server/utils/task-dispatcher', async (importOriginal) => ({
 vi.mock('../../../server/utils/task-run-events', () => ({
   publishTaskRunUpdateEvent: publishRunUpdate
 }))
+vi.mock('../../../server/utils/quotas/run-usage', () => ({
+  hasRetriedRunUsage: vi.fn(),
+  releaseRunUsage: vi.fn(),
+  releaseReportUsage: vi.fn(),
+  releaseRecommendationUsage: vi.fn()
+}))
 vi.mock('../../../server/utils/webhook-logger', () => ({
   finishQueuedWebhook,
   logWebhookRequest,
@@ -87,7 +93,15 @@ vi.mock('../../../server/utils/webhook-logger', () => ({
 vi.mock('../../../server/utils/db', () => ({
   prisma: {
     $executeRaw: executeRaw,
-    report: { updateMany: vi.fn() },
+    report: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      deleteMany: vi.fn(),
+      count: vi.fn(async () => 0)
+    },
+    activityRecommendation: {
+      updateMany: vi.fn(async () => ({ count: 1 })),
+      count: vi.fn(async () => 0)
+    },
     workout: { updateMany: vi.fn() },
     wellness: { updateMany: vi.fn() },
     integration: { findFirst: findIntegration, findMany: findIntegrations },
@@ -1489,3 +1503,106 @@ it.each([
     })
   }
 )
+
+describe('a job without another attempt', () => {
+  const makeJob = (payload: object, attemptsMade = 3) =>
+    ({
+      name: 'generate-report',
+      id: 'job',
+      attemptsMade,
+      opts: { attempts: 3 },
+      data: { payload, options: { tags: ['user:a'] } }
+    }) as unknown as Job
+  const error = new Error('Database is down')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['report', 'reportId', ['PENDING', 'QUEUED', 'PROCESSING']],
+    ['activityRecommendation', 'recommendationId', 'PROCESSING']
+  ] as const)('ends an unfinished %s and gives its allowance back', async (model, key, status) => {
+    const { prisma } = await import('../../../server/utils/db')
+    const usage = await import('../../../server/utils/quotas/run-usage')
+
+    await handleMainTaskFailure(makeJob({ [key]: 'row' }), error)
+
+    expect(prisma[model].updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        id: 'row',
+        userId: 'a',
+        status: typeof status === 'string' ? status : { in: status }
+      },
+      data: expect.objectContaining({ status: 'FAILED' })
+    })
+    expect(
+      model === 'report' ? usage.releaseReportUsage : usage.releaseRecommendationUsage
+    ).toHaveBeenCalledExactlyOnceWith('row', { rethrow: true })
+  })
+
+  it('tries the release again for a report that is already marked as failed', async () => {
+    vi.useFakeTimers()
+    const { prisma } = await import('../../../server/utils/db')
+    const { releaseReportUsage } = await import('../../../server/utils/quotas/run-usage')
+    vi.mocked(releaseReportUsage).mockRejectedValueOnce(error)
+    // The second time the report is not unfinished any more.
+    vi.mocked(prisma.report.updateMany)
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 })
+    vi.mocked(prisma.report.count).mockResolvedValueOnce(1)
+
+    const done = handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    await vi.runAllTimersAsync()
+    await done
+
+    expect(releaseReportUsage).toHaveBeenCalledTimes(2)
+  })
+
+  it('is told from one that is tried again, and from one that gives up early', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }, 1), error)
+    expect(prisma.report.updateMany).not.toHaveBeenCalled()
+
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }, 1), new UnrecoverableError('gone'))
+    expect(prisma.report.updateMany).toHaveBeenCalledOnce()
+  })
+
+  it('leaves no failed weekly report that nobody asked for', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const job = makeJob({ reportId: 'row', automatic: true })
+    await handleMainTaskFailure(
+      Object.assign(job, { name: 'generate-weekly-report' }) as unknown as Job,
+      error
+    )
+    expect(prisma.report.updateMany).not.toHaveBeenCalled()
+    expect(prisma.report.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'row', userId: 'a', status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } }
+    })
+  })
+
+  it('waits for the database to come back', async () => {
+    vi.useFakeTimers()
+    const { prisma } = await import('../../../server/utils/db')
+    vi.mocked(prisma.report.updateMany).mockRejectedValueOnce(error)
+
+    const done = handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    await vi.runAllTimersAsync()
+    await done
+
+    expect(prisma.report.updateMany).toHaveBeenCalledTimes(2)
+  })
+
+  it('leaves a finished report and its allowance alone', async () => {
+    const { prisma } = await import('../../../server/utils/db')
+    const { releaseReportUsage } = await import('../../../server/utils/quotas/run-usage')
+    vi.mocked(prisma.report.updateMany).mockResolvedValueOnce({ count: 0 })
+    await handleMainTaskFailure(makeJob({ reportId: 'row' }), error)
+    expect(releaseReportUsage).not.toHaveBeenCalled()
+  })
+})

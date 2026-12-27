@@ -79,3 +79,16 @@ describe('a stored distance that counts a jump of the GPS', () => {
     expect((await planOf(42.2))!.prediction!.shortLongestRunM).toBeNull()
   })
 })
+
+it('predicts no time for a wheelchair race from runs', async () => {
+  state.run = {}
+  state.streams = {}
+
+  const plan = await buildRacePlan(
+    { id: 'u1', timezone: 'UTC' },
+    { type: 'WheelchairRun', distance: 10, date: new Date('2027-01-10T00:00:00Z') } as any,
+    new Date('2026-12-26T12:00:00Z')
+  )
+
+  expect(plan).toMatchObject({ prediction: null, noPrediction: null, sections: [] })
+})

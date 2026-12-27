@@ -6,9 +6,10 @@ import { publishActivityEvent } from '../activity-realtime'
 import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
-import { discardAdherenceIfRemeasured } from '../outdated-adherence'
+import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
 import { keepManualEdits } from '../workout-edits'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { lockImportedWorkout } from '../lock-imported-workout'
 import { pbDetectionService } from '../services/pbDetectionService'
 
 export const workoutRepository = {
@@ -289,7 +290,7 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: Pick<Prisma.WorkoutWhereInput, 'manuallyEditedFields' | 'notes'>,
+    condition?: Omit<Prisma.WorkoutWhereUniqueInput, 'id'>,
     /** Runs in the same transaction as the update. */
     afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
   ) {
@@ -311,6 +312,36 @@ export const workoutRepository = {
       reason: 'updated'
     })
 
+    return updated
+  },
+
+  /**
+   * Update a workout with values of an import. `build` gets the workout as it is stored. A
+   * correction of the athlete is saved before that or has to wait, so that the import cannot
+   * overwrite it. What the update outdates is marked.
+   */
+  async updateFromImport(
+    id: string,
+    build: (stored: Workout) => Prisma.WorkoutUpdateInput
+  ): Promise<Workout> {
+    const { stored, updated } = await prisma.$transaction(async (tx) => {
+      const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
+      await lockUser(tx, owner.userId)
+      await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${id} FOR NO KEY UPDATE`
+      const stored = await tx.workout.findUniqueOrThrow({ where: { id } })
+      const data = keepManualEdits(build(stored), stored)
+      const updated = await tx.workout.update({ where: { id }, data })
+      await discardAdherenceIfRemeasured(stored, updated, tx)
+      return { stored, updated }
+    }, USER_LOCK_TRANSACTION)
+    await this.markAnalysisOutdatedIfRemeasured(stored, updated)
+
+    await publishActivityEvent(updated.userId, {
+      scope: 'calendar',
+      entityType: 'workout',
+      entityId: id,
+      reason: 'updated'
+    })
     return updated
   },
 
@@ -342,14 +373,16 @@ export const workoutRepository = {
     statuses: string[],
     data: Prisma.WorkoutUpdateManyMutationInput,
     where?: Prisma.WorkoutWhereInput,
-    client: Prisma.TransactionClient = prisma
+    /** The caller announces the change after its transaction. */
+    tx?: Prisma.TransactionClient
   ): Promise<boolean> {
-    const [updated] = await client.workout.updateManyAndReturn({
+    const [updated] = await (tx ?? prisma).workout.updateManyAndReturn({
       where: { ...where, id, aiAnalysisStatus: { in: statuses } },
       data,
       select: { userId: true }
     })
     if (!updated) return false
+    if (tx) return true
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -370,22 +403,53 @@ export const workoutRepository = {
   async markAnalysisOutdated(
     id: string,
     statuses: string[] = ['COMPLETED', 'PROCESSING'],
-    client: Prisma.TransactionClient = prisma
+    tx?: Prisma.TransactionClient
   ): Promise<boolean> {
     const isOutdated = await this.updateAnalysis(
       id,
       statuses,
       { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES },
       undefined,
-      client
+      tx
     )
     if (!isOutdated) {
-      await client.workout.updateMany({
+      await (tx ?? prisma).workout.updateMany({
         where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
         data: WITHOUT_ANALYSIS_SCORES
       })
     }
     return isOutdated
+  },
+
+  /**
+   * After an import: marks the analysis when the provider corrected what it describes. A failure is
+   * only logged, as the workout is saved by then. A run that is still working is left alone: without
+   * a result yet, marking it would make the next sync pay for a second automatic analysis. It
+   * compares the measurements itself when it saves.
+   */
+  async markAnalysisOutdatedIfRemeasured(
+    before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id' | 'userId'>,
+    haveSetsChanged = false
+  ) {
+    if (!before || (!haveSetsChanged && !isAnalyzedDifferently(before, after))) return
+    try {
+      const isMarked = await this.markAnalysisOutdated(after.id, ['COMPLETED'])
+      // Changed sets already marked it in the transaction of the import, which announces nothing
+      if (haveSetsChanged && !isMarked) {
+        await publishActivityEvent(after.userId, {
+          scope: 'calendar',
+          entityType: 'workout',
+          entityId: after.id,
+          reason: 'updated'
+        })
+      }
+    } catch (error) {
+      console.error('[WorkoutRepository] Failed to mark the analysis outdated', {
+        workoutId: after.id,
+        error
+      })
+    }
   },
 
   /**
@@ -400,20 +464,25 @@ export const workoutRepository = {
     createData: Prisma.WorkoutUncheckedCreateInput,
     updateData: Prisma.WorkoutUncheckedUpdateInput
   ) {
-    const existing = await this.getByExternalId(userId, source, externalId)
-
-    const record = await prisma.workout.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source,
-          externalId
-        }
-      },
-      create: createData,
-      update: keepManualEdits(updateData, existing)
-    })
-    await discardAdherenceIfRemeasured(existing, record)
+    const { existing, record } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      // Read under the locks: a correction can have been saved since the import started
+      const existing = await lockImportedWorkout(tx, userId, source, externalId)
+      const record = await tx.workout.upsert({
+        where: {
+          userId_source_externalId: {
+            userId,
+            source,
+            externalId
+          }
+        },
+        create: createData,
+        update: keepManualEdits(updateData, existing)
+      })
+      await discardAdherenceIfRemeasured(existing, record, tx)
+      return { existing, record }
+    }, USER_LOCK_TRANSACTION)
+    await this.markAnalysisOutdatedIfRemeasured(existing, record)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {

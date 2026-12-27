@@ -10,9 +10,16 @@ import {
 } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
-import { AUTO_WEEKLY_SUMMARY_ACTION } from '../server/utils/quotas/report-allowance'
+import {
+  AUTO_WEEKLY_SUMMARY_ACTION,
+  STALE_REPORT_MS
+} from '../server/utils/quotas/report-allowance'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
-import { dispatchTask } from '../server/utils/task-dispatcher'
+import {
+  dispatchTask,
+  getTaskRunOutcome,
+  listTaskRunsForUser
+} from '../server/utils/task-dispatcher'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const AUDIT_ACTION = AUTO_WEEKLY_SUMMARY_ACTION
@@ -134,6 +141,46 @@ async function resumeSummaries(now: Date) {
   }
 }
 
+/** Older ones are left as they are, instead of changing the whole history at once. */
+const STRANDED_REPORT_WINDOW_MS = 7 * DAY_MS
+
+/**
+ * Ends requested reports whose run was never queued, because the server stopped right after storing
+ * them: the open page would wait for them forever. One whose run still waits, such as behind a long
+ * queue, is left alone: the athlete would request and pay for it again. Automatic summaries are
+ * queued again instead.
+ */
+async function failStrandedReports(now: Date) {
+  const where = {
+    status: { in: ['PENDING', 'QUEUED'] },
+    updatedAt: {
+      gte: new Date(now.getTime() - STRANDED_REPORT_WINDOW_MS),
+      lt: new Date(now.getTime() - STALE_REPORT_MS)
+    }
+  }
+  const stranded = await prisma.report.findMany({ where, select: { id: true, userId: true } })
+  if (stranded.length === 0) return
+
+  const ids = stranded.map((report) => report.id)
+  const automatic = await prisma.auditLog.findMany({
+    where: { action: AUDIT_ACTION, resourceId: { in: ids } },
+    select: { resourceId: true }
+  })
+  const summaries = new Set(automatic.map((entry) => entry.resourceId))
+  const requested = stranded.filter((report) => !summaries.has(report.id))
+  const waiting = new Set<string>()
+  for (const userId of new Set(requested.map((report) => report.userId))) {
+    for (const { status, tags } of await listTaskRunsForUser(userId, 200)) {
+      if (getTaskRunOutcome(status) === 'running') tags?.forEach((tag) => waiting.add(tag))
+    }
+  }
+  const lost = requested.filter(({ id }) => !waiting.has(`report:${id}`))
+  await prisma.report.updateMany({
+    where: { ...where, id: { in: lost.map(({ id }) => id) } },
+    data: { status: 'FAILED' }
+  })
+}
+
 async function startSummary(
   { id: userId, timezone, day }: Awaited<ReturnType<typeof findDueAthletes>>[number],
   now: Date,
@@ -183,6 +230,9 @@ export const weeklySummaryCron = task({
   run: async () => {
     const now = new Date()
     await resumeSummaries(now)
+    await failStrandedReports(now).catch((error) =>
+      logger.error('Stranded reports could not be ended', { error })
+    )
     const due = await findDueAthletes(now)
     const interval = Math.min(START_INTERVAL_MS, START_SPREAD_MS / Math.max(1, due.length))
 

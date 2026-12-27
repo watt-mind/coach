@@ -86,7 +86,8 @@ export function keepIndependentTotals(
     stored,
     merged,
     lastSync,
-    isSynced
+    isSynced,
+    identityOf
   }: {
     stored: Day
     /** The meals of the day after this sync. */
@@ -94,6 +95,7 @@ export function keepIndependentTotals(
     /** The provider's last import of the day, as normalized then. */
     lastSync: Day | null
     isSynced: (item: any) => boolean
+    identityOf: (item: any) => string | null
   }
 ): { kept: Totals; record: IndependentTotals | null } {
   // A provider's day figures can exceed its items. Without its last import that can't be told apart
@@ -121,6 +123,12 @@ export function keepIndependentTotals(
   const ofMergedItems = recalculateNutritionTotals(merged)
   const own = ownOf(stored)
   const mergedOwn = ownOf(merged)
+  const lastItems = new Map(itemsOf(lastSync ?? {}).map((item) => [identityOf(item), item]))
+  /** What items stored without a figure held in the last import: the day total includes it. */
+  const missingIn = (key: (typeof NUTRIENTS)[number]) =>
+    itemsOf(stored)
+      .filter((item) => isSynced(item) && !(Number(item[key]) > 0))
+      .reduce((sum, item) => sum + Number(lastItems.get(identityOf(item))?.[key] ?? 0), 0)
   const last: IndependentTotals | undefined = stored.rawJson?.independentTotals
   const kept: Totals = {}
   const record: IndependentTotals = { kept: {}, surplus: {}, own: {} }
@@ -130,7 +138,7 @@ export function keepIndependentTotals(
     const total = Number(stored[key] ?? 0)
     let independent: number | undefined
     // One more than the known food can be rounding
-    if (total > ofItems[key] + beyondItems + 1) {
+    if (total > ofItems[key] + beyondItems + missingIn(key) + 1) {
       independent = total
     } else if (
       last?.kept[key] !== undefined &&

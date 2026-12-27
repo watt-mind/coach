@@ -42,10 +42,19 @@ async function mount(initialAvailability: any[] = stored) {
     vm.$.setupState.save()
     return wrapper.emitted('save')?.at(-1)?.[0]
   }
-  return { setup: vm.$.setupState, day, save, emitted }
+  return { wrapper, setup: vm.$.setupState, day, save, emitted }
 }
 
 describe('AvailabilitySettings save', () => {
+  it('names the times of a day without sessions instead of calling it a rest day', async () => {
+    const { wrapper } = await mount([stored[0]!, stored[2]!])
+    const text = wrapper.text()
+
+    expect(text).toContain('availability_time_morning, availability_time_evening')
+    // The other six days
+    expect(text.split('availability_rest_day')).toHaveLength(7)
+  })
+
   it('keeps the flags of untouched days without slots and derives the others', async () => {
     const { save } = await mount()
     const saved = save()
@@ -89,7 +98,6 @@ describe('AvailabilitySettings save', () => {
 
   it('stores the rest days shown to a new athlete with the first edited day', async () => {
     const { setup, day, emitted } = await mount([])
-    expect(emitted()).toEqual([])
     setup.addSlot(day(1))
 
     const saved = emitted() as any[]
@@ -98,6 +106,14 @@ describe('AvailabilitySettings save', () => {
     for (const restDay of saved.slice(1)) {
       expect(restDay).toMatchObject({ slots: [], morning: false, isNew: true })
     }
+  })
+
+  it('stores the rest days shown when a new athlete saves the week as it is', async () => {
+    const { emitted } = await mount([])
+    const saved = emitted() as any[]
+
+    expect(saved.map((entry) => entry.dayOfWeek)).toEqual([1, 2, 3, 4, 5, 6, 0])
+    expect(saved.every((entry) => entry.isNew && entry.slots.length === 0)).toBe(true)
   })
 
   it.each([{ duration: 0 }, { duration: '' }, { startTime: '' }])(

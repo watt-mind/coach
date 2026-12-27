@@ -24,6 +24,7 @@ import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
 import { findEditedSessionLoad, markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
@@ -127,7 +128,8 @@ export function buildRemoteImportAcceptedWriteData(options: {
   incrementRevision?: boolean
   workoutType?: string | null
 }) {
-  const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
+  const sportSettings = withIndoorFtp(options.sportSettings, options.workoutType)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(sportSettings)
   const seenAt = options.seenAt || new Date()
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'INTERVALS_IMPORT',
@@ -160,11 +162,12 @@ export function buildTemplateStructureWriteData(options: {
   syncStatus?: string | null
   workoutType?: string | null
 }) {
-  const { refs, fallbackOrder } = resolveSportLoadTargeting(options.sportSettings)
+  const sportSettings = withIndoorFtp(options.sportSettings, options.workoutType)
+  const { refs, fallbackOrder } = resolveSportLoadTargeting(sportSettings)
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
     structure: options.structure,
-    zoneProfileSnapshot: createZoneProfileSnapshot(options.sportSettings || {}),
+    zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings || {}),
     refs,
     fallbackOrder,
     preservePlannedDuration: options.preservePlannedDuration,

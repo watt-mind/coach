@@ -1,5 +1,5 @@
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
-import { getTssLoad, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { describeTss, summarizeTss, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { generateStructuredAnalysis } from '../server/utils/gemini'
@@ -402,7 +402,6 @@ export const reviewGoalsTask = task({
       )
 
       // Calculate training metrics
-      const totalTSS = recentWorkouts.reduce((sum, w) => sum + getTssLoad(w), 0)
       const avgWorkoutDuration =
         recentWorkouts.length > 0
           ? recentWorkouts.reduce((sum, w) => sum + w.durationSec, 0) / recentWorkouts.length / 60
@@ -504,7 +503,7 @@ ${aiSettings.aiContext ? `USER PROVIDED CONTEXT / ABOUT ME / SPECIAL INSTRUCTION
 
 RECENT TRAINING (Last 30 days):
 - Total workouts: ${recentWorkouts.length}
-- Total TSS: ${totalTSS.toFixed(0)}
+- Total TSS: ${describeTss(summarizeTss(recentWorkouts))}
 - Average workout duration: ${avgWorkoutDuration.toFixed(0)} minutes
 - Average Recovery Score: ${formatAverageRecovery(recentWellness)}
 ${recentWorkouts.length ? `- By sport:\n${describeBySport(recentWorkouts)}\n` : ''}${interruptions.length ? `\nHOLIDAYS, ILLNESS AND INJURY (last 30 days, from the athlete's calendar):\n${describeInterruptions(interruptions)}\n` : ''}

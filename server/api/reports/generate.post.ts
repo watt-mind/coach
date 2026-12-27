@@ -3,6 +3,7 @@ import { getServerSession } from '../../utils/session'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { prisma } from '../../utils/db'
 import {
+  getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDaysAgoUTC,
   getStartOfLocalDateUTC,
@@ -142,7 +143,8 @@ export default defineEventHandler(async (event) => {
   // Determine date range based on report type or custom config
   const timezone = await getUserTimezone(userId)
   let dateRangeStart: Date
-  let dateRangeEnd = new Date()
+  // Whole days: a workout logged without a time counts as noon, which may still be ahead.
+  let dateRangeEnd = getEndOfDayUTC(timezone)
   let reportConfig: any = null
 
   if (reportType === 'CUSTOM' && customConfig) {

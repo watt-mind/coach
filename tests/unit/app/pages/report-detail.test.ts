@@ -23,7 +23,7 @@ const slots = defineComponent({ template: '<slot name="body"/><slot name="header
 const mount = () =>
   mountSuspended(Report, {
     shallow: true,
-    global: { stubs: { UDashboardPanel: slots, UCard: slots, UButton: slots } }
+    global: { stubs: { UDashboardPanel: slots, UCard: slots, UButton: slots, ReportBody: false } }
   })
 it('titles a template report with the template name', async () => {
   expect((await mount()).get('h1').text()).toBe('Fuel for climbing')

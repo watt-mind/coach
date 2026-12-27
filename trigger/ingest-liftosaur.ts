@@ -7,12 +7,12 @@ import { prisma } from '../server/utils/db'
 import {
   discardAdherenceIfRemeasured,
   discardAdherenceIfSetsChanged,
-  MEASURED_SELECT,
-  hasSetAnalysis,
   readRecordedSets
 } from '../server/utils/outdated-adherence'
+import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
-import { EFFORT_SELECT, keepManualEdits } from '../server/utils/workout-edits'
+import { keepManualEdits } from '../server/utils/workout-edits'
+import { lockImportedWorkout } from '../server/utils/lock-imported-workout'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,
@@ -184,44 +184,21 @@ export const ingestLiftosaurTask = task({
             continue
           }
           const externalId = String(record.id)
-          const existing = await prisma.workout.findUnique({
-            where: {
-              userId_source_externalId: { userId, source: 'liftosaur', externalId }
-            },
-            select: {
-              id: true,
-              createdAt: true,
-              date: true,
-              manuallyEditedFields: true,
-              plannedWorkoutId: true,
-              aiAnalysisStatus: true,
-              aiAnalyzedAt: true,
-              rawJson: true,
-              ...MEASURED_SELECT,
-              ...EFFORT_SELECT,
-              tss: true,
-              tssEstimate: true,
-              trainingLoad: true,
-              hrLoad: true,
-              trimp: true
-            }
-          })
 
-          const storedSets =
-            existing &&
-            (parsed.hasUnreadSets || existing.plannedWorkoutId || hasSetAnalysis(existing))
-              ? await readRecordedSets(existing.id)
-              : null
-          // A text that can't be read in full must not replace the sets of one that could. Sets that
-          // were incomplete already follow the new text, or later corrections would never arrive.
-          const keepStoredSets =
-            parsed.hasUnreadSets &&
-            !hasIncompleteSets(existing?.rawJson) &&
-            !!storedSets?.some((exercise) => exercise.sets.length > 0)
-
-          const saved = await prisma.$transaction(async (tx) => {
+          const { saved, existing, haveSetsChanged } = await prisma.$transaction(async (tx) => {
             // First, as in a merge of copies: that one locks the sets before this workout
             await lockUser(tx, userId)
+            // Read under the locks: a correction or another import can have saved it meanwhile
+            const existing = await lockImportedWorkout(tx, userId, 'liftosaur', externalId)
+            const storedSets = existing ? await readRecordedSets(existing.id, tx) : null
+            // A text that can't be read in full must not replace the sets of one that could. Sets
+            // that were incomplete already follow the new text, or later corrections would never
+            // arrive.
+            const keepStoredSets =
+              parsed.hasUnreadSets &&
+              !hasIncompleteSets(existing?.rawJson) &&
+              !!storedSets?.some((exercise) => exercise.sets.length > 0)
+
             const workout = await tx.workout.upsert({
               where: {
                 userId_source_externalId: { userId, source: 'liftosaur', externalId }
@@ -274,36 +251,36 @@ export const ingestLiftosaurTask = task({
             })
 
             await discardAdherenceIfRemeasured(existing, workout, tx)
-            if (keepStoredSets) return workout
+            if (keepStoredSets) return { saved: workout, existing }
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
 
-            for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
-              const externalExerciseId = exerciseExternalId(
-                parsedExercise.name,
-                parsedExercise.equipment
+            // All athletes share these rows: every import takes them in the same order, or two
+            // could each wait for a row of the other.
+            const titles = new Map<string, string>()
+            for (const { name, equipment } of parsed.exercises) {
+              titles.set(
+                exerciseExternalId(name, equipment),
+                equipment ? `${name}, ${equipment}` : name
               )
+            }
+            const exerciseIds = new Map<string, string>()
+            for (const [externalId, title] of [...titles].sort(([a], [b]) => (a < b ? -1 : 1))) {
               const exercise = await tx.exercise.upsert({
-                where: { externalId: externalExerciseId },
-                create: {
-                  externalId: externalExerciseId,
-                  title: parsedExercise.equipment
-                    ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                    : parsedExercise.name,
-                  type: 'strength',
-                  secondaryMuscles: []
-                },
-                update: {
-                  title: parsedExercise.equipment
-                    ? `${parsedExercise.name}, ${parsedExercise.equipment}`
-                    : parsedExercise.name
-                }
+                where: { externalId },
+                create: { externalId, title, type: 'strength', secondaryMuscles: [] },
+                update: { title }
               })
+              exerciseIds.set(externalId, exercise.id)
+            }
 
+            for (const [exerciseOrder, parsedExercise] of parsed.exercises.entries()) {
               const workoutExercise = await tx.workoutExercise.create({
                 data: {
                   workoutId: workout.id,
-                  exerciseId: exercise.id,
+                  exerciseId: exerciseIds.get(
+                    exerciseExternalId(parsedExercise.name, parsedExercise.equipment)
+                  )!,
                   order: exerciseOrder,
                   notes: parsedExercise.target ? `Liftosaur target: ${parsedExercise.target}` : null
                 }
@@ -324,9 +301,10 @@ export const ingestLiftosaurTask = task({
                 })
               }
             }
-            await discardAdherenceIfSetsChanged(storedSets, workout, tx)
-            return workout
+            const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+            return { saved: workout, existing, haveSetsChanged }
           }, USER_LOCK_TRANSACTION)
+          await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, saved, haveSetsChanged)
           loads.record(existing, saved)
 
           if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)

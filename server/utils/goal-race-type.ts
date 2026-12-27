@@ -1,7 +1,8 @@
+import type { Prisma } from '@prisma/client'
 import { sportForRaceType } from '../../shared/race-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { updateEventForUser } from './event-service'
+import { updateEventForUser, updateEventInTransaction } from './event-service'
 
 /** What the mobile app sends for an event whose race type it doesn't know. */
 const APP_PRESELECTED_RACE_TYPE = 'Road Race'
@@ -26,6 +27,8 @@ function isLikelyRaceType(event: RacedEvent, raceType: string, sport: string) {
  * only linked one. With several events and none named, no event is changed.
  * Unless the athlete picked it (`isChosen`), it must fit the event: the mobile app sends one with
  * every event goal, also when the athlete never looked at it.
+ * With `tx`, the change is a part of that transaction, and the returned function has to be called
+ * once it is committed.
  */
 export async function applyGoalRaceType(options: {
   userId: string
@@ -33,8 +36,9 @@ export async function applyGoalRaceType(options: {
   isChosen?: boolean
   linkedEventIds: string[]
   eventId?: string | null
+  tx?: Prisma.TransactionClient
 }) {
-  const { userId, raceType, isChosen, linkedEventIds, eventId } = options
+  const { userId, raceType, isChosen, linkedEventIds, eventId, tx } = options
   const sport = sportForRaceType(raceType)
   if (!raceType || !sport) return
 
@@ -42,7 +46,7 @@ export async function applyGoalRaceType(options: {
   const targetId = eventId && linkedEventIds.includes(eventId) ? eventId : onlyEventId
   if (!targetId) return
 
-  const existing = await prisma.event.findFirst({ where: { id: targetId, userId } })
+  const existing = await (tx ?? prisma).event.findFirst({ where: { id: targetId, userId } })
   if (!existing || (!isChosen && !isLikelyRaceType(existing, raceType, sport))) return
 
   // A more exact type of the same sport, such as VirtualRide, stays
@@ -53,7 +57,8 @@ export async function applyGoalRaceType(options: {
   // race priority is left alone: sending it would turn it into a workout there.
   const isIntervalsRace =
     existing.source === 'intervals' && ['A', 'B', 'C'].includes(existing.priority ?? '')
-  await updateEventForUser(userId, targetId, { type, subType: raceType }, undefined, {
-    publish: type !== existing.type && isIntervalsRace
-  })
+  const change = { type, subType: raceType }
+  const how = { publish: type !== existing.type && isIntervalsRace }
+  if (tx) return updateEventInTransaction(tx, userId, targetId, change, undefined, how)
+  await updateEventForUser(userId, targetId, change, undefined, how)
 }

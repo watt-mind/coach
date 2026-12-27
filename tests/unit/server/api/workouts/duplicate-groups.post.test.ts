@@ -7,6 +7,7 @@ import { prisma } from '../../../../../server/utils/db'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { linkWorkoutToPlannedWorkout } from '../../../../../server/utils/planned-workout-linking'
+import { pbDetectionService } from '../../../../../server/utils/services/pbDetectionService'
 import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
 
 const marker = vi.hoisted(() => ({ backfilledAt: '2026-01-01', clearedAt: '2026-03-01' }))
@@ -161,6 +162,44 @@ describe('manual duplicate groups', () => {
     await merge('a', 'b')
     expect(db.workouts[0].tss).toBe(expected)
     if (expected === 0) expect(db.workouts[0]).toMatchObject(corrected)
+  })
+
+  it('keeps the choice of the plan that comes with a corrected load', async () => {
+    db.workouts = [
+      { ...copy('a'), tss: 80, manuallyEditedFields: [] },
+      {
+        ...copy('b'),
+        ...corrected,
+        plannedWorkoutId: 'p',
+        manuallyEditedFields: ['tss', 'trainingLoad', 'plannedWorkoutId']
+      }
+    ]
+    await merge('a', 'b')
+    expect(db.workouts[0]).toMatchObject({ tss: 0, plannedWorkoutId: 'p' })
+    expect(db.workouts[0].manuallyEditedFields.sort()).toEqual([
+      'plannedWorkoutId',
+      'trainingLoad',
+      'tss'
+    ])
+  })
+
+  it.each(['merge', 'promotion'])('has the moved records checked after a %s', async (kind) => {
+    db.workouts = [copy('a'), copy('b', kind === 'merge' ? null : 'a')]
+    vi.mocked(pbDetectionService.clearBackfillMarker).mockResolvedValueOnce(marker as any)
+    vi.mocked(pbDetectionService.removeUnsupported).mockClear()
+    if (kind === 'merge') await merge('a', 'b')
+    else await promote('b')
+    const id = kind === 'merge' ? 'a' : 'b'
+    expect(pbDetectionService.removeUnsupported).toHaveBeenCalledWith('user-1', id, marker)
+
+    db.workouts = [copy('a'), copy('b', kind === 'merge' ? null : 'a')]
+    vi.mocked(pbDetectionService.clearBackfillMarker).mockResolvedValueOnce(marker as any)
+    vi.mocked(pbDetectionService.detectPBs).mockRejectedValueOnce(new Error('timeout'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    if (kind === 'merge') await merge('a', 'b')
+    else await promote('b')
+    log.mockRestore()
+    expect(pbDetectionService.removeUnsupported).toHaveBeenLastCalledWith('user-1', id, undefined)
   })
 
   it('does not take over the corrected load of a copy that was hidden before', async () => {

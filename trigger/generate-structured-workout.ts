@@ -19,10 +19,12 @@ import { serializeCanonicalForIntervals } from '../server/utils/canonical-workou
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
+import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { repairMissingRecovery } from '../server/utils/structured-workout-recovery'
 import {
   hasRenderableStructure,
@@ -739,7 +741,7 @@ type GenerateStructuredWorkoutPayload = {
 
 export async function runGenerateStructuredWorkout(
   payload: GenerateStructuredWorkoutPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { plannedWorkoutId, workoutTemplateId } = payload
   const entityId = plannedWorkoutId || workoutTemplateId
@@ -888,7 +890,7 @@ export async function runGenerateStructuredWorkout(
       entityId: entityId!,
       operation: 'generate_structured_workout',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.attemptNumber
+      attempt: context
     })
 
     // Check Quota (skip when already validated at enqueue time)
@@ -910,9 +912,10 @@ export async function runGenerateStructuredWorkout(
     unsavedRunOwner = workout.userId
 
     // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type,
+      workout.user.ftp
     )
     const {
       targetPolicy,
@@ -1987,5 +1990,5 @@ export const generateStructuredWorkoutTask = task({
   queue: userReportsQueue,
   maxDuration: STRUCTURE_GENERATION_TASK_MAX_DURATION_SEC,
   run: async (payload: GenerateStructuredWorkoutPayload, { ctx }) =>
-    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, attemptNumber: ctx.attempt.number })
+    runGenerateStructuredWorkout(payload, { runId: ctx.run.id, ctx })
 })

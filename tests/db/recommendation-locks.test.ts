@@ -13,6 +13,7 @@ import {
 import { userRepository } from '../../server/utils/repositories/userRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import { processSyncQueueItem } from '../../server/utils/intervals-sync'
+import { lockUser } from '../../server/utils/user-lock'
 import { beginStructureGenerationRun } from '../../server/utils/structure-generation-run'
 
 // The generation itself needs the job queue.
@@ -550,6 +551,39 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     await expect(detected).resolves.toBe(false)
     expect(await cards()).toEqual([])
     expect(await prisma.metricHistory.count({ where: { userId } })).toBe(0)
+  })
+
+  it('does not deadlock with a merge and a completion (CW-1482)', async () => {
+    await detect('FTP', 'ride', 250, 262)
+    const [card] = await cards()
+
+    let detected!: Promise<unknown>
+    let completed!: Promise<unknown>
+    // As a merge does: the athlete first, then the workout that the detection is about
+    await holding(
+      (tx) => lockUser(tx, userId),
+      async (tx) => {
+        detected = detect('FTP', 'ride', 250, 265)
+        await waitForBlocked(1)
+        completed = completeProfileRecommendation(userId, card!.id)
+        await waitForBlocked(2)
+        await tx.workout.update({ where: { id: 'locks-ride-workout' }, data: { title: 'Merged' } })
+      }
+    )
+
+    await expect(detected).resolves.toBe(true)
+    await expect(completed).resolves.toMatchObject({ success: true })
+  })
+
+  it('keeps the version of a recommendation that is detected again (CW-1482)', async () => {
+    await detect('FTP', 'ride', 250, 262.4)
+    const [seen] = await prisma.recommendation.findMany({ where: { userId } })
+
+    await expect(detect('FTP', 'ride', 250, 262.4)).resolves.toBe(false)
+
+    await expect(
+      completeProfileRecommendation(userId, seen!.id, seen!.generatedAt.toISOString())
+    ).resolves.toMatchObject({ success: true })
   })
 
   it('keeps one row per detected value when a workout is analyzed twice at once', async () => {

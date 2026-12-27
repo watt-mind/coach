@@ -29,6 +29,7 @@ describe('startImportAfterConnect', () => {
   })
 
   it.each([
+    ['intervals', 'ingest-intervals'],
     ['strava', 'ingest-strava'],
     ['wahoo', 'ingest-wahoo'],
     ['oura', 'ingest-oura'],
@@ -40,11 +41,14 @@ describe('startImportAfterConnect', () => {
       where: { userId: 'user-1', provider },
       data: { syncStatus: 'SYNCING' }
     })
-    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+    expect(dispatchTask).toHaveBeenNthCalledWith(
+      1,
       task,
       expect.objectContaining({ userId: 'user-1' }),
       expect.anything()
     )
+    // Intervals.icu also has its profile detected
+    expect(dispatchTask).toHaveBeenCalledTimes(provider === 'intervals' ? 2 : 1)
   })
 
   it('imports nothing before the health consent, or from Garmin, which sends its own', async () => {

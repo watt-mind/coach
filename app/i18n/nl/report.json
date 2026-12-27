@@ -163,5 +163,11 @@
   "store_failed_desc": "Het rapport kon niet worden gemaakt.",
   "store_started": "Rapport wordt gemaakt",
   "store_started_desc": "Je rapport wordt gemaakt. Dit kan een minuut duren.",
-  "store_start_failed_desc": "Het maken van het rapport kon niet worden gestart. Probeer het opnieuw."
+  "store_start_failed_desc": "Het maken van het rapport kon niet worden gestart. Probeer het opnieuw.",
+  "total_calories": "Totaal calorieën",
+  "avg_protein": "Gem. eiwit",
+  "avg_carbs": "Gem. koolhydraten",
+  "avg_fat": "Gem. vet",
+  "data_cutoff_note": "Bevat activiteiten die tot {time} zijn ontvangen. Latere staan niet in dit rapport.",
+  "records_changed_note": "Sommige gegevens hieronder zijn gewijzigd nadat dit rapport is geschreven. De analyse komt er mogelijk niet meer mee overeen."
 }

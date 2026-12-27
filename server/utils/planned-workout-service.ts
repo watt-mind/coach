@@ -43,6 +43,7 @@ import {
   isStrengthRoutine
 } from './structured-workout-persistence'
 import { isPlannedNote } from '../../shared/planned-note'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { eventRepository } from './repositories/eventRepository'
 import {
@@ -166,7 +167,10 @@ async function getPlannedWorkoutSyncSettings(
 /** The checked structure fields of a new workout. Throws when its structure cannot be saved. */
 async function buildNewStructureWrite(userId: string, body: any) {
   const structureSettings = body.structuredWorkout
-    ? await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride')
+    ? withIndoorFtp(
+        await sportSettingsRepository.getForActivityType(userId, body.type || 'Ride'),
+        body.type
+      )
     : null
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
@@ -918,9 +922,12 @@ export async function updatePlannedWorkoutForUser(
       : options.publishLocal !== false || Boolean(syncSettings.integration))
   const structureSettings =
     body.structuredWorkout !== undefined
-      ? await sportSettingsRepository.getForActivityType(
-          userId,
-          body.type || existing.type || 'Ride'
+      ? withIndoorFtp(
+          await sportSettingsRepository.getForActivityType(
+            userId,
+            body.type || existing.type || 'Ride'
+          ),
+          body.type || existing.type
         )
       : null
   const { refs, fallbackOrder } = resolveSportLoadTargeting(structureSettings)

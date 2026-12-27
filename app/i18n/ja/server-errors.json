@@ -264,11 +264,13 @@
   "planned_duration_range": "予定ワークアウトの時間は0～24時間の範囲で入力してください。",
   "recovery_event_future_day": "未来の日付の回復イベントは記録できません。",
   "lthr_above_max_hr": "閾値心拍数は最大心拍数以下にしてください。",
+  "zone_limits_impossible": "各ゾーンには下限と上限が必要です。昇順で、重ならないようにしてください。",
   "threshold_pace_impossible": "この閾値ペースは、このスポーツではあり得ない値です。ペースと単位を確認してください。",
   "goal_weekly_workouts_too_high": "ワークアウトは1週間に50回までです。",
   "weekly_load_range": "週間トレーニング負荷は0～10,000の範囲で入力してください。",
   "meal_window_gone": "トレーニングが変更されたため、この日の該当する食事の時間枠はなくなりました。何も保存されていません。新しい食事の提案をリクエストしてください。",
   "low_fuel_title": "高強度トレーニング前のエネルギー不足",
   "low_fuel_session": "{date}（{weekday}）の「{title}」に向けて、推定エネルギー貯蔵量がかなり不足しています。開始前に炭水化物を摂ってください。",
-  "low_fuel_session_at": "{date}（{weekday}） {time}の「{title}」に向けて、推定エネルギー貯蔵量がかなり不足しています。開始前に炭水化物を摂ってください。"
+  "low_fuel_session_at": "{date}（{weekday}） {time}の「{title}」に向けて、推定エネルギー貯蔵量がかなり不足しています。開始前に炭水化物を摂ってください。",
+  "sweat_rate_zero": "発汗量は0 L/hより大きくしてください。"
 }

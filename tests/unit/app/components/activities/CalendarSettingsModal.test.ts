@@ -17,6 +17,15 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 })
 
 describe('CalendarSettingsModal', () => {
+  it('saves nothing when it is only opened', async () => {
+    const wrapper = await mountSuspended(Modal, { shallow: true, props: { open: false } })
+
+    await wrapper.setProps({ open: true })
+    await wrapper.setProps({ open: false })
+
+    expect(store.updateDashboardSettings).not.toHaveBeenCalled()
+  })
+
   it('saves a change at once when the dialog closes', async () => {
     const wrapper = await mountSuspended(Modal, { shallow: true, props: { open: true } })
     const vm = wrapper.vm as any

@@ -109,6 +109,9 @@
     )
   )
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   // Update local state when modal opens or user store changes
   watch(
     () => isOpen.value,
@@ -117,12 +120,16 @@
         settings.value = JSON.parse(
           JSON.stringify(userStore.user?.dashboardSettings?.performanceScores || defaultSettings)
         )
+        saved = JSON.stringify(settings.value)
       }
     }
   )
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore.updateDashboardSettings({
       performanceScores: settings.value
     })

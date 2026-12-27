@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchIntervalsAthlete } from '../../../../server/utils/intervals'
+import { startImportAfterConnect } from '../../../../server/utils/deferred-provider-ingest'
 
 const prisma = vi.hoisted(() => ({
   user: { findUnique: vi.fn() },
@@ -17,7 +18,9 @@ vi.mock('../../../../server/utils/session', () => ({
   getServerSession: vi.fn().mockResolvedValue({ user: { email: 'athlete@example.com' } })
 }))
 vi.mock('../../../../server/utils/intervals', () => ({ fetchIntervalsAthlete: vi.fn() }))
-vi.mock('../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+vi.mock('../../../../server/utils/deferred-provider-ingest', () => ({
+  startImportAfterConnect: vi.fn()
+}))
 
 const connect = async () =>
   (await import('../../../../server/api/integrations/intervals.post')).default({
@@ -59,6 +62,11 @@ describe('POST /api/integrations/intervals', () => {
 
     await expect(connect()).resolves.toMatchObject({ success: true })
     expect(prisma.integration.update).toHaveBeenCalled()
+  })
+
+  it('starts the first import itself', async () => {
+    await expect(connect()).resolves.toMatchObject({ success: true })
+    expect(startImportAfterConnect).toHaveBeenCalledWith('user-1', 'intervals')
   })
 
   it('keeps other database errors to itself', async () => {

@@ -1,6 +1,7 @@
 import { ANALYSIS_STATE_SELECT, isAnalysisOutdated } from '../shared/analysis-status'
 import { formatAthleteIdentity } from '../server/utils/athlete-identity'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { knownIntake } from '../shared/nutrition-intake'
 import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { Prisma } from '@prisma/client'
@@ -50,6 +51,7 @@ import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import {
   failReportAttempt,
   startReportAttempt,
@@ -764,10 +766,10 @@ Recent sleep: ${recentWellness
       ? loggedNutrition
           .map((day) =>
             [
-              `${formatDateUTC(day.date)}: ${formatIntake(day.calories, day.caloriesGoal, 'kcal')}`,
-              `protein ${formatIntake(day.protein, day.proteinGoal, 'g')}`,
-              `carbs ${formatIntake(day.carbs, day.carbsGoal, 'g')}`,
-              `fat ${formatIntake(day.fat, day.fatGoal, 'g')}`
+              `${formatDateUTC(day.date)}: ${formatIntake(knownIntake(day, 'calories'), day.caloriesGoal, 'kcal')}`,
+              `protein ${formatIntake(knownIntake(day, 'protein'), day.proteinGoal, 'g')}`,
+              `carbs ${formatIntake(knownIntake(day, 'carbs'), day.carbsGoal, 'g')}`,
+              `fat ${formatIntake(knownIntake(day, 'fat'), day.fatGoal, 'g')}`
             ].join(', ')
           )
           .join('\n')
@@ -884,7 +886,7 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       timezone,
       adjustForTodayUncompletedPlannedTSS: true
     })
-    const formattedContext = formatTrainingContextForPrompt(trainingContext)
+    const formattedContext = formatTrainingContextForPrompt(trainingContext, user?.distanceUnits)
 
     logger.log('Training context generated', {
       workoutCount: trainingContext.summary.totalWorkouts,
@@ -1024,7 +1026,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Athlete profile generated successfully', { reportId })
 
     // Save profile as a report and update user scores
-    await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       // Verify report still exists
       const currentReport = await tx.report.findUnique({
         where: { id: reportId },
@@ -1033,7 +1035,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
       if (!currentReport) {
         logger.warn('Report was deleted during generation, skipping persistence', { reportId })
-        return
+        return false
       }
 
       // Update the report with profile data
@@ -1098,7 +1100,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           profileLastUpdated: currentReport.createdAt
         }
       })
+      return true
     })
+
+    if (!saved) {
+      await releaseReportUsage(reportId)
+      return { success: true, skipped: true, reason: 'REPORT_DELETED', reportId, userId }
+    }
 
     logger.log('Athlete profile and user scores saved to database')
 

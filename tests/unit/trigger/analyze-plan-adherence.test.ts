@@ -6,7 +6,8 @@ import { checkQuota } from '../../../server/utils/quotas/engine'
 import { attachStreamToWorkout } from '../../../server/utils/repositories/workoutStreamRepository'
 import { adherenceSchema, analyzePlanAdherenceTask } from '../../../trigger/analyze-plan-adherence'
 
-const { generate, usageFindFirst } = vi.hoisted(() => ({
+const { generate, releaseUsage, usageFindFirst } = vi.hoisted(() => ({
+  releaseUsage: vi.fn(),
   generate: vi.fn(),
   usageFindFirst: vi.fn()
 }))
@@ -49,6 +50,10 @@ vi.mock('../../../server/utils/repositories/sportSettingsRepository', () => ({
 }))
 vi.mock('../../../server/utils/workout-ftp', () => ({ findWorkoutFtp: vi.fn(async () => null) }))
 vi.mock('../../../server/utils/quotas/engine', () => ({ checkQuota: vi.fn() }))
+vi.mock('../../../server/utils/quotas/run-usage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  releaseRunUsage: releaseUsage
+}))
 vi.mock('../../../server/utils/workout-insight-email', () => ({
   queueWorkoutInsightEmail: vi.fn()
 }))
@@ -86,11 +91,11 @@ describe('plan adherence allowance (CW-1242)', () => {
   const attempt = (number: number) =>
     (analyzePlanAdherenceTask as any).run(payload, { ctx: { attempt: { number }, run: {} } })
 
-  it('takes one unit of the workout analysis allowance', async () => {
+  it('takes one unit of the allowance for plan comparisons', async () => {
     vi.clearAllMocks()
     await attempt(1)
 
-    expect(checkQuota).toHaveBeenCalledWith('u1', 'workout_analysis')
+    expect(checkQuota).toHaveBeenCalledWith('u1', 'analyze_plan_adherence')
     expect(generate.mock.calls[0]![3]).toMatchObject({ counted: true })
   })
 
@@ -101,6 +106,48 @@ describe('plan adherence allowance (CW-1242)', () => {
 
     expect(checkQuota).not.toHaveBeenCalled()
     expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+
+  it('takes no second unit when the job starts again after its worker died', async () => {
+    vi.clearAllMocks()
+    usageFindFirst.mockResolvedValueOnce({ id: 'usage-1' })
+    await (analyzePlanAdherenceTask as any).run(payload, {
+      ctx: { attempt: { number: 1, isRestart: true }, run: {} }
+    })
+
+    expect(generate.mock.calls[0]![3]).toMatchObject({ counted: false })
+  })
+})
+
+describe('allowance of a comparison without a result', () => {
+  const run = () =>
+    (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+  const answer = async (_prompt: string, _schema: unknown, _model: string, tracking: any) => {
+    tracking.onUsageLogged('usage-1')
+    return { overallScore: 80, summary: 'ok' }
+  }
+
+  it('is given back when saving fails', async () => {
+    vi.clearAllMocks()
+    generate.mockImplementationOnce(answer)
+    vi.mocked(prisma.planAdherence.updateMany).mockRejectedValueOnce(new Error('Database is down'))
+
+    await expect(run()).rejects.toThrow('Database is down')
+
+    expect(releaseUsage).toHaveBeenCalledExactlyOnceWith({
+      userId: 'u1',
+      operation: 'analyze_plan_adherence',
+      usageId: 'usage-1'
+    })
+  })
+
+  it('is kept by a saved one', async () => {
+    vi.clearAllMocks()
+    generate.mockImplementationOnce(answer)
+
+    await expect(run()).resolves.toMatchObject({ success: true })
+
+    expect(releaseUsage).not.toHaveBeenCalled()
   })
 })
 

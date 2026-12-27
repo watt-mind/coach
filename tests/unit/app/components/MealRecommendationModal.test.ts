@@ -348,6 +348,29 @@ describe('MealRecommendationModal saving', () => {
   })
 })
 
+it('says for new meals which saved ones and which sessions the athlete saw', async () => {
+  const fetch = vi.fn(async (..._args: any[]) => ({}))
+  vi.stubGlobal('$fetch', fetch)
+  const save = async (props: any) => {
+    const vm = (await mountModal(props)).vm as any
+    vm.selectedOption = { title: 'Eggs' }
+    await vm.confirmSelection()
+    return fetch.mock.calls.at(-1)![1].body
+  }
+
+  expect(await save({ plannedWorkoutIds: ['ride'] })).toMatchObject({
+    plannedWorkoutIds: ['ride'],
+    seenMeals: []
+  })
+  const oats = { id: 'meal-1', title: 'Oats', status: 'PLANNED' }
+  const windowAssignments = [
+    { windowType: 'DAILY_BASE', seenMeals: [oats] },
+    { windowType: 'PRE_WORKOUT', seenMeals: [] }
+  ]
+  expect(await save({ windowAssignments })).toMatchObject({ seenMeals: [oats] })
+  vi.unstubAllGlobals()
+})
+
 it('sends the meal the athlete saw, and shows the current one when it has changed', async () => {
   const fetch = vi.fn(async (..._args: any[]) => {
     throw Object.assign(new Error('changed'), { statusCode: 409 })

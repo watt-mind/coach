@@ -134,14 +134,77 @@ export function describeRecoveryRhythm(recoveryRhythm: number | null | undefined
   return RECOVERY_RHYTHMS[recoveryRhythm ?? 4] ?? RECOVERY_RHYTHMS[4]!
 }
 
-/** Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. */
+const isTaperBlock = (blockType: string) => blockType === 'PEAK' || blockType === 'RACE'
+
+/**
+ * The weeks of the loading blocks right before the block with this `order`. The recovery rhythm runs
+ * on across them, and starts again after a PEAK or RACE block.
+ */
+export function rhythmWeeksBefore(
+  blocks: Array<{ type: string; order: number; durationWeeks: number }>,
+  order: number
+): number {
+  let weeks = 0
+  const before = blocks.filter((b) => b.order < order).sort((a, b) => b.order - a.order)
+  for (const block of before) {
+    if (isTaperBlock(block.type)) break
+    weeks += block.durationWeeks
+  }
+  return weeks
+}
+
+/**
+ * Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. `weekNumber` counts
+ * from the start of the rhythm, see `rhythmWeeksBefore`.
+ */
 export function isRecoveryWeek(
   weekNumber: number,
   recoveryRhythm: number,
   blockType: string
 ): boolean {
-  if (blockType === 'PEAK' || blockType === 'RACE') return false
+  if (isTaperBlock(blockType)) return false
   return recoveryRhythm > 0 && weekNumber % recoveryRhythm === 0
+}
+
+type RhythmWeek = { isRecovery?: boolean | null; blockType: string }
+
+/** The weeks at the end of this list that came after its last recovery week or taper. */
+function weeksSinceRecovery(weeks: RhythmWeek[]): number {
+  const last = weeks.findLastIndex((week) => week.isRecovery || isTaperBlock(week.blockType))
+  return weeks.length - 1 - last
+}
+
+/** The weeks of these blocks in the order of the plan. */
+export function rhythmWeeks(
+  blocks: Array<{
+    type: string
+    order: number
+    weeks: Array<{ isRecovery: boolean; weekNumber: number }>
+  }>
+): RhythmWeek[] {
+  return [...blocks]
+    .sort((a, b) => a.order - b.order)
+    .flatMap((block) =>
+      [...block.weeks]
+        .sort((a, b) => a.weekNumber - b.weekNumber)
+        .map((week) => ({ isRecovery: week.isRecovery, blockType: block.type }))
+    )
+}
+
+/**
+ * Whether a week that is added to an existing plan is a recovery week. The stored weeks decide, not
+ * their numbers: blocks are resized and moved, and the athlete can mark a week as recovery.
+ */
+export function isAddedWeekRecovery(options: {
+  before: RhythmWeek[]
+  /** The stored week right after the added ones, when this is the last of them. */
+  next?: RhythmWeek
+  recoveryRhythm: number
+  blockType: string
+}): boolean {
+  const { before, next, recoveryRhythm, blockType } = options
+  if (isTaperBlock(blockType) || recoveryRhythm <= 0 || next?.isRecovery) return false
+  return weeksSinceRecovery(before) + 1 >= recoveryRhythm
 }
 
 export function calculateWeekTargets(options: WeekTargetOptions): {
@@ -206,16 +269,15 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
   const isLoadingWeek = ({ week }: (typeof weeks)[number]) => !week.isRecovery && !isRestWeek(week)
 
   let loadingWeekOrdinal = 0
+  const before: RhythmWeek[] = []
   return weeks.flatMap(({ block, week }, index) => {
-    if (week.endDate < today) return []
-
     let isRecovery = week.isRecovery
     if (recoveryRhythm && week.startDate > today) {
-      const previous = weeks[index - 1]?.week
-      const followsKeptRecovery = !!previous?.isRecovery && previous.startDate <= today
-      isRecovery =
-        !followsKeptRecovery && isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+      isRecovery = isAddedWeekRecovery({ before, recoveryRhythm, blockType: block.type })
     }
+    before.push({ isRecovery, blockType: block.type })
+    if (week.endDate < today) return []
+
     // A week set to 0 hours stays off, whatever the plan's volume.
     if (isRestWeek(week)) {
       return isRecovery === week.isRecovery

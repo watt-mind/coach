@@ -8,14 +8,20 @@ import { userRepository } from '../repositories/userRepository'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { slugifyPublicName } from '../../../shared/public-plans'
 import { isOutOfRange, isPossibleBirthDate } from '../../../shared/body-ranges'
-import { impossibleSportSettings, isLthrAboveMaxHr } from '../../../shared/sport-setting-ranges'
+import {
+  areImpossibleZones,
+  impossibleSportSettings,
+  isLthrAboveMaxHr
+} from '../../../shared/sport-setting-ranges'
 import { isImpossibleThresholdPace } from '../../../shared/threshold-pace-plausibility'
 import {
   BODY_RANGE_ERRORS,
   LTHR_ABOVE_MAX_HR_ERROR,
   SPORT_SETTING_ERRORS,
-  THRESHOLD_PACE_ERROR
+  THRESHOLD_PACE_ERROR,
+  ZONE_BOUNDS_ERROR
 } from '../body-range-errors'
+import { sameZones } from '../sport-zone-update'
 
 /** A value that must not be saved; the message is for the athlete. */
 export class ProfileInputError extends Error {}
@@ -23,6 +29,16 @@ export class ProfileInputError extends Error {}
 function assertInRange(entry: Record<string, any>, stored: any) {
   const [field] = impossibleSportSettings(entry, stored)
   if (field) throw new ProfileInputError(SPORT_SETTING_ERRORS[field])
+}
+
+/** Zones sent back with their stored limits are left alone, like the other old values. */
+function assertPossibleZones(entry: Record<string, any>, stored: any) {
+  for (const key of ['powerZones', 'hrZones', 'paceZones']) {
+    const zones = entry[key]
+    if (zones && !sameZones(zones, stored?.[key]) && areImpossibleZones(zones)) {
+      throw new ProfileInputError(ZONE_BOUNDS_ERROR)
+    }
+  }
 }
 
 function assertLthrBelowMaxHr(entry: Record<string, any>, stored: any) {
@@ -41,6 +57,7 @@ export function assertPossibleSportSettings(settings: any[], stored: any[]) {
     )
     assertInRange(setting, before)
     assertLthrBelowMaxHr(setting, before)
+    assertPossibleZones(setting, before)
 
     // Forms send the stored pace back, sometimes rounded
     const { thresholdPace } = setting

@@ -228,7 +228,13 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
   const body = { id, type: 'CONSISTENCY', title: 'Routine', metric: 'Workouts', targetValue: 3 }
   const post = async () => (await getHandler())({ body } as any)
 
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
+    // Before the day of the race that the goals here are for
+    vi.useFakeTimers({ now: new Date('2026-08-20T12:00:00Z'), toFake: ['Date'] })
     vi.resetAllMocks()
     vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
     vi.mocked(prisma.goal.create).mockResolvedValue({ id, title: 'Routine' } as any)
@@ -382,5 +388,34 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
     await expect(post()).rejects.toMatchObject({ statusCode: 403 })
     expect(prisma.goal.create).not.toHaveBeenCalled()
     expect(prisma.goal.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/goals deadline taken from a linked race', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.useFakeTimers({ now: new Date('2026-08-20T12:00:00Z'), toFake: ['Date'] })
+    vi.mocked(requireAuth).mockResolvedValue({ id: 'user-1' } as any)
+    vi.mocked(prisma.event.findMany).mockResolvedValue([
+      { id: 'race', date: new Date('2026-08-19T00:00:00Z'), endDate: null }
+    ] as any)
+    vi.mocked(prisma.goal.create).mockResolvedValue({ id: 'goal-1', title: 'Race' } as any)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['a chosen race', { eventIds: ['race'] }],
+    ['a new race', { eventData: { title: 'Race', date: '2026-08-19T09:00:00.000Z' } }]
+  ])('refuses %s that is over, as an entered date would be', async (_name, events) => {
+    const post = (await getHandler())({
+      body: { type: 'EVENT', title: 'Race', ...events }
+    } as any)
+
+    await expect(post).rejects.toMatchObject({ statusCode: 400 })
+    expect(prisma.goal.create).not.toHaveBeenCalled()
+    expect(prisma.event.create).not.toHaveBeenCalled()
   })
 })

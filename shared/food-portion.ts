@@ -129,7 +129,24 @@ export function portionOf(item: Record<string, any>): Portion | null {
       : parseQuantity(item.quantity, 'stored')
 }
 
-const comparableUnit = (unit: string) => unit.trim().toLowerCase().replace(/s$/, '')
+const UNIT_SPELLINGS: Record<string, string> = {
+  gr: 'g',
+  gram: 'g',
+  gramme: 'g',
+  milligram: 'mg',
+  kilo: 'kg',
+  kilogram: 'kg',
+  tablespoon: 'tbsp',
+  teaspoon: 'tsp'
+}
+
+/** The same for every spelling of a unit: "grams" is "g", "litre" is "l". */
+export function comparableUnit(unit: string): string {
+  const volume = volumeOfUnit(unit.trim())
+  if (volume) return `${volume.ml} ml${volume.onlyForDrinks ? ' of a drink' : ''}`
+  const name = unit.trim().toLowerCase().replace(/s$/, '')
+  return UNIT_SPELLINGS[name] ?? name
+}
 
 /**
  * What nutrients are multiplied with when a portion changes. Null when it stays, is of another

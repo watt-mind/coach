@@ -31,6 +31,21 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
   })
 }
 
+/** To read what `isAnalyzedDifferently` compares. */
+export const ANALYZED_SELECT = { ...MEASURED_SELECT, type: true, averageHr: true } as const
+
+/** Whether an import changed what the analysis of a workout describes: its sport or measurements. */
+export function isAnalyzedDifferently(
+  before: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>,
+  after: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>
+) {
+  if (before.type && after.type && before.type !== after.type) return true
+  if (isMeasuredDifferently(before, after)) return true
+  const { averageHr } = after
+  if (!averageHr || before.averageHr === undefined) return false
+  return Math.abs(averageHr - (before.averageHr || 0)) > averageHr * SOURCE_TOLERANCE
+}
+
 /**
  * The comparison with the plan no longer fits the activity. An analysis that is still running cannot
  * save its result without the record. Call it after the activity is saved, or with the transaction
@@ -176,20 +191,25 @@ export function hasSetAnalysis(
   )
 }
 
-/** Both the analysis and the comparison with the plan use recorded sets. */
+/**
+ * Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read.
+ * Both the analysis and the comparison with the plan use them. Returns whether they changed.
+ */
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
   workout: Pick<Workout, 'id' | 'plannedWorkoutId'> &
     Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>,
   tx?: Prisma.TransactionClient
-) {
-  if (!before || (!workout.plannedWorkoutId && !hasSetAnalysis(workout))) return
-  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx))) return
+): Promise<boolean> {
+  if (!before) return false
+  if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx)))
+    return false
   if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id, tx)
   if (hasSetAnalysis(workout)) {
     const { workoutRepository } = await import('./repositories/workoutRepository')
     await workoutRepository.markAnalysisOutdated(workout.id, undefined, tx)
   }
+  return true
 }
 
 /**

@@ -1,3 +1,4 @@
+import { USER_LOCK_TRANSACTION } from '../../../../../server/utils/user-lock'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
@@ -302,6 +303,7 @@ describe('POST /api/workouts/[id]/link', () => {
 
     expect(result).toEqual({ success: true })
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      ...USER_LOCK_TRANSACTION,
       isolationLevel: 'Serializable'
     })
     expect(tx.workout.count).not.toHaveBeenCalled()
@@ -449,6 +451,7 @@ describe('POST /api/workouts/[id]/link', () => {
         } as any)
       ).resolves.toEqual({ success: true })
       expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+        ...USER_LOCK_TRANSACTION,
         isolationLevel: 'Serializable'
       })
       expect(tx.workout.findFirst).toHaveBeenCalledWith({

@@ -25,7 +25,14 @@ import { workoutRepository } from '../repositories/workoutRepository'
 import { nutritionRepository } from '../repositories/nutritionRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import { generateTrainingContext, formatTrainingContextForPrompt } from '../training-metrics'
-import { getInjuryLabel } from '../../utils/wellness'
+import {
+  getCanonicalWellnessStress,
+  getFatigueLabel,
+  getInjuryLabel,
+  getMoodLabel,
+  getSorenessLabel,
+  getStressLabel
+} from '../../utils/wellness'
 import { filterGoalsForContext } from '../goal-context'
 import { raceTypesOfGoal } from '../../../shared/race-types'
 import { describeGoalProgress } from '../goal-target'
@@ -164,6 +171,9 @@ export async function buildAthleteContext(
   const firstRecentDay = new Date(todayDate)
   firstRecentDay.setUTCDate(firstRecentDay.getUTCDate() - 6)
 
+  const firstBaselineDay = new Date(todayDate)
+  firstBaselineDay.setUTCDate(todayDate.getUTCDate() - 29)
+
   // The context events cover the last 14 days.
   const firstContextDay = new Date(todayDate)
   firstContextDay.setUTCDate(todayDate.getUTCDate() - 13)
@@ -186,7 +196,7 @@ export async function buildAthleteContext(
     trainingContext
   ] = await Promise.all([
     readinessScale === 'HRV4TRAINING'
-      ? wellnessRepository.getRecentRawReadiness(userId)
+      ? wellnessRepository.getRawReadiness(userId, firstBaselineDay, todayDate)
       : Promise.resolve(null),
     workoutRepository.getForUser(userId, {
       startDate: getStartOfDaysAgoUTC(userTimezone, 6),
@@ -245,6 +255,7 @@ export async function buildAthleteContext(
         readiness: true,
         lastSource: true,
         history: true,
+        rawJson: true,
         fatigue: true,
         soreness: true,
         stress: true,
@@ -514,7 +525,10 @@ export async function buildAthleteContext(
       '\n\n## Current Goals\nNo active goals set. Consider creating goals to help focus training efforts.\n'
   }
 
-  const formattedTrainingContext = formatTrainingContextForPrompt(trainingContext)
+  const formattedTrainingContext = formatTrainingContextForPrompt(
+    trainingContext,
+    userProfile?.distanceUnits
+  )
 
   athleteContext += '\n\n' + formattedTrainingContext
 
@@ -583,8 +597,9 @@ export async function buildAthleteContext(
 
     for (const wellness of recentWellness) {
       const metrics: string[] = []
-      if (wellness.recoveryScore) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
+      if (wellness.recoveryScore != null) metrics.push(`Recovery: ${wellness.recoveryScore}%`)
       if (wellness.hrv) metrics.push(`HRV: ${wellness.hrv}ms`)
+      if (wellness.restingHr) metrics.push(`Resting HR: ${wellness.restingHr} bpm`)
       if (wellness.sleepHours) metrics.push(`Sleep: ${wellness.sleepHours}h`)
       if (wellness.sleepScore) {
         if (sleepScoreScale === 'TEN_POINT') {
@@ -601,6 +616,15 @@ export async function buildAthleteContext(
           `Readiness: ${formatReadiness(wellness.readiness, { ...wellness, readinessScale })}`
         )
       }
+      const stress = getCanonicalWellnessStress(wellness)
+      if (stress) metrics.push(`Stress: ${stress}/10 (${getStressLabel(stress)})`)
+      if (wellness.fatigue) {
+        metrics.push(`Fatigue: ${wellness.fatigue}/10 (${getFatigueLabel(wellness.fatigue)})`)
+      }
+      if (wellness.soreness) {
+        metrics.push(`Soreness: ${wellness.soreness}/10 (${getSorenessLabel(wellness.soreness)})`)
+      }
+      if (wellness.mood) metrics.push(`Mood: ${wellness.mood}/10 (${getMoodLabel(wellness.mood)})`)
       if (wellness.injury)
         metrics.push(`Injury: ${wellness.injury} (${getInjuryLabel(wellness.injury)})`)
       if (wellness.tags) metrics.push(`Tags: ${wellness.tags}`)

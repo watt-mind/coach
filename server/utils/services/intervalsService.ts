@@ -81,7 +81,7 @@ import {
   MEASURED_SELECT,
   type MeasuredWorkout
 } from '../outdated-adherence'
-import { isEstimatedTSS, keepManualEdits } from '../workout-edits'
+import { isEstimatedTSS } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { WorkoutConverter } from '../workout-converter'
 import { formatStrengthWorkoutText } from '../strength-exercise-library'
@@ -90,31 +90,95 @@ import {
   createZoneProfileSnapshot
 } from '../../../shared/structured-workout-contract'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
+
+const THRESHOLDS_OF_ZONES = {
+  powerZones: ['ftp'],
+  hrZones: ['lthr', 'maxHr'],
+  paceZones: ['thresholdPace']
+}
+
+/**
+ * Fills what the profile of one sport lacks. An import is no profile sync, which the athlete may have
+ * turned off: nothing that is stored is replaced, and no other sport or general value is written.
+ */
+async function addMissingSportSettings(userId: string, workoutType: string) {
+  const integration = await prisma.integration.findUnique({
+    where: { userId_provider: { userId, provider: 'intervals' } }
+  })
+  if (!integration) return
+
+  const profile = await fetchIntervalsAthleteProfile(integration)
+  const offered = withoutDeletedSportProfiles<any>(
+    profile.sportSettings ?? [],
+    integration.settings
+  )
+  // Intervals.icu can have several profiles of one sport, for example one for indoor rides
+  const sport = normalizeWorkoutSport(workoutType)
+  const incoming =
+    offered.find((setting) => setting.types?.includes(workoutType)) ??
+    offered.find((setting) =>
+      setting.types?.some((type: string) => normalizeWorkoutSport(type) === sport)
+    )
+  if (!incoming) return
+
+  const stored = await sportSettingsRepository.getByUserId(userId)
+  const existing: any = stored.find(
+    (setting: any) => setting.source === 'intervals' && setting.externalId === incoming.externalId
+  )
+  if (!existing) {
+    await sportSettingsRepository.upsertSettings(userId, [incoming])
+    return
+  }
+
+  const missing: Record<string, unknown> = {}
+  for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
+    if (!existing[key] && incoming[key]) missing[key] = incoming[key]
+  }
+  for (const [zones, thresholds] of Object.entries(THRESHOLDS_OF_ZONES)) {
+    // The provider's zones belong to its thresholds, not to other ones of the athlete
+    const fits = thresholds.every((key) => !existing[key] || existing[key] === incoming[key])
+    // Zones that the athlete emptied stay so
+    const isCleared = Boolean(existing.zoneConfiguration?.clearedZones?.[zones])
+    if (!existing[zones]?.length && !isCleared && incoming[zones]?.length && fits) {
+      missing[zones] = incoming[zones]
+    }
+  }
+  if (Object.keys(missing).length === 0) return
+
+  await sportSettingsRepository.upsertSettings(userId, [{ id: existing.id, ...missing }])
+}
+
+async function getPlanningSettings(userId: string, type?: string | null) {
+  return withIndoorFtp(await sportSettingsRepository.getForActivityType(userId, type || ''), type)
+}
 
 type SportProfile = Awaited<ReturnType<typeof sportSettingsRepository.getForActivityType>>
 
 async function settingsForIntervalsImport(
   userId: string,
   workoutType: string,
-  profiles: Map<string, SportProfile>
+  profiles: Map<string, SportProfile>,
+  refreshedTypes: Set<string>
 ) {
   if (profiles.has(workoutType)) return profiles.get(workoutType)
   const sport = normalizeWorkoutSport(workoutType)
-  const profile = await sportSettingsRepository.getForActivityType(userId, workoutType)
+  const profile = await getPlanningSettings(userId, workoutType)
   const hasPaceZones = Array.isArray(profile?.paceZones) && profile.paceZones.length > 0
   const hasPowerZones = Array.isArray(profile?.powerZones) && profile.powerZones.length > 0
   const needsPaceProfile = (sport === 'run' || sport === 'swim') && !hasPaceZones
   const needsPowerProfile = sport === 'ride' && !hasPowerZones
-  if (!needsPaceProfile && !needsPowerProfile) {
+  if (refreshedTypes.has(workoutType) || (!needsPaceProfile && !needsPowerProfile)) {
     profiles.set(workoutType, profile)
     return profile
   }
 
-  // A refresh can update zones for every sport, even if it fails partway through.
+  // Another type can use the same profile, which a refresh may change before it fails.
   profiles.clear()
+  refreshedTypes.add(workoutType)
 
   try {
-    await IntervalsService.syncProfile(userId)
+    await addMissingSportSettings(userId, workoutType)
   } catch (error) {
     console.warn('[Intervals Import] Failed to refresh sport settings before import', {
       userId,
@@ -122,7 +186,9 @@ async function settingsForIntervalsImport(
       error: error instanceof Error ? error.message : String(error)
     })
   }
-  return (await sportSettingsRepository.getForActivityType(userId, workoutType)) || profile
+  const refreshed = (await getPlanningSettings(userId, workoutType)) || profile
+  profiles.set(workoutType, refreshed)
+  return refreshed
 }
 
 function hasDateForActivityUpsert(activity: any): boolean {
@@ -605,7 +671,9 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
     )
-  return isDeepStrictEqual(relevant(imported), relevant(record))
+  if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
+  if (record.updated) await wellnessRepository.advanceRevision(userId, date, record.updated)
+  return true
 }
 
 type RefusedDays = { refusedDays?: Date[] }
@@ -690,7 +758,7 @@ async function upsertIntervalsWellnessSnapshot(
     {
       readinessScale: context.readinessScale,
       intervalsWebhook,
-      clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation'],
+      clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation', 'injury', 'comments'],
       replaceRawJson: true
     }
   )
@@ -714,7 +782,7 @@ async function upsertIntervalsWellnessSnapshot(
   if (
     isRecent &&
     normalizedWellness.weight &&
-    (!context.latestWeight || wellnessDate > context.latestWeight.date)
+    (!context.latestWeight || wellnessDate >= context.latestWeight.date)
   ) {
     context.latestWeight = { value: normalizedWellness.weight, date: wellnessDate }
   }
@@ -1546,13 +1614,26 @@ export const IntervalsService = {
           // What no longer fits goes before the streams are stored: a repeated sync finds those
           // unchanged.
           const updated = await prisma.$transaction(async (tx) => {
+            // A correction can have been saved since the workout was read
+            if (updateData.elevationGain !== undefined) {
+              await lockUser(tx, userId)
+              const current = await tx.workout.findUnique({
+                where: { id: workoutId },
+                select: { manuallyEditedFields: true }
+              })
+              if (current?.manuallyEditedFields?.includes('elevationGain'))
+                delete updateData.elevationGain
+            }
             const saved = await tx.workout.update({ where: { id: workoutId }, data: updateData })
             await discardAdherenceIfRemeasured(before, saved, tx)
             return saved
-          })
+          }, USER_LOCK_TRANSACTION)
           measured = updated
-          if (storedPowerSummary && isMeasuredDifferently(before, updated)) {
-            await workoutRepository.markAnalysisOutdated(workoutId)
+          if (isMeasuredDifferently(before, updated)) {
+            if (storedPowerSummary) await workoutRepository.markAnalysisOutdated(workoutId)
+            // The first recording arrives while a new activity is imported: a run that is still
+            // working compares the power itself.
+            else await workoutRepository.markAnalysisOutdated(workoutId, ['COMPLETED'])
           }
           await yieldTaskHeartbeat()
         }
@@ -1972,6 +2053,8 @@ export const IntervalsService = {
     let notesUpserted = 0
     let plannedIndex = 0
     const profiles = new Map<string, SportProfile>()
+    // Asked for once each: every request loads the profile from Intervals.icu
+    const refreshedTypes = new Set<string>()
 
     for (const planned of plannedWorkouts) {
       await yieldTaskHeartbeat()
@@ -2020,7 +2103,12 @@ export const IntervalsService = {
         continue
       }
 
-      const plannedSettings = await settingsForIntervalsImport(userId, planned.type || '', profiles)
+      const plannedSettings = await settingsForIntervalsImport(
+        userId,
+        planned.type || '',
+        profiles,
+        refreshedTypes
+      )
       const normalizedPlanned = normalizeIntervalsPlannedWorkout(
         planned,
         userId,
@@ -2414,11 +2502,12 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              const updated = await workoutRepository.update(
-                existing.id,
-                keepManualEdits(deltaData, existing)
-              )
-              await discardAdherenceIfRemeasured(existing, updated)
+              await workoutRepository.updateFromImport(existing.id, (stored) => ({
+                ...deltaData,
+                ...(deltaData.tags && {
+                  tags: mergeWorkoutTags(stored.tags, { incomingIntervalsTags: activity.tags })
+                })
+              }))
               await updateWorkoutLoad(
                 userId,
                 existing.id,
@@ -2599,10 +2688,7 @@ export const IntervalsService = {
               continue
             }
 
-            const plannedSettings = await sportSettingsRepository.getForActivityType(
-              userId,
-              planned.type || ''
-            )
+            const plannedSettings = await getPlanningSettings(userId, planned.type)
             const normalizedPlanned = normalizeIntervalsPlannedWorkout(
               planned,
               userId,

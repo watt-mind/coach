@@ -123,6 +123,22 @@ describe('Gemini Utility & Prompt Formatters', () => {
     expect(summaryOf('Ride', { ...plannedWorkout, type: 'Ride' })).toContain('150m (Actual')
   })
 
+  it('states no load difference for a workout without a measured load', () => {
+    const summaryOf = (load: object) =>
+      buildWorkoutSummary([
+        {
+          date: new Date('2026-03-10'),
+          durationSec: 3600,
+          type: 'Run',
+          plannedWorkout: { title: 'Run', type: 'Run', tss: 60 },
+          ...load
+        }
+      ])
+    expect(summaryOf({})).toContain('- **TSS**: 60 (Actual: not measured)')
+    expect(summaryOf({ tss: 0 })).toContain('- **TSS**: 60 (Actual: 0, -60)')
+    expect(summaryOf({ trimp: 70 })).toContain('- **TSS**: 60 (Actual: 70 TRIMP)')
+  })
+
   it('lists calories burned apart from mechanical work', () => {
     const summary = buildWorkoutSummary([
       { title: 'Run', date: new Date('2026-03-10'), durationSec: 60, calories: 500 }

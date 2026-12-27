@@ -52,6 +52,10 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
   getStartOfDaysAgoUTC: vi.fn().mockReturnValue(new Date('2026-08-01T00:00:00.000Z'))
 }))
 
+vi.mock('../../../server/utils/score-trends', () => ({
+  keepCurrentTrends: async (_userId: string, _timezone: string, trends: object[]) => trends
+}))
+
 vi.mock('../../../server/utils/services/checkin-service', () => ({
   getCheckinHistoryContext: vi.fn().mockResolvedValue(null)
 }))

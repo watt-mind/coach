@@ -7,9 +7,9 @@ import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
 import {
   validateFuelStates,
   validateMealPattern,
-  NEW_SETTINGS_FUEL_STATES,
   type SettingsIssue
 } from '../../utils/nutrition/settings-validation'
+import { DEFAULT_NUTRITION_SETTINGS } from '../../utils/nutrition/default-settings'
 import { upcomingFuelingDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { prisma } from '../../utils/db'
 
@@ -43,8 +43,8 @@ const updateSchema = z.object({
     .optional(),
   baseCaloriesMode: z.enum(['AUTO', 'MANUAL_NON_EXERCISE']).optional(),
   nonExerciseBaseCalories: z.number().min(800).max(6000).optional().nullable(),
-  currentCarbMax: z.number().min(0).max(150),
-  ultimateCarbGoal: z.number().min(0).max(150),
+  currentCarbMax: z.number().min(0).max(150).optional(),
+  ultimateCarbGoal: z.number().min(0).max(150).optional(),
   baseProteinPerKg: z.number().min(0.5).max(3.0).optional(),
   baseFatPerKg: z.number().min(0.2).max(2.5).optional(),
   sweatRate: z.number().min(0).max(5).optional(),
@@ -138,10 +138,22 @@ export default defineEventHandler(async (event) => {
     throw invalidInput(result.error.issues)
   }
 
+  // Relational checks. These settings only make sense as a set - a fuel-state trigger is legal on
+  // its own and nonsensical against its neighbour - so they are validated after the shape check,
+  // and against the *effective* settings: this endpoint accepts partial updates, so a request can
+  // invert a pair by moving only one half of it.
+  const stored = await nutritionSettingsRepository.getByUserId(userId)
+  const { data } = result
+  const changesBaseCalories =
+    data.baseCaloriesMode !== undefined || data.nonExerciseBaseCalories !== undefined
+  const baseCalories =
+    data.nonExerciseBaseCalories === undefined
+      ? stored?.nonExerciseBaseCalories
+      : data.nonExerciseBaseCalories
   if (
-    result.data.baseCaloriesMode === 'MANUAL_NON_EXERCISE' &&
-    (result.data.nonExerciseBaseCalories === null ||
-      result.data.nonExerciseBaseCalories === undefined)
+    changesBaseCalories &&
+    (data.baseCaloriesMode ?? stored?.baseCaloriesMode) === 'MANUAL_NON_EXERCISE' &&
+    (baseCalories === null || baseCalories === undefined)
   ) {
     throw invalidInput([
       {
@@ -151,19 +163,18 @@ export default defineEventHandler(async (event) => {
     ])
   }
 
-  // Relational checks. These settings only make sense as a set - a fuel-state trigger is legal on
-  // its own and nonsensical against its neighbour - so they are validated after the shape check,
-  // and against the *effective* settings: this endpoint accepts partial updates, so a request can
-  // invert a pair by moving only one half of it.
-  const stored = await nutritionSettingsRepository.getByUserId(userId)
   // Clients that send every setting back must not be refused for a list that was stored empty.
   const sentMeals = result.data.mealPattern
   const mealsStayEmpty =
     sentMeals?.length === 0 && Array.isArray(stored?.mealPattern) && stored.mealPattern.length === 0
-  // Without a stored record the database fills in what the request leaves out
-  const current = stored ?? NEW_SETTINGS_FUEL_STATES
+  // A new record gets the defaults for what the request leaves out
+  const current = stored ?? DEFAULT_NUTRITION_SETTINGS
   const relationalIssues: SettingsIssue[] = [
     ...(sentMeals && !mealsStayEmpty ? validateMealPattern(sentMeals) : []),
+    // Zero would be read as not set. A stored one must not keep a client from saving the rest.
+    ...(data.sweatRate === 0 && stored?.sweatRate !== 0
+      ? [{ path: ['sweatRate'], message: 'Sweat rate must be above 0 L/h.' }]
+      : []),
     ...validateFuelStates({
       fuelState1Trigger: result.data.fuelState1Trigger ?? current?.fuelState1Trigger,
       fuelState2Trigger: result.data.fuelState2Trigger ?? current?.fuelState2Trigger,

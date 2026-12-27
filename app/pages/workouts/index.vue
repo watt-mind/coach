@@ -413,6 +413,7 @@
           :step="activeMetricSettings.step"
           :show-overlays="activeMetricSettings.showOverlays"
           :default-type="activeMetricSettings.defaultType"
+          :defaults="defaultChartSettings[activeMetricSettings.key]"
           :open="!!activeMetricSettings"
           @update:open="activeMetricSettings = null"
         />
@@ -507,6 +508,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -540,6 +542,7 @@
     PointElement,
     LineElement,
     BarElement,
+    BarController,
     ArcElement,
     Title,
     Tooltip,
@@ -616,6 +619,8 @@
     trainingLoad: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     weeklyVolume: { type: 'bar', showLabels: false, yScale: 'dynamic', yMin: 0 },
     relativeEffort: {
+      type: 'line',
+      opacity: 0.8,
       smooth: true,
       showPoints: true,
       showLabels: false,
@@ -649,7 +654,7 @@
 
   // Listeners
   onTaskCompleted('analyze-workout', async () => {
-    await fetchWorkouts()
+    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
     analyzingWorkouts.value = false
     toast.add({
       title: t.value('index_analysis_complete'),
@@ -662,7 +667,7 @@
   useScoreExplanationResults({
     async refresh() {
       generatingExplanations.value = false
-      await refreshNuxtData('workout-trends')
+      await refreshWorkoutTrends()
     },
     ready() {
       toast.add({
@@ -735,18 +740,23 @@
 
   // Forwards the visitor's cookies during server rendering; plain $fetch does not (401 on reload).
   const requestFetch = useRequestFetch() as any
-  const [{ data: workoutTagsData }, { data: workoutTrendsData, pending: workoutTrendsLoading }] =
-    (await Promise.all([
-      useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
-        requestFetch('/api/workouts/tags')
-      ),
-      useFetch('/api/scores/workout-trends', {
-        query: computed(() => ({
-          days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
-          tags: selectedWorkoutTags.value.join(',') || undefined
-        }))
-      })
-    ])) as any
+  const [
+    { data: workoutTagsData },
+    { data: workoutTrendsData, pending: workoutTrendsLoading, refresh: refreshWorkoutTrends }
+  ] = (await Promise.all([
+    useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
+      requestFetch('/api/workouts/tags')
+    ),
+    useFetch('/api/scores/workout-trends', {
+      query: computed(() => ({
+        days: selectedPeriod.value === ALL_TIME ? 'all' : selectedPeriod.value,
+        tags: selectedWorkoutTags.value.join(',') || undefined
+      }))
+    })
+  ])) as any
+
+  // The scores cover the athlete's last days, so a new day brings other ones.
+  watch(localDay, () => refreshWorkoutTrends())
 
   const tagOptions = computed(() =>
     (workoutTagsData.value || []).map((tag: any) => ({
@@ -1556,6 +1566,9 @@
     const low = labels.map(() => relativeEffortRange.value.low)
     const high = labels.map(() => relativeEffortRange.value.high)
     const currentIndex = labels.length - 1
+    const settings = chartSettings.value.relativeEffort
+    const isBar = settings.type === 'bar'
+    const target = settings.showTarget ? settings.targetValue : undefined
 
     return {
       labels,
@@ -1578,12 +1591,17 @@
           backgroundColor: chartAlpha('gray', 0.18)
         },
         {
-          type: 'line',
+          type: isBar ? 'bar' : 'line',
           label: t.value('index_weekly_score'),
           data: scores,
-          borderColor: chartAlpha('gray', 0.8),
+          borderColor: chartAlpha('gray', settings.opacity),
+          backgroundColor: (context: any) =>
+            chartAlpha(context.dataIndex === currentIndex ? 'purple' : 'gray', settings.opacity),
           borderWidth: 1.5,
-          pointRadius: (context: any) => (context.dataIndex === currentIndex ? 7 : 5),
+          pointRadius: (context: any) => {
+            if (!settings.showPoints) return 0
+            return context.dataIndex === currentIndex ? 7 : 5
+          },
           pointBorderWidth: 2,
           pointBorderColor: (context: any) =>
             context.dataIndex === currentIndex ? chartAlpha('purple', 1) : chartColors.gray,
@@ -1591,8 +1609,21 @@
             context.dataIndex === currentIndex
               ? chartAlpha('purple', 0.65)
               : theme.colors.value.chartTooltip.backgroundColor,
-          tension: 0.2
-        }
+          tension: settings.smooth ? 0.2 : 0
+        },
+        ...(typeof target === 'number'
+          ? [
+              {
+                type: 'line',
+                data: labels.map(() => target),
+                borderColor: theme.colors.value.chartMuted,
+                borderDash: [6, 4],
+                borderWidth: 1.5,
+                pointRadius: 0,
+                fill: false
+              }
+            ]
+          : [])
       ]
     }
   })
@@ -1811,6 +1842,8 @@
     },
     scales: {
       x: {
+        // Bars at the two ends would be cut in half without their own space
+        offset: chartSettings.value.relativeEffort.type === 'bar',
         ticks: {
           font: {
             size: 12,
@@ -1822,7 +1855,11 @@
         }
       },
       y: {
-        beginAtZero: true,
+        min:
+          chartSettings.value.relativeEffort.yScale === 'fixed'
+            ? chartSettings.value.relativeEffort.yMin || 0
+            : undefined,
+        beginAtZero: chartSettings.value.relativeEffort.yScale !== 'fixed',
         position: 'right' as const,
         ticks: {
           font: {
@@ -1854,7 +1891,7 @@
 
   const showLogActivityModal = ref(false)
   async function refreshAfterLogging() {
-    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+    await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
   }
 
   const workoutsOverflowItems = computed(() => [
@@ -1893,8 +1930,9 @@
     currentPage.value = 1
   })
 
+  // The trend request follows the tags by itself.
   watch(selectedWorkoutTags, async () => {
-    await Promise.all([fetchWorkouts(), refreshNuxtData('workout-trends')])
+    await fetchWorkouts()
   })
 
   // Load data on mount

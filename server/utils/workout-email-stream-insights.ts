@@ -10,8 +10,10 @@ import {
   halfTimeIndex,
   sampleCoverageSeconds
 } from './interval-detection'
+import { workoutSummaryText } from './workout-summary-text'
 
 type StreamInsightsInput = {
+  language?: string | null
   durationSec?: number | null
   elapsedTimeSec?: number | null
   decouplingPct?: number | null
@@ -83,6 +85,7 @@ function halfDeltaPercent(stream: number[], minValid: number, time: number[] | n
 }
 
 export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamInsightsResult {
+  const say = workoutSummaryText(input.language)
   const bullets: string[] = []
   const streams = input.streams || undefined
   if (!streams) {
@@ -108,36 +111,40 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     const lengths = REQUIRED_STREAMS.map((key) => requiredMap[key]!.length)
     const equalLength = lengths.every((length) => length === lengths[0])
     if (equalLength) {
-      bullets.push(
-        `Data quality: ${REQUIRED_STREAMS.join('/')} streams are complete and aligned (${lengths[0]} points each).`
-      )
+      bullets.push(say('aligned', { streams: REQUIRED_STREAMS.join('/'), points: lengths[0]! }))
     } else {
-      bullets.push(
-        `Data quality: core streams are present but lengths are inconsistent (${lengths.join('/')}).`
-      )
+      bullets.push(say('misaligned', { lengths: lengths.join('/') }))
     }
   } else if (presentRequired.length > 0 || missingRequired.length > 0) {
     bullets.push(
-      `Data quality: present ${presentRequired.join('/') || 'none'}; missing ${missingRequired.join('/') || 'none'}.`
+      say('streams', {
+        present: presentRequired.join('/') || say('none'),
+        missing: missingRequired.join('/') || say('none')
+      })
     )
   }
 
   if (!grade) {
-    bullets.push('Stream note: grade stream is missing.')
+    bullets.push(say('no_grade'))
   }
   if (!moving) {
-    bullets.push('Stream note: moving stream is missing.')
+    bullets.push(say('no_moving'))
   }
 
   const streamSpanSec =
     time && time.length > 1 ? Math.max(0, (time[time.length - 1] || 0) - (time[0] || 0)) : null
   const durationReference = input.elapsedTimeSec || input.durationSec || null
+  let hasDurationMismatch = false
   if (durationReference && streamSpanSec && durationReference > 0) {
     const deltaPct = Math.abs(streamSpanSec - durationReference) / durationReference
     if (deltaPct > 0.05) {
-      const label = input.elapsedTimeSec ? 'elapsed time' : 'duration'
+      hasDurationMismatch = true
       bullets.push(
-        `Duration check: time stream spans ${Math.round(streamSpanSec)}s vs ${label} ${Math.round(durationReference)}s (${round(deltaPct * 100)}% difference).`
+        say(input.elapsedTimeSec ? 'span_elapsed' : 'span_duration', {
+          span: Math.round(streamSpanSec),
+          total: Math.round(durationReference),
+          pct: round(deltaPct * 100)
+        })
       )
     }
   }
@@ -153,17 +160,17 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
 
   if (efDecayPct !== null || fatigueDecayPct !== null || decouplingPct !== null) {
     const parts: string[] = []
-    if (efDecayPct !== null) parts.push(`EF decay ${round(efDecayPct)}%`)
-    if (decouplingPct !== null) parts.push(`decoupling ${round(decouplingPct)}%`)
-    if (fatigueDecayPct !== null) parts.push(`fatigue sensitivity ${round(fatigueDecayPct)}%`)
+    if (efDecayPct !== null) parts.push(say('drift_ef', { pct: round(efDecayPct) }))
+    if (decouplingPct !== null) parts.push(say('drift_decoupling', { pct: round(decouplingPct) }))
+    if (fatigueDecayPct !== null) parts.push(say('drift_fatigue', { pct: round(fatigueDecayPct) }))
     const tone =
       (efDecayPct !== null && efDecayPct > 10) || (fatigueDecayPct !== null && fatigueDecayPct > 10)
-        ? 'strong drift signal'
+        ? 'drift_strong'
         : (efDecayPct !== null && efDecayPct > 5) ||
             (fatigueDecayPct !== null && fatigueDecayPct > 5)
-          ? 'moderate drift signal'
-          : 'stable aerobic signal'
-    bullets.push(`Cardio drift: ${parts.join(', ')} (${tone}).`)
+          ? 'drift_moderate'
+          : 'drift_stable'
+    bullets.push(say('drift', { values: parts.join(', '), tone: say(tone) }))
   }
 
   const powerSplit = watts ? halfDeltaPercent(watts, 0, time) : null
@@ -171,9 +178,10 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
   if (powerSplit !== null && hrSplit !== null) {
     const disproportion = hrSplit - powerSplit >= 8 && hrSplit >= 12
     bullets.push(
-      disproportion
-        ? `Pacing: second-half power ${powerSplit >= 0 ? '+' : ''}${round(powerSplit)}% while HR rose ${hrSplit >= 0 ? '+' : ''}${round(hrSplit)}%; HR rose disproportionately to power.`
-        : `Pacing: second-half power ${powerSplit >= 0 ? '+' : ''}${round(powerSplit)}% and HR ${hrSplit >= 0 ? '+' : ''}${round(hrSplit)}%.`
+      say(disproportion ? 'pacing_drift' : 'pacing', {
+        power: say.signed(round(powerSplit)),
+        hr: say.signed(round(hrSplit))
+      })
     )
   }
 
@@ -221,10 +229,19 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
       surgeSecondsPct < 1 &&
       wPrimeDepletionPct !== null &&
       wPrimeDepletionPct < 5
+    const counts = { surges: surges.length, seconds: Math.round(surgeSeconds) }
+    const depletion =
+      wPrimeDepletionPct !== null ? `${say.number(round(wPrimeDepletionPct))}%` : say('na')
     bullets.push(
       lowAnaerobicDemand
-        ? `Intensity profile: ${surges.length} surges, ${Math.round(surgeSeconds)}s surge time, W' depletion ${round(wPrimeDepletionPct || 0)}% (${highIntensitySeconds ?? 0}s high-intensity). Mostly aerobic/endurance demand.`
-        : `Intensity profile: ${surges.length} surges, ${Math.round(surgeSeconds)}s surge time, W' depletion ${wPrimeDepletionPct !== null ? `${round(wPrimeDepletionPct)}%` : 'n/a'}${highIntensitySeconds !== null ? `, ${highIntensitySeconds}s high-intensity` : ''}.`
+        ? say('intensity_aerobic', {
+            ...counts,
+            depletion: round(wPrimeDepletionPct || 0),
+            high: highIntensitySeconds ?? 0
+          })
+        : highIntensitySeconds !== null
+          ? say('intensity_high', { ...counts, depletion, high: highIntensitySeconds })
+          : say('intensity', { ...counts, depletion })
     )
   }
 
@@ -235,16 +252,11 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
 
   const strongDrift =
     (efDecayPct !== null && efDecayPct > 10) || (fatigueDecayPct !== null && fatigueDecayPct > 10)
-  const hasDurationMismatch = trimmedBullets.some((bullet) => bullet.startsWith('Duration check:'))
-  const whatItMeans = strongDrift
-    ? 'What this means: aerobic durability dropped as the session progressed, so this effort likely carried more fatigue than power alone suggests.'
-    : hasDurationMismatch
-      ? 'What this means: your session data has small integrity gaps, so trend interpretation should be slightly cautious.'
-      : 'What this means: this was a mostly controlled aerobic session with useful pacing and durability signal.'
+  const whatItMeans = say(
+    strongDrift ? 'means_drift' : hasDurationMismatch ? 'means_gaps' : 'means_controlled'
+  )
 
-  const nextWorkoutSuggestion = strongDrift
-    ? 'Next workout suggestion: start 3-5% easier for the first third and fuel earlier to reduce late-session drift.'
-    : 'Next workout suggestion: keep the opening half steady and finish with a short controlled progression to validate pacing.'
+  const nextWorkoutSuggestion = say(strongDrift ? 'next_drift' : 'next_steady')
 
   return {
     bullets: trimmedBullets,

@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
+import { formatDateUTC } from '../date'
 import { prisma } from '../db'
+import { resetLaterAnalyses } from '../wellness-analysis-reset'
 import { Prisma, type Wellness } from '@prisma/client'
 import {
   getWellnessAnalysisInputs,
@@ -177,6 +179,12 @@ function mergeWellness(
     source,
     changes: existing ? changes : 'created',
     ...(options.athleteEntry ? { athleteEntry: true } : {}),
+    // The setting can change later; what this readiness was out of cannot.
+    ...(source === 'intervals' &&
+    'readinessScale' in options &&
+    (existing ? changes.readiness : sanitizedCreateData.readiness != null)
+      ? { readinessOutOf: readinessScaleForSource(source, options.readinessScale) }
+      : {}),
     ...(sleep.isTakenOver ? { sleepSource: source } : {}),
     // A new record lists no changes, so name what the athlete entered.
     ...(!existing && isAthlete
@@ -223,6 +231,13 @@ function mergeWellness(
   }
 
   return {
+    // What the athlete changed on this day, for the analyses of the days after it
+    athleteChange: isAthlete
+      ? {
+          fields: existing ? Object.keys(changes) : (historyEntry.changedFields ?? []),
+          events: getWellnessEventInputs(existing ?? {}) !== getWellnessEventInputs(updated)
+        }
+      : null,
     create: sanitizedCreateData as Prisma.WellnessUncheckedCreateInput,
     update: finalUpdateData,
     isChanged:
@@ -231,12 +246,13 @@ function mergeWellness(
 }
 
 export const wellnessRepository = {
-  async getRecentRawReadiness(userId: string) {
+  async getRawReadiness(userId: string, startDate: Date, endDate: Date) {
     return prisma.$queryRaw<{ readiness: unknown }[]>`
       SELECT "rawJson"->'readiness' AS "readiness"
       FROM "Wellness"
-      WHERE "userId" = ${userId}
-      ORDER BY "date" DESC LIMIT 30
+      WHERE "userId" = ${userId} 
+        AND "date" BETWEEN ${formatDateUTC(startDate)}::date AND ${formatDateUTC(endDate)}::date
+      ORDER BY "date" DESC
     `
   },
 
@@ -356,6 +372,28 @@ export const wellnessRepository = {
   },
 
   /**
+   * Records that the provider sent a later revision of a day with the values it already had, so
+   * that an older revision arriving afterwards is still recognised as older.
+   */
+  async advanceRevision(userId: string, date: Date, updated: string) {
+    for (let attempt = 1; attempt <= MAX_WRITE_ATTEMPTS; attempt++) {
+      const existing = await prisma.wellness.findUnique({
+        where: { userId_date: { userId, date } }
+      })
+      const raw = existing?.rawJson as Record<string, unknown> | null | undefined
+      if (!existing || !raw || Date.parse(String(raw.updated)) >= Date.parse(updated)) return
+      const { count } = await prisma.wellness.updateMany({
+        where: { id: existing.id, updatedAt: existing.updatedAt },
+        data: {
+          rawJson: { ...raw, updated },
+          updatedAt: new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1))
+        }
+      })
+      if (count > 0) return
+    }
+  },
+
+  /**
    * Upsert a wellness entry with smart merging
    * Only updates fields that are non-null in the updateData to prevent overwriting existing data with nulls
    * Tracks history of changes. When another write gets in between, the merge starts again from
@@ -392,7 +430,7 @@ export const wellnessRepository = {
       ) {
         options = { ...options, readinessScale: (await getReadinessScale(userId)) ?? undefined }
       }
-      const { create, update, isChanged } = mergeWellness(
+      const { create, update, isChanged, athleteChange } = mergeWellness(
         existing,
         createData,
         updateData,
@@ -420,6 +458,9 @@ export const wellnessRepository = {
               }
             })
           : await prisma.wellness.create({ data: create })
+        if (athleteChange) {
+          await resetLaterAnalyses(userId, [date], athleteChange.fields, athleteChange.events)
+        }
         return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error

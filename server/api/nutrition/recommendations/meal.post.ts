@@ -2,6 +2,8 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { prisma } from '../../../utils/db'
 import { formatDateUTC } from '../../../utils/date'
+import { bodyMetricResolver } from '../../../utils/services/bodyMetricResolver'
+import { athleteWeight } from '../../../utils/services/mealRecommendationService'
 
 /** A completed suggestion for the same window and targets is reused for this long. */
 const RECOMMENDATION_REUSE_MS = 30 * 60 * 1000
@@ -27,6 +29,16 @@ function dayMatches(contextJson: any, day: any) {
   return (
     stored.actual === Math.round(day?.carbs ?? 0) &&
     (day?.carbsGoal == null || stored.target === Math.round(day.carbsGoal))
+  )
+}
+
+/** Portions are capped by body weight, so a corrected weight needs a new suggestion. */
+function weightMatches(contextJson: any, weightKg: number | null) {
+  const stored = contextJson?.athlete
+  const current = athleteWeight(weightKg)
+  return (
+    stored?.weightKg === current.weightKg &&
+    Boolean(stored.weightIsAssumed) === Boolean(current.weightIsAssumed)
   )
 }
 
@@ -123,7 +135,11 @@ export default defineEventHandler(async (event) => {
       recent &&
       targetsMatch(recent.contextJson, body) &&
       dayMatches(recent.contextJson, day) &&
-      constraintsMatch(recent.contextJson, settings)
+      constraintsMatch(recent.contextJson, settings) &&
+      weightMatches(
+        recent.contextJson,
+        (await bodyMetricResolver.resolveEffectiveWeight(userId)).value
+      )
     ) {
       return {
         success: true,

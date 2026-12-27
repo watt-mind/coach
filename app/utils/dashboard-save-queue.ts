@@ -1,15 +1,14 @@
+/** The unsaved parts of a dashboard. The server keeps what a save leaves out. */
 export interface DashboardDraft {
   id: string
-  name: string
-  layout: any[]
-  scope: any
-  dateRange: any
+  name?: string
+  layout?: any[]
+  scope?: any
+  dateRange?: any
 }
 
 interface DashboardSaveQueueOptions {
-  save: (
-    dashboard: Pick<DashboardDraft, 'id' | 'name'> & Partial<DashboardDraft>
-  ) => Promise<unknown>
+  save: (dashboard: DashboardDraft) => Promise<unknown>
   refresh: () => Promise<unknown>
   onError: (error: unknown) => void
 }

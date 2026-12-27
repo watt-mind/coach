@@ -15,8 +15,10 @@ import {
   getUserLocalDate
 } from '../server/utils/date'
 import { formatPromptWeight } from '../server/utils/ai-prompt-format'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
 import {
+  assertReportHasContent,
   failReportAttempt,
   startReportAttempt,
   SUPERSEDED_RUN_RESULT
@@ -315,6 +317,7 @@ export const analyzeLast7NutritionTask = task({
           entityId: reportId
         }
       )) as any
+      assertReportHasContent(structuredAnalysis, nutritionAnalysisSchema)
 
       // Also generate markdown for fallback/export
       const markdownAnalysis = convertStructuredToMarkdown(structuredAnalysis)
@@ -340,7 +343,9 @@ export const analyzeLast7NutritionTask = task({
           data: {
             status: 'COMPLETED',
             markdown: markdownAnalysis,
-            analysisJson: structuredAnalysis as any,
+            analysisJson: withRecordFigures(structuredAnalysis, {
+              nutrition: nutritionDays
+            }) as any,
             modelVersion: 'gemini-2.0-flash-thinking-exp-1219',
             dateRangeStart,
             dateRangeEnd

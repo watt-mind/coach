@@ -71,6 +71,9 @@ vi.mock('../../../../../server/utils/db', () => ({
               : row[key] === value
         )
       const tx = {
+        workoutStream: { findMany: vi.fn(async () => []) },
+        workoutStreamV2: { findMany: vi.fn(async () => []) },
+        workoutExercise: { findMany: vi.fn(async () => []) },
         $queryRaw: vi.fn(async () => []),
         personalBest: { findMany: vi.fn(async () => []) },
         user: {

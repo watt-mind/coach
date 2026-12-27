@@ -1,3 +1,4 @@
+import { getQuery } from 'h3'
 import { isOutOfRange } from '../../../shared/body-ranges'
 import { getServerSession } from '../../utils/session'
 import { IntervalsService } from '../../utils/services/intervalsService'
@@ -59,8 +60,10 @@ export default defineEventHandler(async (event) => {
     const detected: any = {} // Store the full detected values for preview
 
     // 1. Basic Fields
-    // Intervals.icu strictly uses Kilograms for weight.
-    // Database is now standardized to Kilograms.
+    // Weight stays in kilograms, as Intervals.icu and the database have it: clients convert it for
+    // display, so that a unit preference changed elsewhere cannot change what is saved. Pages opened
+    // before that do not ask for it: they take the weight as one in the athlete's unit.
+    const inKg = getQuery(event).weightUnit === 'kg'
     const userWeightInKg = user.weight || 0
 
     if (
@@ -68,14 +71,13 @@ export default defineEventHandler(async (event) => {
       !isOutOfRange('weight', intervalsProfile.weight) &&
       Math.abs(userWeightInKg - intervalsProfile.weight) > 0.1
     ) {
-      // Return the weight in the user's preferred unit for the UI diff
-      const detectedWeight =
-        user.weightUnits === 'Pounds'
+      const weight =
+        !inKg && user.weightUnits === 'Pounds'
           ? intervalsProfile.weight / LBS_TO_KG
           : intervalsProfile.weight
-
-      diff.weight = Number(detectedWeight.toFixed(2))
-      detected.weight = Number(detectedWeight.toFixed(2))
+      const detectedWeight = Number(weight.toFixed(2))
+      diff.weight = detectedWeight
+      detected.weight = detectedWeight
     }
 
     if (intervalsProfile.restingHR && user.restingHr !== intervalsProfile.restingHR) {
@@ -133,6 +135,16 @@ export default defineEventHandler(async (event) => {
             hasChanges = true
           if (newSetting.hrZones && areZonesDifferent(existing.hrZones, newSetting.hrZones))
             hasChanges = true
+          if (
+            newSetting.thresholdPace &&
+            Math.abs(newSetting.thresholdPace - (existing.thresholdPace ?? 0)) > 0.001
+          )
+            hasChanges = true
+          if (
+            newSetting.paceZones?.length &&
+            arePaceZonesDifferent(existing.paceZones, newSetting.paceZones)
+          )
+            hasChanges = true
 
           if (hasChanges) {
             sportDiffs.push({ ...newSetting, id: existing.id, source: 'intervals' }) // Include ID to update
@@ -176,4 +188,13 @@ function areZonesDifferent(current: any, incoming: any) {
   }
 
   return JSON.stringify(c) !== JSON.stringify(i)
+}
+
+/** By the bounds in m/s alone: a stored zone can list its keys in another order. */
+function arePaceZonesDifferent(current: any, incoming: any[]) {
+  if (!Array.isArray(current) || current.length !== incoming.length) return true
+  return incoming.some(
+    (zone, i) =>
+      Math.abs(zone.min - current[i].min) > 0.005 || Math.abs(zone.max - current[i].max) > 0.005
+  )
 }

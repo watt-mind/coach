@@ -310,6 +310,14 @@ export function mergeYazioNutritionWithExisting(
     }
   }
 
+  const lastSync = lastYazioImport(existingNutrition.rawJson)
+  const lastItemByIdentity = new Map<string, any>(
+    MEAL_KEYS.flatMap((mealKey) => asItemArray(lastSync?.[mealKey])).flatMap((item) => {
+      const identity = getYazioIdentity(item)
+      return identity ? [[identity, item] as const] : []
+    })
+  )
+
   const existingYazioByIdentity = new Map<string, any>()
   const existingMealByIdentity = new Map<string, MealGroupKey>()
 
@@ -368,12 +376,20 @@ export function mergeYazioNutritionWithExisting(
       const incomingWaterMl = toFiniteNumber(incomingItem.water_ml)
       const existingFluidMl = toFiniteNumber(existing.fluidMl)
       const incomingFluidMl = toFiniteNumber(incomingItem.fluidMl)
-      const preserveFluidOverride =
+      const isDrink =
         existing.entryType === 'HYDRATION' ||
         isFluidLikeUnit(existing.unit) ||
         (existingWaterMl ?? 0) > 0 ||
         (existingFluidMl ?? 0) > 0 ||
         (toFiniteNumber(existing.hydrationContributionMl) ?? 0) > 0
+
+      // Amount, nutrients and fluid are one measurement: all of them are the athlete's or Yazio's
+      const lastItem = identity ? lastItemByIdentity.get(identity) : null
+      const before = toFiniteNumber((lastItem ?? incomingItem).amount)
+      const isCorrected = before !== null && toFiniteNumber(existing.amount) !== before
+      const changedInYazio =
+        !isCorrected && !!lastItem && toFiniteNumber(incomingItem.amount) !== before
+      const preserveFluidOverride = isDrink && !changedInYazio
 
       const mergedItem: any = {
         ...incomingItem,
@@ -383,6 +399,12 @@ export function mergeYazioNutritionWithExisting(
           : {}),
         ...(existing.coveredByHydrationTotal ? { coveredByHydrationTotal: true } : {}),
         ...(existing.mealChosen ? { mealChosen: true } : {})
+      }
+
+      if (preserveFluidOverride && isCorrected) {
+        for (const field of ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar']) {
+          if (existing[field] !== undefined) mergedItem[field] = existing[field]
+        }
       }
 
       if (preserveFluidOverride) {
@@ -450,8 +472,9 @@ export function mergeYazioNutritionWithExisting(
   const independent = keepIndependentTotals(totals, {
     stored: existingNutrition,
     merged: mergedMeals,
-    lastSync: lastYazioImport(existingNutrition.rawJson),
-    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities)
+    lastSync,
+    isSynced: (item) => isLikelyYazioItem(item, incomingIdentities),
+    identityOf: getYazioIdentity
   })
   Object.assign(totals, independent.kept)
 
@@ -537,7 +560,8 @@ export function normalizeYazioData(
     dinner: emptyMacroTotals(),
     snacks: emptyMacroTotals()
   }
-  const sparseRecipeIndexes: Record<MealGroupKey, number[]> = {
+  // Items that came without figures of their own
+  const sparseIndexes: Record<MealGroupKey, number[]> = {
     breakfast: [],
     lunch: [],
     dinner: [],
@@ -581,6 +605,9 @@ export function normalizeYazioData(
 
     mealGroups[mealTime]!.push(enrichedItem)
     addMacroTotals(mealItemMacros[mealTime], enrichedItem)
+    if ((item as any).unresolved_product) {
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+    }
   }
 
   // Process simple products (AI-generated items with names already included)
@@ -617,6 +644,10 @@ export function normalizeYazioData(
 
     mealGroups[mealTime]!.push(transformedItem)
     addMacroTotals(mealItemMacros[mealTime], transformedItem)
+    // A stated zero is a figure too: black coffee
+    if (Object.keys(nutrients).length === 0) {
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+    }
   }
 
   // Process recipe portions (custom or saved recipes)
@@ -659,33 +690,35 @@ export function normalizeYazioData(
     if (hasMeaningfulMacros({ calories, protein, carbs, fat, fiber, sugar })) {
       addMacroTotals(mealItemMacros[mealTime], transformedItem)
     } else {
-      sparseRecipeIndexes[mealTime].push(mealGroups[mealTime].length - 1)
+      sparseIndexes[mealTime].push(mealGroups[mealTime].length - 1)
     }
   }
 
-  // Yazio sometimes returns recipe portions without per-item nutrients, even though
-  // the meal summary still includes the correct combined macros for that meal.
+  // Yazio sometimes returns recipe portions and simple products without per-item nutrients, and a
+  // product lookup can fail. The meal summary still includes the correct combined macros. Giving
+  // the items their part keeps it when the day is added up from them, and takes it away again when
+  // the athlete replaces or deletes one.
   for (const mealTime of Object.keys(mealGroups) as MealGroupKey[]) {
-    const missingIndexes = sparseRecipeIndexes[mealTime]
+    const missingIndexes = sparseIndexes[mealTime]
     if (missingIndexes.length === 0) continue
 
     const mealSummaryMacros = getMealSummaryMacros(summary.meals || {}, mealTime)
     const remainingMacros = subtractMacroTotals(mealSummaryMacros, mealItemMacros[mealTime])
     if (!hasMeaningfulMacros(remainingMacros)) continue
 
-    const missingItems = missingIndexes.map(
-      (index) => mealGroups[mealTime][index] as YazioRecipePortion
+    // The amount of a product is in grams, which says nothing against a number of portions
+    const weightOf = (item: any) =>
+      item.product_id || item.type === 'simple_product' ? 1 : getRecipePortionWeight(item)
+    const totalWeight = missingIndexes.reduce(
+      (sum, index) => sum + weightOf(mealGroups[mealTime][index]),
+      0
     )
-    const totalWeight = missingItems.reduce((sum, item) => sum + getRecipePortionWeight(item), 0)
     const assignedMacros = emptyMacroTotals()
 
     missingIndexes.forEach((index, position) => {
       const item = mealGroups[mealTime][index] as any
       const isLast = position === missingIndexes.length - 1
-      const ratio =
-        totalWeight > 0
-          ? getRecipePortionWeight(item as YazioRecipePortion) / totalWeight
-          : 1 / missingIndexes.length
+      const ratio = totalWeight > 0 ? weightOf(item) / totalWeight : 1 / missingIndexes.length
       const recoveredMacros = isLast
         ? subtractMacroTotals(remainingMacros, assignedMacros)
         : {

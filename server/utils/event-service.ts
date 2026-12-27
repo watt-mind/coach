@@ -15,8 +15,8 @@ type EventInput = Omit<Prisma.EventUncheckedCreateInput, 'id' | 'userId' | 'goal
   goalIds?: string[]
 }
 
-async function hasIntervals(userId: string) {
-  return Boolean(await prisma.integration.findFirst({ where: { userId, provider: 'intervals' } }))
+async function hasIntervals(userId: string, db: Prisma.TransactionClient = prisma) {
+  return Boolean(await db.integration.findFirst({ where: { userId, provider: 'intervals' } }))
 }
 
 /** Sends a saved event to Intervals.icu, unless it stays in Coach Watts only. */
@@ -117,6 +117,8 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
   return publishEvent(userId, created, 'CREATE')
 }
 
+type UpdateOptions = { publish?: boolean }
+
 /**
  * Changes an event together with everything that follows it: the goal and plan deadlines, and the
  * workout on the calendar of an imported race. With `seenAt`, an event changed since is refused.
@@ -127,42 +129,61 @@ export async function updateEventForUser(
   id: string,
   input: Partial<EventInput>,
   seenAt?: Date,
-  { publish = true }: { publish?: boolean } = {}
+  options: UpdateOptions = {}
 ) {
-  const isConnected = await hasIntervals(userId)
-  const { before, updated, changedDays } = await prisma.$transaction(async (tx) => {
-    await lockUser(tx, userId)
-    await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
-    // Read after the lock, which may have waited for another change of the race.
-    const before = await tx.event.findUnique({ where: { id } })
-    // A race from another source, such as the public catalog, keeps its identity there. One from
-    // Intervals.icu waits also without a connection: importing it again must not undo the edit.
-    const isPublishable = before?.source ? before.source === 'intervals' : isConnected
-    const data = {
-      ...input,
-      ...(publish && { syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' })
-    }
-    const updated = await keepGoalDeadlines(
-      userId,
-      { id },
-      () => eventRepository.update(id, userId, data, { tx, seenAt }),
-      tx,
-      input.goalIds
-    )
-    return {
-      before,
-      updated,
-      changedDays: before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
-    }
-  }, USER_LOCK_TRANSACTION)
-  await calendarChanged(
-    userId,
-    changedDays,
-    [before, updated].flatMap((event) => event?.date ?? [])
+  const finish = await prisma.$transaction(
+    (tx) => updateEventInTransaction(tx, userId, id, input, seenAt, options),
+    USER_LOCK_TRANSACTION
   )
+  return finish()
+}
 
-  if (!publish) return updated
-  return publishEvent(userId, updated, isIntervalsEventId(updated.externalId) ? 'UPDATE' : 'CREATE')
+/**
+ * `updateEventForUser` as a part of the caller's transaction, which has to call the returned
+ * function once it is committed.
+ */
+export async function updateEventInTransaction(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  id: string,
+  input: Partial<EventInput>,
+  seenAt?: Date,
+  { publish = true }: UpdateOptions = {}
+) {
+  const isConnected = await hasIntervals(userId, tx)
+  await lockUser(tx, userId)
+  await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
+  // Read after the lock, which may have waited for another change of the race.
+  const before = await tx.event.findUnique({ where: { id } })
+  // A race from another source, such as the public catalog, keeps its identity there. One from
+  // Intervals.icu waits also without a connection: importing it again must not undo the edit.
+  const isPublishable = before?.source ? before.source === 'intervals' : isConnected
+  const data = {
+    ...input,
+    ...(publish && { syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' })
+  }
+  const updated = await keepGoalDeadlines(
+    userId,
+    { id },
+    () => eventRepository.update(id, userId, data, { tx, seenAt }),
+    tx,
+    input.goalIds
+  )
+  const changedDays = before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
+
+  return async () => {
+    await calendarChanged(
+      userId,
+      changedDays,
+      [before, updated].flatMap((event) => event?.date ?? [])
+    )
+    if (!publish) return updated
+    return publishEvent(
+      userId,
+      updated,
+      isIntervalsEventId(updated.externalId) ? 'UPDATE' : 'CREATE'
+    )
+  }
 }
 
 /** Deletes an event, and the workout on the calendar of an imported race unless it was done. */

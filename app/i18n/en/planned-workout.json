@@ -562,5 +562,8 @@
   "detail_job_replaced_desc": "The result was not saved because it was based on an older version of the workout.",
   "detail_garmin_no_exercises": "Workouts with a list of exercises cannot be sent to Garmin.",
   "modal_undo_done": "Mark as not done",
-  "modal_undo_done_failed": "Failed to mark the workout as not done"
+  "modal_undo_done_failed": "Failed to mark the workout as not done",
+  "generated_objective": "Objective",
+  "generated_cues": "Execution cues",
+  "generated_reasoning": "Reasoning"
 }

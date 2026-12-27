@@ -54,7 +54,7 @@ describe('chatContextService', () => {
     vi.clearAllMocks()
   })
 
-  it('uses only raw readiness from the latest 30 entries for the same HRV4Training baseline', async () => {
+  it('uses only raw readiness of the last 30 days for the same HRV4Training baseline', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
     vi.mocked(prisma.integration.findUnique).mockResolvedValueOnce({
       settings: { readinessScale: 'HRV4TRAINING' }
@@ -85,7 +85,7 @@ describe('chatContextService', () => {
     const [query, owner] = vi.mocked(prisma.$queryRaw).mock.calls[0]!
     expect(owner).toBe(userId)
     expect((query as TemplateStringsArray).join('?').replace(/\s+/g, ' ')).toContain(
-      `SELECT "rawJson"->'readiness' AS "readiness" FROM "Wellness" WHERE "userId" = ? ORDER BY "date" DESC LIMIT 30`
+      `SELECT "rawJson"->'readiness' AS "readiness" FROM "Wellness" WHERE "userId" = ? AND "date" BETWEEN ?::date AND ?::date ORDER BY "date" DESC`
     )
   })
 
@@ -290,4 +290,40 @@ describe('chatContextService', () => {
       })
     }
   )
+
+  it('lists subjective and resting values and a recovery of zero', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(prisma.wellness.findMany).mockResolvedValueOnce([
+      {
+        date: new Date('2026-03-10T00:00:00Z'),
+        recoveryScore: 0,
+        restingHr: 55,
+        fatigue: 8,
+        mood: 3
+      }
+    ] as any)
+
+    const { context } = await buildAthleteContext(userId)
+
+    expect(context).toContain('Recovery: 0% | Resting HR: 55 bpm')
+    expect(context).toContain('Fatigue: 8/10 (Extreme) | Mood: 3/10 (Grumpy)')
+  })
+
+  it('takes the HRV4Training baseline from the last 30 days only', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-30T12:00:00Z') })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      settings: { readinessScale: 'HRV4TRAINING' }
+    } as any)
+
+    await buildAthleteContext(userId)
+    vi.useRealTimers()
+
+    expect(vi.mocked(prisma.$queryRaw).mock.lastCall!.slice(1)).toEqual([
+      userId,
+      '2026-03-01',
+      '2026-03-30'
+    ])
+    vi.mocked(prisma.integration.findUnique).mockReset()
+  })
 })

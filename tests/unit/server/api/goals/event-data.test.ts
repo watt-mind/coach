@@ -1,11 +1,11 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('defineRouteMeta', () => {})
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
 vi.stubGlobal('readBody', async (event: any) => event.body)
 
-const { prisma, updateEventForUser } = vi.hoisted(() => ({
+const { prisma, updateEventForUser, updateEventInTransaction } = vi.hoisted(() => ({
   prisma: {
     goal: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() },
     event: {
@@ -20,10 +20,14 @@ const { prisma, updateEventForUser } = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   } as any,
-  updateEventForUser: vi.fn()
+  updateEventForUser: vi.fn(),
+  updateEventInTransaction: vi.fn(async () => async () => {})
 }))
 vi.mock('../../../../../server/utils/db', () => ({ prisma }))
-vi.mock('../../../../../server/utils/event-service', () => ({ updateEventForUser }))
+vi.mock('../../../../../server/utils/event-service', () => ({
+  updateEventForUser,
+  updateEventInTransaction
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
@@ -32,7 +36,13 @@ const details = { title: 'Race', date: '2026-05-01T00:00:00.000Z', distance: 42 
 const saved = { title: 'Race', date: new Date('2026-05-01'), distance: 42 }
 const imported = { ...details, source: 'intervals', externalId: '123' }
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 beforeEach(() => {
+  // Before the day of the race, which is the deadline of its goal
+  vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z'), toFake: ['Date'] })
   vi.clearAllMocks()
   updateEventForUser.mockResolvedValue({ id: 'race' })
   prisma.goal.findUnique.mockResolvedValue({
@@ -47,16 +57,34 @@ beforeEach(() => {
 })
 
 // The event service also moves the workout of the race and tells Intervals.icu about the change.
-it.each([
-  ['the linked race', details],
-  ['an imported race', imported]
-])('saves %s of an edited goal through the event service', async (_name, eventData) => {
+it('saves an imported race of an edited goal through the event service', async () => {
   const { default: handler } = (await import('../../../../../server/api/goals/[id].patch')) as any
-  await handler({ context: { params: { id: 'goal-1' } }, body: { eventData } })
+  await handler({ context: { params: { id: 'goal-1' } }, body: { eventData: imported } })
 
   expect(updateEventForUser).toHaveBeenCalledExactlyOnceWith('user-1', 'race', saved)
   expect(prisma.event.update).not.toHaveBeenCalled()
   expect(prisma.event.upsert).not.toHaveBeenCalled()
+})
+
+it('saves the linked race of an edited goal under the lock of the goal', async () => {
+  const { default: handler } = (await import('../../../../../server/api/goals/[id].patch')) as any
+  await handler({ context: { params: { id: 'goal-1' } }, body: { eventData: details } })
+
+  expect(updateEventInTransaction).toHaveBeenCalledExactlyOnceWith(prisma, 'user-1', 'race', saved)
+})
+
+it('changes no race that was detached after the goal was read', async () => {
+  const goal = { id: 'goal-1', userId: 'user-1' }
+  prisma.goal.findUnique
+    .mockResolvedValueOnce({ ...goal, events: [{ id: 'race' }] })
+    .mockResolvedValue({ ...goal, events: [{ id: 'other' }] })
+  const { default: handler } = (await import('../../../../../server/api/goals/[id].patch')) as any
+
+  await expect(
+    handler({ context: { params: { id: 'goal-1' } }, body: { eventData: details } })
+  ).rejects.toMatchObject({ statusCode: 409 })
+  expect(updateEventInTransaction).not.toHaveBeenCalled()
+  expect(prisma.goal.update).not.toHaveBeenCalled()
 })
 
 it('saves an imported race of a new goal through the event service', async () => {

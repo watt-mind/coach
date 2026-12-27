@@ -188,3 +188,27 @@ it('leaves zones that the server brings back to the server', async () => {
   vm.saveEdit(0)
   expect(saved(wrapper)[0].powerZones.length).toBeGreaterThan(0)
 })
+
+describe('pace zones calculated from a pace that is then corrected', () => {
+  const bounds = (vm: any) => vm.editForm.paceZones.map((zone: any) => [zone.min, zone.max])
+
+  it('follow the correction', async () => {
+    const { vm } = await edit()
+    vm.onThresholdPaceInputChange('edit', '5:00')
+    vm.recalculateZones('pace', 'edit')
+    vm.onThresholdPaceInputChange('edit', '')
+    vm.onThresholdPaceInputChange('edit', '4:00')
+
+    expect(vm.editForm.paceZones[0].max).toBe(3.25)
+  })
+
+  it('stay once the athlete has changed them', async () => {
+    const { vm } = await edit()
+    vm.recalculateZones('pace', 'edit')
+    vm.editForm.paceZones[0].max = 3.3
+    const before = bounds(vm)
+    vm.onThresholdPaceInputChange('edit', '4:00')
+
+    expect(bounds(vm)).toEqual(before)
+  })
+})

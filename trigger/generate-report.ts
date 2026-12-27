@@ -13,14 +13,22 @@ import {
 } from '../server/utils/report-engine'
 import { isReportContextEmpty } from '../server/utils/report-data'
 import { withCurrentDefinition } from '../server/utils/report-template'
+import { loadWeekPlan, withoutConsistencyScore } from '../server/utils/report-schedule'
 
+import { withRecordFigures } from '../server/utils/report-records'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
   BACKGROUND_AI_RETRY,
   isRetryAttempt,
   type TaskAttemptContext
 } from '../server/utils/task-retry'
-import { failReportAttempt, SUPERSEDED_RUN_RESULT } from '../server/utils/analysis-run'
+import {
+  assertReportHasContent,
+  failReportAttempt,
+  SUPERSEDED_RUN_RESULT
+} from '../server/utils/analysis-run'
+
+const WEEKLY_TEMPLATE_ID = '00000000-0000-0000-0000-000000000002'
 
 export async function runGenerateReport(
   payload: {
@@ -123,12 +131,21 @@ export async function runGenerateReport(
     }
 
     // 3. Render Prompt Template
-    // Templates are stored in the database, so the lines about the name are added here
+    // Templates are stored in the database, so what they lack is added here
+    const weekPlan =
+      template.isSystem && template.id === WEEKLY_TEMPLATE_ID
+        ? await loadWeekPlan(userId, context.timezone, report.dateRangeEnd ?? new Date())
+        : null
+    const hasNoPlan = weekPlan?.hasPlan === false
+
     const prompt = `${renderPrompt((template.outputConfig as any).promptTemplate, context)}
 
 ATHLETE:
-${formatAthleteIdentity(context.user)}`
-    const schema = (template.outputConfig as any).schema
+${formatAthleteIdentity(context.user)}
+${weekPlan ? `\n${weekPlan.text}${hasNoPlan ? '\nGive no consistency score.\n' : ''}` : ''}
+Preferred Language: ${context.user?.language || 'English'} (CRITICAL: ALL titles, analysis, summaries, and recommendations MUST be written in this language)`
+    const storedSchema = (template.outputConfig as any).schema
+    const schema = hasNoPlan ? withoutConsistencyScore(storedSchema) : storedSchema
 
     const modelPreference = context.user?.aiModelPreference || 'flash'
 
@@ -147,6 +164,12 @@ ${formatAthleteIdentity(context.user)}`
       }
     )
 
+    assertReportHasContent(structuredAnalysis, schema)
+    if (hasNoPlan && structuredAnalysis.scores) {
+      delete structuredAnalysis.scores.consistency
+      delete structuredAnalysis.scores.consistency_explanation
+    }
+
     // 5. Convert structured JSON to Markdown for backward compatibility/fallback
     const markdownAnalysis = convertStructuredToMarkdown(
       structuredAnalysis,
@@ -154,6 +177,11 @@ ${formatAthleteIdentity(context.user)}`
     )
 
     logger.log('Analysis generated successfully, saving to database')
+
+    const recordsOf = (entity: string, defaultKey: string): any[] =>
+      (template.inputConfig as any).sources
+        .filter((source: any) => source.entity === entity)
+        .flatMap((source: any) => context[source.key || defaultKey] ?? [])
 
     // 6. Save results to database in a transaction
     await prisma.$transaction(async (tx) => {
@@ -163,7 +191,10 @@ ${formatAthleteIdentity(context.user)}`
         data: {
           status: 'COMPLETED',
           markdown: markdownAnalysis,
-          analysisJson: structuredAnalysis as any,
+          analysisJson: withRecordFigures(structuredAnalysis, {
+            workouts: recordsOf('workout', 'workouts'),
+            nutrition: recordsOf('nutrition', 'data')
+          }) as any,
           modelVersion: modelPreference,
           // The range that was analyzed, which a count of records cannot know up front
           ...(context.dateRange && {
