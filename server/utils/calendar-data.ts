@@ -824,7 +824,14 @@ export async function getCalendarDataForUser(
       ...dateActivities.filter((a) => a.source !== 'completed'),
       ...(linkedByPlanDay.get(dateKey) ?? [])
     ])
-    const completed = dateActivities.filter((a) => a.source === 'completed')
+    const completed = dateActivities.filter(
+      (a) =>
+        a.source === 'completed' ||
+        (a.source === 'planned' &&
+          a.status === 'completed_plan' &&
+          a.type !== 'Rest' &&
+          !a.isDoneElsewhere)
+    )
     daySummaries[dateKey] = {
       readinessScore: wellnessByDate.get(dateKey)?.recoveryScore ?? null,
       readinessStatus:

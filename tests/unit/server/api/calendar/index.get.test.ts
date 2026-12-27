@@ -669,6 +669,11 @@ describe('GET /api/calendar threshold milestones', () => {
     return { day: daySummaries[sunday], week: getWeekSummary([{ date, activities }]) }
   }
 
+  it('includes a session marked done without a recording in the day load', async () => {
+    const { day, week } = await springSunday()
+    expect(day.completedTss).toBe(week.tss)
+  })
+
   it('excludes notes, rest and skipped sessions from weekly targets just like the day', async () => {
     const { day, week } = await springSunday()
     expect(day).toMatchObject({ plannedCount: 1, completedCount: 1, plannedTss: 35 })
