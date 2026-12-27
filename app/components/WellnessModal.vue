@@ -48,10 +48,10 @@
               {{ Math.round(wellnessData.hrv) }}
               <span class="text-xs font-medium text-muted">ms</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.hrv != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.hrv ?? 0"
-                :previous="trendData.map((d) => d.hrv).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.hrv).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -73,10 +73,10 @@
                 t('wellness_modal_hours_unit')
               }}</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.sleepHours != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.sleepHours ?? 0"
-                :previous="trendData.map((d) => d.sleepHours).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.sleepHours).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -93,10 +93,10 @@
             <div class="text-2xl font-semibold text-error">
               {{ wellnessData.restingHr }} <span class="text-xs font-medium text-muted">bpm</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.restingHr != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.restingHr ?? 0"
-                :previous="trendData.map((d) => d.restingHr).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.restingHr).filter((v) => v != null)"
                 type="lower-is-better"
                 compact
                 show-value
@@ -113,10 +113,10 @@
               }}</span>
             </div>
             <div class="text-2xl font-semibold text-success">{{ wellnessData.recoveryScore }}%</div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.recoveryScore != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.recoveryScore ?? 0"
-                :previous="trendData.map((d) => d.recoveryScore).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.recoveryScore).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -135,7 +135,7 @@
             <div class="text-2xl font-semibold text-highlighted">
               {{ formatReadiness(wellnessData.readiness, wellnessData) }}
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="readinessTrend.length > 0" class="mt-2">
               <TrendIndicator
                 :current="readinessPercent(wellnessData.readiness, wellnessData)"
                 :previous="readinessTrend"
@@ -157,10 +157,10 @@
             <div class="text-2xl font-semibold text-highlighted">
               {{ formatWeight(wellnessData.weight) }}
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.weight != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.weight ?? 0"
-                :previous="trendData.map((d) => d.weight).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.weight).filter((v) => v != null)"
                 type="neutral"
                 compact
                 show-value
@@ -178,10 +178,10 @@
               {{ formatNumber(wellnessData.spO2) }}
               <span class="text-xs font-medium text-muted">%</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.spO2 != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.spO2 ?? 0"
-                :previous="trendData.map((d) => d.spO2).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.spO2).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -204,10 +204,10 @@
               {{ wellnessData.systolic }}/{{ wellnessData.diastolic }}
               <span class="text-xs font-medium text-muted">mmHg</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.systolic != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.systolic ?? 0"
-                :previous="trendData.map((d) => d.systolic).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.systolic).filter((v) => v != null)"
                 type="lower-is-better"
                 compact
                 show-value
@@ -229,7 +229,7 @@
                 stressLabel(normalizedStress ?? 0)
               }}</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="normalizedStressTrend.length > 0" class="mt-2">
               <TrendIndicator
                 :current="normalizedStress ?? 0"
                 :previous="normalizedStressTrend"
@@ -254,10 +254,10 @@
                 moodLabel(wellnessData.mood)
               }}</span>
             </div>
-            <div v-if="trendData.length > 0" class="mt-2">
+            <div v-if="previousDays.some((d) => d.mood != null)" class="mt-2">
               <TrendIndicator
                 :current="wellnessData.mood ?? 0"
-                :previous="trendData.map((d) => d.mood).filter((v) => v != null)"
+                :previous="previousDays.map((d) => d.mood).filter((v) => v != null)"
                 type="higher-is-better"
                 compact
                 show-value
@@ -852,6 +852,11 @@
     isAnalysisProcessing(wellnessData.value?.aiAnalysisStatus, wellnessData.value?.updatedAt)
   )
   const trendData = ref<any[]>([])
+  /** The days before the shown one, which its readings are compared with. */
+  const previousDays = computed(() => {
+    const day = props.date ? formatDateUTC(props.date, 'yyyy-MM-dd') : ''
+    return trendData.value.filter((d) => formatDateUTC(d.date, 'yyyy-MM-dd') < day)
+  })
   const analyzingWellness = ref(false)
   const savingWellness = ref(false)
 
@@ -872,28 +877,29 @@
 
   /** Only these are saved: a score the athlete did not touch must not count as entered. */
   const changedValues = computed(() => {
-    const filledWith: Record<string, unknown> = toForm(wellnessData.value)
-    return Object.fromEntries(
+    const filledWith: Record<string, any> = toForm(wellnessData.value)
+    const changed: Record<string, unknown> = Object.fromEntries(
       Object.entries(localWellness.value).filter(
         ([field, value]) =>
           JSON.stringify(value) !== JSON.stringify(filledWith[field]) ||
           (touched.value.has(field) && !wellnessData.value?.[field])
       )
     )
+    // Custom metrics are sent one by one, so that another device's edits to the rest stay
+    if (changed.customMetrics) {
+      changed.customMetrics = Object.fromEntries(
+        Object.entries(localWellness.value.customMetrics).filter(
+          ([key, value]) => JSON.stringify(value) !== JSON.stringify(filledWith.customMetrics[key])
+        )
+      )
+    }
+    return changed
   })
   /** The stored record, with what the athlete changed and has not saved yet on top. */
   function withUnsavedEdits(stored: any) {
     const { customMetrics: editedMetrics, ...edited } = changedValues.value as any
     const form = { ...toForm(stored), ...edited }
-    // Custom metrics are compared one by one, so that an edit to one keeps the new others
-    if (editedMetrics) {
-      const before = toForm(wellnessData.value).customMetrics
-      for (const key of new Set([...Object.keys(before), ...Object.keys(editedMetrics)])) {
-        if (JSON.stringify(editedMetrics[key]) !== JSON.stringify(before[key])) {
-          form.customMetrics[key] = editedMetrics[key]
-        }
-      }
-    }
+    Object.assign(form.customMetrics, editedMetrics)
     return form
   }
 
@@ -903,12 +909,14 @@
 
   const normalizedStress = computed(() => normalizeStressScore(wellnessData.value?.stress))
   const normalizedStressTrend = computed(() =>
-    trendData.value.map((d) => normalizeStressScore(d.stress)).filter((v) => v != null)
+    previousDays.value.map((d) => normalizeStressScore(d.stress)).filter((v) => v != null)
   )
 
   // Devices store readiness out of 10 and the edit form out of 100, so compare percentages.
   const readinessTrend = computed(() =>
-    trendData.value.filter((d) => d.readiness != null).map((d) => readinessPercent(d.readiness, d))
+    previousDays.value
+      .filter((d) => d.readiness != null)
+      .map((d) => readinessPercent(d.readiness, d))
   )
 
   // Background Task Monitoring
@@ -1031,10 +1039,10 @@
       finishedSaves++
       emit('saved')
       if (wellnessData.value?.id === id) {
-        wellnessData.value = {
-          ...wellnessData.value,
-          ...withSleepHours(response.wellness)
-        }
+        const record = { ...wellnessData.value, ...withSleepHours(response.wellness) }
+        // The editor moves on to the saved record, else it would send its old values back
+        localWellness.value = withUnsavedEdits(record)
+        wellnessData.value = record
       }
       toast.add({ title: t.value('wellness_modal_logs_saved'), color: 'success' })
     } catch (e) {
@@ -1173,9 +1181,10 @@
     const sleep = wellnessData.value.sleepHours
     const restingHr = wellnessData.value.restingHr
 
-    // High recovery
-    if (recovery && recovery >= 67) {
-      return t.value('wellness_modal_rec_recovered')
+    // A recovery score decides on its own: a good HRV or night does not lift a low one
+    if (recovery != null) {
+      if (recovery >= 67) return t.value('wellness_modal_rec_recovered')
+      return t.value(recovery >= 34 ? 'wellness_modal_rec_moderate' : 'wellness_modal_rec_low')
     }
 
     // Check HRV and sleep
@@ -1184,20 +1193,20 @@
     }
 
     // Moderate recovery
-    if ((recovery && recovery >= 34) || (hrv && hrv >= 40)) {
+    if (hrv && hrv >= 40) {
       return t.value('wellness_modal_rec_moderate')
     }
 
     // Low recovery indicators
-    if ((recovery != null && recovery < 34) || (hrv && hrv < 40) || (sleep && sleep < 6.5)) {
+    if ((hrv && hrv < 40) || (sleep && sleep < 6.5)) {
       return t.value('wellness_modal_rec_low')
     }
 
     // Elevated resting HR
-    if (restingHr && trendData.value.length > 0) {
+    if (restingHr && previousDays.value.some((d) => d.restingHr != null)) {
       const rhrTrend = calculateTrend(
         restingHr,
-        trendData.value.map((d) => d.restingHr).filter((v) => v != null),
+        previousDays.value.map((d) => d.restingHr).filter((v) => v != null),
         'lower-is-better',
         3 // 3% threshold
       )

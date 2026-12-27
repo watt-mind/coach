@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { withoutClearedMetrics } from '../../utils/cleared-legacy-metrics'
 import { normalizeStressScore, ownedWhoopSleep } from '../../utils/wellness'
 import { readinessPercent } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
@@ -138,7 +139,7 @@ export default defineEventHandler(async (event) => {
   const startDate = new Date(targetDate)
   startDate.setDate(startDate.getDate() - 30) // 30 days back
 
-  const [historyWellness, historyMetrics] = await Promise.all([
+  const [historyWellness, storedMetrics] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate,
       endDate,
@@ -173,6 +174,8 @@ export default defineEventHandler(async (event) => {
       }
     })
   ])
+
+  const historyMetrics = await withoutClearedMetrics(userId, storedMetrics)
 
   const readinessScale = await getReadinessScale(userId)
   // Stored readiness is out of 10 or out of 100; the trend compares percentages.

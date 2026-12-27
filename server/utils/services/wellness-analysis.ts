@@ -248,7 +248,8 @@ export async function analyzeWellness(
       getUserAiSettings(userId),
       getWellnessEventOverlaysForUser(userId, {
         startDate: eventContextStartDate,
-        endDate
+        endDate,
+        loggedEventsTimezone: timezone
       })
     ])
 

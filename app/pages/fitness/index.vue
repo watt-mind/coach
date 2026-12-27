@@ -581,7 +581,7 @@
 
     if (filterSleep.value) {
       wellness = wellness.filter((w) => {
-        if (!w.sleepHours) return false
+        if (w.sleepHours == null) return false
         const hours = w.sleepHours
         if (filterSleep.value === 'excellent') return hours > 8
         if (filterSleep.value === 'good') return hours >= 7 && hours <= 8
@@ -993,7 +993,7 @@
   }
 
   const sleepTrendData = computed(() => {
-    const history = chartWellness.value.filter((w) => w.sleepHours)
+    const history = chartWellness.value.filter((w) => w.sleepHours != null)
     const from = shownFrom(history.map((w) => w.date))
     const recentWellness = history.slice(from)
 
@@ -1447,7 +1447,7 @@
   })
 
   const sleepSummary = computed(() => {
-    const values = periodWellness.value.flatMap((w) => (w.sleepHours ? [w.sleepHours] : []))
+    const values = periodWellness.value.flatMap((w) => (w.sleepHours != null ? [w.sleepHours] : []))
     if (!values.length) return ''
     const average = values.reduce((sum, value) => sum + value, 0) / values.length
     return t.value('sleep_average', { value: formatNumber(average, 1) })

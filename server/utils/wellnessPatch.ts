@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { H3Event } from 'h3'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
@@ -14,6 +15,7 @@ import {
 } from './services/bodyMeasurementService'
 import { isUniqueConflict } from './unique-conflict'
 import { athleteEditedFields } from './wellness-edits'
+import { resetLaterAnalyses } from './wellness-analysis-reset'
 import { getWellnessEventInputs, WELLNESS_ANALYSIS_INPUT_FIELDS } from './wellness'
 import { normalizeWellnessFields } from './wellnessNormalization'
 
@@ -182,6 +184,14 @@ export async function handleWellnessPatch(
       ? await applyMeasurementCorrections(user.id, [wellness])
       : [wellness]
 
+  // Only the changed custom metrics need to be sent; the others stay as stored.
+  if (incomingData.customMetrics) {
+    incomingData.customMetrics = {
+      ...(wellness.customMetrics as Record<string, unknown> | null),
+      ...incomingData.customMetrics
+    }
+  }
+
   const updateData: Record<string, any> = {}
   const changes: Record<string, { old: any; new: any }> = {}
 
@@ -193,7 +203,9 @@ export async function handleWellnessPatch(
         ? currentValue instanceof Date &&
           nextValue instanceof Date &&
           currentValue.toISOString().slice(0, 10) === nextValue.toISOString().slice(0, 10)
-        : currentValue === nextValue && !(key === 'readiness' && isRescaledReadiness)
+        : key === 'customMetrics'
+          ? isDeepStrictEqual(currentValue, nextValue)
+          : currentValue === nextValue && !(key === 'readiness' && isRescaledReadiness)
 
     if (!isSame) {
       updateData[key] = nextValue
@@ -240,9 +252,10 @@ export async function handleWellnessPatch(
   }
 
   // Stored advice no longer describes the record once one of its inputs changes.
-  const analysisReset =
-    changedFields.some((field) => WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)) ||
+  const eventsChanged =
     getWellnessEventInputs(wellness) !== getWellnessEventInputs({ ...wellness, ...updateData })
+  const analysisReset =
+    changedFields.some((field) => WELLNESS_ANALYSIS_INPUT_FIELDS.includes(field)) || eventsChanged
       ? { aiAnalysisJson: Prisma.DbNull, aiAnalysisStatus: 'NOT_STARTED', aiAnalyzedAt: null }
       : {}
 
@@ -270,6 +283,14 @@ export async function handleWellnessPatch(
           data: { recordedAt: updated.date }
         })
       }
+
+      await resetLaterAnalyses(
+        user.id,
+        updateData.date ? [wellness.date, updated.date] : [wellness.date],
+        changedFields,
+        eventsChanged,
+        tx
+      )
 
       // Only what this edit changed is the user's own; the rest may come from a provider.
       await bodyMeasurementService.recordWellnessMetrics(

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { readinessOutOf, readinessScaleForSource } from '../../../shared/readiness'
 import { getReadinessScale } from '../readiness-scale'
 import { prisma } from '../db'
+import { resetLaterAnalyses } from '../wellness-analysis-reset'
 import { Prisma, type Wellness } from '@prisma/client'
 import {
   getWellnessAnalysisInputs,
@@ -229,6 +230,13 @@ function mergeWellness(
   }
 
   return {
+    // What the athlete changed on this day, for the analyses of the days after it
+    athleteChange: isAthlete
+      ? {
+          fields: existing ? Object.keys(changes) : (historyEntry.changedFields ?? []),
+          events: getWellnessEventInputs(existing ?? {}) !== getWellnessEventInputs(updated)
+        }
+      : null,
     create: sanitizedCreateData as Prisma.WellnessUncheckedCreateInput,
     update: finalUpdateData,
     isChanged:
@@ -411,7 +419,7 @@ export const wellnessRepository = {
       ) {
         options = { ...options, readinessScale: (await getReadinessScale(userId)) ?? undefined }
       }
-      const { create, update, isChanged } = mergeWellness(
+      const { create, update, isChanged, athleteChange } = mergeWellness(
         existing,
         createData,
         updateData,
@@ -439,6 +447,9 @@ export const wellnessRepository = {
               }
             })
           : await prisma.wellness.create({ data: create })
+        if (athleteChange) {
+          await resetLaterAnalyses(userId, [date], athleteChange.fields, athleteChange.events)
+        }
         return { record, isNew: !existing, isChanged }
       } catch (error) {
         if (attempt === MAX_WRITE_ATTEMPTS || !isWriteConflict(error)) throw error

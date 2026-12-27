@@ -300,9 +300,9 @@
     if (createMode.value) return t.value('recovery_context_log_subtitle')
     if (!selectedItem.value) return t.value('recovery_context_review_subtitle')
     const date = { month: 'short', day: 'numeric', year: 'numeric' } as const
-    // A daily check-in belongs to a calendar day and has no time of its own.
+    // Only a logged event has a time; the others belong to a calendar day.
     const when =
-      selectedItem.value.kind === 'daily_checkin'
+      selectedItem.value.kind !== 'journey_event'
         ? formatLocalizedDate(selectedItem.value.startAt, { ...date, timeZone: 'UTC' })
         : formatLocalizedDate(selectedItem.value.startAt, {
             ...date,

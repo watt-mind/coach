@@ -103,3 +103,17 @@ describe('recovery events in charts', () => {
     expect(isRunForOtherWellness({ tags: ['user:u'] }, 'a')).toBe(false)
   })
 })
+
+describe('the date of an imported recovery entry', () => {
+  it('is the calendar day it is stored as, west of UTC too', async () => {
+    athlete.timezone = 'Pacific/Honolulu'
+    const item = {
+      kind: 'wellness',
+      sourceType: 'imported',
+      origin: 'Imported',
+      startAt: '2026-05-11T00:00:00.000Z'
+    }
+    const { vm } = await open({ open: false, item })
+    expect(vm.subtitle).toBe('Imported • May 11, 2026')
+  })
+})

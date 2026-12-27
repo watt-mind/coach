@@ -1,14 +1,20 @@
+import { journeyEventKind } from '../../../shared/journey-events'
 import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
 import { prisma } from '../db'
 import { wellnessRepository } from '../repositories/wellnessRepository'
-import { formatDateUTC } from '../date'
+import {
+  formatDateUTC,
+  getEndOfLocalDateUTC,
+  getStartOfLocalDateUTC,
+  getTimestampDateKey
+} from '../date'
 import { isInjured } from '../proactive-alerts'
 
 export interface WellnessEventOverlay {
   id: string
   label: string
   kind: string
-  source: 'wellness_tag' | 'calendar_note'
+  source: 'wellness_tag' | 'calendar_note' | 'journey_event'
   startDate: Date
   endDate: Date
   color: string
@@ -235,11 +241,50 @@ export function buildWellnessEventOverlays(input: {
   return deduped.sort((left, right) => left.startDate.getTime() - right.startDate.getTime())
 }
 
+/** What the athlete logged in the recovery log or in chat, on the day it was in their timezone. */
+async function getLoggedEvents(
+  userId: string,
+  startDate: Date,
+  endDate: Date,
+  timezone: string
+): Promise<WellnessEventOverlay[]> {
+  const events = await prisma.athleteJourneyEvent.findMany({
+    where: {
+      userId,
+      timestamp: {
+        gte: getStartOfLocalDateUTC(timezone, formatDateUTC(startDate)),
+        lte: getEndOfLocalDateUTC(timezone, formatDateUTC(endDate))
+      }
+    },
+    orderBy: { timestamp: 'asc' }
+  })
+
+  return events.map((event) => {
+    const kind = journeyEventKind(event)
+    // The recovery log stores an injury as muscle pain.
+    const name = kind === 'MUSCLE_PAIN' ? 'Injury or muscle pain' : titleCaseTag(kind)
+    const label = `${name}, severity ${event.severity}/10`
+    const day = new Date(getTimestampDateKey(event.timestamp, timezone))
+    return {
+      id: `journey:${event.id}`,
+      label,
+      kind: normalizeEventKind(name),
+      source: 'journey_event',
+      startDate: day,
+      endDate: day,
+      color: eventColorForLabel(name),
+      description: event.description
+    }
+  })
+}
+
 export async function getWellnessEventOverlaysForUser(
   userId: string,
   options: {
     startDate: Date
     endDate: Date
+    /** Adds what the athlete logged. The recovery log lists those itself, so it leaves this out. */
+    loggedEventsTimezone?: string
   }
 ) {
   const firstDay = startOfUtcDay(options.startDate)
@@ -284,7 +329,7 @@ export async function getWellnessEventOverlaysForUser(
     })
   ])
 
-  return buildWellnessEventOverlays({
+  const overlays = buildWellnessEventOverlays({
     wellnessEntries,
     // The stored end of an Intervals.icu note can be the day after its last one.
     calendarNotes: calendarNotes.filter((note) => {
@@ -292,6 +337,17 @@ export async function getWellnessEventOverlaysForUser(
       return lastDay ? lastDay >= options.startDate : note.startDate >= firstDay
     })
   })
+  if (!options.loggedEventsTimezone) return overlays
+
+  const logged = await getLoggedEvents(
+    userId,
+    options.startDate,
+    options.endDate,
+    options.loggedEventsTimezone
+  )
+  return [...overlays, ...logged].sort(
+    (left, right) => left.startDate.getTime() - right.startDate.getTime()
+  )
 }
 
 export function formatWellnessEventsForPrompt(

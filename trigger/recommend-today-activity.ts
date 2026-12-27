@@ -564,7 +564,8 @@ export async function runRecommendTodayActivity(
 
       getWellnessEventOverlaysForUser(userId, {
         startDate: new Date(today.getTime() - 14 * 24 * 60 * 60 * 1000),
-        endDate: today
+        endDate: today,
+        loggedEventsTimezone: userTimezone
       })
     ])
     const activeGoals = filterGoalsForContext(
