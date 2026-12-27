@@ -32,7 +32,9 @@ import {
 import {
   formatWellnessEventsForPrompt,
   getActiveWellnessEventsForDate,
-  getWellnessEventOverlaysForUser
+  getWellnessEventOverlaysForUser,
+  hasOutdatedEvent,
+  type WellnessEventOverlay
 } from './wellnessEventService'
 import { ANALYSIS_LOOKBACK_DAYS, analysisDaysAfter } from '../wellness-analysis-reset'
 import { formatReadiness } from '../../../shared/readiness'
@@ -123,6 +125,10 @@ interface AnalysisContext {
   earlierDays: EarlierDay[]
   /** As corrected in Measurements */
   weight: number | null
+  events?: {
+    read: WellnessEventOverlay[]
+    options: Parameters<typeof getWellnessEventOverlaysForUser>[1]
+  }
 }
 
 function getEarlierDays(userId: string, date: Date, ids: string[] = []) {
@@ -134,13 +140,19 @@ function getEarlierDays(userId: string, date: Date, ids: string[] = []) {
   }) as Promise<EarlierDay[]>
 }
 
-/** Whether the athlete has corrected an earlier day or the weight since the run read them. */
+/** Whether an earlier day, the weight or a wellness event was corrected since the run read them. */
 async function isContextOutdated(
   snapshot: Prisma.WellnessGetPayload<object>,
   context: AnalysisContext
 ) {
   const [measured] = await applyMeasurementCorrections(snapshot.userId, [snapshot])
   if (measured!.weight !== context.weight) return true
+
+  if (context.events) {
+    const { read, options } = context.events
+    const events = await getWellnessEventOverlaysForUser(snapshot.userId, options)
+    if (hasOutdatedEvent(read, events)) return true
+  }
 
   const read = new Map(context.earlierDays.map((day) => [day.id, day]))
   const days = await getEarlierDays(snapshot.userId, snapshot.date, [...read.keys()])
@@ -299,18 +311,20 @@ export async function analyzeWellness(
     const eventContextStartDate = new Date(wellness.date)
     eventContextStartDate.setUTCDate(eventContextStartDate.getUTCDate() - 14)
 
+    const eventOptions = {
+      startDate: eventContextStartDate,
+      endDate,
+      loggedEventsTimezone: timezone
+    }
     const [user, aiSettings, wellnessEvents] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { language: true, temperatureUnits: true, weightUnits: true }
       }),
       getUserAiSettings(userId),
-      getWellnessEventOverlaysForUser(userId, {
-        startDate: eventContextStartDate,
-        endDate,
-        loggedEventsTimezone: timezone
-      })
+      getWellnessEventOverlaysForUser(userId, eventOptions)
     ])
+    analysisContext.events = { read: wellnessEvents, options: eventOptions }
 
     try {
       await checkQuota(userId, 'wellness_analysis')

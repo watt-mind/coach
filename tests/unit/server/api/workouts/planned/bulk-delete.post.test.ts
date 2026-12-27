@@ -40,6 +40,7 @@ vi.mock('../../../../../../server/utils/db', () => ({
     trainingPlan: { findMany: vi.fn(async () => []) },
     user: { findUnique: vi.fn() },
     integration: { findFirst: vi.fn() },
+    workout: { findMany: vi.fn(async () => []) },
     syncQueue: { createMany: vi.fn() },
     $queryRaw: vi.fn(),
     $transaction: vi.fn()

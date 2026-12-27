@@ -789,13 +789,16 @@ export async function unlinkFromPlan(
  * of its old day. A link that was across days before stays, and so does the leg of a race that went
  * on after midnight. Call it in the transaction that saves the new date, which has to call `lockUser`
  * first. Returns the plan that lost the activity, for `publishLinkEvents` after the commit.
+ * `rawJsonBefore` is needed when the save replaced the data of the provider, which has the start
+ * at the venue.
  */
 export async function unlinkMovedWorkout(
   tx: Prisma.TransactionClient,
   userId: string,
   workoutId: string,
   from: Date,
-  timezone: string
+  timezone: string,
+  rawJsonBefore?: unknown
 ): Promise<string | null> {
   await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
   const workout = await tx.workout.findFirst({
@@ -805,7 +808,7 @@ export async function unlinkMovedWorkout(
   const plan = workout?.plannedWorkout
   if (!plan) return null
 
-  const venueStart = startAtVenue({ date: from, rawJson: workout.rawJson })
+  const venueStart = startAtVenue({ date: from, rawJson: rawJsonBefore ?? workout.rawJson })
   const isOnDay = (date: Date, day = plan.date) =>
     isOnPlanDay(
       {

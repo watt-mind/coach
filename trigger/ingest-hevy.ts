@@ -217,8 +217,8 @@ export const ingestHevyTask = task({
 
           // 3. Save the workout, its exercises and what that outdates in one step, so a failure
           // can't leave half of them
-          const { workout, existingWorkout, isAnalysisOutdated } = await prisma.$transaction(
-            async (tx) => {
+          const { workout, existingWorkout, isAnalysisOutdated, releasedPlanId } =
+            await prisma.$transaction(async (tx) => {
               // First, as in a merge of copies: that one locks the sets before this workout
               await lockUser(tx, userId)
               // Held until the commit, so that no correction is saved between reading and writing
@@ -258,15 +258,20 @@ export const ingestHevyTask = task({
                 await tx.workoutExercise.create({ data: { ...data, workoutId: workout.id } })
               }
               const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
+              const releasedPlanId = await workoutRepository.releasePlanOfMovedImport(
+                existingWorkout,
+                workout,
+                tx
+              )
               return {
                 workout,
                 existingWorkout,
-                isAnalysisOutdated: isRemeasured || haveSetsChanged
+                isAnalysisOutdated: isRemeasured || haveSetsChanged,
+                releasedPlanId
               }
-            },
-            USER_LOCK_TRANSACTION
-          )
+            }, USER_LOCK_TRANSACTION)
           if (isAnalysisOutdated) await workoutRepository.announceUpdate(workout)
+          if (releasedPlanId) await workoutRepository.announceReleasedPlan(workout, releasedPlanId)
           loads.record(existingWorkout, workout)
 
           // An interrupted import may have committed the row before it saved the sets.
