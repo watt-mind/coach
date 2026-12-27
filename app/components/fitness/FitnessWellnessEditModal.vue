@@ -317,11 +317,7 @@
             <UFormField
               :label="t('wellness_edit_skin_temp')"
               name="skinTemp"
-              :description="
-                isAbsoluteSkinTemperature(wellness?.skinTemp)
-                  ? undefined
-                  : t('wellness_edit_skin_temp_help')
-              "
+              :description="t('wellness_edit_skin_temp_help')"
             >
               <UInput v-model="state.skinTemp" inputmode="decimal" class="w-full">
                 <template #trailing>
@@ -467,7 +463,7 @@
   const { formatDateUTC } = useFormat()
   const userStore = useUserStore()
   const units = computed(() => ({
-    skinTemp: skinTemperatureUnit(userStore.profile?.temperatureUnits, props.wellness?.skinTemp),
+    skinTemp: skinTemperatureUnit(userStore.profile?.temperatureUnits),
     weight: bodyWeightUnit(userStore.profile?.weightUnits),
     abdomen: bodyLengthUnit(userStore.profile?.heightUnits)
   }))
@@ -582,11 +578,7 @@
       // Units that arrive late change the fields, not what the athlete measured
       for (const key of ['weight', 'abdomen', 'skinTemp'] as const) {
         if (!openedUnits || !(key in unsaved)) continue
-        if (
-          openedUnits[key].factor === units.value[key].factor &&
-          openedUnits[key].offset === units.value[key].offset
-        )
-          continue
+        if (openedUnits[key].factor === units.value[key].factor) continue
         unsaved[key] = measurementOrEmpty(
           parseMeasurement(unsaved[key], openedUnits[key]),
           units.value[key]
@@ -737,6 +729,20 @@
       const value = body[name]
       if (value !== null && value < 0 && value !== openedBody?.[name]) {
         errors.push({ name, message: common.value('validation_min', { limit: 0 }) })
+      }
+    }
+    const skin = body.skinTemp
+    if (
+      skin != null &&
+      isAbsoluteSkinTemperature(skin) &&
+      state.skinTemp !== openedState?.skinTemp
+    ) {
+      const unit = units.value.skinTemp
+      const min = bodyValue(15, unit)
+      const max = bodyValue(45, unit)
+      const typed = parseNumberInput(state.skinTemp)
+      if (typed !== null && (typed < min || typed > max)) {
+        errors.push(range('skinTemp', { min, max }))
       }
     }
     for (const field of SCORES) {

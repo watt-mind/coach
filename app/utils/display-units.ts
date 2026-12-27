@@ -72,18 +72,12 @@ export function elevationInputToMeters(
 export interface BodyUnit {
   label: string
   factor: number
-  offset?: number
-  decimals?: number
+  fahrenheit?: boolean
 }
 
-export function skinTemperatureUnit(temperatureUnits: Units, stored: Value): BodyUnit {
+export function skinTemperatureUnit(temperatureUnits: Units): BodyUnit {
   return temperatureUnits === 'Fahrenheit'
-    ? {
-        label: '°F',
-        factor: 5 / 9,
-        decimals: 2,
-        offset: isAbsoluteSkinTemperature(stored) ? 32 : 0
-      }
+    ? { label: '°F', factor: 5 / 9, fahrenheit: true }
     : { label: '°C', factor: 1 }
 }
 
@@ -97,14 +91,15 @@ export function bodyLengthUnit(heightUnits: string | null | undefined): BodyUnit
 
 /** A stored measurement (kilograms, centimetres or degrees Celsius) in the unit that the athlete reads. */
 export function bodyValue(stored: number, unit: BodyUnit): number {
-  return unit.factor === 1
-    ? stored
-    : round(stored / unit.factor + (unit.offset ?? 0), unit.decimals ?? 1)
+  if (unit.fahrenheit)
+    return round(stored / unit.factor + (isAbsoluteSkinTemperature(stored) ? 32 : 0), 2)
+  return unit.factor === 1 ? stored : round(stored / unit.factor, 1)
 }
 
 /** What to store for a measurement typed in that unit. */
 export function bodyValueToStored(value: number, unit: BodyUnit): number {
-  return unit.factor === 1 ? value : round((value - (unit.offset ?? 0)) * unit.factor, 2)
+  const offset = unit.fahrenheit && value >= 59 ? 32 : 0
+  return unit.factor === 1 ? value : round((value - offset) * unit.factor, 2)
 }
 
 /**

@@ -171,7 +171,12 @@ describe('FitnessWellnessEditModal', () => {
 
   it.each([
     [0.5, '0.9', '1.8', 1],
-    [32, '89.6', '91.4', 33]
+    [32, '89.6', '91.4', 33],
+    [null, '', '91.4', 33],
+    [null, '', '59', 15],
+    [32, '89.6', '0.9', 0.5],
+    [0.5, '0.9', '91.4', 33],
+    [32, '89.6', '-0.9', -0.5]
   ] as const)(
     'edits a skin reading of %s °C in Fahrenheit',
     async (skinTemp, shown, typed, expected) => {
@@ -194,6 +199,28 @@ describe('FitnessWellnessEditModal', () => {
     const shown = wrapper.findAll('input').map((i) => (i.element as HTMLInputElement).value)
     expect(shown).toContain('41.2')
   })
+  it.each([
+    ['-28', null],
+    ['27', null],
+    ['58.9', null],
+    ['150', null],
+    // As a change, 57.6 °F would convert to the previous reading of 32 °C.
+    ['57.6', 32]
+  ] as const)('rejects %s °F outside the change and reading ranges', async (value, skinTemp) => {
+    const store = useUserStore()
+    store.profile = { temperatureUnits: 'Fahrenheit' } as any
+    try {
+      const { wrapper, fetchMock } = await open({ ...stored, skinTemp })
+      await wrapper.get('input[name="skinTemp"]').setValue(value)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+      await vi.waitFor(() => expect(wrapper.text()).toContain('wellness_edit_error_'))
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      store.profile = null
+    }
+  })
+
   it('saves decimal commas in measurements and sleep hours', async () => {
     const { wrapper, save } = await open()
     await wrapper.get('input[name="weight"]').setValue('72,5')
