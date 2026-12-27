@@ -5,8 +5,7 @@ import { getCurrentTaskExecution, registerTaskHandler } from '../task-registry'
 import { prisma } from '../db'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { normalizeTSS } from '../normalize-tss'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, hasEditedTss, isEstimatedTSS, keepManualEdits } from '../workout-edits'
+import { hasEditedTss, isEstimatedTSS } from '../workout-edits'
 import { writeSyncStatus } from '../integration-sync-status'
 import { GARMIN_HISTORY_NOT_SHARED_MESSAGE } from '../../../shared/garmin'
 import { refreshFuelingAfterImport, withFuelingRefresh } from '../nutrition/refresh-stored-fueling'
@@ -1552,16 +1551,7 @@ export const GarminService = {
       ...(fitMetrics?.avgTemp != null && { avgTemp: fitMetrics.avgTemp })
     }
     if (Object.keys(workoutUpdate).length > 0) {
-      const stored = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: { manuallyEditedFields: true, ...MEASURED_SELECT, ...EFFORT_SELECT }
-      })
-      const updated = await prisma.workout.update({
-        where: { id: workoutId },
-        data: keepManualEdits(workoutUpdate, stored)
-      })
-      await discardAdherenceIfRemeasured(stored, updated)
-      await workoutRepository.markAnalysisOutdatedIfRemeasured(stored, updated)
+      await workoutRepository.updateFromImport(workoutId, () => workoutUpdate)
     }
 
     await workoutStreamRepository.upsert(workoutId, {
@@ -1587,7 +1577,15 @@ export const GarminService = {
       const isEstimate = isEstimatedTSS(workout)
       if (!hasEditedTss(workout) && (!workout.tss || isEstimate)) {
         if (deviceTss && deviceTss > 0) {
-          await prisma.workout.update({ where: { id: workoutId }, data: { tss: deviceTss } })
+          // Unless the athlete has entered a load meanwhile
+          await prisma.workout.updateMany({
+            where: {
+              id: workoutId,
+              tss: workout.tss,
+              NOT: { manuallyEditedFields: { has: 'tss' } }
+            },
+            data: { tss: deviceTss }
+          })
         } else {
           // Forced for an estimate, so that a corrected summary updates it too.
           await normalizeTSS(workoutId, userId, isEstimate)

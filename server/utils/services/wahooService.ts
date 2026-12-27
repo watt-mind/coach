@@ -1,5 +1,7 @@
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
-import { EFFORT_SELECT, keepManualEdits } from '../workout-edits'
+import { discardAdherenceIfRemeasured } from '../outdated-adherence'
+import { keepManualEdits } from '../workout-edits'
+import { lockImportedWorkout } from '../lock-imported-workout'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { calculateWorkoutStress } from '../calculate-workout-stress'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
@@ -100,23 +102,6 @@ export async function processWahooWebhookEvent(payload: any) {
     const normalized = normalizeWahooWorkout(wahooWorkout, integration.userId)
     const stored = await restoreWahooIdentity(integration.userId, normalized.externalId)
 
-    const existing = await prisma.workout.findUnique({
-      where: {
-        userId_source_externalId: {
-          userId: integration.userId,
-          source: 'wahoo',
-          externalId: normalized.externalId
-        }
-      },
-      select: {
-        type: true,
-        averageHr: true,
-        manuallyEditedFields: true,
-        ...MEASURED_SELECT,
-        ...EFFORT_SELECT
-      }
-    })
-
     const update = await buildWahooSummaryUpdate(
       integration.userId,
       normalized,
@@ -124,18 +109,20 @@ export async function processWahooWebhookEvent(payload: any) {
     )
 
     await refreshFuelingAfterImport(integration.userId, 'WahooWebhook', async () => {
-      const workout = await prisma.workout.upsert({
-        where: {
-          userId_source_externalId: {
-            userId: integration.userId,
-            source: 'wahoo',
-            externalId: normalized.externalId
-          }
-        },
-        create: normalized,
-        update: keepManualEdits(update, existing)
-      })
-      await discardAdherenceIfRemeasured(existing, workout)
+      const { existing, workout } = await prisma.$transaction(async (tx) => {
+        const { userId } = integration
+        const { externalId } = normalized
+        await lockUser(tx, userId)
+        // Read under the locks, as in `workoutRepository.upsert`
+        const existing = await lockImportedWorkout(tx, userId, 'wahoo', externalId)
+        const workout = await tx.workout.upsert({
+          where: { userId_source_externalId: { userId, source: 'wahoo', externalId } },
+          create: normalized,
+          update: keepManualEdits(update, existing)
+        })
+        await discardAdherenceIfRemeasured(existing, workout, tx)
+        return { existing, workout }
+      }, USER_LOCK_TRANSACTION)
       await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, workout)
 
       try {

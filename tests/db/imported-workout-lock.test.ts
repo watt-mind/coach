@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { lockUser } from '../../server/utils/user-lock'
-import { lockImportedWorkout } from '../../trigger/utils/lock-imported-workout'
+import { lockImportedWorkout } from '../../server/utils/lock-imported-workout'
 
 const userId = 'imported-lock-user'
 const id = 'imported-lock-workout'

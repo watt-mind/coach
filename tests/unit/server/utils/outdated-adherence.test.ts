@@ -14,6 +14,7 @@ vi.mock('../../../../server/utils/db', () => ({
       findUnique: vi.fn(),
       update: vi.fn(),
       upsert: vi.fn(),
+      updateMany: vi.fn(),
       updateManyAndReturn: vi.fn()
     },
     $queryRaw: vi.fn(async () => []),

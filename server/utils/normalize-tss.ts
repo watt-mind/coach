@@ -30,7 +30,7 @@ import {
   powerPerSecond
 } from './power-metrics'
 import { calculatePowerLoad } from './power-load'
-import { hasEditedTss, isEstimatedTSS } from './workout-edits'
+import { hasEditedTss, isEstimatedTSS, PENDING_LOAD } from './workout-edits'
 
 export interface TSSNormalizationResult {
   tss: number | null
@@ -323,7 +323,11 @@ export async function recalculateDerivedTSS(
       !readIntervalsLoad(raw, 'icu_hrss'),
       Infinity
     )
-    if (await saveCalculatedLoad(workout, { tss: null, tssEstimate: null, ...data })) return result
+    const values: Prisma.WorkoutUpdateInput = { tss: null, tssEstimate: null, ...data }
+    if (workout.manuallyEditedFields?.includes(PENDING_LOAD)) {
+      values.manuallyEditedFields = workout.manuallyEditedFields.filter((f) => f !== PENDING_LOAD)
+    }
+    if (await saveCalculatedLoad(workout, values)) return result
     previous = workout
   }
   throw new Error(`Workout ${workoutId} kept changing while its load was calculated`)

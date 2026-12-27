@@ -101,8 +101,7 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
     upsert: vi.fn(),
     getByExternalId: vi.fn(),
     markAnalysisOutdated: vi.fn(),
-    markAnalysisOutdatedIfRemeasured: vi.fn(),
-    update: vi.fn(async (id: string, data: object) => ({ id, ...data }))
+    updateFromImport: vi.fn()
   }
 }))
 
@@ -336,6 +335,10 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(workoutRepository.upsert).toHaveBeenCalledTimes(1)
   })
 
+  /** What the last update writes to the workout as it is stored. */
+  const delta = (stored: object): any =>
+    vi.mocked(workoutRepository.updateFromImport).mock.lastCall![1](stored as any)
+
   it('applies delta update without sync when payload is thin but workout exists', async () => {
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue({
       id: 'w-thin',
@@ -359,9 +362,11 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
 
     expect(workoutRepository.upsert).not.toHaveBeenCalled()
-    expect(workoutRepository.update).toHaveBeenCalledTimes(1)
-    expect(workoutRepository.update).toHaveBeenCalledWith(
+    expect(workoutRepository.updateFromImport).toHaveBeenCalledExactlyOnceWith(
       'w-thin',
+      expect.any(Function)
+    )
+    expect(delta({ tags: ['local-tag'] })).toEqual(
       expect.objectContaining({
         title: 'Indoor Cycling',
         description: 'Updated title only',
@@ -381,19 +386,15 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     expect(calculateWorkoutStress).toHaveBeenCalledWith('w-thin', userId)
   })
 
-  it('compares the values of a thin payload with those that the analysis describes', async () => {
-    const existing = { id: 'w-thin', distanceMeters: 5000, rawJson: {}, tags: [] }
-    const updated = { ...existing, distanceMeters: 10_000 }
+  it('keeps a tag that is added while a thin payload is processed', async () => {
+    const existing = { id: 'w-thin', rawJson: {}, tags: ['local:old'] }
     vi.mocked(workoutRepository.getByExternalId).mockResolvedValue(existing as any)
-    vi.mocked(workoutRepository.update).mockResolvedValueOnce(updated as any)
 
-    const event = { activity: { id: 'i999', distance: 10_000 } }
+    const event = { activity: { id: 'i999', tags: ['RACE'] } }
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
 
-    expect(workoutRepository.markAnalysisOutdatedIfRemeasured).toHaveBeenCalledExactlyOnceWith(
-      existing,
-      updated
-    )
+    const { tags } = delta({ tags: ['local:old', 'local:new'] })
+    expect([...tags].sort()).toEqual(['icu:race', 'local:new', 'local:old'])
   })
 
   it('replaces the stored TSS when a thin payload only has a new load', async () => {
@@ -408,10 +409,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       activity: { id: 'i998', icu_training_load: 80 }
     })
 
-    expect(workoutRepository.update).toHaveBeenCalledWith(
-      'w-load',
-      expect.objectContaining({ trainingLoad: 80, tss: 80 })
-    )
+    expect(delta({ tags: [] })).toEqual(expect.objectContaining({ trainingLoad: 80, tss: 80 }))
   })
 
   it('clears the stored load when a thin payload has an impossible one', async () => {
@@ -426,8 +424,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
       activity: { id: 'i998', icu_training_load: 400, icu_ctl: -91_000_000 }
     })
 
-    expect(workoutRepository.update).toHaveBeenCalledWith(
-      'w-load',
+    expect(delta({ tags: [] })).toEqual(
       expect.objectContaining({ trainingLoad: null, tss: null, ctl: null })
     )
   })
@@ -539,7 +536,7 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', event)
 
     expect(workoutRepository.upsert).not.toHaveBeenCalled()
-    expect(workoutRepository.update).not.toHaveBeenCalled()
+    expect(workoutRepository.updateFromImport).not.toHaveBeenCalled()
     expect(syncSpy).not.toHaveBeenCalled()
     expect(deduplicateWorkoutsTask.trigger).not.toHaveBeenCalled()
     expect(triggerWorkoutDeduplicationIfEnabled).toHaveBeenCalledTimes(1)
@@ -974,7 +971,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
   it.each([
     ['goes when the streams bring the first power', false, 1],
     ['stays when a sync emptied the power of stored streams', true, 0]
-  ])('the comparison with the plan %s', async (_name, hadPower, count) => {
+  ])('the comparison with the plan and the analysis %s', async (_name, hadPower, count) => {
     mockStreams([130, 150], [180, 220])
     const summary = { averageWatts: null, maxWatts: null, normalizedPower: null, elevationGain: 0 }
     vi.mocked(prisma.workout.findUnique).mockImplementation((async (args: any) =>
@@ -991,6 +988,9 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
     await IntervalsService.syncActivityStream(userId, workoutId, activityId)
 
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
+    expect(vi.mocked(workoutRepository.markAnalysisOutdated).mock.calls).toEqual(
+      hadPower ? [] : [[workoutId, ['COMPLETED']]]
+    )
   })
 
   describe('when a recording replaces another one', () => {

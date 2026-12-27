@@ -12,7 +12,7 @@ import {
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 import { keepManualEdits } from '../server/utils/workout-edits'
-import { lockImportedWorkout } from './utils/lock-imported-workout'
+import { lockImportedWorkout } from '../server/utils/lock-imported-workout'
 import { shouldIngestActivities } from '../server/utils/integration-settings'
 import {
   fetchAllLiftosaurHistory,

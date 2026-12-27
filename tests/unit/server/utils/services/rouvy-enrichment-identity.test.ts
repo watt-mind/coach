@@ -57,7 +57,6 @@ vi.mock('../../../../../server/utils/calculate-workout-stress', () => ({
 }))
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
   workoutRepository: {
-    markAnalysisOutdatedIfRemeasured: vi.fn(),
     upsert: vi.fn(
       async (userId: string, source: string, externalId: string, data: any, update: any) => {
         const existing = rows.find(
@@ -69,12 +68,10 @@ vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
         return { record, isNew: true }
       }
     ),
-    update: vi.fn(async (id: string, data: any) =>
-      Object.assign(
-        rows.find((row) => row.id === id),
-        data
-      )
-    )
+    updateFromImport: vi.fn(async (id: string, build: (stored: any) => any) => {
+      const row = rows.find((row) => row.id === id)
+      return Object.assign(row!, build(row))
+    })
   }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({

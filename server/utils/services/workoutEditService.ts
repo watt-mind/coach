@@ -15,7 +15,7 @@ import {
   recalculateDerivedTSS
 } from '../normalize-tss'
 import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
-import { changedWorkoutFields, hasEditedTss } from '../workout-edits'
+import { changedWorkoutFields, hasEditedTss, isLoadPending, PENDING_LOAD } from '../workout-edits'
 import { workoutValueError } from '../workout-values'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
@@ -51,7 +51,8 @@ const CALCULATED_FIELDS = {
   hrLoad: true,
   ftp: true,
   intensity: true,
-  normalizedPower: true
+  normalizedPower: true,
+  manuallyEditedFields: true
 } as const
 
 /** What an edit is checked against and calculated from. A save needs them as they were read. */
@@ -107,9 +108,8 @@ async function saveEditedFields(
   afterUpdate?: Parameters<typeof workoutRepository.update>[3]
 ) {
   const stored: string[] = workout.manuallyEditedFields ?? []
-  const kept = isLoadCleared
-    ? stored.filter((field) => field !== 'tss' && field !== 'trainingLoad')
-    : stored
+  const outdated = isLoadCleared ? [PENDING_LOAD, 'tss', 'trainingLoad'] : [PENDING_LOAD]
+  const kept = stored.filter((field) => !outdated.includes(field))
   try {
     return await workoutRepository.update(
       workout.id,
@@ -136,6 +136,16 @@ function changesComparison(before: Workout, after: Workout) {
   )
 }
 
+/** Whether an edit changed what the analysis describes. A new name or tag leaves it valid. */
+function changesAnalysis(before: Workout, after: Workout) {
+  return (
+    changesComparison(before, after) ||
+    after.date.getTime() !== before.date.getTime() ||
+    (after.calories || 0) !== (before.calories || 0) ||
+    (after.elevationGain || 0) !== (before.elevationGain || 0)
+  )
+}
+
 async function isOtherDay(userId: string, before: Date, after: Date) {
   const timezone = await getUserTimezone(userId)
   return getTimestampDateKey(before, timezone) !== getTimestampDateKey(after, timezone)
@@ -155,8 +165,8 @@ export async function editWorkout(
   merge?: (stored: Workout) => Prisma.WorkoutUpdateInput,
   options: WorkoutEditOptions = {}
 ): Promise<Workout> {
-  // The TSS wins over the training load, so a load that comes alone has to replace both.
-  if (typeof edit.trainingLoad === 'number' && edit.tss === undefined) {
+  // The TSS wins over the training load, so a load that comes without one has to replace both.
+  if (typeof edit.trainingLoad === 'number' && edit.tss == null) {
     edit = { ...edit, tss: edit.trainingLoad }
   }
 
@@ -205,7 +215,7 @@ async function applyEdit(
   }
 
   const isLoadCleared =
-    (edit.tss === null && !edit.trainingLoad) ||
+    edit.tss === null ||
     (edit.trainingLoad === null && edit.tss === undefined && workout.tss === null)
   if (isLoadCleared) {
     // Clearing a correction gives the load back to the provider, or to our calculation.
@@ -252,13 +262,20 @@ async function applyEdit(
     (await isOtherDay(userId, workout.date, updateData.date))
 
   // A load of our own follows the values it was worked out from; an entered one or a provider's stays.
+  // An earlier edit can have stopped before its load was worked out: this one makes up for it.
   const isLoadDerived =
-    (editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
-    (await isDerivedTSS(workout).catch((err) => {
-      console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
-      return false
-    }))
+    isLoadPending(workout) ||
+    ((editedFields.includes('durationSec') || editedFields.includes('type') || isFtpDated) &&
+      (await isDerivedTSS(workout).catch((err) => {
+        console.error('[WorkoutUpdate] Failed to look up where the load comes from:', err)
+        return false
+      })))
   const isLoadOutdated = isLoadDerived && !isLoadCleared && !editedFields.includes('tss')
+  if (isLoadOutdated) {
+    // Until it is worked out below: a request that stops before that leaves it to the next one.
+    updateData.tssEstimate = workout.tss
+    editedFields.push(PENDING_LOAD)
+  }
   // An entered load hides where the FTP comes from, but no provider sent it (see `isFtpDated`).
   const isFtpOutdated =
     isFtpDated &&
@@ -287,13 +304,14 @@ async function applyEdit(
   const timezone = editedFields.includes('date') ? await getUserTimezone(userId) : null
   // An update without values would only read the row, without the lock that `merge` counts on.
   if (merge) updateData.updatedAt = new Date()
-  // The comparison goes with the save: a repeated request would no longer see the change.
-  const isComparisonInput = ['type', 'durationSec', 'distanceMeters', 'tss'].some((f) =>
+  // The comparison and analysis go with the save: a repeated request would no longer see the change.
+  const isResultInput = ['type', 'durationSec', 'distanceMeters', 'tss', 'calories'].some((f) =>
     editedFields.includes(f)
   )
   let isComparisonDiscarded = false
+  let isAnalysisChecked = false
   const updateTogether =
-    isRecordEdited || isComparisonInput || isLoadCleared || merge
+    isRecordEdited || isResultInput || isLoadCleared || merge
       ? async (updated: Workout, tx: Prisma.TransactionClient) => {
           if (merge) {
             const data = merge(updated)
@@ -310,6 +328,15 @@ async function applyEdit(
           if (changesComparison(workout, updated)) {
             await discardPlanAdherence(workout.id, tx)
             isComparisonDiscarded = true
+          }
+          if (changesAnalysis(workout, updated)) {
+            const isOutdated = await workoutRepository.markAnalysisOutdated(
+              workout.id,
+              undefined,
+              tx
+            )
+            if (isOutdated) updated.aiAnalysisStatus = 'OUTDATED'
+            isAnalysisChecked = true
           }
         }
       : undefined
@@ -365,16 +392,8 @@ async function applyEdit(
 
   if (recordRebuild) await queueRecordRebuild(userId, recordRebuild)
 
-  // Renaming or retagging leaves the analysis valid; the recorded numbers do not.
-  const analysisInputsChanged =
-    updatedWorkout.type !== workout.type ||
-    updatedWorkout.date.getTime() !== workout.date.getTime() ||
-    updatedWorkout.durationSec !== workout.durationSec ||
-    getStressScore(updatedWorkout) !== getStressScore(workout) ||
-    (updatedWorkout.distanceMeters || 0) !== (workout.distanceMeters || 0) ||
-    (updatedWorkout.calories || 0) !== (workout.calories || 0) ||
-    (updatedWorkout.elevationGain || 0) !== (workout.elevationGain || 0)
-  if (analysisInputsChanged) {
+  // Both again for a load that was only calculated after the save
+  if (!isAnalysisChecked && changesAnalysis(workout, updatedWorkout)) {
     try {
       if (await workoutRepository.markAnalysisOutdated(workout.id)) {
         updatedWorkout.aiAnalysisStatus = 'OUTDATED'
@@ -384,7 +403,6 @@ async function applyEdit(
     }
   }
 
-  // Again for a load that was only calculated after the save
   if (!isComparisonDiscarded && changesComparison(workout, updatedWorkout)) {
     await discardPlanAdherence(workout.id)
   }
