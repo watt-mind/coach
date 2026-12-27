@@ -1,3 +1,4 @@
+import { toCanonicalCadence } from '../../../../shared/cadence'
 import FitParser from 'fit-file-parser'
 import { describe, expect, it } from 'vitest'
 import { serializeCanonicalDownload } from '../../../../server/utils/canonical-workout-serializer'
@@ -149,4 +150,14 @@ it('exports a cadence-only step as a cadence target', async () => {
     custom_target_value_low: 90,
     custom_target_value_high: 100
   })
+})
+
+it('writes running cadence per leg and reads it back in steps per minute', async () => {
+  const fit = await decode('Run', [{ type: 'Active', durationSeconds: 60, cadence: 180 }])
+  const step = fit.workout_step
+  expect(step.target_type).toBe('cadence')
+  const low = step.custom_target_value_low
+  const high = step.custom_target_value_high
+  expect([low, high]).toEqual([88, 92])
+  expect(toCanonicalCadence((low + high) / 2, true)).toBe(180)
 })

@@ -3,6 +3,7 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
+import { isRunningCadenceFamily } from '../../shared/cadence'
 import { paceToMps } from '../../shared/pace-units'
 import {
   isHike,
@@ -705,8 +706,11 @@ export const WorkoutConverter = {
 
       if (targetType === 'open' && step.cadence) {
         targetType = 'cadence'
-        customTargetValueLow = Math.max(0, Math.round(step.cadence) - 5)
-        customTargetValueHigh = Math.round(step.cadence) + 5
+        const running = isRunningCadenceFamily(workout.type)
+        const cadence = Math.round(step.cadence / (running ? 2 : 1))
+        const tolerance = running ? 2 : 5
+        customTargetValueLow = Math.max(0, cadence - tolerance)
+        customTargetValueHigh = cadence + tolerance
       }
 
       const length = prescribedStepLength(step, workout.type)
