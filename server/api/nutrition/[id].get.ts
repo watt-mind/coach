@@ -1,5 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { loadMealMarker } from '../../utils/nutrition/excluded-meals'
+import { parseCalendarDate } from '../../utils/date'
 import { prisma } from '../../utils/db'
 import { nutritionRepository } from '../../utils/repositories/nutritionRepository'
 import {
@@ -29,10 +30,11 @@ export default defineEventHandler(async (event) => {
 
   // Check if ID is a date string (YYYY-MM-DD)
   if (/^\d{4}-\d{2}-\d{2}$/.test(id)) {
-    dateObj = new Date(`${id}T00:00:00Z`)
-    if (!isNaN(dateObj.getTime())) {
-      nutrition = await nutritionRepository.getByDate(userId, dateObj)
+    dateObj = parseCalendarDate(id)
+    if (!dateObj) {
+      throw createError({ statusCode: 400, message: `Invalid calendar date: ${id}` })
     }
+    nutrition = await nutritionRepository.getByDate(userId, dateObj)
   }
 
   // Fallback to searching by UUID if not found by date or if not a date string
@@ -215,7 +217,8 @@ export default defineEventHandler(async (event) => {
     ? await prisma.llmUsage.findFirst({
         where: {
           entityId: nutrition.id,
-          entityType: 'Nutrition'
+          entityType: 'Nutrition',
+          success: true
         },
         orderBy: { createdAt: 'desc' },
         select: {

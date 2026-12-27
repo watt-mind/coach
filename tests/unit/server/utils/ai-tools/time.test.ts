@@ -56,6 +56,43 @@ describe('CW-193: get_current_time must reflect the athlete configured timezone'
     expect(result.active_workout).toBeNull()
   })
 
+  it.each([
+    ['a rest day', { type: 'Rest', durationSec: null }],
+    ['an entry of no length', { type: 'Ride', durationSec: 0 }]
+  ])('does not count %s as running', async (_name, fields) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { id: 'pw-1', title: 'Rest', date: new Date('2026-02-11'), startTime: '09:00', ...fields }
+    ] as any)
+
+    const result: any = await timeTools(userId, 'America/New_York').get_current_time.execute({}, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+
+    expect(result.active_workout).toBeNull()
+  })
+
+  it('still counts a session that began before local midnight', async () => {
+    // 00:15 on Feb 12 in New York
+    vi.setSystemTime(new Date('2026-02-12T05:15:00Z'))
+    const workout = {
+      id: 'pw-1',
+      title: 'Night ride',
+      date: new Date('2026-02-11'),
+      startTime: '23:30',
+      durationSec: 5400
+    }
+    vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
+      workout.date >= where.date.gte && workout.date <= where.date.lte ? [workout] : []) as any)
+
+    const result: any = await timeTools(userId, 'America/New_York').get_current_time.execute({}, {
+      toolCallId: '1',
+      messages: []
+    } as any)
+
+    expect(result.active_workout).toMatchObject({ id: 'pw-1', remainingMinutes: 45 })
+  })
+
   it('returns a different local clock for a different configured timezone', async () => {
     const tools = timeTools(userId, 'Asia/Tokyo')
     const result: any = await tools.get_current_time.execute({}, {

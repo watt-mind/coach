@@ -2,9 +2,13 @@ import { createError } from 'h3'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import {
+  clearFuturePlanWorkouts,
   preparePlannedWorkoutForUser,
+  removeGeneratedPlannedWorkouts,
   schedulePreparedPlannedWorkouts
 } from '../../server/utils/planned-workout-service'
+import { readPlanRevision } from '../../server/utils/plans/plan-revision'
+import { trainingPlanRepository } from '../../server/utils/repositories/trainingPlanRepository'
 import { getServerSession } from '../../server/utils/session'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 
@@ -126,6 +130,44 @@ describe('replacing the calendar with a library plan (CW-1425)', () => {
   })
 })
 
+it('deletes the race of a template with its weeks', async () => {
+  const template = await prisma.trainingPlan.create({
+    data: {
+      userId,
+      isTemplate: true,
+      status: 'ACTIVE',
+      blocks: {
+        create: {
+          order: 1,
+          name: 'Peak',
+          type: 'PEAK',
+          primaryFocus: 'VO2_MAX',
+          durationWeeks: 1,
+          startDate: new Date(0),
+          weeks: {
+            create: {
+              weekNumber: 1,
+              startDate: new Date(0),
+              endDate: new Date(0),
+              volumeTargetMinutes: 60,
+              tssTarget: 50
+            }
+          }
+        }
+      }
+    },
+    include: { blocks: { include: { weeks: true } } }
+  })
+  const trainingWeekId = template.blocks[0]!.weeks[0]!.id
+  await prisma.plannedWorkout.create({
+    data: planned('race', 0, { date: new Date(0), category: 'RACE_A', trainingWeekId })
+  })
+
+  await prisma.$transaction((tx) => removeGeneratedPlannedWorkouts(tx, userId, [trainingWeekId]))
+
+  expect(await calendar()).toEqual([])
+})
+
 it('makes room for a copied week in an active plan (CW-1425)', async () => {
   vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
   const week = (id: string, weekNumber: number, days: number) => ({
@@ -232,9 +274,11 @@ it('makes room for a copied week in an active plan (CW-1425)', async () => {
   expect(
     await prisma.trainingPlan.findUnique({ where: { id: 'plan-scheduling-plan' } })
   ).toMatchObject({ targetDate: inDays(27) })
+  // Requests that ran at the same time may both have queued the update, which does no harm
   expect(
     await prisma.syncQueue.findMany({
       where: { userId },
+      distinct: ['operation', 'entityId'],
       select: { operation: true, entityId: true }
     })
   ).toEqual([{ operation: 'UPDATE', entityId: 'open' }])
@@ -326,7 +370,7 @@ describe('new steps from the plan editor (CW-1446)', () => {
     durationWeeks: 1
   }
   const steps = [{ type: 'Active', durationSeconds: 1800, power: { value: 0.8, units: '%' } }]
-  const save = async () => {
+  const save = async (changes: object = {}, revision?: string) => {
     const handler = (await import('../../server/api/library/plans/[id]/architect.patch'))
       .default as any
     const workout = {
@@ -338,11 +382,15 @@ describe('new steps from the plan editor (CW-1446)', () => {
       durationSec: 1800,
       tss: 0,
       category: 'Workout',
-      structuredWorkout: { steps }
+      structuredWorkout: { steps },
+      ...changes
     }
     return handler({
       id: 'plan-scheduling-steps',
-      body: { blocks: [{ ...block, weeks: [{ ...week, id: 'pss-week', workouts: [workout] }] }] }
+      body: {
+        revision,
+        blocks: [{ ...block, weeks: [{ ...week, id: 'pss-week', workouts: [workout] }] }]
+      }
     })
   }
 
@@ -392,6 +440,115 @@ describe('new steps from the plan editor (CW-1446)', () => {
     ])
   })
 
+  it('are published again by a repeated save, when the first one ended too early (CW-1460)', async () => {
+    const revision = await readPlanRevision(prisma, 'plan-scheduling-steps')
+    await prisma.plannedWorkout.update({
+      where: { id: 'steps' },
+      data: { externalId: '4711', syncStatus: 'SYNCED' }
+    })
+    const queued = () => prisma.syncQueue.findMany({ where: { userId } })
+
+    await save({}, revision)
+    expect(await queued()).toMatchObject([{ operation: 'UPDATE', status: 'PENDING' }])
+    await prisma.syncQueue.deleteMany({ where: { userId } })
+
+    await save({}, revision)
+    const { structureRevision, syncStatus } = await prisma.plannedWorkout.findUniqueOrThrow({
+      where: { id: 'steps' }
+    })
+    expect(syncStatus).toBe('PENDING')
+    expect(await queued()).toMatchObject([
+      { operation: 'UPDATE', status: 'PENDING', structureRevision }
+    ])
+  })
+
+  it('leave a stopped generation to a repeated save to start again (CW-1460)', async () => {
+    vi.mocked(dispatchTask).mockResolvedValue({ id: 'task-run' } as any)
+    const revision = await readPlanRevision(prisma, 'plan-scheduling-steps')
+    await prisma.workoutStructureGenerationRun.create({
+      data: {
+        plannedWorkoutId: 'steps',
+        userId,
+        mode: 'generate',
+        generationRevision: 0,
+        idempotencyKey: 'plan-scheduling-restart-run'
+      }
+    })
+    const longer = { structuredWorkout: null, durationSec: 5400 }
+    const statuses = async () =>
+      (
+        await prisma.workoutStructureGenerationRun.findMany({
+          where: { plannedWorkoutId: 'steps' },
+          orderBy: { createdAt: 'asc' }
+        })
+      ).map(({ status }) => status)
+
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+    await prisma.workoutStructureGenerationRun.deleteMany({
+      where: { plannedWorkoutId: 'steps', status: 'PENDING' }
+    })
+
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+    await save(longer, revision)
+    expect(await statuses()).toEqual(['SUPERSEDED', 'PENDING'])
+  })
+
+  describe('and the comparison with the plan (CW-1460)', () => {
+    beforeEach(async () => {
+      await prisma.workout.create({
+        data: {
+          id: 'pss-done',
+          userId,
+          externalId: 'pss-done',
+          source: 'manual',
+          title: 'Done',
+          date: today,
+          durationSec: 1800,
+          plannedWorkoutId: 'steps'
+        }
+      })
+      await prisma.planAdherence.create({
+        data: { workoutId: 'pss-done', plannedWorkoutId: 'steps', analysisStatus: 'COMPLETED' }
+      })
+    })
+    const comparisons = () => prisma.planAdherence.count({ where: { plannedWorkoutId: 'steps' } })
+
+    it('discard it in the transaction of the save', async () => {
+      const discard = vi
+        .spyOn(prisma.planAdherence, 'deleteMany')
+        .mockResolvedValueOnce({ count: 0 })
+      await save()
+      discard.mockRestore()
+
+      expect(await comparisons()).toBe(0)
+    })
+
+    it('do not block an analysis that takes it at the same time', async () => {
+      let saved: Promise<unknown> | undefined
+      await prisma.$transaction(async (tx) => {
+        await tx.planAdherence.update({
+          where: { workoutId: 'pss-done' },
+          data: { analysisStatus: 'PROCESSING' }
+        })
+        saved = save()
+        saved.catch(() => {})
+        await vi.waitFor(async () => {
+          const { structureRevision } = await prisma.plannedWorkout.findUniqueOrThrow({
+            where: { id: 'steps' }
+          })
+          expect(structureRevision).toBe(1)
+        }, 4000)
+        // As the foreign key of a new comparison does
+        await tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = 'steps' FOR KEY SHARE`
+      })
+
+      expect(await saved).toMatchObject({ success: true })
+      expect(await comparisons()).toBe(0)
+    })
+  })
+
   it('wait for a generation that starts, without a deadlock', async () => {
     const run = await prisma.workoutStructureGenerationRun.create({
       data: {
@@ -425,5 +582,127 @@ describe('new steps from the plan editor (CW-1446)', () => {
     })
 
     expect(await saved).toMatchObject({ success: true })
+  })
+})
+
+describe('dates and generated weeks of a plan (CW-1450)', () => {
+  const createPlan = (status: string) =>
+    prisma.trainingPlan.create({
+      data: {
+        userId,
+        status,
+        startDate: today,
+        targetDate: inDays(27),
+        strategy: 'LINEAR',
+        blocks: {
+          create: [0, 1].map((index) => ({
+            order: index + 1,
+            name: `Block ${index + 1}`,
+            type: 'BASE',
+            primaryFocus: 'AEROBIC_ENDURANCE',
+            startDate: inDays(index * 7),
+            durationWeeks: 1,
+            weeks: {
+              create: {
+                weekNumber: 1,
+                startDate: inDays(index * 7),
+                endDate: inDays(index * 7 + 6),
+                volumeTargetMinutes: 300,
+                tssTarget: 200
+              }
+            }
+          }))
+        }
+      },
+      include: { blocks: { orderBy: { order: 'asc' }, include: { weeks: true } } }
+    })
+  const dates = async (id: string) => {
+    const plan = await prisma.trainingPlan.findUniqueOrThrow({
+      where: { id },
+      include: { blocks: { orderBy: { order: 'asc' }, include: { weeks: true } } }
+    })
+    return [
+      plan.status,
+      plan.startDate,
+      ...plan.blocks.flatMap((block) => [
+        block.startDate,
+        block.weeks[0]!.startDate,
+        block.weeks[0]!.endDate
+      ])
+    ]
+  }
+
+  it('moves the blocks and weeks of a draft with its start, and back', async () => {
+    const { id } = await createPlan('DRAFT')
+    const before = await dates(id)
+    const activate = () =>
+      trainingPlanRepository.activateDraft(id, userId, { startDate: inDays(14), shiftDays: 14 })
+
+    expect(await activate()).toBe(true)
+    const moved = ['ACTIVE', ...[14, 14, 14, 20, 21, 21, 27].map(inDays)]
+    expect(await dates(id)).toEqual(moved)
+
+    expect(await activate()).toBe(false)
+    expect(await dates(id)).toEqual(moved)
+
+    await trainingPlanRepository.revertToDraft(id, userId, today, 14)
+    expect(await dates(id)).toEqual(before)
+  })
+
+  it('clears an ended plan but keeps its races, without the plan', async () => {
+    const plan = await createPlan('ACTIVE')
+    const trainingWeekId = plan.blocks[0]!.weeks[0]!.id
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('ride', 1, { trainingWeekId, managedBy: 'COACH_WATTS' }),
+        planned('race', 2, { trainingWeekId, managedBy: 'COACH_WATTS', category: 'RACE_A' })
+      ]
+    })
+
+    await expect(
+      prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
+    ).resolves.toMatchObject({ deletedWorkouts: 1 })
+
+    const left = await prisma.plannedWorkout.findMany({ where: { userId } })
+    expect(left.map((w) => [w.category, w.trainingWeekId])).toEqual([['RACE_A', null]])
+  })
+
+  it('ends the generated weeks of the plan that do not name it, and no others', async () => {
+    const plan = await createPlan('ACTIVE')
+    const [firstWeek, secondWeek] = plan.blocks.map((block) => block.weeks[0]!)
+    const other = await createPlan('ACTIVE')
+    const weekly = (id: string, start: number, planJson: object) => ({
+      id,
+      userId,
+      weekStartDate: inDays(start),
+      weekEndDate: inDays(start + 6),
+      status: 'ACTIVE',
+      planJson
+    })
+    await prisma.plannedWorkout.createMany({
+      data: [
+        planned('of-plan', 1, { trainingWeekId: firstWeek!.id }),
+        planned('of-plan-2', 8, { trainingWeekId: secondWeek!.id }),
+        planned('without-plan', 9, { externalId: 'ai_gen_x' })
+      ]
+    })
+    await prisma.weeklyTrainingPlan.createMany({
+      data: [
+        weekly('named', 0, { trainingPlanId: plan.id }),
+        weekly('legacy', 0, { days: [] }),
+        weekly('of-other', 0, { trainingPlanId: other.id }),
+        weekly('standalone', 0, { trainingPlanId: null }),
+        weekly('unclear', 7, { days: [] }),
+        weekly('later', 14, { days: [] })
+      ]
+    })
+
+    await prisma.$transaction((tx) => clearFuturePlanWorkouts(tx, userId, plan.id, today))
+
+    const ended = await prisma.weeklyTrainingPlan.findMany({
+      where: { userId, status: 'ARCHIVED' },
+      orderBy: { id: 'asc' }
+    })
+    expect(ended.map(({ id }) => id)).toEqual(['legacy', 'named'])
   })
 })

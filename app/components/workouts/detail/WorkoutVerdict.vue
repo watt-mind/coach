@@ -126,7 +126,8 @@
     }
     const planActions: DropdownMenuItem[] = plan.value
       ? [
-          {
+          // One leg of a race can't be measured by the plan of all of it.
+          props.workout.isPlanComparable !== false && {
             label: t.value(score.value === null ? 'verdict_compare' : 'verdict_compare_again'),
             icon: 'i-ph-arrows-left-right-bold',
             disabled: props.comparing,
@@ -143,7 +144,7 @@
             disabled: props.unlinking,
             onSelect: () => emit('unlink')
           }
-        ]
+        ].filter((item) => item !== false)
       : []
     return [analysisActions, planActions].filter((group) => group.length)
   })

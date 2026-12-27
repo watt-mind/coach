@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { v5 as uuidv5 } from 'uuid'
-import { RACE_CATEGORIES } from '../planned-sessions'
+import { findRaceIds, RACE_CATEGORIES } from '../planned-sessions'
 import { architectWorkoutWrite, changedSessionFields } from './architect-workout'
 import type { ArchitectWorkout } from './architect-workout'
 import { planRevision } from './plan-revision'
@@ -84,6 +84,14 @@ export function assignStoredIds<B extends SentBlock>(plan: any, blocks: StableBl
   return { blocks: assigned, idMap }
 }
 
+/** Whether the request leaves out a week or a workout that this version of the plan has. */
+export function removesStoredItems(plan: any, blocks: StableBlock[]) {
+  const ids = (weeks: any[]): string[] =>
+    weeks.flatMap((week) => [week.id, ...week.workouts.map((workout: any) => workout.id)])
+  const sent = new Set(ids(blocks.flatMap((block) => block.weeks)))
+  return ids(plan.blocks.flatMap((block: any) => block.weeks)).some((id) => !sent.has(id))
+}
+
 const PLAN_FIELDS = [
   'name',
   'description',
@@ -96,20 +104,6 @@ const PLAN_FIELDS = [
 ] as const
 
 type SentPlan = { [K in (typeof PLAN_FIELDS)[number]]?: unknown } & { blocks: StableBlock[] }
-
-/** Ids of the calendar events among these that are races; those keep their own date. */
-export async function findRaceIds(
-  client: Prisma.TransactionClient,
-  userId: string,
-  externalIds: string[]
-) {
-  if (externalIds.length === 0) return new Set<string>()
-  const races = await client.event.findMany({
-    where: { userId, source: 'intervals', externalId: { in: externalIds } },
-    select: { externalId: true }
-  })
-  return new Set(races.map((race) => race.externalId))
-}
 
 export const isCompletedInPlan = (workout: any) =>
   Boolean(

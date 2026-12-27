@@ -549,6 +549,8 @@
   "sport_rest": "Отдых",
   "sport_activerecovery": "Активное восстановление",
   "sport_recovery": "Восстановление",
+  "sport_wheelchair": "Коляска",
+  "sport_handcycle": "Хендбайк",
   "sport_note": "Заметка",
   "sport_other": "Другое",
   "enum_note": "Заметка",

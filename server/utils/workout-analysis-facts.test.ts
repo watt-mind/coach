@@ -1692,15 +1692,15 @@ describe('planned-to-actual alignment (CW-386)', () => {
         plannedWorkout: cadencePlan
       })
 
-    it('compares per-leg and steps-per-minute run cadence in the same unit', () => {
+    it.each([85, 170])('compares a run recorded at %i with per-leg and total plans', (cadence) => {
       const facts = buildWorkoutAnalysisFactsV2({
         workout: makeWorkout({
           type: 'Run',
           durationSec: 600,
           rawJson: {
             icu_intervals: [
-              { type: 'WORK', moving_time: 300, average_cadence: 170, intensity: 100 },
-              { type: 'WORK', moving_time: 300, average_cadence: 85, intensity: 100 }
+              { type: 'WORK', moving_time: 300, average_cadence: cadence, intensity: 100 },
+              { type: 'WORK', moving_time: 300, average_cadence: cadence, intensity: 100 }
             ]
           }
         }),

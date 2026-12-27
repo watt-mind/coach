@@ -490,6 +490,24 @@ describe('Dashboard left open', () => {
     wrapper.unmount()
   })
 
+  it('keeps the newer races when an older answer arrives last', async () => {
+    const wrapper = await mountPage()
+    const vm = wrapper.vm as any
+    const older = Promise.withResolvers<unknown>()
+    const answers = [older.promise, Promise.resolve([])]
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/events' ? answers.shift() : null
+    )
+
+    const first = vm.fetchDashboardEvents()
+    await vm.fetchDashboardEvents()
+    older.resolve([{ id: 'deleted' }])
+    await first
+
+    expect(vm.dashboardEvents).toEqual([])
+    wrapper.unmount()
+  })
+
   it('reloads once after several imported files', async () => {
     const wrapper = await mountPage()
     fetchMock.mockClear()
@@ -604,6 +622,15 @@ describe('Dashboard nutrition refresh', () => {
     vi.useRealTimers()
   })
 
+  it('refreshes nutrition after a plan change', async () => {
+    const proposal = defineComponent({ emits: ['changed'], template: '<div />' })
+    const wrapper = await mountPage({ DashboardPlanProposalCard: proposal })
+    wrapper.getComponent(proposal).vm.$emit('changed')
+    await flushPromises()
+    expect(reads).toHaveLength(2)
+    for (const read of reads) read.resolve({ waterMl: 250 })
+    wrapper.unmount()
+  })
   it('keeps only the latest nutrition, feed and settings when refreshes overlap', async () => {
     const wrapper = await mountPage()
     try {
@@ -909,6 +936,36 @@ describe('Dashboard when setup status is unavailable', () => {
     expect(wrapper.text()).toContain('Weekend ride')
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([setupUrl])
   })
+
+  it('counts down to a race that moved, and keeps the races when they cannot be read', async () => {
+    let race: { id: string; title: string; date: string } | null = {
+      id: 'race',
+      title: 'City run',
+      date: '2099-08-02'
+    }
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url === setupUrl) return { activationComplete: true }
+      if (url !== '/api/events') return []
+      if (!race) throw new Error('offline')
+      return [race]
+    })
+    const NextUp = defineComponent({ props: ['events'], render: () => null })
+    const wrapper = await mountPage({ DashboardNextUpCard: NextUp })
+    const refresh = async () => {
+      void completedHandlers['ingest-garmin']!.at(-1)!({})
+      await new Promise((resolve) => setTimeout(resolve, 2100))
+      await flushPromises()
+    }
+
+    race = { ...race, date: '2099-10-02' }
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([race])
+
+    const moved = race
+    race = null
+    await refresh()
+    expect(wrapper.getComponent(NextUp).props('events')).toEqual([moved])
+  }, 15_000)
 
   it('still holds back the grid for an athlete who needs the full setup view', async () => {
     const fetch = vi.fn(async (url: string) => {

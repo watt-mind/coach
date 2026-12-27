@@ -90,14 +90,19 @@ describe('weekly zones local-day upper bound', () => {
         mocks.timezone.mockResolvedValue({ timezone })
         mocks.query = { weeks, sport: 'Ride', tags: 'tempo' }
         const records = [morning!, end!, new Date(new Date(end!).getTime() + 1).toISOString()].map(
-          (date, i) => ({ id: String(i), date: new Date(date), type: 'Ride', tags: ['tempo'] })
+          (date, i) => ({
+            id: String(i),
+            date: new Date(date),
+            type: i === 1 ? 'GravelRide' : 'Ride',
+            tags: ['tempo']
+          })
         )
         mocks.workouts.mockImplementation(async (_user, options) =>
           records.filter(
             (w) =>
               w.date >= options.startDate &&
               w.date <= options.endDate &&
-              w.type === options.where.type &&
+              options.where.type.in.includes(w.type) &&
               options.tags.every((tag: string) => w.tags.includes(tag))
           )
         )
@@ -106,7 +111,19 @@ describe('weekly zones local-day upper bound', () => {
           'athlete',
           expect.objectContaining({
             endDate: new Date(end!),
-            where: { type: 'Ride' },
+            where: {
+              type: {
+                in: [
+                  'Ride',
+                  'VirtualRide',
+                  'GravelRide',
+                  'MountainBikeRide',
+                  'EBikeRide',
+                  'EMountainBikeRide',
+                  'TrackRide'
+                ]
+              }
+            },
             tags: ['tempo'],
             select: { id: true, date: true, ftp: true, type: true }
           })

@@ -14,6 +14,14 @@ export async function downloadFile(url: string) {
   const link = document.createElement('a')
   link.href = objectUrl
   link.download = disposition.match(/filename="([^"]+)"/)?.[1] || ''
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  if (encoded) {
+    try {
+      link.download = decodeURIComponent(encoded)
+    } catch {
+      /* Keep the ASCII fallback for malformed escapes. */
+    }
+  }
   document.body.appendChild(link)
   link.click()
   link.remove()

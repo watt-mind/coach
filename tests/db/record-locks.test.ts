@@ -86,7 +86,7 @@ describe('records of a workout that goes away while they are detected (CW-1445)'
       } as any)
       merge.catch(() => {})
       await untilBlocked()
-      await tx.personalBest.create(record('copy', 900, 'ELEVATION_GAIN'))
+      await tx.personalBest.create(record('copy', 10, 'ELEVATION_GAIN'))
     })
     await merge
 

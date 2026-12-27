@@ -52,6 +52,7 @@ vi.mock('../../../../server/utils/services/metabolicService', () => ({
   metabolicService: {
     calculateFuelingPlanForDate: vi.fn(),
     getMetabolicStateForDate: vi.fn(),
+    preloadMetabolicStateWindow: vi.fn(),
     getDailyTimeline: vi.fn(),
     getWaveRange: vi.fn()
   }
@@ -619,6 +620,24 @@ describe('meal-plan SDK approval boundary (CW-848)', () => {
       input.window_type,
       input.meal
     )
+  })
+})
+
+describe('lock_meal_to_plan for a window that is gone', () => {
+  it('returns the reason instead of ending the turn', async () => {
+    const message = 'This day has no PRE_WORKOUT#2 window any more.'
+    vi.mocked(nutritionPlanService.lockMeal).mockRejectedValueOnce(
+      Object.assign(new Error(message), { statusCode: 409 })
+    )
+    const tools = nutritionTools('user-1', 'UTC', { aiRequireToolApproval: true } as any)
+
+    const result = await tools.lock_meal_to_plan.execute!(
+      { date: '2026-02-16', window_type: 'PRE_WORKOUT#2', meal: {} },
+      {} as any
+    )
+
+    expect(result).toEqual({ error: message })
+    expect(isWriteRefusal(result)).toBe(true)
   })
 })
 
@@ -1419,5 +1438,33 @@ describe('get_nutrition_log with zero macros', () => {
   it('does not read a day of calories alone as zero macros', async () => {
     const result = await summary([{ calories: 2000, protein: 0, carbs: 0, fat: 0 }, known])
     expect(result.averages).toEqual({ calories: 1225, protein: 40, carbs: 50 })
+  })
+})
+
+describe('daily fueling status of a day without stored targets', () => {
+  it('reports the targets of the calculated plan', async () => {
+    vi.mocked(metabolicService.preloadMetabolicStateWindow as any).mockResolvedValue({})
+    vi.mocked(metabolicService.getMetabolicStateForDate).mockResolvedValue({} as any)
+    vi.mocked(metabolicService.getDailyTimeline).mockResolvedValue({
+      points: [],
+      dayWorkouts: [],
+      dayNutrition: null,
+      liveStatus: {
+        percentage: 70,
+        state: 1,
+        breakdown: { replenishment: { value: 0 }, depletion: [] }
+      }
+    } as any)
+    vi.mocked(nutritionPlanService.getLivePlan).mockResolvedValue({
+      dailyTotals: { calories: 2800, carbs: 420.4 }
+    })
+    const tools = nutritionTools('user-123', 'UTC', { aiRequireToolApproval: false } as any)
+
+    const result = await (tools.get_daily_fueling_status.execute as any)({ date: '2030-05-05' })
+
+    expect(result.nutrition_summary).toEqual({
+      calories: { logged: 0, target: 2800 },
+      carbs: { logged: 0, target: 420 }
+    })
   })
 })

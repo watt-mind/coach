@@ -14,6 +14,7 @@
   import type { ChartMetric } from '#shared/workout-render-model'
   import { chartAlpha, chartLineColor, type ChartColor } from '~/utils/chart-colors'
   import { getPlannedValueAt, smoothOverTime, type PlannedBlock } from '~/utils/workout-execution'
+  import { extremaIndices } from './sampleTimeline'
 
   ChartJS.register(Filler, LinearScale, LineElement, PointElement, Tooltip)
 
@@ -70,17 +71,43 @@
   const recordedEnd = computed(() => time.value.at(-1) ?? 0)
   const chartEnd = computed(() => Math.max(recordedEnd.value, props.plannedBlocks.at(-1)?.end ?? 0))
 
-  const plannedPoints = computed(() => {
-    if (targetPower.value.length) {
-      return time.value.map((x, index) => ({ x, y: targetPower.value[index]! }))
-    }
+  // Smoothed over every sample first, then thinned out for drawing
+  const drawn = computed(() => {
+    const indices = extremaIndices(time.value.length, [
+      recorded.value,
+      heartRate.value,
+      targetPower.value
+    ])
+    const times = indices.map((i) => time.value[i]!)
+    // Planned steps begin and end between samples too
+    const edges = props.plannedBlocks
+      .flatMap(({ start, end }) => [start, end])
+      .filter((x) => x > (times[0] ?? 0) && x < recordedEnd.value)
     const tail: number[] = []
     for (let x = recordedEnd.value + 1; x <= chartEnd.value; x += PLAN_TAIL_STEP) tail.push(x)
-    return [...time.value, ...tail].map((x) => ({
+    const xs = [...new Set([...times, ...edges])].sort((a, b) => a - b)
+    let at = 0
+    // The sample that holds at each drawn time
+    const samples = xs.map((x) => {
+      while (at + 1 < indices.length && times[at + 1]! <= x) at++
+      return indices[at]!
+    })
+    return { xs, samples, tail: targetPower.value.length ? [] : tail }
+  })
+
+  const plannedPoints = computed(() => {
+    const { xs, samples, tail } = drawn.value
+    if (targetPower.value.length) {
+      return xs.map((x, i) => ({ x, y: targetPower.value[samples[i]!]! }))
+    }
+    return [...xs, ...tail].map((x) => ({
       x,
       y: getPlannedValueAt(props.plannedBlocks, x) as number
     }))
   })
+
+  const pointsOf = (values: (number | null)[]) =>
+    drawn.value.xs.map((x, i) => ({ x, y: values[drawn.value.samples[i]!] as number }))
 
   const METRIC_COLOR: Record<ChartMetric, ChartColor> = { power: 'purple', hr: 'red', pace: 'blue' }
   const lineColor = (name: ChartColor) => chartLineColor(name)
@@ -101,7 +128,7 @@
         datasets: [
           {
             label: metricLabel.value,
-            data: time.value.map((x, index) => ({ x, y: recorded.value[index] as number })),
+            data: pointsOf(recorded.value),
             borderColor: color.value,
             borderWidth: 2,
             pointRadius: 0,
@@ -112,7 +139,7 @@
             ? [
                 {
                   label: t.value('intervals_card_hr'),
-                  data: time.value.map((x, index) => ({ x, y: heartRate.value[index] as number })),
+                  data: pointsOf(heartRate.value),
                   yAxisID: 'heartRate',
                   borderColor: lineColor('red'),
                   borderWidth: 1,

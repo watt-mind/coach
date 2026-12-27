@@ -146,6 +146,7 @@
   "race_plan_basis_run": "Based on {distance} in {time} on {date}:",
   "race_plan_basis_threshold": "Based on your threshold pace, because the last 12 weeks have no run of 5 km or more.",
   "race_plan_today": "This is the time for your shape today.",
+  "race_plan_no_long_run": "Without a recent long run, the slower end of the range is more likely.",
   "race_plan_long_run": "Your longest recent run was {distance}. For this distance that is short, so the slower end is more likely.",
   "race_plan_none_distance_missing": "Add the distance of the race to get a likely finish time.",
   "race_plan_none_distance_range": "A likely finish time is available for road runs from 5 km to a marathon.",

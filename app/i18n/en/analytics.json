@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Power hr ratio",
   "series_sleep_duration": "Sleep duration",
   "series_sleep_score": "Sleep score",
+  "series_readiness": "Readiness",
   "series_recovery_score": "Recovery score",
   "series_weight": "Weight",
   "series_fitness_ctl": "Fitness (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Workout zones",
   "preset_source_intervals": "Workout intervals",
   "comparison_choose_workouts": "Choose workouts",
-  "builder_toast_field_required": "Choose a field for every metric."
+  "builder_toast_field_required": "Choose a field for every metric.",
+  "browser_more_workouts": "Showing the newest {shown} of {total} workouts. Narrow the search or filters to find older ones."
 }

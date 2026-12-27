@@ -1,6 +1,6 @@
 import { parseIntervalsActivityDate } from './intervals-dates'
 import type { Integration } from '@prisma/client'
-import { formatUserDate } from './date'
+import { calculateAge, formatUserDate } from './date'
 import { roundToTwoDecimals, roundOptionalInt } from './number'
 import { mergeWorkoutTags } from './workout-tags'
 
@@ -958,19 +958,6 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
     }
   }
 
-  // Calculate age from date of birth
-  const calculateAge = (dob: string): number | null => {
-    if (!dob) return null
-    const birthDate = new Date(dob)
-    const today = new Date()
-    let age = today.getFullYear() - birthDate.getFullYear()
-    const monthDiff = today.getMonth() - birthDate.getMonth()
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-      age--
-    }
-    return age
-  }
-
   // Calculate recent HRV average
   const recentHrvValues = wellnessData.map((d) => d.hrv).filter((v) => v != null)
   const avgRecentHRV =
@@ -989,7 +976,7 @@ export async function fetchIntervalsAthleteProfile(integration: Integration) {
           ? 'Female'
           : 'Other',
     dateOfBirth: athlete.icu_date_of_birth || null,
-    age: athlete.icu_date_of_birth ? calculateAge(athlete.icu_date_of_birth) : null,
+    age: calculateAge(athlete.icu_date_of_birth, athlete.timezone),
     location: {
       city: athlete.city || null,
       state: athlete.state || null,
@@ -1320,6 +1307,12 @@ export function buildIntervalsWorkoutUpdate(
   }
 }
 
+/** The heading and the notes of a block come right before its exercises; other quotes are the athlete's. */
+function isExerciseBlock(lines: string[], heading: number): boolean {
+  const next = lines.slice(heading).find((line) => line.trim() && !line.trim().startsWith('>'))
+  return /^-\s+\*\*(.+)\*\*$/.test(next?.trim() ?? '')
+}
+
 export function cleanIntervalsDescription(description: string): string {
   if (!description) return ''
 
@@ -1342,7 +1335,8 @@ export function cleanIntervalsDescription(description: string): string {
     if (
       /^(Warmup|Cooldown|Main Set)$/i.test(line) || // Section headers
       /^(\d+x|(- )?\d+(m|s|h)\s+\d+)/.test(line) || // Steps (Nx, 10m 50%, - Step 10m...)
-      /^-\s+\*\*(.+)\*\*$/.test(line) // Gym Exercises (- **Name**)
+      /^-\s+\*\*(.+)\*\*$/.test(line) || // Gym Exercises (- **Name**)
+      (/^> (Superset|Circuit|Block)(:|$)/.test(line) && isExerciseBlock(lines, i))
     ) {
       splitIndex = i
       break

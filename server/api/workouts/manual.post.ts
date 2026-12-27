@@ -6,6 +6,7 @@ import { getSessionRpe } from '../../../shared/training-load'
 import { calculateWorkoutStress } from '../../utils/calculate-workout-stress'
 import { getUserTimezone, parseWorkoutInstant } from '../../utils/date'
 import { assertNotOnFutureDay } from '../../utils/planned-workout-completion'
+import { assertLoggedOnPlanDay, getKnownTimezone } from '../../utils/planned-workout-linking'
 import { isFutureWorkoutDay, workoutValueError } from '../../utils/workout-values'
 import { metabolicService } from '../../utils/services/metabolicService'
 import { isNutritionTrackingEnabled } from '../../utils/nutrition/feature'
@@ -129,6 +130,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: 'A workout cannot be logged for a future day.' })
   }
 
+  const knownTimezone = body.plannedWorkoutId ? await getKnownTimezone(userId, timezone) : null
+  const checkPlan = (plan: { date: Date }) =>
+    assertLoggedOnPlanDay({ date, entered: String(body.date) }, plan, knownTimezone)
+
   // Authorize the optional link before creating anything. The centralized session
   // resolves coach "act as" requests to the athlete, so userId is the effective owner.
   if (body.plannedWorkoutId) {
@@ -147,6 +152,7 @@ export default defineEventHandler(async (event) => {
       })
     }
     assertNotOnFutureDay(plannedWorkout, timezone)
+    checkPlan(plannedWorkout)
   }
 
   try {
@@ -168,7 +174,7 @@ export default defineEventHandler(async (event) => {
       sessionRpe: getSessionRpe(rpe && Math.trunc(rpe), durationSec),
       plannedWorkoutId: body.plannedWorkoutId || null
     }
-    const workout = await workoutRepository.create(data, { completePlanned: true })
+    const workout = await workoutRepository.create(data, { completePlanned: true, checkPlan })
 
     // Calculate CTL/ATL for the new workout
     try {
@@ -198,7 +204,7 @@ export default defineEventHandler(async (event) => {
       const winner = await replay()
       if (winner) return { success: true, workout: winner }
     }
-    if (error?.statusCode === 400) throw error
+    if (error?.statusCode) throw error
     console.error('Error creating manual workout:', error)
     throw createError({
       statusCode: 500,

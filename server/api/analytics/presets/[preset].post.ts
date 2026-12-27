@@ -1,3 +1,4 @@
+import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
 import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
@@ -25,7 +26,7 @@ import {
 import { calculateBestPowers } from '../../../utils/analytics/best-power'
 import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analytics/local-days'
 import { getUserLocalDate } from '../../../utils/date'
-import { storedActivityTypes } from '../../../../app/utils/activity-types'
+import { storedSportTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
 import {
   LOAD_HISTORY_DAYS,
@@ -57,7 +58,7 @@ const MAX_RANGE_DAYS = 20 * 366
 // Presets may look back further than the requested range (ACWR needs 28 extra days).
 const MAX_BUCKETS = MAX_RANGE_DAYS + 60
 
-const RUNNING_TYPES = ['Run', 'VirtualRun', 'TrailRun'].flatMap(storedActivityTypes)
+const RUNNING_TYPES = storedSportTypes(['Run'])
 
 const CHART_COLORS = [
   'blue',
@@ -1025,6 +1026,7 @@ async function buildPowerDurationChart(
       : mode === 'weekly-pace-zones'
         ? ['time', 'velocity']
         : ['time', 'watts']
+  if (mode === 'weekly-power-zones') requiredSeries.push('extrasMeta')
   const workouts = await attachStreamsToWorkouts(toLocalDays(workoutRecords, zones), {
     series: requiredSeries
   })
@@ -1097,7 +1099,7 @@ async function buildPowerDurationChart(
       const time = (workout.streams?.time as number[] | undefined) || []
       const values =
         type === 'power'
-          ? (workout.streams?.watts as number[] | undefined) || []
+          ? measuredPower(workout.streams ?? {})
           : type === 'hr'
             ? (workout.streams?.heartrate as number[] | undefined) || []
             : (workout.streams?.velocity as number[] | undefined) || []

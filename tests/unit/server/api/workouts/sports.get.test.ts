@@ -1,15 +1,44 @@
-import { it, expect, vi } from 'vitest'
-const groupBy = vi.hoisted(() => vi.fn(async () => [{ type: 'Swim' }]))
-vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { workout: { groupBy, findMany: vi.fn(async () => []) } }
+import { describe, expect, it, vi } from 'vitest'
+
+const groupBy = vi.hoisted(() => vi.fn(async () => [{ type: 'Run' }, { type: 'Swim' }]))
+
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.mock('h3', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('h3')>()),
+  defineEventHandler: (fn: any) => fn
 }))
+vi.mock('../../../../../server/utils/db', () => ({ prisma: { workout: { groupBy } } }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({ requireAuth: vi.fn() }))
-vi.mock('../../../../../server/utils/coaching', () => ({ getEffectiveUserId: async () => 'u' }))
-it('includes a sport last recorded outside 90 days on request', async () => {
-  const handler = (await import('../../../../../server/api/workouts/sports.get')).default
-  const result = await handler({ path: '/api/workouts/sports?history=all' } as any)
-  expect(result).toEqual(['Swim'])
-  expect(groupBy).toHaveBeenCalledWith(
-    expect.objectContaining({ where: { userId: 'u', isDuplicate: false, type: { not: null } } })
-  )
+vi.mock('../../../../../server/utils/coaching', () => ({
+  getEffectiveUserId: vi.fn(async () => 'user-1')
+}))
+
+describe('GET /api/workouts/sports', () => {
+  it('lists every sport ever recorded, the most recent first', async () => {
+    const handler = (await import('../../../../../server/api/workouts/sports.get')).default as any
+
+    expect(await handler({})).toEqual(['Run', 'Swim'])
+    expect(groupBy).toHaveBeenCalledWith({
+      by: ['type'],
+      where: { userId: 'user-1', isDuplicate: false, type: { not: null } },
+      _max: { date: true },
+      orderBy: { _max: { date: 'desc' } }
+    })
+  })
+
+  it('offers the plain sport even when all recordings are variants', async () => {
+    groupBy.mockResolvedValueOnce(
+      ['GravelRide', 'Swim', 'TrailRun', 'VirtualRide'].map((type) => ({ type }))
+    )
+    const handler = (await import('../../../../../server/api/workouts/sports.get')).default as any
+
+    expect(await handler({})).toEqual([
+      'Ride',
+      'GravelRide',
+      'Swim',
+      'Run',
+      'TrailRun',
+      'VirtualRide'
+    ])
+  })
 })

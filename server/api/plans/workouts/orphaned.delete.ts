@@ -1,3 +1,4 @@
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { prisma } from '../../../utils/db'
 import {
   deleteIntervalsPlannedWorkout,
@@ -187,8 +188,9 @@ export default defineEventHandler(async (event) => {
   }
 
   // 4. Final local cleanup. The scan takes a while, so the rules are checked again at the deletion.
-  const removal = await prisma.$transaction((tx) =>
-    deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
+  const removal = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+    return deletePlannedWorkoutsAndQueueRemovals(tx, userId, {
       id: { in: [...orphans.keys()] },
       managedBy: 'COACH_WATTS',
       OR: [
@@ -197,7 +199,7 @@ export default defineEventHandler(async (event) => {
       ],
       AND: [NOT_COMPLETED]
     })
-  )
+  }, USER_LOCK_TRANSACTION)
   pendingCount += removal.queued
   await processQueuedRemovals(removal.queued)
 

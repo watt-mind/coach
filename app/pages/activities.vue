@@ -276,7 +276,7 @@
                   <CalendarWeekSummary
                     :week-number="week[0] ? getWeekNumber(week[0].date) : 0"
                     :is-current="Boolean(week[0] && isCurrentWeek(week[0].date))"
-                    :is-past="Boolean(week[6] && isPastDate(week[6].date))"
+                    :is-past="isPastWeek(week)"
                     :summary="summary"
                     @open="openWeekZoneDetail(week)"
                   />
@@ -332,9 +332,15 @@
                       }}</span
                     >
                     <div class="flex items-center gap-3 text-xs text-muted">
+                      <span v-if="isWeekAhead(summary, isPastWeek(week))">{{
+                        $t({ key: 'status_planned', ns: 'a11y' })
+                      }}</span>
                       <span>{{
-                        formatDuration(
-                          summary.hasCompleted ? summary.duration : summary.targetDuration
+                        weekTotalText(
+                          summary.duration,
+                          summary.targetDuration,
+                          isWeekAhead(summary, isPastWeek(week)),
+                          formatDuration
                         )
                       }}</span>
                       <span v-if="summary.distance">{{
@@ -342,7 +348,12 @@
                       }}</span>
                       <span class="font-semibold text-highlighted"
                         >{{
-                          formatNumber(summary.hasCompleted ? summary.tss : summary.targetTss)
+                          weekTotalText(
+                            summary.tss,
+                            summary.targetTss,
+                            isWeekAhead(summary, isPastWeek(week)),
+                            formatNumber
+                          )
                         }}
                         TSS</span
                       >
@@ -1060,8 +1071,8 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore } from '~~/shared/training-load'
-  import { getLinkedPlans, getWeekSummary } from '~/composables/useWeekSummary'
+  import { getStressScore, isOutOfTraining } from '~~/shared/training-load'
+  import { getLinkedPlans, getWeekSummary, isWeekAhead } from '~/composables/useWeekSummary'
   import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'
   import WorkoutMatcher from '~/components/workouts/WorkoutMatcher.vue'
@@ -1707,6 +1718,21 @@
     return getCalendarWeekNumber(date)
   }
 
+  function isPastWeek(week: { date: Date }[]) {
+    return Boolean(week[6] && isPastDate(week[6].date))
+  }
+
+  /** Done against the plan, or the plan alone while nothing of the week is done yet. */
+  function weekTotalText(
+    done: number,
+    target: number,
+    isAhead: boolean,
+    format: (value: number) => string
+  ) {
+    if (isAhead) return format(target)
+    return target ? `${format(done)} / ${format(target)}` : format(done)
+  }
+
   function isPastDate(date: Date) {
     return date.getTime() < localDay.value.getTime()
   }
@@ -1728,9 +1754,9 @@
     return isSameCalendarWeek(date, localDay.value)
   }
 
-  function getFormStatusText(tsb: number | null): string {
+  function getFormStatusText(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness')
     if (tsb > 5) return t.value('page_form_peak')
     if (tsb > -10) return t.value('page_form_maintenance')
     if (tsb > -25) return t.value('page_form_building')
@@ -1738,9 +1764,9 @@
     return t.value('page_form_overreaching')
   }
 
-  function getFormStatusTooltip(tsb: number | null): string {
+  function getFormStatusTooltip(tsb: number | null, isDetrained: boolean): string {
     if (tsb === null) return ''
-    if (tsb > 25) return t.value('page_form_no_fitness_tooltip')
+    if (isDetrained || tsb > 25) return t.value('page_form_no_fitness_tooltip')
     if (tsb > 5) return t.value('page_form_peak_tooltip')
     if (tsb > -10) return t.value('page_form_maintenance_tooltip')
     if (tsb > -25) return t.value('page_form_building_tooltip')
@@ -2699,9 +2725,12 @@
       })
     })
 
+    const isDetrained = isOutOfTraining(summary.ctl ?? 0, summary.atl ?? 0)
+
     return {
       weekNumber: week[0] ? getWeekNumber(week[0].date) : 0,
-      completedWorkouts: completedActivities.length,
+      completedWorkouts: completedActivities.length + summary.markedDone.length,
+      markedDone: summary.markedDone,
       totalDuration: summary.duration,
       totalDistance: summary.distance,
       totalTSS: summary.tss,
@@ -2710,10 +2739,10 @@
       plannedTss: summary.targetTss,
       fitness: summary.ctl,
       form: summary.tsb,
-      formStatus: getFormStatusText(summary.tsb),
-      formHint: getFormStatusTooltip(summary.tsb),
+      formStatus: getFormStatusText(summary.tsb, isDetrained),
+      formHint: getFormStatusTooltip(summary.tsb, isDetrained),
       workoutIds: completedActivities.map((a) => a.id),
-      activities: completedActivities,
+      activities: [...completedActivities, ...summary.markedDone],
       plannedActivities: [...allPlannedActivities, ...linkedPlans.values()]
     }
   }

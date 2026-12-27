@@ -147,6 +147,10 @@ function isCalculated(
   )
 }
 
+/** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
+const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
+  load === 0 && Boolean((structure as any)?.isLoadHandSet)
+
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */
 export async function isHandSetLoad(
   load: number | null | undefined,
@@ -156,7 +160,7 @@ export async function isHandSetLoad(
   userIds: string[],
   sessionDurationSec?: number | null
 ) {
-  if (!load || load <= 0) return false
+  if (!load || load <= 0) return isZeroLoadHandSet(load, structure)
   const targetings = await targetingsFor(userIds, workoutType)
   return !isCalculated(load, intensity, structure, targetings, sessionDurationSec)
 }
@@ -197,11 +201,12 @@ export async function findHandSetLoad(
   template: LoadedSession & { type: string },
   userIds: string[]
 ) {
-  if (!template.tss) return null
+  if (!template.tss) return isZeroLoadHandSet(template.tss, template.structuredWorkout) ? 0 : null
   return handSetLoadOf(template, await targetingsFor(userIds, template.type))
 }
 
 function scaleLoad(load: number, before: unknown, after: unknown, targeting: Targeting) {
+  if (load === 0) return 0
   const old = computeStructuredWorkoutMetrics(before, targeting).tss
   const now = computeStructuredWorkoutMetrics(after, targeting).tss
   return old > 0 && now > 0 ? Math.max(1, Math.round((load * now) / old)) : load
@@ -275,15 +280,16 @@ export async function recalculateTemplateLoad(
       sessionDurationSec: next.durationSec
     })
   const metrics = rateNext(after[0]!)
-  const isHandSet =
-    Boolean(tss) && !isCalculated(tss!, workIntensity, structuredWorkout, before, durationSec)
+  const isHandSet = tss
+    ? !isCalculated(tss, workIntensity, structuredWorkout, before, durationSec)
+    : isZeroLoadHandSet(tss, structuredWorkout)
   const unchanged = before.every((targeting, index) => {
     const old = ratePrevious(targeting)
     const now = rateNext(after[index]!)
     return old.tss === now.tss && old.workIntensity === now.workIntensity
   })
   // A template can be without a load that its steps come to.
-  if (unchanged && (tss || !metrics.tss)) return { isHandSet, load: null }
+  if (unchanged && (tss || isHandSet || !metrics.tss)) return { isHandSet, load: null }
   // The intensity follows the steps, also next to a load entered by hand.
   const load = { tss: isHandSet ? tss! : metrics.tss || null, workIntensity: metrics.workIntensity }
   return { isHandSet, load }

@@ -49,7 +49,10 @@ export function getWeekSummary(
           if (act.isDoneElsewhere) return
           if (act.status === 'completed_plan') {
             // Marked done without an activity: it was done as planned. A past rest day has the status too.
-            if (act.type !== 'Rest') acc.hasCompleted = true
+            if (act.type !== 'Rest') {
+              acc.hasCompleted = true
+              acc.markedDone.push(act)
+            }
             acc.duration += act.plannedDuration || 0
             acc.distance += act.plannedDistance || 0
             acc.tss += act.plannedTss || 0
@@ -74,6 +77,7 @@ export function getWeekSummary(
     },
     {
       hasCompleted: false,
+      markedDone: [] as CalendarActivity[],
       duration: 0,
       targetDuration: 0,
       targetDistance: 0,
@@ -94,4 +98,9 @@ export function getWeekSummary(
     summary.targetTss += plan.tss ?? 0
   }
   return summary
+}
+
+/** Nothing done in a week that is not over: its plan is what there is to show, not a zero. */
+export function isWeekAhead(summary: ReturnType<typeof getWeekSummary>, isPast: boolean) {
+  return !isPast && !summary.hasCompleted && (summary.targetDuration > 0 || summary.targetTss > 0)
 }

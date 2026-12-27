@@ -572,6 +572,7 @@
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { hasLoggedIntake, knownIntake } from '~~/shared/nutrition-intake'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
+  import { fetchAllPages } from '~/utils/fetch-all-pages'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import {
@@ -779,14 +780,13 @@
     loadFailed.value = false
     try {
       const today = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
-      const response: any = await $fetch<any, string & {}>('/api/nutrition', {
-        query: {
-          limit: 3650,
-          compact: true,
-          endDate: today
-        }
+      // Page through the whole history: days that only hold targets would fill a fixed limit
+      allNutrition.value = await fetchAllPages<any>(async (offset, limit) => {
+        const response: any = await $fetch<any, string & {}>('/api/nutrition', {
+          query: { limit, offset, compact: true, endDate: today }
+        })
+        return response.nutrition || []
       })
-      allNutrition.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition:', error)
       loadFailed.value = true
@@ -824,17 +824,19 @@
     return nutrition
   })
 
-  const totalNutrition = computed(() => allNutrition.value.length)
+  // A day also has a row when only its targets were calculated, which the figures leave out
+  const loggedNutrition = computed(() => allNutrition.value.filter(hasLoggedIntake))
+  const totalNutrition = computed(() => loggedNutrition.value.length)
   const analyzedNutrition = computed(
-    () => allNutrition.value.filter((n) => (n as any).aiAnalysisStatus === 'COMPLETED').length
+    () => loggedNutrition.value.filter((n) => (n as any).aiAnalysisStatus === 'COMPLETED').length
   )
   const avgScore = computed(() => {
-    const withScores = allNutrition.value.filter((n) => (n as any).overallScore)
+    const withScores = loggedNutrition.value.filter((n) => (n as any).overallScore)
     if (withScores.length === 0) return null
     return withScores.reduce((sum, n) => sum + (n as any).overallScore, 0) / withScores.length
   })
   const avgCalories = computed(() => {
-    const withCalories = allNutrition.value.filter((n) => n.calories)
+    const withCalories = loggedNutrition.value.filter((n) => n.calories)
     if (withCalories.length === 0) return null
     return withCalories.reduce((sum, n) => sum + n.calories, 0) / withCalories.length
   })

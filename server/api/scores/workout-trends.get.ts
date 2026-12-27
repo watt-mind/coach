@@ -13,6 +13,7 @@ import {
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { sportTypeFilter } from '../../../shared/sport-family'
+import { isAllTime } from '../../../shared/all-time'
 
 defineRouteMeta({
   openAPI: {
@@ -23,7 +24,8 @@ defineRouteMeta({
       {
         name: 'days',
         in: 'query',
-        description: "Number of days including today, 'YTD', or 'all' for the whole history.",
+        description:
+          "Number of days including today, 'YTD', or 'all' (also 3650) for the whole history.",
         schema: { type: ['integer', 'string'], default: 30 }
       },
       {
@@ -124,7 +126,8 @@ export default defineEventHandler(async (event) => {
   const endDate = getUserLocalDate(timezone)
   const firstDay = getUserLocalDate(timezone)
 
-  const allTime = query.days === 'all' || query.days === '3650'
+  const allTime = isAllTime(query.days)
+
   if (allTime) {
     // Back to the first workout of the choice, however old
     const [oldest] = await workoutRepository.getForUser(userId, {

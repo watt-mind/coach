@@ -146,6 +146,7 @@
   "race_plan_basis_run": "{date}の{distance}（{time}）に基づく予想です:",
   "race_plan_basis_threshold": "直近12週間に5 km以上のランがないため、閾値ペースから計算しています。",
   "race_plan_today": "現在のコンディションでのタイムです。",
+  "race_plan_no_long_run": "最近のロング走の記録がないため、予測範囲の中では遅めのタイムになる可能性が高いです。",
   "race_plan_long_run": "最近の最長ランは{distance}でした。この距離には短めなので、遅い側のタイムになる可能性が高いです。",
   "race_plan_none_distance_missing": "予想フィニッシュタイムを表示するには、レースの距離を追加してください。",
   "race_plan_none_distance_range": "予想フィニッシュタイムは、5 kmからマラソンまでのロードレースで表示されます。",

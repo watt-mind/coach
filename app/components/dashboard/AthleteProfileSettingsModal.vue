@@ -481,7 +481,7 @@
         ? `${userStore.profile.recentSystolic}/${userStore.profile.recentDiastolic}`
         : '?'
     if (key === 'respiration') return (userStore.profile.recentRespiration || '?') + ' brpm'
-    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp || '?') + '°C'
+    if (key === 'skinTemp') return (userStore.profile.recentSkinTemp ?? '?') + '°C'
     if (key === 'vo2max') return userStore.profile.recentVo2max || '?'
 
     return '?'

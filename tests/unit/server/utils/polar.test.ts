@@ -39,6 +39,17 @@ describe('normalizePolarExercise', () => {
 })
 
 describe('normalizePolarSleep', () => {
+  it.each([
+    [1, 2],
+    [3, 6],
+    [5, 10],
+    [6, null]
+  ])('maps a Polar rating of %s to %s', (rating, quality) => {
+    expect(
+      normalizePolarSleep({ date: '2026-01-02', sleep_rating: rating } as PolarSleep, 'u')
+        .sleepQuality
+    ).toBe(quality)
+  })
   it('counts the time asleep and its stages', () => {
     const sleep = {
       date: '2026-01-02',

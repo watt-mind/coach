@@ -1,6 +1,5 @@
 import { requireAuth } from '../../utils/auth-guard'
-import { prisma } from '../../utils/db'
-import { LIVE_WEEKLY_PLAN } from '../../utils/plans/draft-preview'
+import { findWeeklyPlan } from '../../utils/plans/current-weekly-plan'
 import { getUserLocalDate, getUserTimezone } from '../../utils/date'
 
 defineRouteMeta({
@@ -54,20 +53,8 @@ export default defineEventHandler(async (event) => {
   currentWeekStart.setUTCDate(diff)
   // No need to setHours, already UTC midnight from getUserLocalDate logic
 
-  // Get active or most recent plan
-  const plan = await prisma.weeklyTrainingPlan.findFirst({
-    where: {
-      userId,
-      ...LIVE_WEEKLY_PLAN,
-      weekStartDate: {
-        lte: currentWeekStart
-      }
-    },
-    orderBy: [
-      { status: 'asc' }, // ACTIVE comes before DRAFT alphabetically
-      { weekStartDate: 'desc' }
-    ]
-  })
+  // The week that covers today can start on any day; without one, the last that has ended.
+  const { plan } = await findWeeklyPlan(userId, today)
 
   return {
     plan,

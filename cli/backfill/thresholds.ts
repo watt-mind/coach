@@ -14,7 +14,7 @@ backfillThresholdsCommand
   .option('--limit <number>', 'Max workouts to process', '1000')
   .option('--days <number>', 'Look back this many days', '365')
   .option('--batch-size <number>', 'Database fetch batch size', '200')
-  .option('--concurrency <number>', 'Parallel processing limit', '5')
+  .option('--concurrency <number>', 'Athletes processed in parallel', '5')
   .option('--dry-run', 'Run without saving changes', false)
   .action(async (options) => {
     const isProd = Boolean(options.prod)
@@ -84,9 +84,15 @@ backfillThresholdsCommand
 
         if (workouts.length === 0) break
 
-        // Process batch with simple concurrency pool
+        // Which recommendation stays depends on the order, so each athlete's workouts run one by one.
+        const byAthlete = new Map<string, any[]>()
+        for (const workout of await attachStreamsToWorkouts(workouts, { baselineOnly: true })) {
+          const own = byAthlete.get(workout.userId)
+          if (own) own.push(workout)
+          else byAthlete.set(workout.userId, [workout])
+        }
         await processPool(
-          await attachStreamsToWorkouts(workouts, { baselineOnly: true }),
+          [...byAthlete.values()],
           async (workout) => {
             try {
               const results = await thresholdDetectionService.detectThresholdIncreases(workout, {
@@ -142,45 +148,21 @@ backfillThresholdsCommand
   })
 
 /**
- * Simple concurrency pool
+ * Simple concurrency pool: the groups run in parallel, the items of one group in order
  */
 async function processPool<T, R>(
-  items: T[],
+  groups: T[][],
   task: (item: T) => Promise<R>,
   concurrency: number,
   onItemDone: (result: R) => void
-): Promise<R[]> {
-  const results: R[] = []
-  const queue = [...items]
-  let active = 0
-
-  return new Promise((resolve) => {
-    async function next() {
-      if (queue.length === 0 && active === 0) {
-        return resolve(results)
-      }
-
-      while (active < concurrency && queue.length > 0) {
-        active++
-        const item = queue.shift()!
-
-        task(item)
-          .then((res) => {
-            results.push(res)
-            active--
-            onItemDone(res)
-            next()
-          })
-          .catch((err) => {
-            process.exitCode = 1
-            console.error(err)
-            active--
-            next()
-          })
-      }
+): Promise<void> {
+  const queue = [...groups]
+  const work = async () => {
+    for (let group = queue.shift(); group; group = queue.shift()) {
+      for (const item of group) onItemDone(await task(item))
     }
-    next()
-  })
+  }
+  await Promise.all(Array.from({ length: concurrency }, work))
 }
 
 export default backfillThresholdsCommand

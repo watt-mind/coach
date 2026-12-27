@@ -46,7 +46,7 @@ import { completeLinkedPlan } from '../planned-workout-linking'
 import { triggerWorkoutDeduplicationIfEnabled } from '../trigger-workout-deduplication'
 import { shouldIngestActivities, shouldIngestWellness } from '../integration-settings'
 import { normalizeGarminActivityType } from '../activity-mapping'
-import { isRunningCadenceFamily } from '../../../shared/cadence'
+import { isRunningCadenceFamily, workoutCadenceScale } from '../../../shared/cadence'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { normalizeStressScoreForStorage } from '../wellness'
 import { parseCalendarDate } from '../date'
@@ -1164,6 +1164,11 @@ export const GarminService = {
                 type: 'OTHER',
                 durationSec: 0
               }
+          // A FIT file that arrives first can report strides. Match the Garmin summary units.
+          if ('averageCadence' in workoutData && workoutCadenceScale(workoutData) === 2) {
+            if (workoutData.averageCadence) workoutData.averageCadence *= 2
+            if (workoutData.maxCadence) workoutData.maxCadence *= 2
+          }
           workoutData.source = 'garmin'
           workoutData.externalId = primaryExternalId
 

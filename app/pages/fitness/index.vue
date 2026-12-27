@@ -221,6 +221,7 @@
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
   import { inWeightUnit } from '~/utils/weight-chart-units'
+  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
   import {
@@ -390,6 +391,7 @@
     activeMetricSettings.value = { key, title }
   }
 
+  const ALL_TIME = 3650
   const selectedPeriod = ref<string | number>(30)
   const periodOptions = computed(() => [
     { label: t.value('period_7_days'), value: 7 },
@@ -397,7 +399,7 @@
     { label: t.value('period_30_days'), value: 30 },
     { label: t.value('period_90_days'), value: 90 },
     { label: t.value('period_year_to_date'), value: 'YTD' },
-    { label: t.value('period_all_time'), value: 3650 }
+    { label: t.value('period_all_time'), value: ALL_TIME }
   ])
 
   const {
@@ -421,11 +423,13 @@
         months:
           selectedPeriod.value === 'YTD'
             ? 'YTD'
-            : Math.ceil(
-                (typeof selectedPeriod.value === 'string'
-                  ? parseInt(selectedPeriod.value)
-                  : selectedPeriod.value) / 30
-              )
+            : selectedPeriod.value === ALL_TIME
+              ? 'ALL'
+              : Math.ceil(
+                  (typeof selectedPeriod.value === 'string'
+                    ? parseInt(selectedPeriod.value)
+                    : selectedPeriod.value) / 30
+                )
       }))
     }),
     (useFetch as any)('/api/goals'),
@@ -446,12 +450,8 @@
     return current - start
   })
 
-  const currentWeekTss = computed(() => {
-    if (!pmcData.value?.data?.length) return 0
-    // Sum TSS from last 7 days
-    const data = pmcData.value.data
-    return data.slice(-7).reduce((sum: number, d: any) => sum + (d.tss || 0), 0)
-  })
+  // The last seven days, also when the chosen period is shorter
+  const currentWeekTss = computed(() => pmcData.value?.summary?.weeklyTSS ?? 0)
 
   const avgWeeklyTss = computed(() => {
     if (!pmcData.value?.data?.length) return 0
@@ -503,7 +503,9 @@
     const endDate = getUserLocalDate()
     let startDate: Date
 
-    if (selectedPeriod.value === 'YTD') {
+    if (selectedPeriod.value === ALL_TIME) {
+      startDate = new Date(0)
+    } else if (selectedPeriod.value === 'YTD') {
       startDate = new Date(Date.UTC(endDate.getUTCFullYear(), 0, 1))
     } else {
       const days =
@@ -527,15 +529,16 @@
     try {
       const { startDate, endDate } = getSelectedPeriodRange()
       // The usual range and the averages need their whole window, also when a shorter period is shown.
-      const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 30)
+      // A 30-day average of readiness reads estimates that each have 30 days of their own.
+      const windowDays = Math.max(hrvSettings.value.baselineDays || 30, 60)
       const baselineStart = new Date(startDate)
       baselineStart.setUTCDate(startDate.getUTCDate() - windowDays)
-      const earliest = new Date(endDate)
-      earliest.setUTCDate(endDate.getUTCDate() - 3660)
       const wellness = await $fetch<any, string & {}>('/api/wellness', {
         query: {
           compact: true,
-          startDate: (baselineStart < earliest ? earliest : baselineStart).toISOString(),
+          ...(selectedPeriod.value === ALL_TIME
+            ? { allTime: true }
+            : { startDate: baselineStart.toISOString() }),
           endDate: endDate.toISOString()
         }
       })
@@ -817,6 +820,9 @@
     const windows = trailingDayWindows(history, dates, 30)
     const estimates = history.map((entry, index) => {
       const window = windows[index]!
+      // Against too few readings, mostly its own, every day would look average.
+      if (window.length < MIN_BASELINE_READINGS) return null
+
       const hrvWindow = window.map((w) => w.hrv).filter((v) => typeof v === 'number' && v > 0)
       const rhrWindow = window.map((w) => w.restingHr).filter((v) => typeof v === 'number' && v > 0)
 
@@ -883,8 +889,9 @@
       const avgData = trailingDayWindows(data, dates, 7)
         .slice(from)
         .map((window) => {
-          const sum = window.reduce((acc, curr) => acc + curr, 0)
-          return sum / window.length
+          const values = window.filter((value) => value != null)
+          if (!values.length) return null
+          return values.reduce((acc, curr) => acc + curr, 0) / values.length
         })
 
       datasets.push({
@@ -905,10 +912,10 @@
     // 30d Rolling Average (Baseline)
     if (settings.show30dAvg || settings.showStdDev) {
       const windows = trailingDayWindows(data, dates, 30).slice(from)
-      const avgData = windows.map((window) => {
-        const sum = window.reduce((acc, curr) => acc + curr, 0)
-        return sum / window.length
-      })
+      const readings = windows.map((window) => window.filter((value) => value != null))
+      const avgData = readings.map((values) =>
+        values.length ? values.reduce((acc, curr) => acc + curr, 0) / values.length : null
+      )
 
       if (settings.show30dAvg) {
         datasets.push({
@@ -928,14 +935,18 @@
 
       // 1 Standard Deviation Band
       if (settings.showStdDev) {
-        const stdDevData = windows.map((window) => {
-          const mean = window.reduce((a, b) => a + b, 0) / window.length
-          const variance = window.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / window.length
+        const stdDevData = readings.map((values, i) => {
+          const mean = avgData[i] ?? 0
+          const variance = values.reduce((a, b) => a + Math.pow(b - mean, 2), 0) / values.length
           return Math.sqrt(variance)
         })
 
-        const upperBand = avgData.map((avg, i) => avg + (stdDevData[i] || 0))
-        const lowerBand = avgData.map((avg, i) => Math.max(0, avg - (stdDevData[i] || 0)))
+        const upperBand = avgData.map((avg, i) =>
+          avg === null ? null : avg + (stdDevData[i] || 0)
+        )
+        const lowerBand = avgData.map((avg, i) =>
+          avg === null ? null : Math.max(0, avg - (stdDevData[i] || 0))
+        )
 
         datasets.push({
           type: 'line',
@@ -1158,7 +1169,9 @@
 
   const hasRecoveryChartData = computed(() => (recoveryTrendData.value?.labels?.length || 0) > 0)
   const hasReadinessEstimateChartData = computed(
-    () => (readinessEstimateTrendData.value?.labels?.length || 0) > 0
+    () =>
+      readinessEstimateTrendData.value?.datasets[0]?.data.some((value: unknown) => value != null) ??
+      false
   )
   const hasSleepChartData = computed(() => (sleepTrendData.value?.labels?.length || 0) > 0)
   const hasHrvChartData = computed(() => (hrvTrendData.value?.labels?.length || 0) > 0)

@@ -42,6 +42,7 @@ const REPLACED_FIELDS = [
   'hydrationFactor',
   'hydrationContributionMl',
   'quantity',
+  'quantityIsAmbiguous',
   'entryType',
   'setsHydrationTotal',
   'addsToSyncedTotal',
@@ -68,7 +69,7 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
     edit.amount !== undefined
       ? { amount: Number(edit.amount), unit: String(edit.unit ?? stored.unit ?? '') }
       : edit.unit === undefined
-        ? parseQuantity(edit.quantity)
+        ? parseQuantity(edit.quantity, 'edit')
         : null
   const factor = portionFactor(portionOf(stored), to)
   if (!factor) return null
@@ -89,13 +90,40 @@ function scaledToAmount(stored: Record<string, any>, edit: Record<string, any>) 
   return scaled
 }
 
-/** An amount without a unit counts in the unit of food that has only a quantity text. */
+const unitName = (unit: string) =>
+  unit
+    .trim()
+    .toLowerCase()
+    .replace(/s$/, '')
+    .replace(/^(gr|gram)$/, 'g')
+    .replace(/^millilit(er|re)$/, 'ml')
+
+/** A weight or a volume, which cannot be a number of pieces. */
+const isMeasure = (unit: string) =>
+  volumeOfUnit(unit.split(' ')[0]!) !== null ||
+  volumeOfUnit(unit) !== null ||
+  /^(m?g|gr|grams?|dkg|dag|kg|kilos?|kilograms?|lbs?|pounds?|cups?|tbsp|tsp)(?!\p{L})/iu.test(unit)
+
+/**
+ * The unit of an amount that came without one: the one the quantity text beside it names, else the
+ * one of food that has only a quantity text.
+ */
 function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) {
-  if (edit.amount === undefined || edit.unit !== undefined || edit.quantity !== undefined) {
-    return edit
+  if (edit.amount === undefined || edit.unit !== undefined) return edit
+  if (edit.quantity !== undefined) {
+    const named = parseQuantity(edit.quantity)
+    if (named?.amount !== Number(edit.amount)) return edit
+    const known = portionOf(stored)?.unit
+    // Pieces without a unit: "3 eggs" for a stored 2
+    if (known === '' && !isMeasure(named.unit)) return edit
+    // The stored spelling of the same unit, so that the values scale: "3 slices of bread"
+    const isKnown = [named.unit, named.unit.split(' ')[0]!].some(
+      (unit) => known && unitName(known) === unitName(unit)
+    )
+    return { ...edit, unit: isKnown ? known : named.unit }
   }
   if (Number(stored.amount) > 0) return edit
-  const portion = parseQuantity(stored.quantity)
+  const portion = portionOf(stored)
   return portion ? { ...edit, unit: portion.unit } : edit
 }
 
@@ -104,9 +132,10 @@ function withStoredUnit(stored: Record<string, any>, edit: Record<string, any>) 
  * text keeps it so while the unit stays: its values are scaled by the text.
  */
 function withQuantityAsAmount(stored: Record<string, any>, edit: Record<string, any>) {
-  const portion = parseQuantity(edit.quantity)
-  if (!portion || edit.amount !== undefined || edit.unit !== undefined) return edit
-  if (edit.quantity === stored.quantity) return edit
+  const portion = parseQuantity(edit.quantity, 'edit')
+  if (edit.amount !== undefined || edit.unit !== undefined || edit.quantity === stored.quantity)
+    return edit
+  if (!portion) return parseQuantity(edit.quantity) ? { ...edit, quantityIsAmbiguous: true } : edit
   if (stored.amount == null && portionFactor(portionOf(stored), portion)) return edit
   return { ...edit, ...portion }
 }
@@ -174,6 +203,15 @@ function applyFields(
     if (edit.amount === undefined) delete merged.amount
     if (edit.amount === undefined && edit.unit === undefined) delete merged.unit
   }
+
+  if (
+    (edit.quantity !== undefined &&
+      edit.quantity !== stored.quantity &&
+      !edit.quantityIsAmbiguous) ||
+    amountChanged ||
+    unitChanged
+  )
+    delete merged.quantityIsAmbiguous
 
   // A unit that gives no volume (e.g. glass or cup) can't replace the stored one
   const describesFluid =
@@ -254,8 +292,10 @@ export function pickChangedFields(
     const [now, shown, wanted] = [withPortion(stored), withPortion(original), edit].map((item) =>
       comparableValue(item, field)
     )
-    // A time that was left to the server can't have been changed by anyone else
-    const opened = field === 'logged_at' && !original.logged_at && edit.logged_at ? now : shown
+    // A time that was left to the server can't have been changed by anyone else. The editor sends
+    // it as empty; an item that never had a time lacks the field.
+    const opened =
+      field === 'logged_at' && original.logged_at === '' && edit.logged_at ? now : shown
     if (wanted === opened && !given.includes(field)) continue
     if (now !== opened && now !== wanted) return null
     changes[field] = edit[field]

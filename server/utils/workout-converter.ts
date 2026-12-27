@@ -326,6 +326,7 @@ function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired 
 
 /** `Ski` alone stands for every kind of skiing in older imports, so it stays generic. */
 const OTHER_FIT_SPORTS = [
+  [/hand.?cycl/i, 'cycling'],
   [/row/i, 'rowing'],
   [/water\s?ski/i, 'water_skiing'],
   [/nordic|cross.?country|roller\s?ski|virtual\s?ski/i, 'cross_country_skiing'],
@@ -387,7 +388,12 @@ const GYM_DISTANCE_UNITS: Array<[RegExp, string]> = [
 
 /** Reads "8 reps", "8/side reps", "45 s", "1 min", "1:30" or "30 m". Seconds are the time unit. */
 function parseGymAmount(text: string): GymAmount | null {
-  const amount = text.trim()
+  // Published texts can hold a distance with a second unit, such as "30 m m".
+  const amount = text
+    .trim()
+    .replace(/^(\d[\d.,\s–-]*[a-z]+)\s+(?:m|km|ft|yd|miles)$/i, (_text, distance: string) =>
+      distance.replace(/,/g, '.')
+    )
 
   const reps = amount.match(/^(.+?)\s+reps\b/i)?.[1]
   if (reps) {
@@ -1642,7 +1648,8 @@ export const WorkoutConverter = {
 
     for (const line of lines) {
       const trimmed = line.trim()
-      if (!trimmed) continue
+      // ">" starts the heading or the note of a block, which belongs to no exercise.
+      if (!trimmed || trimmed.startsWith('>')) continue
 
       // Exercise Name: "- **Name**"
       const nameMatch = trimmed.match(/^-\s+\*\*(.+)\*\*$/)

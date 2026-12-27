@@ -84,8 +84,8 @@
   const day = ref('')
   const startTime = ref('')
   const today = ref('')
-  let entryId: string
   const saving = ref(false)
+  const entryId = ref('')
 
   const isFutureDay = computed(() => day.value > today.value)
   const canSave = computed(() => isValid.value && Boolean(day.value) && !isFutureDay.value)
@@ -94,8 +94,8 @@
     isOpen,
     (open) => {
       if (!open) return
-      entryId = crypto.randomUUID()
       reset()
+      entryId.value = crypto.randomUUID()
       const known = typeOptions.value.find(({ value }) => value === props.defaultType)
       if (known) type.value = known.value
       today.value = formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
@@ -113,12 +113,13 @@
         method: 'POST',
         body: {
           ...values.value,
-          entryId,
           type: type.value,
           // Without a time, the server puts the workout on the day in the athlete's timezone.
           date: startTime.value
             ? getUserDateFromLocal(day.value, `${startTime.value}:00`).toISOString()
-            : day.value
+            : day.value,
+          // The same when it is sent again, so that a lost answer does not save it twice.
+          entryId: entryId.value
         }
       })
       toast.add({ title: t.value('log_created'), color: 'success' })

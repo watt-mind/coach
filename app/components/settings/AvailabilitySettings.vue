@@ -126,7 +126,10 @@
     })
   }
 
-  /** The days edited here, so that a save keeps what was changed elsewhere. Null if one is invalid. */
+  /**
+   * The days edited here, so that a save keeps what was changed elsewhere. Null if one is invalid.
+   * Days without a record are shown as rest days, so the first save stores them as such.
+   */
   function getChangedDays() {
     const changed = availability.value
       .filter((day) => JSON.stringify(day) !== initialDays.get(day.dayOfWeek))
@@ -141,7 +144,16 @@
       })
       return null
     }
-    return days
+    if (days.length === 0) return days
+
+    const restDays = availability.value
+      .filter(
+        ({ dayOfWeek }) =>
+          !changed.includes(dayOfWeek) &&
+          !props.initialAvailability.some((day) => day.dayOfWeek === dayOfWeek)
+      )
+      .map((day) => ({ ...day, ...restDayFlags, isNew: true }))
+    return [...days, ...restDays]
   }
 
   function save() {

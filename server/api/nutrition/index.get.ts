@@ -26,6 +26,12 @@ defineRouteMeta({
         schema: { type: 'integer', default: 30 }
       },
       {
+        name: 'offset',
+        in: 'query',
+        schema: { type: 'integer', default: 0 },
+        description: 'Number of newest days to skip, to page through a long history.'
+      },
+      {
         name: 'startDate',
         in: 'query',
         schema: { type: 'string', format: 'date' }
@@ -78,6 +84,8 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const limitRaw = Array.isArray(query.limit) ? query.limit[0] : query.limit
   const limit = limitRaw ? parseInt(limitRaw as string, 10) : 30
+  const offsetRaw = Array.isArray(query.offset) ? query.offset[0] : query.offset
+  const offset = offsetRaw ? parseInt(offsetRaw as string, 10) : 0
   const startDateRaw = Array.isArray(query.startDate) ? query.startDate[0] : query.startDate
   const endDateRaw = Array.isArray(query.endDate) ? query.endDate[0] : query.endDate
 
@@ -102,6 +110,7 @@ export default defineEventHandler(async (event) => {
       startDate,
       endDate,
       limit,
+      offset,
       orderBy: { date: 'desc' },
       select: compact
         ? {
@@ -182,7 +191,8 @@ export default defineEventHandler(async (event) => {
         ? await prisma.llmUsage.findMany({
             where: {
               entityId: { in: nutritionIds },
-              entityType: 'Nutrition'
+              entityType: 'Nutrition',
+              success: true
             },
             // The map below keeps the last row of an entry, so the newest one.
             orderBy: { createdAt: 'asc' },

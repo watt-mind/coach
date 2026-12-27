@@ -5,6 +5,7 @@ import {
   deleteEventForUser,
   updateEventForUser
 } from '../../server/utils/event-service'
+import { applyGoalRaceType } from '../../server/utils/goal-race-type'
 import {
   createIntervalsEvent,
   createIntervalsPlannedWorkout,
@@ -23,6 +24,7 @@ import {
 } from '../../server/utils/planned-workout-service'
 import { publishPlannedWorkoutToIntervals } from '../../server/utils/planned-workout-intervals-publish'
 import { calendarNoteRepository } from '../../server/utils/repositories/calendarNoteRepository'
+import { HIDDEN_RACE } from '../../server/utils/hidden-race'
 import { eventRepository } from '../../server/utils/repositories/eventRepository'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 
@@ -250,6 +252,61 @@ describe('a race changed while an import runs', () => {
     expect(await race()).toMatchObject({ date: day(NEW), syncStatus: 'SYNCED' })
     expect((await workout()).date).toEqual(day(NEW))
     expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(day(NEW))
+  })
+
+  // Between the import of its workout and of the race itself
+  const changeBeforeRace = (change: () => Promise<unknown>) => {
+    vi.mocked(updateIntervalsEvent).mockResolvedValue(remote(NEW))
+    vi.spyOn(calendarNoteRepository, 'deleteExternal').mockImplementationOnce(async () => {
+      await change()
+      return undefined as any
+    })
+  }
+
+  it.each(imports)('keeps an edit published just before the %s saves it', async (_name, run) => {
+    const before = await race()
+    changeBeforeRace(() => updateEventForUser(userId, before.id, input(before, { date: day(NEW) })))
+    await run(OLD)
+    expect(await race()).toMatchObject({ date: day(NEW), syncStatus: 'SYNCED' })
+    expect((await workout()).date).toEqual(day(NEW))
+  })
+
+  it.each(imports)(
+    'stays deleted when that happens just before the %s saves it',
+    async (_, run) => {
+      const before = await race()
+      changeBeforeRace(() => deleteEventForUser(userId, before))
+      await run(OLD)
+      expect(await prisma.event.count({ where: { userId } })).toBe(0)
+    }
+  )
+
+  it.each(imports)('leaves out a past race that was hidden here (%s, CW-1450)', async (_, run) => {
+    const { id, externalId } = await race()
+    await prisma.syncQueue.create({
+      data: { ...HIDDEN_RACE, userId, entityId: id, payload: { id, externalId } }
+    })
+    await prisma.event.deleteMany({ where: { userId } })
+    await prisma.plannedWorkout.deleteMany({ where: { userId } })
+    await run(OLD)
+    expect(await prisma.event.count({ where: { userId } })).toBe(0)
+    expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
+
+  it('stays deleted when that happens before a webhook reaches it (CW-1462)', async () => {
+    const before = await race()
+    vi.spyOn(calendarNoteRepository, 'findDeletedExternalIds').mockImplementationOnce(async () => {
+      await deleteEventForUser(userId, before)
+      return new Set()
+    })
+    await webhook([remote(OLD)])
+    expect(await prisma.event.count({ where: { userId } })).toBe(0)
+    expect(await prisma.plannedWorkout.count({ where: { userId } })).toBe(0)
+  })
+
+  it('takes the last of several versions in one webhook', async () => {
+    await webhook([remote(NEW), remote(NEW, { name: 'Renamed' })])
+    expect(await race()).toMatchObject({ date: day(NEW), title: 'Renamed' })
   })
 
   it('does not bring a deleted race back', async () => {
@@ -663,5 +720,29 @@ describe('saving events', () => {
       'LOCAL_ONLY'
     )
     expect(createIntervalsEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('the goal of an imported race (CW-1451)', () => {
+  it('changes the workout along with the sport of the race', async () => {
+    vi.mocked(updateIntervalsEvent).mockResolvedValue(remote(OLD))
+    const { id } = await race()
+    await applyGoalRaceType({
+      userId,
+      raceType: 'Gran Fondo',
+      isChosen: true,
+      linkedEventIds: [id]
+    })
+    expect(await race()).toMatchObject({ type: 'Ride', subType: 'Gran Fondo' })
+    expect((await workout()).type).toBe('Ride')
+    expect(updateIntervalsEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a deadline without its race, which the athlete can have entered (CW-1462)', async () => {
+    const goal = await prisma.goal.findFirstOrThrow({ where: { userId } })
+    await deleteEventForUser(userId, await race())
+    vi.mocked(createIntervalsEvent).mockResolvedValue({ id: 456 } as any)
+    await createEventForUser(userId, { title: 'Next', date: day(NEW), goalIds: [goal.id] })
+    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).targetDate).toEqual(day(OLD))
   })
 })

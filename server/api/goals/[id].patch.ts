@@ -1,12 +1,15 @@
 import { getRouterParam } from 'h3'
 import { z } from 'zod'
+import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { updateEventForUser } from '../../utils/event-service'
 import { assertPossibleGoal } from '../../utils/goal-errors'
 import { applyGoalRaceType } from '../../utils/goal-race-type'
+import { refreshStoredFuelingPlans } from '../../utils/nutrition/refresh-stored-fueling'
 import { eventRepository } from '../../utils/repositories/eventRepository'
 import { keepGoalDeadlines } from '../../utils/goal-deadlines'
 import { requireAuth } from '../../utils/auth-guard'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 import { getUserTimezone, toStoredDay } from '../../utils/date'
 
 defineRouteMeta({
@@ -240,13 +243,13 @@ export default defineEventHandler(async (event) => {
     if (externalId && source && date) {
       const where = { userId_source_externalId: { userId, source, externalId } }
       const existing = await prisma.event.findUnique({ where, select: { id: true } })
-      const upsert = async () =>
-        prisma.event.upsert({
+      const upsert = async (tx: Prisma.TransactionClient) =>
+        tx.event.upsert({
           where,
           update: {
             title: title ?? undefined,
             date: new Date(date),
-            endDate: await eventRepository.endAfterMove(where, new Date(date)),
+            endDate: await eventRepository.endAfterMove(where, new Date(date), tx),
             type: details.type,
             subType: details.subType,
             distance: details.distance,
@@ -274,13 +277,32 @@ export default defineEventHandler(async (event) => {
             title,
             date: new Date(date)
           })
-        : await keepGoalDeadlines(userId, { source, externalId }, upsert)
-      data.events = { connect: { id: eventRecord.id } }
+        : await prisma.$transaction(
+            (tx) => keepGoalDeadlines(userId, { source, externalId }, () => upsert(tx), tx),
+            USER_LOCK_TRANSACTION
+          )
+      if (!existing) await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+      data.events = { ...data.events, connect: { id: eventRecord.id } }
     } else if (title && date) {
-      // Determine which event to update
-      const existingEvent = existingGoal.events[0]
-      if (existingEvent) {
-        await updateEventForUser(userId, existingEvent.id, {
+      // The named event, or the only one that the goal has after this request
+      const goalEventIds = [
+        ...new Set(requestedEventIds ?? existingGoal.events.map((event) => event.id))
+      ]
+      if (eventId && !goalEventIds.includes(eventId)) {
+        throw createError({
+          statusCode: 400,
+          message: 'eventId names an event that is not in eventIds.'
+        })
+      }
+      const targetId = eventId || goalEventIds[0]
+      if (goalEventIds.length > 1 && targetId !== eventId) {
+        throw createError({
+          statusCode: 400,
+          message: 'Name the event to change with eventId, because the goal has several events.'
+        })
+      }
+      if (targetId) {
+        await updateEventForUser(userId, targetId, {
           ...details,
           title,
           date: new Date(date)
@@ -299,7 +321,8 @@ export default defineEventHandler(async (event) => {
             terrain: details.terrain
           }
         })
-        data.events = { connect: { id: eventRecord.id } }
+        await refreshStoredFuelingPlans(userId, [eventRecord.date], 'GoalEvent')
+        data.events = { ...data.events, connect: { id: eventRecord.id } }
       }
     }
   }
@@ -325,13 +348,14 @@ export default defineEventHandler(async (event) => {
     // linked or moved on its own page. A deadline sent along is the athlete's own.
     const goal = data.events
       ? await prisma.$transaction(async (tx) => {
+          await lockUser(tx, userId)
           await eventRepository.markGoalsChanged(changedLinks, userId, tx)
           await keepGoalDeadlines(userId, null, () => tx.goal.update({ where: { id }, data }), tx, [
             id
           ])
           const { targetDate, eventDate } = data
           return tx.goal.update({ where: { id }, data: { targetDate, eventDate } })
-        })
+        }, USER_LOCK_TRANSACTION)
       : await prisma.goal.update({ where: { id }, data })
 
     if ((data.type ?? existingGoal.type) === 'EVENT' && !eventData) {

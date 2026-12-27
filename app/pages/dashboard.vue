@@ -515,6 +515,7 @@
       recommendationStore.fetchTodayWorkout(),
       activityStore.fetchRecentActivity(),
       fetchUpcomingWorkouts(),
+      fetchDashboardEvents(),
       fetchDashboardPmc(),
       nutritionEnabled.value ? fetchTodayNutrition() : Promise.resolve()
     ])
@@ -625,13 +626,16 @@
     () => userStore.user?.dashboardSettings?.trainingLoad?.displayMode || 'adjusted'
   )
 
+  let eventsRequest = 0
   async function fetchDashboardEvents() {
+    const request = ++eventsRequest
     try {
       const events = await ($fetch as any)('/api/events')
-      dashboardEvents.value = Array.isArray(events) ? events : []
+      if (request === eventsRequest) dashboardEvents.value = Array.isArray(events) ? events : []
     } catch (error) {
+      if (request !== eventsRequest) return
       console.error('Failed to fetch dashboard events:', error)
-      dashboardEvents.value = []
+      dashboardEvents.value ??= []
     }
   }
 
@@ -737,6 +741,7 @@
   }
 
   function onPlanChanged() {
+    if (nutritionEnabled.value) void fetchTodayNutrition()
     void recommendationStore.fetchTodayWorkout()
     void fetchUpcomingWorkouts()
   }

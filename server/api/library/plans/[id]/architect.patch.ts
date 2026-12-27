@@ -8,16 +8,18 @@ import {
 import { planRevision, readPlanRevision } from '../../../../utils/plans/plan-revision'
 import {
   assignStoredIds,
-  findRaceIds,
   isCompletedInPlan,
   isPlanAlreadySaved,
   isPersistedId,
+  removesStoredItems,
   withStableIds
 } from '../../../../utils/plans/architect-save'
 import {
   architectWorkoutWrite,
-  changedSessionFields
+  changedSessionFields,
+  changesPublishedEvent
 } from '../../../../utils/plans/architect-workout'
+import { resumeArchitectFollowUp } from '../../../../utils/plans/architect-follow-up'
 import {
   planWeekday,
   templateWeekday,
@@ -29,10 +31,15 @@ import { hasNoDuration } from '../../../../utils/planned-workout-kind'
 import { restartStructureGeneration } from '../../../../utils/planned-workout-structure-trigger'
 import {
   findActiveStructureGenerationRun,
+  markRunForRestart,
   supersedeActiveStructureGenerationRuns
 } from '../../../../utils/structure-generation-run'
 import { hasRenderableStructure } from '../../../../utils/structured-workout-persistence'
-import { discardAdherenceIfReplanned } from '../../../../utils/outdated-adherence'
+import {
+  discardAdherenceIfReplanned,
+  discardReplannedAdherence,
+  isReplanned
+} from '../../../../utils/outdated-adherence'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
 import {
@@ -46,13 +53,15 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import { relinkPlanWorkouts } from '../../../../utils/plan-logic'
 import { findLastGoalDay, isGoalDay, type GoalDates } from '../../../../utils/plans/goal-days'
 import { addUtcDays, placePlanWeeks } from '../../../../utils/plans/insert-weeks'
-import { RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { findRaceIds, RACE_CATEGORIES } from '../../../../utils/planned-sessions'
+import { lockUser } from '../../../../utils/user-lock'
 
 const architectPatchSchema = z.object({
-  // Of the plan as the editor loaded it. Pages opened before a release leave it out.
+  // Of the plan as the editor loaded it. Pages opened before a release leave it out; they cannot
+  // remove weeks or workouts.
   revision: z.string().optional(),
   name: z.string().optional(),
-  description: z.string().optional(),
+  description: z.string().nullable().optional(),
   coachNotes: z.string().optional(),
   athleteNotes: z.string().optional(),
   difficulty: z.number().int().min(1).max(10).optional(),
@@ -229,11 +238,16 @@ export default defineEventHandler(async (event) => {
       }
     }
     assertOwnIds(plan, blocks)
+    // Without a revision, a removal cannot be told from an item that another editor has added.
+    if (revision === undefined && removesStoredItems(plan, blocks)) throw planChangedError()
     return { blocks, idMap }
   }
   // Refuses most requests without a lock
   const { savedAnswer } = await applyTo(currentPlan, prisma)
-  if (savedAnswer) return savedAnswer
+  if (savedAnswer) {
+    await resumeArchitectFollowUp(currentPlan, planOwnerId)
+    return savedAnswer
+  }
 
   const mayAddWeeks =
     currentPlan.isTemplate === false &&
@@ -244,6 +258,7 @@ export default defineEventHandler(async (event) => {
   let queuedRemovals = 0
   let movedPublishedIds: string[] = []
   let movedDates: Date[] = []
+  let savedBefore: any = null
   const changedWorkouts: Array<{ stored: any; changed: Record<string, any> }> = []
   const restarts: Array<
     Pick<
@@ -255,6 +270,7 @@ export default defineEventHandler(async (event) => {
     async (tx) => {
       // Two saves at the same time take turns; the second one sees the plan of the first. Nor may a
       // workout be completed or moved between the look at it and its update.
+      await lockUser(tx, planOwnerId)
       await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${id} FOR UPDATE`
       // Runs before the workouts, the lock order of the structure generation: otherwise a deadlock.
       await tx.$queryRaw`
@@ -272,7 +288,10 @@ export default defineEventHandler(async (event) => {
         ORDER BY workout."id" FOR UPDATE OF workout`
       const plan = await loadPlan(tx)
       const { blocks: incomingBlocks, idMap, savedAnswer } = await applyTo(plan, tx)
-      if (savedAnswer) return savedAnswer
+      if (savedAnswer) {
+        savedBefore = plan
+        return savedAnswer
+      }
 
       const planBlocks: any[] = plan.blocks
       const planWeeks: any[] = planBlocks.flatMap((block) => block.weeks)
@@ -422,7 +441,7 @@ export default defineEventHandler(async (event) => {
       const usedTemplateIds: string[] = []
       const movedIds: string[] = []
       movedDates = []
-      // Published workouts that changed before Intervals.icu got their last change
+      // Workouts whose changes Intervals.icu has to get, although they stay on their day
       const resentIds: string[] = []
       // The athlete may have moved a new workout out of the plan, before this repeat of its save
       const newWorkoutIds = incomingBlocks.flatMap((block) =>
@@ -589,7 +608,9 @@ export default defineEventHandler(async (event) => {
               const changed = changedSessionFields(stored, fields)
               if (Object.keys(changed).length > 0) {
                 changedWorkouts.push({ stored, changed })
-                if (stored.syncStatus === 'PENDING') resentIds.push(woData.id)
+                if (stored.syncStatus === 'PENDING' || changesPublishedEvent(stored, changed)) {
+                  resentIds.push(woData.id)
+                }
               }
               // A generation that still runs worked from the old session.
               const replacesGeneration =
@@ -602,11 +623,9 @@ export default defineEventHandler(async (event) => {
                   !hasRenderableStructure(after.structuredWorkout) &&
                   !hasNoDuration(after)
                 ) {
-                  restarts.push({
-                    plannedWorkoutId: woData.id,
-                    run,
-                    keepOverrides: !('type' in changed)
-                  })
+                  const keepOverrides = !('type' in changed)
+                  restarts.push({ plannedWorkoutId: woData.id, run, keepOverrides })
+                  await markRunForRestart(tx, woData.id, run, keepOverrides)
                 }
                 await supersedeActiveStructureGenerationRuns(woData.id, tx)
               }
@@ -696,6 +715,11 @@ export default defineEventHandler(async (event) => {
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
+      const replannedIds = changedWorkouts
+        .filter(({ stored, changed }) => isReplanned(stored, changed))
+        .map(({ stored }) => stored.id as string)
+      await discardReplannedAdherence(tx, replannedIds)
+
       return {
         success: true,
         idMap,
@@ -705,6 +729,10 @@ export default defineEventHandler(async (event) => {
     },
     { timeout: 30_000 }
   )
+  if (savedBefore) {
+    await resumeArchitectFollowUp(savedBefore, planOwnerId)
+    return result
+  }
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
   for (const { stored, changed } of changedWorkouts) {

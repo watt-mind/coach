@@ -256,3 +256,31 @@ describe('calculateSegmentSummary by time (not by sample)', () => {
     expect(metrics.normalizedPower).toBeGreaterThan(300)
   })
 })
+
+describe('a short selection by time', () => {
+  const recorded = { time: [0, 5, 10, 15], distance: [0, 50, 100, 150] }
+
+  it.each([
+    [6, 9, 3, 30],
+    [6, 11, 5, 50]
+  ])('is measured from %i to %i s', async (start, end, durationSec, distanceMeters) => {
+    streams.current = recorded
+
+    const summary = await calculateSegmentSummary('u1', 'w1', {
+      start,
+      end,
+      alignment: 'elapsed_time'
+    })
+
+    expect(summary).toMatchObject({ durationSec, distanceMeters })
+  })
+
+  it('counts the second before the first sample in duration and power alike', () => {
+    const late = { time: [1, 2, 3], watts: [400, 100, 100] }
+    const measure = (startTime: number) =>
+      calculateSegmentMetricsFromStreams(late, 0, 2, { startTime, endTime: 3 })
+
+    expect(measure(0)).toMatchObject({ durationSec: 3, averageWatts: 200 })
+    expect(measure(1)).toMatchObject({ durationSec: 2, averageWatts: 100 })
+  })
+})

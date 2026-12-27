@@ -1,7 +1,9 @@
+import { isPlanLeg } from '#shared/multisport'
+import { sportFamily } from '#shared/sport-family'
 import { getStressScore, getStressScoreUnit, type WorkoutLoad } from '#shared/training-load'
 
 /** How a completed workout compares with its plan, in one word. */
-export type PlanResult = 'as_planned' | 'shorter' | 'longer' | 'easier' | 'harder'
+export type PlanResult = 'as_planned' | 'shorter' | 'longer' | 'easier' | 'harder' | 'other_sport'
 
 /** Within this share of the plan, a duration counts as what was planned. */
 const DURATION_TOLERANCE = 0.1
@@ -9,14 +11,24 @@ const DURATION_TOLERANCE = 0.1
 const LOAD_TOLERANCE = 0.15
 
 interface DoneAmounts extends WorkoutLoad {
+  type?: string | null
   durationSec?: number | null
   /** Another recording belongs to the same plan, which none of them can be measured by alone. */
   sharesPlan?: boolean
 }
 
 interface PlannedAmounts {
+  title?: string | null
+  type?: string | null
   durationSec?: number | null
   tss?: number | null
+}
+
+/** The sport of a type, where it names one. Walking and hiking count as the same. */
+function sportOf(type?: string | null): string | null {
+  const family = sportFamily(type)
+  if (family) return family === 'Hike' ? 'Walk' : family
+  return /ski/i.test(type ?? '') ? 'Ski' : null
 }
 
 /**
@@ -27,7 +39,11 @@ export function planResult(
   planned: PlannedAmounts | null | undefined,
   done: DoneAmounts | null | undefined
 ): PlanResult | null {
-  if (!planned || !done || done.sharesPlan) return null
+  if (!planned || !done || done.sharesPlan || isPlanLeg(planned, done.type)) return null
+
+  // The same time and load in another sport is not the planned session.
+  const [plannedSport, doneSport] = [sportOf(planned.type), sportOf(done.type)]
+  if (plannedSport && doneSport && plannedSport !== doneSport) return 'other_sport'
 
   const hasDuration = Boolean(planned.durationSec && done.durationSec)
   if (hasDuration) {

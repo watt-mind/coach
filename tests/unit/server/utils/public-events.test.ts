@@ -25,6 +25,7 @@ vi.mock('../../../../server/utils/db', () => ({
     partnerCampaignEvent: {
       findMany: vi.fn()
     },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn()
   }
 }))
@@ -120,17 +121,18 @@ describe('public events', () => {
     })
   })
 
-  it('joins idempotently without duplicate goals', async () => {
+  it('joins idempotently without duplicate goals or undoing changes of the athlete', async () => {
+    const upsert = vi.fn()
     vi.mocked(prisma.publicEvent.findUnique).mockResolvedValue(baseEvent)
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
         event: {
           findFirst: vi.fn(),
-          findUnique: vi.fn().mockResolvedValue(null),
-          upsert: vi.fn().mockResolvedValue({
+          // The athlete moved the race after joining.
+          findUnique: vi.fn().mockResolvedValue({
             id: 'user-event-1',
             title: baseEvent.title,
-            date: baseEvent.date,
+            date: new Date('2026-10-25T00:00:00.000Z'),
             goals: [
               {
                 id: 'goal-1',
@@ -139,7 +141,8 @@ describe('public events', () => {
                 phase: 'BUILD'
               }
             ]
-          })
+          }),
+          upsert
         },
         goal: {
           findMany: vi.fn().mockResolvedValue([]),
@@ -151,6 +154,8 @@ describe('public events', () => {
     const result = await joinPublicEventAsGoal('user-1', 'pilis-kupa-2026')
     expect(result.status).toBe('ALREADY_JOINED')
     expect(result.goal.id).toBe('goal-1')
+    expect(result.event.date).toBe('2026-10-25T00:00:00.000Z')
+    expect(upsert).not.toHaveBeenCalled()
   })
 
   it('creates user-owned event and EVENT goal transactionally', async () => {
@@ -170,6 +175,7 @@ describe('public events', () => {
 
     vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) =>
       callback({
+        $queryRaw: vi.fn(),
         event: {
           findFirst: vi.fn(),
           findUnique: vi.fn().mockResolvedValue(null),

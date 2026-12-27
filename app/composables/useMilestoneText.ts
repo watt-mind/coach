@@ -38,7 +38,13 @@ export function useMilestoneText() {
     if (milestone.source === 'pb') {
       const record = parseSportRecordType(metric)
       if (record) {
-        const suffix = { CYCLE: '', RUN: '_run', OTHER: '_other' }[record.sport]
+        const suffix = {
+          CYCLE: '',
+          RUN: '_run',
+          WHEELCHAIR: '_wheelchair',
+          HANDCYCLE: '_handcycle',
+          OTHER: '_other'
+        }[record.sport]
         if (record.baseType === 'ELEVATION_GAIN') return t.value(`milestone_climb${suffix}`)
         const duration = powerDuration(record.baseType.slice(6))
         return t.value(`milestone_power${suffix}`, { duration })

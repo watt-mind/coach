@@ -3,9 +3,14 @@ import { isHydrationLikeItem } from '../nutrition/totals'
 import { createError } from 'h3'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { prisma } from '../db'
-import { getTimestampDateKey, getUserTimezone, parseDateTimeInTimezone } from '../date'
+import {
+  getTimestampDateKey,
+  getUserTimezone,
+  parseDateTimeInTimezone,
+  getUserLocalDate
+} from '../date'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { creditedWindow, slotOfLoggedItem } from '../nutrition/logged-window'
+import { creditedWindowOfItem, slotOfLoggedItem } from '../nutrition/logged-window'
 import { mealShare, parseQuantity } from '../../../shared/meal-share'
 import {
   dailyBaseWindowKey,
@@ -830,6 +835,14 @@ export const nutritionPlanService = {
         })
       }
 
+      // The sessions changed since the window was offered. A past day is only recorded.
+      if (!window && dayWindows.length > 0 && dayStartUtc >= getUserLocalDate(timezone)) {
+        throw createError({
+          statusCode: 409,
+          message: `This day has no ${key} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: ${dayWindows.map((other) => resolveWindowKey(other)).join(', ')}.`
+        })
+      }
+
       const windowKey = window ? resolveWindowKey(window) : key
       if (resolved.some((other) => other.key === windowKey)) continue
       resolved.push({ ...assignment, key: windowKey, window })
@@ -973,7 +986,9 @@ export const nutritionPlanService = {
     userId: string,
     startDate: Date,
     endDate: Date,
-    attempt = 1
+    attempt = 1,
+    /** Days that got meals, also in an earlier attempt, which has saved them already. */
+    createdDays = new Set<string>()
   ): Promise<any> {
     // Days are enumerated at UTC midnights: eachDayOfInterval steps host-local midnights,
     // which drifts against the UTC date keys the meals are stored under whenever the server
@@ -1150,6 +1165,13 @@ export const nutritionPlanService = {
         data: pendingCreates,
         skipDuplicates: true
       })
+      for (const meal of pendingCreates) createdDays.add(toDateKey(meal.date))
+    }
+    // Food can already be logged for a window that is still open, also on the day before it.
+    const reconcileCreatedDays = async () => {
+      for (const dateKey of createdDays) {
+        await this.reconcileAfterChange(userId, toDayStartUtc(dateKey))
+      }
     }
 
     // A sub-range regeneration must not wipe the summary of the untouched days. Each plan
@@ -1165,16 +1187,17 @@ export const nutritionPlanService = {
         madeFrom: weekPlan.updatedAt
       })
       if (!saved) {
-        if (attempt === WRITE_ATTEMPTS) throw mealChangedError()
-        return this.generateDraftPlan(userId, startDate, endDate, attempt + 1)
+        if (attempt === WRITE_ATTEMPTS) {
+          await reconcileCreatedDays()
+          throw mealChangedError()
+        }
+        return this.generateDraftPlan(userId, startDate, endDate, attempt + 1, createdDays)
       }
     }
 
-    const createdDays = new Set(pendingCreates.map((meal) => toDateKey(meal.date)))
+    await reconcileCreatedDays()
     for (const dateKey of nutritionByDate.keys()) {
       const day = toDayStartUtc(dateKey)
-      // Food of today can already be logged for a window that is still open.
-      if (createdDays.has(dateKey)) await this.reconcileAfterChange(userId, day)
       try {
         await this.syncNutritionLocksForDate(userId, day)
       } catch (error) {
@@ -1239,10 +1262,11 @@ export const nutritionPlanService = {
         )
         if (!hasNutrients && isHydrationLikeItem(item)) return false
 
-        if (relevantWindow.type === 'DAILY_BASE') {
-          return slotOfLoggedItem(windows, item) === relevantWindow
-        }
-        return creditedWindow(nearbyWindows, item.at) === relevantWindow
+        if (creditedWindowOfItem(windows, item, nearbyWindows) !== relevantWindow) return false
+        // The progress also counts food for the open slot of another meal. It does not complete it.
+        return (
+          relevantWindow.type !== 'DAILY_BASE' || slotOfLoggedItem(windows, item) === relevantWindow
+        )
       }) || null
     )
   },

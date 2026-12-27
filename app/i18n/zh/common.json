@@ -549,6 +549,8 @@
   "sport_rest": "休息",
   "sport_activerecovery": "主动恢复",
   "sport_recovery": "恢复",
+  "sport_wheelchair": "轮椅",
+  "sport_handcycle": "手摇车",
   "sport_note": "备注",
   "sport_other": "其他",
   "enum_note": "备注",

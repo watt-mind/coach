@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { UnrecoverableError } from 'bullmq'
-import type { Integration, Prisma } from '@prisma/client'
+import type { Integration, Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
+import { HIDDEN_RACE } from '../hidden-race'
 import { withoutDeletedSportProfiles } from '../deleted-sport-profiles'
 import {
   fetchIntervalsAthleteProfile,
@@ -34,10 +35,11 @@ import { wellnessRepository } from '../repositories/wellnessRepository'
 import { PROVIDER_RAW_KEYS } from '../wellness-edits'
 import { eventRepository, isUnpublishedEvent } from '../repositories/eventRepository'
 import { keepGoalDeadlines } from '../goal-deadlines'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import { calendarNoteRepository } from '../repositories/calendarNoteRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { athleteMetricsService } from '../athleteMetricsService'
-import { normalizeTSS } from '../normalize-tss'
+import { isDerivedTSS, normalizeTSS, recalculateDerivedTSS } from '../normalize-tss'
 import {
   calculateWorkoutStress,
   recalculateStressAfterDate,
@@ -72,7 +74,12 @@ import { roundToTwoDecimals } from '../number'
 import { summarizePowerFromWatts } from '../power-metrics'
 import { bodyMeasurementService } from './bodyMeasurementService'
 import { NOT_COMPLETED } from '../plan-logic'
-import { discardAdherenceIfRemeasured, MEASURED_SELECT } from '../outdated-adherence'
+import {
+  discardAdherenceIfRemeasured,
+  isMeasuredDifferently,
+  MEASURED_SELECT,
+  type MeasuredWorkout
+} from '../outdated-adherence'
 import { isEstimatedTSS, keepManualEdits } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { WorkoutConverter } from '../workout-converter'
@@ -217,9 +224,14 @@ async function findUnconfirmedRemovals(userId: string): Promise<Set<string>> {
   const removals = await prisma.syncQueue.findMany({
     where: {
       userId,
-      entityType: { in: ['planned_workout', 'racing_event'] },
-      operation: 'DELETE',
-      status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+      OR: [
+        {
+          entityType: { in: ['planned_workout', 'racing_event'] },
+          operation: 'DELETE',
+          status: { in: ['PENDING', 'PROCESSING', 'FAILED'] }
+        },
+        HIDDEN_RACE
+      ]
     },
     select: { payload: true }
   })
@@ -338,17 +350,26 @@ async function requeueOfflineRemovals(userId: string) {
 }
 
 /** The versions of the imported races, to find the ones that change while an import runs. */
-async function readRaceVersions(userId: string) {
+async function readRaceVersions(userId: string, externalIds?: string[]) {
   const races = await prisma.event.findMany({
-    where: { userId, source: 'intervals', externalId: { not: null } },
+    where: {
+      userId,
+      source: 'intervals',
+      externalId: externalIds ? { in: externalIds } : { not: null }
+    },
     select: { externalId: true, updatedAt: true }
   })
   return new Map(races.map((race) => [race.externalId!, race.updatedAt.getTime()]))
 }
 
 /** Whether a race was saved or deleted here since `versions` were read. */
-async function hasRaceChanged(userId: string, externalId: string, versions: Map<string, number>) {
-  const race = await prisma.event.findUnique({
+async function hasRaceChanged(
+  userId: string,
+  externalId: string,
+  versions: Map<string, number>,
+  tx: Prisma.TransactionClient = prisma
+) {
+  const race = await tx.event.findUnique({
     where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
     select: { updatedAt: true }
   })
@@ -889,21 +910,40 @@ async function deleteImportedEvents(
     ...which,
     OR: [{ syncStatus: 'SYNCED' }, { syncStatus: null }]
   } satisfies Prisma.EventWhereInput
-  await prisma.$transaction((tx) =>
-    keepGoalDeadlines(userId, where, () => tx.event.deleteMany({ where }), tx)
+  await prisma.$transaction(
+    (tx) => keepGoalDeadlines(userId, where, () => tx.event.deleteMany({ where }), tx),
+    USER_LOCK_TRANSACTION
   )
 }
 
-/** Saves an imported race, and moves the goal deadlines taken from it, or neither. */
-async function importRace(userId: string, externalId: string, data: object) {
-  await prisma.$transaction((tx) =>
-    keepGoalDeadlines(
+/**
+ * Saves an imported race, and moves the goal deadlines taken from it, or neither. A race that
+ * changed or was deleted here since `versions` were read stays as it is. The saved version takes its
+ * place in `versions`, because one webhook can carry several versions of the same race.
+ */
+async function importRace(
+  userId: string,
+  externalId: string,
+  data: object,
+  versions: Map<string, number>
+) {
+  const seen = { updatedAt: versions.get(externalId) }
+  const saved = await prisma.$transaction(async (tx) => {
+    // Deleting a race waits for this import, or has finished before the check.
+    await lockUser(tx, userId)
+    if (await hasRaceChanged(userId, externalId, versions, tx)) return null
+    await keepGoalDeadlines(
       userId,
       { source: 'intervals', externalId },
-      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx),
+      () => eventRepository.upsertExternal(userId, 'intervals', externalId, data, tx, seen),
       tx
     )
-  )
+    return tx.event.findUnique({
+      where: { userId_source_externalId: { userId, source: 'intervals', externalId } },
+      select: { updatedAt: true }
+    })
+  }, USER_LOCK_TRANSACTION)
+  if (saved) versions.set(externalId, saved.updatedAt.getTime())
 }
 
 /**
@@ -1408,9 +1448,88 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
-    const hadPower =
-      wattsData !== null &&
-      (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).has(workoutId)
+    const storedPower = wattsData
+      ? (await workoutStreamRepository.findWattsByWorkoutIds([workoutId])).get(workoutId)
+      : undefined
+    // If Intervals summary omitted power metrics (common on some running activities),
+    // backfill from the watts stream so downstream AI/context has usable values.
+    const streamPowerSummary = summarizePowerFromWatts(wattsData, timeData)
+    const storedPowerSummary = storedPower
+      ? summarizePowerFromWatts(storedPower.watts, storedPower.time)
+      : null
+    const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
+    await yieldTaskHeartbeat()
+
+    let measured: { before: MeasuredWorkout; after: Workout } | null = null
+    let isLoadOutdated = false
+    // Saved before the streams: storing those checks the elevation gain for a record.
+    if (streamPowerSummary || streamElevationGain !== null) {
+      const workout = await prisma.workout.findUnique({
+        where: { id: workoutId },
+        select: {
+          ...MEASURED_SELECT,
+          maxWatts: true,
+          elevationGain: true,
+          manuallyEditedFields: true
+        }
+      })
+
+      if (workout) {
+        const updateData: Prisma.WorkoutUpdateInput = {}
+
+        if (streamPowerSummary) {
+          for (const field of ['averageWatts', 'maxWatts', 'normalizedPower'] as const) {
+            const stored = workout[field]
+            // A value of the replaced stream goes with it, one of the provider stays.
+            const isFromStoredStream = stored === storedPowerSummary?.[field]
+            if (
+              (!stored || stored <= 0 || isFromStoredStream) &&
+              stored !== streamPowerSummary[field]
+            )
+              updateData[field] = streamPowerSummary[field]
+          }
+        }
+
+        // Prefer stream-derived elevation when valid altitude samples exist.
+        if (
+          streamElevationGain !== null &&
+          workout.elevationGain !== streamElevationGain &&
+          !workout.manuallyEditedFields?.includes('elevationGain')
+        ) {
+          updateData.elevationGain = streamElevationGain
+        }
+
+        // Also when an earlier attempt saved the new power but failed to store the streams
+        const isPowerReplaced =
+          storedPowerSummary !== null &&
+          streamPowerSummary !== null &&
+          (updateData.normalizedPower ?? workout.normalizedPower) ===
+            streamPowerSummary.normalizedPower &&
+          streamPowerSummary.normalizedPower !== storedPowerSummary.normalizedPower
+        const powerBefore = (field: 'averageWatts' | 'normalizedPower') =>
+          isPowerReplaced && workout[field] === streamPowerSummary[field]
+            ? storedPowerSummary[field]
+            : workout[field] || (storedPowerSummary?.[field] ?? null)
+        if (isPowerReplaced) {
+          const record = await prisma.workout.findUnique({ where: { id: workoutId } })
+          isLoadOutdated = record !== null && (await isDerivedTSS(record))
+          if (isLoadOutdated) updateData.intensity = null
+        }
+
+        if (isPowerReplaced || Object.keys(updateData).length > 0) {
+          measured = {
+            // A sync can empty the summary each time, so the stored stream tells what is news.
+            before: {
+              ...workout,
+              averageWatts: powerBefore('averageWatts'),
+              normalizedPower: powerBefore('normalizedPower')
+            },
+            after: await prisma.workout.update({ where: { id: workoutId }, data: updateData })
+          }
+          await yieldTaskHeartbeat()
+        }
+      }
+    }
 
     // Store in database
     await workoutStreamRepository.upsert(workoutId, {
@@ -1443,63 +1562,18 @@ export const IntervalsService = {
     }
     await yieldTaskHeartbeat()
 
-    // If Intervals summary omitted power metrics (common on some running activities),
-    // backfill from the stored watts stream so downstream AI/context has usable values.
-    const streamPowerSummary = summarizePowerFromWatts(wattsData, timeData)
-    const streamElevationGain = computeElevationGainFromAltitudeStream(altitudeData)
-    await yieldTaskHeartbeat()
-
-    if (streamPowerSummary || streamElevationGain !== null) {
-      const workout = await prisma.workout.findUnique({
-        where: { id: workoutId },
-        select: {
-          ...MEASURED_SELECT,
-          maxWatts: true,
-          elevationGain: true,
-          manuallyEditedFields: true
-        }
-      })
-
-      if (workout) {
-        const updateData: {
-          averageWatts?: number
-          maxWatts?: number
-          normalizedPower?: number
-          elevationGain?: number
-        } = {}
-
-        if (streamPowerSummary) {
-          if (!workout.averageWatts || workout.averageWatts <= 0) {
-            updateData.averageWatts = streamPowerSummary.averageWatts
-          }
-
-          if (!workout.maxWatts || workout.maxWatts <= 0) {
-            updateData.maxWatts = streamPowerSummary.maxWatts
-          }
-
-          if (!workout.normalizedPower || workout.normalizedPower <= 0) {
-            updateData.normalizedPower = streamPowerSummary.normalizedPower
-          }
-        }
-
-        // Prefer stream-derived elevation when valid altitude samples exist.
-        if (
-          streamElevationGain !== null &&
-          workout.elevationGain !== streamElevationGain &&
-          !workout.manuallyEditedFields?.includes('elevationGain')
-        ) {
-          updateData.elevationGain = streamElevationGain
-        }
-
-        if (Object.keys(updateData).length > 0) {
-          const updated = await prisma.workout.update({
-            where: { id: workoutId },
-            data: updateData
-          })
-          // A sync can empty the summary each time, so only power from a new stream is news.
-          if (!hadPower) await discardAdherenceIfRemeasured(workout, updated)
-          await yieldTaskHeartbeat()
-        }
+    if (measured) {
+      await discardAdherenceIfRemeasured(measured.before, measured.after)
+      if (storedPowerSummary && isMeasuredDifferently(measured.before, measured.after)) {
+        await workoutRepository.markAnalysisOutdated(workoutId)
+      }
+    }
+    if (measured && isLoadOutdated) {
+      try {
+        await recalculateDerivedTSS(workoutId, userId)
+        await recalculateStressAfterDate(userId, measured.after.date)
+      } catch (error) {
+        console.error(`[IntervalsService] Failed to update the load of workout ${workoutId}`, error)
       }
     }
 
@@ -1968,7 +2042,7 @@ export const IntervalsService = {
         const externalId = planned.id.toString()
         // Its workout can have an unpublished edit, and stays when the race itself was deleted here.
         if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
-          await importRace(userId, externalId, eventData)
+          await importRace(userId, externalId, eventData, raceVersions)
           eventsUpserted++
         }
       } else if (category === 'WORKOUT') {
@@ -2456,6 +2530,8 @@ export const IntervalsService = {
             .map((e: any) => (e?.id != null ? String(e.id) : null))
             .filter((id: string | null): id is string => !!id)
 
+          // Before the removals: a race that is deleted here from now on no longer has its version.
+          const raceVersions = await readRaceVersions(userId, externalIds)
           const existingWorkouts = await prisma.plannedWorkout.findMany({
             where: {
               userId,
@@ -2503,6 +2579,7 @@ export const IntervalsService = {
 
               await deleteImportedPlannedWorkouts(userId, [normalizedNote.externalId])
               await deleteImportedEvents(userId, { externalId: normalizedNote.externalId })
+              raceVersions.delete(normalizedNote.externalId)
               continue
             }
 
@@ -2576,6 +2653,13 @@ export const IntervalsService = {
             }
             keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
+            const isRace = RACING_CATEGORIES.includes(category)
+            if (
+              (isRace || raceVersions.has(normalizedPlanned.externalId)) &&
+              (await hasRaceChanged(userId, normalizedPlanned.externalId, raceVersions))
+            ) {
+              continue
+            }
             await importPlannedWorkout({
               userId,
               existingRecord,
@@ -2588,15 +2672,18 @@ export const IntervalsService = {
               normalizedPlanned.externalId
             ])
 
-            if (RACING_CATEGORIES.includes(category)) {
+            if (isRace) {
               const eventData = racingEventData(planned, normalizedPlanned, category)
 
               const externalId = planned.id.toString()
               if (!removedIds.has(externalId) && !isUnpublishedWorkout(existingRecord)) {
-                await importRace(userId, externalId, eventData)
+                await importRace(userId, externalId, eventData, raceVersions)
               }
             } else if (category === 'WORKOUT') {
               await deleteFormerRacingEvent(userId, normalizedPlanned.externalId)
+              if (await hasRaceChanged(userId, normalizedPlanned.externalId, raceVersions)) {
+                raceVersions.delete(normalizedPlanned.externalId)
+              }
             }
           }
         }

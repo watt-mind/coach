@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
+import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
 import { mergeDashboardSettings } from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
@@ -276,8 +277,8 @@ export const useUserStore = defineStore('user', () => {
   })
 
   const sportTypeGroups: Record<string, string[]> = {
-    ride: ['Ride', 'GravelRide', 'TrackRide', 'MountainBikeRide', 'VirtualRide'],
-    run: ['Run', 'VirtualRun', 'TrailRun'],
+    ride: SPORT_TYPE_GROUPS.Ride,
+    run: SPORT_TYPE_GROUPS.Run,
     swim: ['Swim', 'OpenWaterSwim'],
     ski: ['NordicSki', 'VirtualSki']
   }

@@ -284,7 +284,21 @@ describe('FTP stream storage compatibility', () => {
 
     expect(workoutRepository.getForUser).toHaveBeenCalledWith(
       'user',
-      expect.objectContaining({ where: { type: 'Ride' } })
+      expect.objectContaining({
+        where: {
+          type: {
+            in: [
+              'Ride',
+              'VirtualRide',
+              'GravelRide',
+              'MountainBikeRide',
+              'EBikeRide',
+              'EMountainBikeRide',
+              'TrackRide'
+            ]
+          }
+        }
+      })
     )
   })
 
@@ -342,5 +356,33 @@ describe('FTP stream storage compatibility', () => {
     expect(vi.mocked(workoutRepository.getForUser).mock.calls[0]![1]!.startDate).toEqual(
       new Date(0)
     )
+  })
+
+  it('takes the start, peak and floor from every value, not one per month (CW-1458)', async () => {
+    queryState.query = { months: 'ALL', includeEstimates: 'false' }
+    const ride = (id: string, date: string, ftp: number) => ({
+      id,
+      type: 'Ride',
+      date: new Date(date),
+      durationSec: 3600,
+      ftp
+    })
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce([
+      ride('a', '2026-01-05T12:00:00Z', 250),
+      ride('b', '2026-01-12T12:00:00Z', 320),
+      ride('c', '2026-01-19T12:00:00Z', 260),
+      ride('d', '2026-02-02T12:00:00Z', 200)
+    ] as any)
+    const { default: handler } =
+      await import('../../../../../server/api/performance/ftp-evolution.get')
+
+    const { summary } = await handler({} as any)
+
+    expect(summary).toMatchObject({
+      startingFTP: 250,
+      peakFTP: 320,
+      floorFTP: 200,
+      currentFTP: 280
+    })
   })
 })

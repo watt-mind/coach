@@ -201,6 +201,8 @@
   "highlights_caution": "Prudence",
   "bests_summary_full_case": "Tous",
   "bests_summary_running": "Course à pied",
+  "bests_summary_wheelchair": "Fauteuil roulant",
+  "bests_summary_handcycle": "Handbike",
   "bests_summary_cycling": "Cyclisme",
   "bests_summary_swimming": "Natation",
   "chart_load_failed": "Impossible de charger la courbe de puissance",

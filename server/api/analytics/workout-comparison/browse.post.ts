@@ -1,4 +1,10 @@
+import {
+  selectableSports,
+  selectedSportTypes,
+  sportTypeFilter
+} from '../../../../shared/sport-family'
 import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
+import type { Prisma } from '@prisma/client'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { coachingRepository } from '../../../utils/repositories/coachingRepository'
@@ -52,59 +58,95 @@ export default defineEventHandler(async (event) => {
 
   const search = filters.search?.trim()
 
-  const workouts = await prisma.workout.findMany({
-    where: {
-      userId: { in: selectedAthleteIds },
-      isDuplicate: false,
-      ...(filters.type ? { type: filters.type } : {}),
-      ...(filters.source ? { source: filters.source } : {}),
-      ...(filters.startDate || filters.endDate
-        ? {
-            date: {
-              ...(filters.startDate
-                ? { gte: getStartOfLocalDateUTC(timezone, filters.startDate) }
-                : {}),
-              ...(filters.endDate ? { lte: getEndOfLocalDateUTC(timezone, filters.endDate) } : {})
-            }
+  // Everything but the sport and source, whose choices come from the whole matching history
+  const where: Prisma.WorkoutWhereInput = {
+    userId: { in: selectedAthleteIds },
+    isDuplicate: false,
+    ...(filters.startDate || filters.endDate
+      ? {
+          date: {
+            ...(filters.startDate
+              ? { gte: getStartOfLocalDateUTC(timezone, filters.startDate) }
+              : {}),
+            ...(filters.endDate ? { lte: getEndOfLocalDateUTC(timezone, filters.endDate) } : {})
           }
-        : {}),
-      ...(search
-        ? {
-            OR: [
-              { title: { contains: search, mode: 'insensitive' } },
-              { type: { contains: search, mode: 'insensitive' } },
-              { user: { name: { contains: search, mode: 'insensitive' } } },
-              { user: { email: { contains: search, mode: 'insensitive' } } }
-            ]
+        }
+      : {}),
+    ...(search
+      ? {
+          OR: [
+            { title: { contains: search, mode: 'insensitive' } },
+            { type: { contains: search, mode: 'insensitive' } },
+            { user: { name: { contains: search, mode: 'insensitive' } } },
+            { user: { email: { contains: search, mode: 'insensitive' } } }
+          ]
+        }
+      : {})
+  }
+
+  const [workouts, groups] = await Promise.all([
+    prisma.workout.findMany({
+      where: {
+        ...where,
+        ...sportTypeFilter(filters.type),
+        ...(filters.source ? { source: filters.source } : {})
+      },
+      orderBy: { date: 'desc' },
+      take: filters.limit || 80,
+      select: {
+        id: true,
+        userId: true,
+        date: true,
+        title: true,
+        type: true,
+        source: true,
+        durationSec: true,
+        distanceMeters: true,
+        averageWatts: true,
+        normalizedPower: true,
+        averageHr: true,
+        ...WORKOUT_LOAD_SELECT,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            image: true
           }
-        : {})
-    },
-    orderBy: { date: 'desc' },
-    take: filters.limit || 80,
-    select: {
-      id: true,
-      userId: true,
-      date: true,
-      title: true,
-      type: true,
-      source: true,
-      durationSec: true,
-      distanceMeters: true,
-      averageWatts: true,
-      normalizedPower: true,
-      averageHr: true,
-      ...WORKOUT_LOAD_SELECT,
-      user: {
-        select: {
-          id: true,
-          name: true,
-          image: true
         }
       }
-    }
-  })
+    }),
+    prisma.workout.groupBy({
+      by: ['type', 'source'],
+      where,
+      _count: { _all: true },
+      _max: { date: true }
+    })
+  ])
+
+  const chosenTypes = filters.type ? selectedSportTypes(filters.type) : []
+  const matchesType = (group: (typeof groups)[number]) =>
+    !filters.type || chosenTypes.includes(group.type ?? '')
+  const matchesSource = (group: (typeof groups)[number]) =>
+    !filters.source || group.source === filters.source
+  const newestFirst = [...groups].sort(
+    (a, b) => (b._max.date?.getTime() ?? 0) - (a._max.date?.getTime() ?? 0)
+  )
+  // The chosen value stays a choice, also when nothing matches it any more
+  const choices = (chosen: string | undefined, values: Array<string | null>) =>
+    Array.from(new Set([...values, chosen].filter((value): value is string => Boolean(value))))
 
   return {
+    total: groups
+      .filter((group) => matchesType(group) && matchesSource(group))
+      .reduce((sum, group) => sum + group._count._all, 0),
+    types: choices(
+      filters.type,
+      selectableSports(newestFirst.filter(matchesSource).flatMap((group) => group.type ?? []))
+    ),
+    sources: choices(
+      filters.source,
+      newestFirst.filter(matchesType).map((group) => group.source)
+    ),
     athletes: [
       {
         id: user.id,

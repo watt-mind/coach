@@ -1,7 +1,12 @@
 import { createError } from 'h3'
 import { prisma } from '../db'
 import { getUserLocalDate, getUserTimezone } from '../date'
-import { findPlanWorkoutIds, relinkPlanWorkouts, shiftUpcomingWorkouts } from '../plan-logic'
+import {
+  findPlanWorkoutIds,
+  relinkPlanWorkouts,
+  shiftUpcomingWorkouts,
+  trackPlanFueling
+} from '../plan-logic'
 import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -20,6 +25,7 @@ import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../repositories/trainingWeekRepository'
+import { lockUser } from '../user-lock'
 
 export interface PlanSettings {
   volumeHours?: number
@@ -105,8 +111,10 @@ export const planService = {
     const rampBaseMinutes = await getRampBaseMinutes(userId)
 
     let queuedRemovals = 0
+    const refreshFueling = await trackPlanFueling(userId, planId, today)
     const movedPublishedIds = await prisma.$transaction(
       async (tx) => {
+        await lockUser(tx, userId)
         // Block generation and block edits replace the weeks, so wait for those to finish
         await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} FOR UPDATE`
 
@@ -322,6 +330,7 @@ export const planService = {
       { timeout: 20000 }
     )
 
+    await refreshFueling()
     await processQueuedRemovals(queuedRemovals)
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
 

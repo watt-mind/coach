@@ -72,6 +72,21 @@ describe('POST /api/nutrition/analyze-all', () => {
     })
   })
 
+  it('does not let the days that failed fill every batch', async () => {
+    mocks.findMany.mockResolvedValue([
+      ...Array.from({ length: 10 }, (_, i) => day(`failed-${i}`, 'FAILED', i)),
+      day('older', 'NOT_STARTED', 60)
+    ])
+
+    await post()
+
+    // The one never tried first, then the failed ones that waited longest
+    expect(mocks.dispatch.mock.calls.map((call) => call[1].nutritionId)).toEqual([
+      'older',
+      ...Array.from({ length: 9 }, (_, i) => `failed-${9 - i}`)
+    ])
+  })
+
   it('leaves a day to the request that claimed it first', async () => {
     mocks.findMany.mockResolvedValue([day('new', 'NOT_STARTED')])
     mocks.claim.mockResolvedValue({ count: 0 })

@@ -213,8 +213,8 @@
   const showHistory = ref(false)
 
   const hasMoved = computed(() => {
-    const { currentFTP, startingFTP, peakFTP } = ftpData.value?.summary ?? {}
-    return currentFTP !== startingFTP || peakFTP !== startingFTP
+    const { currentFTP, startingFTP, peakFTP, floorFTP } = ftpData.value?.summary ?? {}
+    return currentFTP !== startingFTP || peakFTP !== startingFTP || floorFTP !== startingFTP
   })
 
   const statement = computed(() => {
@@ -241,7 +241,7 @@
   const stats = computed(() => [
     { label: t.value('ftp_current'), value: ftpData.value?.summary.currentFTP },
     { label: t.value('ftp_peak'), value: ftpData.value?.summary.peakFTP },
-    { label: t.value('ftp_floor'), value: ftpData.value?.summary.startingFTP }
+    { label: t.value('ftp_floor'), value: ftpData.value?.summary.floorFTP }
   ])
 
   // One line, and only when the value needs checking.

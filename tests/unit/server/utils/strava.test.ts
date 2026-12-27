@@ -346,3 +346,15 @@ describe('Strava event confirmation', () => {
     })
   })
 })
+
+it.each([
+  ['VirtualRide', 'Ride'],
+  ['GravelRide', 'Ride'],
+  ['TrailRun', 'Run']
+])('keeps %s and its sport family', async (variant, family) => {
+  const { normalizeStravaSportType } = await import('../../../../server/utils/strava')
+  const { sportFamily } = await import('../../../../shared/sport-family')
+  const type = normalizeStravaSportType(variant, family)
+  expect(type).toBe(variant)
+  expect(sportFamily(type)).toBe(family)
+})

@@ -201,6 +201,8 @@
   "highlights_caution": "Осторожно",
   "bests_summary_full_case": "Все",
   "bests_summary_running": "Бег",
+  "bests_summary_wheelchair": "Коляска",
+  "bests_summary_handcycle": "Хендбайк",
   "bests_summary_cycling": "Велоспорт",
   "bests_summary_swimming": "Плавание",
   "chart_load_failed": "Не удалось загрузить кривую мощности",

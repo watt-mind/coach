@@ -16,6 +16,8 @@ import { transformHistoryToCoreMessages } from './ai-history'
 import { normalizeCoreMessagesForGemini } from './chat/core-message-normalizer'
 import { sanitizeCoreMessagesForToolApprovals } from '../api/chat/sanitize-tool-approval'
 import { checkQuota } from './quotas/engine'
+import { composeChatSystemInstruction } from './chat/system-instruction'
+import { wrapChatToolsForExecution } from './chat/tool-execution'
 
 const APPROVAL_NEEDED_REPLY =
   "This needs your approval, which Telegram can't show, so I haven't done it. Ask me again in the chat of the web or mobile app."
@@ -326,6 +328,10 @@ async function answerMessage(
     roomId = existingRoom.id
   }
 
+  const roomMetadata = shouldCreateNewRoom
+    ? null
+    : (existingRoom.metadata as Record<string, any> | null)
+
   // 4. Handle Authenticated Commands
   if (text === '/help') {
     const helpText = [
@@ -388,10 +394,19 @@ async function answerMessage(
     const {
       google,
       modelName,
-      tools: allTools,
-      systemInstruction: baseSystemInstruction,
+      tools: preparedTools,
+      systemInstruction: athleteInstruction,
       aiSettings
     } = prepared
+    // Makes the same change only once per message, as the web chat does.
+    const allTools = wrapChatToolsForExecution(preparedTools as any) as typeof preparedTools
+    const baseSystemInstruction = await composeChatSystemInstruction({
+      userId,
+      roomId,
+      roomMetadata,
+      memoryEnabled: !!aiSettings?.aiMemoryEnabled,
+      baseSystemInstruction: athleteInstruction
+    })
 
     const expandedHistory = boundMessagesForModel(
       await signChatMessages(expandStoredChatMessages(history.reverse()), userId)
@@ -404,6 +419,7 @@ async function answerMessage(
       const routedSkillSelection = await classifyChatSkills({
         userId,
         messages: expandedHistory,
+        roomMetadata,
         requireToolApproval: !!aiSettings.aiRequireToolApproval,
         nutritionTrackingEnabled: aiSettings.nutritionTrackingEnabled !== false
       })

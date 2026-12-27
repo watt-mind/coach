@@ -41,6 +41,10 @@ vi.mock('../../../../../server/utils/db', () => {
     return row ? { ...row } : null
   }
   const client: any = {
+    user: {
+      findUnique: vi.fn(async () => ({ personalBestsBackfilledAt: null })),
+      update: vi.fn(async () => ({ updatedAt: new Date() }))
+    },
     fitFile: { deleteMany: vi.fn() },
     $queryRaw: vi.fn(async () => []),
     personalBest: { findMany: vi.fn(async () => []), updateMany: vi.fn() },

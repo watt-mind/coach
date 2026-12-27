@@ -10,12 +10,13 @@ const calendarText = readFileSync(
 )
 
 describe('activity load in the list and table (CW-1221)', () => {
-  it('uses the same completion check for both mobile week totals, including zero', () => {
-    expect(page.replace(/\s+/g, ' ')).toContain(
-      'summary.hasCompleted ? summary.duration : summary.targetDuration'
+  it('shows both mobile week totals against the plan, not the plan as done (CW-1455)', () => {
+    const text = page.replace(/\s+/g, ' ')
+    expect(text).toContain(
+      'weekTotalText( summary.duration, summary.targetDuration, isWeekAhead(summary, isPastWeek(week)),'
     )
-    expect(page.replace(/\s+/g, ' ')).toContain(
-      'summary.hasCompleted ? summary.tss : summary.targetTss'
+    expect(text).toContain(
+      'weekTotalText( summary.tss, summary.targetTss, isWeekAhead(summary, isPastWeek(week)),'
     )
   })
   it('counts the same load as the calendar cells and week totals', () => {

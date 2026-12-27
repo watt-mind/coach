@@ -2,8 +2,12 @@ import { calculatePowerZones, calculateHrZones, identifyZone, type Zone } from '
 import { paceToMps } from '../../shared/pace-units'
 import {
   MIN_PAUSE_GAP_SEC,
+  averageByTime,
   estimatePauseGapSeconds,
-  sampleCadenceSeconds
+  hasUsableClock,
+  sampleCadenceSeconds,
+  sampleClock,
+  sampleCoverageSeconds
 } from '../../shared/sample-clock'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
 import {
@@ -2505,55 +2509,12 @@ function detectIntervalsFromPlannedSteps(
     .filter((interval) => interval.duration > 0)
 }
 
-export { MIN_PAUSE_GAP_SEC, estimatePauseGapSeconds }
-
-/** False when the clock stands still or runs behind for more than a few samples. */
-function hasUsableClock(times: number[]): boolean {
-  let latest = -Infinity
-  let behind = 0
-  let stalled = 0
-  for (const value of times) {
-    if (value > latest) {
-      latest = value
-      stalled = 0
-      continue
-    }
-    if (value < latest) behind++
-    if (++stalled > 10) return false
-  }
-  return behind <= times.length * 0.01
-}
-
-/**
- * The seconds each sample stands for, by the same rules as `findBestWindows`: the time since the
- * previous sample, one normal step for the first and for the one that ends a pause. `pauses` holds
- * the rest of the pause that ends at a sample, 0 for the others.
- */
-export function sampleClock(times: number[]): { seconds: number[]; pauses: number[] } {
-  const pauses = times.map(() => 0)
-  const step = sampleCadenceSeconds(times)
-  if (!hasUsableClock(times) || (step === 0 && times.length > 1)) {
-    return { seconds: times.map(() => 1), pauses }
-  }
-
-  const first = step || 1
-  const pauseAfter = estimatePauseGapSeconds(times)
-  let previous: number | null = null
-
-  const seconds = times.map((time, i) => {
-    if (!Number.isFinite(time) || (previous !== null && time <= previous)) return 0
-    const gap: number = previous === null ? first : time - previous
-    previous = time
-    if (gap <= pauseAfter) return gap
-    pauses[i] = gap - first
-    return first
-  })
-  return { seconds, pauses }
-}
-
-/** The seconds each sample stands for, see `sampleClock`. */
-export function sampleCoverageSeconds(times: number[]): number[] {
-  return sampleClock(times).seconds
+export {
+  MIN_PAUSE_GAP_SEC,
+  averageByTime,
+  estimatePauseGapSeconds,
+  sampleClock,
+  sampleCoverageSeconds
 }
 
 /** The index at which the second half of the recorded time starts. */
@@ -2565,19 +2526,6 @@ export function halfTimeIndex(seconds: number[]): number {
     elapsed += seconds[i]!
   }
   return seconds.length
-}
-
-/** The average of samples that each stand for a number of seconds, or null without any. */
-export function averageByTime(values: number[], seconds: number[]): number | null {
-  let sum = 0
-  let total = 0
-  for (let i = 0; i < values.length; i++) {
-    const weight = seconds[i] ?? 0
-    if (!Number.isFinite(values[i]) || weight <= 0) continue
-    sum += values[i]! * weight
-    total += weight
-  }
-  return total > 0 ? sum / total : null
 }
 
 export interface BestWindow {
@@ -3158,9 +3106,10 @@ function createIntervalObj(
  */
 export function calculateHeartRateRecovery(
   times: number[],
-  hrValues: number[]
+  recordedHr: number[]
 ): { peakHr: number; peakTime: number; recoveryHr: number; drops: number } | null {
-  if (!hrValues || hrValues.length === 0) return null
+  if (!recordedHr || recordedHr.length === 0) return null
+  const hrValues = replaceImplausibleHeartRate(recordedHr)
 
   // Find max HR index
   let maxHr = -Infinity
@@ -3213,15 +3162,24 @@ function heartRateAfter(
   return closest
 }
 
+/** How long the heart rate takes to settle, in minutes. Decoupling is measured after it. */
+export function decouplingWarmupMinutes(
+  sportSettings: { warmupTime?: number | null } | null | undefined
+): number {
+  return Math.min(15, Math.max(10, Number(sportSettings?.warmupTime || 10)))
+}
+
 /**
  * Calculate Aerobic Decoupling (Pw:HR)
  * Measures aerobic endurance by comparing Efficiency Factor (Power/HR)
- * in the first half vs second half of the data.
+ * in the first half vs second half of the data. For a whole workout, `skipSeconds` leaves out its
+ * warm-up. With speed instead of power, `workAbove` is the speed of standing still.
  */
 export function calculateAerobicDecoupling(
   times: number[],
   powerValues: number[],
-  hrValues: number[]
+  hrValues: number[],
+  { skipSeconds = 0, workAbove = 10 }: { skipSeconds?: number; workAbove?: number } = {}
 ): number | null {
   if (!powerValues || !hrValues || powerValues.length !== hrValues.length) return null
 
@@ -3235,10 +3193,12 @@ export function calculateAerobicDecoupling(
   const power: number[] = []
   const hr: number[] = []
   const seconds: number[] = []
+  const start = (times?.[0] ?? 0) + skipSeconds
   for (let i = 0; i < powerValues.length; i++) {
+    if (skipSeconds > 0 && (times?.[i] ?? i) < start) continue
     const p = powerValues[i]
     const h = hrValues[i]
-    if (p !== undefined && h !== undefined && p > 10 && h > 40) {
+    if (p !== undefined && h !== undefined && p > workAbove && h > 40) {
       power.push(p)
       hr.push(h)
       seconds.push(covered[i]!)
@@ -3269,15 +3229,17 @@ export function calculateAerobicDecoupling(
 
 /**
  * Calculate Coasting Statistics
- * Measures time spent not pedaling while moving.
+ * Measures time spent not pedaling while moving. Time in which the power meter was off, null in
+ * `powerValues`, only counts while the cadence shows pedalling.
  */
 export function calculateCoastingStats(
   times: number[],
-  powerValues: number[],
+  powerValues: (number | null)[],
   cadenceValues: number[],
-  velocityValues?: number[]
+  velocityValues?: number[],
+  /** For a segment, in which a cadence sensor can read nothing but zeros. */
+  hasCadence = cadenceValues?.some((value) => value > 0)
 ): { totalTime: number; percentTime: number; eventCount: number } {
-  const hasCadence = cadenceValues?.some((value) => value > 0)
   const length = powerValues?.length || (hasCadence ? cadenceValues.length : 0)
   if (length === 0) {
     return { totalTime: 0, percentTime: 0, eventCount: 0 }
@@ -3302,6 +3264,11 @@ export function calculateCoastingStats(
     const c = hasCadence ? cadenceValues[i] : undefined
     const v = hasVelocity ? velocityValues[i] : 5 // Assume moving if no velocity stream
     const seconds = covered[i] ?? 0
+    // Zero cadence tells nothing here, because it often comes from the same meter
+    if (p === null && !(c !== undefined && c > minCadence)) {
+      inCoasting = false
+      continue
+    }
     recordedTime += seconds
     if (i > 0 && times[i]! - times[i - 1]! > pauseAfter) inCoasting = false
 
@@ -3343,7 +3310,11 @@ export interface Surge {
  * Detect "Matches" (Surges) and their cost
  * Identifies efforts > threshold (e.g. 120% FTP) and analyzes subsequent fade.
  */
-export function detectSurgesAndFades(times: number[], powerValues: number[], ftp: number): Surge[] {
+export function detectSurgesAndFades(
+  times: number[],
+  powerValues: (number | null)[],
+  ftp: number
+): Surge[] {
   if (!powerValues || !ftp || ftp === 0) return []
 
   const surgeThreshold = ftp * 1.2 // 120% FTP
@@ -3364,6 +3335,8 @@ export function detectSurgesAndFades(times: number[], powerValues: number[], ftp
       const weight = Math.min(seconds[i]!, recoveryWindow - elapsed)
       if (weight <= 0) continue
       elapsed += weight
+      // The power meter was off
+      if (powerValues[i] === null) continue
       covered += weight
       sum += (powerValues[i] || 0) * weight
     }
@@ -3422,10 +3395,11 @@ interface RecoveryRate {
  */
 export function calculateRecoveryRateTrend(
   times: number[],
-  hrStream: number[],
+  recordedHr: number[],
   intervals: Interval[]
 ): RecoveryRate[] {
-  if (!hrStream || hrStream.length === 0 || !intervals) return []
+  if (!recordedHr || recordedHr.length === 0 || !intervals) return []
+  const hrStream = replaceImplausibleHeartRate(recordedHr)
 
   const workIntervals = intervals.filter((i) => i.type === 'WORK')
   const results: RecoveryRate[] = []

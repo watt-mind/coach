@@ -8,6 +8,7 @@ import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { NOT_COMPLETED } from './plan-logic'
 import { updateWorkoutOfRace } from './planned-workout-service'
 import { eventRepository } from './repositories/eventRepository'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 type EventInput = Omit<Prisma.EventUncheckedCreateInput, 'id' | 'userId' | 'goals'> & {
   date: Date
@@ -41,14 +42,16 @@ async function lockWorkoutOfRace(
     WHERE "userId" = ${userId} AND "externalId" = ${race.externalId} ORDER BY "id" FOR UPDATE`
 }
 
-async function calendarChanged(userId: string, days: Date[]) {
-  if (days.length === 0) return
-  await publishActivityEvent(userId, {
-    scope: 'calendar',
-    entityType: 'planned_workout',
-    reason: 'updated'
-  })
-  await refreshStoredFuelingPlans(userId, days, 'EventChange')
+/** `raceDays` are those of the event itself, which are fueled for it also without a workout. */
+async function calendarChanged(userId: string, workoutDays: Date[], raceDays: Date[]) {
+  if (workoutDays.length > 0) {
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'planned_workout',
+      reason: 'updated'
+    })
+  }
+  await refreshStoredFuelingPlans(userId, [...workoutDays, ...raceDays], 'EventChange')
 }
 
 /**
@@ -94,42 +97,51 @@ export async function createEventForUser(userId: string, input: EventInput, id?:
   }
   let created: Event
   try {
-    created = await prisma.$transaction((tx) =>
-      keepGoalDeadlines(
-        userId,
-        null,
-        () => eventRepository.create(userId, data, tx),
-        tx,
-        input.goalIds
-      )
+    created = await prisma.$transaction(
+      (tx) =>
+        keepGoalDeadlines(
+          userId,
+          null,
+          () => eventRepository.create(userId, data, tx),
+          tx,
+          input.goalIds
+        ),
+      USER_LOCK_TRANSACTION
     )
   } catch (error: any) {
     // The same request arrived twice at once.
     if (!id || error?.code !== 'P2002') throw error
     return repeatCreation(userId, id, input)
   }
+  await calendarChanged(userId, [], [created.date])
   return publishEvent(userId, created, 'CREATE')
 }
 
 /**
  * Changes an event together with everything that follows it: the goal and plan deadlines, and the
  * workout on the calendar of an imported race. With `seenAt`, an event changed since is refused.
+ * Without `publish`, Intervals.icu does not hear of the change.
  */
 export async function updateEventForUser(
   userId: string,
   id: string,
   input: Partial<EventInput>,
-  seenAt?: Date
+  seenAt?: Date,
+  { publish = true }: { publish?: boolean } = {}
 ) {
   const isConnected = await hasIntervals(userId)
-  const { updated, changedDays } = await prisma.$transaction(async (tx) => {
+  const { before, updated, changedDays } = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     await lockWorkoutOfRace(tx, userId, await tx.event.findUnique({ where: { id } }))
     // Read after the lock, which may have waited for another change of the race.
     const before = await tx.event.findUnique({ where: { id } })
     // A race from another source, such as the public catalog, keeps its identity there. One from
     // Intervals.icu waits also without a connection: importing it again must not undo the edit.
     const isPublishable = before?.source ? before.source === 'intervals' : isConnected
-    const data = { ...input, syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' }
+    const data = {
+      ...input,
+      ...(publish && { syncStatus: isPublishable ? 'PENDING' : 'LOCAL_ONLY' })
+    }
     const updated = await keepGoalDeadlines(
       userId,
       { id },
@@ -138,12 +150,18 @@ export async function updateEventForUser(
       input.goalIds
     )
     return {
+      before,
       updated,
       changedDays: before ? await updateWorkoutOfRace(tx, userId, before, updated) : []
     }
-  })
-  await calendarChanged(userId, changedDays)
+  }, USER_LOCK_TRANSACTION)
+  await calendarChanged(
+    userId,
+    changedDays,
+    [before, updated].flatMap((event) => event?.date ?? [])
+  )
 
+  if (!publish) return updated
   return publishEvent(userId, updated, isIntervalsEventId(updated.externalId) ? 'UPDATE' : 'CREATE')
 }
 
@@ -154,6 +172,7 @@ export async function deleteEventForUser(userId: string, event: Event) {
   if (isImported) await syncEventToIntervals('DELETE', event, userId)
 
   const removedDays = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
     await lockWorkoutOfRace(tx, userId, event)
     await keepGoalDeadlines(
       userId,
@@ -166,6 +185,6 @@ export async function deleteEventForUser(userId: string, event: Event) {
     const workouts = await tx.plannedWorkout.findMany({ where, select: { date: true } })
     await tx.plannedWorkout.deleteMany({ where })
     return workouts.map(({ date }) => date)
-  })
-  await calendarChanged(userId, removedDays)
+  }, USER_LOCK_TRANSACTION)
+  await calendarChanged(userId, removedDays, [event.date])
 }

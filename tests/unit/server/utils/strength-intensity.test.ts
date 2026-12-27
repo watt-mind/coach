@@ -51,6 +51,22 @@ describe('strength intensity references', () => {
     ])
   })
 
+  it('takes the latest set of an exercise that comes twice in a workout', () => {
+    const set = {
+      exerciseName: 'Back Squat',
+      reps: 5,
+      weight: 100,
+      weightUnit: 'kg',
+      performedAt: new Date('2026-08-20')
+    }
+    const references = buildStrengthIntensityReferences([
+      { ...set, rpe: 10, exerciseOrder: 2, setOrder: 0 },
+      { ...set, rpe: 7, exerciseOrder: 0, setOrder: 2 }
+    ])
+
+    expect(references[0]).toMatchObject({ latestRpe: 10, progressionAdjustment: -0.025 })
+  })
+
   it('uses the last ordered set RPE deterministically within the latest workout', () => {
     const references = buildStrengthIntensityReferences([
       {

@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({ remove: vi.fn(async () => ({ deleted: { count: 0 }
 
 vi.mock('../../../../server/utils/db', () => {
   const prisma: any = {
+    $queryRaw: vi.fn(),
     event: { findMany: vi.fn(async () => [{ externalId: '104' }]) },
     integration: { findFirst: vi.fn(async () => null) },
     plannedWorkout: { findMany: vi.fn(async () => []), createMany: vi.fn() }

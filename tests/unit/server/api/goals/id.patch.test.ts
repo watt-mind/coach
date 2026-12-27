@@ -36,6 +36,7 @@ vi.mock('../../../../../server/utils/db', () => ({
       create: vi.fn()
     },
     trainingPlan: { findMany: vi.fn().mockResolvedValue([]), update: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   }
 }))

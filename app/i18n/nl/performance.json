@@ -201,6 +201,8 @@
   "highlights_caution": "Let op",
   "bests_summary_full_case": "Alle",
   "bests_summary_running": "Hardlopen",
+  "bests_summary_wheelchair": "Rolstoel",
+  "bests_summary_handcycle": "Handbike",
   "bests_summary_cycling": "Fietsen",
   "bests_summary_swimming": "Zwemmen",
   "chart_load_failed": "Vermogenscurve laden mislukt",

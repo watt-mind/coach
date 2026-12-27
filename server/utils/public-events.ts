@@ -1,9 +1,11 @@
-import type { PublicEvent } from '@prisma/client'
+import { USER_LOCK_TRANSACTION } from './user-lock'
+import type { Prisma, PublicEvent } from '@prisma/client'
 import { prisma } from './db'
 import { eventLastDay } from '../../shared/event-dates'
 import { isValidSlug, normalizeSlug } from '../../shared/slug'
 import { eventRepository } from './repositories/eventRepository'
 import { keepGoalDeadlines } from './goal-deadlines'
+import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 
 export const PUBLIC_EVENT_SOURCE = 'coachwatts_catalog'
 
@@ -176,7 +178,7 @@ export async function joinPublicEventAsGoal(
   const priority = options.priority ?? 'HIGH'
   const phase = options.phase ?? 'BUILD'
 
-  return prisma.$transaction(async (tx) => {
+  const joined = await prisma.$transaction(async (tx) => {
     const where = {
       userId_source_externalId: {
         userId,
@@ -184,6 +186,38 @@ export async function joinPublicEventAsGoal(
         externalId: publicEvent.id
       }
     }
+    const joinedGoal = {
+      goals: {
+        where: { userId, type: 'EVENT', status: { not: 'ARCHIVED' } },
+        take: 1
+      }
+    } satisfies Prisma.EventInclude
+    const alreadyJoined = (
+      userEvent: Prisma.EventGetPayload<{ include: typeof joinedGoal }> | null
+    ) => {
+      const goal = userEvent?.goals[0]
+      if (!userEvent || !goal) return null
+      return {
+        status: 'ALREADY_JOINED' as const,
+        event: {
+          id: userEvent.id,
+          title: userEvent.title,
+          date: userEvent.date.toISOString()
+        },
+        goal: {
+          id: goal.id,
+          title: goal.title,
+          priority: goal.priority,
+          phase: goal.phase
+        },
+        message: 'Already in your Coach Watts goals'
+      }
+    }
+
+    // The athlete may have changed the race since joining, so joining again leaves it alone.
+    const repeated = alreadyJoined(await tx.event.findUnique({ where, include: joinedGoal }))
+    if (repeated) return repeated
+
     // The catalog keeps noon; an athlete's race is a calendar day at UTC midnight.
     const eventDay = startOfUtcDay(publicEvent.date)
     const userEvent = await keepGoalDeadlines(
@@ -233,34 +267,14 @@ export async function joinPublicEventAsGoal(
             isPublic: false,
             syncStatus: 'SYNCED'
           },
-          include: {
-            goals: {
-              where: { userId, type: 'EVENT', status: { not: 'ARCHIVED' } },
-              take: 1
-            }
-          }
+          include: joinedGoal
         }),
       tx
     )
 
-    const existingGoal = userEvent.goals[0]
-    if (existingGoal) {
-      return {
-        status: 'ALREADY_JOINED' as const,
-        event: {
-          id: userEvent.id,
-          title: userEvent.title,
-          date: userEvent.date.toISOString()
-        },
-        goal: {
-          id: existingGoal.id,
-          title: existingGoal.title,
-          priority: existingGoal.priority,
-          phase: existingGoal.phase
-        },
-        message: 'Already in your Coach Watts goals'
-      }
-    }
+    // The same request arrived twice at once.
+    const joinedMeanwhile = alreadyJoined(userEvent)
+    if (joinedMeanwhile) return joinedMeanwhile
 
     const goal = await tx.goal.create({
       data: {
@@ -293,5 +307,7 @@ export async function joinPublicEventAsGoal(
       },
       message: 'Event added to your Coach Watts training goals'
     }
-  })
+  }, USER_LOCK_TRANSACTION)
+  await refreshStoredFuelingPlans(userId, [new Date(joined.event.date)], 'PublicEventJoin')
+  return joined
 }

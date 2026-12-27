@@ -329,7 +329,7 @@
           <div v-if="!isNote">
             <component
               :is="workoutViewComponent"
-              v-if="workout.structuredWorkout"
+              v-if="workout.structuredWorkout || isBuildingByHand"
               v-model:steps-tab="activeStepsTab"
               :workout="editedWorkout || workout"
               :user-ftp="userFtp"
@@ -372,6 +372,21 @@
                   "
                 >
                   {{ generating ? t('detail_generating') : t('detail_build_structure') }}
+                </UButton>
+                <UButton
+                  v-if="isStrengthWorkout"
+                  class="ms-2"
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  :disabled="generating"
+                  @click="
+                    () => {
+                      activeStepsTab = 'edit'
+                    }
+                  "
+                >
+                  {{ t('editor_add_exercise') }}
                 </UButton>
               </div>
             </div>
@@ -1368,6 +1383,10 @@
     plannedWorkoutView(workout.value?.type, workout.value?.structuredWorkout)
   )
   const isStrengthWorkout = computed(() => workoutView.value === 'strength')
+  // The strength editor also starts from nothing.
+  const isBuildingByHand = computed(
+    () => isStrengthWorkout.value && activeStepsTab.value === 'edit'
+  )
   const workoutViewComponent = computed(
     () =>
       ({ strength: StrengthView, run: RunView, swim: SwimView, ride: RideView })[workoutView.value]
@@ -1862,11 +1881,7 @@
     }
 
     // Edit Structure action
-    if (
-      workout.value &&
-      !isNote.value &&
-      (!isStrengthWorkout.value || workout.value.structuredWorkout)
-    ) {
+    if (workout.value && !isNote.value) {
       items.push({
         label: t.value('detail_menu_edit_structure'),
         onSelect: () => {

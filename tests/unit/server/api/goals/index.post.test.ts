@@ -273,13 +273,17 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
     })
 
     it('finds the race again, also when the goal was not saved', async () => {
-      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id } as any)
+      const createdAt = new Date('2026-08-01T10:00:00Z')
+      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, createdAt } as any)
+      vi.mocked(updateEventForUser).mockResolvedValue({} as any)
       await postRace()
       expect(prisma.event.create).not.toHaveBeenCalled()
       expect(updateEventForUser).toHaveBeenCalledWith(
         'user-1',
         id,
-        expect.objectContaining({ title: 'New race' })
+        expect.objectContaining({ title: 'New race', updatedAt: createdAt }),
+        // An edit since then has another version, and is kept
+        createdAt
       )
       expect(vi.mocked(prisma.goal.create).mock.calls[0]![0].data).toMatchObject({
         events: { connect: [{ id }] }
@@ -294,6 +298,54 @@ describe('POST /api/goals with an id chosen by the client (CW-1428)', () => {
         Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
       )
       await expect(postRace()).resolves.toMatchObject({ goal: { id } })
+    })
+  })
+
+  describe('while the goal is edited (CW-1460)', () => {
+    const at = new Date('2026-08-01T10:00:00Z')
+    const created = { id, userId: 'user-1', title: 'Routine', createdAt: at, updatedAt: at }
+    const edited = { ...created, title: 'Edited', updatedAt: new Date('2026-08-01T10:05:00Z') }
+    const missing = Object.assign(new Error('Record not found'), { code: 'P2025' })
+
+    it('answers with the edited goal when the edit comes first', async () => {
+      vi.mocked(prisma.goal.findUnique)
+        .mockResolvedValueOnce(created as any)
+        .mockResolvedValueOnce(edited as any)
+      vi.mocked(prisma.goal.update).mockRejectedValueOnce(missing)
+
+      await expect(post()).resolves.toMatchObject({ goal: { title: 'Edited' } })
+      expect(vi.mocked(prisma.goal.update).mock.calls[0]![0].where).toMatchObject({ updatedAt: at })
+    })
+
+    it('does so too when the request arrived twice at once', async () => {
+      vi.mocked(prisma.goal.findUnique)
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(edited as any)
+      vi.mocked(prisma.goal.create).mockRejectedValue(
+        Object.assign(new Error('Unique constraint failed'), { code: 'P2002' })
+      )
+
+      await expect(post()).resolves.toMatchObject({ goal: { title: 'Edited' } })
+      expect(prisma.goal.update).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['applies the form after its race moved the deadline', created.title, 1],
+      ['leaves a goal alone that was edited while its race was saved', 'Edited', 0]
+    ])('%s', async (_name, title, updates) => {
+      vi.mocked(prisma.event.findFirst).mockResolvedValue({ id, createdAt: at } as any)
+      vi.mocked(prisma.event.findMany).mockResolvedValue([{ date: at, endDate: null }] as any)
+      vi.mocked(updateEventForUser).mockResolvedValue({} as any)
+      vi.mocked(prisma.goal.findUnique)
+        .mockResolvedValueOnce(created as any)
+        .mockResolvedValueOnce({ ...edited, title } as any)
+      const eventData = { title: 'Race', date: '2026-09-02T00:00:00.000Z' }
+
+      await (
+        await getHandler()
+      )({ body: { id, type: 'EVENT', title: 'Race', eventData } } as any)
+
+      expect(prisma.goal.update).toHaveBeenCalledTimes(updates)
     })
   })
 

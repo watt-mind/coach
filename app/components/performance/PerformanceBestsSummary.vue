@@ -51,14 +51,18 @@
   const PREFERRED: Record<string, string[]> = {
     RUN: ['RUN_5K', 'RUN_1K', 'RUN_POWER_20M'],
     CYCLE: ['POWER_20M', 'POWER_60M'],
-    SWIM: []
+    SWIM: [],
+    WHEELCHAIR: ['WHEELCHAIR_POWER_20M'],
+    HANDCYCLE: ['HANDCYCLE_POWER_20M']
   }
 
   const summaryItems = computed(() => {
     const categories = [
       { id: 'RUN', label: t.value('bests_summary_running') },
       { id: 'CYCLE', label: t.value('bests_summary_cycling') },
-      { id: 'SWIM', label: t.value('bests_summary_swimming') }
+      { id: 'SWIM', label: t.value('bests_summary_swimming') },
+      { id: 'WHEELCHAIR', label: t.value('bests_summary_wheelchair') },
+      { id: 'HANDCYCLE', label: t.value('bests_summary_handcycle') }
     ]
     return categories.flatMap((category) => {
       const bests = props.personalBests.filter((pb) => pb.category === category.id)

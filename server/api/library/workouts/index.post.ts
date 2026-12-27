@@ -1,4 +1,4 @@
-import { recalculateTemplateLoad } from '../../../utils/template-load'
+import { markHandSetLoad, recalculateTemplateLoad } from '../../../utils/template-load'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import {
@@ -108,14 +108,19 @@ export default defineEventHandler(async (event) => {
       collectStrengthExercises(data.structuredWorkout),
       isStrengthRoutine(data.structuredWorkout) ? data.durationSec : null
     )
-    if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
+    if (data.tss === 0) data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+    else if (!data.tss && strengthMetrics.tss > 0) data.tss = strengthMetrics.tss
     if (!data.workIntensity && strengthMetrics.workIntensity !== null) {
       data.workIntensity = strengthMetrics.workIntensity
     }
   }
 
   // Interval steps give their load too, so that a plan shows it as soon as the session is added.
-  if (!data.tss && hasTemplateSteps(data.structuredWorkout)) {
+  if (
+    !data.tss &&
+    !data.structuredWorkout?.isLoadHandSet &&
+    hasTemplateSteps(data.structuredWorkout)
+  ) {
     const { load } = await recalculateTemplateLoad(
       { type: data.type },
       { type: data.type, structuredWorkout: data.structuredWorkout },

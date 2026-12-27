@@ -3,7 +3,11 @@
   import { useTranslate } from '@tolgee/vue'
   import { chartUnitForField } from '~/utils/display-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
-  import { resolveChartOverlays, type AnalyticsOverlayType } from '~/utils/analytics-presets'
+  import {
+    resolveChartMetrics,
+    resolveChartOverlays,
+    type AnalyticsOverlayType
+  } from '~/utils/analytics-presets'
   import {
     alignPreviousPeriod,
     resolveAnalyticsTimeRange,
@@ -16,7 +20,7 @@
   import DensityHeatmap from './DensityHeatmap.vue'
 
   const { errorText, serverText } = useServerMessage()
-  const { getUserLocalDate, timezone } = useFormat()
+  const { localDay, timezone } = useAthleteDay()
   const withRecoveryLabels = useRecoveryContextLabels()
 
   interface WidgetDataset {
@@ -165,6 +169,7 @@
     sleepHours: 'h',
     sleepScore: '%',
     recoveryScore: '%',
+    readiness: '%',
     weight: 'kg',
     ctl: 'load',
     atl: 'load',
@@ -234,7 +239,7 @@
   }
 
   function resolveTimeRange() {
-    return resolveAnalyticsTimeRange(props.config.timeRange, getUserLocalDate())
+    return resolveAnalyticsTimeRange(props.config.timeRange, localDay.value)
   }
 
   function resolveOverlayTypeIds(type: AnalyticsOverlayType) {
@@ -253,29 +258,25 @@
     return Boolean(dataset?.overlayMeta)
   }
 
-  async function fetchWellnessEventOverlays(timeRange: { startDate?: string; endDate?: string }) {
-    if (!resolveOverlayTypeIds('wellnessEvents').length) {
-      wellnessEvents.value = []
-      return
-    }
-
-    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') {
-      wellnessEvents.value = []
-      return
-    }
+  async function fetchWellnessEventOverlays(timeRange: {
+    startDate?: string
+    endDate?: string
+  }): Promise<WellnessOverlayEvent[]> {
+    if (!resolveOverlayTypeIds('wellnessEvents').length) return []
+    if (props.config.source !== 'wellness' || props.config.scope?.target !== 'self') return []
 
     try {
       const { startDate, endDate } = timeRange
       const items: WellnessOverlayEvent[] = await ($fetch as any)('/api/recovery-context', {
         query: { startDate, endDate }
       })
-      wellnessEvents.value = withEventDays(
+      return withEventDays(
         // A check-in every day would cover the whole chart.
         withRecoveryLabels(items.filter(({ kind }) => kind !== 'daily_checkin')),
         (item) => recoveryItemDay(item, timezone.value)
       )
     } catch {
-      wellnessEvents.value = []
+      return []
     }
   }
 
@@ -674,7 +675,8 @@
   async function fetchData() {
     if (import.meta.server) return
 
-    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined })
+    const timeRange = resolveTimeRange()
+    const currentConfigStr = JSON.stringify({ ...props.config, instanceId: undefined, timeRange })
     // While another request runs, or after it failed, the chart is not the one of the last config.
     const isShown = !loading.value && !error.value
     if (isShown && lastFetchedConfig.value === currentConfigStr) return
@@ -721,13 +723,13 @@
 
     try {
       const endpoint = props.config.endpoint || '/api/analytics/query'
-      const timeRange = resolveTimeRange()
-      const { _meta, instanceId, ...requestConfig } = props.config
+      const { _meta, instanceId, ...savedConfig } = props.config
+      const requestConfig = { ...savedConfig, metrics: resolveChartMetrics(savedConfig) }
       const response = await fetchChartResponse(endpoint, requestConfig, timeRange)
       if (requestId !== activeRequestId.value) return
 
       const previousRange = resolveOverlayTypeIds('previousPeriod').length
-        ? resolvePreviousTimeRange(timeRange)
+        ? resolvePreviousTimeRange(timeRange, props.config.grouping)
         : null
       const previousResponse =
         previousRange && !isHeatmap.value
@@ -735,8 +737,9 @@
           : null
       if (requestId !== activeRequestId.value) return
 
-      await fetchWellnessEventOverlays(timeRange)
+      const overlayEvents = await fetchWellnessEventOverlays(timeRange)
       if (requestId !== activeRequestId.value) return
+      wellnessEvents.value = overlayEvents
 
       if ((!response?.datasets || response.datasets.length === 0) && response?.unsupportedReason) {
         if (import.meta.dev) {
@@ -813,6 +816,9 @@
     }
   }
 
+  watch(localDay, () => {
+    if (props.config.timeRange?.type !== 'fixed') void fetchData()
+  })
   watch(() => props.config, fetchData, { deep: true })
   // Series labels are built when the data arrives, so a new language needs a new build
   watch(

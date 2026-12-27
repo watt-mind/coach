@@ -16,6 +16,7 @@ vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     $queryRaw: mocks.queryRaw,
     customFieldDefinition: { findMany: async () => [] },
+    bodyMeasurementEntry: { findMany: async () => [] },
     user: { findUnique: mocks.user, findMany: mocks.users }
   }
 }))

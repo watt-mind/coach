@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isKeySession } from '../../../../server/utils/proactive-alerts'
+import { findStartTime, type DayAvailability } from '../../../../server/utils/start-time-slots'
+import { formatDateUTC } from '../../../../server/utils/date'
 import {
   buildPlanProposal,
   type PlanSession,
@@ -20,6 +22,7 @@ const session = (days: number, extra: Partial<PlanSession> = {}): PlanSession =>
   durationSec: 3600,
   tss: 50,
   workIntensity: 0.7,
+  startTime: null,
   weekEnd: new Date('2026-06-14T23:59:59Z'),
   ...extra
 })
@@ -34,9 +37,8 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
         .filter(({ type }) => type !== 'Rest')
         .map(({ date }) => date.toISOString().slice(0, 10))
     ),
-    missedDays: new Set(
-      planSessions.filter(({ date }) => date < today).map((s) => s.date.toISOString().slice(0, 10))
-    ),
+    missedIds: new Set(planSessions.filter(({ date }) => date < today).map(({ id }) => id)),
+    doneIds: new Set(),
     trainedDays: new Set([key(-6)]),
     hardDays: new Set(
       planSessions
@@ -44,10 +46,12 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
         .map((s) => s.date.toISOString().slice(0, 10))
     ),
     unwellDays: new Set(),
+    notedUnwellDays: new Set(),
+    unwellEnds: new Set(),
     eventDays: new Set(),
     isAway: false,
     blockedDays: new Set(),
-    availableWeekdays: null,
+    findStart: ({ startTime }) => startTime,
     weekTss: 300,
     monthTss: 1200,
     ...inputs
@@ -82,8 +86,19 @@ describe('a missed key session (CW-1384)', () => {
     expect(target([], { eventDays: new Set([key(2)]) })).toBeNull()
     expect(target([], { blockedDays: new Set([key(0)]) })).toBe(key(1))
     // Friday only
-    expect(target([], { availableWeekdays: new Set([5]) })).toBe(key(2))
+    expect(
+      target([], { findStart: (_, date) => (date.getUTCDay() === 5 ? null : undefined) })
+    ).toBe(key(2))
     expect(target([], { trainedDays: new Set([key(0)]) })).toBe(key(1))
+  })
+
+  it('takes the start time that the day has room for', () => {
+    const sessions = [hard(-1, { startTime: '06:00' })]
+    const change = { action: 'MOVE', to: key(0) }
+    expect(propose(sessions)?.changes[0]).not.toHaveProperty('startTime')
+    expect(propose(sessions, { findStart: () => '18:00' })?.changes).toMatchObject([
+      { ...change, startTime: '18:00', fromTime: '06:00' }
+    ])
   })
 
   it('leaves a day after a hard workout and two after a race', () => {
@@ -106,7 +121,7 @@ describe('a missed key session (CW-1384)', () => {
   it('is only offered for key sessions that are recent and really missed', () => {
     expect(propose([session(-1)])).toBeNull()
     expect(propose([hard(-4)])).toBeNull()
-    expect(propose([hard(-1)], { missedDays: new Set() })).toBeNull()
+    expect(propose([hard(-1)], { missedIds: new Set() })).toBeNull()
     expect(propose([hard(-1, { category: 'RACE_B' })])).toBeNull()
   })
 
@@ -142,6 +157,49 @@ describe('an illness or injury', () => {
     expect(proposal?.changes).toMatchObject([{ action: 'SKIP', workoutId: 's4' }])
   })
 
+  it('plans no return while the illness goes on after the days off', () => {
+    const sessions = [0, 6, 7, 8, 9].map((days) => session(days))
+    const until = (last: number) => ({
+      unwellDays: new Set(Array.from({ length: last + 1 }, (_, i) => key(i))),
+      unwellEnds: new Set([key(last)])
+    })
+    expect(propose(sessions, until(10))?.changes).toMatchObject([
+      { action: 'SKIP', workoutId: 's0' },
+      { action: 'SKIP', workoutId: 's6' }
+    ])
+    expect(propose(sessions, until(6))?.changes.map(({ action }) => action)).toEqual([
+      'SKIP',
+      'SKIP',
+      'SHORTEN',
+      'SHORTEN',
+      'SHORTEN'
+    ])
+  })
+
+  it('starts the return on the day after an entered end', () => {
+    const sessions = [0, 1, 2, 3].map((days) => session(days))
+    const actions = (last: number) =>
+      propose(sessions, {
+        unwellDays: new Set([key(-2), key(-1), key(last)]),
+        unwellEnds: new Set([key(last)])
+      })?.changes.map(({ action, date }) => `${action} ${date}`)
+    expect(actions(-1)).toEqual([0, 1, 2].map((days) => `SHORTEN ${key(days)}`))
+    expect(actions(0)).toEqual([
+      `SKIP ${key(0)}`,
+      ...[1, 2, 3].map((days) => `SHORTEN ${key(days)}`)
+    ])
+  })
+
+  it('leaves out only the session that is done, not the others of that day', () => {
+    const sessions = [session(0, { type: 'Swim', id: 'swim' }), session(0, { type: 'Run' })]
+    const proposal = propose(sessions, {
+      unwellDays: new Set([key(0)]),
+      trainedDays: new Set([key(0)]),
+      doneIds: new Set(['swim'])
+    })
+    expect(proposal?.changes).toMatchObject([{ action: 'SKIP', workoutId: 's0' }])
+  })
+
   it('is over two days later', () => {
     expect(propose([hard(1)], { unwellDays: new Set([key(-2)]) })).toBeNull()
   })
@@ -163,9 +221,37 @@ describe('a week far below the plan', () => {
     })
   })
 
+  it('waits until the athlete is well again', () => {
+    const load = { weekTss: 40, monthTss: 800 }
+    const unwellDays = new Set([key(-1)])
+    // The illness itself has nothing left to change
+    const sessions = [...missed, session(6, { tss: 300, durationSec: 7200 })]
+    expect(propose(sessions, load)?.kind).toBe('LOW_WEEK')
+    expect(propose(sessions, { ...load, unwellDays })).toBeNull()
+  })
+
   it('leaves the plan alone when the step is small, most was done or nobody trains', () => {
     expect(propose([...missed, ...next], { weekTss: 40, monthTss: 1200 })).toBeNull()
     expect(propose([...missed, ...next], { weekTss: 200, monthTss: 800 })).toBeNull()
     expect(propose([...missed, ...next], { weekTss: 0, monthTss: 0 })).toBeNull()
   })
+})
+
+it('keeps moved sessions within remaining compatible availability', () => {
+  const ride = hard(-1, { startTime: '06:00' })
+  const slot = { startTime: '06:00', duration: 90, activityTypes: ['Ride'] }
+  // The first of the days is today, at 09:15
+  const findStart = (availability: DayAvailability[]) => (session: PlanSession, date: Date) =>
+    findStartTime(availability, date, session, key(0) === formatDateUTC(date) ? 555 : 0)
+  const inputs = {
+    findStart: findStart([
+      { dayOfWeek: 3, slots: [slot] },
+      { dayOfWeek: 4, slots: [{ ...slot, duration: 30 }] },
+      { dayOfWeek: 5, slots: [{ ...slot, activityTypes: ['Run'] }] },
+      { dayOfWeek: 6, slots: [slot] }
+    ])
+  }
+  expect(propose([ride], inputs)?.changes[0]).toMatchObject({ to: key(3) })
+  // Without any set times, today still has the afternoon
+  expect(propose([ride], { findStart: findStart([]) })?.changes[0]).toMatchObject({ to: key(0) })
 })

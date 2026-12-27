@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { prisma } from '../../../../../server/utils/db'
 import { calculateWorkoutStress } from '../../../../../server/utils/calculate-workout-stress'
+import { getUserTimezone } from '../../../../../server/utils/date'
 import { isNutritionTrackingEnabled } from '../../../../../server/utils/nutrition/feature'
 
 const workoutRepositoryMock = {
@@ -26,6 +27,7 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
 vi.mock('../../../../../server/utils/db', () => ({
   prisma: {
     workout: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn() },
     plannedWorkout: {
       findFirst: vi.fn(),
       update: vi.fn()
@@ -61,6 +63,8 @@ const body = {
   durationSec: '3600',
   plannedWorkoutId: 'planned-1'
 }
+
+const planned = { id: 'planned-1', date: new Date('2026-07-28') }
 
 describe('POST /api/workouts/manual', () => {
   beforeEach(() => {
@@ -117,7 +121,7 @@ describe('POST /api/workouts/manual', () => {
 
   it('creates the workout and completes its plan in one call', async () => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({
       id: 'workout-1',
       date: new Date(body.date)
@@ -131,7 +135,7 @@ describe('POST /api/workouts/manual', () => {
 
     expect(workoutRepositoryMock.create).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ userId: 'user-1', plannedWorkoutId: 'planned-1' }),
-      { completePlanned: true }
+      { completePlanned: true, checkPlan: expect.any(Function) }
     )
   })
 
@@ -149,10 +153,47 @@ describe('POST /api/workouts/manual', () => {
     expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
   })
 
+  it('refuses to complete the plan of another day, also one moved meanwhile', async () => {
+    const handler = await getHandler()
+    const otherDay = { ...planned, date: new Date('2026-07-27') }
+    const refusal = { statusCode: 400, message: expect.stringContaining('same day') }
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce(otherDay as any)
+    await expect(handler({ context: {}, body } as any)).rejects.toMatchObject(refusal)
+    expect(workoutRepositoryMock.create).not.toHaveBeenCalled()
+
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce(planned as any)
+    workoutRepositoryMock.create.mockImplementationOnce(async (_data: any, options: any) =>
+      options.checkPlan(otherDay)
+    )
+    await expect(handler({ context: {}, body } as any)).rejects.toMatchObject(refusal)
+  })
+
+  it.each([
+    ['2026-07-29T01:00:00.000Z', true],
+    ['2026-07-29', false],
+    ['2026-07-30T12:00:00.000Z', false]
+  ])('without a time zone, logs %s for the plan of 28 July: %s', async (date, isAccepted) => {
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('UTC')
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+    workoutRepositoryMock.create.mockResolvedValue({ id: 'w', date: new Date(date) })
+    const result = (await getHandler())({ context: {}, body: { ...body, date } } as any)
+    if (isAccepted) await expect(result).resolves.toMatchObject({ success: true })
+    else await expect(result).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('refuses another day of an athlete who has chosen UTC', async () => {
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('UTC')
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ timezone: 'UTC' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
+    const date = '2026-07-27T23:00:00.000Z'
+    const result = (await getHandler())({ context: {}, body: { ...body, date } } as any)
+    await expect(result).rejects.toMatchObject({ statusCode: 400 })
+  })
+
   it('returns the saved workout when an entry is sent again', async () => {
     const handler = await getHandler()
     const saved = { id: 'workout-1', date: new Date(body.date) }
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     vi.mocked(prisma.workout.findUnique)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(saved as any)
@@ -176,7 +217,7 @@ describe('POST /api/workouts/manual', () => {
 
   it('saves two entries without an id as two workouts', async () => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'w', date: new Date(body.date) })
 
     await Promise.all([1, 2].map(() => handler({ context: {}, body } as any)))
@@ -198,7 +239,7 @@ describe('POST /api/workouts/manual', () => {
     { date: 'nope' }
   ])('refuses %o without saving anything', async (entry) => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
 
     await expect(
       handler({ context: {}, body: { ...body, ...entry } } as any)
@@ -212,7 +253,7 @@ describe('POST /api/workouts/manual', () => {
     [10, 10]
   ])('takes an RPE of %s as %s', async (rpe, stored) => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'w', date: new Date(body.date) })
 
     await handler({ context: {}, body: { ...body, rpe, tss: 0 } } as any)
@@ -222,7 +263,7 @@ describe('POST /api/workouts/manual', () => {
 
   it('saves notes as notes, not as the description', async () => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
 
     await handler({ context: {}, body: { ...body, notes: 'Felt good' } } as any)
@@ -242,17 +283,16 @@ describe('POST /api/workouts/manual', () => {
     ['microseconds without offset', '2026-01-02T00:15:00.123456', '2026-01-02T05:15:00.123Z']
   ])('stores %s', async (_name, date, stored) => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(stored) })
 
-    await handler({ context: {}, body: { ...body, date } } as any)
+    await handler({ context: {}, body: { ...body, date, plannedWorkoutId: undefined } } as any)
 
     expect(workoutRepositoryMock.create.mock.calls[0]![0].date).toEqual(new Date(stored))
   })
 
   it('stores the session RPE load of the entered effort and duration', async () => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
 
     await handler({ context: {}, body: { ...body, durationSec: 2700, rpe: 8 } } as any)
@@ -265,7 +305,7 @@ describe('POST /api/workouts/manual', () => {
     ['', null]
   ])('stores an entered load of %j as %j', async (tss, stored) => {
     const handler = await getHandler()
-    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue({ id: 'planned-1' } as any)
+    vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(planned as any)
     workoutRepositoryMock.create.mockResolvedValue({ id: 'workout-1', date: new Date(body.date) })
 
     await handler({ context: {}, body: { ...body, tss } } as any)

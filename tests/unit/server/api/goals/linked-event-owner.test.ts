@@ -11,6 +11,7 @@ const { prisma, repo } = vi.hoisted(() => ({
     user: { findUnique: vi.fn() },
     goal: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn() },
     event: { create: vi.fn(), update: vi.fn() },
+    $queryRaw: vi.fn(),
     $transaction: vi.fn(async (run: any) => run(prisma))
   },
   repo: { getActive: vi.fn(), getById: vi.fn() }

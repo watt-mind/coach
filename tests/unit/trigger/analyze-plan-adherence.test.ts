@@ -27,7 +27,8 @@ vi.mock('../../../server/utils/db', () => {
     llmUsage: { findFirst: usageFindFirst },
     workout: {
       findUnique: vi.fn().mockResolvedValue({ userId: 'u1', user: {}, plannedWorkoutId: 'p1' }),
-      count: vi.fn().mockResolvedValue(0)
+      count: vi.fn().mockResolvedValue(0),
+      findMany: vi.fn().mockResolvedValue([])
     },
     plannedWorkout: { findUnique: vi.fn().mockResolvedValue({ title: 'Easy' }) },
     planAdherence: {
@@ -106,6 +107,25 @@ describe('plan adherence allowance (CW-1242)', () => {
 describe('plan adherence results', () => {
   const run = () =>
     (analyzePlanAdherenceTask as any).run({ workoutId: 'w1', plannedWorkoutId: 'p1' })
+
+  it('asks for no score of one leg of a race', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValueOnce({
+      id: 'p1',
+      type: 'Triathlon',
+      title: 'Race'
+    } as any)
+    const stored = { id: 'w1', type: 'Swim', userId: 'u1', user: {}, plannedWorkoutId: 'p1' }
+    vi.mocked(prisma.workout.findUnique)
+      .mockResolvedValueOnce(stored as any)
+      .mockResolvedValueOnce(stored as any)
+
+    expect(await run()).toEqual({ success: false, reason: 'NOT_COMPARABLE' })
+    expect(generate).not.toHaveBeenCalled()
+    expect(prisma.planAdherence.deleteMany).toHaveBeenLastCalledWith({
+      where: { id: 'record-1' }
+    })
+  })
 
   it('clears what the new answer leaves out', async () => {
     vi.clearAllMocks()
@@ -323,6 +343,16 @@ it('passes the athlete references to both interval selectors', async () => {
   }
 })
 
+it('takes the heart rates of the profile when the sport has none, but not its FTP', async () => {
+  const facts = await import('../../../server/utils/workout-analysis-facts')
+  const { buildPlanAdherencePrompt } = await import('../../../trigger/analyze-plan-adherence')
+  const format = vi.spyOn(facts, 'formatActualIntervalsForPrompt')
+  const user = { ftp: 250, lthr: 160, maxHr: 190 }
+  buildPlanAdherencePrompt({ user, type: 'Run' }, { title: 'Easy' }, {})
+  expect(format.mock.lastCall![2]).toMatchObject({ ftp: 0, lthr: 160, maxHr: 190 })
+  format.mockRestore()
+})
+
 describe('plan adherence that is asked for twice', () => {
   const requestedAt = '2026-08-01T10:00:00.000Z'
   const run = () =>
@@ -364,6 +394,29 @@ describe('plan adherence that is asked for twice', () => {
     ).resolves.toMatchObject({ reason: 'SUPERSEDED' })
 
     expect(generate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['takes over a result from before the request', '2026-08-01T09:00Z', 1],
+    ['leaves a result that is newer than the request', '2026-08-01T23:00Z', 0]
+  ])('on a retry that never claimed a record %s (CW-1460)', async (_name, updatedAt, runs) => {
+    vi.clearAllMocks()
+    generate.mockResolvedValue({ summary: 'ok' })
+    const record = {
+      analysisStatus: 'COMPLETED',
+      analyzedAt: new Date(updatedAt),
+      updatedAt: new Date(updatedAt)
+    }
+    vi.mocked(prisma.planAdherence.updateManyAndReturn).mockResolvedValueOnce([])
+    vi.mocked(prisma.planAdherence.findUnique).mockResolvedValueOnce(record as any)
+    if (runs) stored(record)
+
+    await (analyzePlanAdherenceTask as any).run(
+      { workoutId: 'w1', plannedWorkoutId: 'p1', requestedAt },
+      { ctx: { attempt: { number: 2 }, run: {} } }
+    )
+
+    expect(generate).toHaveBeenCalledTimes(runs)
   })
 
   it('compares again when the result is older than the request', async () => {

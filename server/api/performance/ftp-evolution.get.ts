@@ -94,6 +94,7 @@ defineRouteMeta({
                     currentFTP: { type: 'integer', nullable: true },
                     startingFTP: { type: 'integer', nullable: true },
                     peakFTP: { type: 'integer', nullable: true },
+                    floorFTP: { type: 'integer', nullable: true },
                     improvement: { type: 'number', nullable: true },
                     dataPoints: { type: 'integer' }
                   }
@@ -185,10 +186,12 @@ export default defineEventHandler(async (event) => {
 
   const ftpByMonth = new Map<string, { date: Date; ftp: number; title: string }>()
 
-  // 1. Process historical data points
-  periodWorkouts.forEach((workout) => {
-    if (!workout.ftp || (!ofGeneralFtp && workout.source !== 'intervals')) return
+  const snapshots = periodWorkouts.filter(
+    (workout) => workout.ftp && (ofGeneralFtp || workout.source === 'intervals')
+  )
 
+  // 1. Process historical data points
+  snapshots.forEach((workout) => {
     const monthKey = getMonthKey(new Date(workout.date))
     const existing = ftpByMonth.get(monthKey)
 
@@ -241,8 +244,7 @@ export default defineEventHandler(async (event) => {
   // stay monthly.
   const monthlyTimes = new Set(ftpData.map((point) => point.date.getTime()))
   let previousFtp: number | null = null
-  const changes = periodWorkouts.flatMap((workout) => {
-    if (!workout.ftp || (!ofGeneralFtp && workout.source !== 'intervals')) return []
+  const changes = snapshots.flatMap((workout) => {
     const changed = workout.ftp !== previousFtp
     previousFtp = workout.ftp
     const date = new Date(workout.date)
@@ -256,12 +258,15 @@ export default defineEventHandler(async (event) => {
   const lastFtpEntry = ftpData.length > 0 ? ftpData[ftpData.length - 1] : null
   const currentFTP = profileFtp || (lastFtpEntry ? lastFtpEntry.ftp : null)
 
-  // Starting FTP is the first data point in the period
-  const firstFtpEntry = ftpData.length > 0 ? ftpData[0] : null
-  const startingFTP = firstFtpEntry ? firstFtpEntry.ftp : null
-
-  // Peak is max over the period
-  const peakFTP = ftpData.length > 0 ? Math.max(...ftpData.map((d) => d.ftp)) : null
+  // The statistics use every recorded value; one per month is only for the chart.
+  const recorded: { date: Date; ftp: number }[] = [
+    ...snapshots.map((workout) => ({ date: new Date(workout.date), ftp: workout.ftp })),
+    ...(profileFtp ? [{ date: endDate, ftp: profileFtp }] : [])
+  ]
+  const recordedValues = recorded.map((entry) => entry.ftp)
+  const startingFTP = recordedValues[0] ?? null
+  const peakFTP = recordedValues.length > 0 ? Math.max(...recordedValues) : null
+  const floorFTP = recordedValues.length > 0 ? Math.min(...recordedValues) : null
 
   const improvement =
     startingFTP && currentFTP ? ((currentFTP - startingFTP) / startingFTP) * 100 : null
@@ -353,17 +358,13 @@ export default defineEventHandler(async (event) => {
       sourceWorkoutCount: item.sourceWorkoutCount
     }))
 
-  const configuredValues = ftpData.map((d) => d.ftp)
-  const uniqueConfiguredValues = [...new Set(configuredValues)]
-  const isConfiguredFlat = uniqueConfiguredValues.length <= 1 && ftpData.length > 1
+  const uniqueConfiguredValues = new Set(recordedValues).size
+  const isConfiguredFlat = uniqueConfiguredValues <= 1 && ftpData.length > 1
   const lastConfiguredChangeDate =
-    ftpData.length > 0
-      ? ftpData.reduce((lastChange, point, index) => {
-          if (index === 0) return point.date
-          const prev = ftpData[index - 1]
-          return prev && prev.ftp !== point.ftp ? point.date : lastChange
-        }, ftpData[0]?.date || new Date())
-      : null
+    recorded.findLast((entry, index) => index > 0 && recorded[index - 1]!.ftp !== entry.ftp)
+      ?.date ??
+    recorded[0]?.date ??
+    null
   const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate, endDate)
 
   // Freshness context: look for efforts that can validate current FTP
@@ -413,12 +414,13 @@ export default defineEventHandler(async (event) => {
       currentFTP,
       startingFTP,
       peakFTP,
+      floorFTP,
       improvement: improvement ? Math.round(improvement * 10) / 10 : null,
       dataPoints: ftpData.length
     },
     context: {
       isConfiguredFlat,
-      uniqueConfiguredValues: uniqueConfiguredValues.length,
+      uniqueConfiguredValues,
       lastConfiguredChangeDate,
       daysSinceConfiguredChange,
       estimatedDataPoints: estimatedData.length

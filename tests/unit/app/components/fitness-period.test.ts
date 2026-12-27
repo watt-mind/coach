@@ -100,3 +100,72 @@ it('reads the days before the period for averages and readiness', async () => {
   expect(hrv.datasets[0].data).toEqual([30])
   expect(hrv.datasets[1].data).toEqual([(6 * 60 + 30) / 7])
 })
+
+it('gives no readiness estimate against fewer than seven readings (CW-1455)', async () => {
+  const { vm } = await page()
+  vm.selectedPeriod = 30
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(+endDate - (6 - i) * 86400000).toISOString(),
+    hrv: 60,
+    restingHr: 50
+  }))
+  expect(vm.chartDataByKey.readinessEstimate.datasets[0].data).toEqual([
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    50
+  ])
+})
+
+it('asks for the days that the averages of readiness read', async () => {
+  const queries: any[] = []
+  vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+    if (url === '/api/wellness') queries.push(options.query)
+    return []
+  })
+  const vm = (await mountSuspended(Fitness, { shallow: true })).vm as any
+  vm.selectedPeriod = 7
+  await nextTick()
+  await flushPromises()
+
+  const { startDate } = vm.getSelectedPeriodRange()
+  // 29 days of estimates, each against 29 days of its own
+  const days = (+startDate - Date.parse(queries.at(-1).startDate)) / 86400000
+  expect(days).toBeGreaterThanOrEqual(58)
+})
+
+it('leaves days without a readiness estimate out of the 30-day average', async () => {
+  const { vm } = await page()
+  useUserStore().user = {
+    dashboardSettings: { fitnessCharts: { readinessEstimate: { show30dAvg: true } } }
+  } as any
+  vm.selectedPeriod = 30
+  const { endDate } = vm.getSelectedPeriodRange()
+  vm.allWellness = Array.from({ length: 8 }, (_, i) => ({
+    date: new Date(+endDate - (7 - i) * 86400000).toISOString(),
+    hrv: 60,
+    restingHr: 50
+  }))
+  const average = vm.chartDataByKey.readinessEstimate.datasets[1].data
+  expect(average).toEqual([null, null, null, null, null, null, 50, 50])
+})
+
+it('asks for the whole wellness history for all time', async () => {
+  const queries: any[] = []
+  vi.stubGlobal('$fetch', async (url: string, options?: any) => {
+    if (url === '/api/wellness') queries.push(options.query)
+    return []
+  })
+  const vm = (await mountSuspended(Fitness, { shallow: true })).vm as any
+  vm.selectedPeriod = 3650
+  await nextTick()
+  await flushPromises()
+
+  expect(queries.at(-1)).toMatchObject({ allTime: true })
+  expect(queries.at(-1)).not.toHaveProperty('startDate')
+  expect(+vm.getSelectedPeriodRange().startDate).toBe(0)
+})

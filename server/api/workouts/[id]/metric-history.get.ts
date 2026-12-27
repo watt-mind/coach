@@ -1,9 +1,11 @@
+import { workoutCadenceScale } from '../../../../shared/cadence'
+import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
-import { getStressScore } from '../../../../shared/training-load'
+import { getStressScore, getStressScoreUnit } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
-import { getCanonicalActivityType, storedActivityTypes } from '../../../../app/utils/activity-types'
+import { getCanonicalActivityType, storedSportTypes } from '../../../../app/utils/activity-types'
 
 const SESSION_SUMMARY_METRIC_KEYS = new Set([
   'elapsed time',
@@ -81,6 +83,14 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   return null
 }
 
+/** Like the workout page, from distance and duration, which the athlete can correct. */
+function readAverageSpeed(workout: any): number | null {
+  const { distanceMeters, durationSec, averageSpeed } = workout
+  return distanceMeters > 0 && durationSec > 0
+    ? distanceMeters / durationSec
+    : (averageSpeed ?? null)
+}
+
 function extractMetricValue(workout: any, metricKey: string): number | null {
   const key = normalizeMetricKey(metricKey)
 
@@ -90,12 +100,10 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'elevation') return workout.elevationGain ?? null
   if (key === 'average pace') {
     // Seconds per kilometer
-    if (workout.averageSpeed > 0) return 1000 / workout.averageSpeed
-    return workout.distanceMeters > 0 && workout.durationSec > 0
-      ? workout.durationSec / (workout.distanceMeters / 1000)
-      : null
+    const speed = readAverageSpeed(workout)
+    return speed ? 1000 / speed : null
   }
-  if (key === 'average speed' || key === 'avg speed') return workout.averageSpeed ?? null
+  if (key === 'average speed' || key === 'avg speed') return readAverageSpeed(workout)
   if (key === 'max power') return workout.maxWatts ?? null
   if (key === 'normalized power' || key === 'norm power') return workout.normalizedPower ?? null
   if (key === 'weighted avg power') return workout.weightedAvgWatts ?? null
@@ -134,7 +142,8 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'avg temp' || key === 'avg temperature') return workout.avgTemp ?? null
   if (key === 'training load') return workout.trainingLoad || null
   if (key === 'tss (load)' || key === 'tss') {
-    return getStressScore(workout) || null
+    // TRIMP is a scale of its own
+    return getStressScoreUnit(workout) === 'TRIMP' ? null : getStressScore(workout) || null
   }
   if (key === 'intensity (if)') return workout.intensity ?? null
   if (key === 'calories') return readWorkoutEnergy(workout).calories
@@ -215,15 +224,17 @@ export default defineEventHandler(async (event) => {
     return { metricKey, activityType: null, points: [] }
   }
 
+  // History is implicit: older Strava recordings used the plain type.
+  const canonical = getCanonicalActivityType(workout.type)
+  const family = sportFamily(canonical)
+  const variants = family ? expandSportTypes([family]) : []
+  const sports = variants.includes(canonical) ? variants : [canonical]
+  // Its own spelling too, in case the lists of the sport do not hold it
+  const types = [...new Set([workout.type, ...storedSportTypes(sports)])]
   const where = {
     userId: workout.userId,
     isDuplicate: false,
-    // Its own spelling too, in case the lists of the sport do not hold it
-    type: {
-      in: [
-        ...new Set([workout.type, ...storedActivityTypes(getCanonicalActivityType(workout.type))])
-      ]
-    },
+    type: { in: types },
     id: { not: workout.id }
   }
   // The list shows a few activities, the averages need all of the period
@@ -255,29 +266,26 @@ export default defineEventHandler(async (event) => {
         )
       : new Map()
 
+  const isCadence = normalizeMetricKey(metricKey).includes('cadence')
   const toPoints = (records: typeof candidateRecords) =>
     records.flatMap((record) => {
       const extrasMeta = extrasMetaByWorkoutId.get(record.id)
-      const value = extractMetricValue(
-        { ...record, streams: extrasMeta == null ? null : { extrasMeta } },
-        metricKey
-      )
+      const item = { ...record, streams: extrasMeta == null ? null : { extrasMeta } }
+      const value = extractMetricValue(item, metricKey)
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return []
       return {
         workoutId: record.id,
         date: record.date,
         title: record.title,
-        source: record.source,
+        ...(isCadence && { cadenceScale: workoutCadenceScale(item, Number(value)) }),
         value: Number(value)
       }
     })
 
   const points = toPoints(latestRecords).slice(0, limit)
-  const periodPoints = toPoints(periodRecords).map(({ date, source, value }) => ({
-    date,
-    source,
-    value
-  }))
+  const periodPoints = toPoints(periodRecords).map(
+    ({ workoutId: _workoutId, title: _title, ...point }) => point
+  )
 
   return {
     metricKey,

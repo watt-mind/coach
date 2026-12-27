@@ -41,6 +41,7 @@ vi.mock('../../../server/utils/db', () => ({
       updateMany: mocks.releaseUsage,
       count: mocks.countReleased
     },
+    calendarNote: { findMany: async () => [] },
     workoutStructureGenerationRun: { findFirst: vi.fn(async () => null) },
     strengthExerciseLibraryItem: { findMany: async () => [] },
     workoutSet: { findMany: async () => [] },

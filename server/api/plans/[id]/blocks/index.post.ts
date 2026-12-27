@@ -4,7 +4,8 @@ import { getUserLocalDate, getUserTimezone } from '../../../../utils/date'
 import {
   findPlanWorkoutIds,
   relinkPlanWorkouts,
-  shiftPlanDates
+  shiftPlanDates,
+  trackPlanFueling
 } from '../../../../utils/plan-logic'
 import {
   markMovedPlannedWorkouts,
@@ -20,6 +21,7 @@ import {
 import { trainingBlockRepository } from '../../../../utils/repositories/trainingBlockRepository'
 import { trainingWeekRepository } from '../../../../utils/repositories/trainingWeekRepository'
 import { z } from 'zod/v3'
+import { lockUser, USER_LOCK_TRANSACTION } from '../../../../utils/user-lock'
 
 const createBlockSchema = z.object({
   name: z.string(),
@@ -52,7 +54,9 @@ export default defineEventHandler(async (event) => {
   const rampBaseMinutes = await getRampBaseMinutes(user.id)
 
   let movedPublishedIds: string[] = []
+  const refreshFueling = await trackPlanFueling(user.id, planId!, today)
   const result = await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id)
     // Lock the plan so overlapping block edits run one at a time, each from the latest blocks
     await tx.$queryRaw`SELECT "id" FROM "TrainingPlan" WHERE "id" = ${planId} AND "userId" = ${user.id} FOR UPDATE`
 
@@ -173,7 +177,9 @@ export default defineEventHandler(async (event) => {
     await relinkPlanWorkouts(tx, plan.id, linkedIds)
 
     return newBlock
-  })
+  }, USER_LOCK_TRANSACTION)
+
+  await refreshFueling()
 
   await queueMovedPlannedWorkouts(user.id, movedPublishedIds)
 

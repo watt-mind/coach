@@ -790,7 +790,26 @@ describe('food and targets around midnight', () => {
       dinner: [snack]
     }
     for (const day of [DAY, EVE, DAY]) await reconcile(day)
-    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual([null, 'bagel'])
+    expect(state.meals.map((meal) => meal.actualNutritionItemId)).toEqual(['bagel', null])
+  })
+
+  it('credits it to a meal that a draft makes for a day without a record', async () => {
+    vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+    await draft([pre])
+    expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])
+  })
+
+  it('credits it to a meal of a draft that had to be made again', async () => {
+    vi.setSystemTime(new Date(`${EVE}T23:30:00.000Z`))
+    state.nutrition = row('n', date, [pre])
+    state.nearbyNutrition = row('eve', eve, [], [snack])
+    vi.spyOn(metabolicService, 'calculateFuelingPlansForRange').mockImplementationOnce(async () => {
+      state.plans[0].updatedAt = new Date(+state.plans[0].updatedAt + 1)
+      return new Map([[DAY, { success: true, skipped: false, plan: planOf([pre]) }]])
+    })
+    await draft([pre])
+    expect(state.meals).toMatchObject([{ status: 'DONE', actualNutritionItemId: 'bagel' }])
   })
 
   it('moves the target of a window to the day it is eaten on', async () => {

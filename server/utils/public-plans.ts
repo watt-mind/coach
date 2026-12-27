@@ -6,6 +6,7 @@ import {
   PLAN_VOLUME_BAND_OPTIONS,
   PUBLIC_PLAN_ACCESS_MODE_OPTIONS,
   missingPublicationFields,
+  reservedPlanSlugs,
   slugifyPublicName,
   type PlanPublicationField
 } from '../../shared/public-plans'
@@ -82,7 +83,7 @@ export function normalizePublicPlanSlug(value?: string | null, fallbackName?: st
 export function firstFreePlanSlug(slug: string, takenSlugs: Iterable<string | null>) {
   const taken = new Set(takenSlugs)
   let candidate = slug
-  for (let number = 2; taken.has(candidate); number += 1) {
+  for (let number = 2; taken.has(candidate) || reservedPlanSlugs.has(candidate); number += 1) {
     const suffix = `-${number}`
     candidate = `${slug.slice(0, 80 - suffix.length)}${suffix}`
   }

@@ -2,10 +2,12 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { findDuplicateGroup, hideBehind } from '../../../utils/duplicate-group'
+import { promotedPlan } from '../../../utils/duplicate-promotion'
 import { completeLinkedPlan } from '../../../utils/planned-workout-linking'
 import { queueUnsupportedRecords } from '../../../utils/merged-records'
 import { refreshCompletedDays } from '../../../utils/nutrition/refresh-stored-fueling'
 import { pbDetectionService } from '../../../utils/services/pbDetectionService'
+import { thresholdDetectionService } from '../../../utils/services/thresholdDetectionService'
 import { recalculateStressAfterDate } from '../../../utils/calculate-workout-stress'
 
 defineRouteMeta({
@@ -98,21 +100,17 @@ export default defineEventHandler(async (event) => {
   try {
     const groupDates = await prisma.$transaction(async (tx) => {
       // 1. Update the new primary (the one being promoted)
-      // If it doesn't have a planned workout link but the old one did, take it. Its own link does
-      // not count once the athlete unlinked the activity.
-      const plannedWorkoutId =
-        (!workoutToPromote.autoLinkDisabledAt && workoutToPromote.plannedWorkoutId) ||
-        oldPrimaryWorkout.plannedWorkoutId
+      const link = promotedPlan(workoutToPromote, oldPrimaryWorkout)
 
       await tx.workout.update({
         where: { id },
         data: {
           isDuplicate: false,
           duplicateOf: null,
-          plannedWorkoutId
+          ...link
         }
       })
-      await completeLinkedPlan(tx, plannedWorkoutId)
+      await completeLinkedPlan(tx, link.plannedWorkoutId)
 
       // 2. Hide the whole group behind it: the old primary, its other copies and anything
       // they are linked to
@@ -132,6 +130,7 @@ export default defineEventHandler(async (event) => {
       console.error('[WorkoutPromote] Failed to check personal bests:', error)
     })
     await queueUnsupportedRecords(userId, id)
+    await thresholdDetectionService.replaceHiddenRecommendations(userId, id)
 
     try {
       const earliestDate =

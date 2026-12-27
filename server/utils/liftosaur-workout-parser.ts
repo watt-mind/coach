@@ -26,6 +26,8 @@ export type ParsedLiftosaurWorkout = {
   exercises: ParsedLiftosaurExercise[]
   metadata: Record<string, string>
   warnings: string[]
+  /** Some of the logged sets are missing from `exercises`. */
+  hasUnreadSets: boolean
   sourceText: string
 }
 
@@ -193,9 +195,12 @@ export function parseLiftosaurWorkout(sourceText: string): ParsedLiftosaurWorkou
     else metadata[key] = parseString(value)
   }
 
-  const exercises = extractExerciseLines(exerciseBlock)
+  const clauseWarnings = warnings.length
+  const lines = extractExerciseLines(exerciseBlock)
+  const exercises = lines
     .map((line) => parseExercise(line, warnings))
     .filter((exercise): exercise is ParsedLiftosaurExercise => exercise !== null)
+  const hasUnreadSets = warnings.length > clauseWarnings || exercises.length < lines.length
 
   if (exercises.length === 0) warnings.push('Workout contains no parseable exercises.')
 
@@ -209,6 +214,7 @@ export function parseLiftosaurWorkout(sourceText: string): ParsedLiftosaurWorkou
     exercises,
     metadata,
     warnings,
+    hasUnreadSets,
     sourceText
   }
 }

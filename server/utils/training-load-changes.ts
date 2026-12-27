@@ -19,6 +19,17 @@ export async function recordLoadChange(userId: string, from: Date): Promise<void
   await redis.expire(changesKey(userId), TTL_SEC)
 }
 
+/**
+ * How to ask for a recalculation from a day on. Without Redis the job itself carries the day. Trigger
+ * keeps the data of the first request of a debounce key, so each month has its own key and starts at
+ * its first day.
+ */
+export function loadRecalculationRequest(userId: string, from: Date) {
+  if (getTaskDriver() === 'redis') return { payload: { userId }, key: userId }
+  const month = from.toISOString().slice(0, 7)
+  return { payload: { userId, from: `${month}-01T00:00:00.000Z` }, key: `${userId}:${month}` }
+}
+
 /** The earliest recorded day. Call `settle` once everything from there on is recalculated. */
 export async function readLoadChanges(
   userId: string

@@ -64,7 +64,11 @@ export default defineEventHandler(async (event) => {
       userId,
       status: 'ACTIVE'
     },
-    select: { eventDate: true, targetDate: true }
+    select: {
+      eventDate: true,
+      targetDate: true,
+      events: { where: { userId }, select: { date: true, endDate: true } }
+    }
   })
 
   if (activeGoals.length === 0) {

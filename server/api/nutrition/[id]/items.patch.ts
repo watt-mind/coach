@@ -309,7 +309,7 @@ export default defineEventHandler(async (event) => {
         replaced
       }),
       id: updatedItems[index].id || item.id || crypto.randomUUID(),
-      ...(movedFromMeal ? keepAtNextSync(updatedItems[index], 'Meal') : {})
+      ...(movedFromMeal ? { ...keepAtNextSync(updatedItems[index], 'Meal'), mealChosen: true } : {})
     }
     assertPlausibleFood(updatedItems[index], stored)
   } else if (action === 'delete') {

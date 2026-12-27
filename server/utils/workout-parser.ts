@@ -126,6 +126,10 @@ function isUnclearSet(text: string, step: ParsedWorkoutStep, isSwim: boolean) {
   )
 }
 
+/** A word that a number belongs to, or "5 x"; not a unit, nor a word in front of a target. */
+const NAME_BEFORE_NUMBER =
+  /(?:[x×]|(?<![\p{L}\d-]|\d\s)(?!(?:ramp|warm-?up|cool-?down|at|from|power)\s)\p{L}+)\s+$/iu
+
 /**
  * Writes numbers the way the patterns below read them: a point as the decimal sign, and whole
  * numbers for watts, beats and percentages, which the text of a workout has no decimals for.
@@ -136,7 +140,7 @@ function normalizeNumbers(text: string, isSwim: boolean) {
     text
       // "1,500m" and "1.500m" are a thousand and more: nobody plans thousandths of a metre.
       .replace(
-        /(?<![\d.,])([1-9])[.,](\d{3})\s*(m(?:trs?)?|y(?:r?ds?|ards?)?)(?![a-z/])/gi,
+        /(?<![\d.,])([1-9]\d{0,2})[.,](\d{3})\s*(m(?:trs?)?|y(?:r?ds?|ards?)?)(?![a-z/])/gi,
         (_, thousands, rest, unit) => `${thousands}${rest}${/^m/i.test(unit) ? 'mtr' : 'yd'}`
       )
       .replace(
@@ -144,10 +148,32 @@ function normalizeNumbers(text: string, isSwim: boolean) {
         '$1.$2'
       )
       .replace(
-        /(?<![\d.,])(\d+),(\d)(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?|s)(?![a-z/]))/gi,
+        /(?<![\d.,])(\d+),(\d{1,4})(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?|s)(?![a-z/]))/gi,
         '$1.$2'
       )
       .replace(/(\bRPE\s+\d),(\d)/gi, '$1.$2')
+      // Ranges are read with a plain hyphen and no spaces.
+      .replace(/(?<=\d:\d{2})\s*–\s*(?=\d{1,2}:\d{2})/g, '-')
+      .replace(/(?<=\bz[1-9])\s*[-–]\s*(?=z[1-9]\b)|(?<=\bz[1-9])–(?=[1-9]\b)/gi, '-')
+      .replace(/(?<=\d)\s*–\s*(?=\d+(?:\.\d+)?\s*m\/s\b)/gi, '-')
+      .replace(
+        /(?<![\w.:/×])(\d+(?:\.\d+)?)\s*(%|w(?:atts?)?|bpm)?\s*[-–]\s*(\d+(?:\.\d+)?)\s*(%|(?:w(?:atts?)?|bpm)(?![a-z/]))/gi,
+        (token, start, startUnit, end, endUnit, offset: number, line: string) => {
+          const unit = /^w/i.test(endUnit) ? 'w' : endUnit
+          const [low, high] = [Number(start), Number(end)].sort((a, b) => a - b) as [number, number]
+          // "Set 2 - 90%" and "Block 30 - 90%" are a name and a target, not a range.
+          const isName =
+            low < 20 ||
+            (!startUnit &&
+              /\s[-–]\s/.test(token) &&
+              high > low * 2 &&
+              NAME_BEFORE_NUMBER.test(line.slice(0, offset)))
+          if (isName || (startUnit && startUnit[0].toLowerCase() !== unit[0].toLowerCase())) {
+            return token
+          }
+          return `${start}-${end}${unit}`
+        }
+      )
       // The first one is the target. Any other, such as "6.5% grade", is part of the name.
       .replace(
         /(?<![\d.])(\d+(?:\.\d+)?)(\s*[-–]\s*)?((?<=[-–]\s*)\d+(?:\.\d+)?)?(?=(%|\s*(?:w(?:atts?)?|bpm|rpm)(?![a-z/])))/gi,
@@ -225,8 +251,9 @@ export const WorkoutParser = {
   parseIntervalsICU(text: string, options?: { workoutType?: string | null }): ParsedWorkoutStep[] {
     const lines = text.split('\n')
     const rootSteps: ParsedWorkoutStep[] = []
-    const stack: { steps: ParsedWorkoutStep[]; indent: number }[] = [
-      { steps: rootSteps, indent: -1 }
+    // `reps` counts how often the steps of a level are done, all repeats around them included.
+    const stack: { steps: ParsedWorkoutStep[]; indent: number; reps: number }[] = [
+      { steps: rootSteps, indent: -1, reps: 1 }
     ]
 
     let currentType: 'Warmup' | 'Active' | 'Rest' | 'Cooldown' = 'Active'
@@ -276,14 +303,17 @@ export const WorkoutParser = {
           steps: []
         }
         currentContainer.push(newGroup)
-        stack.push({ steps: newGroup.steps!, indent })
+        stack.push({ steps: newGroup.steps!, indent, reps: currentStackItem.reps * reps })
         continue
       }
 
       // Detect Step: starts with "-"
       if (trimmedLine.startsWith('-')) {
         const stepText = trimmedLine.substring(1).trim()
-        const { steps, reps } = this.parseStepOrSet(stepText, currentType, options)
+        const { steps, reps } = this.parseStepOrSet(stepText, currentType, {
+          ...options,
+          reps: currentStackItem.reps
+        })
         // The rest that a name repeats, as in "100m Free rest 0:20", has a line of its own already.
         const [step] = steps
         const isSameRest =
@@ -301,7 +331,7 @@ export const WorkoutParser = {
         inlineRest = steps[1]
         if (reps) {
           currentContainer.push({ type: 'Active', reps, steps })
-          stack.push({ steps, indent })
+          stack.push({ steps, indent, reps: currentStackItem.reps * reps })
         } else {
           currentContainer.push(...steps)
         }
@@ -315,7 +345,7 @@ export const WorkoutParser = {
   parseStepOrSet(
     text: string,
     defaultType: 'Warmup' | 'Active' | 'Rest' | 'Cooldown',
-    options?: { workoutType?: string | null }
+    options?: { workoutType?: string | null; reps?: number }
   ): { steps: ParsedWorkoutStep[]; reps?: number } {
     const isSwim = isSwimType(options?.workoutType)
     const set = text.match(SET_PREFIX)
@@ -333,10 +363,18 @@ export const WorkoutParser = {
 
     if (set || rest || sendoff) {
       const reps = set ? Number(set[1]) : undefined
-      const step = this.parseStepLine(work, defaultType, { ...options, reps })
+      const step = this.parseStepLine(work, defaultType, {
+        ...options,
+        reps: (options?.reps || 1) * (reps || 1)
+      })
       // Without a length of its own, "Easy 20s rest" or "3x drill" is a plain step with that name.
       if (step.durationSeconds || step.distance) {
         if (sendoff) step.sendoffSeconds = sendoff
+        // A distance on a send-off is swum, however easy: the rest is what is left at the wall.
+        if (sendoff && step.distance && step.type === 'Rest') {
+          step.type = defaultType
+          if (step.name === 'Rest') step.name = undefined
+        }
         const steps = [step]
         if (rest) steps.push({ type: 'Rest', name: 'Rest', durationSeconds: rest })
         return { steps, ...(reps ? { reps } : {}) }

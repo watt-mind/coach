@@ -979,7 +979,9 @@
 
   function toggleUserEvent(event: any) {
     // A deadline that was typed in stays; one taken from the events follows the selection.
-    const followsEvents = !form.targetDate || form.targetDate === latestEventDay()
+    // So does the one that an event goal kept from its deleted events.
+    const isKept = props.goal?.events?.length === 0 && form.targetDate === openedTargetDate
+    const followsEvents = !form.targetDate || form.targetDate === latestEventDay() || isKept
     const index = form.eventIds.indexOf(event.id)
     if (index === -1) {
       form.eventIds.push(event.id)
@@ -1117,10 +1119,24 @@
       payload.currentValue = form.currentValue
     }
 
+    // A deadline that was not touched is left out: the race may have moved since the form was opened.
+    if (isEditMode.value && (form.targetDate || undefined) === openedTargetDate) {
+      delete payload.targetDate
+    }
+
     // Handle Event Specifics
     if (selectedType.value === 'EVENT') {
       payload.eventId = form.eventId
       payload.eventIds = form.eventIds
+      const openedIds = (props.goal?.events ?? []).map((event: any) => event.id)
+      const hasSameEvents =
+        openedIds.length === form.eventIds.length &&
+        openedIds.every((id: string) => form.eventIds.includes(id))
+      // A race type that was picked belongs to the event named here.
+      if (isEditMode.value && hasSameEvents && !(raceTypeChosen.value && form.eventId)) {
+        delete payload.eventId
+        delete payload.eventIds
+      }
       if (raceTypeChosen.value) {
         payload.eventType = form.eventType
         payload.raceTypeChosen = true
@@ -1183,6 +1199,7 @@
   }
 
   let initialCurrentValue: number | null | undefined
+  let openedTargetDate: string | undefined
 
   watchEffect(() => {
     if (props.goal) {
@@ -1194,9 +1211,10 @@
       initialCurrentValue = props.goal.currentValue ?? props.goal.startValue
       form.currentValue = initialCurrentValue
       form.targetValue = props.goal.targetValue
-      form.targetDate = props.goal.targetDate
+      openedTargetDate = props.goal.targetDate
         ? formatStoredDay(props.goal.targetDate, timezone.value, 'yyyy-MM-dd')
         : undefined
+      form.targetDate = openedTargetDate
       form.eventDate = props.goal.eventDate
         ? formatStoredDay(props.goal.eventDate, timezone.value, 'yyyy-MM-dd')
         : undefined

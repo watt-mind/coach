@@ -10,12 +10,14 @@ const h = vi.hoisted(() => ({
   dispatchTask: vi.fn(),
   queued: vi.fn(),
   detach: vi.fn(),
+  activeWeeks: vi.fn(async (): Promise<any[]> => []),
   endWeeks: vi.fn(),
   deleteWorkouts: vi.fn()
 }))
 
 vi.mock('../../../../../server/utils/db', () => {
   const tx = {
+    $queryRaw: async () => [],
     trainingPlan: {
       updateMany: async ({ where, data }: any) => {
         if (where.status && where.status !== h.status) return { count: 0 }
@@ -23,6 +25,7 @@ vi.mock('../../../../../server/utils/db', () => {
         return { count: 1 }
       }
     },
+    event: { findMany: async () => [] },
     trainingWeek: { findMany: async () => [{ id: 'week-1' }] },
     integration: { findFirst: async () => ({ id: 'integration-1', settings: {} }) },
     plannedWorkout: {
@@ -42,7 +45,7 @@ vi.mock('../../../../../server/utils/db', () => {
               }
             ]
     },
-    weeklyTrainingPlan: { updateMany: h.endWeeks },
+    weeklyTrainingPlan: { findMany: h.activeWeeks, updateMany: h.endWeeks },
     syncQueue: { createMany: h.queued }
   }
   return { prisma: { $transaction: async (run: any) => run(tx) } }

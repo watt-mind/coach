@@ -201,6 +201,8 @@
   "highlights_caution": "Vorsicht",
   "bests_summary_full_case": "Alle",
   "bests_summary_running": "Laufen",
+  "bests_summary_wheelchair": "Rollstuhl",
+  "bests_summary_handcycle": "Handbike",
   "bests_summary_cycling": "Radfahren",
   "bests_summary_swimming": "Schwimmen",
   "chart_load_failed": "Die Leistungskurve konnte nicht geladen werden",

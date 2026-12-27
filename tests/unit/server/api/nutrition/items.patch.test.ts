@@ -561,6 +561,22 @@ describe('PATCH /api/nutrition/:id/items', () => {
       expect(data.breakfast[0].logged_at).toBe('2026-07-21T09:00:00.000Z')
     })
 
+    it('rejects a time for a legacy item that another editor timed since (CW-1460)', async () => {
+      await expect(
+        patch(
+          { breakfast: [{ ...eggs, id: 'e', logged_at: '2026-07-21T08:00:00.000Z' }] },
+          {
+            action: 'update',
+            mealType: 'breakfast',
+            originalMealType: 'breakfast',
+            original: { ...eggs, id: 'e' },
+            item: { ...eggs, id: 'e', logged_at: '2026-07-21T10:00:00.000Z' }
+          }
+        )
+      ).rejects.toMatchObject({ statusCode: 409 })
+      expect(nutritionRepository.updateWithVersionCheck).not.toHaveBeenCalled()
+    })
+
     it('accepts an unused caller-supplied id', async () => {
       await patch(
         { breakfast: [eggs] },

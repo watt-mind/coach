@@ -50,6 +50,8 @@ import { userReportsQueue } from './queues'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { filterGoalsForContext } from '../server/utils/goal-context'
 import { sortGoalsByPriority } from '../server/utils/goal-priority'
+import { PLAN_SPORTS } from '../shared/plan-sports'
+import { raceTypesOfGoal } from '../shared/race-types'
 import {
   formatPromptWeight,
   formatPromptHeight,
@@ -159,7 +161,12 @@ const recommendationSchema = {
       properties: {
         action: { type: 'string' },
         new_title: { type: 'string' },
-        new_type: { type: 'string', enum: ['Ride', 'Run', 'Gym', 'Swim', 'Rest'] },
+        new_type: {
+          type: 'string',
+          description:
+            'The sport of the session. Keep that of the planned workout unless the change is about it.',
+          enum: [...PLAN_SPORTS, 'Rest']
+        },
         new_tss: { type: 'number' },
         new_duration_min: { type: 'number' },
         zone_adjustments: { type: 'string' },
@@ -318,7 +325,7 @@ export async function runRecommendTodayActivity(
 
     const userTimezone = user?.timezone || 'UTC'
     const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
-    const userAge = calculateAge(user?.dob)
+    const userAge = calculateAge(user?.dob, userTimezone)
     const effectiveWeight = await bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user?.weight,
       weightSourceMode: user?.weightSourceMode,
@@ -447,7 +454,8 @@ export async function runRecommendTodayActivity(
           description: true,
           targetDate: true,
           eventDate: true,
-          priority: true
+          priority: true,
+          events: { where: { userId }, select: { subType: true, date: true, endDate: true } }
         }
       }),
 
@@ -545,6 +553,7 @@ export async function runRecommendTodayActivity(
       userTimezone,
       today
     )
+    const goalRaceTypes = activeGoals.flatMap(raceTypesOfGoal)
 
     // Identify primary workout for linking (DB only allows 1:1) and logic fallback
     const primaryPlannedWorkout = plannedWorkouts[0] || null
@@ -1086,7 +1095,7 @@ Absorption Profile Matrix for your guidance:
 Include this advice in your reasoning.${
       upcomingEvents.some((e) => e.subType === 'Social Ride') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('social ride')) ||
-      activeGoals.some((g) => g.eventType === 'Social Ride')
+      goalRaceTypes.includes('Social Ride')
         ? '\n\n**Social Ride**: Prioritize "Mental Freshness" and "Aerobic Base" over "Intensity". Recommend low-intensity, community-focused rides.'
         : ''
     }${
@@ -1096,31 +1105,31 @@ Include this advice in your reasoning.${
           w.title?.toLowerCase().includes('cyclotour') ||
           w.title?.toLowerCase().includes('toertocht')
       ) ||
-      activeGoals.some((g) => g.eventType === 'Cyclotour')
+      goalRaceTypes.includes('Cyclotour')
         ? '\n\n**Cyclotour (Toertocht)**: Treat these as "Priority B or C" events. They require a mini-taper (2-3 days leading up) and a focused fueling plan due to their long duration, even if they aren\'t competitive races.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Criterium') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('criterium')) ||
-      activeGoals.some((g) => g.eventType === 'Criterium')
+      goalRaceTypes.includes('Criterium')
         ? '\n\n**Criterium**: Prioritize anaerobic capacity, high-intensity intervals (VO2 Max), and repeated sprint efforts. Focus on repeatability.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Time Trial') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('time trial')) ||
-      activeGoals.some((g) => g.eventType === 'Time Trial')
+      goalRaceTypes.includes('Time Trial')
         ? '\n\n**Time Trial**: Focus on sustained threshold power (FTP), steady-state intervals, and pacing discipline.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Road Race') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('road race')) ||
-      activeGoals.some((g) => g.eventType === 'Road Race')
+      goalRaceTypes.includes('Road Race')
         ? '\n\n**Road Race**: Emphasize aerobic volume, sweet spot endurance, and the ability to handle repeatable surges.'
         : ''
     }${
       upcomingEvents.some((e) => e.subType === 'Gran Fondo') ||
       plannedWorkouts.some((w) => w.title?.toLowerCase().includes('gran fondo')) ||
-      activeGoals.some((g) => g.eventType === 'Gran Fondo')
+      goalRaceTypes.includes('Gran Fondo')
         ? '\n\n**Gran Fondo**: Prioritize muscular endurance (low cadence work), long climbs, and overall aerobic durability.'
         : ''
     }

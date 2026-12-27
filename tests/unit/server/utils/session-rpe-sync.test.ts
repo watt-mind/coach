@@ -9,6 +9,12 @@ const stored = {
   manuallyEditedFields: ['durationSec', 'sessionRpe']
 }
 
+it('does not bring back the speed over a distance the athlete corrected', () => {
+  const update = { distanceMeters: 5000, averageSpeed: 3.333 }
+  expect(keepManualEdits(update, { manuallyEditedFields: ['distanceMeters'] })).toEqual({})
+  expect(keepManualEdits(update, { manuallyEditedFields: ['title'] })).toEqual(update)
+})
+
 describe('session-RPE load after a sync', () => {
   it('follows a new effort over a corrected duration', () => {
     expect(keepManualEdits({ durationSec: 3600, rpe: 8, sessionRpe: 480 }, stored)).toEqual({

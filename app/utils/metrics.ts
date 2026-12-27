@@ -126,10 +126,13 @@ export function formatSkinTemperature(celsius: number, units: string): string {
 /**
  * Convert Celsius to Fahrenheit
  */
+export function convertTemperature(celsius: number, units?: string | null) {
+  return units === 'Fahrenheit' ? (celsius * 9) / 5 + 32 : celsius
+}
 export function formatTemperature(celsius: number | null | undefined, units: string): string {
   if (celsius === null || celsius === undefined) return 'N/A'
   if (units === 'Fahrenheit') {
-    const fahrenheit = (celsius * 9) / 5 + 32
+    const fahrenheit = convertTemperature(celsius, units)
     return `${formatNumber(fahrenheit, 1)}°F`
   }
   return `${formatNumber(celsius, 1)}°C`
@@ -241,6 +244,11 @@ export function formatPace(
       : Math.round(remainingSeconds).toString().padStart(2, '0')
 
   return `${minutes}:${secondsLabel}${unitLabel}`
+}
+
+/** Whether the speed of a sport is read as pace. */
+export function isPaceSport(activityType: string | null | undefined): boolean {
+  return /run|treadmill|walk|hike|swim/i.test(activityType ?? '')
 }
 
 /** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */

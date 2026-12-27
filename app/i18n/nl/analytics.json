@@ -726,6 +726,7 @@
   "series_power_hr_ratio_stream": "Vermogen/hartslag",
   "series_sleep_duration": "Slaapduur",
   "series_sleep_score": "Slaapscore",
+  "series_readiness": "Paraatheid",
   "series_recovery_score": "Herstelscore",
   "series_weight": "Gewicht",
   "series_fitness_ctl": "Fitheid (CTL)",
@@ -878,5 +879,6 @@
   "preset_source_zones": "Zones van training",
   "preset_source_intervals": "Intervallen van training",
   "comparison_choose_workouts": "Trainingen kiezen",
-  "builder_toast_field_required": "Kies voor elke metriek een veld."
+  "builder_toast_field_required": "Kies voor elke metriek een veld.",
+  "browser_more_workouts": "De nieuwste {shown} van {total} trainingen worden getoond. Verfijn de zoekopdracht of filters om oudere te vinden."
 }

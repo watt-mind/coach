@@ -5,6 +5,7 @@ import { LOAD_FIELDS, queryLoadSeries } from '../analytics/pmc-series'
 import { rangeDays, timestampRange, usableTimezone } from '../analytics/local-days'
 import { formatUserDate } from '../date'
 import { rangeBuckets } from '../analytics/chart-buckets'
+import { wellnessFieldSql } from '../analytics/wellness-values'
 import { getEffectiveTss } from '../../../shared/training-load'
 
 export interface AnalyticsQueryOptions {
@@ -101,7 +102,8 @@ const standardFieldsBySource: Record<AnalyticsQueryOptions['source'], Set<string
     'ctl',
     'atl',
     'tsb',
-    'recoveryScore'
+    'recoveryScore',
+    'readiness'
   ]),
   nutrition: new Set([
     'calories',
@@ -155,6 +157,7 @@ const comparisonMetricLabels: Record<string, string> = {
   atl: 'Fatigue (ATL)',
   tsb: 'Form (TSB)',
   recoveryScore: 'Recovery Score',
+  readiness: 'Readiness',
   protein: 'Protein',
   carbs: 'Carbs',
   fat: 'Fat',
@@ -206,7 +209,8 @@ function toFieldExpression(
   field: string,
   source: AnalyticsQueryOptions['source'],
   allowedCustomFields: Set<string>,
-  usage: 'metric' | 'filter'
+  usage: 'metric' | 'filter',
+  fieldSql: Record<string, Prisma.Sql>
 ): Prisma.Sql {
   if (field.startsWith('custom.')) {
     const fieldKey = field.slice('custom.'.length)
@@ -227,6 +231,9 @@ function toFieldExpression(
     })
   }
 
+  if (fieldSql[field]) return fieldSql[field]
+  // Some providers send the seconds only
+  if (field === 'sleepHours') return Prisma.raw('COALESCE("sleepHours", "sleepSecs" / 3600.0)')
   // The form is not stored; it follows from fitness and fatigue.
   if (field === 'tsb') return Prisma.raw('("ctl" - "atl")')
   // Stored in joules, shown in kJ.
@@ -242,9 +249,16 @@ function toFieldExpression(
 function toFilterCondition(
   filter: NonNullable<AnalyticsQueryOptions['filters']>[number],
   source: AnalyticsQueryOptions['source'],
-  allowedCustomFields: Set<string>
+  allowedCustomFields: Set<string>,
+  fieldSql: Record<string, Prisma.Sql>
 ): Prisma.Sql {
-  const expression = toFieldExpression(filter.field, source, allowedCustomFields, 'filter')
+  const expression = toFieldExpression(
+    filter.field,
+    source,
+    allowedCustomFields,
+    'filter',
+    fieldSql
+  )
   const values: unknown[] = filter.operator === 'in' ? filter.value : [filter.value]
 
   if (!Array.isArray(values) || !values.every((value) => Number.isFinite(value))) {
@@ -737,6 +751,14 @@ export const analyticsRepository = {
           })
     ])
     const allowedCustomFields = new Set(customFields.map((field) => field.fieldKey))
+    const fieldSql =
+      options.source === 'wellness'
+        ? await wellnessFieldSql(
+            userIds,
+            options.timeRange,
+            [...options.metrics, ...(options.filters ?? [])].map(({ field }) => field)
+          )
+        : {}
 
     const metricClauses = options.metrics.map((metric, index) => {
       const aggregationMap: Record<
@@ -754,7 +776,8 @@ export const analyticsRepository = {
         metric.field,
         options.source,
         allowedCustomFields,
-        'metric'
+        'metric',
+        fieldSql
       )
 
       return Prisma.sql`${Prisma.raw(aggregation)}(${expression}) AS ${Prisma.raw(`metric_${index}`)}`
@@ -803,7 +826,7 @@ export const analyticsRepository = {
     }
 
     for (const filter of options.filters ?? []) {
-      conditions.push(toFilterCondition(filter, options.source, allowedCustomFields))
+      conditions.push(toFilterCondition(filter, options.source, allowedCustomFields, fieldSql))
     }
 
     const metricListSql = metricClauses.reduce<Prisma.Sql>(

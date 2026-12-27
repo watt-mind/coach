@@ -17,7 +17,9 @@ const availabilitySchema = z
       gymAccess: flag,
       bikeAccess: flag,
       slots: z.array(z.any()).nullish(),
-      notes: z.string().nullish()
+      notes: z.string().nullish(),
+      /** Shown as a rest day because nothing is stored for it. Never replaces a stored day. */
+      isNew: z.boolean().optional()
     })
   )
   .refine((days) => new Set(days.map((day) => day.dayOfWeek)).size === days.length, {

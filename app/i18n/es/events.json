@@ -146,6 +146,7 @@
   "race_plan_basis_run": "Basado en {distance} en {time} el {date}:",
   "race_plan_basis_threshold": "Basado en tu ritmo umbral, porque no hay carreras de 5 km o más en las últimas 12 semanas.",
   "race_plan_today": "Es el tiempo para tu forma de hoy.",
+  "race_plan_no_long_run": "Sin una tirada larga reciente, es más probable que termines cerca del extremo más lento del intervalo.",
   "race_plan_long_run": "Tu carrera más larga reciente fue de {distance}. Es poco para esta distancia, así que el extremo más lento es más probable.",
   "race_plan_none_distance_missing": "Añade la distancia de la carrera para ver un tiempo final probable.",
   "race_plan_none_distance_range": "El tiempo final probable está disponible para carreras en asfalto de 5 km a maratón.",

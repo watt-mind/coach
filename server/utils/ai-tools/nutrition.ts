@@ -1156,6 +1156,16 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const energyTimeline = timelineResult.points
       const nutrition = timelineResult.dayNutrition
 
+      // Most days ahead have no stored targets; the plan of the day has them.
+      let totals: any
+      if (nutrition?.caloriesGoal == null || nutrition?.carbsGoal == null) {
+        const plan: any =
+          nutrition?.fuelingPlan || (await nutritionPlanService.getLivePlan(userId, dateUtc))
+        totals = plan?.dailyTotals
+      }
+      const target = (value: number | null | undefined) =>
+        value == null ? null : Math.round(value)
+
       // 4. Summarize
       const minLevel =
         energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : 0
@@ -1204,11 +1214,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         nutrition_summary: {
           calories: {
             logged: Math.round(nutrition?.calories || 0),
-            target: Math.round(nutrition?.caloriesGoal || 0)
+            target: target(nutrition?.caloriesGoal ?? totals?.calories)
           },
           carbs: {
             logged: Math.round(nutrition?.carbs || 0),
-            target: Math.round(nutrition?.carbsGoal || 0)
+            target: target(nutrition?.carbsGoal ?? totals?.carbs)
           }
         },
         workouts_on_day: workoutsOnDay
@@ -1275,8 +1285,14 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       const targetDate = new Date(parsedDate.date)
       targetDate.setUTCHours(12, 0, 0, 0)
 
-      const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
-      return { success: true, planMeal: result }
+      try {
+        const result = await nutritionPlanService.lockMeal(userId, targetDate, window_type, meal)
+        return { success: true, planMeal: result }
+      } catch (error: any) {
+        // A thrown error would end an approved turn without the reason.
+        if (error?.statusCode !== 400 && error?.statusCode !== 409) throw error
+        return refuseWrite({ error: error.message })
+      }
     }
   }),
 

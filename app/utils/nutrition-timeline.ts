@@ -609,8 +609,11 @@ function windowOfMeal(
 
   if (timed) {
     if (mealsOf(timed).includes(item.meal)) return timed
-    // Food added around a session stays with it
-    if (timed.type !== 'DAILY_BASE' && mealsOf(timed).length === 0) return timed
+    // Food added around a session stays with it, unless the athlete chose the meal of a slot
+    const hasChosenSlot =
+      item.mealChosen &&
+      windows.some((w) => w.type === 'DAILY_BASE' && mealsOf(w).includes(item.meal))
+    if (timed.type !== 'DAILY_BASE' && mealsOf(timed).length === 0 && !hasChosenSlot) return timed
   }
 
   // A snack is eaten at any time, so it does not move to a snack slot from the time it was eaten

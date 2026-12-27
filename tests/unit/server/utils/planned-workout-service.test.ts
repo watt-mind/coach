@@ -339,7 +339,9 @@ describe('updatePlannedWorkoutForUser from an old view (CW-1410)', () => {
     externalId: 'x',
     syncStatus: 'LOCAL_ONLY',
     date: new Date('2026-12-30T00:00:00.000Z'),
-    startTime: '07:00'
+    startTime: '07:00',
+    durationSec: 3600,
+    tss: 60
   }
   const edit = async (body: object, atSave: object = {}) => {
     vi.clearAllMocks()
@@ -1030,6 +1032,12 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     it('keeps a TSS marked as entered by hand, whatever the steps come to', async () => {
       const steps = { ...hour({ value: 200, units: 'W' }), isLoadHandSet: true }
       expect((await schedule(64, steps, 0.8)).tss).toBe(64)
+    })
+
+    it('keeps a TSS of 0 only when it is marked as entered by hand', async () => {
+      const steps = hour({ value: 200, units: 'W' })
+      expect((await schedule(0, { ...steps, isLoadHandSet: true })).tss).toBe(0)
+      expect((await schedule(0, steps)).tss).toBe(100)
     })
 
     it('calculates a TSS again that came from thresholds nobody has any more', async () => {

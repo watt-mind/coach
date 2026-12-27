@@ -387,9 +387,7 @@
   const requestFetch = useRequestFetch() as any
   const [sportsResult, workoutTagsResult, profileResult, workoutResult, nutritionResult] =
     await Promise.all([
-      useAsyncData<string[]>('performance-sports', () =>
-        requestFetch('/api/workouts/sports', { query: { history: 'all' } })
-      ),
+      useAsyncData<string[]>('workouts-sports', () => requestFetch('/api/workouts/sports')),
       useAsyncData<Array<{ value: string; count: number }>>('workouts-tags', () =>
         requestFetch('/api/workouts/tags')
       ),
