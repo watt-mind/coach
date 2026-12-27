@@ -481,15 +481,45 @@ export function normalizeStructuredWorkoutForPersistence(
 
   const previousTargets = new Set<string>()
   const unresolvedPaces = new Map<string, any>()
-  const uncuedEfforts = new Set<string>()
-  const effortKey = (step: any) => JSON.stringify([step.rpe, step.durationSeconds, step.distance, step.name || '', Boolean(step.power), Boolean(step.heartRate), Boolean(step.pace)])
+  // Text carries the targets but has no separate field for the primary metric or cue flag.
+  const mixedSteps = new Map<string, any[]>()
+  const mixedKey = (step: any) => {
+    const pace = step.pace
+    const share = pace?.relativeToThreshold
+    const range = pace?.range
+    const from = share?.min ?? pace?.zone ?? range?.start ?? pace?.value
+    const to = share?.max ?? pace?.zone ?? range?.end ?? pace?.value
+    const units = share ? 'Pace' : pace?.zone ? 'pace_zone' : pace?.units
+    const meters = isSwim ? 100 : /row/i.test(context.workoutType || '') ? 500 : 1000
+    const written = (value: number) => (units === 'm/s' ? Math.round(meters / value) : value)
+    return JSON.stringify([
+      step.durationSeconds,
+      step.distance,
+      step.name || '',
+      step.rpe,
+      paceKey(step.power),
+      paceKey(step.heartRate),
+      units,
+      written(from),
+      written(to)
+    ])
+  }
   for (const { step } of listRepeatedLeafSteps({ steps: previousSteps })) {
     for (const metric of ['power', 'heartRate'] as const) {
       if (step[metric]) previousTargets.add(metric + paceKey(step[metric]))
     }
-    if (step.rpe && !step.rpeCue) uncuedEfforts.add(effortKey(step))
+    if (TARGET_METRICS.filter((metric) => hasMetricTarget(step, metric)).length > 1) {
+      const key = mixedKey(step)
+      const matches = mixedSteps.get(key) || []
+      matches.push(step)
+      mixedSteps.set(key, matches)
+    }
     if (step.pace) previousTargets.add('pace')
-    if (step.pace?.metric === 'pace' && !step.pace.rangeMps && ['relative', 'zone'].includes(step.pace.kind)) {
+    if (
+      step.pace?.metric === 'pace' &&
+      !step.pace.rangeMps &&
+      ['relative', 'zone'].includes(step.pace.kind)
+    ) {
       unresolvedPaces.set(paceKey(step.pace), step.pace)
     }
     if (step.cadence || step.cadenceRange) previousTargets.add('cadence')
@@ -503,15 +533,18 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
-    if (step.rpeCue && uncuedEfforts.has(effortKey(step))) delete step.rpeCue
     const typedMetrics = manualEdit
       ? (targetPolicy.fallbackOrder as StepMetric[]).filter((metric) =>
           hasMetricTarget(step, metric)
         )
       : []
     const mixedTargets = !step.primaryTarget && typedMetrics.length > 1
+    const previousMixed = mixedTargets ? mixedSteps.get(mixedKey(step))?.shift() : undefined
+    if (previousMixed && step.rpeCue && !previousMixed.rpeCue) delete step.rpeCue
+    if (previousMixed && typedMetrics.includes(previousMixed.primaryTarget))
+      step.primaryTarget = previousMixed.primaryTarget
     const chosenTarget = mixedTargets
-      ? typedMetrics[0]
+      ? (step.primaryTarget ?? typedMetrics[0])
       : manualEdit
         ? handChosenTarget(step)
         : undefined
@@ -703,7 +736,11 @@ export function computeStructuredWorkoutMetrics(
     sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
-    sourceRating?: { tss: number; workIntensity: number | null; refs: Pick<MetricRefs, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> }
+    sourceRating?: {
+      tss: number
+      workIntensity: number | null
+      refs: Pick<MetricRefs, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'>
+    }
   }
 ) {
   const { sourceRating } = context
@@ -711,7 +748,13 @@ export function computeStructuredWorkoutMetrics(
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
   const walk = (
     steps: any[]
-  ): { duration: number; unrated: number; tss: number; distance: number; distanceKnown: boolean } => {
+  ): {
+    duration: number
+    unrated: number
+    tss: number
+    distance: number
+    distanceKnown: boolean
+  } => {
     let duration = 0
     let unrated = 0
     let tss = 0
@@ -743,8 +786,15 @@ export function computeStructuredWorkoutMetrics(
         const ratedStep = pace ? { ...step, pace } : step
         let refs = context.refs
         if (sourceRating) {
-          const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => ratedStep[metric])
-          if (metrics.length && metrics.every((metric) => toIntensityFactorFromTarget(ratedStep[metric], metric, refs) === null)) {
+          const metrics = (['power', 'heartRate', 'pace'] as const).filter(
+            (metric) => ratedStep[metric]
+          )
+          if (
+            metrics.length &&
+            metrics.every(
+              (metric) => toIntensityFactorFromTarget(ratedStep[metric], metric, refs) === null
+            )
+          ) {
             unrated += stepDuration * reps
             refs = sourceRating.refs
           }
@@ -772,7 +822,8 @@ export function computeStructuredWorkoutMetrics(
   const keep = totals.unrated > durationSec / 2 ? sourceRating : undefined
   const tss = keep?.tss ?? Math.round(totals.tss + strengthMetrics.tss)
   const seconds = (keep && context.sessionDurationSec) || durationSec
-  const workIntensity = keep?.workIntensity ??
+  const workIntensity =
+    keep?.workIntensity ??
     (seconds > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / seconds).toFixed(2)) : null)
   // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'

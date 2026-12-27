@@ -1112,7 +1112,9 @@ function storedSteps(type: string, sport: any) {
   const hr = type !== 'Strength'
   const order = resolveWorkoutTargeting(sport).targetPolicy.fallbackOrder
   const step = (targets: object, type = 'Active') => ({
-    type, durationSeconds: 180, ...targets,
+    type,
+    durationSeconds: 180,
+    ...targets,
     primaryTarget: order.find((key) => key in targets)
   })
   const share = { value: 0.8, units: 'Pace' }
@@ -1120,7 +1122,11 @@ function storedSteps(type: string, sport: any) {
   const range = { start: 0.7, end: 0.9 }
   return [
     step(
-      pace ? { pace: { range, units: 'Pace', ramp: true } } : power ? { power: { range, units: '%', ramp: true } } : { rpe: 3 },
+      pace
+        ? { pace: { range, units: 'Pace', ramp: true } }
+        : power
+          ? { power: { range, units: '%', ramp: true } }
+          : { rpe: 3 },
       'Warmup'
     ),
     step({ rpe: 7 }),
@@ -1155,11 +1161,13 @@ function storedSteps(type: string, sport: any) {
           step({ pace: { range, units: 'Pace', ramp: true } }),
           step({ pace: share, heartRate: pulse }),
           step({ pace: share, rpe: 6 }),
-          ...(power ? [
-            step({ power: { value: 0, units: '%' }, pace: share }),
-            step({ power: { value: 0.75, units: '%' }, pace: share }),
-            step({ power: { value: 0.75, units: '%' }, pace: { value: 4, units: 'm/s' } })
-          ] : [])
+          ...(power
+            ? [
+                step({ power: { value: 0, units: '%' }, pace: share }),
+                step({ power: { value: 0.75, units: '%' }, pace: share }),
+                step({ power: { value: 0.75, units: '%' }, pace: { value: 4, units: 'm/s' } })
+              ]
+            : [])
         ]
       : []),
     {
@@ -1264,15 +1272,29 @@ it.each(['Ride', 'Run', 'Walk', 'Swim', 'Strength', 'Rowing'])(
 )
 
 it.each(['Run', 'Walk', 'Rowing'])('keeps power alongside a clock pace on a %s', (type) => {
-  const stored = adaptStructuredWorkout({ steps: [{
-    type: 'Active', durationSeconds: 600, power: { value: 0.75, units: '%' }, pace: { value: 3.5, units: 'm/s' }
-  }] }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) })!
+  const stored = adaptStructuredWorkout(
+    {
+      steps: [
+        {
+          type: 'Active',
+          durationSeconds: 600,
+          power: { value: 0.75, units: '%' },
+          pace: { value: 3.5, units: 'm/s' }
+        }
+      ]
+    },
+    { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) }
+  )!
   const text = editorText(type, stored, settings, true)
   const saved = save(type, text, settings, stored)
   expect(saved.structure.steps[0]).toMatchObject({
-    power: { value: 0.75, units: '%' }, pace: { kind: 'absolute' }, primaryTarget: 'pace'
+    power: { value: 0.75, units: '%' },
+    pace: { kind: 'absolute' },
+    primaryTarget: 'pace'
   })
-  expect(editorText(type, saved.structure, settings)).toBe(type === 'Rowing' ? '- 10m 2:23/500m Pace' : '- 10m 4:46/km Pace')
+  expect(editorText(type, saved.structure, settings)).toBe(
+    type === 'Rowing' ? '- 10m 2:23/500m Pace' : '- 10m 4:46/km Pace'
+  )
 })
 
 it('keeps Ramp before the duration as a name', () => {
@@ -1291,39 +1313,99 @@ it.each(['insert', 'delete'])('keeps units and zones after an earlier %s', (edit
   const sport = { ...settings, targetFormatPolicy: FORMATS.zones }
   const steps = [
     { type: 'Active', durationSeconds: 180, rpe: 4 },
-    { type: 'Active', primaryTarget: 'power', durationSeconds: 180, power: { value: 203, units: 'w' } },
-    { type: 'Active', primaryTarget: 'heartRate', durationSeconds: 180, heartRate: { value: 2, units: 'hr_zone' } },
-    { type: 'Active', primaryTarget: 'pace', durationSeconds: 180, pace: { value: 2, units: 'pace_zone' } }
+    {
+      type: 'Active',
+      primaryTarget: 'power',
+      durationSeconds: 180,
+      power: { value: 203, units: 'w' }
+    },
+    {
+      type: 'Active',
+      primaryTarget: 'heartRate',
+      durationSeconds: 180,
+      heartRate: { value: 2, units: 'hr_zone' }
+    },
+    {
+      type: 'Active',
+      primaryTarget: 'pace',
+      durationSeconds: 180,
+      pace: { value: 2, units: 'pace_zone' }
+    }
   ]
-  const original = adaptStructuredWorkout({ steps }, { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(sport) })!
+  const original = adaptStructuredWorkout(
+    { steps },
+    { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(sport) }
+  )!
   const lines = editorText('Run', original, sport, true).split('\n')
   if (edit === 'insert') lines.unshift('- 1m RPE 5')
   else lines.shift()
   const saved = save('Run', lines.join('\n'), sport, original)
-  expect(targetShape(saved.structure.steps.slice(-3))).toEqual(targetShape(original.steps.slice(-3)))
+  expect(targetShape(saved.structure.steps.slice(-3))).toEqual(
+    targetShape(original.steps.slice(-3))
+  )
 })
 
-it.each(['Run', 'Walk', 'Rowing', 'Swim'])('round-trips stored %s paces without receiver thresholds', async (type) => {
-  const { scheduledStructure } = await import('../../../../server/utils/canonical-planned-workout-write')
-  const sport = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0, powerZones: [], hrZones: [], paceZones: [] }
-  const source = adaptStructuredWorkout({ steps: storedSteps(type, sport) }, {
-    source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(type === 'Swim' ? swimSettings : settings)
-  })
-  let structure = scheduledStructure(source, sport) as any
-  const published = editorText(type, structure, sport)
-  const expected = targetShape(structure.steps)
-  let text = editorText(type, structure, sport, true)
-  for (let pass = 1; pass <= 3; pass++) {
-    const saved = save(type, text, sport, structure)
-    expect(saved.structure.diagnostics ?? []).toEqual([])
-    expect(targetShape(saved.structure.steps)).toEqual(expected)
-    expect(editorText(type, saved.structure, sport)).toBe(published)
-    const next = editorText(type, saved.structure, sport, true)
-    if (pass > 1) {
-      expect(next).toBe(text)
-      expect(saved.structure.steps).toEqual(structure.steps)
+it.each(['Run', 'Walk', 'Rowing', 'Swim'])(
+  'round-trips stored %s paces without receiver thresholds',
+  async (type) => {
+    const { scheduledStructure } =
+      await import('../../../../server/utils/canonical-planned-workout-write')
+    const sport = {
+      ftp: 0,
+      lthr: 0,
+      maxHr: 0,
+      thresholdPace: 0,
+      powerZones: [],
+      hrZones: [],
+      paceZones: []
     }
-    structure = saved.structure
-    text = next
+    const source = adaptStructuredWorkout(
+      { steps: storedSteps(type, sport) },
+      {
+        source: 'TEMPLATE',
+        zoneProfileSnapshot: createZoneProfileSnapshot(type === 'Swim' ? swimSettings : settings)
+      }
+    )
+    let structure = scheduledStructure(source, sport) as any
+    const published = editorText(type, structure, sport)
+    const expected = targetShape(structure.steps)
+    let text = editorText(type, structure, sport, true)
+    for (let pass = 1; pass <= 3; pass++) {
+      const saved = save(type, text, sport, structure)
+      expect(saved.structure.diagnostics ?? []).toEqual([])
+      expect(targetShape(saved.structure.steps)).toEqual(expected)
+      expect(editorText(type, saved.structure, sport)).toBe(published)
+      const next = editorText(type, saved.structure, sport, true)
+      if (pass > 1) {
+        expect(next).toBe(text)
+        expect(saved.structure.steps).toEqual(structure.steps)
+      }
+      structure = saved.structure
+      text = next
+    }
   }
+)
+
+it.each([
+  { value: 0.8, units: 'Pace' },
+  { value: 3.5, units: 'm/s' }
+])('keeps an explicit power primary beside pace %j through an unchanged edit', (pace) => {
+  const stored = adaptStructuredWorkout(
+    {
+      steps: [
+        {
+          type: 'Active',
+          durationSeconds: 600,
+          primaryTarget: 'power',
+          power: { value: 0.75, units: '%' },
+          pace
+        }
+      ]
+    },
+    { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) }
+  )!
+  const text = editorText('Run', stored, settings, true)
+  const saved = save('Run', text, settings, stored)
+  expect(saved.structure.steps[0].primaryTarget).toBe('power')
+  expect(editorText('Run', saved.structure, settings)).toBe(editorText('Run', stored, settings))
 })
