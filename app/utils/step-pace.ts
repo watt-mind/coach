@@ -82,12 +82,12 @@ export function enteredTargetText(
 
   const units = String(target.units || '').toLowerCase()
   const { start, end } = target.range ?? { start: target.value, end: target.value }
+  if (metric === 'pace' && !units.includes('zone')) return enteredPaceText(target, context)
   if (!(Number(end) > 0)) return null
   if (units.includes('zone')) {
     const zone = span(`Z${Math.round(start)}`, `Z${Math.round(end)}`)
     return metric === 'pace' ? `${zone} ${context.paceLabel}` : zone
   }
-  if (metric === 'pace') return enteredPaceText(target, context)
 
   if (units === 'w' || units === 'watts') return `${span(Math.round(start), Math.round(end))} W`
   if (units === 'bpm') return `${span(Math.round(start), Math.round(end))} bpm`
