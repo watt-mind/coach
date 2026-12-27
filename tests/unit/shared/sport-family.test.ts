@@ -128,3 +128,9 @@ it('uses a strength profile across gym and weight training spellings', () => {
   expect(profileFor('Gym', [fallback, gym])).toBe('gym')
   expect(profileFor('Strength Training', [fallback, gym])).toBe('gym')
 })
+
+it('includes open water sessions in the swim selector and its charts', () => {
+  expect(selectableSports(['OpenWaterSwim'])).toEqual(['Swim', 'OpenWaterSwim'])
+  expect(sportTypeFilter('Swim')).toEqual({ type: { in: ['Swim', 'OpenWaterSwim'] } })
+  expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
+})

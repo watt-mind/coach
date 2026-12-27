@@ -132,6 +132,7 @@ export const SPORT_TYPE_GROUPS = {
     'TrackRide'
   ],
   Run: ['Run', 'TrailRun', 'VirtualRun'],
+  Swim: ['Swim', 'OpenWaterSwim'],
   Rowing: ['Rowing', 'Row']
 }
 
