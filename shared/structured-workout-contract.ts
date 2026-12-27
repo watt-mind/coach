@@ -226,6 +226,23 @@ export function createZoneProfileSnapshot(settings: any): ZoneProfileSnapshot {
 
 type NormalizedStepPaceResult = { step: any; issues: WorkoutContractIssue[] }
 
+/** A scheduled prescription may have no speed until this athlete sets a threshold or zone. */
+function isScheduledPace(pace: any) {
+  if (pace.metric !== 'pace') return false
+  if (pace.kind === 'zone') {
+    return pace.units === 'pace_zone' && pace.zone === pace.value && pace.zone > 0
+  }
+  const share = pace.relativeToThreshold
+  return (
+    pace.kind === 'relative' &&
+    pace.units === 'Pace' &&
+    share?.min > 0 &&
+    share.max > 0 &&
+    share.min === (pace.range?.start ?? pace.value) &&
+    share.max === (pace.range?.end ?? pace.value)
+  )
+}
+
 function normalizeStepPaceTargets(
   step: any,
   snapshot: ZoneProfileSnapshot,
@@ -243,7 +260,7 @@ function normalizeStepPaceTargets(
       if (result.target) {
         const { ramp } = copy.pace
         copy.pace = typeof ramp === 'boolean' ? { ...result.target, ramp } : result.target
-      } else if (result.issue) {
+      } else if (result.issue && !isScheduledPace(copy.pace)) {
         // Preserve unknown legacy input for audit/display, but make it impossible
         // for charts and exporters to mistake it for a speed.
         copy.pace = { metric: 'pace', kind: 'freeform', raw: copy.pace, unresolved: true }

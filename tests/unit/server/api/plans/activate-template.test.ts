@@ -318,7 +318,7 @@ describe('activating a template', () => {
     }
   )
 
-  it('uses the generic estimate when only the original threshold is recorded', async () => {
+  it('derives missing intensity from the original TSS when the athlete has no threshold', async () => {
     const { sportSettingsRepository } =
       await import('../../../../../server/utils/repositories/sportSettingsRepository')
     await vi.mocked(sportSettingsRepository.getForActivityType).withImplementation(
@@ -343,7 +343,7 @@ describe('activating a template', () => {
         ])
         await activate(event)
         const [saved] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
-        expect(saved.tss).toBe(56)
+        expect(saved).toMatchObject({ tss: 64, workIntensity: 0.8 })
       }
     )
   })

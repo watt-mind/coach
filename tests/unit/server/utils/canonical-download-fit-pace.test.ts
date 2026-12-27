@@ -175,6 +175,7 @@ it('writes the actual cadence range instead of a window around the midpoint', as
 
 it.each([
   [{ cadence: 90 }, 88, 92],
+  [{ cadenceRange: { start: 110, end: 130 } }, 55, 65],
   [{ cadenceRange: { start: 75, end: 95 } }, 75, 95],
   [{ cadenceRange: { start: 150, end: 190 } }, 75, 95]
 ] as const)('writes a running cadence only once per leg for %j', async (target, low, high) => {

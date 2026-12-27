@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
@@ -14,10 +16,8 @@ import {
 } from './planned-workout-structure-sync'
 import {
   computeStructuredWorkoutMetrics,
-  getPendingSyncStatus,
-  toIntensityFactorFromTarget
+  getPendingSyncStatus
 } from './structured-workout-persistence'
-import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { discardAdherenceIfReplanned } from './outdated-adherence'
 import { cleanIntervalsDescription, normalizeIntervalsSportType } from './intervals'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
@@ -47,6 +47,7 @@ type DbClient = Prisma.TransactionClient | typeof prisma
 
 export type CanonicalWriteOptions = {
   source: WriteSource
+  sourceRating?: ReturnType<typeof sourceRating>
   structure: unknown
   syncStatus?: string | null
   zoneProfileSnapshot?: ZoneProfileSnapshot
@@ -78,6 +79,7 @@ function metricsContext(options: CanonicalWriteOptions) {
 function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assumeSpeed = false) {
   return computeStructuredWorkoutMetrics(structure, {
     ...metricsContext(options),
+    sourceRating: options.sourceRating,
     sessionDurationSec: options.preservePlannedDuration,
     assumeSpeed
   })
@@ -157,21 +159,36 @@ export function buildRemoteImportAcceptedWriteData(options: {
   }
 }
 
-/** Keep a complete rating from the source when a step would get only a generic intensity. */
-export function originalRatingIfNeeded(source: any, structure: any, settings: any) {
+/** Only the source snapshot can rate an absolute target missing a receiver threshold. */
+export function sourceRating(source: any) {
   const { tss, workIntensity } = source
-  if (!(Number.isFinite(tss) && tss > 0 && Number.isFinite(workIntensity) && workIntensity > 0)) {
-    return {}
+  if (!(Number.isFinite(tss) && tss > 0)) {
+    return undefined
   }
-  const { refs } = resolveSportLoadTargeting(settings)
-  const metrics = ['power', 'heartRate', 'pace'] as const
-  const needsRating = listRepeatedLeafSteps(structure).some(({ step }) => {
-    if (step.rpe || !metrics.some((metric) => step[metric])) return false
-    return metrics.every(
-      (metric) => toIntensityFactorFromTarget(step[metric], metric, refs) === null
-    )
+  const snapshot = source.structuredWorkout?.zoneProfileSnapshot
+  const { refs } = resolveSportLoadTargeting({
+    ftp: snapshot?.power?.thresholdWatts,
+    lthr: snapshot?.heartRate?.thresholdBpm,
+    thresholdPace: snapshot?.pace?.thresholdMps
   })
-  return needsRating ? { tss, workIntensity } : {}
+  return {
+    tss,
+    workIntensity: Number.isFinite(workIntensity) && workIntensity > 0 ? workIntensity : null,
+    refs
+  }
+}
+
+function ratedSteps(structure: any) {
+  if (!Array.isArray(structure?.steps)) return null
+  return listRepeatedLeafSteps(structure).map(({ step, reps }) => ({
+    reps,
+    duration: step.durationSeconds ?? step.duration,
+    distance: step.distance,
+    power: step.power,
+    heartRate: step.heartRate,
+    pace: step.pace,
+    rpe: step.rpe
+  }))
 }
 
 /** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
@@ -212,6 +229,7 @@ export function scheduledStructure(structure: unknown, settings: any) {
 
 /** Canonical fields when scheduling/copying template workouts. */
 export function buildTemplateStructureWriteData(options: {
+  sourceRating?: ReturnType<typeof sourceRating>
   structure: unknown
   sportSettings?: any
   preservePlannedDuration?: number | null
@@ -223,6 +241,7 @@ export function buildTemplateStructureWriteData(options: {
   const { refs, fallbackOrder } = resolveSportLoadTargeting(sportSettings)
   const result = buildCanonicalPlannedWorkoutWriteData({
     source: 'TEMPLATE',
+    sourceRating: options.sourceRating,
     structure: options.structure,
     zoneProfileSnapshot: createZoneProfileSnapshot(sportSettings || {}),
     refs,
@@ -1075,6 +1094,14 @@ export async function writeCanonicalPlannedWorkoutStructure(
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
+  if (
+    options.source === 'MANUAL_EDIT' &&
+    previous?.tss &&
+    options.handSetLoad !== 'recalculate' &&
+    isDeepStrictEqual(ratedSteps(previous.structuredWorkout), ratedSteps(options.structure))
+  ) {
+    options.sourceRating = sourceRating(previous)
+  }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   const loadMode = options.handSetLoad ?? 'keep'

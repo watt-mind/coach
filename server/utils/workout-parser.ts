@@ -44,7 +44,7 @@ const PACE_UNITS = String.raw`km|kilomet(?:er|re)s?|mi(?:les?)?|m(?:trs?|et(?:er
 const PER_DISTANCE = String.raw`\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d+)?\s*(${PACE_UNITS})\b`
 /** "5:00/km", "4:45-5:00 min/km" or, with a unit on both ends, "8:00/mi - 5:30/km" */
 const TIMED_PACE = new RegExp(
-  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}`,
+  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}(?:\s+pace\b)?`,
   'i'
 )
 
@@ -311,7 +311,7 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
             kind === '%' &&
             !end &&
             Number(start) === 0 &&
-            /^\s*(incline|grade|gradient)\b/i.test(line.slice(offset + token.length))
+            /^\s*(incline|inclination|grade|gradient)\b/i.test(line.slice(offset + token.length))
           ) {
             return protectNameTargets(token, false)
           }
@@ -590,7 +590,7 @@ export const WorkoutParser = {
     // Zone targets and m/s paces are read first: "4.20 m/s" is not a distance, and the
     // "HR"/"Pace" behind a zone must not label a percentage elsewhere on the line.
     const speedMatch = text.match(
-      /(?:ramp\s+)?(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*m\/s\b/i
+      /(?:ramp\s+)?(\d+(?:\.\d+)?)(?:\s*-\s*(\d+(?:\.\d+)?))?\s*m\/s\b(?:\s+pace\b)?/i
     )
     if (speedMatch) {
       const start = Number(speedMatch[1])
@@ -740,7 +740,9 @@ export const WorkoutParser = {
       }
       text = text.replace(rampMatch[0] || '', '').trim()
     } else {
-      const pctMatch = text.match(/(?:\bramp\s+(?=\d+%[^%]*$))?(\d+)%/i)
+      const pctMatch = /\bramp\s+\d+%[^%]*$/i.test(originalText)
+        ? text.match(/(?:\bramp\s+)?(\d+)%/i)
+        : text.match(/(\d+)%/)
       if (pctMatch) {
         const value = parseInt(pctMatch[1] || '0', 10) / 100
         const label = percentLabel(pctMatch)
