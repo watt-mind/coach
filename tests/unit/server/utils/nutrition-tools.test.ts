@@ -1478,3 +1478,15 @@ describe('daily fueling status of a day without stored targets', () => {
     })
   })
 })
+
+it('signals more meal choices beyond the first five', async () => {
+  const tools = nutritionTools('runner', 'America/Denver', {} as any)
+  for (const size of [5, 6]) {
+    vi.mocked(mealRecommendationService.getRecommendations).mockResolvedValueOnce({
+      options: Array(size).fill({ title: 'Rice' })
+    } as any)
+    expect(
+      await tools.get_meal_recommendations.execute!({ date: '2026-12-30' }, {} as any)
+    ).toMatchObject({ options: Array(5).fill({ title: 'Rice' }), has_more: size > 5 })
+  }
+})

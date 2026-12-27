@@ -1331,7 +1331,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const { recommendations: _duplicate, options, ...rest } = result
         return {
           ...rest,
-          ...(Array.isArray(options) ? { options: options.slice(0, 5) } : {})
+          ...(Array.isArray(options)
+            ? { options: options.slice(0, 5), has_more: options.length > 5 }
+            : {})
         }
       }
       return result
