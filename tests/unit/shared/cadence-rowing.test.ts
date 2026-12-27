@@ -48,3 +48,11 @@ it('keeps a slow walk in steps when the peak reaches 95 spm', () => {
   expect(workoutCadence(walk, 70)).toBe(70)
   expect(workoutCadence(walk, 95)).toBe(95)
 })
+
+it('counts a walking stride peak of 85 consistently with the stream', () => {
+  const walk = { type: 'Walk', averageCadence: 55, maxCadence: 85 }
+  const stream = [...Array(19).fill(55), 85]
+  expect(toCanonicalCadenceStream(stream, walk.type)).toEqual([...Array(19).fill(110), 170])
+  expect(workoutCadence(walk, 55)).toBe(110)
+  expect(workoutCadence(walk, 85)).toBe(170)
+})

@@ -104,7 +104,6 @@ type SportProfile = {
   isDefault?: boolean
   types?: string[] | null
   ftp?: number | null
-  indoorFtp?: number | null
   lthr?: number | null
   maxHr?: number | null
   thresholdPace?: number | null
@@ -132,7 +131,7 @@ function withFamilyThresholds<T extends SportProfile>(
 ): T {
   const resolved = { ...own }
   const inherited = new Map<string, T>()
-  const fill = (field: 'ftp' | 'indoorFtp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
+  const fill = (field: 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
     if (!own[field] && plain[field]) {
       resolved[field] = plain[field]
       inherited.set(field, plain)
@@ -140,10 +139,7 @@ function withFamilyThresholds<T extends SportProfile>(
   }
   fill('lthr')
   fill('maxHr')
-  if (usesPower) {
-    fill('ftp')
-    fill('indoorFtp')
-  }
+  if (usesPower) fill('ftp')
   if (usesPace) fill('thresholdPace')
   if (!inherited.size) return own
 
@@ -173,6 +169,15 @@ export function findSportProfile<T extends SportProfile>(
 ): T | null {
   const matches = activityType ? sportProfileMatches(settings, activityType) : []
   const family = sportFamily(activityType)
+  // Cycling uses the first qualifying row as a whole, including its indoor FTP and zones.
+  if (family === 'Ride' || (!family && /^(indoor riding|spin(ning)?)$/i.test(activityType ?? ''))) {
+    return (
+      matches.find((profile) => profile.ftp != null || profile.lthr != null) ??
+      matches[0] ??
+      settings.find((profile) => profile.isDefault) ??
+      null
+    )
+  }
   const usesPace =
     family === 'Run' ||
     family === 'Swim' ||

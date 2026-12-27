@@ -256,9 +256,9 @@ describe('calculateZoneDistribution stored zone times', () => {
   })
 })
 
-it('uses indoor boundaries for a workout with family zones and an indoor threshold', () => {
+it('uses the same boundaries as stored zone times for recorded indoor rides', () => {
   const profile = { ftp: 260, indoorFtp: 240, powerZones: [{ name: 'Z2', min: 130, max: 195 }] }
   expect(resolveWorkoutZones(profile, {}, null, 'VirtualRide').power).toEqual([
-    { name: 'Z2', min: 120, max: 180 }
+    { name: 'Z2', min: 130, max: 195 }
   ])
 })

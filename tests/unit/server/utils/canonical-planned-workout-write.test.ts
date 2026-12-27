@@ -23,6 +23,7 @@ vi.stubGlobal('createError', (err: any) => {
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
+    planAdherence: { deleteMany: vi.fn() },
     plannedWorkout: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
@@ -137,6 +138,41 @@ describe('canonical planned workout write', () => {
         ).toBeUndefined()
       }
     )
+
+    describe.each(['Swim', 'Rowing'])('partly timed %s totals', (type) => {
+      const session = (reps: number, paced = true) => ({
+        steps: [
+          { type: 'Warmup', durationSeconds: 300 },
+          ...(reps ? [{ reps, steps: [{ distance: 100 }] }] : []),
+          ...(paced ? [{ durationSeconds: 120, pace: { units: 'm/s', value: 1.25 } }] : [])
+        ]
+      })
+
+      it.each([
+        [1000, 20, 2000],
+        [3000, 5, 2500],
+        [800, 5, 500],
+        [3000, 0, null],
+        [3000, 10, undefined]
+      ] as const)('adjusts a %s m total for %s repeats', async (distanceMeters, reps, expected) => {
+        for (const paced of [true, false]) {
+          vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+            type,
+            structuredWorkout: session(10),
+            distanceMeters
+          } as any)
+          await writeCanonicalPlannedWorkoutStructure({
+            plannedWorkoutId: 'pw-1',
+            source: 'MANUAL_EDIT',
+            incrementRevision: false,
+            structure: session(reps, paced)
+          })
+          expect(
+            vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0].data.distanceMeters
+          ).toBe(expected)
+        }
+      })
+    })
 
     it('is cleared when the new steps have none', async () => {
       expect(await writtenDistance(swimByDistance, swimByTime)).toBeNull()

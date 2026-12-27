@@ -25,6 +25,7 @@ import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
 import { findEditedSessionLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
+import { markImportedLengths, prescribedStepLength } from '../../shared/planned-step-distance'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
@@ -83,6 +84,17 @@ function computeMetrics(structure: unknown, options: CanonicalWriteOptions, assu
     sessionDurationSec: options.preservePlannedDuration,
     assumeSpeed
   })
+}
+
+function explicitMeters(structure: unknown, type?: string | null) {
+  const steps = markImportedLengths(structure as { steps?: unknown })?.steps
+  if (!Array.isArray(steps)) return 0
+  return Math.round(
+    listRepeatedLeafSteps({ steps }).reduce((sum, { step, reps }) => {
+      const length = prescribedStepLength(step, type)
+      return length.type === 'distance' ? sum + length.value * reps : sum
+    }, 0)
+  )
 }
 
 /** Builds the Prisma update payload for a canonical structure write. */
@@ -1127,7 +1139,21 @@ export async function writeCanonicalPlannedWorkoutStructure(
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (!metrics.distanceMeters && !metrics.partialDistance && !options.messagesOnly) {
+  if (
+    metrics.partialDistance &&
+    !options.messagesOnly &&
+    options.extra?.distanceMeters === undefined
+  ) {
+    // Keep the part of the swim or row that only the session total accounts for.
+    const before = explicitMeters(previous?.structuredWorkout, previous?.type)
+    const after = explicitMeters(canonical, options.workoutType)
+    const stored = previous?.distanceMeters ?? 0
+    if (after !== before) {
+      data.distanceMeters = after ? after + Math.max(0, stored - before) : null
+    } else if (stored > 0) {
+      data.distanceMeters = stored < after ? after : undefined
+    }
+  } else if (!metrics.distanceMeters && !metrics.partialDistance && !options.messagesOnly) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||

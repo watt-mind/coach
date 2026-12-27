@@ -1,4 +1,3 @@
-import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { findSportProfile } from '../../shared/sport-family'
 
 /**
@@ -10,7 +9,7 @@ export function getSportSettingsForActivity(allSettings: any[], activityType: st
   if (!allSettings || allSettings.length === 0) return null
 
   // Ensure activityType is valid
-  return withIndoorFtp(findSportProfile<any>(allSettings, activityType), activityType)
+  return findSportProfile<any>(allSettings, activityType)
 }
 
 export function getDefaultSportSettings(allSettings: any[]) {

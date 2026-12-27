@@ -304,6 +304,15 @@ export const useUserStore = defineStore('user', () => {
     const profiles = profile.value.sportSettings.filter(
       (setting: any) => !setting.isDefault && setting.ftp
     )
+    if (groupKey === 'ride') {
+      return (
+        profiles.find(
+          (setting: any) =>
+            Array.isArray(setting.types) &&
+            setting.types.some((type: string) => SPORT_TYPE_GROUPS.Ride.includes(type))
+        )?.ftp || 0
+      )
+    }
     for (const type of sportTypeGroups[groupKey]!) {
       const match = findSportProfile<any>(profiles, type)
       if (match?.ftp) return match.ftp
