@@ -104,6 +104,39 @@ describe('ChatPlannedWorkoutCard', () => {
     wrapper.unmount()
   })
 
+  it('retries a failed catch-up before timing out a structure delivered while hidden', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const live = trackIntervals()
+    const wrapper = mount(ChatPlannedWorkoutCard, {
+      props: {
+        toolName: 'create_planned_workout',
+        response: { workout_id: 'workout-1', structure_generation: 'pending' },
+        args: { generate_structure: true }
+      },
+      global: { stubs }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    hidden.mockReturnValue(true)
+    await vi.advanceTimersByTimeAsync(132_000)
+    fetchMock
+      .mockClear()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        workout: {
+          id: 'workout-1',
+          title: 'Ready ride',
+          syncStatus: 'SYNCED',
+          structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] }
+        }
+      })
+    hidden.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Ready ride')
+    expect(live.size).toBe(0)
+    wrapper.unmount()
+  })
+
   it('starts no polling timer during server rendering (CW-1245)', async () => {
     const live = trackIntervals()
 

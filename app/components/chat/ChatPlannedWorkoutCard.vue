@@ -447,6 +447,7 @@
         liveSportSettings.value = data.sportSettings
       }
       pollError.value = null
+      return true
     } catch (error: any) {
       pollError.value = errorText(error) || t.value('planned_refresh_failed')
     }
@@ -582,8 +583,7 @@
           return
         }
 
-        missedRefresh = false
-        await fetchWorkout()
+        if (await fetchWorkout()) missedRefresh = false
 
         if (!isWorkoutPending() && !runPollTimer && !isFollowingLostRun()) {
           clearPolling()
