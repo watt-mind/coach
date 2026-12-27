@@ -40,6 +40,12 @@ describe('saveImportedNutritionDay', () => {
     expect(save.mock.calls[1]![3]).toMatchObject({ snacks: ['apple'] })
   })
 
+  it('keeps which uploads with a request ID the day already holds', async () => {
+    getByDate.mockResolvedValue({ rawJson: { summary: { old: 1 }, appliedUploads: ['key'] } })
+    await run(() => ({ ...incoming, rawJson: { summary: {} } }) as any)
+    expect(save.mock.calls[0]![3].rawJson).toEqual({ summary: {}, appliedUploads: ['key'] })
+  })
+
   it('gives up after a few conflicts', async () => {
     getByDate.mockResolvedValue({})
     save.mockResolvedValue(CONFLICT)

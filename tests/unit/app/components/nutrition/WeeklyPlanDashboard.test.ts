@@ -28,7 +28,7 @@ const meal = (id: string, sessionId: string) => ({
   mealJson: { title: `Meal ${id}`, totals: { carbs: 50 } }
 })
 
-async function mountWith(meals: any[], moved: any[] = []) {
+async function mountWith(meals: any[], moved: any[] = [], workouts: any[] = []) {
   vi.stubGlobal(
     '$fetch',
     vi.fn(async (url: string) =>
@@ -55,7 +55,7 @@ async function mountWith(meals: any[], moved: any[] = []) {
               ]
             }
           }
-        : { workouts: [] }
+        : { workouts }
     )
   )
   const wrapper = await mountSuspended(WeeklyPlanDashboard, {
@@ -124,6 +124,20 @@ describe('WeeklyPlanDashboard', () => {
 
     expect(vm.formatWindowTime(vm.planDays[0].windows[0])).toBe('16:00')
     vi.unstubAllEnvs()
+  })
+
+  it('names Intervals.icu as the source of a synced workout', async () => {
+    const labelOf = async (syncStatus: string) => {
+      const workout = { id: 'kept', date: day, title: 'Ride', syncStatus }
+      const wrapper = await mountWith([], [], [workout])
+      useIntegrationStore().integrationStatus = {
+        integrations: [{ provider: 'intervals' }]
+      } as any
+      await flushPromises()
+      return (wrapper.vm as any).planDays[0].trainingSourceLabel
+    }
+    expect(await labelOf('SYNCED')).toContain('Intervals')
+    expect(await labelOf('PENDING')).toBe('')
   })
 
   it('shows the meal of a current session once', async () => {
