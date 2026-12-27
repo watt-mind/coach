@@ -257,9 +257,7 @@ describe('workoutTools', () => {
       const hr = Array.from({ length: 2400 }, (_, i) =>
         i >= 600 && i < 2100 && Math.floor(i / 300) % 2 === 0 ? 172 : 120
       )
-      vi.mocked(sportSettingsRepository.getForActivityType)
-        .mockResolvedValueOnce({} as any)
-        .mockResolvedValueOnce({} as any)
+      vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce({} as any)
       vi.mocked(workoutRepository.getById).mockImplementationOnce((async (
         _id: string,
         _userId: string,
@@ -473,6 +471,22 @@ describe('workoutTools', () => {
         },
         expect.objectContaining({ index: 4, workRep: 2, avgPower: 236 })
       ])
+    })
+
+    it('uses one profile for zones, pacing and interval thresholds', async () => {
+      const time = Array.from({ length: 3600 }, (_, i) => i)
+      const streams = {
+        time,
+        watts: time.map((t) => (t % 600 < 300 ? 285 : 120)),
+        lapSplits: [{ lap: 1, paceSeconds: 300, distance: 1000 }]
+      }
+      const result = await run(base, streams)
+      expect(result.intervalsSource).toBe('detected')
+      expect(result.intervals.length).toBeGreaterThan(1)
+      expect(sportSettingsRepository.getForActivityType).toHaveBeenCalledExactlyOnceWith(
+        userId,
+        'Ride'
+      )
     })
 
     it('returns engine-detected intervals when there are no provider laps', async () => {
