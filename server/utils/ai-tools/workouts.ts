@@ -176,7 +176,7 @@ function toCompletedDetails(workout: Record<string, any>, timezone: string) {
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
-    ...(workout.tss === 0 && getStressScoreFields(workout)),
+    ...(workout.tss !== undefined && getStressScoreFields(workout)),
     ...(speed != null && { averageSpeed: speed }),
     ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
@@ -959,7 +959,7 @@ export const workoutTools = (
             type: updatedWorkout.type,
             date: formatUserDate(updatedWorkout.date, timezone),
             duration: updatedWorkout.durationSec,
-            tss: updatedWorkout.tss,
+            ...getStressScoreFields(updatedWorkout),
             rpe: updatedWorkout.rpe,
             feel: updatedWorkout.feel,
             session_rpe: updatedWorkout.sessionRpe
