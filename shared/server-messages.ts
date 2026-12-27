@@ -292,7 +292,7 @@ export const SERVER_MESSAGES = {
   recommendation_outdated:
     'This advice is out of date. Review the latest recommendation before changing your plan.',
   recommendation_updated:
-    'This recommendation was updated after you opened it. Check the new version before you complete it.',
+    'This recommendation was updated after you opened it. Check the new version first.',
   recommendation_profile_gone:
     'The sport profile of this recommendation no longer exists, so nothing was changed.',
   recommendation_other_sport_power:

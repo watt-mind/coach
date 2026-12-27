@@ -338,6 +338,48 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     })
   })
 
+  describe('recovery', () => {
+    beforeEach(() => {
+      mocks.generate.mockResolvedValue({
+        athlete_scores: { recovery_capacity: 4, recovery_capacity_explanation: 'Made up' }
+      })
+    })
+
+    it('asks for and saves no score without wellness data or check-ins', async () => {
+      vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+        { recoveryScore: null, hrv: null, sleepHours: 0, sleepSecs: 0 }
+      ] as any)
+
+      await run()
+
+      const [prompt, schema] = mocks.generate.mock.calls[0]!
+      expect(prompt).toContain('Do not assess or score recovery')
+      expect(prompt).not.toContain('Recovery Capacity')
+      expect(JSON.stringify(schema)).not.toContain('recovery_')
+      expect(schema.properties.athlete_scores.required).toContain('training_consistency')
+      expect(saved()).toMatchObject({
+        recoveryCapacityScore: null,
+        recoveryCapacityExplanation: null,
+        recoveryCapacityExplanationJson: Prisma.DbNull
+      })
+    })
+
+    it.each([
+      ['a slept night', [{ sleepHours: 7 }], ''],
+      ['a check-in', [], '[2026-03-10] Legs feel heavy']
+    ])('scores it from %s', async (_name, wellness, checkins) => {
+      vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce(wellness as any)
+      vi.mocked(getCheckinHistoryContext).mockResolvedValueOnce(checkins)
+
+      await run()
+
+      const schema = mocks.generate.mock.calls[0]![1]
+      expect(schema.properties.athlete_scores.required).toContain('recovery_capacity')
+      expect(schema.properties).toHaveProperty('recovery_profile')
+      expect(saved()).toMatchObject({ recoveryCapacityScore: 4 })
+    })
+  })
+
   it('scores nutrition from the logged days', async () => {
     vi.mocked(nutritionRepository.getForUser).mockResolvedValueOnce([
       loggedDay(8),
