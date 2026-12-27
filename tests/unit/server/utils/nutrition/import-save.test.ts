@@ -41,9 +41,10 @@ describe('saveImportedNutritionDay', () => {
   })
 
   it('keeps which uploads with a request ID the day already holds', async () => {
-    getByDate.mockResolvedValue({ rawJson: { summary: { old: 1 }, appliedUploads: ['key'] } })
+    const appliedUploads = [`key@${Math.floor(Date.now() / 60_000).toString(36)}`]
+    getByDate.mockResolvedValue({ rawJson: { summary: { old: 1 }, appliedUploads } })
     await run(() => ({ ...incoming, rawJson: { summary: {} } }) as any)
-    expect(save.mock.calls[0]![3].rawJson).toEqual({ summary: {}, appliedUploads: ['key'] })
+    expect(save.mock.calls[0]![3].rawJson).toEqual({ summary: {}, appliedUploads })
   })
 
   it('gives up after a few conflicts', async () => {
