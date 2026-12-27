@@ -50,7 +50,7 @@
   import { endLabelsPlugin } from '~/utils/chart-end-labels'
   import {
     baselineStart,
-    MIN_BASELINE_READINGS,
+    minimumBaselineReadings,
     recoveryStatus,
     usualRange,
     type UsualRange
@@ -160,7 +160,7 @@
       const from = baselineStart(day, size)
       while (start < end && +new Date(history[start].date) < from) start++
       const readings = history.slice(start, end).map((record) => record[key])
-      return readings.length >= MIN_BASELINE_READINGS
+      return readings.length >= minimumBaselineReadings(size)
         ? usualRange(readings, settings.value.stdDevMultiplier || 1)
         : null
     })

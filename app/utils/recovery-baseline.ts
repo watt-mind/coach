@@ -1,5 +1,5 @@
 /** Fewer readings than this say nothing about what is usual. */
-export const MIN_BASELINE_READINGS = 7
+export const minimumBaselineReadings = (days: number) => Math.min(7, Math.ceil(days * 0.7))
 
 /** The first moment of the baseline window that ends on a day. */
 export function baselineStart(day: number, days: number): number {

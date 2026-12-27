@@ -221,7 +221,7 @@
   import RecoveryContextSlideover from '~/components/recovery/RecoveryContextSlideover.vue'
   import { LBS_TO_KG } from '~/utils/metrics'
   import { inWeightUnit } from '~/utils/weight-chart-units'
-  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
+  import { minimumBaselineReadings } from '~/utils/recovery-baseline'
   import { trailingDayWindows } from '~/utils/wellness'
   import { calendarDaysBetween } from '#shared/event-dates'
   import { findWeightGoal } from '#shared/goal-current-value'
@@ -812,7 +812,7 @@
     const estimates = history.map((entry, index) => {
       const window = windows[index]!
       // Against too few readings, mostly its own, every day would look average.
-      if (window.length < MIN_BASELINE_READINGS) return null
+      if (window.length < minimumBaselineReadings(30)) return null
 
       const hrvWindow = window.map((w) => w.hrv).filter((v) => typeof v === 'number' && v > 0)
       const rhrWindow = window.map((w) => w.restingHr).filter((v) => typeof v === 'number' && v > 0)

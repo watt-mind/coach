@@ -78,7 +78,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import FitnessRecoveryStatusModal from '~/components/fitness/FitnessRecoveryStatusModal.vue'
-  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
+  import { minimumBaselineReadings } from '~/utils/recovery-baseline'
 
   const props = defineProps<{
     /** Whether a workout is still to come today. If not, the recovery is news, not advice. */
@@ -125,7 +125,7 @@
     if (isFromToday.value && hrv.value && !usual.value) {
       return tFitness.value('today_not_enough', {
         count: hrvWindow.value.length,
-        min: MIN_BASELINE_READINGS
+        min: minimumBaselineReadings(baselineDays.value)
       })
     }
     return ''
