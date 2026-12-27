@@ -179,6 +179,10 @@ describe('PlanWizard existing workouts and instructions (CW-1413)', () => {
     await vm.fetchIndependentWorkouts()
     expect(vm.workoutsFailed).toBe(true)
     expect(vm.anchorWorkoutIds).toEqual([])
+    // An empty list would say that the athlete left all of them out.
+    await vm.confirmPlan()
+    const activation = fetchMock.mock.calls.find(([url]) => url === '/api/plans/plan-1/activate')
+    expect(activation![1].body.anchorWorkoutIds).toBeUndefined()
 
     answerWorkouts = answer
     await vm.fetchIndependentWorkouts()

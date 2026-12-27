@@ -1221,6 +1221,54 @@ describe('generateWeeklyPlan task', () => {
         expect(createdDays()).toHaveLength(compliantDays.length)
       })
 
+      describe('sessions the athlete made or took over (CW-1519)', () => {
+        const own = (values = {}) => session('own', '2026-03-18', { managedBy: 'USER', ...values })
+        const prompt = async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          return vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]
+        }
+
+        it('plans around an open one, counts it and leaves it in its week', async () => {
+          onCalendar([own()])
+          const { days, saved, deletes } = await run(() => {})
+
+          expect(await prompt()).toContain('- 2026-03-18: own (Run, 60min, 40 TSS) - KEEP THIS.')
+          expect(createdDays()).toEqual(['2026-03-16'])
+          expect(days).toContainEqual(['2026-03-18', 'own'])
+          expect(saved.totalDuration).toBe((150 + 60) * 60)
+          expect(deletes('own')).toBe(false)
+          const { where } = vi.mocked(prisma.plannedWorkout.updateMany).mock.calls[0]![0] as any
+          expect(where.id.notIn).toContain('own')
+        })
+
+        it('adds nothing beside one that was taken over meanwhile', async () => {
+          const ride = session('ride', '2026-03-18')
+          onCalendar([ride])
+          const { deletes } = await run(() => {
+            ride.managedBy = 'USER'
+          })
+          expect(createdDays()).toEqual(['2026-03-16'])
+          expect(deletes('ride')).toBe(false)
+        })
+
+        it('adds a session on its day when the athlete asks for one', async () => {
+          onCalendar([own()])
+          const { days, deletes } = await run(() => {}, {
+            userInstructions: 'Two sessions on Wednesday'
+          })
+          expect(await prompt()).toContain('except on 2026-03-18 if the User Instructions ask')
+          expect(createdDays()).toEqual(['2026-03-16', '2026-03-18'])
+          expect(days).toContainEqual(['2026-03-18', 'own'])
+          expect(deletes('own')).toBe(false)
+        })
+
+        it('takes no day for a note', async () => {
+          onCalendar([own({ type: 'Note' })])
+          await run(() => {})
+          expect(createdDays()).toEqual(['2026-03-16', '2026-03-18'])
+        })
+      })
+
       it('keeps a session the athlete moved to another day', async () => {
         const moved = session('moved', '2026-03-17')
         onCalendar([moved])
@@ -1309,9 +1357,13 @@ describe('generateWeeklyPlan task', () => {
           .mockResolvedValueOnce(monday('08:00'))
         const rows: any[] = []
         onCalendar(rows)
-        await run(() => {
-          rows.push(session('own', '2026-03-16', { managedBy: 'USER', startTime: '08:00' }))
-        })
+        await run(
+          () => {
+            rows.push(session('own', '2026-03-16', { managedBy: 'USER', startTime: '08:00' }))
+          },
+          // Their day only gets another session when they ask for it.
+          { userInstructions: 'Another ride on Monday' }
+        )
 
         const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
         expect(data[0].startTime).toBe('09:00')
@@ -1825,6 +1877,29 @@ describe('generateWeeklyPlan task', () => {
             distanceMeters: 10800
           }
         ])
+      })
+
+      it('saves a load that agrees with the duration and intensity (CW-1519)', async () => {
+        const { created, saved } = await run(
+          [[day('2026-03-16', 90, 13), day('2026-03-18', 60, 150), day('2026-03-20', 60, 50)]],
+          {},
+          { volumeTargetMinutes: null, tssTarget: null }
+        )
+        expect(created.map((w) => [w.durationSec / 60, w.tss, w.workIntensity])).toEqual([
+          [90, 54, 0.6],
+          [60, 36, 0.6],
+          [60, 50, 0.6]
+        ])
+        expect(saved.totalTSS).toBe(140)
+      })
+
+      it('shortens a session whose true load does not fit the week (CW-1519)', async () => {
+        const { created } = await run(
+          [[day('2026-03-22', 90, 13)]],
+          {},
+          { volumeTargetMinutes: 90, tssTarget: 20, updatedAt: new Date('2027-01-02') }
+        )
+        expect(created).toMatchObject([{ durationSec: 50 * 60, tss: 30 }])
       })
 
       it('leaves an unknown intensity unknown', async () => {

@@ -58,10 +58,15 @@ import { lockUser } from '../server/utils/user-lock'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { hasRetriedRunUsage } from '../server/utils/quotas/run-usage'
 import type { TaskAttemptContext } from '../server/utils/task-retry'
-import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
+import { findRaceIds, isAthleteRace, isOwnSession } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
 import { sessionLoad } from '../server/utils/plans/session-load'
+import {
+  agreeingTss,
+  INTENSITY_SCORES,
+  SESSION_LOAD_RULE
+} from '../server/utils/plans/session-intensity'
 import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { goalRaceDate } from '../server/utils/goal-context'
@@ -155,6 +160,8 @@ export async function runGenerateTrainingBlock(
     userId: string
     blockId: string
     anchorWorkoutIds?: string[]
+    /** Own sessions that the athlete chose not to plan around. They stay, but hold no day. */
+    leftOutWorkoutIds?: string[]
     triggerStructureForWeekNumber?: number
     countsTowardQuota?: boolean
     /** Set when all blocks of an activation share one unit: since when it can have been taken. */
@@ -528,6 +535,18 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
     })
   }
 
+  // Own sessions stay whether or not they were chosen, so the block is planned around them too.
+  const ownSessions = await findOwnSessions(prisma, {
+    userId,
+    from: userLocalToday > firstBlockDay ? userLocalToday : firstBlockDay,
+    to: blockEnd,
+    exceptIds: [...(anchorWorkoutIds ?? []), ...(payload.leftOutWorkoutIds ?? [])]
+  })
+  const lockedSessions = [...anchoredSessions, ...ownSessions].sort(
+    (a, b) => a.date.getTime() - b.date.getTime()
+  )
+  const lockedDays = new Set(lockedSessions.map((w) => formatDateUTC(w.date)))
+
   // 3. Build Prompt
   const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
@@ -684,8 +703,8 @@ ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
 ${
-  anchoredSessions.length > 0
-    ? anchoredSessions
+  lockedSessions.length > 0
+    ? lockedSessions
         .map(
           (w) =>
             `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min) - KEEP THIS.`
@@ -703,13 +722,13 @@ Generate a detailed daily training plan for each week in this block (${block.dur
   - Keep week-to-week load increases conservative unless athlete context strongly supports aggressive loading.
   - Prioritize sustainable progression over maximal overload.
 - **WEEK NUMBERING**: You MUST use block-relative week numbers (1, 2, 3...) in your response, matching the numbering in the "WEEKLY SCHEDULE CONSTRAINTS" below.
-- **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not schedule conflicting workouts on those days unless it's a multi-session day. Account for their TSS.
+- **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS.
 - **RESPECT AVAILABILITY**: Do not schedule sessions on days marked as rest day or outside declared slots, unless athlete custom instructions explicitly override this.
 ${bRaceInstruction}- ONLY use the "Allowed Workout Types" listed above, UNLESS the athlete's custom instructions explicitly request otherwise (Custom Instructions take precedence).
 - Ensure progressive overload from week 1 to ${block.durationWeeks - 1}.
 - Ensure the recovery week (if applicable) has clearly reduced volume and intensity versus prior loading weeks.
 - Quantify recovery intent in your rationale (what was reduced and why).
-- For "Ride" workouts, provide realistic TSS estimates based on duration and intensity.
+- ${SESSION_LOAD_RULE}
 - Workout types: ${allowedTypesString}, Rest. DO NOT use generic types like "Active Recovery" - map recovery sessions to ${recoveryTypes.length ? `a light ${recoveryTypes.join('/')} or ` : ''}Rest.${textSessionRule(sports)}
 - Start each week on a Monday.
 - Provide a summary for each week explaining the focus and volume.
@@ -786,7 +805,7 @@ Return valid JSON matching the schema provided.`
   const weekTargets: WeekVolumeTarget[] = weekSchedules.map((schedule) => {
     const original = block.weeks.find((w) => w.weekNumber === schedule.weekNumber)
     const freeDays = schedule.validDays.filter(
-      (d) => isFree(d) && !anchoredDays.has(formatDateUTC(d))
+      (d) => isFree(d) && !lockedDays.has(formatDateUTC(d))
     )
     return {
       weekNumber: schedule.weekNumber,
@@ -794,7 +813,7 @@ Return valid JSON matching the schema provided.`
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
-      ...lockedLoad(anchoredSessions, schedule, userLocalToday),
+      ...lockedLoad(lockedSessions, schedule, userLocalToday),
       allowsRest:
         schedule.validDays.filter(
           (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
@@ -809,7 +828,12 @@ Return valid JSON matching the schema provided.`
   // A week without sessions would lose its workouts and get no new ones, so no answer with a
   // missing or empty week is saved.
   const resolveWeeks = (answer: { weeks?: GeneratedBlockWeek[] }) =>
-    resolveGeneratedWeeks(answer.weeks || [], weekTargets, globalWeekStart)
+    resolveGeneratedWeeks(
+      // The checks below need the true load. One that is too high is for them to refuse.
+      withHonestLoads(answer.weeks || [], { raiseOnly: true }),
+      weekTargets,
+      globalWeekStart
+    )
   let generated = resolveWeeks(await generateWeeks(prompt))
   let isRetried = false
   if (generated.missing.length > 0) {
@@ -867,6 +891,8 @@ Return valid JSON matching the schema provided.`
       }
     }
   }
+
+  generatedWeeks = withHonestLoads(generatedWeeks)
 
   logger.log('Persisting generated plan...', { weeksCount: generatedWeeks.length })
 
@@ -969,6 +995,7 @@ Return valid JSON matching the schema provided.`
         const currentDay = getUserLocalDate(timezone)
         const keptIds = [...anchoredIds]
         const keptRaceIds = new Set<string>()
+        let blockWorkoutIds = new Set<string>()
 
         // From here on the block has a schedule of its own, which replaces what is left of an
         // earlier plan and what recommendations read about the weeks as they were.
@@ -992,6 +1019,8 @@ Return valid JSON matching the schema provided.`
             SELECT "id", "createdAt" FROM "PlannedWorkout"
             WHERE "trainingWeekId" = ANY(${weekIds}) OR "id" = ANY(${anchoredIds})
             ORDER BY "id" FOR UPDATE`
+
+          blockWorkoutIds = new Set(lockedWorkouts.map((w) => w.id))
 
           // Races stay, and so does what the athlete moved to another day in the meantime.
           const seenDates = new Map(
@@ -1151,6 +1180,15 @@ Return valid JSON matching the schema provided.`
             })
           : []
 
+        // Read again, because the athlete can add or take over sessions while the model answers.
+        const currentOwn = await findOwnSessions(tx, {
+          userId,
+          from: firstOpenDay,
+          to: blockEnd,
+          exceptIds: [...keptIds, ...(payload.leftOutWorkoutIds ?? [])],
+          knownIds: ownSessions.map((w) => w.id)
+        })
+
         // What stays on these days keeps its time; new workouts go around it.
         const firstDay = weekSchedules[0]?.startDate
         const lastDay = weekSchedules.at(-1)?.endDate
@@ -1189,7 +1227,7 @@ Return valid JSON matching the schema provided.`
           !currentEventDays.has(formatDateUTC(day)) &&
           !isIllOrInjured(formatDateUTC(day), currentNotes) &&
           !isUnavailable(day, currentAvailability) &&
-          !currentAnchors.some(
+          ![...currentAnchors, ...currentOwn].some(
             (anchor) => !isPlannedNote(anchor) && formatDateUTC(anchor.date) === formatDateUTC(day)
           )
 
@@ -1199,7 +1237,10 @@ Return valid JSON matching the schema provided.`
         // What was done or stays as history takes its part of the week too.
         const lockedNow = [
           ...currentAnchors,
-          ...keptWorkouts.filter(({ id }) => !currentAnchors.some((anchor) => anchor.id === id))
+          ...currentOwn,
+          ...keptWorkouts.filter(
+            ({ id }) => ![...currentAnchors, ...currentOwn].some((locked) => locked.id === id)
+          )
         ].filter(
           (workout) =>
             !isPlannedNote(workout) &&
@@ -1323,8 +1364,13 @@ Return valid JSON matching the schema provided.`
             })
           }
 
-          if (currentAnchors.length > 0) {
-            const weekAnchors = currentAnchors.filter((anchor) => {
+          // An own session stays in the plan only if it was a part of this block.
+          const linkable = [
+            ...currentAnchors,
+            ...currentOwn.filter((w) => blockWorkoutIds.has(w.id))
+          ]
+          if (linkable.length > 0) {
+            const weekAnchors = linkable.filter((anchor) => {
               const anchorDateStr = formatDateUTC(anchor.date)
               return schedule.validDays.some((d) => formatDateUTC(d) === anchorDateStr)
             })
@@ -1366,7 +1412,7 @@ Return valid JSON matching the schema provided.`
                   type,
                   durationSec: (workout.durationMinutes || 0) * 60,
                   tss: workout.tssEstimate,
-                  workIntensity: getIntensityScore(workout.intensity),
+                  workIntensity: INTENSITY_SCORES[workout.intensity] ?? 0.5,
                   externalId: `ai-gen-${createdWeek.id}-${workout.dayOfWeek}-${index}-${Date.now()}`,
                   category: 'WORKOUT',
                   managedBy: 'COACH_WATTS',
@@ -1426,6 +1472,63 @@ const RECORDINGS = {
 } as const
 
 type Recording = WorkoutLoad & { durationSec: number }
+
+/** The open sessions of the athlete on these days. `knownIds` count also once they are done. */
+async function findOwnSessions(
+  client: Prisma.TransactionClient,
+  options: { userId: string; from: Date; to: Date; exceptIds: string[]; knownIds?: string[] }
+) {
+  const { userId, from, to, exceptIds, knownIds = [] } = options
+  if (from > to) return []
+  const workouts = await client.plannedWorkout.findMany({
+    where: {
+      userId,
+      managedBy: 'USER',
+      date: { gte: from, lte: to },
+      id: { notIn: exceptIds },
+      completionStatus: { not: 'SKIPPED' }
+    },
+    orderBy: { date: 'asc' },
+    select: {
+      id: true,
+      externalId: true,
+      managedBy: true,
+      date: true,
+      title: true,
+      type: true,
+      category: true,
+      durationSec: true,
+      tss: true,
+      completed: true,
+      completionStatus: true,
+      completedWorkouts: RECORDINGS
+    }
+  })
+  const raceIds = await findRaceIds(
+    client,
+    userId,
+    workouts.map((w) => w.externalId)
+  )
+  return workouts.filter(
+    (w) =>
+      isOwnSession(w, raceIds) &&
+      (knownIds.includes(w.id) ||
+        !(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts.length))
+  )
+}
+
+/** The generated weeks with no load that contradicts the duration and level of its session. */
+function withHonestLoads(weeks: GeneratedBlockWeek[], { raiseOnly = false } = {}) {
+  return weeks.map((week) => {
+    if (!Array.isArray(week?.workouts)) return week
+    const workouts = week.workouts.map((workout) => {
+      const tssEstimate = agreeingTss({ ...workout, tss: workout.tssEstimate })
+      const isLower = (tssEstimate ?? 0) < (workout.tssEstimate ?? 0)
+      return raiseOnly && isLower ? workout : { ...workout, tssEstimate }
+    })
+    return { ...week, workouts }
+  })
+}
 
 /** What the sessions that stay in a week take of its targets. */
 function lockedLoad(
@@ -1596,6 +1699,7 @@ export const generateTrainingBlockTask = task({
       userId: string
       blockId: string
       anchorWorkoutIds?: string[]
+      leftOutWorkoutIds?: string[]
       triggerStructureForWeekNumber?: number
       countsTowardQuota?: boolean
       sharesUnitSince?: string
@@ -1605,20 +1709,3 @@ export const generateTrainingBlockTask = task({
     { ctx }
   ) => runGenerateTrainingBlock(payload, { ctx })
 })
-
-function getIntensityScore(intensity: string): number {
-  switch (intensity) {
-    case 'recovery':
-      return 0.3
-    case 'easy':
-      return 0.5
-    case 'moderate':
-      return 0.7
-    case 'hard':
-      return 0.85
-    case 'very_hard':
-      return 0.95
-    default:
-      return 0.5
-  }
-}
