@@ -767,3 +767,14 @@ it('keeps a progressive pace target when reopening the editor', () => {
   expect(written).toBe(text)
   expect(save('Run', written, settings, first.structure).structure.steps[0].pace.ramp).toBe(true)
 })
+
+it('retains the secondary target of a ride through the editor', () => {
+  const first = save('Ride', '- Steady 5m 150w 140bpm', settings)
+  const written = editorText('Ride', first.structure, settings, true)
+  const second = save('Ride', written, settings, first.structure)
+  expect(first.structure.steps[0].power).toBeDefined()
+  expect(second.structure.steps[0]).toMatchObject({
+    power: first.structure.steps[0].power,
+    heartRate: first.structure.steps[0].heartRate
+  })
+})

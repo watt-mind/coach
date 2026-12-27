@@ -1114,6 +1114,10 @@ export const WorkoutConverter = {
         }
         if (kind === 'hr') {
           if (units === 'bpm') return formatHrZoneFromBpm(Math.round(value))
+          if (workout.exactTargets && units === 'lthr' && lthrRef > 0) {
+            const bpm = Math.round(value * lthrRef)
+            if (value === bpm / lthrRef && value !== toValuePct(value) / 100) return `${bpm}bpm`
+          }
           if (isHrZoneUnit) return `Z${Math.max(1, Math.round(value))} HR`
           return `${toValuePct(value)}% ${hrLabel}`
         }
@@ -1565,6 +1569,15 @@ export const WorkoutConverter = {
         const effort = isSwim && workout.exactTargets ? getRpeStr() : ''
         if (effort && !intensities.includes(effort)) intensities.push(effort)
 
+        // In the editor a bare power percentage must precede the labelled heart rate.
+        if (workout.exactTargets && power && heartRate) {
+          const watts = getPowerStr()
+          const hr = getHrStr()
+          if (watts && hr) {
+            const others = intensities.filter((token) => token !== watts && token !== hr)
+            intensities.splice(0, intensities.length, watts, hr, ...others)
+          }
+        }
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`
         let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
