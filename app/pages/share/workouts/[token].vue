@@ -329,7 +329,8 @@
     formatActivityPace,
     formatDistance,
     formatTemperature,
-    formatVelocity
+    formatVelocity,
+    isPaceSport
   } from '~/utils/metrics'
   import { serializeJsonLd } from '~/utils/publicRichText'
   import PlanAdherence from '~/components/workouts/PlanAdherence.vue'
@@ -520,7 +521,7 @@
   const speedStat = computed(() => {
     const { type, distanceMeters, durationSec } = workout.value ?? {}
     if (!distanceMeters || !durationSec) return null
-    const isPace = /run|walk|hike|swim/i.test(type ?? '')
+    const isPace = isPaceSport(type)
     return {
       key: 'speed',
       label: te.value(isPace ? 'pacing_avg_pace' : 'pacing_avg_speed'),
