@@ -472,6 +472,14 @@ describe('strategies, limits and scaling together (CW-1290)', () => {
     expect(byKey(plan, 'INTRA_WORKOUT#1.1')?.targetCarbs).toBe(limit * 2)
   })
 
+  it('marks the windows whose recipes the rescue strategy limits', () => {
+    const plan = build([workout({ strategyOverride: 'LOW_FIBER_LIQUID' })])
+
+    for (const key of ['PRE_WORKOUT#1', 'INTRA_WORKOUT#1.1']) {
+      expect(byKey(plan, key)).toMatchObject({ fuelingStrategy: 'LOW_FIBER_LIQUID' })
+    }
+  })
+
   it('keeps the train-low meal small when the day is shared out', () => {
     const plan = build([workout({ strategyOverride: 'TRAIN_LOW' })])
 

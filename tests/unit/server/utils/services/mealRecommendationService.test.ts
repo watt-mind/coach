@@ -726,3 +726,67 @@ describe('mealRecommendationService', () => {
     })
   })
 })
+
+describe('choosing from the seeded catalog', () => {
+  const template = (title: string, windowType: string, fields: any = {}) => ({
+    id: title,
+    title,
+    windowType,
+    dietaryBuckets: ['VEGAN'],
+    constraintTags: [],
+    baseMacros: { carbs: 60, protein: 0, fat: 0, kcal: 240 },
+    ingredients: [{ item: 'Drink Powder', quantity: 65, unit: 'g', isScalable: true }],
+    ...fields
+  })
+  // As a catalog seeded earlier holds them: two gels as 50 g
+  const gels = template('Gels', 'INTRA', {
+    baseMacros: { carbs: 50, protein: 0, fat: 0, kcal: 200 },
+    ingredients: [
+      { item: 'Energy Gel', quantity: 2, unit: 'piece', isScalable: true },
+      { item: 'Water', quantity: 500, unit: 'ml', isScalable: true }
+    ]
+  })
+  const pick = (windowType: string, templates: any[], overrides: any, profile: string[] = []) =>
+    mealRecommendationService.selectFromCatalog(
+      {
+        constraints: {
+          dietaryProfile: profile,
+          foodAllergies: [],
+          foodIntolerances: [],
+          lifestyleExclusions: []
+        },
+        athlete: { weightKg: 75 }
+      },
+      'MEAL',
+      windowType,
+      overrides,
+      templates
+    )
+
+  it('offers vegan recipes to a vegetarian', async () => {
+    const options = await pick('INTRA_WORKOUT', [gels], { carbs: 60 }, ['VEGETARIAN'])
+    expect(options).toHaveLength(1)
+  })
+
+  it('counts whole gels of 30 g, and states what they hold', async () => {
+    const [option]: any[] = await pick('INTRA_WORKOUT', [gels], { carbs: 360, durationHours: 6 })
+    expect(option.ingredients.map((i: any) => i.quantity)).toEqual([12, 3600])
+    expect(option.totals).toMatchObject({ carbs: 360, kcal: 1440 })
+    expect(option.portionCarbs).toBe(60)
+  })
+
+  it.each([
+    ['PRE_WORKOUT', 'PRE'],
+    ['INTRA_WORKOUT', 'INTRA']
+  ])('leaves solid food out of a %s window under the rescue strategy', async (type, bucket) => {
+    const solid = template('Bread', bucket)
+    const gentle = template('Drink', bucket, { constraintTags: ['low-fiber', 'liquid-only'] })
+
+    const options = await pick(type, [solid, gentle], {
+      carbs: 60,
+      strategy: 'LOW_FIBER_LIQUID'
+    })
+
+    expect(options.map((option: any) => option.title)).toEqual(['Drink'])
+  })
+})

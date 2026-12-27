@@ -1244,6 +1244,7 @@ export const metabolicService = {
         windowKey: this.getWindowKey(w, timezone),
         label: this.resolveWindowDisplayLabel(w, timezone),
         slotName: (w as any).slotName,
+        fuelingStrategy: (w as any).fuelingStrategy,
         startTime: w.start.toISOString(),
         endTime: w.end.toISOString(),
         workoutTitle: w.workoutTitle,
