@@ -3,7 +3,7 @@ import { create } from 'xmlbuilder2'
 import { FitWriter } from '@markw65/fit-file-writer'
 import { normalizeTargetPolicy } from './workout-target-policy'
 import { DEFAULT_WORKOUT_LIMITS } from '../../shared/structured-workout-contract'
-import { isRunningCadenceFamily } from '../../shared/cadence'
+import { isRunningCadenceFamily, toCanonicalCadence } from '../../shared/cadence'
 import { paceToMps } from '../../shared/pace-units'
 import {
   isHike,
@@ -709,15 +709,20 @@ export const WorkoutConverter = {
       if (targetType === 'open' && step.cadence) {
         targetType = 'cadence'
         const running = isRunningCadenceFamily(workout.type)
-        const cadence = Math.round(step.cadence / (running ? 2 : 1))
-        const tolerance = running ? 2 : 5
+        const fitCadence = (value: number) =>
+          Math.round(toCanonicalCadence(value, running)! / (running ? 2 : 1))
         const range = step.cadenceRange
-        customTargetValueLow = range
-          ? Math.round(Math.min(range.start, range.end) / (running ? 2 : 1))
-          : Math.max(0, cadence - tolerance)
-        customTargetValueHigh = range
-          ? Math.round(Math.max(range.start, range.end) / (running ? 2 : 1))
-          : cadence + tolerance
+        if (range) {
+          const start = fitCadence(range.start)
+          const end = fitCadence(range.end)
+          customTargetValueLow = Math.min(start, end)
+          customTargetValueHigh = Math.max(start, end)
+        } else {
+          const cadence = fitCadence(step.cadence)
+          const tolerance = running ? 2 : 5
+          customTargetValueLow = Math.max(0, cadence - tolerance)
+          customTargetValueHigh = cadence + tolerance
+        }
       }
 
       const length = prescribedStepLength(step, workout.type)

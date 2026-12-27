@@ -172,3 +172,15 @@ it('writes the actual cadence range instead of a window around the midpoint', as
     custom_target_value_high: 95
   })
 })
+
+it.each([
+  [{ cadence: 90 }, 88, 92],
+  [{ cadenceRange: { start: 75, end: 95 } }, 75, 95],
+  [{ cadenceRange: { start: 150, end: 190 } }, 75, 95]
+] as const)('writes a running cadence only once per leg for %j', async (target, low, high) => {
+  const fit = await decode('Run', [{ type: 'Active', durationSeconds: 60, ...target }])
+  expect(fit.workout_step).toMatchObject({
+    custom_target_value_low: low,
+    custom_target_value_high: high
+  })
+})
