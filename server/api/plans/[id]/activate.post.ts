@@ -45,6 +45,7 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { findStoredFuelingDays } from '../../../utils/nutrition/stored-fueling-days'
 
 type Activation = {
   success: boolean
@@ -439,7 +440,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
     const clearedDates = await findClearedDates()
     // The clone and the archiving succeed or fail together.
-    const { newPlan, queuedRemovals } = await prisma.$transaction(
+    const { newPlan, queuedRemovals, isRepeated } = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
         const earlier =
@@ -454,11 +455,12 @@ const activate = async (event: H3Event): Promise<Activation> => {
           }
           // It ended meanwhile, so no plan would be running after an answer of success.
           if (earlier.status !== 'ACTIVE') answerForNonDraft(earlier.status)
-          return { newPlan: earlier, queuedRemovals: 0 }
+          return { newPlan: earlier, queuedRemovals: 0, isRepeated: true }
         }
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
         return {
           newPlan: created,
+          isRepeated: false,
           queuedRemovals: await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
         }
       },
@@ -475,7 +477,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
       userId,
       trainingWeek: { block: { plan: { id: newPlan.id } } }
     })
-    await refreshStoredFuelingPlans(userId, [...clearedDates, ...plannedDates], 'PlanActivate')
+    // The first request may have stopped before it refreshed the days it cleared.
+    const replacedDates = isRepeated ? await findStoredFuelingDays(userId, clearFrom) : clearedDates
+    await refreshStoredFuelingPlans(userId, [...replacedDates, ...plannedDates], 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
@@ -652,7 +656,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
       })
       await processQueuedRemovals(queued)
     }
-    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
+    const replacedDates = isResumed ? await findStoredFuelingDays(userId, clearFrom) : []
+    await refreshStoredFuelingPlans(userId, [...clearedDates, ...replacedDates], 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

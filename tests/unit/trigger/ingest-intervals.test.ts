@@ -310,6 +310,35 @@ describe('runIngestIntervals — integration disconnected mid-sync (CW-410)', ()
     expect([...new Set(dates.map((d: Date) => d.getUTCDate()))].sort()).toEqual([17, 18, 19, 20])
   })
 
+  it.each([false, true])(
+    'refreshes the day it started on too when it ends after midnight (failing: %s)',
+    async (isFailing) => {
+      isNutritionTrackingEnabled.mockResolvedValue(true)
+      const { getUserLocalDate } = await import('../../../server/utils/date')
+      syncActivities.mockImplementationOnce(async () => {
+        vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-01-16T00:00:00.000Z'))
+        if (isFailing) throw new Error('Intervals.icu is down')
+        return 1
+      })
+
+      const { runIngestIntervals } = await importTask()
+      await runIngestIntervals(PAYLOAD).catch(() => {})
+      vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-01-15T00:00:00.000Z'))
+
+      expect(refreshStoredFuelingPlans).toHaveBeenCalledExactlyOnceWith(
+        'user-1',
+        [new Date('2026-01-15T00:00:00Z')],
+        'IngestIntervals',
+        expect.objectContaining({ includePast: true })
+      )
+      expect(calculateFuelingPlanForDate).toHaveBeenCalledExactlyOnceWith(
+        'user-1',
+        new Date('2026-01-16T00:00:00Z'),
+        { persist: true }
+      )
+    }
+  )
+
   it('refreshes them also when a later step of the sync fails', async () => {
     isNutritionTrackingEnabled.mockResolvedValue(true)
     const row = (durationSec: number) => ({

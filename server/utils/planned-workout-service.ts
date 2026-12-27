@@ -57,6 +57,7 @@ import {
   type CurrentSession
 } from './repositories/plannedWorkoutRepository'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
+import { findStoredFuelingDays } from './nutrition/stored-fueling-days'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
@@ -444,7 +445,8 @@ export async function schedulePreparedPlannedWorkouts(
   const createdDates = rows.map((row) => row.data.date)
   if (!saved) {
     // The first request may have stopped after saving. The queue is processed regularly anyway.
-    await refreshFueling(userId, createdDates, 'Apply')
+    const replacedDates = replaceFrom ? await findStoredFuelingDays(userId, replaceFrom) : []
+    await refreshFueling(userId, [...replacedDates, ...createdDates], 'Apply')
     return { deletedCount: 0, createdCount }
   }
   const { deletedCount, removedDates, queued } = saved

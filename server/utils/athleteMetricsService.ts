@@ -351,6 +351,15 @@ export const athleteMetricsService = {
     return result
   },
 
+  /** The same for writes of sport settings that can change the FTP of indoor rides. */
+  async withFuelingFollowingIndoorFtp<T>(userId: string, write: () => Promise<T>): Promise<T> {
+    const before = await sportSettingsRepository.getByUserId(userId)
+    const result = await write()
+    const after = await sportSettingsRepository.getByUserId(userId)
+    if (hasOtherIndoorFtp(before, after)) await this.updateFuelingPlans(userId, true)
+    return result
+  },
+
   async updateFuelingPlans(userId: string, includeDaysAhead: boolean) {
     try {
       if (!(await isNutritionTrackingEnabled(userId))) return

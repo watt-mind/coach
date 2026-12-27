@@ -1123,9 +1123,9 @@ export const IntervalsService = {
 
     // Update Sport Settings using Repository
     if (profile.sportSettings && profile.sportSettings.length > 0) {
-      await sportSettingsRepository.upsertSettings(
-        userId,
-        withoutDeletedSportProfiles(profile.sportSettings, integration.settings)
+      const sportSettings = withoutDeletedSportProfiles(profile.sportSettings, integration.settings)
+      await athleteMetricsService.withFuelingFollowingIndoorFtp(userId, () =>
+        sportSettingsRepository.upsertSettings(userId, sportSettings)
       )
     }
 

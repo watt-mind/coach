@@ -16,7 +16,7 @@ import {
 } from './planned-workout-structure-sync'
 import { savePublishedEvent } from './canonical-planned-workout-write'
 import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
-import { isHeldBySkip } from './published-event'
+import { findEventToAdopt, isHeldBySkip, PUBLISHED_EVENT_TARGETS } from './published-event'
 import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { plannedWorkoutPublishRepository } from './repositories/plannedWorkoutPublishRepository'
 
@@ -127,6 +127,19 @@ async function queueHeldPublication(userId: string, workout: PlannedWorkout, ope
   })
 }
 
+/**
+ * Stores the event that only the publish target of a workout names, so that a publication updates it
+ * instead of creating a second one. Call it under the publication lock.
+ */
+async function withAdoptedEvent<T extends Parameters<typeof findEventToAdopt>[1] & { id: string }>(
+  workout: T
+): Promise<T> {
+  const externalId = await findEventToAdopt(prisma, workout)
+  if (!externalId) return workout
+  await prisma.plannedWorkout.updateMany({ where: { id: workout.id }, data: { externalId } })
+  return { ...workout, externalId }
+}
+
 /** What to send for a workout as it is saved now. */
 async function buildLatestSyncPayload(userId: string, workoutData: any, current: PlannedWorkout) {
   const payload = await buildIntervalsSyncPayload(userId, current).catch((error) => {
@@ -194,7 +207,10 @@ export async function syncPlannedWorkoutToIntervals(
       }
     }
     return await withPlannedWorkoutPublishLock(workoutData.id, async () => {
-      const current = await prisma.plannedWorkout.findUnique({ where: { id: workoutData.id } })
+      let current = await prisma.plannedWorkout.findUnique({
+        where: { id: workoutData.id },
+        include: { publishTargets: PUBLISHED_EVENT_TARGETS }
+      })
       if (!current) {
         return { success: true, synced: false, message: 'The workout was deleted.' }
       }
@@ -214,6 +230,7 @@ export async function syncPlannedWorkoutToIntervals(
           message: 'Saved locally. A skipped workout is not published to Intervals.icu.'
         }
       }
+      current = await withAdoptedEvent(current)
       workoutData = await buildLatestSyncPayload(userId, workoutData, current)
       const published = await publishWorkoutChange(integration, operation, workoutData, userId)
       if (!published.synced) return published
@@ -836,10 +853,13 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
   try {
     const queuedStructureRevision =
       typeof queueItem.structureRevision === 'number' ? queueItem.structureRevision : null
-    let currentWorkout: PlannedWorkout | null = null
+    let currentWorkout: Prisma.PlannedWorkoutGetPayload<{
+      include: { publishTargets: typeof PUBLISHED_EVENT_TARGETS }
+    }> | null = null
     if (queueItem.entityType === 'planned_workout' && queueItem.operation !== 'DELETE') {
       const current = await prisma.plannedWorkout.findUnique({
-        where: { id: queueItem.entityId }
+        where: { id: queueItem.entityId },
+        include: { publishTargets: PUBLISHED_EVENT_TARGETS }
       })
       currentWorkout = current
       // Never publish a deleted workout, or replay an old structured-workout payload after a
@@ -895,6 +915,7 @@ async function runSyncQueueItem(queueItem: any): Promise<boolean> {
 
     if (queueItem.entityType === 'planned_workout') {
       if (currentWorkout) {
+        currentWorkout = await withAdoptedEvent(currentWorkout)
         // The workout may have been edited, or published by a later edit, since it was queued.
         payload = {
           ...(await buildIntervalsSyncPayload(queueItem.userId, currentWorkout)),

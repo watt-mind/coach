@@ -1481,6 +1481,25 @@ describe('IntervalsService syncProfile', () => {
   })
 })
 
+it('has the fueling targets follow the imported sport settings (CW-1517)', async () => {
+  const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
+  const follow = vi
+    .spyOn(athleteMetricsService, 'withFuelingFollowingIndoorFtp')
+    .mockImplementation((_userId, write) => write())
+  const upsertSettings = vi.fn(async () => [])
+  Object.assign(sportSettingsRepository, { upsertSettings })
+  const sportSettings = [{ externalId: 'ride', indoorFtp: 250 }]
+  vi.mocked(prisma.integration.findUnique).mockResolvedValue({ id: 'i-1', settings: null } as any)
+  vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue({ sportSettings } as any)
+
+  await IntervalsService.syncProfile('user-1')
+
+  expect(follow).toHaveBeenCalledWith('user-1', expect.any(Function))
+  expect(upsertSettings).toHaveBeenCalledWith('user-1', sportSettings)
+  update.mockRestore()
+  follow.mockRestore()
+})
+
 describe('IntervalsService import with missing sport zones', () => {
   const zones = [{ name: 'Z1', min: 0, max: 3 }]
   const run = { source: 'intervals', externalId: 'run', types: ['Run'], thresholdPace: 3.5 }
