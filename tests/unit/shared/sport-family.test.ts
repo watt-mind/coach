@@ -212,3 +212,31 @@ it('uses normal zones for recorded virtual rides and scales them only for planni
     powerZones: [{ min: 120, max: 240 }]
   })
 })
+
+it('plans with only the FTP and zones of the matched ride profile', () => {
+  const bike = { types: ['Ride'], ftp: 260, indoorFtp: 210, lthr: 165 }
+  for (const own of [
+    { types: ['VirtualRide'], ftp: 245 },
+    { types: ['VirtualRide'], indoorFtp: 240, powerZones: [{ min: 130, max: 195 }] },
+    { types: ['GravelRide'], lthr: 155 },
+    { types: ['MountainBikeRide'] }
+  ]) {
+    const type = own.types[0]!
+    const selected = getSportSettingsForActivity([bike, own], type)
+    expect(selected).toEqual(own)
+    expect(withIndoorFtp(selected, type).ftp).toBe(own.indoorFtp ?? own.ftp)
+    expect(withIndoorFtp(selected, type).powerZones).toEqual(own.powerZones)
+  }
+})
+
+it('fills missing trail thresholds without changing custom zones', () => {
+  const own = {
+    ...trail,
+    powerZones: [{ min: 125, max: 200 }],
+    paceZones: [{ min: 2, max: 3 }],
+    hrZones: [{ min: 125, max: 140 }]
+  }
+  const family = { ...run, ftp: 300, indoorFtp: 250, thresholdPace: 4, lthr: 170 }
+  const selected = getSportSettingsForActivity([own, family], 'TrailRun')
+  expect(selected).toEqual({ ...own, ftp: 300, thresholdPace: 4, lthr: 170 })
+})

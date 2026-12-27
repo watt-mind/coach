@@ -104,7 +104,6 @@ type SportProfile = {
   isDefault?: boolean
   types?: string[] | null
   ftp?: number | null
-  indoorFtp?: number | null
   lthr?: number | null
   maxHr?: number | null
   thresholdPace?: number | null
@@ -132,7 +131,7 @@ function withFamilyThresholds<T extends SportProfile>(
 ): T {
   const resolved = { ...own }
   const inherited = new Map<string, T>()
-  const fill = (field: 'ftp' | 'indoorFtp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
+  const fill = (field: 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
     if (!own[field] && plain[field]) {
       resolved[field] = plain[field]
       inherited.set(field, plain)
@@ -140,10 +139,7 @@ function withFamilyThresholds<T extends SportProfile>(
   }
   fill('lthr')
   fill('maxHr')
-  if (usesPower) {
-    fill('ftp')
-    fill('indoorFtp')
-  }
+  if (usesPower) fill('ftp')
   if (usesPace) fill('thresholdPace')
   if (!inherited.size) return own
 
@@ -189,6 +185,7 @@ export function findSportProfile<T extends SportProfile>(
   const rank = (a: T, b: T) =>
     score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
   const match = matches.sort(rank)[0]
+  if (family === 'Ride' && match) return match
   if (match && family && family !== activityType && !match.types?.includes(family)) {
     const plain = settings
       .filter((profile) => !profile.isDefault && profile.types?.includes(family))
