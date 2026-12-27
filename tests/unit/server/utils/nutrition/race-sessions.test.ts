@@ -90,7 +90,10 @@ describe('loadRaceSessions', () => {
   it.each([
     ['recorded', [{ type: 'Run', durationSec: 3.8 * HOUR }]],
     ['given up early', [{ type: 'Run', durationSec: HOUR }]],
-    ['recorded without a time', [{ type: 'Run', durationSec: 4 * HOUR, date: DAY }]]
+    [
+      'recorded without a time',
+      [{ type: 'Run', durationSec: 4 * HOUR, date: DAY, externalId: 'manual-1753056000000' }]
+    ]
   ])('leaves out a race that was %s', async (_name, recorded) => {
     expect(await sessions({ recorded })).toEqual([])
   })
@@ -174,7 +177,8 @@ describe('loadRaceSessions', () => {
     const run = { type: 'Run', durationSec: HOUR }
     expect(await sessions({ events, planned: [run] })).toHaveLength(1)
     expect(await sessions({ events, planned: [run, { ...run }] })).toEqual([])
-    expect(await sessions({ events, recorded: [{ ...run, date: DAY }] })).toHaveLength(1)
+    const untimed = { ...run, date: DAY, externalId: 'manual-1753056000000' }
+    expect(await sessions({ events, recorded: [untimed] })).toHaveLength(1)
   })
 
   it('matches a planned session with a start time to the race at that time', async () => {
@@ -192,6 +196,19 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ events, planned: [{ ...run, startTime: '07:00' }] })).toHaveLength(1)
     const recorded = [{ ...run, date: new Date('2026-07-21T07:00:00Z') }]
     expect(await sessions({ events, recorded })).toHaveLength(1)
+  })
+
+  it('knows that a device recording at midnight UTC has that time', async () => {
+    const events = [race({ type: 'Ride', subType: null, startTime: '15:00', expectedDuration: 1 })]
+    prisma.event.findMany.mockResolvedValue(events)
+    prisma.plannedWorkout.findMany.mockResolvedValue([])
+    // 16:00 in Los Angeles, when the race is over
+    prisma.workout.findMany.mockResolvedValue([
+      { type: 'Ride', durationSec: HOUR, date: new Date('2026-12-21T00:00:00Z'), externalId: '9' }
+    ])
+    events[0]!.date = new Date('2026-12-20T00:00:00Z')
+    const day = events[0]!.date
+    expect(await loadRaceSessions('user-1', day, day, 'America/Los_Angeles')).toHaveLength(1)
   })
 
   it('keeps a race after a long warm-up that was over before its start', async () => {

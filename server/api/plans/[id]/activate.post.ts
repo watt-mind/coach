@@ -558,7 +558,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
         userId,
         plan.startDate,
         shiftDays,
-        activatedAt
+        activatedAt,
+        // Only what this request replaced
+        ...(customInstructions === undefined ? [] : [plan.customInstructions])
       ))
     ) {
       throw error

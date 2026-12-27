@@ -7,6 +7,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../../../../../../server/utils/planned-workout-service'
 import { trainingBlockRepository } from '../../../../../../server/utils/repositories/trainingBlockRepository'
+import { trainingWeekRepository } from '../../../../../../server/utils/repositories/trainingWeekRepository'
 
 // The real shiftPlanDates runs here. The global client has no write methods, so any write
 // outside the transaction throws.
@@ -139,4 +140,27 @@ describe('PATCH block resize', () => {
       expect(state.committed).toEqual([])
     }
   )
+
+  it('adds weeks by the rhythm of the plan when the override is removed', async () => {
+    const create = vi.spyOn(trainingWeekRepository, 'create').mockResolvedValue({} as any)
+    vi.spyOn(trainingBlockRepository, 'getById').mockResolvedValue({
+      id: 'block-a',
+      trainingPlanId: 'plan-a',
+      plan: { userId: 'user-a', recoveryRhythm: 4, blocks: [] },
+      durationWeeks: 1,
+      recoveryWeekIndex: 2,
+      order: 1,
+      type: 'BASE',
+      weeks: [{ id: 'week-1', weekNumber: 1, isRecovery: false, endDate: new Date('2999-01-04') }]
+    } as any)
+    const { default: handler } =
+      await import('../../../../../../server/api/plans/[id]/blocks/[blockId].patch')
+
+    await (handler as any)({
+      params: { id: 'plan-a', blockId: 'block-a' },
+      body: { durationWeeks: 2, recoveryWeekIndex: null }
+    })
+
+    expect(create.mock.calls[0]![0]).toMatchObject({ weekNumber: 2, isRecovery: false })
+  })
 })

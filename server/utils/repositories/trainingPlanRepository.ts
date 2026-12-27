@@ -113,21 +113,22 @@ export const trainingPlanRepository = {
   },
 
   /**
-   * Undoes `activateDraft`, with the start date and the shift that it was called with and the time
-   * that it returned. Returns false, and changes nothing, when the plan was changed since.
+   * Undoes `activateDraft`, with the values from before it, the shift that it was called with and
+   * the time that it returned. Returns false, and changes nothing, when the plan was changed since.
    */
   async revertToDraft(
     id: string,
     userId: string,
     startDate: Date | null,
     shiftDays: number,
-    activatedAt: Date
+    activatedAt: Date,
+    customInstructions?: string | null
   ) {
     return prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       const { count } = await tx.trainingPlan.updateMany({
         where: { id, userId, status: 'ACTIVE', updatedAt: activatedAt },
-        data: { status: 'DRAFT', startDate }
+        data: { status: 'DRAFT', startDate, customInstructions }
       })
       if (count > 0) await shiftBlocksAndWeeks(tx, id, -shiftDays)
       return count > 0

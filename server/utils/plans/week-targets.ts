@@ -63,11 +63,19 @@ export function applyRampCap(
  * like `recalculateUpcomingWeeks` does.
  */
 export function countLoadingWeeks(
-  weeks: Array<{ isRecovery?: boolean | null; startDate: Date; endDate: Date }>,
+  weeks: Array<{
+    isRecovery?: boolean | null
+    volumeTargetMinutes?: number | null
+    tssTarget?: number | null
+    startDate: Date
+    endDate: Date
+  }>,
   today: Date,
   before: Date
 ): number {
-  return weeks.filter((w) => !w.isRecovery && w.endDate >= today && w.startDate < before).length
+  return weeks.filter(
+    (w) => !w.isRecovery && !isRestWeek(w) && w.endDate >= today && w.startDate < before
+  ).length
 }
 
 export interface WeekTargetOptions {
