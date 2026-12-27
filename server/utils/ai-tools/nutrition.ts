@@ -35,6 +35,7 @@ import {
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
 } from '../nutrition/totals'
+import { assertPlausibleFood, assertPlausibleDay } from '../nutrition/limits'
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { knownIntake } from '../../../shared/nutrition-intake'
@@ -100,8 +101,15 @@ async function changeNutritionDay(
 ): Promise<{ saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
-    const result = change(day)
-    if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
+    let result
+    try {
+      result = change(day)
+      if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
+      assertPlausibleDay(result.data, day)
+    } catch (error: any) {
+      if (error?.statusCode !== 400) throw error
+      return { rejected: refuseWrite(refused(error.message)) }
+    }
 
     if (day) {
       const saved = await nutritionRepository.updateWithVersionCheck(
@@ -394,6 +402,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       })
 
       const write = await changeNutritionDay(userId, dateUtc, (day) => {
+        for (const item of itemsWithIds) assertPlausibleFood(item)
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
@@ -924,7 +933,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           if (!edit.name) delete edit.name
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
-          updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
+          const edited = applyItemEdit(updatedItems[index], edit, { replaced })
+          assertPlausibleFood(edited, currentItems[index])
+          updatedItems[index] = edited
           updatedCount++
         }
 
