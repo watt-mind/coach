@@ -932,7 +932,7 @@
           feet < 0 ||
           inches < 0 ||
           feet * 12 + inches <= 0)) ||
-      (!imperialHeight && (!entered || !Number.isFinite(entered)))
+      (!imperialHeight && (entered === null || !Number.isFinite(entered)))
     ) {
       toast.add({
         title: t.value('measurements_toast_missing_value_title'),

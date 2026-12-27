@@ -1331,6 +1331,7 @@
   import StrengthView from '~/components/workouts/planned/StrengthView.vue'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
   import { compareStructuredWorkouts } from '#shared/workout-structure-diff'
+  import { getStructuredWorkoutStepDurationSec } from '#shared/planned-step-scaling'
   import { useTranslate } from '@tolgee/vue'
   import { ACTIVE_STATUSES } from '~/utils/user-runs-client'
   import { downloadFile } from '~/utils/download-file'
@@ -2190,13 +2191,7 @@
   const displayDuration = computed(() => {
     if (workout.value?.durationSec) return workout.value.durationSec
     // Fallback to structured workout total duration if available
-    if (workout.value?.structuredWorkout?.steps) {
-      return workout.value.structuredWorkout.steps.reduce(
-        (sum: number, step: any) => sum + (step.durationSeconds || step.duration || 0),
-        0
-      )
-    }
-    return 0
+    return getStructuredWorkoutStepDurationSec(workout.value?.structuredWorkout) || 0
   })
 
   const displayTss = computed(() => {

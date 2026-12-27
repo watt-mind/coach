@@ -1,4 +1,5 @@
 import { SERVER_MESSAGES } from '../../../shared/server-messages'
+import { cutAtCharacters } from '../../../shared/truncate-text'
 import {
   applyStrengthSummaryPatch,
   flattenStrengthBlocksToExercises,
@@ -410,7 +411,7 @@ const CHAT_TARGET_SPLIT_MAX_CHARS = 240
 function truncateChatText(value: string, maxChars: number) {
   const trimmed = value.trim()
   if (trimmed.length <= maxChars) return trimmed
-  return `${trimmed.slice(0, Math.max(0, maxChars - 3)).trimEnd()}...`
+  return `${cutAtCharacters(trimmed, maxChars - 3).trimEnd()}...`
 }
 
 function compactStructuredStepForChat(step: unknown): unknown {

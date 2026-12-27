@@ -330,3 +330,45 @@ it('shows no descent to sea level where the altitude is missing', async () => {
 
   expect(result.datasets[0].data.map((point: any) => point.y)).toEqual([500, null, 500, 1e-9])
 })
+
+describe('POST /api/analytics/workout-explorer/streams gaps', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const chart = async (streams: Record<string, unknown>, analysis: Record<string, unknown>) => {
+    vi.mocked(getAccessibleWorkout).mockResolvedValue({
+      id: 'w-1',
+      userId: 'athlete',
+      type: 'Ride',
+      date: new Date('2026-03-10T00:00:00Z')
+    } as any)
+    vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({ streams } as any)
+    return (handler as any)({
+      body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', ...analysis } }
+    })
+  }
+
+  it('keeps a short outage in a reduced series', async () => {
+    const time = Array.from({ length: 1000 }, (_, i) => i)
+    const heartrate = time.map((i) => (i === 560 || i === 561 ? 0 : 140))
+
+    const result = await chart({ time, heartrate }, { field: 'heartrate', limit: 10 })
+
+    const [raw] = result.datasets
+    const gap = raw.data.findIndex((point: any) => point.y === null)
+    expect(gap).toBeGreaterThan(0)
+    expect(raw.data[gap - 1].x).toBeLessThan(560)
+    expect(raw.data[gap + 1].x).toBeGreaterThan(561)
+    expect(result.labels).toHaveLength(raw.data.length)
+  })
+
+  it('gives a reading without neighbours a dot', async () => {
+    const single = await chart({ time: [0], cadence: [90] }, { field: 'cadence' })
+    expect(single.datasets[0].pointRadius).toEqual([3])
+
+    const among = await chart(
+      { time: [0, 1, 2, 3, 4], heartrate: [140, 141, 0, 150, 0] },
+      { field: 'heartrate' }
+    )
+    expect(among.datasets[0].pointRadius).toEqual([0, 0, 0, 3, 0])
+  })
+})

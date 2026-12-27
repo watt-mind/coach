@@ -148,6 +148,44 @@ it('gives two names that lead to the same key separate histories', async () => {
   wrapper.unmount()
 })
 
+it('keeps emoji names apart', async () => {
+  const fetch = vi.fn().mockResolvedValue({
+    items: [],
+    latestByMetric: {
+      'custom:arm': { metricKey: 'custom:arm', displayName: 'Arm 💪' },
+      custom: { metricKey: 'custom', displayName: '💪' }
+    }
+  })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  const keyFor = (name: string) => {
+    vm.customName = name
+    return vm.buildMetricKey()
+  }
+
+  await vi.waitFor(() => expect(keyFor('Arm 📏')).toBe('custom:arm_2'))
+  expect(keyFor('📏')).toBe('custom_2')
+  wrapper.unmount()
+})
+
+it('saves a custom measurement of zero', async () => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  Object.assign(fetch, { raw: vi.fn().mockResolvedValue({ _data: null }) })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.selectedMetric = 'custom'
+  vm.customName = 'Soreness'
+  vm.value = '0'
+  await vm.saveMeasurement()
+
+  const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(post?.[1].body.value).toBe(0)
+  wrapper.unmount()
+})
+
 it('reads the names in use before it saves a custom one after a failed load', async () => {
   const fetch = vi
     .fn()

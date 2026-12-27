@@ -11,6 +11,7 @@ import {
 } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
+import { cutAtCharacters } from '../../shared/truncate-text'
 import { readPlannedSteps, stepIntensity } from '../../shared/planned-step-reading'
 import { MULTISPORT } from '../../shared/multisport'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
@@ -524,6 +525,15 @@ function courseMinutes(minutes: number): string {
   return minutes.toFixed(4).replace(/0{1,2}$/, '')
 }
 
+/**
+ * A text for a FIT string field: UTF-8, limited in bytes. The writer puts one byte for each code
+ * unit, so the bytes are handed to it as such.
+ */
+function toFitString(text: string | null | undefined, maxBytes: number): string {
+  const whole = cutAtCharacters(text || '', maxBytes, (part) => Buffer.byteLength(part))
+  return Buffer.from(whole).toString('latin1')
+}
+
 export const WorkoutConverter = {
   toZWO(workout: WorkoutData): string {
     if (hasStepTarget(workout.steps, 'heartRate')) assertHasPowerTargets(workout)
@@ -634,7 +644,7 @@ export const WorkoutConverter = {
 
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
-      wkt_name: workout.title.substring(0, 15), // Max chars often limited
+      wkt_name: toFitString(workout.title, 15) || 'Workout',
       sport: fitSport(workout.type),
       sub_sport: 'generic',
       num_valid_steps: steps.length
@@ -706,7 +716,7 @@ export const WorkoutConverter = {
 
       fitWriter.writeMessage('workout_step', {
         message_index: { value: index },
-        wkt_step_name: step.name ? step.name.substring(0, 15) : undefined,
+        wkt_step_name: toFitString(step.name, 15) || undefined,
         duration_type: length.type,
         // Raw FIT units: centimetres for distance, milliseconds for time.
         duration_value:

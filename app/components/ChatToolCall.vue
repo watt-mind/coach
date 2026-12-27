@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { cutAtCharacters } from '#shared/truncate-text'
   import ChatTicketPreview from '~/components/chat/ChatTicketPreview.vue'
 
   const { t } = useTranslate('chat')
@@ -157,7 +158,7 @@
     }
 
     if (typeof response === 'string') {
-      return response.length > 100 ? response.substring(0, 100) + '...' : response
+      return response.length > 100 ? cutAtCharacters(response, 100) + '...' : response
     }
 
     if (typeof response === 'object') {
