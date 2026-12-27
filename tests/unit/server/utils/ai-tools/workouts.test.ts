@@ -526,6 +526,7 @@ describe('workoutTools', () => {
         userId: 'user-123',
         date: new Date('2026-12-01T10:00:00Z'),
         type: 'Ride',
+        averageSpeed: 2.5,
         durationSec: 3000,
         distanceMeters: 10000
       }
@@ -553,6 +554,7 @@ describe('workoutTools', () => {
       )
 
       expect(result.streams.powerZoneTimes).toEqual([0, 0, 3])
+      expect(result.averageSpeed).toBeCloseTo(10000 / 3000)
       expect(result.streams.avgPacePerKm).toBe(5)
     })
   })

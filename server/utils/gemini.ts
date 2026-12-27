@@ -19,7 +19,7 @@ import {
   normalizeStressScore
 } from './wellness'
 import { formatPromptDistance, formatPromptTemperature } from './ai-prompt-format'
-import { metresPerSecondToKmh } from '../../shared/units'
+import { MPS_TO_MPH, metresPerSecondToKmh, readAverageSpeed } from '../../shared/units'
 
 import type { GeminiModel } from './ai-config'
 import { MODEL_NAMES, calculateLlmCost, resolveModelId } from './ai-config'
@@ -1108,8 +1108,12 @@ export function buildWorkoutSummary(
       if (w.distanceMeters)
         lines.push(`- **Distance**: ${formatPromptDistance(w.distanceMeters, distanceUnits)}`)
       if (w.elevationGain) lines.push(`- **Elevation**: ${w.elevationGain}m`)
-      if (w.averageSpeed)
-        lines.push(`- **Avg Speed**: ${metresPerSecondToKmh(w.averageSpeed).toFixed(1)} km/h`)
+      const speed = readAverageSpeed(w)
+      if (speed) {
+        const miles = distanceUnits === 'Miles'
+        const value = miles ? speed * MPS_TO_MPH : metresPerSecondToKmh(speed)
+        lines.push(`- **Avg Speed**: ${value.toFixed(1)} ${miles ? 'mph' : 'km/h'}`)
+      }
 
       // Performance metrics
       if (w.variabilityIndex)

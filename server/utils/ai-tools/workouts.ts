@@ -1,3 +1,4 @@
+import { readAverageSpeed } from '../../../shared/units'
 import { withPlanOfLeg } from '../plan-leg'
 import { refuseWrite } from './write-refusal'
 import { randomUUID } from 'node:crypto'
@@ -167,9 +168,11 @@ function runningCadence(workout: Record<string, any>) {
 
 function toCompletedDetails(workout: Record<string, any>, timezone: string) {
   const { streams, plannedWorkout } = workout
+  const speed = readAverageSpeed(workout)
 
   return {
     ...pickFields(workout, COMPLETED_DETAIL_FIELDS),
+    ...(speed != null && { averageSpeed: speed }),
     ...runningCadence(workout),
     date: formatUserDate(workout.date, timezone),
     plannedWorkout: plannedWorkout

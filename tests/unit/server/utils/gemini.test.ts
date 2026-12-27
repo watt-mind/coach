@@ -171,6 +171,7 @@ describe('Gemini Utility & Prompt Formatters', () => {
     const summary = buildWorkoutSummary(mockWorkouts, 'UTC', 'Miles')
 
     expect(summary).toContain('- **Distance**: 10.00 mi')
+    expect(summary).toContain('- **Avg Speed**: 10.0 mph')
     expect(summary).not.toContain('km')
   })
 
@@ -572,4 +573,11 @@ describe.each([
       await vi.waitFor(() => expect(abortSignal.aborted).toBe(true))
     }
   })
+})
+
+it('uses moving time and corrected distance for speed in reports', () => {
+  const { ride, timezone } = athleteWeek
+  expect(buildWorkoutSummary([{ ...ride, averageSpeed: 5 }], timezone)).toContain(
+    '**Avg Speed**: 22.4 km/h'
+  )
 })
