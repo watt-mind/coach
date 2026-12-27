@@ -90,9 +90,8 @@ export function workoutCadenceScale(workout: CadenceSummary, value?: number | nu
       : CANONICAL_RUN_CADENCE_THRESHOLD
   const average = workout.averageCadence || 0
   const peak = workout.maxCadence || 0
-  // A stride spike can cross 120. A peak in the running range indicates a walk/run in steps.
-  if (average > 0)
-    return average < threshold && peak < (walking ? WALK_CADENCE_THRESHOLD : 140) ? 2 : 1
+  // A brief stride spike can exceed the cutoff for the average.
+  if (average > 0) return average < threshold && peak < (walking ? 90 : 140) ? 2 : 1
   return peak > 0 && peak < threshold ? 2 : 1
 }
 
