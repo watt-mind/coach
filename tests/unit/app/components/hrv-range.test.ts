@@ -84,3 +84,18 @@ it('tells a night without a reading from one without sleep', async () => {
   })
   expect((chart.vm as any).hrvData.datasets[0].data).toEqual([null, 0])
 })
+
+it('shows both years on HRV and resting heart rate labels across New Year', async () => {
+  const wellnessData = ['2026-12-31', '2027-01-01'].map((date) => ({
+    date,
+    hrv: 60,
+    restingHr: 50
+  }))
+  const chart = await mountSuspended(Chart, {
+    shallow: true,
+    props: { wellnessData, loading: false }
+  })
+  const { hrvData, rhrData } = chart.vm as any
+  expect(hrvData.labels).toEqual(['Dec 31, 2026', 'Jan 1, 2027'])
+  expect(rhrData.labels).toEqual(hrvData.labels)
+})

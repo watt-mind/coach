@@ -95,6 +95,14 @@
     }
   })
 
+  const spansYears = computed(() => {
+    const { trends } = props
+    return (
+      trends.length > 1 &&
+      formatDateTime(trends[0].date, 'yyyy') !== formatDateTime(trends.at(-1).date, 'yyyy')
+    )
+  })
+
   // Chart options
   const chartOptions = computed(() => ({
     responsive: true,
@@ -165,6 +173,7 @@
             formatLocalizedDate(new Date(Number(value)), {
               month: 'short',
               day: 'numeric',
+              year: spansYears.value ? 'numeric' : undefined,
               timeZone: timezone.value
             }),
           autoSkip: true,
