@@ -1,4 +1,5 @@
 import { formatDateUTC } from './date'
+import { RACE_CATEGORIES } from './planned-sessions'
 import { isKeySession } from './proactive-alerts'
 
 export type PlanProposalKind = 'MISSED' | 'UNWELL' | 'LOW_WEEK'
@@ -97,7 +98,8 @@ const plus = (date: Date, days: number) => new Date(date.getTime() + days * DAY_
 const sum = (values: (number | null)[]) =>
   values.reduce<number>((total, value) => total + (value ?? 0), 0)
 const isRest = ({ type }: PlanSession) => type === 'Rest'
-const isRace = ({ type, category }: PlanSession) => type === 'Race' || /RACE/.test(category ?? '')
+const isRace = ({ type, category }: PlanSession) =>
+  type === 'Race' || RACE_CATEGORIES.includes(category ?? '') || /RACE/.test(category ?? '')
 
 const describe = ({ id, title, type, date }: PlanSession): ChangedSession => ({
   workoutId: id,
@@ -106,7 +108,7 @@ const describe = ({ id, title, type, date }: PlanSession): ChangedSession => ({
   date: day(date)
 })
 
-export const shortenedTss = (tss: number | null, fromSec: number, toSec: number) =>
+const shortenedTss = (tss: number | null, fromSec: number, toSec: number) =>
   tss === null ? null : Math.round((tss * toSec) / fromSec)
 
 function shorten(session: PlanSession, factor: number): PlanChange | null {

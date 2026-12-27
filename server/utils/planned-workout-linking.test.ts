@@ -9,6 +9,7 @@ import {
   unlinkMovedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
+import { NOT_NOTE_WHERE } from './planned-sessions'
 import { publishActivityEvent } from './activity-realtime'
 import { USER_LOCK_TRANSACTION } from './user-lock'
 
@@ -477,6 +478,7 @@ describe('planned workout linking', () => {
         type: 'Run',
         durationSec: 2400,
         startTime: '07:00',
+        ...NOT_NOTE_WHERE,
         completed: false,
         completionStatus: { not: 'SKIPPED' }
       },
@@ -714,6 +716,15 @@ describe('planned workout linking', () => {
     completed: false,
     completionStatus: 'PENDING'
   }
+
+  it('does not pair a run with a coach note carrying the same sport', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { ...runPlan, category: 'Note' }
+    ] as any)
+    expect(
+      await findMatchingPlannedWorkoutForWorkout({ ...workout, autoLinkDisabledAt: null })
+    ).toBeNull()
+  })
 
   it('does not match an activity the athlete unlinked', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
@@ -1054,6 +1065,17 @@ describe('planned workout linking', () => {
       expect(plan).toMatchObject({ completed: true, completionStatus: 'COMPLETED' })
     })
 
+    it('uses the entered format at an event offering two races', async () => {
+      const plan = race({ title: 'City Triathlon & Duathlon' })
+      expect(await importAll(plan, [bike(), run()])).toEqual([])
+      expect(await importAll(plan, [swim(), bike(), run()])).toEqual(['1', '2', '3'])
+    })
+
+    it('links the legs of one athlete in a relay that only the title names', async () => {
+      const plan = race({ type: 'Triathlon', title: 'City Triathlon Relay' })
+      expect(await importAll(plan, [bike(), run()])).toEqual(['2', '3'])
+    })
+
     it('leaves the triathlon open without one of its sports', async () => {
       const plan = race()
       expect(await importAll(plan, [swim(), bike()])).toEqual([])
@@ -1080,6 +1102,40 @@ describe('planned workout linking', () => {
       expect((await importAll(race({ type }), legs)).sort()).toEqual(legs.map(({ id }) => id))
     })
 
+    it('keeps walks before and after the race separate, even when imported first', async () => {
+      const walk = leg('4', 'Walking', 180, 10)
+      expect((await importAll(race(), [walk, run(), bike(), swim()])).sort()).toEqual([
+        '1',
+        '2',
+        '3'
+      ])
+    })
+
+    it.each([false, true])(
+      'keeps a cooldown run out of an aquabike (reverse import: %s)',
+      async (reverse) => {
+        const activities = [swim(), bike(), run()]
+        const linked = await importAll(
+          race({ type: 'Aquabike' }),
+          reverse ? activities.reverse() : activities
+        )
+        expect(linked.sort()).toEqual(['1', '2'])
+      }
+    )
+
+    it('completes an aquabike when the cooldown already belongs to a run plan', async () => {
+      const cooldown = { ...run(), plannedWorkoutId: 'cooldown' }
+      const plan = race({ type: 'Aquabike' })
+      expect(await importAll(plan, [cooldown, bike(), swim()])).toEqual(['2', '1'])
+      expect(cooldown.plannedWorkoutId).toBe('cooldown')
+      expect(plan.completed).toBe(true)
+    })
+
+    it('does not complete a note about a brick with a ride and a run', async () => {
+      const note = race({ title: 'Brick', type: 'Other', category: 'Note' })
+      expect(await importAll(note, [bike(), run()])).toEqual([])
+    })
+
     it('takes no strength session for a leg', async () => {
       const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
       expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
@@ -1090,6 +1146,20 @@ describe('planned workout linking', () => {
       const plan = race({ title: 'Duathlon', type: 'Duathlon' })
       const activities = [...legs, leg('3', 'Running', 84, 20), leg('4', 'Walking', 105, 10)]
       expect(await importAll(plan, activities)).toEqual(['1', '2', '3'])
+    })
+
+    it.each([
+      ['Duathlon', 'Triathlon', false],
+      ['Swimrun', 'Aquathlon', false],
+      ['Aquabike', 'Duathlon', false],
+      ['Swim-run', 'Swimrun', true],
+      ['Triathlon', 'Multisport', true],
+      ['Multi-sport', 'Aquabike', true]
+    ] as const)('checks a whole %s against the planned %s', async (type, planned, matches) => {
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([race({ type: planned })] as any)
+      const whole = { ...workout, type, autoLinkDisabledAt: null }
+      const match = await findMatchingPlannedWorkoutForWorkout(whole)
+      expect(match?.id ?? null).toBe(matches ? 'race' : null)
     })
 
     it('matches one recording of the whole with the triathlon', async () => {

@@ -81,8 +81,11 @@ describe('analytics query filters', () => {
   it('filters an owned custom field through a bound key', async () => {
     await run([{ field: 'custom.mood', operator: 'gt', value: 3 }])
 
-    expect(where()).toContain(`(NULLIF("customMetrics"->>?, '')::double precision)`)
-    expect(sql().values.slice(-2)).toEqual(['mood', 3])
+    expect(where()).toContain(
+      `CASE WHEN ("customMetrics"->>?) ~ ? THEN ("customMetrics"->>?)::double precision END`
+    )
+    const values = sql().values.slice(-4)
+    expect([values[0], ...values.slice(2)]).toEqual(['mood', 'mood', 3])
     expect(findCustomFields.mock.calls[0]![0].where).toMatchObject({ ownerId: 'user-1' })
   })
 

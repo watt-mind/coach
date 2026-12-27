@@ -110,3 +110,10 @@ describe('sport selector', () => {
     expect(sportTypeFilter('all')).toBeUndefined()
   })
 })
+
+it('does not give a wheelchair run the running profile through a partial match', () => {
+  expect(profileFor('WheelchairPushRun')).toBe('default')
+  expect(profileFor('WheelchairPushRun', [...all, { id: 'chair', types: ['Wheelchair'] }])).toBe(
+    'chair'
+  )
+})

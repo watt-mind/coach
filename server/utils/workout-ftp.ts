@@ -1,13 +1,15 @@
 import type { Workout } from '@prisma/client'
-import { namedWorkoutSport } from '../../shared/workout-support-matrix'
+import { isWholeSession } from '../../shared/sport-family'
+import { namedWorkoutSport, usesGeneralFtp } from '../../shared/workout-support-matrix'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { userRepository } from './repositories/userRepository'
 
-/** Whether the general FTP fits: it is the one for cycling. A type that names no sport may be a ride. */
-export function usesGeneralFtp(type: string | null | undefined): boolean {
-  const sport = namedWorkoutSport(type)
-  return sport === null || sport === 'ride'
+export { usesGeneralFtp }
+
+/** A multisport session can use cycling FTP for its load without establishing a new threshold. */
+export function canDetectFtp(type: string | null | undefined, ownProfile: boolean) {
+  return !isWholeSession(type) && (ownProfile || usesGeneralFtp(type))
 }
 
 /** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */

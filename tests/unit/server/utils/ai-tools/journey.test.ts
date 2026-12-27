@@ -226,6 +226,31 @@ describe('journeyTools', () => {
     })
   })
 
+  it('makes no injury of an illness that is corrected to muscle pain', async () => {
+    const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const options = { toolCallId: '1', messages: [], context: {} }
+    const illness = {
+      id: 'e1',
+      timestamp: new Date(),
+      category: 'FATIGUE',
+      eventType: 'WELLNESS_CHECK',
+      severity: 5
+    }
+    vi.mocked(prisma.athleteJourneyEvent.findUnique).mockResolvedValue(illness as any)
+    vi.mocked(prisma.athleteJourneyEvent.update).mockImplementation((async ({ data }: any) => ({
+      ...illness,
+      ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined))
+    })) as any)
+    const correct = async (change: object) =>
+      ((await tools.update_wellness_event.execute!({ id: 'e1', ...change }, options)) as any).event
+
+    expect(await correct({ category: 'MUSCLE_PAIN' })).toMatchObject({ kind: 'MUSCLE_PAIN' })
+    expect(await correct({ category: 'MUSCLE_PAIN', event_type: 'WELLNESS_CHECK' })).toMatchObject({
+      kind: 'INJURY'
+    })
+    expect(await correct({ severity: 3 })).toMatchObject({ kind: 'ILLNESS', severity: 3 })
+  })
+
   it('lets the stored fueling plans follow a changed or deleted symptom', async () => {
     const tools = journeyTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
     const options = { toolCallId: '1', messages: [], context: {} }

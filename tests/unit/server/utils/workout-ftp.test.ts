@@ -1,4 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { calculatePowerLoad } from '../../../../server/utils/power-load'
+import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
+import { validateCanonicalForDestination } from '../../../../shared/workout-support-matrix'
 import { findWorkoutFtp } from '../../../../server/utils/workout-ftp'
 import { prisma } from '../../../../server/utils/db'
 
@@ -45,3 +48,26 @@ it('goes through the workouts only when the history leaves it open', async () =>
   change(null)
   expect(await findWorkoutFtp('user-1', run as any)).toBe(220)
 })
+
+vi.mock('../../../../server/utils/repositories/userRepository', () => ({
+  userRepository: { getAltitudeForDate: async () => 0, findFtpForDate: async () => 250 }
+}))
+
+it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike'])(
+  'uses general FTP for %s power load and planned exports',
+  async (type) => {
+    state.run = { isDefault: true, ftp: 250 }
+    const workout = { ...run, type, durationSec: 7200, normalizedPower: null, intensity: null }
+    const streams = {
+      time: Array.from({ length: 7200 }, (_, i) => i),
+      watts: Array(7200).fill(200)
+    }
+    const load = await calculatePowerLoad('user-1', workout, streams)
+    expect(load?.tss).toBe(128)
+    expect(resolveWorkoutExportContext({ type, liveUserFtp: 250 }).ftp).toBe(250)
+    const structure = { steps: [{ durationSeconds: 600, power: { value: 200, units: 'w' } }] }
+    for (const format of ['zwo', 'rouvy', 'mrc', 'erg'] as const) {
+      expect(validateCanonicalForDestination(structure, type, format)).toEqual([])
+    }
+  }
+)

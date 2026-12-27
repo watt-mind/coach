@@ -254,22 +254,25 @@
     return t.value(`race_plan_step_${step}`)
   }
 
+  let latestRequest = 0
   async function load() {
+    const request = ++latestRequest
     isLoading.value = true
     failed.value = false
     try {
       const response = await $fetch<{ plan: RacePlan | null }>(
         `/api/events/${props.event.id}/race-plan`
       )
-      plan.value = response.plan
+      if (request === latestRequest) plan.value = response.plan
     } catch (error) {
+      if (request !== latestRequest) return
       console.error('Failed to load the race plan:', error)
       failed.value = true
     } finally {
-      isLoading.value = false
+      if (request === latestRequest) isLoading.value = false
     }
   }
 
   onMounted(load)
-  watch(() => [props.event.id, props.event.updatedAt], load)
+  watch([() => props.event.id, () => props.event.updatedAt], load)
 </script>

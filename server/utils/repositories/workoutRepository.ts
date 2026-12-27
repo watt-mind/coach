@@ -429,12 +429,21 @@ export const workoutRepository = {
    */
   async markAnalysisOutdatedIfRemeasured(
     before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
-    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>,
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id' | 'userId'>,
     haveSetsChanged = false
   ) {
     if (!before || (!haveSetsChanged && !isAnalyzedDifferently(before, after))) return
     try {
-      await this.markAnalysisOutdated(after.id, ['COMPLETED'])
+      const isMarked = await this.markAnalysisOutdated(after.id, ['COMPLETED'])
+      // Changed sets already marked it in the transaction of the import, which announces nothing
+      if (haveSetsChanged && !isMarked) {
+        await publishActivityEvent(after.userId, {
+          scope: 'calendar',
+          entityType: 'workout',
+          entityId: after.id,
+          reason: 'updated'
+        })
+      }
     } catch (error) {
       console.error('[WorkoutRepository] Failed to mark the analysis outdated', {
         workoutId: after.id,

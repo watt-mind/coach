@@ -16,8 +16,9 @@ import { sportCategory } from '../../../../server/utils/services/pbDetectionServ
 import { normalizeStravaSportType } from '../../../../server/utils/strava'
 import { toIntensityFactorFromTarget } from '../../../../server/utils/structured-workout-persistence'
 import { resolveWorkoutExportContext } from '../../../../server/utils/workout-export-settings'
-import { usesGeneralFtp } from '../../../../server/utils/workout-ftp'
+import { canDetectFtp, usesGeneralFtp } from '../../../../server/utils/workout-ftp'
 import { parseSportRecordType, sportRecordType } from '../../../../shared/personal-best-types'
+import { getWorkoutFamily } from '../../../../shared/cadence'
 import { planSportsOf, textSessionRule } from '../../../../shared/plan-sports'
 import { sportFamily } from '../../../../shared/sport-family'
 
@@ -108,6 +109,11 @@ describe('sports of a plan', () => {
       ['Ride', 'NordicSki']
     ],
     [['Triathlon'], ['Ride', 'Run', 'Swim']],
+    [['Duathlon'], ['Ride', 'Run']],
+    [['Aquabike'], ['Ride', 'Swim']],
+    [['Aquathlon'], ['Run', 'Swim']],
+    [['Swim-run'], ['Run', 'Swim']],
+    [['Multisport'], ['Ride', 'Run', 'Swim']],
     [['Kayaking'], ['Kayaking']]
   ])('keeps the chosen %j', (chosen, sports) => {
     expect(planSportsOf(chosen)).toEqual(sports)
@@ -117,4 +123,15 @@ describe('sports of a plan', () => {
     expect(textSessionRule(['Ride', 'Gym'])).toBe('')
     expect(textSessionRule(['Ride', 'Walk'])).toContain('Walk: write each session as text')
   })
+})
+
+it.each([
+  ['Swimrun', false],
+  ['Aquathlon', false],
+  ['Aquabike', true]
+])('does not give a whole %s recording a single-sport record', (type, hasRide) => {
+  expect(getWorkoutFamily(type)).toBe('other')
+  expect(sportCategory(type)).toBe('OTHER')
+  expect(canDetectFtp(type, false)).toBe(false)
+  expect(usesGeneralFtp(type)).toBe(hasRide)
 })

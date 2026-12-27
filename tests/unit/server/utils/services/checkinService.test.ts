@@ -212,6 +212,22 @@ describe('check-in stream context', () => {
         completionStatus: { not: 'SKIPPED' }
       })
     }
+    expect(getCurrentFitnessSummary).toHaveBeenCalledOnce()
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user',
+      expect.objectContaining({
+        limit: 5,
+        select: {
+          date: true,
+          title: true,
+          type: true,
+          tss: true,
+          trainingLoad: true,
+          hrLoad: true,
+          trimp: true
+        }
+      })
+    )
     expect(prisma.workoutStreamV2.findMany).not.toHaveBeenCalled()
     expect(prisma.workoutStream.findMany).not.toHaveBeenCalled()
   })

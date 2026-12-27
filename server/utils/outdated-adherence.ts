@@ -181,19 +181,34 @@ export async function readRecordedSets(workoutId: string, tx?: Prisma.Transactio
   }))
 }
 
+export function hasSetAnalysis(
+  workout: Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>
+) {
+  return Boolean(
+    workout.aiAnalyzedAt ||
+    workout.aiAnalysisStatus === 'COMPLETED' ||
+    workout.aiAnalysisStatus === 'PROCESSING'
+  )
+}
+
 /**
  * Like `discardAdherenceIfRemeasured`, for the exercises and sets that `readRecordedSets` read.
- * Returns whether they changed.
+ * Both the analysis and the comparison with the plan use them. Returns whether they changed.
  */
 export async function discardAdherenceIfSetsChanged(
   before: Awaited<ReturnType<typeof readRecordedSets>> | null,
-  workout: Pick<Workout, 'id' | 'plannedWorkoutId'>,
+  workout: Pick<Workout, 'id' | 'plannedWorkoutId'> &
+    Partial<Pick<Workout, 'aiAnalysisStatus' | 'aiAnalyzedAt'>>,
   tx?: Prisma.TransactionClient
 ): Promise<boolean> {
   if (!before) return false
   if (JSON.stringify(before) === JSON.stringify(await readRecordedSets(workout.id, tx)))
     return false
   if (workout.plannedWorkoutId) await discardPlanAdherence(workout.id, tx)
+  if (hasSetAnalysis(workout)) {
+    const { workoutRepository } = await import('./repositories/workoutRepository')
+    await workoutRepository.markAnalysisOutdated(workout.id, undefined, tx)
+  }
   return true
 }
 

@@ -324,3 +324,7 @@ it.each([10800, 10900])(
     expect(fuel.carbsTotal).toBeLessThanOrEqual((48 * seconds) / 3600)
   }
 )
+
+it.each(['Swimrun', 'Aquabike', 'Aquathlon'])('does not pace a %s as a single sport', (type) => {
+  expect(raceSport({ type })).toBe('TRIATHLON')
+})

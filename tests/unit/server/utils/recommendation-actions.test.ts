@@ -114,6 +114,13 @@ describe('acceptActivityRecommendation structure', () => {
     expect(prisma.plannedWorkout.updateManyAndReturn).toHaveBeenCalledOnce()
   })
 
+  it('never replaces a coach note with a recommended rest day', async () => {
+    stubRecommendation('Rest', { plannedWorkout: { ...planned, category: 'Note' } })
+    const result = await acceptActivityRecommendation('user-1', 'rec-1')
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(prisma.plannedWorkout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
   it('clears the intervals of a session that becomes a rest day', async () => {
     const data = await accept('Rest')
 

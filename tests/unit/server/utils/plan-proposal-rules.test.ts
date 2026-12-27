@@ -58,6 +58,10 @@ const propose = (planSessions: PlanSession[], inputs: Partial<ProposalInputs> = 
   })
 
 describe('a missed key session (CW-1384)', () => {
+  it('leaves a missed calendar event on its original date', () => {
+    expect(propose([hard(-1, { category: 'EVENT' })])).toBeNull()
+  })
+
   it('moves to the first free day of its week', () => {
     expect(propose([hard(-1), session(0)])).toEqual({
       kind: 'MISSED',

@@ -1,6 +1,6 @@
 import { journeyEventKind } from '../../../shared/journey-events'
 import { formatAthleteIdentity } from '../athlete-identity'
-import { formatStressScore } from '../../../shared/training-load'
+import { formatStressScore, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { describeEventDates, notEndedEventWhere } from '../event-schedule'
 import type { Prisma } from '@prisma/client'
 import { dailyCheckinRepository } from '../repositories/dailyCheckinRepository'
@@ -14,7 +14,7 @@ import {
   getEndOfDayUTC
 } from '../date'
 import { auditLogRepository } from '../repositories/auditLogRepository'
-import { generateStructuredAnalysis, buildWorkoutSummary } from '../gemini'
+import { generateStructuredAnalysis } from '../gemini'
 import { prisma } from '../db'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { wellnessRepository } from '../repositories/wellnessRepository'
@@ -312,7 +312,6 @@ export async function runGenerateDailyCheckin(
       user,
       athleteProfile,
       rawActiveGoals,
-      currentFitness,
       pastCheckins,
       futureWorkouts,
       currentPlan,
@@ -334,6 +333,8 @@ export async function runGenerateDailyCheckin(
         // An activity dated after today is not completed training.
         endDate: getEndOfDayUTC(userTimezone),
         orderBy: { date: 'desc' },
+        limit: 5,
+        select: { date: true, title: true, type: true, ...WORKOUT_LOAD_SELECT },
         includeDuplicates: false
       }),
 
@@ -376,8 +377,6 @@ export async function runGenerateDailyCheckin(
         }
       }),
 
-      getCurrentFitnessSummary(userId),
-
       // Check-ins are stored by calendar day, so the bounds are days, not instants.
       getCheckinHistoryContext(
         userId,
@@ -396,6 +395,7 @@ export async function runGenerateDailyCheckin(
           // A session already done or skipped adds no load any more.
           ...OPEN_PLANNED_WORKOUT_WHERE
         },
+        select: { date: true, tss: true, type: true, durationSec: true },
         orderBy: { date: 'asc' }
       }),
 
@@ -463,6 +463,7 @@ export async function runGenerateDailyCheckin(
       }),
 
       getCurrentFitnessSummary(userId, undefined, {
+        timezone: userTimezone,
         adjustForTodayUncompletedPlannedTSS: true
       }),
 
@@ -607,7 +608,7 @@ ${formatAthleteIdentity(aiSettings)}
 
     if (recentWorkouts.length > 0) {
       prompt += `\nRECENT COMPLETED WORKOUTS:\n`
-      recentWorkouts.slice(0, 5).forEach((w: any) => {
+      recentWorkouts.forEach((w) => {
         prompt += `- ${formatUserDate(w.date, userTimezone, 'yyyy-MM-dd')}: ${w.title || w.type} (${formatStressScore(w) ?? 'TSS n/a'})\n`
       })
     }
