@@ -329,3 +329,13 @@ describe('WorkoutParser', () => {
     expect(read).not.toHaveProperty('distance' in length ? 'durationSeconds' : 'distance')
   })
 })
+
+it.each(['Z2', 'Set 2', 'Zone 2'])('keeps %s separate from a pool length', (label) => {
+  const [step] = WorkoutParser.parseIntervalsICU('- ' + label + ' 400m', { workoutType: 'Swim' })
+  expect(step?.distance).toBe(400)
+})
+
+it.each(['1 500', '1 500', '1 500'])('reads a grouped pool distance of %s m', (amount) => {
+  const [step] = WorkoutParser.parseIntervalsICU(`- ${amount} m 1:55/100m`, { workoutType: 'Swim' })
+  expect(step?.distance).toBe(1500)
+})
