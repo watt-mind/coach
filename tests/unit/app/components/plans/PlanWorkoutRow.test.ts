@@ -29,3 +29,23 @@ it.each([
   })
   expect(wrapper.text().includes('status_skipped')).toBe(isMarked)
 })
+
+it.each([
+  ['TrailRun', 12500, '12.5 km'],
+  ['VirtualRun', 5500, '5.5 km'],
+  ['OpenWaterSwim', 1600, '1600 m']
+] as const)('shows the planned distance of a %s', async (type, distanceMeters, distance) => {
+  const wrapper = await mountSuspended(PlanWorkoutRow, {
+    shallow: true,
+    global: { mocks: { $t: ({ key }: { key: string }) => key } },
+    props: {
+      workout: { id: 'w', title: type, type, distanceMeters, date: '2026-03-16' },
+      today: false,
+      local: true,
+      busy: false,
+      first: true,
+      last: true
+    }
+  })
+  expect(wrapper.text()).toContain(distance)
+})
