@@ -9,6 +9,7 @@ import {
   unlinkMovedWorkout
 } from './planned-workout-linking'
 import { prisma } from './db'
+import { NOT_NOTE_WHERE } from './planned-sessions'
 import { publishActivityEvent } from './activity-realtime'
 
 vi.mock('./db', () => ({
@@ -457,6 +458,7 @@ describe('planned workout linking', () => {
         id: 'planned-1',
         userId: 'user-1',
         date: new Date('2026-04-17T00:00:00Z'),
+        ...NOT_NOTE_WHERE,
         completed: false,
         completionStatus: { not: 'SKIPPED' }
       },
@@ -694,6 +696,15 @@ describe('planned workout linking', () => {
     completed: false,
     completionStatus: 'PENDING'
   }
+
+  it('does not pair a run with a coach note carrying the same sport', async () => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
+      { ...runPlan, category: 'Note' }
+    ] as any)
+    expect(
+      await findMatchingPlannedWorkoutForWorkout({ ...workout, autoLinkDisabledAt: null })
+    ).toBeNull()
+  })
 
   it('does not match an activity the athlete unlinked', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
@@ -1084,6 +1095,11 @@ describe('planned workout linking', () => {
       expect(await importAll(plan, [cooldown, bike(), swim()])).toEqual(['2', '1'])
       expect(cooldown.plannedWorkoutId).toBe('cooldown')
       expect(plan.completed).toBe(true)
+    })
+
+    it('does not complete a note about a brick with a ride and a run', async () => {
+      const note = race({ title: 'Brick', type: 'Other', category: 'Note' })
+      expect(await importAll(note, [bike(), run()])).toEqual([])
     })
 
     it('takes no strength session for a leg', async () => {

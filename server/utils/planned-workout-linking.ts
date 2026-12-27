@@ -1,10 +1,11 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { createError } from 'h3'
 import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
+import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
 import { sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
-import { RACE_CATEGORIES } from './planned-sessions'
+import { NOT_NOTE_WHERE, RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
 import { formatDateUTC, formatUserDate, getUserTimezone, parseDateTimeInTimezone } from './date'
 import { publishActivityEvent } from './activity-realtime'
@@ -210,6 +211,7 @@ export async function findMatchingPlannedWorkoutForWorkout(
         id: true,
         title: true,
         type: true,
+        category: true,
         durationSec: true,
         startTime: true,
         date: true,
@@ -230,7 +232,9 @@ export async function findMatchingPlannedWorkoutForWorkout(
         ).filter((plan) => workoutTypeMatchesPlan(workoutType, (plan.type || '').toLowerCase()))
       : []
   const isAtVenue = racesAtVenue.length > 0
-  const candidates = isAtVenue ? racesAtVenue : await findCandidates({ date: plannedDate })
+  const candidates = isAtVenue
+    ? racesAtVenue
+    : (await findCandidates({ date: plannedDate })).filter((plan) => !isPlannedNote(plan))
 
   if (candidates.length === 0) {
     return null
@@ -375,7 +379,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
         completedWorkouts: { where: { isDuplicate: false }, select: { id: true }, take: 1 }
       }
     })
-  ).filter(isMultisportPlan)
+  ).filter((plan) => !isPlannedNote(plan) && isMultisportPlan(plan))
   if (plans.length === 0) return null
 
   const nearby = await findNearbyWorkouts(prisma, workout.userId, workout.id)
@@ -437,6 +441,7 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
           : plan.completed
             ? COMPLETED_WITHOUT_RECORDING
             : { completed: false }),
+        ...NOT_NOTE_WHERE,
         ...NOT_SKIPPED
       },
       data: {
@@ -509,6 +514,7 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
         userId: workout.userId,
         date: plannedWorkout.date,
         ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
+        ...NOT_NOTE_WHERE,
         ...NOT_SKIPPED
       },
       data: {
