@@ -56,6 +56,7 @@ import { createZoneProfileSnapshot } from '../../shared/structured-workout-contr
 import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
 import {
   buildCanonicalPlannedWorkoutWriteData,
+  scheduledStructure,
   writeCanonicalPlannedWorkoutStructure
 } from './canonical-planned-workout-write'
 import { resolveSportLoadTargeting } from './sport-load-targeting'
@@ -175,7 +176,7 @@ async function buildNewStructureWrite(userId: string, body: any) {
   const structureWrite = body.structuredWorkout
     ? buildCanonicalPlannedWorkoutWriteData({
         source: 'MANUAL_EDIT',
-        structure: body.structuredWorkout,
+        structure: scheduledStructure(body.structuredWorkout, structureSettings),
         zoneProfileSnapshot: createZoneProfileSnapshot(structureSettings),
         syncStatus: 'LOCAL_ONLY',
         ...resolveSportLoadTargeting(structureSettings),

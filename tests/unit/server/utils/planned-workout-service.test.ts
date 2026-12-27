@@ -1077,6 +1077,39 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     })
   })
 
+  it('schedules nested pace targets with the receiving athlete’s threshold and zones', async () => {
+    const { adaptStructuredWorkout, createZoneProfileSnapshot } =
+      await import('../../../../shared/structured-workout-contract')
+    const pace = (value: number, units: string) => ({
+      type: 'Active',
+      durationSeconds: 120,
+      pace: { value, units }
+    })
+    const steps = [pace(0.8, 'Pace'), pace(1, 'pace_zone'), pace(3, 'm/s')]
+    const source = adaptStructuredWorkout(
+      { steps: [{ reps: 2, steps }] },
+      {
+        source: 'TEMPLATE',
+        zoneProfileSnapshot: createZoneProfileSnapshot({
+          thresholdPace: 5,
+          paceZones: [{ min: 3, max: 4 }]
+        })
+      }
+    )!
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      thresholdPace: 4,
+      paceZones: [{ min: 2, max: 3 }]
+    } as any)
+    const saved = await create({ type: 'Run', structuredWorkout: source }, { publish: false })
+    expect(saved.structuredWorkout.steps[0].steps.map((s: any) => s.pace.rangeMps)).toEqual([
+      { min: 3.2, max: 3.2 },
+      { min: 2, max: 3 },
+      { min: 3, max: 3 }
+    ])
+    expect(saved.structuredWorkout.zoneProfileSnapshot.pace.thresholdMps).toBe(4)
+    expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
+  })
+
   it('keeps an explicit zero when applying a plan with structured steps', async () => {
     const structuredWorkout = {
       isLoadHandSet: true,

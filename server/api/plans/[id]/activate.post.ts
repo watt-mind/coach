@@ -14,7 +14,10 @@ import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-s
 import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
-import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
+import {
+  buildTemplateStructureWriteData,
+  scheduledStructure
+} from '../../../utils/canonical-planned-workout-write'
 import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
 import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
 import { withIndoorFtp } from '../../../../shared/indoor-ftp'
@@ -278,7 +281,10 @@ const activate = async (event: H3Event): Promise<Activation> => {
       }
       const sportSettings = settingsByType.get(workout.type || 'Ride') || {}
       const { data } = buildTemplateStructureWriteData({
-        structure: workout.structuredWorkout,
+        structure: scheduledStructure(
+          workout.structuredWorkout,
+          withIndoorFtp(sportSettings, workout.type)
+        ),
         sportSettings,
         preservePlannedDuration: workout.durationSec,
         syncStatus: 'LOCAL_ONLY',

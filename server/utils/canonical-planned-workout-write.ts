@@ -28,6 +28,8 @@ import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
   adaptStructuredWorkout,
   createZoneProfileSnapshot,
+  isCanonicalStructuredWorkout,
+  paceTargetToCanonical,
   validateStructuredWorkoutLimits,
   type StructureSource,
   type ZoneProfileSnapshot
@@ -151,6 +153,31 @@ export function buildRemoteImportAcceptedWriteData(options: {
       remoteStructureHash: computeStructuredWorkoutHash(result.canonical)
     }
   }
+}
+
+/** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
+export function scheduledStructure(structure: unknown, settings: any) {
+  if (!isCanonicalStructuredWorkout(structure) || !Array.isArray(structure.steps)) return structure
+  const snapshot = createZoneProfileSnapshot(settings)
+  const schedule = (step: any): any => {
+    if (!step || typeof step !== 'object') return step
+    const copy = { ...step }
+    if (Array.isArray(step.steps)) copy.steps = step.steps.map(schedule)
+    const pace = step.pace
+    const share = pace?.relativeToThreshold
+    const prescription =
+      pace?.kind === 'relative' && share
+        ? { units: 'Pace', range: { start: share.min, end: share.max } }
+        : pace?.kind === 'zone' && pace.zone
+          ? { units: 'pace_zone', value: pace.zone }
+          : null
+    if (prescription) {
+      const { target } = paceTargetToCanonical(prescription, snapshot)
+      if (target) copy.pace = { ...pace, ...target }
+    }
+    return copy
+  }
+  return { ...structure, steps: structure.steps.map(schedule), zoneProfileSnapshot: snapshot }
 }
 
 /** Canonical fields when scheduling/copying template workouts. */
