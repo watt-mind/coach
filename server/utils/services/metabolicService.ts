@@ -1,3 +1,4 @@
+import type { PlannedWorkout } from '@prisma/client'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { raceSport } from '../../../shared/race-plan'
@@ -3304,15 +3305,19 @@ export const metabolicService = {
     const defaultStartTime = `${DEFAULT_WORKOUT_START_HOUR}:00`
     // Today's session that has passed is no alert.
     const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
-    const morningHardWorkout = planned.find(
-      (workout) =>
-        !workout.completed &&
-        workout.completionStatus !== 'SKIPPED' &&
-        (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
-        (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
-        (workout.workIntensity ?? 0) >= 0.85 &&
-        (workout.durationSec ?? 0) >= 45 * 60
-    )
+    const needsFuel = (
+      workout: Pick<
+        PlannedWorkout,
+        'completed' | 'completionStatus' | 'startTime' | 'workIntensity' | 'durationSec'
+      >
+    ) =>
+      !workout.completed &&
+      workout.completionStatus !== 'SKIPPED' &&
+      (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
+      (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
+      (workout.workIntensity ?? 0) >= 0.85 &&
+      (workout.durationSec ?? 0) >= 45 * 60
+    const morningHardWorkout = planned.find(needsFuel)
 
     if (!morningHardWorkout) return
 
@@ -3320,10 +3325,10 @@ export const metabolicService = {
     // The notification is read later, so it names the day. The app translates these texts and
     // formats the date, see shared/server-messages.ts.
     const weekday = formatDateUTC(date, 'EEEE')
-    const { title, startTime } = morningHardWorkout
-    const message = startTime
-      ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
-      : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
+    const describe = ({ title, startTime }: Pick<PlannedWorkout, 'title' | 'startTime'>) =>
+      startTime
+        ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
+        : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
@@ -3343,6 +3348,20 @@ export const metabolicService = {
       })
       if (alreadyLogged) return null
 
+      // It may have been skipped, moved or changed since it was read.
+      const current = await tx.plannedWorkout.findFirst({
+        where: { id: morningHardWorkout.id, userId, date },
+        select: {
+          title: true,
+          startTime: true,
+          completed: true,
+          completionStatus: true,
+          workIntensity: true,
+          durationSec: true
+        }
+      })
+      if (!current || !needsFuel(current)) return null
+
       await tx.auditLog.create({
         data: {
           userId,
@@ -3353,7 +3372,7 @@ export const metabolicService = {
             date: dateKey,
             startingGlycogen,
             workoutId: morningHardWorkout.id,
-            workoutTitle: morningHardWorkout.title
+            workoutTitle: current.title
           }
         }
       })
@@ -3361,7 +3380,7 @@ export const metabolicService = {
         userId,
         {
           title: 'Low fuel before a hard session',
-          message,
+          message: describe(current),
           icon: 'i-ph-fork-knife-bold',
           link: '/nutrition'
         },

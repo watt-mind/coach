@@ -1,5 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { writeCanonicalPlannedWorkoutStructure } from '../../server/utils/canonical-planned-workout-write'
 import { prisma } from '../../server/utils/db'
+import { requeuePendingPublication } from '../../server/utils/planned-workout-manual-structure-edit'
 import {
   movePlannedWorkoutForUser,
   updatePlannedWorkoutForUser
@@ -12,7 +14,10 @@ vi.mock('../../server/utils/session', () => ({ getServerSession: vi.fn() }))
 const userId = 'planned-schedule-user'
 const id = 'planned-schedule-workout'
 const day = (key: string) => new Date(`${key}T00:00:00Z`)
-const clear = () => prisma.user.deleteMany({ where: { id: userId } })
+const clear = async () => {
+  await prisma.syncQueue.deleteMany({ where: { userId } })
+  await prisma.user.deleteMany({ where: { id: userId } })
+}
 const read = () => prisma.plannedWorkout.findUniqueOrThrow({ where: { id } })
 const plan = (values: object) =>
   prisma.plannedWorkout.create({
@@ -195,4 +200,120 @@ it('deletes only the previewed items that are still in range', async () => {
   expect(deleted.total).toBe(1)
   const left = await prisma.plannedWorkout.findMany({ where: { userId }, orderBy: { id: 'asc' } })
   expect(left.map((workout) => workout.id)).toEqual(['added-later', 'moved-away'])
+})
+
+describe('new messages of a workout (CW-1497)', () => {
+  const steps = [{ type: 'Active', durationSeconds: 3600, power: { value: 0.7 } }]
+
+  it('keep a newer load and the move that waits for publication', async () => {
+    await prisma.plannedWorkout.update({
+      where: { id },
+      data: {
+        externalId: '4711',
+        syncStatus: 'PENDING',
+        structureRevision: 5,
+        structuredWorkout: { steps },
+        // Set after the model started, without a new revision
+        tss: 85
+      }
+    })
+    const queued = await prisma.syncQueue.create({
+      data: {
+        userId,
+        entityType: 'planned_workout',
+        entityId: id,
+        operation: 'UPDATE',
+        structureRevision: 5,
+        payload: {},
+        status: 'PENDING',
+        attempts: 1
+      }
+    })
+
+    const write = await writeCanonicalPlannedWorkoutStructure({
+      plannedWorkoutId: id,
+      expectedStructureRevision: 5,
+      source: 'MANUAL_EDIT',
+      structure: { steps, messages: [{ timestamp: 10, text: 'Go' }] },
+      allowDiagnostics: true,
+      messagesOnly: true
+    })
+    expect(write).toMatchObject({ stale: false, previousSyncStatus: 'PENDING' })
+    await requeuePendingPublication(userId, id, write.workout!)
+
+    expect(await read()).toMatchObject({ tss: 85, durationSec: 3600, structureRevision: 6 })
+    const queue = await prisma.syncQueue.findMany({ where: { userId } })
+    expect(queue).toHaveLength(2)
+    expect(queue.find((item) => item.id === queued.id)).toMatchObject({ status: 'SUPERSEDED' })
+    expect(queue.find((item) => item.id !== queued.id)).toMatchObject({
+      status: 'PENDING',
+      operation: 'UPDATE',
+      structureRevision: 6
+    })
+  })
+})
+
+describe('the neighbors of a planned workout (CW-1497)', () => {
+  const neighbors = async (workoutId: string) => {
+    vi.mocked(getServerSession).mockResolvedValue({ user: { id: userId } } as any)
+    vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
+    vi.stubGlobal('getRouterParam', () => workoutId)
+    try {
+      const { default: handler } =
+        await import('../../server/api/workouts/planned/[id]/neighbors.get')
+      const { previous, next } = await (handler as any)({})
+      return [previous?.id ?? null, next?.id ?? null]
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+
+  it('follow the clock of a day and leave out saved templates', async () => {
+    const template = await prisma.trainingPlan.create({
+      data: {
+        userId,
+        name: 'Template',
+        isTemplate: true,
+        strategy: 'LINEAR',
+        blocks: {
+          create: {
+            order: 1,
+            name: 'Base',
+            type: 'BASE',
+            primaryFocus: 'AEROBIC_ENDURANCE',
+            startDate: new Date(0),
+            durationWeeks: 1,
+            weeks: {
+              create: {
+                weekNumber: 1,
+                startDate: new Date(0),
+                endDate: new Date(0),
+                volumeTargetMinutes: 0,
+                tssTarget: 0
+              }
+            }
+          }
+        }
+      },
+      include: { blocks: { include: { weeks: true } } }
+    })
+    await plan({
+      id: 'schedule-template',
+      date: new Date(0),
+      trainingWeekId: template.blocks[0]!.weeks[0]!.id
+    })
+    // The ids are in the opposite order of the times.
+    await plan({ id: 'planned-schedule-c', startTime: '18:00' })
+    await plan({ id: 'planned-schedule-b', startTime: null })
+    await plan({ id: 'planned-schedule-a', date: day('2027-03-02'), startTime: '07:00' })
+
+    expect(await neighbors(id)).toEqual([null, 'planned-schedule-c'])
+    expect(await neighbors('planned-schedule-c')).toEqual([id, 'planned-schedule-b'])
+    expect(await neighbors('planned-schedule-b')).toEqual([
+      'planned-schedule-c',
+      'planned-schedule-a'
+    ])
+    expect(await neighbors('planned-schedule-a')).toEqual(['planned-schedule-b', null])
+    expect(await neighbors('schedule-template')).toEqual([null, null])
+  })
 })

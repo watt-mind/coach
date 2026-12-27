@@ -24,7 +24,7 @@ type WorkoutForPlannedLink = Pick<
 
 type PlannedWorkoutMatch = Pick<
   PlannedWorkout,
-  'id' | 'title' | 'type' | 'durationSec' | 'date' | 'completed' | 'completionStatus'
+  'id' | 'title' | 'type' | 'durationSec' | 'startTime' | 'date' | 'completed' | 'completionStatus'
 >
 
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
@@ -502,6 +502,10 @@ async function tryMatchingPlan(workout: WorkoutForPlannedLink) {
         id: plannedWorkout.id,
         userId: workout.userId,
         date: plannedWorkout.date,
+        // What it was chosen by: after an edit, another session may be the right one.
+        type: plannedWorkout.type,
+        durationSec: plannedWorkout.durationSec,
+        startTime: plannedWorkout.startTime,
         ...(plannedWorkout.completed ? COMPLETED_WITHOUT_RECORDING : { completed: false }),
         ...NOT_SKIPPED
       },

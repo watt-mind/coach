@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { H3Event } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
 import { trainingBlockRepository } from '../../../utils/repositories/trainingBlockRepository'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
@@ -425,6 +426,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
       { maxWait: 10_000, timeout: 60_000 }
     )
 
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
     await processQueuedRemovals(queuedRemovals)
     const plannedDates = await findPlannedWorkoutDates({
       userId,
@@ -594,6 +600,11 @@ const activate = async (event: H3Event): Promise<Activation> => {
         },
         { maxWait: 10_000, timeout: 60_000 }
       )
+      await publishActivityEvent(userId, {
+        scope: 'calendar',
+        entityType: 'bulk',
+        reason: 'bulk_changed'
+      })
       await processQueuedRemovals(queued)
     }
     await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')

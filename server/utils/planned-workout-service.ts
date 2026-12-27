@@ -1256,6 +1256,12 @@ export async function movePlannedWorkoutForUser(
     }
   }, USER_LOCK_TRANSACTION)
 
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
+
   if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)
     await refreshFueling(userId, [targetDate, sourceDate], 'Move')
