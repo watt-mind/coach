@@ -102,6 +102,27 @@ describe('nutrition chat tools', () => {
     vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([])
   })
 
+  it('returns the fluid of the day with the totals of a logged meal (CW-1496)', async () => {
+    const tools = nutritionTools(userId, timezone, aiSettings)
+    vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null)
+    vi.mocked(nutritionRepository.create).mockResolvedValue({
+      id: 'nutrition-1',
+      waterMl: 500
+    } as any)
+    vi.mocked(nutritionRepository.update).mockResolvedValue({
+      id: 'nutrition-1',
+      waterMl: 500
+    } as any)
+
+    const result = await (tools.log_nutrition_meal.execute as any)({
+      date: '2026-03-10',
+      meal_type: 'snacks',
+      items: [{ name: 'Banana', calories: 100, carbs: 25, protein: 1, fat: 0 }]
+    })
+
+    expect(result.totals.water_ml).toBe(500)
+  })
+
   it('returns current meal items from the normalized target meal slot', async () => {
     const tools = nutritionTools(userId, timezone, aiSettings)
     const createdItem = {

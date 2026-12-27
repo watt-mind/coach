@@ -1327,3 +1327,30 @@ describe('executeChatTurn approval continuation', () => {
     expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain('execution-denied')
   })
 })
+
+describe('fallback answers that list only a part (CW-1496)', () => {
+  it('names the whole period and its averages for a long wellness history', () => {
+    // Newest first, as the tool returns it
+    const metrics = Array.from({ length: 50 }, (_, index) => ({
+      date: `day-${50 - index}`,
+      sleep: { hours: index < 25 ? 8 : 6 }
+    }))
+
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      { toolName: 'get_wellness_metrics', result: { metrics } }
+    ])
+
+    expect(answer).toContain('newest 7 of 50 recorded days, day-1 to day-50')
+    expect(answer).toContain('sleep 7h (6h → 8h)')
+  })
+
+  it('says how many workouts it leaves out', () => {
+    const workouts = Array.from({ length: 12 }, () => ({ title: 'Ride' }))
+
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      { toolName: 'get_recent_workouts', result: { workouts } }
+    ])
+
+    expect(answer).toContain('Showing 8 of 12 workouts.')
+  })
+})

@@ -27,12 +27,17 @@ const { findUser, updateMetrics, applySportThresholdChanges, recordProfileMetric
     recordProfileMetrics: vi.fn(),
     sportSettings: { getByUserId: vi.fn(), getDefault: vi.fn(), upsertSettings: vi.fn() }
   }))
+const { findMeasurement } = vi.hoisted(() => ({ findMeasurement: vi.fn() }))
 const { report, dispatchTask } = vi.hoisted(() => ({
   report: { create: vi.fn(async () => ({ id: 'report-1' })), update: vi.fn() },
   dispatchTask: vi.fn()
 }))
 vi.mock('../../../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: findUser }, report }
+  prisma: {
+    user: { findUnique: findUser },
+    report,
+    bodyMeasurementEntry: { findFirst: findMeasurement }
+  }
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -73,6 +78,43 @@ describe('profileTools', () => {
       data: { status: 'FAILED' }
     })
   })
+
+  const call = { toolCallId: '1', messages: [], context: {} }
+
+  it('records a weigh-in that equals the stored weight, once a day (CW-1496)', async () => {
+    vi.mocked(userRepository.getById).mockResolvedValue({ weightUnits: 'Pounds' } as any)
+    findUser.mockResolvedValue({ weight: 69.85, timezone: 'UTC' })
+    const weighIn = { weight: 154, weight_unit: 'lb' }
+
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).toHaveBeenCalledWith(userId, { weight: expect.any(Number) })
+    expect(updateMetrics).toHaveBeenCalledWith(
+      userId,
+      expect.objectContaining({ weight: expect.any(Number) }),
+      { weightUpdateSource: 'manual' }
+    )
+
+    recordProfileMetrics.mockClear()
+    findMeasurement.mockResolvedValueOnce({ id: 'today' })
+    await (tools.update_user_profile as any).execute(weighIn, call)
+    expect(recordProfileMetrics).not.toHaveBeenCalled()
+  })
+
+  it.each(['update_user_profile', 'update_sport_settings'] as const)(
+    '%s saves nothing for a value from another day (CW-1496)',
+    async (name) => {
+      const asking = profileTools(userId, timezone, { aiRequireToolApproval: true } as any)
+      const input = { ftp: 265, effective_date: '2020-01-06' }
+
+      expect(await (asking[name] as any).needsApproval(input, call)).toBe(false)
+      const result = await (asking[name] as any).execute(input, call)
+
+      expect(result).toMatchObject({ success: false })
+      expect(result.error).toContain('Nothing was saved')
+      expect(updateMetrics).not.toHaveBeenCalled()
+      expect(sportSettings.upsertSettings).not.toHaveBeenCalled()
+    }
+  )
 
   it('promises no new FTP or zones for a profile report (CW-1411)', async () => {
     const tool = tools.generate_athlete_profile as any
