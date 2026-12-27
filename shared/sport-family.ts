@@ -92,7 +92,10 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const adaptive = adaptiveSport(activityType)
   if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
 
-  const family = listing((type) => type === sportFamily(activityType))
+  const sport = sportFamily(activityType)
+  const family = listing(
+    (type) => type === sport || (sport === 'Strength' && sportFamily(type) === sport)
+  )
   return family.length > 0 ? family : listing((type) => activityType.includes(type))
 }
 

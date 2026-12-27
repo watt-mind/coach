@@ -122,3 +122,9 @@ it('prefers a pace threshold over an empty profile for the same sport', () => {
   const pace = { id: 'pace', types: ['Run'], thresholdPace: 3.5 }
   expect(profileFor('TrailRun', [fallback, run, pace])).toBe('pace')
 })
+
+it('uses a strength profile across gym and weight training spellings', () => {
+  const gym = { id: 'gym', types: ['WeightTraining'], lthr: 155 }
+  expect(profileFor('Gym', [fallback, gym])).toBe('gym')
+  expect(profileFor('Strength Training', [fallback, gym])).toBe('gym')
+})
