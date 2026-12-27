@@ -129,6 +129,7 @@
   "data_fitness_empty": "Nincs fittségi adat. A kezdéshez csatlakoztasd a WHOOP-ot, és szinkronizáld az adatokat.",
   "data_fitness_empty_connected": "Még nincs fittségi adat. A csatlakoztatott alkalmazásaid eddig nem küldtek ilyet.",
   "data_loading": "Betöltés...",
+  "data_page_load_failed": "Az oldalt nem sikerült betölteni",
   "data_open_workout": "Edzés megnyitása: {title}",
   "data_open_nutrition": "Táplálkozási bejegyzés megnyitása: {date}",
   "data_table_fitness_caption": "Fittségi és regenerációs mutatók",

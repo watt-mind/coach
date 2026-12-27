@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { assertRenderableStructure } from '../../../server/utils/structured-workout-validation'
 import {
+  buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
   buildDurationRetryFeedback,
   buildLegacyStructureInstructions,
@@ -278,4 +279,16 @@ describe('buildDurationRetryFeedback', () => {
       })
     ).toBe('DURATION: planned 1800s, previous draft measured 990s, accepted 1440s to 1980s.')
   })
+})
+
+it('writes a threshold pace just under a full minute as that minute', () => {
+  const block = buildCompactZoneDefinitions({
+    workoutType: 'Run',
+    sportSettings: { thresholdPace: 1000 / 299.8 },
+    primaryMetric: 'pace',
+    loadPreference: 'PACE',
+    ftp: 0,
+    lthr: 0
+  })
+  expect(block).toContain('(5:00/km)')
 })

@@ -279,3 +279,27 @@ it.each([WorkoutChart, WorkoutRunChart])('calls an open step open', async (compo
   expect(state.formatStepDuration(state.normalizedSteps[1])).toBe('chart_step_open')
   expect(state.formatStepDuration(state.normalizedSteps[0])).not.toBe('chart_step_open')
 })
+
+it('writes a pace just under ten minutes as ten minutes', async () => {
+  const speed = 1000 / 599.8
+  const step = { durationSeconds: 120, pace: { value: speed, units: 'm/s' } }
+  const { state } = await mountChart(WorkoutChart, [step, step], { thresholdPace: 1.6 })
+  expect(state.getAvgValue(state.normalizedSteps[0])).toBe('10:00')
+})
+
+it('names no recovery target where the recoveries differ', async () => {
+  const at = (durationSeconds: number, value: number) => ({
+    durationSeconds,
+    power: { value, units: 'w' }
+  })
+  const chart = (second: number) =>
+    mountChart(WorkoutChart, [
+      at(300, 250),
+      at(120, 100),
+      at(300, 250),
+      at(120, second),
+      at(300, 250)
+    ])
+  expect((await chart(100)).state.mainSet.rest).toBe('chart_main_set_rest')
+  expect((await chart(175)).state.mainSet.rest).toBeNull()
+})

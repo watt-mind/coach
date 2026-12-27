@@ -129,6 +129,7 @@
   "data_fitness_empty": "Keine Fitnessdaten gefunden. Verbinde WHOOP und synchronisiere deine Daten, um loszulegen.",
   "data_fitness_empty_connected": "Noch keine Fitnessdaten. Deine verbundenen Apps haben bisher keine geliefert.",
   "data_loading": "Wird geladen...",
+  "data_page_load_failed": "Diese Seite konnte nicht geladen werden",
   "data_open_workout": "Workout öffnen: {title}",
   "data_open_nutrition": "Ernährungseintrag vom {date} öffnen",
   "data_table_fitness_caption": "Fitness- und Erholungswerte",

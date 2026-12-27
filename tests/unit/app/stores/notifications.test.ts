@@ -80,3 +80,18 @@ it('stays on the loaded page when another one can not be loaded', async () => {
   expect(store.page).toBe(1)
   expect(store.notifications.map((n) => n.id)).toEqual(['a'])
 })
+
+it('retries the page that failed, not the one that is shown', async () => {
+  const fetch = vi.fn().mockResolvedValue({ notifications: [item('a')], total: 25 })
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(1, 20)
+  fetch.mockRejectedValueOnce(new Error('offline'))
+  await store.fetchNotifications(2, 20)
+  expect(store.page).toBe(1)
+
+  await store.retry()
+
+  expect(fetch.mock.lastCall![1].query).toEqual({ page: 2, limit: 20 })
+  expect(store.page).toBe(2)
+})

@@ -129,6 +129,7 @@
   "data_fitness_empty": "Aucune donnée de condition physique. Connectez WHOOP et synchronisez pour commencer.",
   "data_fitness_empty_connected": "Pas encore de données de condition physique. Vos applications connectées n’en ont envoyé aucune pour le moment.",
   "data_loading": "Chargement...",
+  "data_page_load_failed": "Impossible de charger cette page",
   "data_open_workout": "Ouvrir la séance : {title}",
   "data_open_nutrition": "Ouvrir l'entrée nutritionnelle du {date}",
   "data_table_fitness_caption": "Indicateurs de condition et de récupération",

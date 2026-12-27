@@ -980,6 +980,7 @@
   import { getWorkoutCredit, getWorkoutSourceLabel } from '~/utils/workout-source'
   import { useTranslate, useTolgee } from '@tolgee/vue'
   import { analyzeAllIdleToast } from '~/utils/analyze-all-toast'
+  import { formatCompactDuration } from '~/utils/duration'
   import { eventTypeLabel } from '~/utils/event-labels'
 
   const { activityTypeLabel } = useEnumLabel()
@@ -1108,6 +1109,35 @@
     return Math.min(page, Math.max(1, Math.ceil(total / itemsPerPage)))
   }
 
+  /** The page of each table that the shown rows are of. */
+  const loadedPages = { fitness: 1, planned: 1, workouts: 1, nutrition: 1 }
+
+  /** After a failed page change, goes back to the page of the shown rows and offers the other. */
+  function restoreLoadedPage(
+    table: keyof typeof loadedPages,
+    current: Ref<number>,
+    requested: number,
+    load: () => unknown
+  ) {
+    if (current.value !== requested || loadedPages[table] === requested) return
+    current.value = loadedPages[table]
+    toast.add({
+      id: `data-page-${table}`,
+      title: tr('data_page_load_failed', 'Could not load this page'),
+      color: 'error',
+      icon: 'i-ph-warning-circle-bold',
+      actions: [
+        {
+          label: tr('notifications_retry', 'Retry'),
+          onClick: () => {
+            current.value = requested
+            void load()
+          }
+        }
+      ]
+    })
+  }
+
   // GET /api/wellness refuses more than 3660 days.
   const MAX_WELLNESS_RANGE_MS = 3650 * 24 * 60 * 60 * 1000
 
@@ -1163,23 +1193,29 @@
   // Fetch recent workouts
   async function fetchRecentWorkouts() {
     loading.value = true
+    let page = workoutsPage.value
     try {
       // Fetch total count
       const { count } = await $fetch<any, string & {}>('/api/workouts/count')
       workoutsTotalItems.value = count
-      workoutsPage.value = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
+      page = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
+      workoutsPage.value = page
 
       // Fetch current page
-      const offset = (workoutsPage.value - 1) * workoutsItemsPerPage
+      const offset = (page - 1) * workoutsItemsPerPage
       const workouts = await $fetch<any, string & {}>('/api/workouts', {
         query: {
           limit: workoutsItemsPerPage,
           offset
         }
       })
+      // Another page was chosen meanwhile
+      if (page !== workoutsPage.value) return
       recentWorkouts.value = workouts
+      loadedPages.workouts = page
     } catch (error) {
       console.error('Error fetching workouts:', error)
+      restoreLoadedPage('workouts', workoutsPage, page, fetchRecentWorkouts)
     } finally {
       loading.value = false
     }
@@ -1187,6 +1223,7 @@
 
   // Fetch planned workouts
   async function fetchPlannedWorkouts() {
+    const page = plannedWorkoutsPage.value
     try {
       const planned = await $fetch<any, string & {}>('/api/planned-workouts')
       plannedWorkoutsTotalItems.value = planned.length
@@ -1198,8 +1235,10 @@
       const start = (plannedWorkoutsPage.value - 1) * plannedWorkoutsItemsPerPage
       const end = start + plannedWorkoutsItemsPerPage
       plannedWorkouts.value = planned.slice(start, end)
+      loadedPages.planned = plannedWorkoutsPage.value
     } catch (error) {
       console.error('Error fetching planned workouts:', error)
+      restoreLoadedPage('planned', plannedWorkoutsPage, page, fetchPlannedWorkouts)
     }
   }
 
@@ -1248,8 +1287,10 @@
       if (page !== fitnessPage.value) return
       const completeById = new Map(complete.map((day: any) => [day.id, day]))
       fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
+      loadedPages.fitness = page
     } catch (error) {
       console.error('Error fetching fitness data:', error)
+      restoreLoadedPage('fitness', fitnessPage, page, fetchFitnessData)
     }
   }
 
@@ -1272,10 +1313,10 @@
         return fetchNutritionData()
       }
       nutritionData.value = response.nutrition || []
+      loadedPages.nutrition = page
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
-      if (page !== nutritionPage.value) return
-      nutritionData.value = []
+      restoreLoadedPage('nutrition', nutritionPage, page, fetchNutritionData)
     }
   }
 
@@ -1297,6 +1338,7 @@
   }
 
   function formatDuration(seconds: number) {
+    if (seconds > 0 && seconds < 60) return formatCompactDuration(seconds)
     const hours = Math.floor(seconds / 3600)
     const minutes = Math.floor((seconds % 3600) / 60)
     if (hours > 0) {
@@ -1480,7 +1522,14 @@
   const { onTaskCompleted } = useUserRunsState()
   onTaskCompleted('ingest-all', async () => {
     wellnessRequest = null
-    await Promise.all([fetchDataSummary(), fetchFitnessData(), fetchNutritionData()])
+    await Promise.all([
+      fetchDataSummary(),
+      fetchRecentWorkouts(),
+      fetchFitnessData(),
+      fetchPlannedWorkouts(),
+      fetchEvents(),
+      fetchNutritionData()
+    ])
   })
 
   // Load data on mount

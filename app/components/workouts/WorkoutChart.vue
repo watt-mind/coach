@@ -383,6 +383,7 @@
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { findMainSet } from '~/utils/main-set'
+  import { stepPaceTime } from '~/utils/step-pace'
   import { isOpenStep } from '~/utils/open-step'
   import { formatCompactDuration } from '~/utils/duration'
   import { ZONE_COLORS } from '~/utils/zone-colors'
@@ -731,9 +732,16 @@
   /** "4 × 8 min at 257 W": what the workout asks for, before any chart. */
   const mainSet = computed(() => {
     const seconds = (step: any) => Number(step.durationSeconds || step.duration || 0)
+    const target = (step: any) => {
+      const value = getAvgValue(step)
+      if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
+      return chartPreference.value === 'pace' ? `${value} /km` : `${value} ${absUnit.value}`
+    }
     const set = findMainSet<any>(normalizedSteps.value, (step) => ({
       seconds: seconds(step),
-      intensity: getStepIntensity(step)
+      intensity: getStepIntensity(step),
+      // The same words for another metric are another target.
+      target: `${getStepMetric(step)} ${target(step)}`
     }))
     if (!set || !seconds(set.work)) return null
     // "8 min" next to a wattage, where "8m" reads as a distance.
@@ -741,12 +749,7 @@
       seconds(step) % 60 === 0 && seconds(step) < 3600
         ? `${seconds(step) / 60} min`
         : formatDuration(seconds(step))
-    const target = (step: any) => {
-      const value = getAvgValue(step)
-      if (value === '-') return getStepIntensity(step) > 0 ? formatPowerTarget(step) : null
-      return chartPreference.value === 'pace' ? `${value} /km` : `${value} ${absUnit.value}`
-    }
-    const workTarget = target(set.work)
+    const workTarget = set.isSameWork && target(set.work)
     const restTarget = set.rest && target(set.rest)
     return {
       work: workTarget
@@ -1140,10 +1143,7 @@
     if (chartPreference.value === 'pace') {
       const speedMps = intensity * refValue
       if (!speedMps) return '-'
-      const secondsPerKm = 1000 / speedMps
-      const mins = Math.floor(secondsPerKm / 60)
-      const secs = Math.round(secondsPerKm % 60)
-      return `${mins}:${secs.toString().padStart(2, '0')}`
+      return stepPaceTime(speedMps, {})!
     }
 
     return Math.round(intensity * refValue)

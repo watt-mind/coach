@@ -24,6 +24,7 @@ export const useNotificationStore = defineStore('notifications', () => {
   const page = ref(1)
   let currentLimit = 20
   let loaded = { page: 1, limit: 20 }
+  let failed: typeof loaded | null = null
   function invalidate() {
     request++
     loading.value = false
@@ -34,6 +35,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     currentLimit = limit
     loading.value = true
     error.value = null
+    failed = null
     try {
       const data = await ($fetch as any)('/api/notifications', {
         query: { page: nextPage, limit }
@@ -47,6 +49,7 @@ export const useNotificationStore = defineStore('notifications', () => {
       if (version !== request) return
       console.error('Failed to fetch notifications:', err)
       error.value = 'Failed to load notifications'
+      failed = { page: nextPage, limit }
       // The rows of the last loaded page are still shown
       page.value = loaded.page
       currentLimit = loaded.limit
@@ -57,6 +60,9 @@ export const useNotificationStore = defineStore('notifications', () => {
 
   /** Loads the shown page again, for what was missed. */
   const reload = () => fetchNotifications(page.value, currentLimit)
+
+  /** Asks again for the page that could not be loaded. */
+  const retry = () => (failed ? fetchNotifications(failed.page, failed.limit) : reload())
 
   if (import.meta.client) useEventListener(window, 'focus', reload)
 
@@ -162,6 +168,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     markAllAsRead,
     addNotification,
     applyRead,
-    reload
+    reload,
+    retry
   }
 })
