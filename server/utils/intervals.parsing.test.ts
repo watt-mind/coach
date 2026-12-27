@@ -324,3 +324,31 @@ describe('Intervals.icu Parsing Logic', () => {
     expect(steps.map((step: any) => step.prescribedBy)).toEqual(['distance', undefined])
   })
 })
+
+describe.each(['typed', 'imported'])('%s swim distances', (source) => {
+  it.each([
+    ['RPE 7 200m', 200],
+    ['Descend 1-4 100m', 100],
+    ['Round 2 400m', 400],
+    ['Satz 2 400m', 400],
+    ['Série 2 400m', 400],
+    ['Step 2 800m 90% Pace', 800],
+    ['Lane 4 100yd', 91.44],
+    ['Steady 1 500m', 1500],
+    ['Steady 1 500m', 1500],
+    ['1 500m', 1500],
+    ['2 x 1 500m', 1500]
+  ] as const)('reads %s', (row, distance) => {
+    const description = '- ' + row
+    const steps =
+      source === 'typed'
+        ? WorkoutParser.parseIntervalsICU(description, { workoutType: 'Swim' })
+        : normalizeIntervalsPlannedWorkout(
+            createEvent([], 'Swim', { description }) as any,
+            'athlete'
+          ).structuredWorkout!.steps
+    const step = steps[0]?.steps?.[0] ?? steps[0]
+    expect(step?.distance).toBeCloseTo(distance, 2)
+    if (row.startsWith('RPE')) expect(step.rpe).toBe(7)
+  })
+})

@@ -240,8 +240,8 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
     text
       // French grouping spaces in distances, including pasted non-breaking spaces.
       .replace(
-        /(?<![\p{L}\d.,:]|\b(?:set|zone|rep|block|lap)\s+)([1-9]\d{0,2})[ \u00a0\u202f](\d{3})(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?)\b)/giu,
-        '$1$2'
+        /(?<![\p{L}\d.,:])([1-9]\d{0,2})([ \u00a0\u202f])(\d{3})(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?)\b)/giu,
+        (token, first, space, last, index) => (space === ' ' && index !== 0 ? token : first + last)
       )
       // "1,500m" and "1.500m" are a thousand and more: nobody plans thousandths of a metre.
       .replace(
