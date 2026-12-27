@@ -21,6 +21,9 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
   }
 })
 
+// The test worker's Intl zone stays fixed even when its TZ environment changes.
+mockNuxtImport('useFormat', (original) => () => original(ref(process.env.TZ || 'UTC')))
+
 const profile = ref({ distanceUnits: 'Kilometers' })
 mockNuxtImport('useUserStore', () => () => ({
   get profile() {
@@ -39,6 +42,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-06-03T09:00:00Z'))
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   vi.unstubAllGlobals()
   profile.value = { distanceUnits: 'Kilometers' }
@@ -69,11 +73,20 @@ describe('race countdowns', () => {
     expect(card.text()).not.toContain('card_done')
   })
 
-  it('rolls over at midnight on a page left open', async () => {
+  it.each([
+    ['UTC', '2026-06-04T00:00:30Z'],
+    ['America/Los_Angeles', '2026-06-04T07:00:30Z']
+  ])('rolls over at midnight on a page left open in %s', async (zone, midnight) => {
+    vi.stubEnv('TZ', zone)
     const wrapper = await table([{ id: 'r', title: 'Race', date: at('2026-06-04') }])
     expect(wrapper.text()).toContain('table_days_left 1')
 
-    vi.setSystemTime(new Date('2026-06-04T00:00:30Z'))
+    vi.setSystemTime(new Date(Date.parse(midnight) - 120_000))
+    vi.advanceTimersByTime(60_000)
+    await flushPromises()
+    expect(wrapper.text()).toContain('table_days_left 1')
+
+    vi.setSystemTime(new Date(midnight))
     vi.advanceTimersByTime(60_000)
     await flushPromises()
     expect(wrapper.text()).toContain('athlete_profile_date_today_title')

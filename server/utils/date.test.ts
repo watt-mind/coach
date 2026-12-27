@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
   buildZonedDateTimeFromUtcDate,
-  formatUserTime,
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
@@ -176,16 +176,34 @@ describe('week days and offsets (CW-1496)', () => {
 })
 
 describe('a Los Angeles host on the US clock change', () => {
-  const timezone = 'Europe/Budapest'
-  const instant = new Date('2027-03-14T01:30Z')
+  let result: { scheduled: string; clock: string }
+
+  beforeAll(() => {
+    // Changing TZ in a Vitest worker thread does not change Node's local clock.
+    const script = `
+      import { buildZonedDateTimeFromUtcDate, formatUserTime } from './server/utils/date.ts'
+      const zone = 'Europe/Budapest'
+      const scheduled = buildZonedDateTimeFromUtcDate(new Date('2027-03-14'), '02:30', zone)
+      const clock = formatUserTime(new Date('2027-03-14T01:30Z'), zone)
+      console.log(JSON.stringify({ scheduled, clock }))
+    `
+    const output = execFileSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', script],
+      {
+        env: { ...process.env, TZ: 'America/Los_Angeles' },
+        encoding: 'utf8'
+      }
+    )
+    result = JSON.parse(output)
+  })
 
   it('preserves the entered time when building a scheduled instant', () => {
-    const day = new Date('2027-03-14')
-    expect(buildZonedDateTimeFromUtcDate(day, '02:30', timezone)).toEqual(instant)
+    expect(new Date(result.scheduled)).toEqual(new Date('2027-03-14T01:30Z'))
   })
 
   it('preserves the local time of a recorded instant', () => {
-    expect(formatUserTime(instant, timezone)).toBe('02:30')
+    expect(result.clock).toBe('02:30')
   })
 })
 
