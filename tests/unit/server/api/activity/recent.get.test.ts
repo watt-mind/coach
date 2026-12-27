@@ -54,6 +54,26 @@ describe('GET /api/activity/recent', () => {
     vi.mocked(wellnessRepositoryMock.getForUser).mockResolvedValue([] as any)
   })
 
+  it('starts workouts and wellness on the same local day across the spring clock change', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-12T19:00:00Z'), toFake: ['Date'] })
+    try {
+      vi.mocked(requireAuth).mockResolvedValue({
+        id: 'athlete',
+        timezone: 'America/Los_Angeles'
+      } as any)
+      await (
+        await getHandler()
+      )({} as any)
+      const firstDay =
+        wellnessRepositoryMock.getForUser.mock.calls[0]![1].startDate.toISOString().slice(0, 10)
+      expect(workoutRepositoryMock.getForUser.mock.calls[0]![1].startDate).toEqual(
+        new Date(firstDay + 'T08:00:00Z')
+      )
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('includes a noon entry before noon and ends the workout query at local midnight', async () => {
     vi.useFakeTimers({ now: new Date('2026-03-12T02:00:00Z'), toFake: ['Date'] })
     try {
