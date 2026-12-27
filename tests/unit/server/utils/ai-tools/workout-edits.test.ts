@@ -109,3 +109,9 @@ it('anchors yearless manual workouts to the local year and rejects impossible IS
     vi.useRealTimers()
   }
 })
+
+it('does not drop an invalid local day and return unrelated workouts', async () => {
+  const result = await tools.search_workouts.execute!({ date: '2026-02-30' }, {} as any)
+  expect(result).toMatchObject({ error_code: 'INVALID_CALENDAR_DATE' })
+  expect(search).not.toHaveBeenCalled()
+})

@@ -17,6 +17,8 @@ import {
   formatDateUTC,
   getStartOfLocalDateUTC,
   getEndOfLocalDateUTC,
+  parseCalendarDate,
+  buildInvalidCalendarDateResult,
   parseIsoDateOrTimestamp,
   resolveRelativeDateReference,
   parseWorkoutInstant
@@ -405,6 +407,7 @@ export const workoutTools = (
       if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
       if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
+        if (!parseCalendarDate(date)) return buildInvalidCalendarDateResult('date', date)
         const start = getStartOfLocalDateUTC(timezone, date)
         const end = getEndOfLocalDateUTC(timezone, date)
 
