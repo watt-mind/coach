@@ -692,7 +692,7 @@ export function computeStructuredWorkoutMetrics(
     sessionDurationSec?: number | null
     /** Gives run steps without a pace a distance estimated from their effort. */
     assumeSpeed?: boolean
-    sourceRating?: { tss: number; workIntensity: number; refs: typeof context.refs }
+    sourceRating?: { tss: number; workIntensity: number | null; refs: Pick<MetricRefs, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'> }
   }
 ) {
   const { sourceRating } = context
@@ -760,8 +760,9 @@ export function computeStructuredWorkoutMetrics(
   const durationSec = Math.round(totals.duration + strengthMetrics.durationSec)
   const keep = totals.unrated > durationSec / 2 ? sourceRating : undefined
   const tss = keep?.tss ?? Math.round(totals.tss + strengthMetrics.tss)
+  const seconds = (keep && context.sessionDurationSec) || durationSec
   const workIntensity = keep?.workIntensity ??
-    (durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null)
+    (seconds > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / seconds).toFixed(2)) : null)
   // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
   const distanceMeters = isRun && !totals.distanceKnown ? 0 : Math.round(totals.distance)

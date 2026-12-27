@@ -1090,6 +1090,13 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     expect(result).toMatchObject({ tss, workIntensity: Number(Math.sqrt(tss! / 100).toFixed(2)) })
   })
 
+  it('derives intensity from a TSS without an intensity or receiver thresholds', async () => {
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
+    const target = { power: { value: 225, units: 'w' }, type: 'Active', durationSeconds: 2750 }
+    const result = await create({ type: 'Ride', durationSec: 2750, tss: 101, workIntensity: null, structuredWorkout: { steps: [target] } }, { publish: false })
+    expect(result).toMatchObject({ tss: 101, workIntensity: 1.15 })
+  })
+
   it('keeps the rated load for a coach assignment or applied plan without an FTP', async () => {
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(null as any)
     const target = { power: { value: 200, units: 'w' }, type: 'Active', durationSeconds: 3600 }

@@ -160,7 +160,7 @@ export function buildRemoteImportAcceptedWriteData(options: {
 /** Only the source snapshot can rate an absolute target missing a receiver threshold. */
 export function sourceRating(source: any) {
   const { tss, workIntensity } = source
-  if (!(Number.isFinite(tss) && tss > 0 && Number.isFinite(workIntensity) && workIntensity > 0)) {
+  if (!(Number.isFinite(tss) && tss > 0)) {
     return undefined
   }
   const snapshot = source.structuredWorkout?.zoneProfileSnapshot
@@ -169,7 +169,7 @@ export function sourceRating(source: any) {
     lthr: snapshot?.heartRate?.thresholdBpm,
     thresholdPace: snapshot?.pace?.thresholdMps
   })
-  return { tss, workIntensity, refs }
+  return { tss, workIntensity: Number.isFinite(workIntensity) && workIntensity > 0 ? workIntensity : null, refs }
 }
 
 /** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
