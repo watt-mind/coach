@@ -83,6 +83,7 @@ export const analysisTools = (userId: string, timezone: string, settings: AiSett
       }
       const firstDay = new Date(`${start_date}T00:00:00Z`)
       const today = getUserLocalDate(timezone)
+      if (firstDay > today) return { error: 'No data yet for future dates' }
       const requestedEnd = end_date ? new Date(`${end_date}T00:00:00Z`) : today
       const lastDay = requestedEnd < today ? requestedEnd : today
       const start = getStartOfLocalDateUTC(timezone, start_date)

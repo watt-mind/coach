@@ -73,6 +73,15 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    it('does not query workouts for a wholly future range', async () => {
+      const result = await tools.analyze_training_load.execute!(
+        { start_date: '2099-01-01', end_date: '2099-01-02' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(workoutRepository.getForUser).not.toHaveBeenCalled()
+      expect(result).toMatchObject({ error: expect.stringMatching(/no data/i) })
+    })
+
     it('uses the adjusted dashboard form when the range ends today', async () => {
       vi.useFakeTimers({ now: new Date('2026-03-09T05:30:00Z'), toFake: ['Date'] })
       try {
