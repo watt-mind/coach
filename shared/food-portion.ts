@@ -1,3 +1,5 @@
+import { followsNumberLabel } from './number-labels'
+
 export interface Portion {
   amount: number
   unit: string
@@ -80,8 +82,10 @@ const VOLUME_NAMES = VOLUME_SPELLINGS.map(([pattern, volume]) => ({
   match: new RegExp('^(?:' + pattern + ')$', 'iu'),
   volume
 }))
+// A count can precede a grouped size, as in "2 1 000 ml bottles".
+const PORTION_AMOUNT = String.raw`(?:[1-9]\d{0,2} [1-9]\d? \d{3}(?:[.,]\d+)?|${AMOUNT_PATTERN})`
 const VOLUME_PATTERN = new RegExp(
-  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
+  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
   'giu'
 )
 
@@ -91,16 +95,19 @@ export function volumeOfUnit(unit: string): Volume | null {
   return VOLUME_NAMES.find(({ match }) => match.test(name))?.volume ?? null
 }
 
-const SPACED_SIZE = /^([1-9]\d{0,2}) (\d{3}(?:[.,]\d+)?)$/
+const SPACED_SIZE = /^([1-9]\d{0,2}) ((?:[1-9]\d? )?\d{3}(?:[.,]\d+)?)$/
 const CONTAINER =
   /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|tazz[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
 
-function amountInContext(amount: string, unit: string, after: string, atStart: boolean) {
+function amountInContext(amount: string, unit: string, after: string, before = '') {
   const size = SPACED_SIZE.exec(amount)
   if (size && !size[2]!.startsWith('0')) {
-    if (CONTAINER.test(after)) return Number(size[1]) * Number(size[2]!.replace(',', '.'))
-    // In "Lap 12 330 ml" the first number belongs to the preceding words.
-    if (!atStart) return parseAmount(size[2]!, unit)
+    const count = Number(size[1])
+    const portion = parseAmount(size[2]!, unit)
+    if (CONTAINER.test(after) && (!before || (count <= 6 && !followsNumberLabel(before)))) {
+      return portion === null ? null : count * portion
+    }
+    if (before || size[2]!.includes(' ')) return portion
   }
   return parseAmount(amount, unit)
 }
@@ -108,12 +115,12 @@ function amountInContext(amount: string, unit: string, after: string, atStart: b
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
   const normalized = text.replace(/[０-９Ａ-Ｚａ-ｚ．，]+/g, (part) => part.normalize('NFKC'))
-  const start = normalized.search(/\S/)
   return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap((match) => {
     const [, count, amount, unit, times] = match
     const volume = volumeOfUnit(unit!)!
     const after = count || times ? '' : normalized.slice(match.index + match[0].length)
-    const quantity = amountInContext(amount!, unit!, after, Boolean(count) || match.index === start)
+    const before = count ? '' : normalized.slice(0, match.index).trimEnd()
+    const quantity = amountInContext(amount!, unit!, after, before)
     const ml = (quantity ?? 0) * Number(count ?? times ?? 1) * volume.ml
     return ml > 0 ? [{ ...volume, ml }] : []
   })
@@ -128,7 +135,7 @@ export function parseQuantity(
     .trim()
     .match(
       new RegExp(
-        String.raw`^(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
+        String.raw`^(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
         'u'
       )
     )
@@ -143,7 +150,7 @@ export function parseQuantity(
   ) {
     const [measure, word] = unit!.split(/ +/)
     if (!measure || (!isSmallUnit(measure) && !volumeOfUnit(measure))) return null
-    const amount = amountInContext(number!, measure, word ?? '', true)
+    const amount = amountInContext(number!, measure, word ?? '')
     return amount === null ? null : { amount, unit: measure }
   }
   // Generated quantity text uses a decimal point. A localized edit with one

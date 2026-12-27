@@ -150,7 +150,22 @@ it.each([
   ['Lap 12 330 ml cola', 330],
   ['Vitamin B 12 500 ml water', 500],
   ['Day 2 500 ml water', 500],
-  ['Day 2 500 ml bottles of water', 1000],
+  ['Day 2 500 ml bottles of water', 500],
+  ['at 10 500 ml bottle of water', 500],
+  ['um 10 500 ml Flasche Wasser', 500],
+  ["à 10 500 ml bouteille d'eau", 500],
+  ['at 7 330 ml can of cola', 330],
+  ['Km 30 500 ml bottle water', 500],
+  ['ride 90 500 ml bottle water, 2 gels', 500],
+  ['Day 2 500 ml bottle of water', 500],
+  ['drank 2 500 ml bottles of water', 1000],
+  ['drank 6 500 ml bottles of water', 3000],
+  ['drank 7 500 ml bottles of water', 500],
+  ['7 500 ml bottles of water', 3500],
+  ['2 1 000 ml bottles water', 2000],
+  ['2 1 000 ml water', 1000],
+  ['drank 2 1 000 ml bottles of water', 2000],
+  ['Lap 2 1 000 ml bottle of water', 1000],
   ['2 500ml bottles of water', 1000],
   ['3 330 ml cans of beer', 990],
   ['2 250 ml tazze di acqua', 500],
@@ -218,4 +233,47 @@ it.each([
 
 it('keeps a zero-prefixed group even before a container name', () => {
   expect(parseQuantity('1 050 ml bottle')).toEqual({ amount: 1050, unit: 'ml' })
+})
+
+it.each([
+  'at',
+  'mile',
+  'ride',
+  'lap',
+  'day',
+  'm',
+  'h',
+  'um',
+  'Kilometer',
+  'Tag',
+  'a las',
+  'kilómetro',
+  'día',
+  'à',
+  'kilomètre',
+  'jour',
+  'óra',
+  'kilométer',
+  'nap',
+  'alle',
+  'chilometro',
+  'giorno',
+  '時',
+  'キロ',
+  '日目',
+  'om',
+  'ronde',
+  'dag',
+  'в',
+  'км',
+  'день',
+  '点',
+  '公里',
+  '第'
+])('keeps a number after %s out of the bottle count', (prefix) => {
+  expect(findVolumes(prefix + ' 2 500 ml bottle of water').map((v) => v.ml)).toEqual([500])
+})
+
+it('counts two bottles with a grouped size in a quantity', () => {
+  expect(parseQuantity('2 1 000 ml bottles water')).toEqual({ amount: 2000, unit: 'ml' })
 })
