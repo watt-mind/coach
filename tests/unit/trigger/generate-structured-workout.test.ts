@@ -693,6 +693,42 @@ describe('generate structured workout FTP handling', () => {
   const returns = (structure: unknown) =>
     mocks.generateStructuredAnalysis.mockImplementation(async () => structuredClone(structure))
 
+  it('accepts 75% coverage for a strength session', async () => {
+    const template = {
+      id: 'template-1',
+      userId: 'user-1',
+      type: 'Strength',
+      title: 'Core',
+      durationSec: 600,
+      structuredWorkout: null,
+      user: { ftp: null }
+    }
+    vi.mocked(prisma.workoutTemplate.findUnique)
+      .mockResolvedValueOnce(template as any)
+      .mockResolvedValueOnce(template as any)
+    returns({
+      coachInstructions: 'Hold steady.',
+      blocks: [
+        {
+          type: 'single_exercise',
+          title: 'Core',
+          steps: [
+            {
+              name: 'Plank',
+              prescriptionMode: 'duration',
+              loadMode: 'none',
+              defaultRest: '30s',
+              setRows: Array.from({ length: 5 }, () => ({ value: '60' }))
+            }
+          ]
+        }
+      ]
+    })
+    await run()
+    expect(mocks.generateStructuredAnalysis).toHaveBeenCalledTimes(1)
+    expect(mocks.templateUpdate.mock.calls.at(-1)![0].data.durationSec).toBe(450)
+  })
+
   it.each([
     ['Plank', 'duration', '60', 5, 450, 5],
     ['Sled push', 'distance_meters', '100', 4, 627, 7]
@@ -782,6 +818,16 @@ describe('generate structured workout FTP handling', () => {
     returns(ride(active({ power: { value: 0.7, units: '%' } })))
 
     await expect(run()).resolves.toMatchObject({ success: false, stale: true })
+  })
+
+  it('keeps strict RPE targeting in a cycling prompt without an FTP', async () => {
+    mocks.sportSettings.mockResolvedValue({
+      ftp: null,
+      targetPolicy: { primaryMetric: 'rpe', strictPrimary: true }
+    })
+    returns(ride(active({ rpe: 6 })))
+    await run()
+    expect(prompts()[0]).not.toMatch(/% FTP|power targets only as percent/i)
   })
 
   it('asks for percent or RPE targets and names no watts without an FTP', async () => {

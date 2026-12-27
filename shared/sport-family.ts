@@ -31,10 +31,11 @@ export const isWholeSession = (type?: string | null) =>
 
 const FAMILY_WORDS: [RegExp, SportFamily][] = [
   [/ride|bik|cycl|mtb|gravel/, 'Ride'],
-  [/run|treadmill/, 'Run'],
+  [/run/, 'Run'],
   [/swim/, 'Swim'],
   [/walk/, 'Walk'],
   [/hik/, 'Hike'],
+  [/treadmill/, 'Run'],
   [/row/, 'Rowing'],
   [/gym|weight|strength|resistance/, 'Strength']
 ]
@@ -92,26 +93,125 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const adaptive = adaptiveSport(activityType)
   if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
 
-  const family = listing((type) => type === sportFamily(activityType))
+  const sport = sportFamily(activityType)
+  const family = listing(
+    (type) => type === sport || (sport === 'Strength' && sportFamily(type) === sport)
+  )
   return family.length > 0 ? family : listing((type) => activityType.includes(type))
 }
 
-/** The profile that applies to an activity type: of several, one with thresholds; else the default. */
-export function findSportProfile<
-  T extends {
-    isDefault?: boolean
-    types?: string[] | null
-    ftp?: number | null
-    lthr?: number | null
+type SportProfile = {
+  isDefault?: boolean
+  types?: string[] | null
+  ftp?: number | null
+  indoorFtp?: number | null
+  lthr?: number | null
+  maxHr?: number | null
+  thresholdPace?: number | null
+  createdAt?: Date | string | null
+  id?: string
+  powerZones?: unknown
+  paceZones?: unknown
+  hrZones?: unknown
+  zoneConfiguration?: unknown
+}
+
+const origins = Symbol('threshold profiles')
+
+/** The stored row that owns a value, for threshold history, detection and edits. */
+export function thresholdProfile<T>(profile: T, field: string): T {
+  const sources = (profile as { [origins]?: { own: T; inherited: Map<string, T> } })?.[origins]
+  return sources?.inherited.get(field) ?? sources?.own ?? profile
+}
+
+function withFamilyThresholds<T extends SportProfile>(
+  own: T,
+  plain: T,
+  usesPower: boolean,
+  usesPace: boolean
+): T {
+  const resolved = { ...own }
+  const inherited = new Map<string, T>()
+  const fill = (field: 'ftp' | 'indoorFtp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
+    if (!own[field] && plain[field]) {
+      resolved[field] = plain[field]
+      inherited.set(field, plain)
+    }
   }
->(settings: T[], activityType?: string | null): T | null {
-  const matches = activityType ? sportProfileMatches(settings, activityType) : []
-  return (
-    matches.find((profile) => profile.ftp != null || profile.lthr != null) ??
-    matches[0] ??
-    settings.find((profile) => profile.isDefault) ??
-    null
+  fill('lthr')
+  fill('maxHr')
+  if (usesPower) {
+    fill('ftp')
+    fill('indoorFtp')
+  }
+  if (usesPace) fill('thresholdPace')
+  if (!inherited.size) return own
+
+  const cleared = (own.zoneConfiguration as { clearedZones?: Record<string, boolean> } | null)
+    ?.clearedZones
+  const zones = (key: 'powerZones' | 'paceZones' | 'hrZones') => {
+    if (cleared?.[key] || (Array.isArray(own[key]) && own[key].length)) return
+    if (Array.isArray(plain[key]) && plain[key].length) resolved[key] = plain[key]
+  }
+  if (inherited.has('ftp')) zones('powerZones')
+  if (inherited.has('thresholdPace')) zones('paceZones')
+  if (
+    (inherited.has('lthr') || inherited.has('maxHr')) &&
+    (resolved.lthr || null) === (plain.lthr || null) &&
+    (resolved.maxHr || null) === (plain.maxHr || null)
   )
+    zones('hrZones')
+
+  // Keep the stored rows out of serialized settings and snapshots.
+  return Object.defineProperty(resolved, origins, { value: { own, inherited } })
+}
+
+/** The best matching profile, with missing thresholds from its plain sport. */
+export function findSportProfile<T extends SportProfile>(
+  settings: T[],
+  activityType?: string | null
+): T | null {
+  const matches = activityType ? sportProfileMatches(settings, activityType) : []
+  const family = sportFamily(activityType)
+  const usesPace =
+    family === 'Run' ||
+    family === 'Swim' ||
+    family === 'Rowing' ||
+    family === 'Walk' ||
+    family === 'Hike'
+  const usesPower =
+    family !== 'Strength' && family !== 'Walk' && family !== 'Hike' && family !== 'Swim'
+  const score = (profile: T) =>
+    Number((profile.lthr ?? 0) > 0) +
+    Number(usesPower && (profile.ftp ?? 0) > 0) +
+    Number(usesPace && (profile.thresholdPace ?? 0) > 0)
+  const created = (profile: T) => new Date(profile.createdAt ?? 0).getTime()
+  const rank = (a: T, b: T) =>
+    score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
+  const match = matches.sort(rank)[0]
+  if (match && family && family !== activityType && !match.types?.includes(family)) {
+    const plain = settings
+      .filter((profile) => !profile.isDefault && profile.types?.includes(family))
+      .sort(rank)[0]
+    if (plain) {
+      const configured = Object.entries(match).some(
+        ([key, value]) =>
+          ![
+            'id',
+            'types',
+            'isDefault',
+            'createdAt',
+            'updatedAt',
+            'userId',
+            'source',
+            'externalId'
+          ].includes(key) && (Array.isArray(value) ? value.length > 0 : Boolean(value))
+      )
+      if (!configured && score(plain)) return plain
+      return withFamilyThresholds(match, plain, usesPower, usesPace)
+    }
+  }
+  return match ?? settings.filter((profile) => profile.isDefault).sort(rank)[0] ?? null
 }
 
 /** What a sport of the selector covers besides itself; `Row` is how Strava's rowing used to be stored. */
@@ -126,6 +226,7 @@ export const SPORT_TYPE_GROUPS = {
     'TrackRide'
   ],
   Run: ['Run', 'TrailRun', 'VirtualRun'],
+  Swim: ['Swim', 'OpenWaterSwim'],
   Rowing: ['Rowing', 'Row']
 }
 

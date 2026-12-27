@@ -1,4 +1,5 @@
-import { isSpeedUnit, paceToMps } from './pace-units'
+import { isAbsolutePaceUnit, isLegacyPaceSpeed, isRelativePaceUnit, paceToMps } from './pace-units'
+import { sportFamily } from './sport-family'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -158,11 +159,10 @@ export function inferStepSpeedMps(
   const units = String(target?.units || target?.sourceUnit || '')
     .trim()
     .toLowerCase()
-  if (units.includes('/') || isSpeedUnit(units)) return paceToMps(value, units)
-  if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
+  if (isAbsolutePaceUnit(units)) return paceToMps(value, units)
+  if (isLegacyPaceSpeed(value, units)) return value
+  if ((isRelativePaceUnit(units) || target?.kind === 'relative') && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
-  if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
-    return (value / 100) * refs.thresholdPace
 
   return null
 }
@@ -187,6 +187,8 @@ function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null 
   return speeds.length ? { min: Math.min(...speeds), max: Math.max(...speeds) } : null
 }
 
+export const hasSwimSplit = (step: any) => splitSpeeds(step?.targetSplit) !== null
+
 export const hasPaceValue = (pace: any) =>
   Boolean(pace) &&
   !pace.unresolved &&
@@ -208,7 +210,7 @@ export function splitPaceTarget(step: any) {
 
 /** The CSS percentage of a swim step as its pace target, or null when it has a pace or split. */
 export function cssPaceTarget(step: any, thresholdPace?: number | null) {
-  if (step?.steps?.length || hasPaceValue(step?.pace) || splitSpeeds(step?.targetSplit)) return null
+  if (step?.steps?.length || hasPaceValue(step?.pace) || hasSwimSplit(step)) return null
   const css = Number(step?.cssPercent)
   const threshold = Number(thresholdPace)
   if (!(css > 0 && threshold > 0)) return null
@@ -239,7 +241,7 @@ export function matchesSplit(step: any): boolean | null {
  * has none. A pace known in m/s goes before the split, and the split before a share of the
  * threshold pace.
  */
-function swimTargetSpeedMps(
+export function swimTargetSpeedMps(
   step: any,
   refs: SpeedRefs,
   fallbackOrder: readonly StepMetric[]
@@ -248,13 +250,21 @@ function swimTargetSpeedMps(
   const units = String(step?.pace?.units || '')
     .trim()
     .toLowerCase()
-  const isKnownSpeed = step?.pace?.rangeMps || units.includes('/') || isSpeedUnit(units)
+  const isKnownSpeed = step?.pace?.rangeMps || isAbsolutePaceUnit(units)
   if (split && !isKnownSpeed) return (split.min + split.max) / 2
   if (followsPace(step, fallbackOrder)) {
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)
     if (speed && speed > 0) return speed
     const value = getTargetMidpoint(step?.pace)
-    if (!step?.pace?.kind && value !== null && !units && value >= 0.2 && value <= 3) return value
+    if (
+      value !== null &&
+      !units &&
+      !step.pace.sourceUnit &&
+      !step.pace.kind &&
+      value >= 0.2 &&
+      value <= 3
+    )
+      return value
   }
   if (split) return (split.min + split.max) / 2
   return cssPaceTarget(step, refs.thresholdPace)?.rangeMps.min ?? null
@@ -273,7 +283,7 @@ export function targetDistanceStepSeconds(step: any, context: EstimateContext): 
   const { refs, fallbackOrder = ['pace'] } = context
   const sport = normalizeWorkoutSport(context.workoutType)
   const speed =
-    sport === 'run'
+    sport === 'run' || sportFamily(context.workoutType) === 'Rowing'
       ? inferStepSpeedMps(step, refs, fallbackOrder)
       : sport === 'swim'
         ? swimTargetSpeedMps(step, refs, fallbackOrder)

@@ -7,7 +7,7 @@ import {
   sportTypeFilter
 } from '../../../shared/sport-family'
 import { workoutTypeMatchesPlan } from '../../../server/utils/planned-workout-linking'
-import { getSportSettingsForActivity } from '../../../app/utils/sportSettings'
+import { getPreferredMetric, getSportSettingsForActivity } from '../../../app/utils/sportSettings'
 
 const fallback = { id: 'default', isDefault: true, types: [] }
 const road = { id: 'road', types: ['Ride', 'VirtualRide'] }
@@ -116,4 +116,91 @@ it('does not give a wheelchair run the running profile through a partial match',
   expect(profileFor('WheelchairPushRun', [...all, { id: 'chair', types: ['Wheelchair'] }])).toBe(
     'chair'
   )
+})
+
+it('prefers a pace threshold over an empty profile for the same sport', () => {
+  const pace = { id: 'pace', types: ['Run'], thresholdPace: 3.5 }
+  expect(profileFor('TrailRun', [fallback, run, pace])).toBe('pace')
+})
+
+it('uses a strength profile across gym and weight training spellings', () => {
+  const gym = { id: 'gym', types: ['WeightTraining'], lthr: 155 }
+  expect(profileFor('Gym', [fallback, gym])).toBe('gym')
+  expect(profileFor('Strength Training', [fallback, gym])).toBe('gym')
+})
+
+it('includes open water sessions in the swim selector and its charts', () => {
+  expect(selectableSports(['OpenWaterSwim'])).toEqual(['Swim', 'OpenWaterSwim'])
+  expect(sportTypeFilter('Swim')).toEqual({ type: { in: ['Swim', 'OpenWaterSwim'] } })
+  expect(sportTypeFilter('OpenWaterSwim')).toEqual({ type: 'OpenWaterSwim' })
+})
+
+it.each([
+  ['Run', { thresholdPace: 3.2 }, { ftp: 250, lthr: 165 }],
+  ['Ride', { thresholdPace: 3.2 }, { ftp: 250 }],
+  ['Strength', { lthr: 160, createdAt: '2025-02-01' }, { lthr: 165, createdAt: '2025-01-01' }]
+] as const)('chooses the same %s thresholds in either row order', (type, first, second) => {
+  const a = { id: 'a', types: [type], ...first }
+  const b = { id: 'b', types: [type], ...second }
+  expect(profileFor(type, [a, b])).toBe('b')
+  expect(profileFor(type, [b, a])).toBe('b')
+})
+
+it('breaks a tie between equally old strength profiles by id', () => {
+  const a = { id: 'a', types: ['Strength'], lthr: 162, createdAt: new Date(0) }
+  const b = { ...a, id: 'b' }
+  expect(profileFor('Strength', [b, a])).toBe('a')
+  expect(profileFor('Strength', [a, b])).toBe('a')
+})
+
+it('uses run thresholds for an empty trail profile and keeps specific trail thresholds', () => {
+  const running = { ...run, thresholdPace: 3.5, lthr: 163 }
+  expect(profileFor('TrailRun', [trail, running])).toBe('run')
+  expect(profileFor('TrailRun', [running, { ...trail, thresholdPace: 3 }])).toBe('trail')
+  expect(profileFor('TrailRun', [trail, { ...road, ftp: 250 }])).toBe('trail')
+})
+
+it('retains the trail profile, filling only missing thresholds and compatible zones', () => {
+  const running = {
+    ...run,
+    thresholdPace: 3.5,
+    maxHr: 183,
+    lthr: 163,
+    ftp: 285,
+    paceZones: [{ min: 2, max: 3 }],
+    hrZones: [{ min: 130, max: 150 }],
+    powerZones: [{ min: 170, max: 215 }]
+  }
+  const custom = {
+    ...trail,
+    maxHr: 195,
+    hrZones: [{ name: 'Z2', min: 125, max: 140 }],
+    targetPolicy: { primaryMetric: 'heartRate', strictPrimary: true }
+  }
+  const selected = getSportSettingsForActivity([running, custom], 'TrailRun')
+  expect(selected).toMatchObject({
+    ...custom,
+    thresholdPace: 3.5,
+    lthr: 163,
+    paceZones: running.paceZones,
+    ftp: 285
+  })
+  expect(getPreferredMetric(selected, { hasPace: true, hasHr: true, hasPower: true })).toBe('hr')
+  expect(custom).not.toHaveProperty('thresholdPace')
+  const own = { ...trail, ftp: 250, maxHr: 195, thresholdPace: 3 }
+  const mixed = getSportSettingsForActivity([own, running], 'TrailRun')
+  expect(mixed.lthr).toBe(163)
+  expect(mixed.powerZones).toBeUndefined()
+  expect(mixed.hrZones).toBeUndefined()
+  expect(mixed.paceZones).toBeUndefined()
+})
+
+it('uses the virtual ride indoor FTP and scales inherited cycling zones only once', () => {
+  const indoor = { id: 'trainer', types: ['VirtualRide'], indoorFtp: 240 }
+  const cycling = { id: 'bike', types: ['Ride'], ftp: 260, powerZones: [{ min: 130, max: 260 }] }
+  expect(getSportSettingsForActivity([indoor, cycling], 'VirtualRide')).toMatchObject({
+    id: 'trainer',
+    ftp: 240,
+    powerZones: [{ min: 120, max: 240 }]
+  })
 })

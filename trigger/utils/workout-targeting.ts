@@ -575,6 +575,10 @@ export function resolveWorkoutTargeting(
   return { targetPolicy, targetFormatPolicy, loadPreference, loadOrderTokens, priorityText }
 }
 
+export function requiresPaceOrRpe(policy: { strictPrimary?: boolean; primaryMetric: string }) {
+  return policy.strictPrimary && (policy.primaryMetric === 'pace' || policy.primaryMetric === 'rpe')
+}
+
 export function formatCompactTargetingBlock(
   targetPolicy: TargetPolicy,
   targetFormatPolicy: TargetFormatPolicy,
@@ -592,9 +596,11 @@ export function formatCompactTargetingBlock(
         ? 'prefer range'
         : 'single value'
 
+  const includePower = !requiresPaceOrRpe(targetPolicy)
+
   return `- **TARGETING**: primary=${primaryMetric}, order=${priorityText}, fallback=${fallbackOrder}, strict=${targetPolicy.strictPrimary ? 'yes' : 'no'}, mixed=${targetPolicy.allowMixedTargetsPerStep ? 'allowed' : 'not allowed'}.
-- **FORMAT**: HR=${targetFormatPolicy.heartRate.mode} (${hrFormat}), power=${targetFormatPolicy.power.mode} (${powerFormat}), pace=${paceFormat}.
-- **UNITS**: HR=LTHR fractions (0.80), power=% FTP (0.95), pace per format above. ${steadyRangeRule}
+- **FORMAT**: HR=${targetFormatPolicy.heartRate.mode} (${hrFormat}), ${includePower ? `power=${targetFormatPolicy.power.mode} (${powerFormat}), ` : ''}pace=${paceFormat}.
+- **UNITS**: HR=LTHR fractions (0.80), ${includePower ? 'power=% FTP (0.95), ' : ''}pace per format above. ${steadyRangeRule}
 - Use one primary metric per step unless mixed targets are allowed.`
 }
 

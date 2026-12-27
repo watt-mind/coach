@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { assertRenderableStructure } from '../../../server/utils/structured-workout-validation'
 import {
+  buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
   buildDurationRetryFeedback,
   buildLegacyStructureInstructions,
@@ -278,4 +279,81 @@ describe('buildDurationRetryFeedback', () => {
       })
     ).toBe('DURATION: planned 1800s, previous draft measured 990s, accepted 1440s to 1980s.')
   })
+})
+
+it.each(['Strength', 'Strength Training', 'Resistance Training'])(
+  'requests the strength schema for %s',
+  (type) => {
+    expect(isStrengthWorkoutType(type)).toBe(true)
+    expect(buildLegacyStructureJsonRules(type)).toContain("'blocks'")
+  }
+)
+
+it.each(['WheelchairPushRun', 'Swimrun'])('keeps running instructions out of %s', (workoutType) => {
+  const rules = buildSportSpecificInstructions({
+    workoutType,
+    targetFormatPolicy: normalizeTargetFormatPolicy(null),
+    steadyTargetStyleRule: ''
+  })
+  expect(rules).not.toContain('FOR RUNNING')
+})
+
+it.each([
+  ['Rowing', 4, '2:05/500m'],
+  ['Swim', 1, '1:40/100m'],
+  ['TrailRun', 3.335, '5:00/km']
+] as const)('writes the threshold pace of %s in its sport unit', (workoutType, speed, pace) => {
+  const zones = buildCompactZoneDefinitions({
+    workoutType,
+    sportSettings: { thresholdPace: speed },
+    primaryMetric: 'pace',
+    loadPreference: 'PACE',
+    ftp: 0,
+    lthr: 0
+  })
+  expect(zones).toContain(pace)
+})
+
+it('does not require power ramps on a heart rate only ride', () => {
+  const options = {
+    workoutType: 'Ride',
+    primaryMetric: 'heartRate' as const,
+    targetFormatPolicy: normalizeTargetFormatPolicy(null),
+    steadyTargetStyleRule: ''
+  }
+  expect(buildSportSpecificInstructions(options)).not.toMatch(/FTP|power ramps/i)
+})
+
+it.each(['rpe', 'pace'] as const)(
+  'avoids FTP prescriptions when a ride requires %s',
+  (primaryMetric) => {
+    const policy = normalizeTargetPolicy({ primaryMetric, strictPrimary: true })
+    const targetFormatPolicy = normalizeTargetFormatPolicy(null)
+    const rules = buildSportSpecificInstructions({
+      workoutType: 'Ride',
+      primaryMetric,
+      targetFormatPolicy,
+      steadyTargetStyleRule: ''
+    })
+    expect(rules).toMatch(new RegExp(primaryMetric, 'i'))
+    expect(rules).not.toMatch(/FTP|power ramps/i)
+    expect(formatCompactTargetingBlock(policy, targetFormatPolicy, primaryMetric)).not.toContain(
+      '% FTP'
+    )
+  }
+)
+
+it.each(['pace', 'rpe'])('omits power references in the strict %s zone block', (primaryMetric) => {
+  const options = {
+    workoutType: 'Ride',
+    primaryMetric,
+    loadPreference: 'HR_POWER',
+    lthr: 165,
+    ftp: 265,
+    sportSettings: { powerZones: [{ name: 'Z2', min: 148, max: 199 }] }
+  }
+  const strict = buildCompactZoneDefinitions({ ...options, strictPrimary: true })
+  expect(strict).not.toMatch(/Reference FTP|Power Zones|199 W/)
+  expect(strict).toContain('165 bpm')
+  expect(buildCompactZoneDefinitions({ ...options, strictPrimary: false })).toContain('265 W')
 })

@@ -1,3 +1,4 @@
+import { sportFamily } from '#shared/sport-family'
 import { formatNumber } from './number-format'
 import { isSwimActivity, SWIM_PACE_METERS, swimPaceText } from '#shared/swim-pace'
 import { MPS_TO_KPH, MPS_TO_MPH } from '#shared/units'
@@ -251,7 +252,8 @@ export function formatPace(
 
 /** Whether the speed of a sport is read as pace. */
 export function isPaceSport(activityType: string | null | undefined): boolean {
-  return /run|treadmill|walk|hike|swim/i.test(activityType ?? '')
+  const family = sportFamily(activityType)
+  return family === 'Run' || family === 'Walk' || family === 'Hike' || family === 'Swim'
 }
 
 /** The pace of an activity as its sport is read: a swim per 100 m, all others as `formatPace`. */

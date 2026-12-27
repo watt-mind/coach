@@ -551,13 +551,17 @@
         const workout = (props as any).workout
         if (workout?.user) {
           const settings = workout.user.sportSettings || []
-          const defaultProfile = settings.find((s: any) => s.isDefault)
+          const activeProfile = getSportSettingsForActivity(
+            settings,
+            props.activityType || workout.type
+          )
 
           userZones.value = {
-            hrZones: defaultProfile?.hrZones || workout.user.hrZones || getDefaultHrZones(),
+            hrZones: activeProfile?.hrZones || workout.user.hrZones || getDefaultHrZones(),
             powerZones:
-              defaultProfile?.powerZones || workout.user.powerZones || getDefaultPowerZones(),
-            loadPreference: defaultProfile?.loadPreference
+              activeProfile?.powerZones || workout.user.powerZones || getDefaultPowerZones(),
+            targetPolicy: activeProfile?.targetPolicy,
+            loadPreference: activeProfile?.loadPreference
           }
         } else {
           // Fetch full profile
@@ -572,6 +576,7 @@
             userZones.value = {
               hrZones: activeProfile?.hrZones || getDefaultHrZones(),
               powerZones: activeProfile?.powerZones || getDefaultPowerZones(),
+              targetPolicy: activeProfile?.targetPolicy,
               loadPreference: activeProfile?.loadPreference
             }
           }

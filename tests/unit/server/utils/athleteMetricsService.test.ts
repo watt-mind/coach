@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { findSportProfile } from '../../../../shared/sport-family'
 import { sportSettingsRepository } from '../../../../server/utils/repositories/sportSettingsRepository'
 import { userRepository } from '../../../../server/utils/repositories/userRepository'
 import { metabolicService } from '../../../../server/utils/services/metabolicService'
@@ -346,6 +347,17 @@ describe('athleteMetricsService.applyThresholdRecommendation target and stale va
     setUp()
   })
 
+  it('saves an inherited pace to its source for a workout without a recorded profile id', async () => {
+    const settings = findSportProfile(
+      [{ id: 'trail', types: ['TrailRun'], lthr: 165 }, profile.run],
+      'TrailRun'
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(settings)
+    findUniqueWorkoutMock.mockResolvedValue({ type: 'TrailRun' })
+    await apply('THRESHOLD_PACE', { oldValue: 1000 / 3, newValue: 250, workoutId: 'trail-1' })
+    expect(updatedProfiles()).toEqual(['run'])
+  })
+
   it('stores a running pace only in the run profile', async () => {
     await apply('THRESHOLD_PACE', { oldValue: 1000 / 3, newValue: 250, sportProfileId: 'run' })
 
@@ -624,6 +636,29 @@ describe('athleteMetricsService.updateMetrics zone recalculation', () => {
       powerZones: [{ name: 'Z1', min: 0, max: 100 }],
       hrZones: [{ name: 'HRZ1', min: 0, max: 120 }]
     } as any)
+  })
+
+  it('updates inherited LTHR and local max HR on their own profiles', async () => {
+    const settings = findSportProfile(
+      [
+        { id: 'trail', types: ['TrailRun'], maxHr: 195 },
+        { id: 'run', types: ['Run'], lthr: 165 }
+      ],
+      'TrailRun'
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(settings)
+    await athleteMetricsService.updateMetrics(
+      'user-1',
+      { lthr: 167, maxHr: 197 },
+      { sportType: 'TrailRun' }
+    )
+    const writes = new Map(
+      updateSportSettingsMock.mock.calls.map(([call]) => [call.where.id, call.data])
+    )
+    expect(writes.get('run')).toMatchObject({ lthr: 167 })
+    expect(writes.get('run')).not.toHaveProperty('maxHr')
+    expect(writes.get('trail')).toMatchObject({ maxHr: 197 })
+    expect(writes.get('trail')).not.toHaveProperty('lthr')
   })
 
   async function writtenZoneKeys(metrics: Record<string, number>) {

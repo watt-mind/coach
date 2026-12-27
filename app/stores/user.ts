@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
-import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
+import { findSportProfile, SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
 import {
   CHART_GROUPS,
@@ -301,15 +301,14 @@ export const useUserStore = defineStore('user', () => {
   function getSportFtp(groupKey: keyof typeof sportTypeGroups): number {
     if (!profile.value?.sportSettings) return 0
 
-    const matchedSetting = profile.value.sportSettings.find(
-      (setting: any) =>
-        !setting.isDefault &&
-        Array.isArray(setting.types) &&
-        setting.types.some((type: string) => sportTypeGroups[groupKey]!.includes(type)) &&
-        setting.ftp
+    const profiles = profile.value.sportSettings.filter(
+      (setting: any) => !setting.isDefault && setting.ftp
     )
-
-    return matchedSetting?.ftp || 0
+    for (const type of sportTypeGroups[groupKey]!) {
+      const match = findSportProfile<any>(profiles, type)
+      if (match?.ftp) return match.ftp
+    }
+    return 0
   }
 
   const defaultProfileFtp = computed(() => {

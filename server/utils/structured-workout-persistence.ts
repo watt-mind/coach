@@ -3,8 +3,9 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
+import { sportFamily } from '../../shared/sport-family'
 import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
-import { plannedStepReps } from '../../shared/planned-step-traversal'
+import { plannedStepDurationSeconds, plannedStepReps } from '../../shared/planned-step-traversal'
 import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import {
@@ -13,19 +14,27 @@ import {
   estimateDistanceStepSeconds,
   getTargetMidpoint,
   hasPaceValue,
+  hasSwimSplit,
   inferStepSpeedMps,
   isIntervalsImport,
   markImportedLengths,
   matchesSplit,
   prescribedStepLength,
   splitPaceTarget,
+  swimTargetSpeedMps,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
-import { isSpeedUnit, paceToMps } from '../../shared/pace-units'
+import {
+  isAbsolutePaceUnit,
+  isLegacyPaceSpeed,
+  isRelativePaceUnit,
+  paceToMps
+} from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { WALKING_INTENSITY } from './planned-tss'
 import type { TargetPolicy } from './workout-target-policy'
 import type { TargetFormatPolicy } from './workout-target-format-policy'
 
@@ -183,7 +192,7 @@ export function toIntensityFactorFromTarget(
   const clamp = (n: number) => Math.max(0.3, Math.min(1.8, n))
   const paceValueToMps = (paceValue: number) => {
     if (!Number.isFinite(paceValue) || paceValue <= 0) return null
-    if (units.includes('/') || isSpeedUnit(units)) return paceToMps(paceValue, units)
+    if (isAbsolutePaceUnit(units)) return paceToMps(paceValue, units)
     if (paceValue > 1.5 && paceValue < 8) return paceValue
     if (refs.thresholdPace > 0) {
       if (paceValue > 3) return paceValue / refs.thresholdPace
@@ -232,11 +241,14 @@ export function toIntensityFactorFromTarget(
     if (bounds) return clamp((bounds.start + bounds.end) / 2)
     return clamp(0.45 + Math.max(1, Math.min(7, value)) * 0.1)
   }
+  if (isLegacyPaceSpeed(valueRaw, units))
+    return refs.thresholdPace > 0 ? clamp(valueRaw / refs.thresholdPace) : null
+  if (isRelativePaceUnit(units)) return clamp(valueRaw > 3 ? valueRaw / 100 : valueRaw)
   const metersPerSecond = paceValueToMps(value)
   if (metersPerSecond !== null && refs.thresholdPace > 0)
     return clamp(metersPerSecond / refs.thresholdPace)
   // A speed or a time per distance says nothing about the effort without a threshold.
-  if (units.includes('/') || isSpeedUnit(units)) return null
+  if (isAbsolutePaceUnit(units)) return null
   return isRelative || value <= 2 ? clamp(value) : null
 }
 
@@ -251,7 +263,8 @@ export function selectStepIntensity(
     powerZones?: any[]
     paceZones?: any[]
   },
-  fallbackOrder: StepMetric[]
+  fallbackOrder: StepMetric[],
+  workoutType?: string | null
 ) {
   const orderedMetrics: StepMetric[] = []
   const primaryTarget = normalizePrimaryTarget(step, fallbackOrder)
@@ -269,6 +282,8 @@ export function selectStepIntensity(
     if (intensity !== null) return intensity
   }
 
+  const family = sportFamily(workoutType)
+  if (family === 'Walk' || family === 'Hike') return WALKING_INTENSITY
   if (step?.type === 'Rest' || step?.type === 'Cooldown') return 0.4
   if (step?.type === 'Warmup') return 0.5
   return 0.75
@@ -289,7 +304,7 @@ export function estimateStepDurationSeconds(
   const fromTarget = isByDistance ? targetDistanceStepSeconds(step, context) : null
   if (fromTarget) return fromTarget
 
-  const explicitDuration = Number(step?.durationSeconds || step?.duration || 0)
+  const explicitDuration = plannedStepDurationSeconds(step ?? {})
   if (explicitDuration > 0) return explicitDuration
 
   const fromDistance = estimateDistanceStepSeconds(step, context)
@@ -354,10 +369,15 @@ export function estimateStepDistanceMeters(
   const isEstimate = prescribedStepLength(step, context.workoutType).type === 'time'
   if (explicitDistance > 0 && !isEstimate) return explicitDistance
 
-  if (normalizeWorkoutSport(context.workoutType) !== 'run') return explicitDistance
-
-  const durationSec = Number(step?.durationSeconds || step?.duration || 0)
+  const durationSec = plannedStepDurationSeconds(step ?? {})
   if (durationSec <= 0) return explicitDistance
+
+  const sport = normalizeWorkoutSport(context.workoutType)
+  if (sport === 'swim') {
+    const speed = swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
+    return speed ? durationSec * speed : explicitDistance
+  }
+  if (sport !== 'run' && sportFamily(context.workoutType) !== 'Rowing') return explicitDistance
 
   const speedMps =
     inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||
@@ -380,7 +400,7 @@ function handChosenTarget(step: any): StepMetric | undefined {
 /** A pace given as a speed or as a time per distance, not relative to the threshold or a zone. */
 function isAbsolutePace(pace: any) {
   if (pace?.kind) return pace.kind === 'absolute'
-  return /^m\/s$|\//i.test(String(pace?.units || '').trim())
+  return isAbsolutePaceUnit(pace?.units)
 }
 
 function collectPrimaryTargets(
@@ -696,6 +716,7 @@ export function computeStructuredWorkoutMetrics(
 ) {
   const structuredWorkout = markImportedLengths(storedWorkout)
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
+  let hasEstimatedDistance = false
   const walk = (
     steps: any[]
   ): { duration: number; tss: number; distance: number; distanceKnown: boolean } => {
@@ -719,16 +740,22 @@ export function computeStructuredWorkoutMetrics(
       } else {
         stepDuration = estimateStepDurationSeconds(step, context)
         stepDistance = estimateStepDistanceMeters(step, context)
+        if (stepDistance > 0 && !Number(step?.distance)) hasEstimatedDistance = true
         // A rest without a pace is taken as standing still.
         if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
-        const pace = isSwim
-          ? splitPaceTarget(step) || cssPaceTarget(step, context.refs.thresholdPace)
-          : null
+        const speed =
+          isSwim && hasSwimSplit(step)
+            ? swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
+            : null
+        const pace = speed
+          ? { value: speed, units: 'm/s' }
+          : isSwim && cssPaceTarget(step, context.refs.thresholdPace)
         const intensity = selectStepIntensity(
           pace ? { ...step, pace } : step,
           context.refs,
-          context.fallbackOrder
+          context.fallbackOrder,
+          context.workoutType
         )
         stepTss = stepDuration > 0 ? ((stepDuration * intensity * intensity) / 3600) * 100 : 0
       }
@@ -752,10 +779,17 @@ export function computeStructuredWorkoutMetrics(
   const tss = Math.round(totals.tss + strengthMetrics.tss)
   const workIntensity =
     durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
-  // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
+  // A partial estimate must not replace the session distance supplied by the athlete or provider.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
-  const distanceMeters = isRun && !totals.distanceKnown ? 0 : Math.round(totals.distance)
-  return { durationSec, distanceMeters, tss, workIntensity }
+  const distanceMeters =
+    !totals.distanceKnown && (isRun || hasEstimatedDistance) ? 0 : Math.round(totals.distance)
+  return {
+    durationSec,
+    distanceMeters,
+    tss,
+    workIntensity,
+    ...(!isRun && hasEstimatedDistance && !totals.distanceKnown ? { partialDistance: true } : {})
+  }
 }
 
 export function computeStructuredWorkoutDurationSec(

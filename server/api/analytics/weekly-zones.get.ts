@@ -1,3 +1,6 @@
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
+import { usesGeneralFtp } from '../../../shared/workout-support-matrix'
+import { hasOwnFtp } from '../../utils/workout-ftp'
 import { measuredPower } from '../../../shared/power-gaps'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { prisma } from '../../utils/db'
@@ -95,9 +98,17 @@ export default defineEventHandler(async (event) => {
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
-  const displaySettings =
-    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
-  const { power: powerZones, hr: hrZones } = resolveDisplayZones(displaySettings, user)
+  const displaySettings = withIndoorFtp(
+    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId)),
+    sport,
+    user?.ftp
+  )
+  const generalPower = usesGeneralFtp(sport)
+  const { power, hr: hrZones } = resolveDisplayZones(
+    displaySettings,
+    generalPower ? user : { ...user, ftp: null }
+  )
+  const powerZones = generalPower || hasOwnFtp(displaySettings) ? power : []
 
   // 2. Initialize buckets
   const weeklyData = new Map<
@@ -161,7 +172,8 @@ export default defineEventHandler(async (event) => {
       bucket.totalDuration += time.length
         ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
         : Math.max(watts.length, hr.length)
-      const powerSeconds = calculateZoneSeconds(time, watts, powerZones)
+      const powerSeconds =
+        sport || usesGeneralFtp(workout.type) ? calculateZoneSeconds(time, watts, powerZones) : []
       const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
       powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
       hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))

@@ -328,3 +328,10 @@ it.each([10800, 10900])(
 it.each(['Swimrun', 'Aquabike', 'Aquathlon'])('does not pace a %s as a single sport', (type) => {
   expect(raceSport({ type })).toBe('TRIATHLON')
 })
+
+it.each(['Handcycle', 'Hand Cycling', 'WheelchairPushRun'])(
+  'does not prescribe a ride or road run for a %s event',
+  (type) => {
+    expect(raceSport({ type })).toBeNull()
+  }
+)

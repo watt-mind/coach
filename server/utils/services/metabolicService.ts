@@ -1,7 +1,7 @@
 import type { PlannedWorkout } from '@prisma/client'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
-import { raceSport } from '../../../shared/race-plan'
+import { enduranceRaceSport } from '../../../shared/race-plan'
 import {
   dailyBaseWindowKey,
   mealBelongsToWindow,
@@ -301,9 +301,9 @@ function hasLockedPlan(nutrition: any) {
   return Boolean(nutrition?.isManualLock && nutrition.fuelingPlan?.windows?.length)
 }
 
-/** Whether a session is a race of a kind that has a race plan. */
+/** Whether a session is an endurance race for fueling. */
 function isRace(type?: string | null, category?: string | null) {
-  return RACE_CATEGORIES.includes(category ?? '') && raceSport({ type }) !== null
+  return RACE_CATEGORIES.includes(category ?? '') && enduranceRaceSport({ type }) !== null
 }
 
 function addDays(date: Date, days: number) {

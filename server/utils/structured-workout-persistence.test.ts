@@ -695,3 +695,139 @@ describe('strength rests and distances', () => {
     expect(estimateStrengthExerciseDurationSec(exercise)).toBe(seconds)
   })
 })
+
+it('uses a timed run step in durationSec for duration, distance and load', () => {
+  const steps = [{ durationSec: 900, pace: { value: 3, units: 'm/s' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 900, distanceMeters: 2700, tss: 14 })
+})
+
+it('estimates the distance of timed swim steps at the entered pace', () => {
+  const steps = [{ durationSeconds: 900, pace: { value: 90, units: 's/100yd' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
+})
+
+it('rates the swim by the written split used for its duration', () => {
+  const steps = [
+    { distance: 100, reps: 10, targetSplit: '1:40/100m', pace: { value: 0.8, units: 'Pace' } }
+  ]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 1 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 1000, distanceMeters: 1000, tss: 28 })
+})
+
+it('times a rowing distance at the prescribed split per 500 m', () => {
+  const steps = [{ distance: 2000, pace: { value: 2, units: '/500m' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Rowing', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 480, distanceMeters: 2000 })
+})
+
+it('rounds a set of timed yard swims only after adding up the lengths', () => {
+  const steps = [{ reps: 10, durationSeconds: 90, pace: { value: 90, units: 's/100yd' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Swim', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
+})
+
+it('does not replace a 2600 m swim with only the distance of its targeted repeats', () => {
+  const total = (work: object) =>
+    computeStructuredWorkoutMetrics(
+      {
+        steps: [
+          { type: 'Warmup', durationSeconds: 900 },
+          { reps: 2, steps: [work] },
+          { type: 'Cooldown', durationSeconds: 600 }
+        ]
+      },
+      {
+        workoutType: 'Swim',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 1.25 },
+        fallbackOrder: ['pace']
+      }
+    ).distanceMeters
+  expect(total({ durationSeconds: 600, pace: { value: 0.9, units: 'Pace' } })).toBe(0)
+  expect(total({ distance: 1300 })).toBe(2600)
+})
+
+it.each([undefined, 'drill'])(
+  'keeps swim effort without inventing speed for split %s',
+  (targetSplit) => {
+    const metrics = computeStructuredWorkoutMetrics(
+      {
+        steps: [{ durationSeconds: 3600, pace: { units: 'Pace', value: 0.9 }, targetSplit }]
+      },
+      {
+        workoutType: 'Swim',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+        fallbackOrder: ['pace']
+      }
+    )
+    expect(metrics).toMatchObject({ distanceMeters: 0, tss: 81 })
+  }
+)
+
+it('does not reinterpret a relative swim target as an absolute speed for an invalid split', () => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 3600, pace: { units: 'Pace', value: 0.9 }, targetSplit: 'easy' }]
+    },
+    {
+      workoutType: 'Swim',
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.tss).toBe(81)
+})
+
+it('does not use a unitless relative swim target as metres per second', () => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 1200, pace: { kind: 'relative', value: 0.85 } }]
+    },
+    {
+      workoutType: 'Swim',
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.distanceMeters).toBe(0)
+})
+
+it.each(['Row', 'Indoor Rowing'])('computes distance from timed %s splits', (workoutType) => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 1200, pace: { units: '/500m', value: 2 } }]
+    },
+    {
+      workoutType,
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.distanceMeters).toBe(5000)
+})

@@ -8,6 +8,9 @@ import {
   isOutOfTraining,
   summarizeTss
 } from '../../shared/training-load'
+import { withIndoorFtp } from '../../shared/indoor-ftp'
+import { usesGeneralFtp } from '../../shared/workout-support-matrix'
+import { hasOwnFtp } from './workout-ftp'
 import { measuredPower } from '../../shared/power-gaps'
 import {
   calculateZoneSeconds,
@@ -143,21 +146,31 @@ export function calculateTSS(workout: any): number {
  * else those of the thresholds, as in the charts. Without any of these they are unknown.
  */
 export function resolveWorkoutZones(
-  profile: any,
+  settings: any,
   user: any,
-  defaultProfile: any
+  defaultProfile: any,
+  type?: string | null
 ): { hr: Zone[]; power: Zone[] } {
+  const profile = withIndoorFtp(settings, type, user?.ftp)
   const firstFilled = (...options: unknown[]) =>
     (options.find((zones) => Array.isArray(zones) && zones.length > 0) as Zone[] | undefined) ?? []
-  const fromThresholds = resolveDisplayZones({ ...profile, hrZones: [], powerZones: [] }, user)
+  const generalPower = usesGeneralFtp(type)
+  const fromThresholds = resolveDisplayZones(
+    { ...profile, hrZones: [], powerZones: [] },
+    generalPower ? user : { ...user, ftp: null }
+  )
   return {
     hr: firstFilled(profile?.hrZones, user?.hrZones, fromThresholds.hr, defaultProfile?.hrZones),
-    power: firstFilled(
-      profile?.powerZones,
-      user?.powerZones,
-      fromThresholds.power,
-      defaultProfile?.powerZones
-    )
+    power: generalPower
+      ? firstFilled(
+          profile?.powerZones,
+          user?.powerZones,
+          fromThresholds.power,
+          defaultProfile?.powerZones
+        )
+      : hasOwnFtp(profile)
+        ? firstFilled(profile.powerZones, fromThresholds.power)
+        : []
   }
 }
 
@@ -200,9 +213,10 @@ async function zonesForWorkouts(
     where: { id: userId },
     select: { hrZones: true, powerZones: true, ftp: true, lthr: true, maxHr: true }
   })
-  const zonesOf = (profile: any) => resolveWorkoutZones(profile, user, defaultProfile)
+  const zonesOf = (profile: any, type?: string) =>
+    resolveWorkoutZones(profile, user, defaultProfile, type)
   const sportZones = new Map(
-    Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile)])
+    Array.from(profiles, ([type, profile]) => [type, zonesOf(profile || defaultProfile, type)])
   )
   const defaultZones = zonesOf(defaultProfile)
   const typeById = new Map(workouts.map((workout) => [workout.id, workout.type]))
