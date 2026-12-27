@@ -181,7 +181,8 @@ export async function transferUserData(
     // Children first, so a failed parent delete cannot orphan anything.
     for (const table of [...tables].reverse()) {
       try {
-        const { count } = await target[table.model].deleteMany({ where: table.where(targetCtx) })
+        const where = (table.deleteWhere ?? table.where)(targetCtx)
+        const { count } = await target[table.model].deleteMany({ where })
         deletedByModel.set(table.model, count)
         if (count) log(`Cleared ${count} × ${table.label}`)
       } catch (e) {

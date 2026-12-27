@@ -191,7 +191,7 @@ dataCommand
   .command('import')
   .description('Import a user universe from a file into local database')
   .argument('<path>', 'Path to the export JSON file')
-  .option('--clear', 'Delete existing local user with this email before import')
+  .option('--clear', 'Replace the data of the existing local user with this email')
   .option('--email <email>', 'Override user email during import')
   .action(async (importPath, options) => {
     // Import always targets local DB for safety in this tool
@@ -224,7 +224,7 @@ dataCommand
 
       console.log(chalk.green(`\n✅ Import successful!`))
       console.log(chalk.white(`User created/updated: `) + chalk.cyan(user.email))
-      console.log(chalk.white(`ID preserved: `) + chalk.cyan(user.id))
+      console.log(chalk.white(`User ID: `) + chalk.cyan(user.id))
       console.log(chalk.yellow(`\nYou can now log in locally as this user.`))
     } catch (e: any) {
       console.error(chalk.red('\n❌ Import failed:'), e.message)
