@@ -558,7 +558,7 @@ describe('POST /api/nutrition with some items identified', () => {
     vi.mocked(nutritionRepository.saveWithVersionCheck).mockReset()
     vi.mocked(nutritionRepository.saveWithVersionCheck).mockImplementation(
       async (_userId, _date, _existing, data) =>
-        (day = { id: 'n1', updatedAt: new Date(0), ...data })
+        (day = { id: 'n1', updatedAt: new Date(0), ...data }) as any
     )
     const banana = item('Banana', '12:00')
     body = {

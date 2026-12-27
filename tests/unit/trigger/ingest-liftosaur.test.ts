@@ -125,8 +125,7 @@ describe('Liftosaur first workout import', () => {
       lastSyncAt: new Date('2026-03-01')
     } as any)
     const saved = { id: 'w', createdAt: new Date('2026-03-02') }
-    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(saved as any)
-    vi.mocked(prisma.$transaction).mockResolvedValueOnce(saved)
+    vi.mocked(prisma.$transaction).mockResolvedValueOnce({ saved, existing: saved } as any)
     const result = await (ingestLiftosaurTask as any).run({ ...payload, partOfSyncAll: true })
     expect(result.counts.workouts).toBe(1)
   })
