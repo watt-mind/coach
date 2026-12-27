@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { loadDateLocale, setDateLanguageSource } from '../../../../app/utils/date-locale'
-import { formatNumber } from '../../../../app/utils/number-format'
+import { formatNumber, parseNumberInput } from '../../../../app/utils/number-format'
 
 describe('formatNumber', () => {
   afterEach(() => setDateLanguageSource(() => 'en'))
@@ -30,4 +30,17 @@ describe('formatNumber', () => {
     expect(formatNumber(null)).toBe('–')
     expect(formatNumber(undefined, 1)).toBe('–')
   })
+})
+
+it.each(['1.234,5', '1,234.5', '1 234,5', '1 234,5', '1234.5'])(
+  'parses %s as a decimal input',
+  (text) => {
+    expect(parseNumberInput(text)).toBe(1234.5)
+  }
+)
+it('distinguishes cleared fields from invalid and zero values', () => {
+  expect(parseNumberInput(' ')).toBeNull()
+  expect(parseNumberInput('0,0')).toBe(0)
+  expect(parseNumberInput('1,2.3')).toBeNaN()
+  expect(parseNumberInput('-0,2')).toBe(-0.2)
 })

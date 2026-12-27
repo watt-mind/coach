@@ -22,3 +22,20 @@ export const formatNumber = (
 /** Hours of training, with decimals while they are few: 20 minutes are not 0 hours. */
 export const formatVolumeHours = (hours: number): string =>
   formatNumber(hours, hours < 1 ? 2 : hours < 10 ? 1 : 0, { trimZeros: true })
+
+/** An empty field is missing. Invalid input stays invalid so an edit cannot clear an old value. */
+export function parseNumberInput(value: unknown): number | null {
+  const text = String(value ?? '').trim()
+  if (!text) return null
+  const grouped = /^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(text)
+    ? '.'
+    : /^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(text)
+      ? ','
+      : /^[+-]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$/.test(text)
+        ? /\s/g
+        : null
+  const digits = grouped ? text.replaceAll(grouped, '') : text
+  if (!/^[+-]?(?:\d+[.,]?\d*|[.,]\d+)$/.test(digits)) return Number.NaN
+  const number = Number(digits.replace(',', '.'))
+  return Number.isFinite(number) ? number : Number.NaN
+}
