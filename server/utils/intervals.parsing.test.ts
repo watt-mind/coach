@@ -413,3 +413,13 @@ it('exports an imported 350% sprint at the prescribed power', () => {
   const workout = { title: 'Sprint', description: '', steps: structuredWorkout!.steps, ftp: 250 }
   expect(WorkoutConverter.toERG(workout)).toContain('0.00\t875')
 })
+
+it.each([
+  [200, 350],
+  [350, 200]
+])('reads %i to %i percent as one scale', (start, end) => {
+  const power = { range: { start, end }, units: '%ftp', ramp: true }
+  const event = createEvent([{ duration: 10, power }])
+  const { structuredWorkout } = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(structuredWorkout!.steps[0].power).toEqual(power)
+})
