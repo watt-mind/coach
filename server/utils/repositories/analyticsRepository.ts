@@ -204,6 +204,8 @@ const STRESS_SCORE_SQL = `COALESCE("tss", ${['trainingLoad', 'hrLoad']
   .map((field) => `CASE WHEN "${field}" > 0 THEN "${field}" END`)
   .join(', ')})`
 
+const NUMBER_PATTERN = '^\\s*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\s*$'
+
 /** SQL for a numeric field of a source; only allowlisted and owned custom fields get through. */
 function toFieldExpression(
   field: string,
@@ -221,7 +223,9 @@ function toFieldExpression(
       })
     }
 
-    return Prisma.sql`NULLIF("customMetrics"->>${fieldKey}, '')::double precision`
+    // A key that was deleted and defined again can still hold text from before, which is no number
+    const value = Prisma.sql`("customMetrics"->>${fieldKey})`
+    return Prisma.sql`CASE WHEN ${value} ~ ${NUMBER_PATTERN} THEN ${value}::double precision END`
   }
 
   if (!standardFieldsBySource[source].has(field)) {
