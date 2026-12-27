@@ -337,6 +337,15 @@ describe('what the athlete profile is based on (CW-1413)', () => {
     expect(saved()).toMatchObject({ nutritionComplianceScore: 6 })
   })
 
+  it('keeps withdrawn nights out of the profile sleep figures', async () => {
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+      { sleepHours: 0, sleepSecs: 0 },
+      { sleepHours: 0, sleepSecs: 27000 }
+    ] as any)
+    await run()
+    expect(mocks.generate.mock.calls[0]![0]).toContain('Recent sleep: N/A, 7.5h')
+  })
+
   it('averages only measured recovery scores', async () => {
     vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
       { recoveryScore: 90 },

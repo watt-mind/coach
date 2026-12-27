@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { formatAthleteIdentity } from '../athlete-identity'
 import type { Prisma } from '@prisma/client'
 import { AbortTaskRunError } from '@trigger.dev/sdk/v3'
@@ -98,7 +99,7 @@ export async function triggerReadinessCheckIfNeeded(userId: string) {
 }
 
 function getSleepHours(record: { sleepHours: number | null; sleepSecs: number | null }) {
-  return record.sleepHours ?? (record.sleepSecs != null ? record.sleepSecs / 3600 : null)
+  return toSleepHours(record.sleepHours, record.sleepSecs)
 }
 
 /** A missing measurement must not read as a value, such as `null%` or an average of 0. */

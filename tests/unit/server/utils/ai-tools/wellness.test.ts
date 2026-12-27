@@ -27,12 +27,13 @@ it('derives the hours of sleep from the seconds when a provider sent only those'
   const day = { date: new Date('2026-04-01'), sleepSecs: 27000 }
   findMany.mockResolvedValue([
     { ...day, sleepHours: null },
-    { ...day, sleepHours: 6.8 }
+    { ...day, sleepHours: 6.8 },
+    { ...day, sleepHours: 0, sleepSecs: 0 }
   ])
 
   const { get_wellness_metrics } = wellnessTools('user-1', 'UTC')
   const result: any = await get_wellness_metrics.execute!({ start_date: '2026-04-01' }, {} as any)
 
   expect(findMany.mock.lastCall![0].select.sleepSecs).toBe(true)
-  expect(result.metrics.map((metric: any) => metric.sleep.hours)).toEqual([7.5, 6.8])
+  expect(result.metrics.map((metric: any) => metric.sleep.hours)).toEqual([7.5, 6.8, null])
 })

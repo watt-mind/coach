@@ -114,6 +114,17 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     )
   })
 
+  it('marks withdrawn sleep unknown in the workout request', async () => {
+    const { wellnessRepository } =
+      await import('../../../server/utils/repositories/wellnessRepository')
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValueOnce({
+      sleepHours: 0,
+      sleepSecs: 0
+    } as any)
+    await run()
+    expect(vi.mocked(generateStructuredAnalysis).mock.calls[0]![0]).toContain('Sleep: Unknown.')
+  })
+
   it('refreshes the stored day targets of the new workout (CW-1277)', async () => {
     const date = new Date('2027-01-04T00:00:00Z')
     h.create.mockResolvedValueOnce({ id: 'pw-1', date })

@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { usesPower } from '../../../shared/power-use'
@@ -55,8 +56,8 @@ export default defineEventHandler(async (event) => {
             { weight: { not: null } },
             { bodyFat: { not: null } },
             { readiness: { not: null } },
-            { sleepHours: { not: null } },
-            { sleepSecs: { not: null } },
+            { sleepHours: { gt: 0 } },
+            { sleepSecs: { gt: 0 } },
             { recoveryScore: { not: null } },
             { spO2: { not: null } },
             { respiration: { not: null } },
@@ -112,7 +113,7 @@ export default defineEventHandler(async (event) => {
             { restingHr: { not: null } },
             { hrv: { not: null } },
             { recoveryScore: { not: null } },
-            { hoursSlept: { not: null } },
+            { hoursSlept: { gt: 0 } },
             { spO2: { not: null } },
             { sleepDeepSecs: { not: null } },
             { sleepRemSecs: { not: null } },
@@ -144,7 +145,7 @@ export default defineEventHandler(async (event) => {
           date: {
             lte: latestAllowedDate
           },
-          OR: [{ sleepHours: { not: null } }, { sleepSecs: { not: null } }]
+          OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }]
         },
         orderBy: { date: 'desc' },
         select: {
@@ -163,7 +164,7 @@ export default defineEventHandler(async (event) => {
           date: {
             lte: latestAllowedDate
           },
-          hoursSlept: { not: null }
+          hoursSlept: { gt: 0 }
         },
         orderBy: { date: 'desc' },
         select: {
@@ -309,11 +310,7 @@ export default defineEventHandler(async (event) => {
       latestSleepData = dailyMetricSleepData
     }
 
-    const recentSleep =
-      latestSleepData?.sleepHours ??
-      (latestSleepData?.sleepSecs != null
-        ? Math.round((latestSleepData.sleepSecs / 3600) * 10) / 10
-        : null)
+    const recentSleep = toSleepHours(latestSleepData?.sleepHours, latestSleepData?.sleepSecs)
     const recentSleepDate = latestSleepData?.date ?? null
     const recentRecoveryScore = wellnessData?.recoveryScore ?? null
     const wellnessSource = wellnessData.lastSource || fallback?.source || null
