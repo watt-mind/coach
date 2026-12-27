@@ -10,7 +10,11 @@ import { requireAuth } from '../../../utils/auth-guard'
 import { getActingCoachId } from '../../../utils/library-access'
 import { dispatchTask } from '../../../utils/task-dispatcher'
 import { getDefaultWorkoutStartTime } from '../../../utils/default-start-time'
-import { createStartTimePicker, hasTimeSlots } from '../../../utils/start-time-slots'
+import {
+  BOOKED_WORKOUT_FIELDS,
+  createStartTimePicker,
+  hasStartTimes
+} from '../../../utils/start-time-slots'
 import { availabilityRepository } from '../../../utils/repositories/availabilityRepository'
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
@@ -295,14 +299,14 @@ const activate = async (event: H3Event): Promise<Activation> => {
     const defaultStartTime = await getDefaultWorkoutStartTime(userId)
     const availability = await availabilityRepository.getFullSchedule(userId)
     // What is on the calendar without the replaced plan stays there.
-    const ownWorkouts = hasTimeSlots(availability)
+    const ownWorkouts = hasStartTimes(availability, defaultStartTime)
       ? await prisma.plannedWorkout.findMany({
           where: {
             userId,
             date: { gte: startDate },
             OR: [{ managedBy: 'USER' }, { trainingWeekId: null }]
           },
-          select: { date: true, startTime: true, durationSec: true }
+          select: BOOKED_WORKOUT_FIELDS
         })
       : []
 
@@ -384,12 +388,15 @@ const activate = async (event: H3Event): Promise<Activation> => {
                 const pickStartTime = createStartTimePicker({
                   availability,
                   defaultStartTime,
+                  timezone,
                   booked: [
                     ...ownWorkouts,
                     ...week.workouts.map((workout: any) => ({
                       date: templateWorkoutDate(weekStartDate, templateWeekday(workout)),
                       startTime: workout.startTime,
-                      durationSec: workout.durationSec
+                      durationSec: workout.durationSec,
+                      type: workout.type,
+                      category: workout.category
                     }))
                   ]
                 })
@@ -412,7 +419,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
                         date: templateWorkoutDate(weekStartDate, weekday),
                         startTime: pickStartTime(
                           templateWorkoutDate(weekStartDate, weekday),
-                          workout.type,
+                          isPlannedNote(workout) ? 'Note' : workout.type,
                           loadFields.durationSec,
                           workout.startTime
                         ),

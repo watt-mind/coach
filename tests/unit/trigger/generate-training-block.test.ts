@@ -1087,7 +1087,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
 
     expect(createdWorkouts().map((w) => [w.title, w.startTime])).toEqual([
-      ['Monday', '07:00'],
+      // It is Monday, 08:00
+      ['Monday', '08:00'],
       ['Tuesday', '18:00'],
       ['Next Monday', '07:00'],
       ['Next Wednesday', '07:00']
@@ -1632,8 +1633,12 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   it('persists zero-duration Rest days without uploading them as provider activities', async () => {
     mocks.prisma.user.findUnique.mockResolvedValue({
       language: 'English',
-      defaultWorkoutStartTime: '06:15'
+      defaultWorkoutStartTime: '09:15'
     })
+    const read = mocks.tx.plannedWorkout.findMany.getMockImplementation()!
+    mocks.tx.plannedWorkout.findMany.mockImplementation(async (query) =>
+      query.where.userId && query.where.date ? [] : read(query)
+    )
     mocks.generate.mockResolvedValue({
       weeks: [
         {
@@ -1653,7 +1658,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
           durationSec: 0,
           startTime: null
         }),
-        expect.objectContaining({ title: 'Monday ride', startTime: '06:15' })
+        expect.objectContaining({ title: 'Monday ride', startTime: '09:15' })
       ])
     )
     expect(mocks.upload.mock.calls.map(([row]) => row.title)).toEqual([

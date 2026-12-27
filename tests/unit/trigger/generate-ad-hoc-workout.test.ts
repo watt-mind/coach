@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
   find: vi.fn(),
   dispatched: vi.fn(),
   refresh: vi.fn(),
-  upload: vi.fn()
+  upload: vi.fn(),
+  time: '05:00'
 }))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({
@@ -31,7 +32,7 @@ vi.mock('../../../server/utils/db', () => ({
     report: { findFirst: vi.fn() },
     goal: { findMany: vi.fn().mockResolvedValue([]) },
     trainingAvailability: { findFirst: vi.fn() },
-    plannedWorkout: { create: h.create, findUnique: h.find },
+    plannedWorkout: { create: h.create, findUnique: h.find, findMany: vi.fn(async () => []) },
     workoutStructureGenerationRun: { findFirst: h.dispatched }
   }
 }))
@@ -48,7 +49,8 @@ vi.mock('../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../server/utils/date')>()),
   getUserTimezone: vi.fn().mockResolvedValue('UTC'),
   getStartOfDaysAgoUTC: vi.fn(),
-  formatUserDate: () => '2027-01-04',
+  formatUserDate: (_date: Date, _timezone: string, format?: string) =>
+    format === 'HH:mm' ? h.time : '2027-01-04',
   daysUntilStoredDay: vi.fn()
 }))
 vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
@@ -67,6 +69,7 @@ const run = () => runGenerateAdHocWorkout({ userId: 'user-1', date: new Date() }
 describe('ad-hoc workout structure allowance (CW-1150)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    h.time = '05:00'
     h.create.mockResolvedValue({ id: 'pw-1' })
     h.enqueue.mockResolvedValue({ status: 'queued', runId: 'run-1' })
   })
@@ -93,6 +96,29 @@ describe('ad-hoc workout structure allowance (CW-1150)', () => {
     } as any)
     await run()
     expect(h.create.mock.calls[0]![0].data.startTime).toBe('06:15')
+  })
+
+  it.each([
+    ['18:02', '18:05'],
+    ['23:30', null]
+  ])('does not schedule a workout asked for at %s in the past (CW-1521)', async (time, start) => {
+    h.time = time
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      defaultWorkoutStartTime: '07:00'
+    } as any)
+    await run()
+    expect(h.create.mock.calls[0]![0].data.startTime).toBe(start)
+  })
+
+  it('starts next to a workout that is already at the default time (CW-1521)', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+      defaultWorkoutStartTime: '18:00'
+    } as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce([
+      { date: new Date('2027-01-04T00:00:00Z'), startTime: '18:00', durationSec: 3600 }
+    ] as any)
+    await run()
+    expect(h.create.mock.calls[0]![0].data.startTime).toBe('19:00')
   })
 
   it('plans with the threshold of the sport (CW-1423)', async () => {

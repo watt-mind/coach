@@ -344,7 +344,8 @@ export async function runGenerateAdHocWorkout(
       date: today,
       type,
       durationSec: suggestion.durationMinutes * 60,
-      defaultStartTime: user?.defaultWorkoutStartTime
+      defaultStartTime: user?.defaultWorkoutStartTime,
+      now: dateObj
     }),
     title: suggestion.title,
     description: `${suggestion.description}\n\n${labels.objective}: ${suggestion.objective}\n${
