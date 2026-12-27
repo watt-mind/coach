@@ -978,9 +978,6 @@ export const workoutTools = (
     }),
     needsApproval: async () => true,
     execute: async ({ workout_id, add_tags, remove_tags, set_local_tags, clear_local }) => {
-      const workout = await workoutRepository.getById(workout_id, userId)
-      if (!workout) return refuseWrite({ error: 'Workout not found' })
-
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
@@ -991,23 +988,35 @@ export const workoutTools = (
         })
       }
 
-      const nextTags = mergeWorkoutTags((workout.tags as string[]) || [], {
-        addLocalTags: add_tags,
-        removeTags: remove_tags,
-        setLocalTags: clear_local ? [] : set_local_tags
-      })
+      for (let attempt = 0; ; attempt++) {
+        const workout = await workoutRepository.getById(workout_id, userId)
+        if (!workout) return refuseWrite({ error: 'Workout not found' })
+        const nextTags = mergeWorkoutTags(workout.tags, {
+          addLocalTags: add_tags,
+          removeTags: remove_tags,
+          setLocalTags: clear_local ? [] : set_local_tags
+        })
 
-      const updatedWorkout = await workoutRepository.update(workout_id, {
-        tags: nextTags
-      })
+        try {
+          const updatedWorkout = await workoutRepository.update(
+            workout_id,
+            { tags: nextTags },
+            { tags: { equals: workout.tags } }
+          )
 
-      return {
-        success: true,
-        message: 'Workout tag update prepared successfully.',
-        workout: {
-          id: updatedWorkout.id,
-          title: updatedWorkout.title,
-          tags: updatedWorkout.tags
+          return {
+            success: true,
+            message: 'Workout tag update prepared successfully.',
+            workout: {
+              id: updatedWorkout.id,
+              title: updatedWorkout.title,
+              tags: updatedWorkout.tags
+            }
+          }
+        } catch (error: any) {
+          if (error.code !== 'P2025') throw error
+          if (attempt >= 2 || clear_local || set_local_tags !== undefined)
+            return refuseWrite({ error: SERVER_MESSAGES.structure_changed })
         }
       }
     }

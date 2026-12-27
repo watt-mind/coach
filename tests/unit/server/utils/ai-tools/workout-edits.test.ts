@@ -71,3 +71,23 @@ it.each([true, false])(
     expect(write).toHaveBeenCalledTimes(1)
   }
 )
+
+it('keeps a tag added between reading and saving', async () => {
+  let stored = ['icu:race', 'trail']
+  getById.mockImplementation(async () => ({ id: 'run', tags: stored }))
+  update.mockImplementation(async (id, data, condition) => {
+    if (!stored.includes('rain')) stored = [...stored, 'rain']
+    if (condition?.tags?.equals && condition.tags.equals.length !== stored.length) throw conflict
+    stored = data.tags
+    return { id, tags: stored }
+  })
+  const result = await tools.update_workout_tags.execute!(
+    { workout_id: 'run', add_tags: ['tempo'] },
+    {} as any
+  )
+  expect(result).toMatchObject({
+    success: true,
+    workout: { tags: ['icu:race', 'rain', 'tempo', 'trail'] }
+  })
+  expect(stored).toContain('rain')
+})
