@@ -969,3 +969,14 @@ it('retains the cadence bounds from text and from Intervals', () => {
   )
   expect(watch).toMatchObject({ targetValueLow: 75, targetValueHigh: 95 })
 })
+
+it('leaves stored secondary efforts and multiline names unchanged for publication', () => {
+  const step = {
+    type: 'Active',
+    name: 'Spin\n- Stay seated',
+    durationSeconds: 300,
+    power: { value: 0.8, units: '%' },
+    rpe: 5
+  }
+  expect(editorText('Ride', { steps: [step] }, settings)).toBe('- Spin\n- Stay seated 5m 80%')
+})

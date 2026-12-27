@@ -44,6 +44,7 @@ interface WorkoutStep {
     units?: string
   }
   rpe?: number
+  rpeCue?: boolean
   cadence?: number
   cadenceRange?: { start: number; end: number }
   primaryTarget?: 'power' | 'heartRate' | 'pace' | 'rpe' | string
@@ -1597,9 +1598,8 @@ export const WorkoutConverter = {
         }
         const intensityStr = intensities.join(' ')
         let line = `${indent}-`
-        let name = (step.name || (step.type === 'Rest' ? 'Rest' : ''))
-          .replace(/[\r\n]+/g, ' ')
-          .trim()
+        let name = (step.name || (step.type === 'Rest' ? 'Rest' : '')).trim()
+        if (workout.exactTargets) name = name.replace(/[\r\n]+/g, ' ')
 
         let nameHasLength = false
         // At the start of a line, "8x 100m" would be read as a set, so the length goes there.
@@ -1664,7 +1664,7 @@ export const WorkoutConverter = {
         }
         const cue = getRpeStr()
         if (
-          !isSwim &&
+          step.rpeCue &&
           !workout.exactTargets &&
           cue &&
           !intensities.includes(cue) &&

@@ -28,6 +28,7 @@ export interface ParsedWorkoutStep {
   cadence?: number
   cadenceRange?: { start: number; end: number }
   rpe?: number
+  rpeCue?: boolean
   /** Only where the text tells which of two targets goes first. */
   primaryTarget?: 'rpe'
   stroke?: string
@@ -809,6 +810,7 @@ export const WorkoutParser = {
     if (effortMatch) {
       step.rpe = Number(effortMatch[1])
       if (!step.power && !step.heartRate && !step.pace) step.primaryTarget = 'rpe'
+      else step.rpeCue = true
       text = text.replace(effortMatch[0], '').trim()
     }
 
