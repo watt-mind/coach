@@ -63,6 +63,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { safeRandomUUID } from '~/utils/uuid'
 
   /** Starts a plan of the library on a day, for the athlete or for somebody they coach. */
   const props = defineProps<{ plan: { id: string; name?: string | null } | null }>()
@@ -107,6 +108,13 @@
     replaceFutureWorkouts.value = false
   })
 
+  // Trying again after a lost answer sends the same id, so the plan is not started twice.
+  let activation: { id: string; choice: string } | null = null
+  function activationIdFor(choice: string) {
+    if (activation?.choice !== choice) activation = { id: safeRandomUUID(), choice }
+    return activation.id
+  }
+
   async function confirmUsePlan() {
     if (!props.plan?.id) return
 
@@ -116,9 +124,11 @@
         await $fetch<any, string & {}>(`/api/plans/${props.plan.id}/activate`, {
           method: 'POST',
           body: {
-            startDate: startDate.value
+            startDate: startDate.value,
+            activationId: activationIdFor(`${props.plan.id} ${startDate.value}`)
           }
         })
+        activation = null
 
         toast.add({
           title: t.value('overview_plan_activated'),

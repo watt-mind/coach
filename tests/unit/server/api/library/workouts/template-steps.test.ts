@@ -71,6 +71,11 @@ describe('steps of a library template', () => {
     h.create.mockResolvedValue({ id: 'template-2', userId: 'user-1' })
   })
 
+  it('belong to the sport of the type when a client sends no sport', async () => {
+    await create({ body: { title: 'Easy', type: 'Run' } })
+    expect(h.create.mock.lastCall![0].data.sport).toBe('Running')
+  })
+
   it('come with the thresholds and zones of the sport to the editor', async () => {
     expect((await read({})).sportSettings).toMatchObject({
       thresholdPace: 4,

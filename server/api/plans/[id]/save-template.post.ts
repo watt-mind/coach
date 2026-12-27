@@ -4,9 +4,36 @@ import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
+import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
+import { resolveSportLoadTargeting } from '../../../utils/sport-load-targeting'
+import { findEditedSessionLoad, markHandSetLoad } from '../../../utils/template-load'
+import { withIndoorFtp } from '../../../../shared/indoor-ftp'
 import { weekFocus } from '../../../../app/utils/week-focus'
 
 const TEMPLATE_TRANSACTION = { maxWait: 10_000, timeout: 60_000 }
+
+/** The checked steps of a session. A load that the athlete entered stands over their estimate. */
+function copyStructure(workout: any, sportSettings: any) {
+  const { data } = buildTemplateStructureWriteData({
+    structure: workout.structuredWorkout,
+    sportSettings,
+    preservePlannedDuration: workout.durationSec,
+    syncStatus: 'LOCAL_ONLY',
+    workoutType: workout.type
+  })
+  const targeting = {
+    ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
+    workoutType: workout.type
+  }
+  const load = findEditedSessionLoad(workout, data.structuredWorkout, targeting, 'keep')
+  // Steps without a load of their own do not replace a planned one.
+  if (load === null) return { ...data, tss: data.tss ?? workout.tss }
+  return {
+    ...data,
+    tss: load,
+    ...(load === 0 && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
+  }
+}
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -89,6 +116,8 @@ export default defineEventHandler(async (event) => {
         faq: plan.faq,
         extraContent: plan.extraContent,
         strategy: plan.strategy,
+        recoveryRhythm: plan.recoveryRhythm,
+        activityTypes: toPrismaNullableJsonValue(plan.activityTypes),
         status: 'ACTIVE'
       }
     })
@@ -134,13 +163,7 @@ export default defineEventHandler(async (event) => {
         for (const workout of week.workouts) {
           const settings = settingsByType.get(workout.type || 'Ride') || {}
           const structureFields = workout.structuredWorkout
-            ? buildTemplateStructureWriteData({
-                structure: workout.structuredWorkout,
-                sportSettings: settings,
-                preservePlannedDuration: workout.durationSec,
-                syncStatus: 'LOCAL_ONLY',
-                workoutType: workout.type
-              }).data
+            ? copyStructure(workout, settings)
             : {
                 durationSec: workout.durationSec,
                 tss: workout.tss,
@@ -165,6 +188,7 @@ export default defineEventHandler(async (event) => {
               type: workout.type,
               category: workout.category,
               ...structureFields,
+              fuelingStrategy: workout.fuelingStrategy,
               completionStatus: 'PENDING',
               managedBy: 'COACH_WATTS'
             }

@@ -50,4 +50,16 @@ describe('saving a completed workout to the library', () => {
       expect(await save(planned)).toMatchObject({ type: 'VirtualRide', durationSec: 1800, tss: 30 })
     }
   )
+
+  it.each([
+    ['VirtualRide', 'Cycling'],
+    ['TrailRun', 'Running'],
+    ['Swim', 'Swimming'],
+    ['WeightTraining', 'Strength'],
+    [null, 'Cycling']
+  ])('names the sport of a %s', async (type, sport) => {
+    h.findUnique.mockResolvedValue({ ...completed, type, plannedWorkout: null })
+    await handler({ body: { workoutId: 'w1', title: 'Steady' } })
+    expect(h.create.mock.lastCall![0].data.sport).toBe(sport)
+  })
 })

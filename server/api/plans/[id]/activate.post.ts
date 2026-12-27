@@ -15,7 +15,8 @@ import { availabilityRepository } from '../../../utils/repositories/availability
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
-import { isZeroLoadHandSet } from '../../../utils/template-load'
+import { isZeroLoadHandSet, markHandSetLoad } from '../../../utils/template-load'
+import { toPrismaNullableJsonValue } from '../../../utils/prisma-json'
 import { checkQuota } from '../../../utils/quotas/engine'
 import {
   blockJobOptions,
@@ -29,6 +30,8 @@ import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
 import { calculateWeekTargets } from '../../../utils/plans/week-targets'
 import { isRestWeek } from '../../../../shared/rest-week'
+import { isPlannedNote } from '../../../../shared/planned-note'
+import { planSportsOf } from '../../../../shared/plan-sports'
 import {
   assertTemplateHasWorkouts,
   type TemplateContent
@@ -130,6 +133,12 @@ const activate = async (event: H3Event): Promise<Activation> => {
     throw createError({ statusCode: 400, message: 'Invalid custom instructions.' })
   }
   const customInstructions = instructions.data ?? undefined
+
+  // Becomes the id of the plan made from a template, so that a repeated request finds that plan.
+  const activationId = z.uuid().nullish().safeParse(body?.activationId)
+  if (!activationId.success) {
+    throw createError({ statusCode: 400, message: 'Invalid activation ID.' })
+  }
 
   const anchorWorkoutIds = body?.anchorWorkoutIds || []
   if (body?.anchorWorkoutIds) {
@@ -272,13 +281,14 @@ const activate = async (event: H3Event): Promise<Activation> => {
         syncStatus: 'LOCAL_ONLY',
         workoutType: workout.type
       })
+      const isHandSetZero = isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
         // A TSS the coach entered stands over the structure's estimate, also a zero.
-        ...((workout.tss ?? 0) > 0 || isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
-          ? { tss: workout.tss }
-          : {})
+        ...((workout.tss ?? 0) > 0 || isHandSetZero ? { tss: workout.tss } : {}),
+        // Only the mark tells that a zero was chosen, when the steps are edited later.
+        ...(isHandSetZero && { structuredWorkout: markHandSetLoad(data.structuredWorkout, true) })
       }
     }
 
@@ -299,7 +309,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
     // A coach can leave the targets of a week at 0. With workouts in it, that is no week off.
     const templateWeekTargets = (week: any, block: any) => {
       const { volumeTargetMinutes, tssTarget } = week
-      const sessions = week.workouts.filter((workout: any) => workout.type !== 'Rest')
+      const sessions = week.workouts.filter(
+        (workout: any) => workout.type !== 'Rest' && !isPlannedNote(workout)
+      )
       if (!isRestWeek(week) || sessions.length === 0) return { volumeTargetMinutes, tssTarget }
 
       const loads = sessions.map(templateLoadFields)
@@ -319,14 +331,27 @@ const activate = async (event: H3Event): Promise<Activation> => {
         : targets
     }
 
+    // Templates made in the library name no sports, but their sessions do.
+    const activityTypes = planSportsOf(plan.activityTypes)
+      ? plan.activityTypes
+      : planSportsOf(
+          plan.blocks.flatMap((block: any) =>
+            (block.weeks ?? []).flatMap((week: any) =>
+              week.workouts.filter((w: any) => !isPlannedNote(w)).map((w: any) => w.type)
+            )
+          )
+        )
+
     // Clone the template into a new ACTIVE plan
     const newPlanData: Prisma.TrainingPlanUncheckedCreateInput = {
+      ...(activationId.data ? { id: activationId.data } : {}),
       userId,
       goalId: plan.goalId,
       name: plan.name ? `${plan.name} (Active)` : 'New Plan from Template',
       description: plan.description,
       strategy: plan.strategy,
       recoveryRhythm: plan.recoveryRhythm,
+      activityTypes: toPrismaNullableJsonValue(activityTypes),
       status: 'ACTIVE',
       startDate: startDate,
       targetDate: plan.targetDate,
@@ -398,6 +423,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
                         type: workout.type,
                         category: workout.category,
                         ...loadFields,
+                        fuelingStrategy: workout.fuelingStrategy,
                         syncStatus: 'LOCAL_ONLY',
                         completionStatus: 'PENDING',
                         managedBy: 'COACH_WATTS'
@@ -417,6 +443,18 @@ const activate = async (event: H3Event): Promise<Activation> => {
     const { newPlan, queuedRemovals } = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
+        const earlier =
+          activationId.data &&
+          (await tx.trainingPlan.findUnique({
+            where: { id: activationId.data },
+            select: { id: true, userId: true, isTemplate: true }
+          }))
+        if (earlier) {
+          if (earlier.userId !== userId || earlier.isTemplate) {
+            throw createError({ statusCode: 409, message: 'This activation ID is already in use.' })
+          }
+          return { newPlan: earlier, queuedRemovals: 0 }
+        }
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
         return {
           newPlan: created,

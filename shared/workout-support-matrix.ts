@@ -245,6 +245,17 @@ export function normalizeWorkoutSport(type?: string | null): WorkoutSport {
   return 'other'
 }
 
+/** The sport of a template by its type, as the library names it. */
+export function sportOfType(type?: string | null): string {
+  const sports: Record<string, string> = {
+    ride: 'Cycling',
+    run: 'Running',
+    swim: 'Swimming',
+    strength: 'Strength'
+  }
+  return sports[normalizeWorkoutSport(type)] ?? 'Other'
+}
+
 export const isHike = (type?: string | null) => /\bhik/i.test(String(type || ''))
 
 /** Sports without a place of their own in the matrix, by the words that name them. */
