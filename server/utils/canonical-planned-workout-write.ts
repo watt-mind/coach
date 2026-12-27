@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 import { Prisma } from '@prisma/client'
 import { createError } from 'h3'
 import { prisma } from './db'
@@ -169,7 +171,24 @@ export function sourceRating(source: any) {
     lthr: snapshot?.heartRate?.thresholdBpm,
     thresholdPace: snapshot?.pace?.thresholdMps
   })
-  return { tss, workIntensity: Number.isFinite(workIntensity) && workIntensity > 0 ? workIntensity : null, refs }
+  return {
+    tss,
+    workIntensity: Number.isFinite(workIntensity) && workIntensity > 0 ? workIntensity : null,
+    refs
+  }
+}
+
+function ratedSteps(structure: any) {
+  if (!Array.isArray(structure?.steps)) return null
+  return listRepeatedLeafSteps(structure).map(({ step, reps }) => ({
+    reps,
+    duration: step.durationSeconds ?? step.duration,
+    distance: step.distance,
+    power: step.power,
+    heartRate: step.heartRate,
+    pace: step.pace,
+    rpe: step.rpe
+  }))
 }
 
 /** A saved relative pace includes the speed of the author. Resolve it for the new calendar. */
@@ -1075,6 +1094,14 @@ export async function writeCanonicalPlannedWorkoutStructure(
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
+  if (
+    options.source === 'MANUAL_EDIT' &&
+    previous?.tss &&
+    options.handSetLoad !== 'recalculate' &&
+    isDeepStrictEqual(ratedSteps(previous.structuredWorkout), ratedSteps(options.structure))
+  ) {
+    options.sourceRating = sourceRating(previous)
+  }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   const loadMode = options.handSetLoad ?? 'keep'

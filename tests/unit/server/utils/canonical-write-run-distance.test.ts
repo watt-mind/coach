@@ -39,6 +39,31 @@ describe('distance of a time-based structure', () => {
     return vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data.distanceMeters
   }
 
+  it.each([
+    [3600, 64, 0.8],
+    [1800, 28, 0.75]
+  ])(
+    'keeps an unrated load on a cue edit and recalculates a changed duration of %i',
+    async (durationSeconds, tss, workIntensity) => {
+      const step = { type: 'Active', durationSeconds: 3600, power: { value: 200, units: 'w' } }
+      const previous = {
+        type: 'Ride',
+        durationSec: 3600,
+        tss: 64,
+        workIntensity: 0.8,
+        structuredWorkout: { steps: [step] }
+      }
+      await write(previous, {
+        source: 'MANUAL_EDIT',
+        structure: { steps: [{ ...step, name: 'Steady', durationSeconds }] }
+      })
+      expect(vi.mocked(prisma.plannedWorkout.updateMany).mock.lastCall![0].data).toMatchObject({
+        tss,
+        workIntensity
+      })
+    }
+  )
+
   it('is inferred from the pace for a stored run', async () => {
     expect(await write({ type: 'Run' })).toBe(1800)
   })
