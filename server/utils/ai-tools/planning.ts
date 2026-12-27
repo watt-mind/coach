@@ -12,6 +12,7 @@ import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
+import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
 import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
@@ -89,6 +90,7 @@ import {
   resolvePreservedPlannedDurationSec,
   syncManualPlannedWorkoutStructureToIntervalsIfSynced
 } from '../planned-workout-manual-structure-edit'
+import { containsText } from '../../../shared/text-filter'
 
 function generationOutcome(status: StructureGenerationStatus) {
   if (status !== 'failed') return { success: true }
@@ -1159,7 +1161,9 @@ export const planningTools = (
             ...COMPLETION_FIELDS
           }
         }),
-        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end } } })
+        prisma.plannedWorkout.count({
+          where: { userId, date: { gte: start, lte: end }, ...NOT_TEMPLATE_WHERE }
+        })
       ])
 
       return {
@@ -1201,10 +1205,7 @@ export const planningTools = (
       const end = end_date ? new Date(`${end_date}T00:00:00Z`) : undefined
 
       const where: any = {
-        OR: [
-          { title: { contains: query, mode: 'insensitive' } },
-          { description: { contains: query, mode: 'insensitive' } }
-        ]
+        OR: [{ title: containsText(query) }, { description: containsText(query) }]
       }
 
       if (type) {
@@ -1229,7 +1230,9 @@ export const planningTools = (
             ...COMPLETION_FIELDS
           }
         }),
-        prisma.plannedWorkout.count({ where: { userId, date: { gte: start, lte: end }, ...where } })
+        prisma.plannedWorkout.count({
+          where: { userId, date: { gte: start, lte: end }, AND: [NOT_TEMPLATE_WHERE, where] }
+        })
       ])
 
       return {

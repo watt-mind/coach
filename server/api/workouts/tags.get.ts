@@ -1,6 +1,7 @@
 import { defineEventHandler, createError, getQuery } from 'h3'
 import { prisma } from '../../utils/db'
 import { getServerSession } from '../../utils/session'
+import { escapeLike } from '../../../shared/text-filter'
 
 defineRouteMeta({
   openAPI: {
@@ -64,7 +65,7 @@ export default defineEventHandler(async (event) => {
     WHERE "userId" = ${user.id}
       AND "isDuplicate" = false
       AND (${includeIcu} = true OR tag NOT LIKE 'icu:%')
-      AND (${search} = '' OR tag LIKE ${`%${search}%`})
+      AND (${search} = '' OR tag LIKE ${`%${escapeLike(search)}%`})
     GROUP BY tag
     ORDER BY COUNT(*) DESC, tag ASC
   `

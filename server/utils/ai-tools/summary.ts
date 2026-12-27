@@ -3,6 +3,7 @@ import { toSleepHours } from '../../../shared/sleep-quality'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../db'
+import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
 import {
   formatUserDate,
   formatDateUTC,
@@ -95,7 +96,7 @@ export const summaryTools = (
         await Promise.all([
           canReadPlanned
             ? prisma.plannedWorkout.findMany({
-                where: { userId, date: queryDate },
+                where: { userId, date: queryDate, ...NOT_TEMPLATE_WHERE },
                 orderBy: { startTime: 'asc' },
                 select: {
                   id: true,

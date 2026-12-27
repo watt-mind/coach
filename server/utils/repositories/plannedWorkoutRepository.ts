@@ -1,4 +1,5 @@
 import { prisma } from '../db'
+import { NOT_TEMPLATE_WHERE } from '../planned-sessions'
 import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
@@ -168,7 +169,7 @@ export const plannedWorkoutRepository = {
   },
 
   /**
-   * List planned workouts with filters
+   * List the planned workouts of the calendar, without those of saved plan templates
    */
   async list(
     userId: string,
@@ -207,7 +208,7 @@ export const plannedWorkoutRepository = {
     }
 
     return prisma.plannedWorkout.findMany({
-      where,
+      where: { ...where, AND: [NOT_TEMPLATE_WHERE, ...[where.AND ?? []].flat()] },
       orderBy:
         options.orderBy ||
         (options.offset === undefined

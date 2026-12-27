@@ -57,6 +57,7 @@ import {
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
 import { sportSearchFilter } from '../../../shared/sport-family'
+import { containsText } from '../../../shared/text-filter'
 
 // get_workout_details output is an allowlist: whole records carry provider payloads
 // (rawJson), share tokens and GPS data that must not reach the model or chat history.
@@ -434,7 +435,7 @@ const workoutToolsForZone = (
       const where: any = {}
 
       if (workout_id && !relative_position) where.id = workout_id
-      if (title_search) where.title = { contains: title_search, mode: 'insensitive' }
+      if (title_search) where.title = containsText(title_search)
       if (type) where.AND = [sportSearchFilter(type)]
       if (date) {
         if (!parseCalendarDate(date)) return buildInvalidCalendarDateResult('date', date)

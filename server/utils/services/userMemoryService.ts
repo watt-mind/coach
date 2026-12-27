@@ -7,6 +7,7 @@ import type {
   UserMemoryStatus
 } from '@prisma/client'
 import { prisma } from '../db'
+import { containsText } from '../../../shared/text-filter'
 
 export type MemoryCandidate = {
   scope: UserMemoryScope
@@ -469,10 +470,7 @@ class UserMemoryService {
         status: 'ACTIVE',
         AND: [
           {
-            OR: [
-              { normalizedKey: normalized },
-              { content: { contains: params.content, mode: 'insensitive' } }
-            ]
+            OR: [{ normalizedKey: normalized }, { content: containsText(params.content) }]
           },
           ...(params.roomId
             ? [{ OR: [{ roomId: params.roomId }, { scope: 'GLOBAL' as UserMemoryScope }] }]

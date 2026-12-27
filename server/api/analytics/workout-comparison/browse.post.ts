@@ -15,6 +15,7 @@ import {
   getUserTimezone,
   isValidCalendarDate
 } from '../../../utils/date'
+import { containsText } from '../../../../shared/text-filter'
 
 const calendarDate = z.string().refine(isValidCalendarDate, 'Expected a YYYY-MM-DD date')
 
@@ -75,10 +76,10 @@ export default defineEventHandler(async (event) => {
     ...(search
       ? {
           OR: [
-            { title: { contains: search, mode: 'insensitive' } },
-            { type: { contains: search, mode: 'insensitive' } },
-            { user: { name: { contains: search, mode: 'insensitive' } } },
-            { user: { email: { contains: search, mode: 'insensitive' } } }
+            { title: containsText(search) },
+            { type: containsText(search) },
+            { user: { name: containsText(search) } },
+            { user: { email: containsText(search) } }
           ]
         }
       : {})
