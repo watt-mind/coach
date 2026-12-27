@@ -100,6 +100,62 @@ describe('the Intervals.icu queue', () => {
     expect(await queued()).toMatchObject({ status: 'FAILED', attempts: 3 })
   })
 
+  it.each([
+    ['the same version', 'UPDATE', 1, 'PENDING', 'FAILED'],
+    ['a newer edit, which has its own item', 'UPDATE', 2, 'PENDING', 'PENDING'],
+    ['an edit that left it to the first publication', 'CREATE', 2, 'PENDING', 'FAILED'],
+    ['a version that got out before the stop', 'UPDATE', 1, 'SYNCED', 'SYNCED']
+  ])(
+    'shows that the last attempt was interrupted: %s',
+    async (_name, operation, structureRevision, syncStatus, expected) => {
+      await prisma.plannedWorkout.update({
+        where: { id: workoutId },
+        data: {
+          structureRevision,
+          syncStatus,
+          ...(operation === 'CREATE' && { externalId: 'ai-gen-1' })
+        }
+      })
+      const { id } = await queue(operation)
+      await prisma.syncQueue.update({
+        where: { id },
+        data: {
+          status: 'PROCESSING',
+          attempts: 2,
+          structureRevision: 1,
+          lastAttempt: new Date(Date.now() - 3_600_000)
+        }
+      })
+      await run()
+      expect(await queued(operation)).toMatchObject({ status: 'FAILED', attempts: 3 })
+      expect(
+        await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: workoutId } })
+      ).toMatchObject({ syncStatus: expected })
+    }
+  )
+
+  it('shows that the last attempt for a race was interrupted', async () => {
+    const race = await prisma.event.create({
+      data: { userId, title: 'Race', date: new Date('2027-01-10'), syncStatus: 'PENDING' }
+    })
+    await prisma.syncQueue.create({
+      data: {
+        userId,
+        entityType: 'racing_event',
+        entityId: race.id,
+        operation: 'UPDATE',
+        payload: {},
+        status: 'PROCESSING',
+        attempts: 2,
+        lastAttempt: new Date(Date.now() - 3_600_000)
+      }
+    })
+    await run()
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: race.id } })).toMatchObject({
+      syncStatus: 'FAILED'
+    })
+  })
+
   it('does not let an athlete who asks for a sync wait', async () => {
     await queue()
     await run()
@@ -111,6 +167,15 @@ describe('the Intervals.icu queue', () => {
     expect(
       await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: workoutId } })
     ).toMatchObject({ syncStatus: 'SYNCED' })
+  })
+
+  it('sends nothing of others while an athlete waits for a sync', async () => {
+    update.mockResolvedValue({ id: 123 } as any)
+    await queue()
+    await run({ retryUserId: 'someone-else' })
+    expect(await queued()).toMatchObject({ status: 'PENDING', attempts: 0 })
+    await run()
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
   })
 
   it('leaves changes of long ago to a sync that the athlete starts', async () => {

@@ -25,6 +25,22 @@ describe('save_to_workout_library approval (CW-1242)', () => {
     expect(create.mock.lastCall![0].data.sport).toBe('Strength')
   })
 
+  it.each([
+    [0, true],
+    [40, undefined],
+    [undefined, undefined]
+  ])('marks a load of %s as entered: %s', async (tss, mark) => {
+    const tools = getToolsWithContext('user-1', 'UTC', {} as any)
+    await (tools.save_to_workout_library as any).execute({
+      title: 'Strength',
+      type: 'Gym',
+      structuredWorkout: { exercises: [{ name: 'Squat', sets: 3, reps: '8' }] },
+      durationSec: 1800,
+      tss
+    })
+    expect(create.mock.lastCall![0].data.structuredWorkout.isLoadHandSet).toBe(mark)
+  })
+
   it('is treated as a tool that changes data', () => {
     expect(isMutatingChatTool('save_to_workout_library')).toBe(true)
   })

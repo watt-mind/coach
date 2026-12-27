@@ -267,3 +267,25 @@ describe('POST /api/workouts/upload-fit for a file that was sent before', () => 
     expect(dispatchTask).not.toHaveBeenCalled()
   })
 })
+
+describe('POST /api/workouts/upload-fit for the file of another session', () => {
+  it('only gives an id to a workout that no health session has', async () => {
+    vi.clearAllMocks()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValue(null)
+    vi.mocked(prisma.fitFile.updateMany).mockResolvedValue({ count: 1 })
+    vi.mocked(prisma.fitFile.findFirst).mockResolvedValue({ id: 'f1', workoutId: 'w1' } as any)
+
+    await expect(upload()).resolves.toMatchObject({
+      results: { duplicates: 1, items: [{ state: 'stored', workoutId: 'w1' }] }
+    })
+    expect(prisma.workout.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        id: 'w1',
+        userId: 'user-1',
+        source: 'fit_file',
+        NOT: { externalId: { startsWith: 'health_' } }
+      },
+      data: { externalId: 'health_healthkit_s1' }
+    })
+  })
+})

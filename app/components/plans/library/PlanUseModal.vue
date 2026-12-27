@@ -63,7 +63,6 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
-  import { safeRandomUUID } from '~/utils/uuid'
 
   /** Starts a plan of the library on a day, for the athlete or for somebody they coach. */
   const props = defineProps<{ plan: { id: string; name?: string | null } | null }>()
@@ -109,26 +108,21 @@
   })
 
   // Trying again after a lost answer sends the same id, so the plan is not started twice.
-  let activation: { id: string; choice: string } | null = null
-  function activationIdFor(choice: string) {
-    if (activation?.choice !== choice) activation = { id: safeRandomUUID(), choice }
-    return activation.id
-  }
+  const startOnce = createRepeatable()
 
   async function confirmUsePlan() {
-    if (!props.plan?.id) return
+    const planId = props.plan?.id
+    if (!planId) return
 
     isApplyingPlan.value = true
     try {
       if (selectedTargetUserId.value === 'self') {
-        await $fetch<any, string & {}>(`/api/plans/${props.plan.id}/activate`, {
-          method: 'POST',
-          body: {
-            startDate: startDate.value,
-            activationId: activationIdFor(`${props.plan.id} ${startDate.value}`)
-          }
-        })
-        activation = null
+        await startOnce(`${planId} ${startDate.value}`, (activationId) =>
+          $fetch<any, string & {}>(`/api/plans/${planId}/activate`, {
+            method: 'POST',
+            body: { startDate: startDate.value, activationId }
+          })
+        )
 
         toast.add({
           title: t.value('overview_plan_activated'),
@@ -140,16 +134,18 @@
         return
       }
 
-      const response: any = await $fetch<any, string & {}>(
-        `/api/library/plans/${props.plan.id}/apply`,
-        {
-          method: 'POST',
-          body: {
-            startDate: startDate.value,
-            athleteId: selectedTargetUserId.value,
-            replaceFutureWorkouts: replaceFutureWorkouts.value
-          }
-        }
+      const body = {
+        startDate: startDate.value,
+        athleteId: selectedTargetUserId.value,
+        replaceFutureWorkouts: replaceFutureWorkouts.value
+      }
+      const response: any = await startOnce(
+        [planId, ...Object.values(body)].join(' '),
+        (activationId) =>
+          $fetch<any, string & {}>(`/api/library/plans/${planId}/apply`, {
+            method: 'POST',
+            body: { ...body, activationId }
+          })
       )
 
       toast.add({
@@ -168,8 +164,6 @@
       open.value = false
       await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
     } catch (error: any) {
-      // The plan with this id has ended or is not the athlete's, so the next try needs another one.
-      if (error?.statusCode === 409) activation = null
       toast.add({
         title: t.value('overview_apply_failed'),
         description: serverError(error) || t.value('overview_try_again'),

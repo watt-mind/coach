@@ -121,6 +121,25 @@ describe('generateCustomReportTask', () => {
     )
   })
 
+  it('counts and stores the period in the time zone of the request (CW-1508)', async () => {
+    const { buildWorkoutSummary } = await import('../../../server/utils/gemini')
+    const { generateCustomReportTask } = await import('../../../trigger/generate-custom-report')
+    getWorkouts.mockResolvedValue([{ id: 'w-1', date: new Date('2026-12-25T04:00:00Z') }])
+    generateStructuredAnalysis.mockResolvedValue({
+      executive_summary: 'Good',
+      sections: [{ analysis_points: ['Steady'] }]
+    })
+
+    await (generateCustomReportTask as any).run({
+      ...payload,
+      config: { dataType: 'workouts' },
+      timezone: 'Pacific/Auckland'
+    })
+
+    expect(vi.mocked(buildWorkoutSummary).mock.calls[0]![1]).toBe('Pacific/Auckland')
+    expect(reportUpdate.mock.lastCall![0].data.analysisJson.timezone).toBe('Pacific/Auckland')
+  })
+
   it('still marks the report FAILED and rethrows other errors', async () => {
     getNutrition.mockResolvedValue([{ id: 'n-1', date: new Date() }])
     generateStructuredAnalysis.mockRejectedValue(new Error('Gemini unavailable'))

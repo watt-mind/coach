@@ -108,6 +108,8 @@ For higher resolution sleep analysis, you can provide the duration of individual
 
 Generate a fresh `items[].id` UUID for each snack, even when two snacks are identical. Reuse it on a retry for the same date. An upload with item IDs appends new items, including for API-key clients. The first occurrence wins across meal buckets and within one upload. A replay keeps the stored item and still applies any supplied daily totals. Null and non-UUID IDs are treated as missing. Omitting the ID keeps the existing upload behavior.
 
+When you send daily totals, also send a `requestId`. Reuse it when you repeat the same upload after a timeout or an error: the upload is then applied only once, and totals that changed in between stay. Use a new `requestId` for each correction, also one with lower totals. Without a `requestId`, a repeated upload applies its totals again.
+
 Nutrition sync is critical for our **Metabolic Wave** engine. We use exact timestamps to calculate glycogen availability for future workouts.
 
 - **Endpoint:** `POST /api/nutrition`
@@ -119,16 +121,17 @@ Instead of categorizing items into "Breakfast" or "Dinner," send a flat list of 
 
 ### Payload Schema
 
-| Field      | Type        | Description                                    |
-| :--------- | :---------- | :--------------------------------------------- |
-| `date`     | **String**  | **Required.** YYYY-MM-DD or ISO 8601.          |
-| `items`    | **Array**   | List of food items (see below).                |
-| `calories` | **Integer** | (Optional) Override for total daily calories.  |
-| `carbs`    | **Number**  | (Optional) Override for total daily carbs.     |
-| `protein`  | **Number**  | (Optional) Override for total daily protein.   |
-| `fat`      | **Number**  | (Optional) Override for total daily fat.       |
-| `waterMl`  | **Integer** | Total fluid intake for the day in milliliters. |
-| `rawJson`  | **Object**  | (Optional) Your raw payload for reference.     |
+| Field       | Type        | Description                                     |
+| :---------- | :---------- | :---------------------------------------------- |
+| `date`      | **String**  | **Required.** YYYY-MM-DD or ISO 8601.           |
+| `requestId` | **String**  | (Optional) ID of this upload, for safe retries. |
+| `items`     | **Array**   | List of food items (see below).                 |
+| `calories`  | **Integer** | (Optional) Override for total daily calories.   |
+| `carbs`     | **Number**  | (Optional) Override for total daily carbs.      |
+| `protein`   | **Number**  | (Optional) Override for total daily protein.    |
+| `fat`       | **Number**  | (Optional) Override for total daily fat.        |
+| `waterMl`   | **Integer** | Total fluid intake for the day in milliliters.  |
+| `rawJson`   | **Object**  | (Optional) Your raw payload for reference.      |
 
 #### Food Item Object
 

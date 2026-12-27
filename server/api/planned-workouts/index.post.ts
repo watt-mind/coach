@@ -28,6 +28,12 @@ defineRouteMeta({
               workIntensity: { type: 'number' },
               structuredWorkout: { type: 'object' },
               fuelingStrategy: { type: 'string', enum: ['STANDARD', 'TRAIN_LOW', 'HIGH_CARB'] },
+              creationId: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Becomes the ID of the workout. Repeating a request with the same ID returns the saved workout instead of adding another.'
+              },
               libraryTemplateId: {
                 type: 'string',
                 description: 'The library session this workout was made from, to count its use'
@@ -67,7 +73,9 @@ export default defineEventHandler(async (event) => {
 
   try {
     const result = await createPlannedWorkoutForUser(userId, body)
-    await countScheduledLibrarySession(event, authUser, body.libraryTemplateId)
+    if (!result.repeated) {
+      await countScheduledLibrarySession(event, authUser, body.libraryTemplateId)
+    }
     return result
   } catch (error: any) {
     if (error?.statusCode) throw error

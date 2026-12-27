@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { PlannedWorkout, Prisma } from '@prisma/client'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { calendarNotesBetween, isNoteSince } from './calendar-notes'
 import { getTimestampDateKey } from './date'
 import { prisma } from './db'
 import { notEndedEventWhere } from './event-schedule'
@@ -233,23 +234,28 @@ async function readInputs(userId: string, today: Date) {
           priority: true
         }
       }),
-      // Illness, injury and holidays
-      prisma.calendarNote.findMany({
-        where: {
-          userId,
-          startDate: { lte: today },
-          OR: [{ endDate: null }, { endDate: { gte: eventsFrom } }]
-        },
-        orderBy: { id: 'asc' },
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          category: true,
-          startDate: true,
-          endDate: true
-        }
-      }),
+      // Illness, injury and holidays, the same ones as in the recommendation
+      prisma.calendarNote
+        .findMany({
+          where: { userId, ...calendarNotesBetween(eventsFrom, today) },
+          orderBy: { id: 'asc' },
+          select: {
+            id: true,
+            title: true,
+            description: true,
+            category: true,
+            startDate: true,
+            endDate: true,
+            source: true,
+            rawJson: true
+          }
+        })
+        .then((notes) =>
+          notes
+            .filter((note) => isNoteSince(note, eventsFrom))
+            // Not part of the hash, so that it matches the ones of earlier runs.
+            .map(({ source, rawJson, ...note }) => note)
+        ),
       // Questions are generated; only what the athlete answered is new
       prisma.dailyCheckin
         .findMany({

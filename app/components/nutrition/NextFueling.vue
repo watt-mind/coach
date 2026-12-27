@@ -65,16 +65,40 @@
     Math.round((new Date(nextWindow.value?.startTime).getTime() - now.value.getTime()) / 60000)
   )
 
-  // Once per window, also when the new answer still names the one that ended
+  const RETRY_MS = 5 * 60_000
   let endedWindow = ''
+  let askedAt = 0
+  let isAnswered = false
+  /** The ended window whose successor was asked for and has not arrived by the next check. */
+  const overdueWindow = ref('')
+  const isOverdue = computed(
+    () => Boolean(overdueWindow.value) && overdueWindow.value === nextWindow.value?.endTime
+  )
+  const visibility = useDocumentVisibility()
+  watch(
+    () => props.feed,
+    () => {
+      // An answer can still name the window that ended, when this clock is ahead of the server's
+      isAnswered = true
+      overdueWindow.value = ''
+    }
+  )
   watch(now, (time) => {
+    // A tab that comes back asks anyway
+    if (visibility.value === 'hidden') return
     const end = nextWindow.value?.endTime
-    if (!end || end === endedWindow || time.getTime() < new Date(end).getTime()) return
+    if (!end || time.getTime() < new Date(end).getTime()) return
+    if (end === endedWindow) {
+      if (!isAnswered) overdueWindow.value = end
+      if (time.getTime() - askedAt < RETRY_MS) return
+    }
     endedWindow = end
+    askedAt = time.getTime()
+    isAnswered = false
     emit('stale')
   })
-  watch(useDocumentVisibility(), (visibility) => {
-    if (visibility === 'visible') emit('stale')
+  watch(visibility, (state) => {
+    if (state === 'visible') emit('stale')
   })
   const when = computed(() => {
     if (!isOpen.value) return t.value('next_title')
@@ -155,7 +179,12 @@
     <USkeleton class="h-5 w-64 max-w-full" />
   </div>
 
-  <p v-else-if="!feed" class="text-sm text-muted">{{ t('load_error_feed') }}</p>
+  <div v-else-if="!feed || isOverdue" class="space-y-2">
+    <p class="text-sm text-muted">{{ t('load_error_feed') }}</p>
+    <UButton size="sm" color="neutral" variant="outline" @click="emit('stale')">
+      {{ $t({ key: 'retry', ns: 'common' }) }}
+    </UButton>
+  </div>
 
   <div v-else data-testid="next-fueling" :data-state="state">
     <h2 class="text-sm font-medium text-muted">{{ when }}</h2>

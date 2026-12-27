@@ -30,6 +30,13 @@ describe('POST /api/integrations/update', () => {
     expect(await save({ readinessScale: 'TEN' })).toEqual({ readinessScale: 'TEN', ...history })
   })
 
+  it('keeps when the service was connected, whatever an old copy says', async () => {
+    const connectedAt = '2026-12-01T00:00:00.000Z'
+    integration.findUnique.mockResolvedValue({ settings: { connectedAt } })
+    expect(await save({ connectedAt: '2025-01-01T00:00:00.000Z' })).toEqual({ connectedAt })
+    expect(await save({ readinessScale: 'TEN' })).toEqual({ readinessScale: 'TEN', connectedAt })
+  })
+
   it('reads the kept keys inside the transaction that writes them', async () => {
     integration.findUnique.mockResolvedValue({ settings: history })
     const transaction = vi.spyOn(prisma, '$transaction')

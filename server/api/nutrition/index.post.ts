@@ -20,7 +20,11 @@ import {
 } from '../../utils/nutrition/totals'
 import { pickMealScheduledTime } from '../../utils/nutrition/meal-pattern'
 import { assertPlausibleDay, assertPlausibleFood } from '../../utils/nutrition/limits'
-import { withProviderSnapshot } from '../../utils/nutrition/synced-day'
+import {
+  appliedUploads,
+  withAppliedUploads,
+  withProviderSnapshot
+} from '../../utils/nutrition/synced-day'
 
 const foodItemSchema = z.object({
   id: z
@@ -50,6 +54,8 @@ function contentId(content: unknown) {
 
 const nutritionUploadSchema = z.object({
   date: z.string(), // ISO date or YYYY-MM-DD
+  // Not refused when unusable: apps may already send a field of this name
+  requestId: z.string().trim().min(1).max(200).optional().catch(undefined),
   items: z.array(foodItemSchema).optional(),
   // Totals can still be provided as overrides
   calories: z.number().int().optional(),
@@ -126,6 +132,11 @@ defineRouteMeta({
             required: ['date'],
             properties: {
               date: { type: 'string', format: 'date', description: 'YYYY-MM-DD or ISO string' },
+              requestId: {
+                type: 'string',
+                description:
+                  'Optional ID of this upload, up to 200 characters. Reuse it when sending the same upload again after an error: it is then applied only once. Use a new ID for each correction.'
+              },
               items: { type: 'array', items: { $ref: '#/components/schemas/FoodItem' } },
               calories: { type: 'integer', description: 'Optional override for daily total' },
               carbs: { type: 'number', description: 'Optional override for daily total' },
@@ -160,7 +171,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const { date, items = [], rawJson, ...totals } = result.data
+  const { date, requestId, items = [], rawJson, ...totals } = result.data
   const userId = user.id
   for (const item of items) assertPlausibleFood(item)
 
@@ -198,6 +209,9 @@ export default defineEventHandler(async (event) => {
 
   // Source attribution
   const source = event.context.authType === 'oauth' ? `oauth:${event.context.oauthAppId}` : 'manual'
+
+  // With its content, so that a correction under the same ID still counts.
+  const uploadKey = requestId && contentId([source, requestId, targetDate, items, totals])
 
   // Uploads of apps and of identified items add to the day. An item of one without an ID needs one
   // that a retry repeats; a count tells equal items of one upload apart. IDs only have to differ
@@ -268,6 +282,11 @@ export default defineEventHandler(async (event) => {
   let record
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await nutritionRepository.getByDate(userId, targetDate)
+    const applied = appliedUploads(existing?.rawJson)
+    if (existing && uploadKey && applied.includes(uploadKey)) {
+      await refreshPlan()
+      return { success: true, data: existing }
+    }
 
     const storedIds = new Set<string>()
     let replay = false
@@ -309,7 +328,10 @@ export default defineEventHandler(async (event) => {
 
     const finalData: any = {
       ...finalMeals,
-      rawJson: withProviderSnapshot(rawJson, (existing as any)?.rawJson)
+      rawJson: withAppliedUploads(
+        withProviderSnapshot(rawJson, existing?.rawJson),
+        uploadKey ? [...applied, uploadKey] : applied
+      )
     }
 
     // Appended items add to the stored totals, which can hold more than the items (a sync of

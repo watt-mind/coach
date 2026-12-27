@@ -59,7 +59,7 @@ describe('triggerWorkoutDeduplicationIfEnabled', () => {
     expect(triggered).toBe(true)
     expect(dispatchTask).toHaveBeenCalledWith(
       'deduplicate-workouts',
-      { userId, dryRun: false },
+      { userId, dryRun: false, automatic: true },
       {
         concurrencyKey: userId,
         tags: [`user:${userId}`],
@@ -84,7 +84,7 @@ describe('triggerWorkoutDeduplicationIfEnabled', () => {
     expect(await triggerWorkoutDeduplicationIfEnabled(userId)).toBe(false)
     expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
       'deduplicate-workouts',
-      { userId, dryRun: false, analysisOnly: true },
+      { userId, dryRun: false, automatic: true, analysisOnly: true },
       expect.objectContaining({ debounce: { key: userId, delaySec: 30 } })
     )
   })

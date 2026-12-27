@@ -20,6 +20,11 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
   isTaskRunningForUser: vi.fn()
 }))
 
+const changeSettings = vi.hoisted(() => vi.fn())
+vi.mock('../../../../server/utils/integration-settings-write', () => ({
+  changeIntegrationSettings: changeSettings
+}))
+
 describe('startImportAfterConnect', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -37,6 +42,11 @@ describe('startImportAfterConnect', () => {
   ])('imports from %s without waiting for a click', async (provider, task) => {
     await startImportAfterConnect('user-1', provider)
 
+    expect(changeSettings).toHaveBeenCalledWith('user-1', provider, expect.any(Function))
+    expect(changeSettings.mock.calls[0]![2]({ ingestWellness: true })).toEqual({
+      ingestWellness: true,
+      connectedAt: expect.any(String)
+    })
     expect(prisma.integration.updateMany).toHaveBeenCalledWith({
       where: { userId: 'user-1', provider },
       data: { syncStatus: 'SYNCING' }

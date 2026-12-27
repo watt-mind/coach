@@ -554,6 +554,7 @@
   "log_description": "デバイスやアプリで記録されなかったワークアウトを追加します。",
   "log_future_day": "今日またはそれ以前の日付を選んでください。",
   "log_created": "アクティビティを記録しました",
+  "log_skipped_time": "この日のこの時刻は存在しません（時計が飛ばします）。",
   "editor_estimate": "推定",
   "editor_estimate_basis": "{type}の時間から算出しました。",
   "editor_intervals_tags": "Intervalsのタグ",

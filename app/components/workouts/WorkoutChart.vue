@@ -280,7 +280,7 @@
           <WorkoutStepsEditor
             :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
             :user-ftp="userFtp"
-            :sport-settings="sportSettings"
+            :sport-settings="effectiveSportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
             :is-import="isIntervalsImport(getStructuredWorkoutPayload(workout))"

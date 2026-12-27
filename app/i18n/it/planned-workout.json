@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "Gli allenamenti con un elenco di esercizi non possono essere inviati a Garmin.",
   "modal_undo_done": "Segna come non fatto",
   "modal_undo_done_failed": "Impossibile segnare l’allenamento come non fatto",
+  "modal_workouts_failed": "Impossibile caricare gli allenamenti di questa data.",
   "generated_objective": "Obiettivo",
   "generated_cues": "Indicazioni di esecuzione",
   "generated_reasoning": "Motivazione"

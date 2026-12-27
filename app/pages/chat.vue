@@ -1313,7 +1313,16 @@
   async function loadRooms(selectFirst = true) {
     try {
       if (selectFirst) loadingRooms.value = true
-      const loadedRooms = (await ($fetch as any)('/api/chat/rooms')) as any[]
+      const known = new Set(rooms.value.map((room) => room.roomId))
+      const answer = (await ($fetch as any)('/api/chat/rooms')) as any[]
+      // Chats can be created and deleted here while the list is on its way
+      const current = new Set(rooms.value.map((room) => room.roomId))
+      const listed = new Set(answer.map((room) => room.roomId))
+      const created = rooms.value.filter(({ roomId }) => !known.has(roomId) && !listed.has(roomId))
+      const loadedRooms = [
+        ...created,
+        ...answer.filter(({ roomId }) => !known.has(roomId) || current.has(roomId))
+      ]
       rooms.value = loadedRooms
       roomsLoadError.value = null
 
@@ -1464,7 +1473,7 @@
       router.replace({ query: {} })
     } else if (workoutId || recommendationId || initialMessage || route.query.new) {
       // Create new chat
-      await createNewChat()
+      const newRoomId = await createNewChat()
       if (!currentRoomId.value) return
 
       let text = initialMessage || ''
@@ -1476,7 +1485,10 @@
         text = t.value('prefill_recommendation', { id: recommendationId })
       }
 
-      if (text) {
+      if (text && newRoomId && newRoomId !== currentRoomId.value) {
+        // Another chat was opened meanwhile, so the text waits in its own
+        appendToDraft(newRoomId, text)
+      } else if (text && newRoomId) {
         // Something may have been typed while the page was loading.
         input.value = [text, input.value.trim()].filter(Boolean).join('\n\n')
       }
@@ -1543,7 +1555,20 @@
     await loadMessages(currentRoomId.value)
   }
 
-  async function createNewChat() {
+  let creatingChat: Promise<string | undefined> | null = null
+  /** The chat that was open when the new one was asked for. */
+  let roomBeforeNewChat = ''
+
+  /** Opens a new chat and returns its ID. Two quick clicks ask for one chat. */
+  function createNewChat() {
+    creatingChat ??= startNewChat().finally(() => {
+      creatingChat = null
+    })
+    return creatingChat
+  }
+
+  async function startNewChat(): Promise<string | undefined> {
+    roomBeforeNewChat = currentRoomId.value
     try {
       const newRoom = await ($fetch as any)('/api/chat/rooms', {
         method: 'POST'
@@ -1555,8 +1580,12 @@
       // Track session start
       trackChatSessionStart(newRoom.roomId)
 
+      // Another chat was opened meanwhile
+      if (currentRoomId.value !== roomBeforeNewChat) return newRoom.roomId
+
       // Switch to new room without fetching messages (a freshly created room is empty)
       await selectRoom(newRoom.roomId, { skipLoad: true })
+      return newRoom.roomId
     } catch (err: any) {
       console.error('Failed to create new chat:', err)
       if (!currentRoomId.value) {
@@ -1573,28 +1602,23 @@
 
   async function deleteRoom(roomId: string) {
     try {
-      // If we are in the room being deleted, we need to clear state immediately
-      const wasCurrentRoom = currentRoomId.value === roomId
-
-      // Determine the next room to select if we are deleting the current one
-      let nextRoomId = ''
-      if (wasCurrentRoom) {
-        const currentIndex = rooms.value.findIndex((r) => r.roomId === roomId)
-        if (currentIndex !== -1 && rooms.value.length > 1) {
-          // Select next room, or previous if deleting the last one
-          const nextRoom = rooms.value[currentIndex + 1] || rooms.value[currentIndex - 1]
-          nextRoomId = nextRoom.roomId
-        }
-      }
-
       await $fetch<any, string & {}>(`/api/chat/rooms/${roomId}`, {
         method: 'DELETE'
       })
       setQueuedOutgoingMessages(roomId, [])
+      const index = rooms.value.findIndex((r) => r.roomId === roomId)
+      const others = rooms.value.filter((r) => r.roomId !== roomId)
+      // At once, so that another deletion does not open this one
+      rooms.value = others
 
-      if (wasCurrentRoom) {
-        if (nextRoomId) {
-          await selectRoom(nextRoomId)
+      // Another room may have been opened while the request ran
+      if (currentRoomId.value === roomId) {
+        // Select next room, or previous if the last one was deleted
+        const nextRoom = others[Math.min(Math.max(index, 0), others.length - 1)]
+        if (nextRoom) {
+          // The athlete did not open it, so a chat that is being created still opens
+          if (roomBeforeNewChat === roomId) roomBeforeNewChat = nextRoom.roomId
+          await selectRoom(nextRoom.roomId)
           await loadRooms(false)
         } else {
           // No more rooms left, create a fresh one

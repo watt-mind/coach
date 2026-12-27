@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "A gyakorlatlistát tartalmazó edzések nem küldhetők el a Garminra.",
   "modal_undo_done": "Megjelölés nem teljesítettként",
   "modal_undo_done_failed": "Nem sikerült nem teljesítettként megjelölni az edzést",
+  "modal_workouts_failed": "Nem sikerült betölteni az erre a napra eső edzéseket.",
   "generated_objective": "Cél",
   "generated_cues": "Végrehajtási tanácsok",
   "generated_reasoning": "Indoklás"

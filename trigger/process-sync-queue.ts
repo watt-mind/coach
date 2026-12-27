@@ -18,24 +18,27 @@ const RETRY_DELAYS_MS = [30 * 60 * 1000, 6 * 60 * 60 * 1000]
 /** Changes that nothing touched for longer are too old to be sent without the athlete asking. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
+const CLAIM_EXPIRED_ERROR = 'Sync claim expired after maximum attempts'
+
 type SyncQueuePayload = {
   after?: { createdAt: string; id: string }
   /** Athletes whose changes keep failing in this series of runs. */
   skipUserIds?: string[]
   /**
-   * The changes of this athlete, who asked for a sync, do not wait for their next attempt and can
-   * have any age.
+   * Only the changes of this athlete, who waits for a sync. They do not wait for their next attempt
+   * and can have any age. The other athletes' are left to the schedule.
    */
   retryUserId?: string
 }
 
 /**
- * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. Of
- * the athlete who asked for a sync, all.
+ * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. For
+ * an athlete who asked for a sync, all of theirs and no others.
  */
 function recentWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
-  const isRecent = { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
-  return retryUserId ? { OR: [isRecent, { userId: retryUserId }] } : isRecent
+  return retryUserId
+    ? { userId: retryUserId }
+    : { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
 }
 
 /** The waiting changes whose next attempt is due. */
@@ -190,7 +193,7 @@ export const processSyncQueueTask = task({
           },
           data:
             attempts >= 3
-              ? { status: 'FAILED', attempts, error: 'Sync claim expired after maximum attempts' }
+              ? { status: 'FAILED', attempts, error: CLAIM_EXPIRED_ERROR }
               : { status: 'PROCESSING', attempts, lastAttempt: claimTimestamp }
         })
 
@@ -199,13 +202,15 @@ export const processSyncQueueTask = task({
           continue
         }
 
+        const { failInterruptedPublication, processSyncQueueItem } =
+          await import('../server/utils/intervals-sync')
         if (attempts >= 3) {
           failed++
+          await failInterruptedPublication(item, CLAIM_EXPIRED_ERROR)
           continue
         }
 
         try {
-          const { processSyncQueueItem } = await import('../server/utils/intervals-sync')
           // The helper owns completion/retry writes, including SUPERSEDED and permanent failures.
           const success = await processSyncQueueItem({
             ...item,
@@ -222,14 +227,19 @@ export const processSyncQueueTask = task({
             if (failures >= MAX_FAILURES_PER_ATHLETE) skippedUserIds.add(item.userId)
           }
         } catch (error) {
-          await prisma.syncQueue.updateMany({
+          const message = error instanceof Error ? error.message : String(error)
+          const isLastAttempt = attempts + 1 >= 3
+          const recorded = await prisma.syncQueue.updateMany({
             where: { id: item.id, status: 'PROCESSING', lastAttempt: claimTimestamp, attempts },
             data: {
               attempts: attempts + 1,
-              status: attempts + 1 >= 3 ? 'FAILED' : 'PENDING',
-              error: error instanceof Error ? error.message : String(error)
+              status: isLastAttempt ? 'FAILED' : 'PENDING',
+              error: message
             }
           })
+          if (isLastAttempt && recorded.count > 0) {
+            await failInterruptedPublication(item, message)
+          }
           failed++
         }
       }

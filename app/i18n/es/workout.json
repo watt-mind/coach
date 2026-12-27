@@ -554,6 +554,7 @@
   "log_description": "Añade un entrenamiento que no registró ningún dispositivo ni aplicación.",
   "log_future_day": "Elige hoy o un día anterior.",
   "log_created": "Actividad registrada",
+  "log_skipped_time": "Esa hora no existe ese día: los relojes la saltan.",
   "editor_estimate": "Estimar",
   "editor_estimate_basis": "Basado en la duración de {type}.",
   "editor_intervals_tags": "Etiquetas de Intervals",

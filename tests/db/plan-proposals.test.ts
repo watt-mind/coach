@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { recordConnection } from '../../server/utils/activity-source-status'
 import { prisma } from '../../server/utils/db'
 import { answerPlanProposal, getCurrentPlanProposal } from '../../server/utils/plan-proposals'
 import { plannedWorkoutRepository } from '../../server/utils/repositories/plannedWorkoutRepository'
@@ -202,6 +203,29 @@ describe('plan proposals (CW-1384)', () => {
     await prisma.integration.update({ where: { id: source.id }, data: { syncStatus: 'SUCCESS' } })
     await tick()
     expect(await current(userId)).not.toBeNull()
+  })
+
+  it.each([
+    ['nothing after the first import of a new source failed', '2026-06-08T10:00:00.000Z', false],
+    ['a change when that source was given up long ago', '2026-04-01T10:00:00.000Z', true],
+    ['a change when nothing tells how old it is', null, true]
+  ])('offers %s', async (_name, connectedAt, offers) => {
+    const userId = await athlete('first-import')
+    await planned(userId, '2026-06-09')
+    await prisma.integration.create({
+      data: { userId, provider: 'garmin', accessToken: 'x', settings: { ingestWellness: true } }
+    })
+    if (connectedAt) {
+      vi.setSystemTime(new Date(connectedAt))
+      await recordConnection(userId, 'garmin')
+      vi.setSystemTime(new Date(NOW))
+    }
+    await prisma.integration.updateMany({ where: { userId }, data: { syncStatus: 'FAILED' } })
+
+    await tick()
+    expect((await current(userId)) !== null).toBe(offers)
+    const { settings } = await prisma.integration.findFirstOrThrow({ where: { userId } })
+    expect(settings).toMatchObject({ ingestWellness: true })
   })
 
   it('sends a push only to an app that can show the suggestion (CW-1400)', async () => {

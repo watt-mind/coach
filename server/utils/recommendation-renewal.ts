@@ -140,15 +140,36 @@ export async function renewRecommendationAfterSync(
   return 'started'
 }
 
+/** Whether the day has advice newer than that of this run, finished or still on its way. */
+async function isSuperseded(userId: string, run: AutomaticRun) {
+  const own = await prisma.activityRecommendation.findUnique({
+    where: { id: run.id },
+    select: { createdAt: true }
+  })
+  if (!own) return false
+  const newer = await prisma.activityRecommendation.findFirst({
+    where: {
+      userId,
+      date: new Date(run.day),
+      createdAt: { gt: own.createdAt },
+      status: { not: 'FAILED' }
+    },
+    select: { id: true }
+  })
+  return !!newer
+}
+
 /**
  * Renews the advice that a run has just saved if its data changed meanwhile: a sync that found the
- * run busy started nothing. Counts towards the same daily limit. Returns whether a new one follows.
+ * run busy started nothing. Counts towards the same daily limit. Returns whether newer advice takes
+ * the place of this one: the renewal, or what the athlete asked for meanwhile.
  */
 export async function renewIfChangedDuringRun(
   userId: string,
   run: AutomaticRun,
   emailForDay?: string
 ) {
+  if (await isSuperseded(userId, run)) return true
   const { current, lastRunId, isCurrent, syncRenewals } = await findTodaysRecommendationRun(
     userId,
     new Date(run.day)

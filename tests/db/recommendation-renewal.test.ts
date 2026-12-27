@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
-import { logManualRecommendation } from '../../server/utils/recommendation-inputs'
+import {
+  logManualRecommendation,
+  recommendationInputs
+} from '../../server/utils/recommendation-inputs'
 import {
   noteRunInputs,
   renewIfChangedDuringRun,
@@ -277,6 +280,47 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     expect(await sync()).not.toBe('started')
   })
 
+  describe('calendar notes', () => {
+    const note = (id: string, startDate: string, data: object = {}) =>
+      prisma.calendarNote.create({
+        data: {
+          id,
+          userId,
+          title: 'Flu',
+          category: 'SICK',
+          source: 'intervals',
+          externalId: id,
+          startDate: new Date(startDate),
+          ...data
+        }
+      })
+
+    it('ignores a change of one that ended before the days of the advice', async () => {
+      await note('one-day', '2026-08-01')
+      // Intervals.icu stores the day after the last one
+      await note('ended', '2026-10-20', {
+        endDate: new Date('2026-10-26'),
+        rawJson: { end_date_local: '2026-10-26T00:00:00' }
+      })
+      await sync()
+      await prisma.calendarNote.updateMany({ where: { userId }, data: { title: 'Cold' } })
+      expect(await sync()).toBe('current')
+      await note('recent', '2026-10-26')
+      expect(await sync()).toBe('started')
+    })
+
+    it('keeps the fingerprint of the release before for recent ones', async () => {
+      await note('one-day', '2026-11-05')
+      await note('range', '2026-10-20', { endDate: new Date('2026-11-02') })
+      // Written by that release for the same data.
+      const { inputs, health } = await recommendationInputs(userId, today)
+      expect([inputs, health]).toEqual([
+        'd51f5d7a1cf89e9e853a8fa53b7c009e4e43f85a6e917a30e8d9d4f6294f800e',
+        '0eb815266fce46921595728b99b0f7cf27785c6b839c4aa6efca7c2ce50de21e'
+      ])
+    })
+  })
+
   it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
     await sync()
     await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })
@@ -498,6 +542,16 @@ describe('data that changes around a run (CW-1503)', () => {
       status: 'COMPLETED'
     })
     expect((await activityRecommendationRepository.findToday(userId, today))?.id).toBe(asked.id)
+
+    // Whether finished or still on its way, the newer one is the news.
+    expect(await renewIfChangedDuringRun(userId, run)).toBe(true)
+    const setStatus = (status: string) =>
+      prisma.activityRecommendation.update({ where: { id: asked.id }, data: { status } })
+    await setStatus('PROCESSING')
+    expect(await renewIfChangedDuringRun(userId, run)).toBe(true)
+    await setStatus('FAILED')
+    expect(await renewIfChangedDuringRun(userId, run)).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
   })
 
   it('leaves it to the advice that the athlete asked for meanwhile', async () => {

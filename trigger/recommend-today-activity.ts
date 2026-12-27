@@ -425,7 +425,7 @@ export async function runRecommendTodayActivity(
           return
         }
         try {
-          // The newer one is announced instead.
+          // The newer one is announced instead, or the athlete is waiting for it.
           if (run && (await renewIfChangedDuringRun(userId, run, emailForDay))) return
         } catch (error) {
           logger.warn('Failed to look for data that arrived during the run', { userId, error })

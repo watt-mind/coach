@@ -1,5 +1,6 @@
 import { getPreferredMetric } from '~/utils/sportSettings'
 import { withIndoorFtp } from '#shared/indoor-ftp'
+import { hasOwnFtp, usesGeneralFtp } from '#shared/workout-support-matrix'
 import { pickWorkoutZones } from '#shared/workout-zones'
 
 export function getStructuredWorkoutPayload(workout: any) {
@@ -8,6 +9,20 @@ export function getStructuredWorkoutPayload(workout: any) {
     return workout.structuredWorkout
   }
   return workout
+}
+
+/**
+ * Percentage targets refer to the threshold that the generation captured, also where it captured no
+ * zones. Zones of another threshold are scaled to it, so that they keep their shares.
+ */
+function atCapturedThreshold(picked: { threshold: number; zones: any[] }, captured: number) {
+  if (!captured || captured === picked.threshold) return picked
+  if (!picked.threshold) return { threshold: captured, zones: picked.zones }
+  const scale = (value: unknown) => Math.round((Number(value) * captured) / picked.threshold)
+  return {
+    threshold: captured,
+    zones: picked.zones.map((zone) => ({ ...zone, min: scale(zone.min), max: scale(zone.max) }))
+  }
 }
 
 export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
@@ -35,8 +50,13 @@ export function resolveWorkoutChartSportSettings(workout: any, settings?: any) {
     zoneProfile: zoneSnapshot,
     settings: sportSettings
   }
-  const power = pickWorkoutZones('power', sources)
-  const heartRate = pickWorkoutZones('heartRate', sources)
+  // As in the exports: another sport does not take a captured cycling FTP, nor its zones
+  const profile = snapshot?.profile
+  const isForeignFtp = !usesGeneralFtp(rootWorkout?.type) && profile && !hasOwnFtp(profile)
+  const power = isForeignFtp
+    ? pickWorkoutZones('power', { ...sources, generation: null })
+    : atCapturedThreshold(pickWorkoutZones('power', sources), generated('ftp'))
+  const heartRate = atCapturedThreshold(pickWorkoutZones('heartRate', sources), generated('lthr'))
 
   return {
     ...merged,

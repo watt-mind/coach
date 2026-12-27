@@ -143,7 +143,11 @@ export default defineEventHandler(async (event) => {
     analysisJson: withoutRecordFigures(report.analysisJson),
     recordsChanged: haveRecordsChanged(report),
     workouts: report.workouts.map((link) => ({ ...link, workout: withTssOrigin(link.workout) })),
-    ...coveredDays(report.type, report.nutrition),
+    ...coveredDays(
+      report,
+      report.nutrition,
+      (report.analysisJson as { timezone?: unknown } | null)?.timezone
+    ),
     template: accessibleTemplate,
     llmUsageId: llmUsage?.id,
     feedback: llmUsage?.feedback,

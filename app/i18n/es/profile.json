@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Define tu ritmo semanal para ayudar al entrenador de IA a planificar tus entrenamientos.",
   "availability_header_title": "Horario de entrenamiento",
+  "availability_load_failed": "No se pudo cargar tu horario de entrenamiento.",
   "athlete_title": "Perfil del atleta",
   "athlete_toast_copied_title": "Copiado",
   "athlete_toast_copied_description": "Enlace copiado al portapapeles.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Falta el valor",
   "measurements_toast_save_failed_desc": "No se pudo guardar la medición.",
   "measurements_toast_save_failed_title": "Error al guardar",
+  "measurements_toast_skipped_time_desc": "Esa hora no existe ese día: los relojes la saltan.",
   "measurements_toast_update_failed_desc": "No se pudo actualizar la medición.",
   "measurements_toast_update_failed_title": "Error al actualizar",
   "measurements_toast_updated_desc": "La medición se ha actualizado.",

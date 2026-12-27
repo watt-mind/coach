@@ -21,6 +21,8 @@ function copyStructure(workout: any, sportSettings: any) {
     syncStatus: 'LOCAL_ONLY',
     workoutType: workout.type
   })
+  // Steps by time give no distance, so the planned one stays
+  data.distanceMeters ??= workout.distanceMeters
   const targeting = {
     ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
     workoutType: workout.type

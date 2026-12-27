@@ -157,6 +157,7 @@
                   :settings="nutritionSettings"
                   :weight="userStore.currentWeightKg || 75"
                   :loading="loadingNutrition"
+                  :load-failed="nutritionFailed"
                   @refresh="handleNutritionRefresh"
                   @stale-feed="fetchTodayNutrition"
                 />
@@ -619,6 +620,7 @@
   const nutritionActiveFeed = ref<any>(null)
   const nutritionSettings = ref<any>(null)
   const loadingNutrition = ref(false)
+  const nutritionFailed = ref(false)
   const dashboardEvents = ref<any[] | null>(null)
   const dashboardPmcData = ref<any>(null)
   const loadingDashboardPmc = ref(false)
@@ -704,6 +706,7 @@
     todayNutrition.value = null
     nutritionActiveFeed.value = null
     nutritionSettings.value = null
+    nutritionFailed.value = false
     if (hasLoadedDashboardWidgets.value) void fetchTodayNutrition()
   })
 
@@ -721,16 +724,21 @@
     try {
       const [nData, sData, feedData] = await Promise.all([
         ($fetch as any)(`/api/nutrition/${date}`),
-        ($fetch as any)('/api/profile/nutrition'),
+        ($fetch as any)('/api/profile/nutrition').catch((error: unknown) => {
+          console.error('Failed to fetch nutrition settings:', error)
+          return null
+        }),
         ($fetch as any)('/api/nutrition/active-feed').catch(() => null)
       ])
       if (!isCurrent()) return
       todayNutrition.value = nData
       nutritionActiveFeed.value = feedData
-      nutritionSettings.value = sData.settings
+      if (sData) nutritionSettings.value = sData.settings
+      nutritionFailed.value = false
     } catch (error: any) {
       if (!isCurrent()) return
-      if (error?.statusCode !== 404) {
+      nutritionFailed.value = error?.statusCode !== 404
+      if (nutritionFailed.value) {
         console.error('Failed to fetch today nutrition:', error)
       }
     }

@@ -46,7 +46,7 @@ export function withoutReplacedFoods<T extends Day>(
   return { ...incoming, ...kept, ...totals }
 }
 
-const PROVIDER_KEYS = ['summary', 'items', 'waterLog', 'independentTotals']
+const PROVIDER_KEYS = ['summary', 'items', 'waterLog', 'independentTotals', 'appliedUploads']
 
 /**
  * The `rawJson` of a day after an upload. What the food sync stored there stays: without it, the
@@ -64,6 +64,25 @@ export function withProviderSnapshot(uploaded: unknown, stored: unknown) {
   const metadata =
     typeof uploaded === 'object' && !Array.isArray(uploaded) ? uploaded : { uploaded }
   return { ...metadata, ...snapshot }
+}
+
+/** More than an app sends for one day while it still repeats a request. */
+const MAX_APPLIED_UPLOADS = 50
+
+/** The uploads with a request ID that this day already holds, as keys. */
+export const appliedUploads = (rawJson: unknown): string[] => {
+  const keys = (rawJson as Day | null | undefined)?.appliedUploads
+  return Array.isArray(keys) ? keys : []
+}
+
+/** Notes uploads in `rawJson`, so that the write that applies one also tells that it did. */
+export function withAppliedUploads(rawJson: unknown, keys: string[]) {
+  if (keys.length === 0) return rawJson
+  const metadata =
+    rawJson && (typeof rawJson !== 'object' || Array.isArray(rawJson))
+      ? { uploaded: rawJson }
+      : (rawJson as Day | null)
+  return { ...metadata, appliedUploads: keys.slice(-MAX_APPLIED_UPLOADS) }
 }
 
 type Totals = Partial<Record<(typeof NUTRIENTS)[number], number>>

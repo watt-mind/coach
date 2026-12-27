@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDayNutrition, getDayWellness } from '../../../../app/composables/useCalendarActivity'
 import ActivitiesPage from '../../../../app/pages/activities.vue'
+import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 
 enableAutoUnmount(afterEach)
 
@@ -40,7 +41,7 @@ describe('calendar page (CW-1410)', () => {
     respond = () => ({})
     fetchMock = vi.fn(async (url: string, options?: any) => {
       if (options?.method === 'POST' || options?.method === 'PATCH') return respond(url, options)
-      return String(url).includes('/api/calendar') ? calendar : []
+      return String(url).includes('/api/calendar') ? { ...calendar } : []
     })
     vi.stubGlobal('$fetch', fetchMock)
   })
@@ -67,7 +68,7 @@ describe('calendar page (CW-1410)', () => {
         fetchMock.mock.calls.filter(([url]: any) => String(url).includes('/api/calendar')).length
       const before = loads()
 
-      await vi.advanceTimersByTimeAsync(20_000)
+      await vi.advanceTimersByTimeAsync(10_000 + MIDNIGHT_SPREAD_MS)
       await flushPromises()
 
       expect(loads()).toBeGreaterThan(before)
@@ -109,6 +110,42 @@ describe('calendar page (CW-1410)', () => {
     expect(calls('POST')).toHaveLength(2)
     await vm.onScheduleTemplate(drop)
     expect(calls('POST')).toHaveLength(3)
+  })
+
+  it('repeats a failed creation with its id, for that day only (CW-1508)', async () => {
+    const vm = await mountPage()
+    const template = { id: 't1', title: 'Tempo' }
+    const drop = { template, date: new Date('2026-12-20') }
+    respond = () => Promise.reject(new Error('offline'))
+    await vm.onScheduleTemplate(drop)
+    respond = () => ({})
+    await vm.onScheduleTemplate({ template, date: new Date('2026-12-21') })
+    await vm.onScheduleTemplate(drop)
+    await vm.onScheduleTemplate(drop)
+    const ids = calls('POST').map(([, options]: any) => options.body.creationId)
+    expect(ids[2]).toBe(ids[0])
+    expect(new Set(ids).size).toBe(3)
+  })
+
+  it('adds another workout once the calendar shows the first one (CW-1508)', async () => {
+    const vm = await mountPage()
+    const drop = { template: { id: 't1', title: 'Tempo' }, date: new Date('2026-12-20') }
+    respond = () => Promise.reject(new Error('offline'))
+    await vm.onScheduleTemplate(drop)
+    const ids = () => calls('POST').map(([, options]: any) => options.body.creationId)
+    calendar.activities.push({
+      id: ids()[0],
+      source: 'planned',
+      date: '2026-12-20T00:00:00.000Z'
+    } as any)
+    try {
+      await vm.safeRefresh()
+      await flushPromises()
+      await vm.onScheduleTemplate(drop)
+      expect(new Set(ids()).size).toBe(2)
+    } finally {
+      calendar.activities.splice(1)
+    }
   })
 
   it('sends the day a dragged workout was on and warns while it is unpublished', async () => {

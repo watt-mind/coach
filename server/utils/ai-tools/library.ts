@@ -8,6 +8,7 @@ import {
   isCanonicalStructuredWorkout
 } from '../../../shared/structured-workout-contract'
 import { sportOfType } from '../../../shared/workout-support-matrix'
+import { markHandSetLoad } from '../template-load'
 import { hasTemplateSteps, prepareTemplateSteps } from '../template-structure'
 
 export const libraryTools = (
@@ -57,7 +58,8 @@ export const libraryTools = (
             userId: ownerUserId,
             ...templateData,
             sport: templateData.sport ?? sportOfType(templateData.type),
-            structuredWorkout: canonical,
+            // Without the mark, a plan takes a 0 for a missing load and estimates one
+            structuredWorkout: markHandSetLoad(canonical, templateData.tss === 0),
             tags: templateData.tags || []
           }
         })
