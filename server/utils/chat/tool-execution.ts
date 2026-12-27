@@ -114,7 +114,9 @@ export function wrapChatToolsForExecution(
           return unrecordedChanges.get(key)
         }
         const result = await toolDef.execute?.(args, options)
-        if (!getToolResultError(result)) unrecordedChanges.set(key, result)
+        if (!getToolResultError(result)) {
+          unrecordedChanges.set(key, result)
+        }
         return result
       }
 

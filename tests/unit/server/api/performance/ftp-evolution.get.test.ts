@@ -252,6 +252,43 @@ describe('FTP stream storage compatibility', () => {
     expect(result.estimatedData[0].estimatedFtp).toBe(210)
   })
 
+  it('includes the whole last day of a shorter month in the local FTP history', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-31T19:00Z') })
+    queryState.query = { months: '1', includeEstimates: 'false' }
+    vi.mocked(requireAuth).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'America/Los_Angeles'
+    } as any)
+    const result = await estimate([
+      { type: 'Ride', date: new Date('2027-02-28T07:59Z'), ftp: 200 },
+      { type: 'Ride', date: new Date('2027-02-28T08:00Z'), ftp: 230 }
+    ]).finally(() => vi.useRealTimers())
+
+    expect(result.summary.startingFTP).toBe(230)
+  })
+
+  it('counts FTP freshness by local days across the spring clock change', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-15T07:30Z') })
+    vi.mocked(requireAuth).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'America/Los_Angeles',
+      ftp: 250
+    } as any)
+    const result = await estimate([
+      {
+        id: 'ride',
+        type: 'Ride',
+        date: new Date('2027-03-14T08:30Z'),
+        ftp: 250,
+        durationSec: 3600,
+        averageWatts: 250
+      }
+    ]).finally(() => vi.useRealTimers())
+
+    expect(result.context.daysSinceConfiguredChange).toBe(1)
+    expect(result.freshness.daysSinceValidation).toBe(1)
+  })
+
   it('files rides under the month of the athlete, not of UTC', async () => {
     vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') })
     vi.mocked(requireAuth).mockResolvedValueOnce({

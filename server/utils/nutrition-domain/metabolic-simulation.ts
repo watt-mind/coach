@@ -1,3 +1,4 @@
+import { getStartOfLocalDateUTC } from '../../../shared/local-day'
 import { differenceInMinutes } from 'date-fns'
 import { fromZonedTime, formatInTimeZone } from 'date-fns-tz'
 import {
@@ -261,7 +262,7 @@ export function resolveSimulationStartTime(
   timezone: string
 ): { dateStr: string; dayStart: Date } {
   const dateStr = getDateStr(rawDate, timezone)
-  const dayStart = fromZonedTime(`${dateStr}T00:00:00`, timezone)
+  const dayStart = getStartOfLocalDateUTC(timezone, dateStr)
   return { dateStr, dayStart }
 }
 
@@ -269,7 +270,7 @@ export function resolveSimulationStartTime(
 function resolveSimulationEndTime(dateStr: string, timezone: string): Date {
   const next = new Date(`${dateStr}T00:00:00Z`)
   next.setUTCDate(next.getUTCDate() + 1)
-  return fromZonedTime(`${next.toISOString().split('T')[0]}T00:00:00`, timezone)
+  return getStartOfLocalDateUTC(timezone, next.toISOString().slice(0, 10))
 }
 
 /**

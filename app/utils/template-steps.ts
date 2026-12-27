@@ -340,7 +340,7 @@ export function matchesTemplateType(type: string | null | undefined, selected: s
   return expandSportTypes([selected]).includes(getCanonicalActivityType(type || ''))
 }
 
-/** `label` is the name that the list shows for the type. */
+/** Include the names shown in the list alongside the stored type. */
 export function matchesTemplateSearch(
   template: {
     title?: string | null
@@ -349,12 +349,16 @@ export function matchesTemplateSearch(
     tags?: string[] | null
   },
   query: string,
-  label?: string
+  ...labels: string[]
 ) {
   const wanted = searchKey(query)
-  return [template.title, template.type, template.category, label, ...(template.tags || [])].some(
-    (text) => searchKey(text).includes(wanted)
-  )
+  return [
+    template.title,
+    template.type,
+    template.category,
+    ...labels,
+    ...(template.tags || [])
+  ].some((text) => searchKey(text).includes(wanted))
 }
 
 export function matchesTemplateDuration(seconds: number | null, range: string) {

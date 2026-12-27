@@ -2,10 +2,10 @@ import { getTssLoad, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
-import { subDays } from 'date-fns'
 import { wellnessRepository } from '../../utils/repositories/wellnessRepository'
 import {
   getEndOfDayUTC,
+  getStartOfDaysAgoUTC,
   getStartOfYearUTC,
   getTimestampDateKey,
   getUserLocalDate,
@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else {
     const days = Number(query.days) || 30
-    startDate = subDays(now, days)
+    startDate = getStartOfDaysAgoUTC(timezone, days - 1, now)
   }
 
   // Fetch lean workout load fields and wellness recovery in parallel.

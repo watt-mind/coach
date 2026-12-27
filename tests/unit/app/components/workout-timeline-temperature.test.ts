@@ -39,3 +39,21 @@ it.each([
     wrapper.unmount()
   }
 )
+
+it.each([
+  ['Miles', 'mph', 22.4],
+  ['Kilometers', 'km/h', 36]
+] as const)('shows recorded speed for %s', async (ownerUnits, unit, speed) => {
+  const recording = { time: [0, 1], velocity: [10, null] }
+  const wrapper = await mountSuspended(Timeline, {
+    shallow: true,
+    props: { workoutId: 'w1', recording, ownerUnits, activityType: 'Ride' }
+  })
+  await flushPromises()
+  const vm = wrapper.vm as any
+  const data = vm.getChartData('velocity').datasets[0].data
+  expect(data[0]).toBeCloseTo(speed, 1)
+  expect(data[1]).toBeNull()
+  expect(vm.availableMetrics.find((m: any) => m.key === 'velocity').unit).toBe(unit)
+  wrapper.unmount()
+})

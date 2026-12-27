@@ -286,7 +286,10 @@ export const recommendationTools = (
     }),
     execute: async ({ recommendation_id }) => {
       const rec = await recommendationRepository.findById(recommendation_id, userId)
-      if (rec) return rec
+      if (rec) {
+        const { history: _history, ...current } = rec
+        return current
+      }
 
       const activityRec = await activityRecommendationRepository.findById(recommendation_id, userId)
       if (!activityRec) return { error: 'Recommendation not found' }
@@ -310,7 +313,7 @@ export const recommendationTools = (
       const recs = await recommendationRepository.list(userId, {
         status,
         priority,
-        limit,
+        limit: limit + 1,
         select: {
           id: true,
           title: true,
@@ -326,7 +329,8 @@ export const recommendationTools = (
         }
       })
 
-      return { count: recs.length, recommendations: recs }
+      const recommendations = recs.slice(0, limit)
+      return { count: recommendations.length, recommendations, has_more: recs.length > limit }
     }
   }),
 

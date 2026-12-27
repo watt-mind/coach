@@ -110,3 +110,33 @@ it('uses the athlete clock when the coach lives in Auckland', async () => {
     '2026-01-01T01:15:00.000Z'
   )
 })
+
+it('submits localized numbers from the manual workout fields', async () => {
+  const { useManualWorkout } = await import('../../../../app/composables/useManualWorkout')
+  const { default: Fields } =
+    await import('../../../../app/components/workouts/ManualWorkoutFields.vue')
+  const { draft, values, errors, isValid } = useManualWorkout(() => 'Ride')
+  draft.value.title = 'Ride'
+  const wrapper = await mountSuspended(Fields, {
+    props: { modelValue: draft.value, errors: errors.value }
+  })
+  const inputs = wrapper.findAll('input')
+  await inputs[1]!.setValue('1.234,5')
+  await inputs[2]!.setValue('345,5')
+  await inputs[3]!.setValue('412,5')
+  expect(values.value).toMatchObject({ durationSec: 74070, distanceMeters: 345500, tss: 412.5 })
+  expect(isValid.value).toBe(true)
+  await inputs[2]!.setValue('1,2,3')
+  expect(isValid.value).toBe(false)
+  await inputs[2]!.setValue('')
+  expect(values.value.distanceMeters).toBeNull()
+  wrapper.unmount()
+})
+
+it('reads grouped English minutes and training load', async () => {
+  const { useManualWorkout } = await import('../../../../app/composables/useManualWorkout')
+  const { draft, values } = useManualWorkout(() => 'Ride')
+  draft.value.durationMinutes = '1,500'
+  draft.value.tss = '1,500'
+  expect(values.value).toMatchObject({ durationSec: 90000, tss: 1500 })
+})

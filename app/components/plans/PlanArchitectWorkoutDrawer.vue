@@ -1015,9 +1015,10 @@
     // Search filter
     const query = localSearch.value.trim().toLowerCase()
     if (query) {
-      result = result.filter((template) =>
-        matchesTemplateSearch(template, query, getTemplateLabel(template))
-      )
+      result = result.filter((template) => {
+        const label = getTemplateLabel(template)
+        return matchesTemplateSearch(template, query, label, activityTypeLabel(label))
+      })
     }
 
     return result

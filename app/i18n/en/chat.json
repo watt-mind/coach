@@ -309,7 +309,6 @@
   "planned_blocked": "Structure generation running — direct edit blocked",
   "planned_checking": "Checking status...",
   "planned_generating": "Structure generation running",
-  "planned_generation_start_failed": "Structure generation failed to start",
   "planned_hide_cues": "Hide cues",
   "planned_hide_json": "Hide raw JSON",
   "planned_hide_steps": "Hide steps",

@@ -73,7 +73,7 @@ export function useCoachCalendar() {
     if (viewMode.value === 'week-board') {
       next.setUTCDate(next.getUTCDate() + direction * 7)
     } else {
-      next.setUTCMonth(next.getUTCMonth() + direction)
+      next.setUTCMonth(next.getUTCMonth() + direction, 1)
     }
     setPanelDate(panel, next)
   }

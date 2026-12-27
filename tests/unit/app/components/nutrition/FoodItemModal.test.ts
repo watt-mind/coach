@@ -16,7 +16,7 @@ vi.mock('@tolgee/vue', async (importOriginal) => {
 mockNuxtImport('useFormat', () => () => ({
   formatDate: (date: string) => new Date(date).toISOString().slice(11, 16),
   getUserLocalTime: () => '12:00',
-  getUserDateFromLocal: (date: string, time: string) => new Date(`${date}T${time}:00Z`)
+  timezone: { value: 'UTC' }
 }))
 
 const fetchMock = vi.fn()

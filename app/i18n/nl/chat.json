@@ -309,7 +309,6 @@
   "planned_blocked": "Structuur wordt gegenereerd — direct bewerken geblokkeerd",
   "planned_checking": "Status controleren...",
   "planned_generating": "Structuur wordt gegenereerd",
-  "planned_generation_start_failed": "Genereren van de structuur kon niet starten",
   "planned_hide_cues": "Aanwijzingen verbergen",
   "planned_hide_json": "Ruwe JSON verbergen",
   "planned_hide_steps": "Stappen verbergen",

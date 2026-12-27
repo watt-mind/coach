@@ -33,3 +33,19 @@ describe('useFormat timezone resolution', () => {
     expect(useFormat().timezone.value).toBe('UTC')
   })
 })
+
+it('keeps Budapest workout and meal times when the browser skips an hour', () => {
+  const previous = process.env.TZ
+  process.env.TZ = 'America/Los_Angeles'
+  const instant = new Date('2027-03-14T01:30Z')
+  vi.useFakeTimers({ now: instant, toFake: ['Date'] })
+  try {
+    const { formatDate, getUserLocalTime } = useFormat(ref('Europe/Budapest'))
+    expect(formatDate(instant, 'HH:mm')).toBe('02:30')
+    expect(getUserLocalTime()).toBe('02:30')
+  } finally {
+    vi.useRealTimers()
+    if (previous === undefined) delete process.env.TZ
+    else process.env.TZ = previous
+  }
+})

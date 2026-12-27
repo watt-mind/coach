@@ -1,8 +1,12 @@
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import {
   getEndOfDayUTC,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  formatDateUTC,
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getStartOfYearUTC,
@@ -14,6 +18,7 @@ import {
   getBestPowersByWorkout,
   POWER_CURVE_DURATIONS
 } from '../../utils/analytics/workout-best-powers'
+import { shiftCalendarMonth } from '../../../shared/calendar-month'
 import { sportTypeFilter } from '../../../shared/sport-family'
 
 const IDX_20M = POWER_CURVE_DURATIONS.indexOf(1200)
@@ -28,13 +33,6 @@ const FTP_FRESHNESS_THRESHOLDS = {
 const FTP_VALIDATION_PCT = 0.97
 
 type FtpFreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
-
-function getDaysSince(date: Date | null, now: Date): number | null {
-  if (!date) return null
-  const msInDay = 24 * 60 * 60 * 1000
-  // An entry without a time can be a few hours ahead, at noon of today.
-  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / msInDay))
-}
 
 function getFreshnessState(daysSince: number | null): FtpFreshnessState {
   if (daysSince === null) return 'unknown'
@@ -136,7 +134,10 @@ export default defineEventHandler(async (event) => {
 
   // Calculate date range
   const endDate = new Date()
-  let startDate = new Date()
+  const today = getDayKey(endDate)
+  const getDaysSince = (date: Date | null) =>
+    date ? Math.max(0, calendarDaysBetween(getDayKey(date), today)) : null
+  let startDate: Date
 
   const days = parseInt(query.days as string)
 
@@ -146,11 +147,10 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else if (query.months === '3650' || query.months === 'ALL') {
     startDate = new Date(0)
-  } else if (query.months === '730') {
-    startDate.setFullYear(startDate.getFullYear() - 10)
   } else {
-    const months = parseInt(query.months as string) || 12
-    startDate.setMonth(startDate.getMonth() - months)
+    const months = query.months === '730' ? 120 : parseInt(query.months as string) || 12
+    const first = shiftCalendarMonth(getUserLocalDate(timezone, endDate), -months)
+    startDate = getStartOfLocalDateUTC(timezone, formatDateUTC(first))
   }
 
   const ftpValidationLookbackStart = new Date(endDate)
@@ -383,7 +383,7 @@ export default defineEventHandler(async (event) => {
       ?.date ??
     recorded[0]?.date ??
     null
-  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate, endDate)
+  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate)
 
   // Freshness context: look for efforts that can validate current FTP
   let ftpFreshness: {
@@ -403,7 +403,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (currentFTP) {
-    const daysSinceValidation = getDaysSince(lastValidatingEffortDate, endDate)
+    const daysSinceValidation = getDaysSince(lastValidatingEffortDate)
     const state = getFreshnessState(daysSinceValidation)
 
     let message = 'FTP estimate appears current based on recent sustained efforts.'

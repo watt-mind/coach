@@ -185,7 +185,7 @@
   "wellness_edit_sleeping_hr_help": "Average heart rate while asleep.",
   "wellness_edit_sdnn_help": "SDNN variability in milliseconds.",
   "wellness_edit_skin_temp": "Skin temp",
-  "wellness_edit_skin_temp_help": "Skin temperature delta from baseline.",
+  "wellness_edit_skin_temp_help": "Enter the skin temperature or the change from your baseline.",
   "wellness_edit_soreness": "Soreness",
   "wellness_edit_soreness_help": "Subjective soreness scale (1-10).",
   "wellness_edit_spo2_help": "Blood oxygen saturation percentage.",

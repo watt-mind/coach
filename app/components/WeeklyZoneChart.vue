@@ -142,9 +142,11 @@
   const chartData = computed(() => {
     if (!data.value?.weeks) return { labels: [], datasets: [] }
 
-    const labels = data.value.weeks.map((w) => {
+    const { weeks } = data.value
+    const spansYears = weeks[0]?.weekStart.slice(0, 4) !== weeks.at(-1)?.weekStart.slice(0, 4)
+    const labels = weeks.map((w) => {
       const d = new Date(`${w.weekStart}T00:00:00Z`)
-      return formatDateUTC(d, 'MMM d')
+      return formatDateUTC(d, spansYears ? 'MMM d, yyyy' : 'MMM d')
     })
 
     const datasets = []
@@ -206,6 +208,7 @@
           grid: { display: false },
           ticks: {
             font: { size: 12, weight: 500 },
+            maxRotation: 0,
             autoSkip: true,
             maxTicksLimit: 8
           },

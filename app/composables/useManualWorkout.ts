@@ -6,6 +6,7 @@ import {
   type LimitedWorkoutField
 } from '#shared/workout-limits'
 import { distanceInputToKm } from '~/utils/display-units'
+import { parseNumberInput } from '~/utils/number-format'
 import { convertDistance } from '~/utils/metrics'
 
 const emptyDraft = () => ({
@@ -20,12 +21,6 @@ const emptyDraft = () => ({
 export type ManualWorkoutDraft = ReturnType<typeof emptyDraft>
 export type ManualWorkoutErrors = Partial<Record<keyof ManualWorkoutDraft, string>>
 
-/** Null for an empty input. A decimal comma counts as a point. */
-function toNumber(value: string | number | null | undefined) {
-  const text = String(value ?? '').trim()
-  return text ? Number(text.replace(',', '.')) : null
-}
-
 /** The form for a workout that is entered by hand, with the values that the API takes. */
 export function useManualWorkout(type: () => string | null | undefined) {
   const { t } = useTranslate('workout')
@@ -36,15 +31,15 @@ export function useManualWorkout(type: () => string | null | undefined) {
   let isCorrection = false
 
   const values = computed(() => {
-    const minutes = toNumber(draft.value.durationMinutes)
-    const kilometers = distanceInputToKm(toNumber(draft.value.distanceKm), units.value)
+    const minutes = parseNumberInput(draft.value.durationMinutes)
+    const kilometers = distanceInputToKm(parseNumberInput(draft.value.distanceKm), units.value)
     return {
       title: draft.value.title.trim(),
       // Minutes may have decimals: 30.5 minutes are 1830 seconds.
       durationSec: minutes === null ? null : Math.round(minutes * 60),
       distanceMeters: kilometers === null ? null : kilometers * 1000,
-      tss: toNumber(draft.value.tss),
-      rpe: toNumber(draft.value.rpe),
+      tss: parseNumberInput(draft.value.tss),
+      rpe: parseNumberInput(draft.value.rpe),
       notes: draft.value.notes || undefined
     }
   })

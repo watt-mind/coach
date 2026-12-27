@@ -35,20 +35,31 @@ const parseMmSsToSeconds = (text: string): number | null => {
   return Math.round(hh * 3600 + mm * 60 + ss)
 }
 
+const COMPOUND_TIME = /^(?:(\d+)\s*h\s*)?(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+)\s*s(?:ec(?:ond)?s?)?\b/
+
+/** A single duration that can be stored in seconds, leaving ranges and descriptions alone. */
+export function strengthDurationSeconds(value: string, allowDescription = false) {
+  const text = value.trim().toLowerCase().replace(',', '.')
+  if (allowDescription || /^(?:\d+:)?\d+:[0-5]?\d$/.test(text)) {
+    const clock = parseMmSsToSeconds(text)
+    if (clock !== null) return clock
+  }
+  const compound = COMPOUND_TIME.exec(text)
+  if (compound && (allowDescription || compound[0] === text)) {
+    return Number(compound[1] || 0) * 3600 + Number(compound[2]) * 60 + Number(compound[3])
+  }
+  const match = /^(\d+(?:\.\d+)?)\s*(m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)$/.exec(text)
+  return match ? Number(match[1]) * (match[2]!.startsWith('m') ? 60 : 1) : null
+}
+
 const parseSeconds = (raw: any, fallbackSeconds: number) => {
   const restText = String(raw ?? '')
     .trim()
     .toLowerCase()
     .replace(',', '.')
   if (!restText) return fallbackSeconds
-  const mmss = parseMmSsToSeconds(restText)
-  if (mmss !== null) return mmss
-  // "1m30s" is one time, not its minutes alone.
-  const compound =
-    /^(?:(\d+)\s*h\s*)?(\d+)\s*m(?:in(?:ute)?s?)?\s*(\d+)\s*s(?:ec(?:ond)?s?)?\b/.exec(restText)
-  if (compound) {
-    return Number(compound[1] || 0) * 3600 + Number(compound[2]) * 60 + Number(compound[3])
-  }
+  const secondsOnly = strengthDurationSeconds(restText, true)
+  if (secondsOnly !== null) return secondsOnly
   // The unit follows the number: "30 s max" is no time in minutes.
   if (/^[\d.]+(\s*[-–]\s*[\d.]+)?\s*m(?!s)/.test(restText)) {
     return (parseFloat(restText) || 0) * 60
@@ -62,7 +73,9 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
   const distanceToMeters = (value: any, prescriptionMode: any): number | null => {
     // A comma can be the decimal sign, as in the export.
     const text = String(value || '').replace(/,/g, '.')
-    const match = text.match(/(\d+(?:\.\d+)?)(?:\s*(km|miles?|mi|meters?|m|ft|yd)(?![a-z]))?/i)
+    const match = text.match(
+      /(\d+(?:\.\d+)?)(?:\s*(km|miles?|mi|met(?:er|re)s?|m|ft|feet|foot|yds?|yards?)(?![a-z]))?/i
+    )
     const n = match ? Number(match[1]) : NaN
     if (!Number.isFinite(n) || n <= 0) return null
     // A unit written with the value counts, as in the export.
@@ -75,7 +88,9 @@ export function estimateStrengthExerciseDurationSec(exercise: any) {
           ? 'distance_miles'
           : unit.startsWith('m')
             ? 'distance_meters'
-            : `distance_${unit}`
+            : unit.startsWith('f')
+              ? 'distance_ft'
+              : 'distance_yd'
     if (mode === 'distance_meters') return n
     if (mode === 'distance_km') return n * 1000
     if (mode === 'distance_ft') return n * 0.3048

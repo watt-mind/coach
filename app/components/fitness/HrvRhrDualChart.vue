@@ -140,11 +140,18 @@
 
   const chartDateKeys = computed(() => chartWellnessData.value.map((w) => dayKey(w.date)))
 
-  const labels = computed(() =>
-    chartWellnessData.value.map((w) =>
-      formatLocalizedDate(w.date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const labels = computed(() => {
+    const days = chartDateKeys.value
+    const spansYears = days[0]?.slice(0, 4) !== days.at(-1)?.slice(0, 4)
+    return days.map((date) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: spansYears ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
     )
-  )
+  })
 
   // The usual range as it stood on each day.
   function rangesOf(key: 'hrv' | 'restingHr') {
