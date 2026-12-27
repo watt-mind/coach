@@ -1,5 +1,6 @@
 import { lapSplitsForAthlete } from '../pacing'
 import { lapEndTimes } from '../../../shared/lap-times'
+import { measuredPower } from '../../../shared/power-gaps'
 import { sampleCoverageSeconds } from '../../../shared/sample-clock'
 
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
@@ -9,6 +10,8 @@ interface LapStreams {
   time?: unknown
   watts?: unknown
   heartrate?: unknown
+  /** Tells where the power meter was off, see `measuredPower` */
+  extrasMeta?: unknown
 }
 
 const LAP_KEYS: Record<LapMetricField, string[]> = {
@@ -57,7 +60,7 @@ export function getLapMetricValues(
   const values = splits.map((split) => readLap(split, field))
 
   if ((field === 'avgPower' || field === 'avgHr') && values.includes(null)) {
-    const series = field === 'avgPower' ? streams?.watts : streams?.heartrate
+    const series = field === 'avgPower' ? measuredPower(streams ?? {}) : streams?.heartrate
     const averages = averagePerLap(splits, streams?.time, series, field === 'avgHr')
     averages.forEach((average, index) => {
       values[index] ??= average

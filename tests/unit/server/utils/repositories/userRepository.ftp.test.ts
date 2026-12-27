@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { userRepository } from '../../../../../server/utils/repositories/userRepository'
+import {
+  loadFtpHistory,
+  userRepository
+} from '../../../../../server/utils/repositories/userRepository'
 
 const db = vi.hoisted(() => ({
   workouts: [] as any[],
@@ -17,6 +20,12 @@ vi.mock('../../../../../server/utils/db', () => {
     prisma: {
       user: { findUnique: vi.fn(async () => ({ ftp: db.userFtp })) },
       workout: {
+        findMany: vi.fn(async () =>
+          db.workouts
+            .filter((w) => w.ftp > 0 && !w.isDuplicate)
+            .map((w) => ({ ...w, intensity: w.intensity ?? null }))
+            .sort((a, b) => a.date - b.date)
+        ),
         groupBy: vi.fn(async () => db.workouts.map(({ type }) => ({ type }))),
         findFirst: vi.fn(async ({ where, orderBy }) =>
           first(
@@ -33,6 +42,9 @@ vi.mock('../../../../../server/utils/db', () => {
         )
       },
       metricHistory: {
+        findMany: vi.fn(async ({ where }) =>
+          db.changes.filter((c) => c.source === where.source).sort((a, b) => a.date - b.date)
+        ),
         findFirst: vi.fn(async ({ where, orderBy }) =>
           first(
             db.changes.filter((c) => c.source === where.source && inRange(c.date, where.date)),
@@ -63,8 +75,13 @@ const change = (date: string, value: number, oldValue: number, source = 'MANUAL'
   oldValue,
   source
 })
-const ftpOf = (date: string, type = 'Ride') =>
-  userRepository.findFtpForDate('user-1', day(date), type)
+const ftpOf = async (date: string, type = 'Ride') => {
+  const ftp = await userRepository.findFtpForDate('user-1', day(date), type)
+  // The history that charts load at once gives the same answers
+  const history = await loadFtpHistory('user-1')
+  expect(await userRepository.findFtpForDate('user-1', day(date), type, history)).toBe(ftp)
+  return ftp
+}
 
 describe('the FTP of a workout (CW-1392)', () => {
   beforeEach(() => {

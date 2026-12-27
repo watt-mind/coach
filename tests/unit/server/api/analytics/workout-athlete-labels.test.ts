@@ -112,8 +112,9 @@ describe('compared streams limits', () => {
   })
 
   it.each([
-    [{ field: 'watts' }, { baselineOnly: true }],
+    [{ field: 'watts' }, { fields: ['extrasMeta'] }],
     [{ field: 'cadence' }, { fields: ['cadence'] }],
+    [{ field: 'heartrate' }, { baselineOnly: true }],
     [{ field: 'grade', alignment: 'distance' }, { fields: ['distance', 'grade'] }]
   ])('reads only the series %o needs', async (options, expected) => {
     await (comparisonStreams as any)(

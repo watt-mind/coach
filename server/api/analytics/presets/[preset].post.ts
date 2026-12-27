@@ -29,6 +29,7 @@ import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analyt
 import { getUserLocalDate } from '../../../utils/date'
 import { storedSportTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
+import { loadFtpHistory, type FtpHistory } from '../../../utils/repositories/userRepository'
 import {
   LOAD_HISTORY_DAYS,
   calculateTSB,
@@ -1156,6 +1157,12 @@ async function buildPowerDurationChart(
     const unknown = new Set<string>()
     // toLocalDays replaced the instant with the athlete's day; the FTP history is read by instant
     const recordedAt = new Map(workoutRecords.map((workout) => [workout.id, workout.date]))
+    const ftpHistories = new Map<string, Promise<FtpHistory>>()
+    const ftpHistoryOf = (userId: string) => {
+      const history = ftpHistories.get(userId) ?? loadFtpHistory(userId)
+      ftpHistories.set(userId, history)
+      return history
+    }
     for (const workout of workouts) {
       let seconds = 0
       const watts = (workout.streams?.watts as number[] | undefined) || []
@@ -1165,10 +1172,11 @@ async function buildPowerDurationChart(
         ? 0
         : Number(
             usesGeneralFtp(workout.type)
-              ? (await findWorkoutFtp(workout.userId, {
-                  ...workout,
-                  date: recordedAt.get(workout.id)!
-                })) ||
+              ? (await findWorkoutFtp(
+                  workout.userId,
+                  { ...workout, date: recordedAt.get(workout.id)! },
+                  () => ftpHistoryOf(workout.userId)
+                )) ||
                   userProfiles.get(workout.userId)?.ftp ||
                   0
               : (await findSportFtp(workout)) || 0

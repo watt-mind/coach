@@ -52,6 +52,13 @@ describe('getLapMetricValues', () => {
     expect(getLapMetricValues(streams, 'avgPower')).toEqual([210, 250])
   })
 
+  it('leaves the time without a power meter out of the average', () => {
+    const watts = byLap([200, 250, 250]).map((value, i) => (i >= 50 && i < 100 ? 0 : value))
+    const extrasMeta = { powerReadings: { gaps: [[time[50], time[99]]] } }
+
+    expect(getLapMetricValues({ lapSplits, time, watts, extrasMeta }, 'avgPower')[0]).toBe(200)
+  })
+
   it('returns nothing instead of zeros when the data is missing', () => {
     expect(getLapMetricValues({ lapSplits, time }, 'avgPower')).toEqual([])
     expect(getLapMetricValues({ lapSplits, time, heartrate: time.map(() => 0) }, 'avgHr')).toEqual(
