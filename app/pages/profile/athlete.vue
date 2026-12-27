@@ -698,7 +698,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { fromZonedTime } from 'date-fns-tz'
-  import { type DateValue, getLocalTimeZone, today as getTodayDate } from '@internationalized/date'
+  import { type DateValue, parseDate } from '@internationalized/date'
   import { athleteProfileCardUi } from '~/utils/mobile-surface-ui'
 
   definePageMeta({
@@ -714,7 +714,8 @@
   const userStore = useUserStore()
 
   // Date selection state
-  const today = getTodayDate(getLocalTimeZone())
+  const { today: localDay } = useLocalDay()
+  const today = computed(() => parseDate(localDay.value))
   const selectedDate = ref<DateValue | null>(null)
 
   // Computed label for the date picker button
