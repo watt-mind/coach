@@ -363,6 +363,33 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
   })
 
+  it('loads the fueling again after a change made elsewhere', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    page.workoutFuelingPlan = { windows: [{ id: 'old' }] }
+    let fueling: () => unknown = () => ({ fuelingPlan: { windows: [{ id: 'new' }] } })
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/fueling')) return fueling()
+      if (url === `/api/workouts/planned/${WORKOUT_ID}`) {
+        const response = buildWorkoutResponse()
+        response.workout.durationSec = 7200
+        return response
+      }
+      return null
+    })
+
+    await page.refreshChangedWorkout()
+    await flushPromises()
+    expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+
+    fueling = () => {
+      throw new Error('down')
+    }
+    await page.refreshChangedWorkout()
+    await flushPromises()
+    expect(page.fuelingPlan.windows).toEqual([{ id: 'new' }])
+  })
+
   describe('saving a structure', () => {
     const structured = (structureRevision: number, name = 'Loaded') =>
       buildWorkoutResponse({
