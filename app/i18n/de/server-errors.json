@@ -48,6 +48,7 @@
   "chat_workout_changed": "Das Training wurde geändert. Nichts wurde gespeichert. Lies das Training erneut und frage vor einem neuen Versuch den Sportler.",
   "chat_note_unchanged": "Die Notizen sind unverändert. Nichts wurde hinzugefügt.",
   "chat_food_limit": "Bei {food} — {reason} Nichts wurde gespeichert.",
+  "chat_scaled_load": "Die berechnete Wochenbelastung übersteigt 10.000. Gib tss_target zusammen mit dem Umfang an.",
   "chat_intervals_failed": "Das Training wurde gespeichert, aber die Intervallerstellung konnte nicht gestartet werden. Versuche nur die Intervalle erneut zu erstellen.",
   "chat_tool_failed": "Das hat nicht geklappt: {tool}. {reason}",
   "chat_zones_not_moved": "Einige Zonen sind individuell angepasst. Sie sind der neuen Schwelle deshalb nicht gefolgt und haben noch ihre alten Grenzen. Du kannst sie in den Einstellungen unter „Sportarten“ neu berechnen.",

@@ -48,6 +48,7 @@
   "chat_workout_changed": "La séance a changé. Rien n’a été enregistré. Relisez la séance et demandez confirmation à l’athlète avant de réessayer.",
   "chat_note_unchanged": "Les notes sont inchangées. Rien n’a été ajouté.",
   "chat_food_limit": "Pour {food} — {reason} Rien n’a été enregistré.",
+  "chat_scaled_load": "La charge hebdomadaire calculée dépasse 10 000. Indiquez tss_target avec le volume.",
   "chat_intervals_failed": "La séance a été enregistrée, mais la génération des intervalles n’a pas pu démarrer. Relancez uniquement la génération des intervalles.",
   "chat_tool_failed": "Cela n’a pas fonctionné : {tool}. {reason}",
   "chat_zones_not_moved": "Certaines zones sont personnalisées : elles n’ont pas suivi le nouveau seuil et gardent leurs anciennes limites. Vous pouvez les recalculer dans les paramètres, à la section des sports.",

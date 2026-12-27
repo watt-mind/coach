@@ -61,6 +61,7 @@ export const SERVER_MESSAGES = {
     'This workout changed. Nothing was saved. Read the workout again and ask the athlete before retrying.',
   chat_note_unchanged: 'The notes are unchanged. Nothing was added.',
   chat_food_limit: 'For {food} — {reason} Nothing was saved.',
+  chat_scaled_load: 'The scaled weekly load exceeds 10,000. Pass tss_target with the volume.',
   chat_intervals_failed:
     'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",

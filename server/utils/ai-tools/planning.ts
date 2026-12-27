@@ -1342,7 +1342,13 @@ export const planningTools = (
         return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })
       }
       if (typeof updateData.tssTarget === 'number' && updateData.tssTarget > MAX_WEEKLY_TSS) {
-        return refuseWrite({ success: false, error: GOAL_MESSAGES.load })
+        return refuseWrite({
+          success: false,
+          error:
+            tss_target === undefined
+              ? 'The scaled weekly load exceeds 10,000. Pass tss_target with the volume.'
+              : GOAL_MESSAGES.load
+        })
       }
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
 

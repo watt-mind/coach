@@ -48,6 +48,7 @@
   "chat_workout_changed": "Az edzés megváltozott. Semmi sem lett mentve. Olvasd be újra az edzést, és kérdezd meg a sportolót, mielőtt újra próbálkozol.",
   "chat_note_unchanged": "A jegyzetek változatlanok. Semmi sem lett hozzáadva.",
   "chat_food_limit": "{food} — {reason} Semmi sem lett mentve.",
+  "chat_scaled_load": "Az arányos heti terhelés meghaladja a 10 000-et. Add meg a tss_target értéket is az időtartam mellett.",
   "chat_intervals_failed": "Az edzést mentettük, de az intervallumok létrehozása nem indult el. Csak az intervallumok létrehozását próbáld újra.",
   "chat_tool_failed": "Ez nem sikerült: {tool}. {reason}",
   "chat_zones_not_moved": "Néhány zóna egyéni beállítású, ezért nem követte az új küszöböt, és megmaradtak a régi határai. A Beállításokban, a sportágaknál újraszámolhatod őket.",

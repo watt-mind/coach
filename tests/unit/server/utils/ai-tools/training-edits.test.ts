@@ -247,3 +247,12 @@ it.each([
     expect(schema.safeParse({ ...base, [key]: '25h60' }).success).toBe(false)
   }
 })
+
+it('offers a separate load target if proportional scaling exceeds the limit', async () => {
+  expect(
+    await tools.update_training_week.execute!(
+      { week_id: 'week', volume_target_minutes: 9000 },
+      {} as any
+    )
+  ).toMatchObject({ error: expect.stringMatching(/10,000.*tss_target/) })
+})
