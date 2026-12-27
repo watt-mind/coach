@@ -1,4 +1,5 @@
 import { readAverageSpeed } from '../../../shared/units'
+import { cutAtCharacters } from '../../../shared/truncate-text'
 import path from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { getGarminCredit } from '../../../shared/garmin'
@@ -876,11 +877,11 @@ function fitTitle(title: string) {
   }
 
   if (!line2 && line1.length > maxLineLength) {
-    line1 = `${line1.slice(0, maxLineLength - 1)}…`
+    line1 = `${cutAtCharacters(line1, maxLineLength - 1)}…`
   }
 
   if (line2.length > maxLineLength + 3) {
-    line2 = `${line2.slice(0, maxLineLength + 2).trim()}…`
+    line2 = `${cutAtCharacters(line2, maxLineLength + 2).trim()}…`
   }
 
   return {

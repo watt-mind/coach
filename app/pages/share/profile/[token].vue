@@ -313,6 +313,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { cutAtCharacters } from '#shared/truncate-text'
   import { serializeJsonLd } from '~/utils/publicRichText'
 
   const { t } = useTranslate('share')
@@ -393,7 +394,7 @@
   )
   const pageDescription = computed(() => {
     if (profile.value?.analysisJson?.executive_summary) {
-      return profile.value.analysisJson.executive_summary.substring(0, 160)
+      return cutAtCharacters(profile.value.analysisJson.executive_summary, 160)
     }
     return t.value('profile_meta_description')
   })

@@ -248,3 +248,24 @@ describe('a single step with its own repeats', () => {
     expect(state.totalDuration).toBe(300)
   })
 })
+
+it('takes the top of a descending ramp for the maximum and the scale', async () => {
+  const ramp = { durationSeconds: 600, ramp: true, power: { range: { start: 1.3, end: 0.6 } } }
+  const { state } = await mountChart(WorkoutChart, [ramp])
+
+  expect(state.maxPower).toBe(1.3)
+  expect(state.chartMaxPower).toBeGreaterThanOrEqual(1.3)
+
+  const run = await mountChart(WorkoutRunChart, [ramp])
+  expect(run.state.chartMaxPower).toBeGreaterThanOrEqual(1.3)
+})
+
+it.each([WorkoutChart, WorkoutRunChart])('calls an open step open', async (component) => {
+  const { state } = await mountChart(component, [
+    { type: 'Active', durationSeconds: 300, power: { value: 0.7 } },
+    { type: 'Rest' }
+  ])
+
+  expect(state.formatStepDuration(state.normalizedSteps[1])).toBe('chart_step_open')
+  expect(state.formatStepDuration(state.normalizedSteps[0])).not.toBe('chart_step_open')
+})

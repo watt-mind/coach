@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
   import { useTranslate } from '@tolgee/vue'
+  import { cutAtCharacters } from '#shared/truncate-text'
   import { chatPreviewText, chatRoomName } from '~/utils/stored-texts'
 
   const { t } = useTranslate('chat')
@@ -221,7 +222,7 @@
       .replace(/[*_`#>|]+/g, '')
       .replace(/\s+/g, ' ')
       .trim()
-    return content.length > 50 ? `${content.slice(0, 50)}...` : content
+    return content.length > 50 ? `${cutAtCharacters(content, 50)}...` : content
   }
 
   const visibleRooms = computed(() =>

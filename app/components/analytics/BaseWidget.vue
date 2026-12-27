@@ -36,7 +36,7 @@
     type?: 'line' | 'bar'
     yAxisID?: string
     showLine?: boolean
-    pointRadius?: number
+    pointRadius?: number | number[]
     fill?: boolean | string
     tension?: number
     borderDash?: number[]
@@ -416,7 +416,8 @@
         ds.pointRadius ??
         (settings.showPoints ? 3 : visualType.value === 'scatter' ? 4 : labelsLength > 50 ? 0 : 3),
       pointHoverRadius: visualType.value === 'scatter' ? 5 : 4,
-      spanGaps: true,
+      // A recorded sensor series shows its outages; a trend over days connects its points.
+      spanGaps: props.config.analysis?.mode !== 'stream',
       overlayMeta: ds.overlayMeta
     }
   }

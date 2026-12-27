@@ -68,7 +68,7 @@
                   <template #text>
                     <div class="font-semibold">{{ step.name }}</div>
                     <div class="text-2xs opacity-80 mt-1">
-                      {{ formatDuration(step.durationSeconds || step.duration || 0) }} @
+                      {{ formatStepDuration(step) }} @
                       {{ getStepIntensityLabel(step) }}
                       <span v-if="!step.heartRate && !step.power && !step.pace">
                         {{ t('chart_inferred') }}</span
@@ -169,7 +169,7 @@
                     <span class="text-sm font-medium truncate">{{ step.name }}</span>
                   </div>
                   <div class="text-sm font-semibold text-highlighted flex-shrink-0">
-                    {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                    {{ formatStepDuration(step) }}
                   </div>
                 </div>
                 <div
@@ -239,7 +239,7 @@
                 </div>
                 <div class="text-center">
                   <div class="text-sm font-semibold text-highlighted whitespace-nowrap">
-                    {{ formatDuration(step.durationSeconds || step.duration || 0) }}
+                    {{ formatStepDuration(step) }}
                   </div>
                   <div
                     v-if="!showDistanceColumn && getStepEstimatedDistanceLabel(step)"
@@ -362,6 +362,7 @@
   import { isZoneTarget, toThresholdShare, type WorkoutTarget } from '~/utils/workout-target-share'
   import { stepTypeRepeatsName } from '~/utils/step-type-label'
   import { formatCompactDuration } from '~/utils/duration'
+  import { isOpenStep } from '~/utils/open-step'
   import { formatCadenceWithUnit, toCanonicalCadence } from '#shared/cadence'
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
@@ -922,7 +923,7 @@
     normalizedSteps.value.forEach((step: any) => {
       const range = getStepRange(step)
       if (range) {
-        maxTarget = Math.max(maxTarget, range.end)
+        maxTarget = Math.max(maxTarget, range.start, range.end)
         return
       }
 
@@ -1688,6 +1689,12 @@
   function getZoneName(intensity: number): string {
     const zone = zoneDistribution.value[findZoneIndex(intensity, zoneDistribution.value)]
     return zone ? zone.name : '-'
+  }
+
+  function formatStepDuration(step: any): string {
+    return isOpenStep(step, props.workout?.type)
+      ? t.value('chart_step_open')
+      : formatDuration(step.durationSeconds || step.duration || 0)
   }
 
   function formatDuration(seconds: number): string {

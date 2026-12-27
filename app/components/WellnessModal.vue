@@ -455,20 +455,20 @@
                     class="flex-1 bg-elevated rounded-lg hover:bg-data-purple transition-all duration-300 relative group"
                     :style="{
                       height: day.sleepHours
-                        ? `${Math.max((day.sleepHours / 12) * 100, 10)}%`
+                        ? `${Math.max((day.sleepHours / maxSleep) * 100, 10)}%`
                         : '4px'
                     }"
                   >
                     <span
                       class="absolute -top-5 left-1/2 -translate-x-1/2 text-2xs font-semibold text-toned whitespace-nowrap"
                     >
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
+                      {{ day.sleepHours != null ? formatNumber(day.sleepHours, 1) + ' h' : '—' }}
                     </span>
                     <div
                       class="absolute bottom-full mb-2 left-1/2 transform -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-inverted text-inverted text-2xs font-semibold px-2 py-1 rounded shadow-xl whitespace-nowrap pointer-events-none z-10"
                     >
                       {{ formatShortDate(day.date) }}:
-                      {{ day.sleepHours ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
+                      {{ day.sleepHours != null ? formatNumber(day.sleepHours, 1) + ' h' : '–' }}
                     </div>
                   </div>
                 </div>
@@ -1144,6 +1144,9 @@
     const values = trendData.value.filter((d) => d.hrv != null).map((d) => d.hrv)
     return values.length > 0 ? Math.max(...values) * 1.2 : 100
   })
+
+  // A full bar is 12 hours, or the longest night where one is longer.
+  const maxSleep = computed(() => Math.max(12, ...trendData.value.map((d) => d.sleepHours ?? 0)))
 
   const maxRHR = computed(() => {
     const values = trendData.value.filter((d) => d.restingHr != null).map((d) => d.restingHr)

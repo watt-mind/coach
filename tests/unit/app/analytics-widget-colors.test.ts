@@ -28,6 +28,27 @@ enableAutoUnmount(afterEach)
 afterEach(() => setDarkChartColors(false))
 
 describe('custom chart', () => {
+  it.each([
+    ['a recorded stream', { mode: 'stream' }, false],
+    ['a trend over days', undefined, true]
+  ])('connects across missing points only in %s', async (_, analysis, spans) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['1', '2', '3'],
+        datasets: [{ label: 'HR', data: [1, null, 3] }]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: { config: { name: 'HR', type: 'line', analysis } as any }
+    })
+    await flushPromises()
+
+    const [dataset] = wrapper.findComponent({ name: 'ChartRenderer' }).props('data').datasets
+    expect(dataset.spanGaps).toBe(spans)
+  })
+
   it('aligns a decade of daily trend points in one pass, keeping missing dates empty', async () => {
     const data = Array.from({ length: 3650 }, (_, i) => (i === 20 ? null : i))
     const labels = data.map((_, i) => String(i))
