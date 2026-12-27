@@ -5,6 +5,7 @@ import { pbDetectionService } from '../../../../server/utils/services/pbDetectio
 import { USER_LOCK_TRANSACTION } from '../../../../server/utils/user-lock'
 import { dispatchTask } from '../../../../server/utils/task-dispatcher'
 import { editWorkout } from '../../../../server/utils/services/workoutEditService'
+import { isAnalyzedDifferently } from '../../../../server/utils/outdated-adherence'
 
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
@@ -267,4 +268,12 @@ describe('the session RPE load', () => {
     await editWorkout('u1', workout, {}, { rpe: 6, feel: 4 })
     expect(written()).not.toHaveProperty('sessionRpe')
   })
+})
+
+it.each([
+  ['a first rating', { rpe: null, feel: null, sessionRpe: null }, false],
+  ['another rating', { rpe: 4, feel: 3, sessionRpe: 240 }, true]
+])('an import with %s outdates the analysis: %s', (_name, before, isOutdated) => {
+  const after = { rpe: 8, feel: 2, sessionRpe: 480 }
+  expect(isAnalyzedDifferently({ ...stored, ...before }, { ...stored, ...after })).toBe(isOutdated)
 })

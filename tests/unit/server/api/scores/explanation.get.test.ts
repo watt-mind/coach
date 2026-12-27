@@ -57,7 +57,7 @@ describe('cached score explanation', () => {
     state.workouts = [{ date: new Date(), title: 'Tempo', type: 'Ride', durationSec: 3600 }]
     state.analysisData = {
       executive_summary: 'Strong',
-      workoutFingerprints: fingerprintWorkouts(state.workouts, 'UTC')
+      workoutFingerprints: fingerprintWorkouts(state.workouts)
     }
     await expect(read({ score: '9' })).resolves.toMatchObject({
       cached: true,

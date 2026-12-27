@@ -391,7 +391,7 @@ export async function runGenerateScoreExplanations(
         if (
           summary &&
           isSameScore(row.score, metricAverage(summary, row.metric)) &&
-          !describesChangedWorkout(row.analysisData, allWorkouts, timezone)
+          !describesChangedWorkout(row.analysisData, allWorkouts)
         ) {
           cached.add(row.metric)
         } else {
@@ -457,9 +457,7 @@ export async function runGenerateScoreExplanations(
             )
 
       const workoutFingerprints =
-        taskItem.type === 'workout'
-          ? fingerprintWorkouts(taskItem.recentItems, timezone)
-          : undefined
+        taskItem.type === 'workout' ? fingerprintWorkouts(taskItem.recentItems) : undefined
       const metricsToSave = taskItem.metrics.filter((metric) => Boolean(analysis[metric]))
       await Promise.all(
         metricsToSave.map((metric) => {

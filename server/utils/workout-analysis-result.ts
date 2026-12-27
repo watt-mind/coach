@@ -166,13 +166,7 @@ export async function saveWorkoutAnalysis(
   // correction: dropping the answer for it would pay for a second one.
   const isLoadPreliminary =
     !current?.trainingLoad && (workout.tss == null || isEstimatedTSS(workout))
-  const read = {
-    ...workout,
-    ...(isLoadPreliminary && { tss: undefined }),
-    // A first rating contradicts nothing in the answer, like a first note
-    rpe: workout.rpe ?? undefined,
-    feel: workout.feel ?? undefined
-  }
+  const read = isLoadPreliminary ? { ...workout, tss: undefined } : workout
   const isRemeasured = current !== null && isAnalyzedDifferently(read, current)
   const currentPlan = current?.plannedWorkout
   const isPlanRevised =

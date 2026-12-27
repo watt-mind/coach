@@ -331,7 +331,18 @@ export async function resetAnalysesOfLoggedEvent(
 /** Whether a note or logged event that was read before is gone or reads differently now. */
 export function hasOutdatedEvent(read: WellnessEventOverlay[], current: WellnessEventOverlay[]) {
   // The tags of a day are compared with its record
-  const others = read.filter(({ source }) => source !== 'wellness_tag')
+  const others = read.filter(
+    (event) =>
+      event.source !== 'wellness_tag' &&
+      // An equal tag that was imported since takes the place of a note in the list
+      !current.some(
+        (other) =>
+          other.source === 'wellness_tag' &&
+          other.label === event.label &&
+          other.startDate.getTime() === event.startDate.getTime() &&
+          other.endDate.getTime() === event.endDate.getTime()
+      )
+  )
   return changedOverlays(others, current).length > 0
 }
 

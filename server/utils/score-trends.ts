@@ -71,10 +71,13 @@ export function describeWorkout(w: any, timezone: string): string {
   return `- ${formatUserDate(w.date, timezone)}: ${w.title} (${w.type}) - ${Math.round(w.durationSec / 60)}min, ${formatStressScore(w) ?? 'TSS: N/A'}, Power: ${w.averageWatts || 'N/A'}W, HR: ${w.averageHr || 'N/A'}bpm, RPE: ${w.rpe || 'N/A'}, Feel: ${w.feel ? w.feel * 2 : 'N/A'}/10`
 }
 
-/** One value for each workout. Stored with an explanation as `workoutFingerprints`. */
-export function fingerprintWorkouts(workouts: any[], timezone: string): string[] {
+/**
+ * One value for each workout. Stored with an explanation as `workoutFingerprints`. Always in UTC: an
+ * athlete who travels to another time zone has not changed the workouts.
+ */
+export function fingerprintWorkouts(workouts: any[]): string[] {
   return workouts.map((workout) =>
-    createHash('sha256').update(describeWorkout(workout, timezone)).digest('hex').slice(0, 16)
+    createHash('sha256').update(describeWorkout(workout, 'UTC')).digest('hex').slice(0, 16)
   )
 }
 
@@ -83,14 +86,10 @@ export function fingerprintWorkouts(workouts: any[], timezone: string): string[]
  * alone does not make it wrong. An explanation without fingerprints counts as current: it is older
  * than those, or about nutrition.
  */
-export function describesChangedWorkout(
-  analysisData: unknown,
-  workouts: any[],
-  timezone: string
-): boolean {
+export function describesChangedWorkout(analysisData: unknown, workouts: any[]): boolean {
   const stored = (analysisData as { workoutFingerprints?: string[] } | null)?.workoutFingerprints
   if (!stored) return false
-  const current = new Set(fingerprintWorkouts(workouts, timezone))
+  const current = new Set(fingerprintWorkouts(workouts))
   return stored.some((fingerprint) => !current.has(fingerprint))
 }
 
@@ -192,7 +191,7 @@ export async function keepCurrentTrends<
     return (
       !!summary &&
       isSameScore(trend.score, metricAverage(summary, trend.metric)) &&
-      !describesChangedWorkout(trend.analysisData, workouts, timezone)
+      !describesChangedWorkout(trend.analysisData, workouts)
     )
   })
 }

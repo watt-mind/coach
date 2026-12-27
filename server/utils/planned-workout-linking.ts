@@ -809,17 +809,22 @@ export async function unlinkMovedWorkout(
   if (!plan) return null
 
   const venueStart = startAtVenue({ date: from, rawJson: rawJsonBefore ?? workout.rawJson })
-  const isOnDay = (date: Date, day = plan.date) =>
-    isOnPlanDay(
+  // A provider can correct the time zone of the venue together with the start
+  const correctedStart = rawJsonBefore === undefined ? null : startAtVenue(workout)
+  const isOnDay = (date: Date, day = plan.date) => {
+    const [start, startedAt] =
+      correctedStart && date === workout.date ? [correctedStart, date] : [venueStart, from]
+    return isOnPlanDay(
       {
         date,
-        rawJson: venueStart && {
-          startTimeOffsetInSeconds: (venueStart.getTime() - from.getTime()) / 1000
+        rawJson: start && {
+          startTimeOffsetInSeconds: (start.getTime() - startedAt.getTime()) / 1000
         }
       },
       { ...plan, date: day },
       timezone
     )
+  }
   if (!isOnDay(from) || isOnDay(workout.date)) return null
   // Plan dates are UTC midnights, so this is the next day also when the clocks change
   if (isOnDay(workout.date, new Date(plan.date.getTime() + 24 * 60 * 60 * 1000))) {

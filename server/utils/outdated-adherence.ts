@@ -51,12 +51,13 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
 type RatedWorkout = Partial<Pick<Workout, 'rpe' | 'feel' | 'sessionRpe'>>
 
 /**
- * Whether the athlete rated the workout anew. An emptied rating is no correction, as many summaries
- * have none, and neither is a session load that was first worked out from the rating.
+ * Whether the athlete replaced a rating. An emptied one is no correction, as many summaries have
+ * none, and neither is a first one: athletes often rate after the automatic analysis, which does
+ * not claim anything about it.
  */
 export function isRatedDifferently(before: RatedWorkout, after: RatedWorkout) {
   const isNewRating = (['rpe', 'feel'] as const).some(
-    (field) => after[field] != null && before[field] !== undefined && after[field] !== before[field]
+    (field) => after[field] != null && before[field] != null && after[field] !== before[field]
   )
   if (isNewRating) return true
   if (!after.sessionRpe || !before.sessionRpe) return false

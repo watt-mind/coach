@@ -66,7 +66,7 @@ async function isWorkoutChanged(userId: string, period: number, analysisData: un
   if (!(analysisData as any)?.workoutFingerprints) return false
   const timezone = await getUserTimezone(userId)
   const workouts = await getTrendWorkouts(userId, timezone, period)
-  return describesChangedWorkout(analysisData, workouts, timezone)
+  return describesChangedWorkout(analysisData, workouts)
 }
 
 export default defineEventHandler(async (event) => {

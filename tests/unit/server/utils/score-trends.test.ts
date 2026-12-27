@@ -38,14 +38,18 @@ describe('keepCurrentTrends', () => {
     }
     const explained = {
       ...trend(7, 6),
-      analysisData: { workoutFingerprints: fingerprintWorkouts([ride], 'UTC') }
+      analysisData: { workoutFingerprints: fingerprintWorkouts([ride]) }
     }
-    const keep = (workouts: any[]) => {
+    const keep = (workouts: any[], timezone = 'UTC') => {
       vi.mocked(workoutRepository.getForUser).mockResolvedValue(workouts)
-      return keepCurrentTrends('user-1', 'UTC', [explained])
+      return keepCurrentTrends('user-1', timezone, [explained])
     }
 
     await expect(keep([ride])).resolves.toEqual([explained])
+    // Their local day differs from the UTC one at any time of the day in one of these two
+    for (const zone of ['Pacific/Kiritimati', 'Etc/GMT+12']) {
+      await expect(keep([ride], zone)).resolves.toEqual([explained])
+    }
     await expect(keep([{ ...ride, title: 'New' }, ride])).resolves.toEqual([explained])
     await expect(keep([{ ...ride, title: 'Easy' }])).resolves.toEqual([])
     await expect(keep([{ ...ride, rpe: 9 }])).resolves.toEqual([])
