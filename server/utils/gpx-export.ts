@@ -44,12 +44,12 @@ export function generateGPX(
     <trkseg>`
 
   // Track Points
+  let missing = 0
   let segmentHasPoints = false
-  let gap = false
   for (let i = 0; i < latlngs.length; i++) {
     const point = latlngs[i]
     if (!point || point.length < 2) {
-      gap = true
+      missing++
       continue
     }
 
@@ -61,17 +61,18 @@ export function generateGPX(
       typeof lon !== 'number' ||
       !Number.isFinite(lon)
     ) {
-      gap = true
+      missing++
       continue
     }
 
-    // A new segment, so that no reader draws a line across the gap
-    if (gap && segmentHasPoints) {
+    // A new segment, so that no reader draws a line across the gap. A single lost point is none:
+    // recordings with a position in every other sample would fall apart into single points.
+    if (missing > 1 && segmentHasPoints) {
       gpx += `
     </trkseg>
     <trkseg>`
     }
-    gap = false
+    missing = 0
     segmentHasPoints = true
 
     const sample = gpsSampleIndices?.[i] ?? i

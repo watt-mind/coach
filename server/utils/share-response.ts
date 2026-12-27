@@ -1,4 +1,7 @@
 import { isAnalysisOutdated } from '../../shared/analysis-status'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
+import { readTarget } from '../../shared/planned-step-reading'
+import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
 import { withoutRecordFigures } from './report-records'
@@ -230,11 +233,19 @@ function chartThresholds(workout: Record<string, any>) {
     workout.createdFromSettingsSnapshot
   const profile = workout.structuredWorkout?.zoneProfileSnapshot
   const used = new Set<string>()
+  const isSwim = normalizeWorkoutSport(workout.type) === 'swim'
+  // A target that is a share of the threshold is drawn without knowing it.
+  const unitsOf = (target: any, metric: 'power' | 'heartRate', stepType: unknown) =>
+    String(readTarget(target, metric, stepType)?.units || '').toLowerCase()
   const collect = (steps: any) => {
     for (const step of Array.isArray(steps) ? steps : []) {
-      if (step?.power) used.add('ftp')
-      if (step?.heartRate) used.add('lthr').add('maxHr')
-      if (step?.pace || step?.distance) used.add('thresholdPace')
+      const powerUnits = unitsOf(step?.power, 'power', step?.type)
+      const heartRateUnits = unitsOf(step?.heartRate || step?.hr, 'heartRate', step?.type)
+      const isMaxHr = isMaxHeartRateUnit(heartRateUnits)
+      if (/^w(atts)?$|zone/.test(powerUnits)) used.add('ftp')
+      if (/^bpm$|zone/.test(heartRateUnits) || isMaxHr) used.add('lthr')
+      if (isMaxHr) used.add('maxHr')
+      if (step?.pace || (isSwim && step?.distance)) used.add('thresholdPace')
       collect(step?.steps)
     }
   }

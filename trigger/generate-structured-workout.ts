@@ -249,7 +249,7 @@ const workoutStructureSchema = {
               ramp: {
                 type: 'boolean',
                 description:
-                  'Set to TRUE if this step is a progressive ramp (e.g. Warmup 50->75%). Set to FALSE or omit for steady-state ranges (e.g. Zone 2 65-75%).'
+                  'Set to TRUE if this step is a progressive ramp (e.g. Warmup 50->75%). Set to FALSE for steady-state ranges (e.g. Zone 2 65-75%). A Warmup or Cooldown range without it is a ramp.'
               }
             }
           },
@@ -278,7 +278,7 @@ const workoutStructureSchema = {
               ramp: {
                 type: 'boolean',
                 description:
-                  'Set to TRUE if this step is a progressive ramp. Set to FALSE or omit for steady-state ranges.'
+                  'Set to TRUE if this step is a progressive ramp. Set to FALSE for steady-state ranges. A Warmup or Cooldown range without it is a ramp.'
               }
             }
           },

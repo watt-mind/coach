@@ -7,6 +7,7 @@ import {
 import { buildWatchWorkout } from '../../../../server/utils/watch-workout'
 import { resolveWorkoutChartSportSettings } from '../../../../app/utils/workoutChartContext'
 import { toThresholdShare } from '../../../../app/utils/workout-target-share'
+import { WorkoutParser } from '../../../../server/utils/workout-parser'
 import { readPlannedSteps } from '../../../../shared/planned-step-reading'
 
 const { messages } = vi.hoisted(() => ({ messages: [] as Array<{ name: string; data: any }> }))
@@ -81,6 +82,13 @@ describe('targets without a unit', () => {
       custom_target_value_high: 243
     })
     expect(send('intervals', structure)).toContain('82% LTHR')
+  })
+
+  it('reads 80 as a percentage of the threshold heart rate, as nobody trains at 80 bpm', () => {
+    const structure = ride(active({ heartRate: { value: 80 } }))
+    expect(garminSteps(structure)[0]).toMatchObject({ targetValueLow: 133, targetValueHigh: 139 })
+    expect(send('intervals', structure)).toContain('80% LTHR')
+    expect(toThresholdShare({ value: 80 }, 'heartRate', settings).value).toBeCloseTo(0.8)
   })
 
   it('reads 200 as watts for a power, in every file and in the chart', () => {
@@ -206,6 +214,35 @@ describe('ramps', () => {
     expect(text).toContain('40-60%')
     expect(text).not.toContain('ramp')
   })
+})
+
+describe('a warm-up or cool-down range that does not say whether it is a ramp', () => {
+  const power = { range: { start: 0.4, end: 0.6 }, units: '%' }
+  const structure = ride(active({ type: 'Warmup', power }), active({ type: 'Cooldown', power }))
+
+  it('is a ramp in every format, up and then down', () => {
+    expect(points(send('erg', structure)).map(([, watts]) => watts)).toEqual([100, 150, 150, 100])
+    expect(send('zwo', structure)).toMatch(
+      /<Warmup [^>]*PowerLow="0.4" PowerHigh="0.6"[^]*<Cooldown [^>]*PowerLow="0.6" PowerHigh="0.4"/
+    )
+    const text = send('intervals', structure)
+    expect(text).toContain('ramp 40-60%')
+    expect(text).toContain('ramp 60-40%')
+  })
+
+  it('is steady when it comes from Intervals.icu, which marks its ramps', () => {
+    const imported = { zoneTimes: [], ...structure }
+    expect(points(send('erg', imported)).map(([, watts]) => watts)).toEqual([125, 125, 125, 125])
+    expect(send('intervals', imported)).not.toContain('ramp')
+  })
+})
+
+it('keeps a heart rate ramp in the text of our own editor', () => {
+  const heartRate = { range: { start: 0.6, end: 0.7 }, units: 'LTHR', ramp: true }
+  const structure = ride(active({ type: 'Warmup', heartRate }))
+  const text = send('intervals', structure, 'Ride', { exactTargets: true })
+  expect(WorkoutParser.parseIntervalsICU(text)[0]!.heartRate).toEqual(heartRate)
+  expect(send('intervals', structure)).not.toContain('ramp')
 })
 
 describe('lengths', () => {

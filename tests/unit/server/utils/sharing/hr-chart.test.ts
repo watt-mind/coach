@@ -17,6 +17,14 @@ describe('buildHeartRateChartSvg', () => {
     ])
   })
 
+  it('draws one line for a sensor that reports every other second', () => {
+    const samples = Array.from({ length: 1200 }, (_, i) => (i % 2 ? null : 140 + (i % 7)))
+    const drawn = lines(buildHeartRateChartSvg(samples, size)!)
+
+    expect(drawn).toHaveLength(1)
+    expect(drawn[0]!.length).toBeLessThanOrEqual(245)
+  })
+
   it('thins a long recording without closing its gaps', () => {
     const samples = [...Array(1000).fill(120), ...Array(1000).fill(0), ...Array(1000).fill(150)]
     const [first, second, ...rest] = lines(buildHeartRateChartSvg(samples, size)!)

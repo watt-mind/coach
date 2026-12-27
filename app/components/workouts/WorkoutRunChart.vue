@@ -825,7 +825,8 @@
       readPlannedSteps(
         expandWallRests(workoutData.value?.steps, {
           thresholdPace: props.sportSettings?.thresholdPace
-        })
+        }),
+        { isImport: isIntervalsImport(getStructuredWorkoutPayload(props.workout)) }
       )
     )
   })

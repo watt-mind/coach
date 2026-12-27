@@ -97,3 +97,24 @@ describe('MiniWorkoutChart distance steps', () => {
     expect(swims[0].durationSeconds).toBeGreaterThan(60)
   })
 })
+
+it('shows the target of a set on each of its steps', async () => {
+  const wrapper = await mountSuspended(MiniWorkoutChart, {
+    props: {
+      workout: {
+        type: 'Ride',
+        structuredWorkout: {
+          steps: [
+            {
+              reps: 2,
+              power: { value: 0.9, units: '%' },
+              steps: [{ type: 'Active', durationSeconds: 60 }]
+            }
+          ]
+        }
+      }
+    } as any,
+    shallow: true
+  })
+  expect((wrapper.vm as any).chartSteps.map((s: any) => s.power?.value)).toEqual([0.9, 0.9])
+})
