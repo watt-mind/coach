@@ -196,6 +196,15 @@ const OTHER_LANGUAGE_DRINKS = [
   '牛奶',
   '豆浆',
   '\\p{L}*saft',
+  '\\p{L}*sap',
+  '\\p{L}*melk',
+  // Japanese and Chinese have no spaces between the words of a name
+  '\\p{L}*ジュース',
+  '\\p{L}*ドリンク',
+  '\\p{L}*コーヒー',
+  '\\p{L}*牛乳',
+  '\\p{L}*果汁',
+  '豆乳',
   '\\p{L}*schorle',
   'zumo',
   'jugo',
@@ -204,7 +213,6 @@ const OTHER_LANGUAGE_DRINKS = [
   'almalé',
   'gyümölcslé',
   'succo',
-  'sap',
   'сок',
   'ジュース',
   '果汁',
@@ -400,10 +408,14 @@ const MIXED_DRINKS = wordPattern([
   'sirop'
 ])
 
+/** "水500ml": Japanese and Chinese write no space between a name and its amount. */
+const spaceAmounts = (text: string) =>
+  text.replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=\d)/gu, '$1 ')
+
 /** Whether the name of an item, or a phrase, is about a drink. */
 export function namesDrink(text: string): boolean {
   // What a drink is made with does not make it solid: "tea with milk powder"
-  const name = text
+  const name = spaceAmounts(text)
     .normalize('NFC')
     .toLowerCase()
     .split(/ with /)[0]!
@@ -509,7 +521,7 @@ const DRINK_SEPARATOR_PATTERN = /\s*(?:\+|(?<!\d),|,(?!\d)|;|\n|\band\b|\bthen\b
 
 export function extractFluidIntakeMl(text: string): number {
   if (!text || typeof text !== 'string') return 0
-  const lower = text.toLowerCase()
+  const lower = spaceAmounts(text).toLowerCase()
   const segments = lower.split(DRINK_SEPARATOR_PATTERN).filter(Boolean)
   if (
     !segments.flatMap((segment) => segment.split(' with ')).some(namesDrink) &&

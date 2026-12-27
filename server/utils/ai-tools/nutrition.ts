@@ -1053,7 +1053,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
         })
       ])
-      const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || 75
+      const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || null
 
       const endDate = new Date(today)
       endDate.setUTCDate(today.getUTCDate() + days - 1)

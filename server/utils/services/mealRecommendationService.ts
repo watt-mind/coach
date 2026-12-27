@@ -48,6 +48,11 @@ export function mapWindowTypeToCatalogType(windowType?: string): string | undefi
   return base
 }
 
+/** Portions need a weight. An assumed one is marked, so that it is never told as the athlete's. */
+export function athleteWeight(weightKg?: number | null) {
+  return weightKg ? { weightKg } : { weightKg: 75, weightIsAssumed: true }
+}
+
 /** The most carbohydrate in one sitting (g/kg). */
 const SITTING_CARB_CAP_PER_KG = 2.0
 
@@ -391,9 +396,7 @@ export const mealRecommendationService = {
           foodIntolerances: toUpperStringArray(settings?.foodIntolerances),
           lifestyleExclusions: toUpperStringArray(settings?.lifestyleExclusions)
         },
-        athlete: {
-          weightKg: effectiveWeight.value || 75
-        }
+        athlete: athleteWeight(effectiveWeight.value)
       }
 
       await prisma.nutritionRecommendation.update({
@@ -585,7 +588,7 @@ export const mealRecommendationService = {
           absorptionType: template.absorptionType,
           prepMinutes: template.prepMinutes,
           reasoningText: splitRequired
-            ? `Capped to ${Math.round(carbCap)}g carbs for one sitting; ${postWorkoutDebtCarbs}g remains to place elsewhere.`
+            ? `Capped to ${Math.round(carbCap)}g carbs for one sitting${athlete.weightIsAssumed ? ` (assuming ${athlete.weightKg}kg, as no weight is set)` : ''}; ${postWorkoutDebtCarbs}g remains to place elsewhere.`
             : undefined
         })
       })
@@ -652,7 +655,7 @@ export const mealRecommendationService = {
 Generate 3 personalized meal options for an endurance athlete based on their current metabolic window.
 
 ATHLETE CONTEXT:
-- Weight: ${athlete.weightKg}kg
+- Weight: ${athlete.weightIsAssumed ? 'unknown (do not state or assume a body weight)' : `${athlete.weightKg}kg`}
 - Target Carbs for this window: ${targetCarbs}g
 - Target Protein for this window: ${targetProtein ?? 'not specified'}g
 - Target Fat for this window: ${targetFat ?? 'not specified'}g
