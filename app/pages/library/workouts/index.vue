@@ -1048,7 +1048,12 @@
 
     const query = searchQuery.value.trim().toLowerCase()
     if (query) {
-      result = result.filter((t) => matchesTemplateSearch(t, query))
+      result = result.filter((template) => {
+        const sport = workoutTypes.value.find((option) =>
+          matchesTemplateType(template.type, option.value)
+        )
+        return matchesTemplateSearch(template, query, sport?.label ?? '')
+      })
     }
 
     const language = currentDateLocale().code
