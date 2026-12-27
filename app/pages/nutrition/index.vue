@@ -68,12 +68,12 @@
           <template #strategy>
             <div class="space-y-4 pt-4">
               <UAlert
-                v-if="loadErrors.length > 0"
+                v-if="warnings.length > 0"
                 color="warning"
                 variant="soft"
                 icon="i-ph-warning-bold"
                 :title="t('load_partial_title')"
-                :description="loadErrors.join(' ')"
+                :description="warnings.join(' ')"
                 :actions="[
                   {
                     label: t('nav_refresh'),
@@ -143,7 +143,9 @@
                         @edit="editItem"
                       />
                       <USkeleton v-else-if="dayLoading" class="h-64 w-full" />
-                      <p v-else class="text-sm text-muted">{{ t('timeline_empty') }}</p>
+                      <p v-else-if="!isPartial" class="text-sm text-muted">
+                        {{ t('timeline_empty') }}
+                      </p>
                     </ClientOnly>
                   </section>
 
@@ -443,6 +445,7 @@
     settings: nutritionSettings,
     loading: dayLoading,
     error: dayError,
+    isPartial,
     timeline,
     fuelState,
     load: loadDay
@@ -454,6 +457,11 @@
   const loadingStrategy = ref(true)
   const loadingActiveFeed = ref(true)
   const loadErrors = ref<string[]>([])
+  const warnings = computed(() =>
+    isPartial.value && !dayLoading.value && !dayError.value
+      ? [...loadErrors.value, t.value('detail_partial_warning')]
+      : loadErrors.value
+  )
   const userStore = useUserStore()
   const generatingPlan = ref(false)
   const planDashboard = ref<any>(null)

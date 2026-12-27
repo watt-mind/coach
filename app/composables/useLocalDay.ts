@@ -5,8 +5,8 @@ import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
  * the tab comes back.
  */
 export function useLocalDay(onCheck?: () => void) {
-  const { formatDateUTC, getUserLocalDate } = useFormat()
-  const currentDay = () => formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd')
+  const { getUserLocalDate } = useFormat()
+  const currentDay = () => getUserLocalDate().toISOString().slice(0, 10)
   const day = ref(currentDay())
 
   function check() {

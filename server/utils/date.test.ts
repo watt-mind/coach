@@ -7,7 +7,8 @@ import {
   getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
-  resolveRelativeDateReference
+  resolveRelativeDateReference,
+  subtractCalendarMonths
 } from './date'
 
 vi.mock('./db', () => ({
@@ -152,5 +153,17 @@ describe('week days and offsets (CW-1496)', () => {
       if (serverZone === undefined) delete process.env.TZ
       else process.env.TZ = serverZone
     }
+  })
+})
+
+describe('subtractCalendarMonths', () => {
+  it('stays in the month that lacks the day', () => {
+    const before = (day: string, months: number) =>
+      subtractCalendarMonths(new Date(`${day}T00:00:00Z`), months)
+        .toISOString()
+        .slice(0, 10)
+    expect(before('2026-05-31', 3)).toBe('2026-02-28')
+    expect(before('2028-02-29', 120)).toBe('2018-02-28')
+    expect(before('2026-03-15', 3)).toBe('2025-12-15')
   })
 })

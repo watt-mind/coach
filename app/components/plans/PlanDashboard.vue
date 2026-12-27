@@ -391,6 +391,8 @@
   const { t } = useTranslate('plans')
 
   const { getUserLocalDate, timezone } = useFormat()
+  // Follows midnight, for what the page shows about today
+  const { localDay } = useAthleteDay()
 
   const props = defineProps<{
     plan: any
@@ -882,7 +884,7 @@
   const currentBlock = computed(() => {
     // Find block encompassing "today" in user's timezone
 
-    const today = getUserLocalDate()
+    const today = localDay.value
 
     const todayTime = today.getTime()
 
@@ -912,7 +914,7 @@
   )
 
   const isToday = (date: string) =>
-    new Date(date).toISOString().slice(0, 10) === getUserLocalDate().toISOString().slice(0, 10)
+    new Date(date).toISOString().slice(0, 10) === localDay.value.toISOString().slice(0, 10)
 
   const weekHeadline = computed(() => {
     const week = selectedWeek.value
@@ -963,7 +965,7 @@
   /** A week that asks for clearly more than its own target, as long as it can still be changed. */
   const weekExcess = computed(() => {
     const week = selectedWeek.value
-    if (!week || new Date(week.endDate) < getUserLocalDate()) return null
+    if (!week || new Date(week.endDate) < localDay.value) return null
     const { tss, seconds, targetTss, targetSeconds } = weekTotals.value
     const isOver = (planned: number, target: number) => target > 0 && planned > target * 1.15
     const amount = [
@@ -1387,7 +1389,7 @@
 
   /** The current block, or the first one of a plan that starts later. */
   const blockToRegenerate = computed(() => {
-    const today = getUserLocalDate().getTime()
+    const today = localDay.value.getTime()
     return [...props.plan.blocks]
       .sort((a: any, b: any) => a.order - b.order)
       .find(

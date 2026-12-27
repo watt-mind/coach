@@ -15,7 +15,7 @@ interface RecoveryReadingOptions {
 
 /** The latest recovery reading against what is usual for this athlete. */
 export function useRecoveryReading(options: () => RecoveryReadingOptions) {
-  const { getUserLocalDate } = useFormat()
+  const { today } = useLocalDay()
 
   const records = computed(() =>
     options()
@@ -30,8 +30,7 @@ export function useRecoveryReading(options: () => RecoveryReadingOptions) {
   const isFromToday = computed(
     () =>
       latest.value !== null &&
-      new Date(latest.value.date).toISOString().slice(0, 10) ===
-        getUserLocalDate().toISOString().slice(0, 10)
+      new Date(latest.value.date).toISOString().slice(0, 10) === today.value
   )
 
   function lastReadings(key: 'hrv' | 'restingHr'): number[] {

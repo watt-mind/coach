@@ -6,7 +6,10 @@ import {
   getUserTimezone,
   getStartOfDaysAgoUTC,
   getStartOfYearUTC,
-  getTimestampDateKey
+  getTimestampDateKey,
+  getStartOfLocalDateUTC,
+  getUserLocalDate,
+  subtractCalendarMonths
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { findWorkoutFtp, usesGeneralFtp } from '../../utils/workout-ftp'
@@ -136,7 +139,7 @@ export default defineEventHandler(async (event) => {
 
   // Calculate date range
   const endDate = new Date()
-  let startDate = new Date()
+  let startDate: Date
 
   const days = parseInt(query.days as string)
 
@@ -146,11 +149,10 @@ export default defineEventHandler(async (event) => {
     startDate = getStartOfYearUTC(timezone)
   } else if (query.months === '3650' || query.months === 'ALL') {
     startDate = new Date(0)
-  } else if (query.months === '730') {
-    startDate.setFullYear(startDate.getFullYear() - 10)
   } else {
-    const months = parseInt(query.months as string) || 12
-    startDate.setMonth(startDate.getMonth() - months)
+    const months = query.months === '730' ? 120 : parseInt(query.months as string) || 12
+    const day = subtractCalendarMonths(getUserLocalDate(timezone), months)
+    startDate = getStartOfLocalDateUTC(timezone, day.toISOString().slice(0, 10))
   }
 
   const ftpValidationLookbackStart = new Date(endDate)
