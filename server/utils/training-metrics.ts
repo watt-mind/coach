@@ -212,7 +212,7 @@ export async function calculateZoneDistribution(
     let seconds: number[] | null = null
     if (Array.isArray(readings) && readings.length > 0) {
       seconds = calculateZoneSeconds(time, readings, zones, isReading)
-    } else if (Array.isArray(cached) && cached.length >= 5) {
+    } else if (Array.isArray(cached) && (cached.length === zones.length || cached.length >= 5)) {
       seconds = cached as number[]
     }
     if (!seconds) return false
