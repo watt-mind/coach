@@ -662,9 +662,8 @@
                 </template>
 
                 <template #tss-cell="{ row }">
-                  <span v-if="getStressScore(row.original) || row.original.plannedTss">
-                    {{ Math.round(getStressScore(row.original) || row.original.plannedTss || 0) }}
-                    <template v-if="getStressScoreUnit(row.original) === 'TRIMP'">TRIMP</template>
+                  <span v-if="calendarText.loadText(row.original)">
+                    {{ calendarText.loadText(row.original).replace(/ TSS$/, '') }}
                   </span>
                   <span v-else class="text-muted">-</span>
                 </template>
@@ -1072,7 +1071,7 @@
   import { useStorage } from '@vueuse/core'
   import { CalendarDate, getLocalTimeZone, type DateValue } from '@internationalized/date'
   import type { CalendarActivity } from '~/types/calendar'
-  import { getStressScore, getStressScoreUnit, isOutOfTraining } from '~~/shared/training-load'
+  import { isOutOfTraining } from '~~/shared/training-load'
   import { getLinkedPlans, getWeekSummary, isWeekAhead } from '~/composables/useWeekSummary'
   import { latestWorkoutType } from '~/composables/useWorkoutTypeOptions'
   import LogActivityModal from '~/components/workouts/LogActivityModal.vue'

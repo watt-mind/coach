@@ -1,4 +1,4 @@
-import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+import { formatStressScore } from '~~/shared/training-load'
 import type { CalendarActivity } from '~/types/calendar'
 import { getCalendarActivityDateKey } from '~/utils/calendar'
 import { formatDistance } from '~/utils/metrics'
@@ -63,10 +63,9 @@ export function useCalendarActivity(zone = useAthleteDay().timezone) {
   }
 
   function loadText(activity: CalendarActivity): string {
-    const stress = getStressScore(activity) || activity.plannedTss
-    // A load that comes from TRIMP alone keeps its own unit.
-    const unit = getStressScoreUnit(activity) === 'TRIMP' ? 'TRIMP' : 'TSS'
-    return stress ? `${Math.round(stress)} ${unit}` : ''
+    if (activity.source === 'completed') return formatStressScore(activity) ?? ''
+    const stress = activity.tss ?? activity.plannedTss
+    return stress ? formatStressScore({ tss: stress })! : ''
   }
 
   /** Planned sessions have a time of day only when the athlete or the plan set one. */
