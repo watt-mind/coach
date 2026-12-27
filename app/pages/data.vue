@@ -422,7 +422,9 @@
                       {{
                         workout.completed
                           ? tr('data_status_completed', 'Completed')
-                          : tr('data_status_planned', 'Planned')
+                          : workout.completionStatus === 'SKIPPED'
+                            ? tr('today_skipped', 'Skipped')
+                            : tr('data_status_planned', 'Planned')
                       }}
                     </span>
                   </td>
@@ -656,7 +658,7 @@
                   "
                 >
                   <td class="px-4 py-3 whitespace-nowrap text-sm text-highlighted">
-                    {{ formatDate(workout.date) }}
+                    {{ formatDate(workout.date, timezone) }}
                   </td>
                   <td class="min-w-44 px-4 py-3 text-sm text-highlighted">
                     <button
@@ -982,6 +984,7 @@
   const { activityTypeLabel } = useEnumLabel()
 
   const { errorText } = useServerMessage()
+  const { timezone } = useFormat()
 
   const { t } = useTranslate('dashboard')
   const { t: te } = useTranslate('events')
@@ -1089,6 +1092,23 @@
     return getWorkoutSourceLabel({ source })
   }
 
+  /** Has a value in one of the columns of the fitness table. */
+  function hasFitnessData(day: any) {
+    return [
+      day.hrv,
+      day.restingHr,
+      day.recoveryScore,
+      day.sleepScore,
+      day.sleepHours,
+      day.spO2
+    ].some((value) => value != null)
+  }
+
+  /** The page itself, or the last one when the list became shorter meanwhile. */
+  function existingPage(page: number, total: number, itemsPerPage: number) {
+    return Math.min(page, Math.max(1, Math.ceil(total / itemsPerPage)))
+  }
+
   // The summary and the fitness table share one request for the whole history, in the reduced form:
   // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
@@ -1097,7 +1117,7 @@
       query: { allTime: true, compact: true }
     })
       // Without an id: a weight that was moved to a day without a record
-      .then((days: any[]) => days.filter((day) => day.id))
+      .then((days: any[]) => days.filter((day) => day.id && hasFitnessData(day)))
       .catch((error: unknown) => {
         wellnessRequest = null
         throw error
@@ -1145,6 +1165,7 @@
       // Fetch total count
       const { count } = await $fetch<any, string & {}>('/api/workouts/count')
       workoutsTotalItems.value = count
+      workoutsPage.value = existingPage(workoutsPage.value, count, workoutsItemsPerPage)
 
       // Fetch current page
       const offset = (workoutsPage.value - 1) * workoutsItemsPerPage
@@ -1167,6 +1188,11 @@
     try {
       const planned = await $fetch<any, string & {}>('/api/planned-workouts')
       plannedWorkoutsTotalItems.value = planned.length
+      plannedWorkoutsPage.value = existingPage(
+        plannedWorkoutsPage.value,
+        planned.length,
+        plannedWorkoutsItemsPerPage
+      )
       const start = (plannedWorkoutsPage.value - 1) * plannedWorkoutsItemsPerPage
       const end = start + plannedWorkoutsItemsPerPage
       plannedWorkouts.value = planned.slice(start, end)
@@ -1190,18 +1216,8 @@
     try {
       const wellness = await fetchAllWellness()
 
-      // Filter records that have at least some data (not all nulls)
-      const withData = wellness.filter(
-        (w: any) =>
-          w.hrv !== null ||
-          w.restingHr !== null ||
-          w.recoveryScore !== null ||
-          w.sleepScore !== null ||
-          w.sleepHours !== null
-      )
-
       // Sort by date descending
-      const sorted = withData.sort(
+      const sorted = [...wellness].sort(
         (a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()
       )
 
@@ -1235,6 +1251,11 @@
       })
       if (page !== nutritionPage.value) return
       nutritionTotalItems.value = response.total || 0
+      const lastPage = existingPage(page, nutritionTotalItems.value, nutritionItemsPerPage)
+      if (lastPage < page) {
+        nutritionPage.value = lastPage
+        return fetchNutritionData()
+      }
       nutritionData.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
@@ -1244,13 +1265,14 @@
   }
 
   // Utility functions
-  function formatDate(date: string | Date) {
+  /** Days are stored as UTC midnight; a completed workout is a moment and needs the athlete's zone. */
+  function formatDate(date: string | Date, timeZone = 'UTC') {
     const locale = tolgee.value.getLanguage() || 'en'
     return new Date(date).toLocaleDateString(locale, {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-      timeZone: 'UTC'
+      timeZone
     })
   }
 
