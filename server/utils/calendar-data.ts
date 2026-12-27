@@ -1,4 +1,4 @@
-import { getReadinessScore } from '../../shared/readiness'
+import { getReadinessScore, getReadinessStatus } from '../../shared/readiness'
 import { getReadinessHistories, getReadinessScale } from './readiness-scale'
 import { sleepQualityPercent, toSleepHours } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
@@ -850,14 +850,7 @@ export async function getCalendarDataForUser(
       readinessByDate.get(dateKey) ?? wellnessByDate.get(dateKey)?.recoveryScore ?? null
     daySummaries[dateKey] = {
       readinessScore,
-      readinessStatus:
-        readinessScore == null
-          ? 'unknown'
-          : readinessScore >= 80
-            ? 'high'
-            : readinessScore >= 60
-              ? 'moderate'
-              : 'low',
+      readinessStatus: getReadinessStatus(readinessScore).toLowerCase(),
       ...sessions,
       completedTss: completed.reduce((sum, item) => sum + getTssLoad(item), 0)
     }

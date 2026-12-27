@@ -658,6 +658,16 @@ describe('GET /api/calendar threshold milestones', () => {
     expect(wellnessByDate[athleteWeek.sunday].hoursSlept).toBe(7.5)
   })
 
+  it('labels readiness of 45 as strained like the coach list', async () => {
+    const date = new Date(athleteWeek.sunday)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValue([{ date, readiness: 45 }] as any)
+    const result = await (
+      await getHandler()
+    )({ query: { startDate: athleteWeek.sunday, endDate: athleteWeek.sunday } } as any)
+    expect(result.daySummaries[athleteWeek.sunday].readinessStatus).toBe('strained')
+  })
+
   it('uses the recorded readiness scale before falling back to recovery', async () => {
     const date = new Date(athleteWeek.sunday)
     vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
