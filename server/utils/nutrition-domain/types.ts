@@ -77,6 +77,8 @@ export interface DayCarryOver {
   /** Meals not fully digested yet, with the time they were eaten */
   meals: MealContext[]
   workouts: WorkoutEvent[]
+  /** When food was logged late in the day, for a window of the next day that had begun by then */
+  lateLogs?: Date[]
   /** Released by meals but above what the gut could take up so far */
   gutCarbs: number
   gutKcal: number

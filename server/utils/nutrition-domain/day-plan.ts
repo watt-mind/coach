@@ -1,5 +1,5 @@
 import { getCanonicalActivityType } from '../../../app/utils/activity-types'
-import { DEFAULT_SWEAT_RATE_LPH, raceFluid } from '../../../shared/race-plan'
+import { DEFAULT_SWEAT_RATE_LPH, raceFueling } from '../../../shared/race-plan'
 import { slugifySlot } from '../../../shared/window-keys'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { namesExcludedFood } from '../nutrition/dietary-constraints'
@@ -58,8 +58,9 @@ export const MAX_PLAUSIBLE_INTENSITY = 1.3
 /** Least share of the day's energy that fat keeps when an athlete eats less to lose weight. */
 const MIN_FAT_ENERGY_SHARE = 0.2
 
-/** What a day asks for in fluid (ml) besides the drinks during training. */
+/** What a day asks for in fluid (ml) and sodium (mg) besides what is taken during training. */
 const DAILY_BASE_FLUID_ML = 2000
+const DAILY_BASE_SODIUM_MG = 1000
 
 export type SportFuelingClass = 'ENDURANCE' | 'RESISTANCE' | 'LOW_INTENSITY'
 
@@ -423,6 +424,21 @@ export function resolveIntraCarbsPerHour(
   return Math.min(intraCarbLimitPerHour(profile), perHour)
 }
 
+/**
+ * Carbohydrate during a race (g), as its race plan has it. A rescue strategy and a symptom-driven
+ * reduction still lower it, nothing raises it.
+ */
+function raceCarbs(
+  race: ReturnType<typeof raceFueling>,
+  hours: number,
+  strategyOverride: string | undefined,
+  carbAdjustment: number
+) {
+  if (strategyOverride === 'TRAIN_LOW') return 0
+  const total = race.carbsTotal * Math.min(1, carbAdjustment)
+  return strategyOverride === 'LOW_FIBER_LIQUID' ? Math.min(45 * hours, total) : total
+}
+
 /** Carbohydrate before a train-low session (g). */
 const TRAIN_LOW_PRE_CARBS_G = 10
 
@@ -591,38 +607,33 @@ export function buildDayFuelingPlan(
     }
     const preTarget = Math.round(Math.min(mealCarbCap, preCarbs))
 
-    workoutWindows.push(
-      withKcal({
-        type: 'PRE_WORKOUT',
-        windowKey: `PRE_WORKOUT#${ordinal}`,
-        startTime: new Date(block.start.getTime() - preDuration * 60000).toISOString(),
-        endTime: block.start.toISOString(),
-        targetCarbs: preTarget,
-        ...(limitsMealCarbs(preStrategy, 'PRE_WORKOUT') ? { maxCarbs: preTarget } : {}),
-        targetProtein: preProtein,
-        targetFat: preFat,
-        targetFluid: 500,
-        targetSodium: 500,
-        description: preDescription,
-        status: 'PENDING',
-        plannedWorkoutId: block.workouts[0]?.id,
-        // A block-level window belongs to every session in the block, not just the first. Consumers
-        // that filter a day's windows down to one workout need all of them.
-        plannedWorkoutIds: sessionIds(block.workouts),
-        workoutTitle: blockTitle
-      } as SerializedFuelingWindow)
-    )
+    // A window of no length holds no time, so no food could ever be logged to it
+    if (preDuration > 0) {
+      workoutWindows.push(
+        withKcal({
+          type: 'PRE_WORKOUT',
+          windowKey: `PRE_WORKOUT#${ordinal}`,
+          startTime: new Date(block.start.getTime() - preDuration * 60000).toISOString(),
+          endTime: block.start.toISOString(),
+          targetCarbs: preTarget,
+          ...(limitsMealCarbs(preStrategy, 'PRE_WORKOUT') ? { maxCarbs: preTarget } : {}),
+          targetProtein: preProtein,
+          targetFat: preFat,
+          targetFluid: 500,
+          targetSodium: 500,
+          description: preDescription,
+          status: 'PENDING',
+          plannedWorkoutId: block.workouts[0]?.id,
+          // A block-level window belongs to every session in the block, not just the first. Consumers
+          // that filter a day's windows down to one workout need all of them.
+          plannedWorkoutIds: sessionIds(block.workouts),
+          workoutTitle: blockTitle
+        } as SerializedFuelingWindow)
+      )
+    }
 
     // --- INTRA, one per workout that actually needs fuelling ---
     block.workouts.forEach((workout, workoutIndex) => {
-      const perHour = resolveIntraCarbsPerHour(
-        profile,
-        workout,
-        strategyOf(workout),
-        carbAdjustment
-      )
-      const intraCarbs = Math.round(perHour * workout.durationHours)
-
       const temperatureC = extractWorkoutTemperatureC(workout)
       const sweatRate =
         profile.sweatRate && profile.sweatRate > 0
@@ -634,19 +645,26 @@ export function buildDayFuelingPlan(
             })
       const sodiumPerLiter = profile.sodiumTarget ?? 750
       const race = workout.isRace
-        ? raceFluid({
+        ? raceFueling({
             seconds: workout.durationSec,
             weightKg: profile.weight,
+            carbLimitPerHour: intraCarbLimitPerHour(profile),
             sweatRateLph: profile.sweatRate || DEFAULT_SWEAT_RATE_LPH,
             sodiumMgPerLiter: sodiumPerLiter
           })
         : null
-      const intraFluid = Math.round(
-        (race?.perHourMl.high ?? sweatRate * 1000) * workout.durationHours
+      const perHour = race
+        ? race.carbsPerHour
+        : resolveIntraCarbsPerHour(profile, workout, strategyOf(workout), carbAdjustment)
+      const intraCarbs = Math.round(
+        race
+          ? raceCarbs(race, workout.durationHours, strategyOf(workout), carbAdjustment)
+          : perHour * workout.durationHours
       )
-      const intraSodium = Math.round(
-        (race?.sodiumPerHourMg ?? sodiumPerLiter * sweatRate) * workout.durationHours
-      )
+      const fluidPerHour = race ? (race.fluidPerHourMl?.high ?? 0) : sweatRate * 1000
+      const sodiumPerHour = race ? (race.sodiumPerHourMg ?? 0) : sodiumPerLiter * sweatRate
+      const intraFluid = Math.round(fluidPerHour * workout.durationHours)
+      const intraSodium = Math.round(sodiumPerHour * workout.durationHours)
 
       intraFluidTotal += intraFluid
       intraSodiumTotal += intraSodium
@@ -659,7 +677,7 @@ export function buildDayFuelingPlan(
         return
       }
 
-      if (perHour > 0 && perHour >= intraCarbLimitPerHour(profile)) {
+      if (intraCarbs > 0 && perHour >= intraCarbLimitPerHour(profile)) {
         notes.push(
           `Intra-ride carbs capped at ${Math.round(perHour)}g/hr for ${workout.title || 'training'}.`
         )
@@ -717,26 +735,28 @@ export function buildDayFuelingPlan(
       notes.push('RESCUE PROTOCOL: Focusing on rapid protein and carb absorption with minimal fat.')
     }
 
-    const postTarget = Math.round(Math.min(mealCarbCap, postCarbs))
-    workoutWindows.push(
-      withKcal({
-        type: 'POST_WORKOUT',
-        windowKey: `POST_WORKOUT#${ordinal}`,
-        startTime: block.end.toISOString(),
-        endTime: new Date(block.end.getTime() + postDuration * 60000).toISOString(),
-        targetCarbs: postTarget,
-        ...(limitsMealCarbs(postStrategy, 'POST_WORKOUT') ? { maxCarbs: postTarget } : {}),
-        targetProtein: postProtein,
-        targetFat: postFat,
-        targetFluid: 750,
-        targetSodium: 0,
-        description: postDescription,
-        status: 'PENDING',
-        plannedWorkoutId: block.workouts[block.workouts.length - 1]?.id,
-        plannedWorkoutIds: sessionIds(block.workouts),
-        workoutTitle: blockTitle
-      } as SerializedFuelingWindow)
-    )
+    if (postDuration > 0) {
+      const postTarget = Math.round(Math.min(mealCarbCap, postCarbs))
+      workoutWindows.push(
+        withKcal({
+          type: 'POST_WORKOUT',
+          windowKey: `POST_WORKOUT#${ordinal}`,
+          startTime: block.end.toISOString(),
+          endTime: new Date(block.end.getTime() + postDuration * 60000).toISOString(),
+          targetCarbs: postTarget,
+          ...(limitsMealCarbs(postStrategy, 'POST_WORKOUT') ? { maxCarbs: postTarget } : {}),
+          targetProtein: postProtein,
+          targetFat: postFat,
+          targetFluid: 750,
+          targetSodium: 0,
+          description: postDescription,
+          status: 'PENDING',
+          plannedWorkoutId: block.workouts[block.workouts.length - 1]?.id,
+          plannedWorkoutIds: sessionIds(block.workouts),
+          workoutTitle: blockTitle
+        } as SerializedFuelingWindow)
+      )
+    }
   })
 
   // --- 3. DAILY BASE SLOTS ---
@@ -788,7 +808,8 @@ export function buildDayFuelingPlan(
   let unplacedProtein = 0
   let unplacedFat = 0
   if (reconcile) {
-    limitBaseFluid(allWindows)
+    limitBaseShare(allWindows, 'targetFluid', DAILY_BASE_FLUID_ML)
+    limitBaseShare(allWindows, 'targetSodium', DAILY_BASE_SODIUM_MG)
     unplacedCarbs = distributeCarbs(allWindows, dailyCarbs, mealCarbCap, notes)
     unplacedProtein = distributeProtein(
       allWindows,
@@ -829,7 +850,7 @@ export function buildDayFuelingPlan(
       fat: dailyFat,
       unplacedFat,
       fluid: intraFluidTotal + DAILY_BASE_FLUID_ML,
-      sodium: intraSodiumTotal + 1000,
+      sodium: intraSodiumTotal + DAILY_BASE_SODIUM_MG,
       baseCalories: breakdown.baseCalories,
       baseCaloriesMode,
       activityCalories: breakdown.activityCalories,
@@ -957,13 +978,17 @@ function distributeCarbs(
   return Math.round(Math.max(0, unplaced - heldBack))
 }
 
-/** Keeps the drinks outside of training within the day's base, however many windows share it. */
-function limitBaseFluid(windows: SerializedFuelingWindow[]) {
+/** Keeps what is taken outside of training within the day's base, however many windows share it. */
+function limitBaseShare(
+  windows: SerializedFuelingWindow[],
+  field: 'targetFluid' | 'targetSodium',
+  base: number
+) {
   const baseWindows = windows.filter((w) => w.type !== 'INTRA_WORKOUT')
-  const total = baseWindows.reduce((sum, w) => sum + w.targetFluid, 0)
-  if (total <= DAILY_BASE_FLUID_ML) return
+  const total = baseWindows.reduce((sum, w) => sum + (w[field] || 0), 0)
+  if (total <= base) return
   baseWindows.forEach((w) => {
-    w.targetFluid = Math.floor((w.targetFluid * DAILY_BASE_FLUID_ML) / total / 10) * 10
+    w[field] = Math.floor(((w[field] || 0) * base) / total / 10) * 10
   })
 }
 

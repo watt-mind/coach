@@ -96,6 +96,9 @@ export const MAX_ASSUMED_INTAKE_SCALE = 1.25
 /** How close to a meal slot a logged item must be to stand for that meal. */
 const MEAL_LOG_WINDOW_MS = 2 * 60 * 60 * 1000
 
+/** The longest a pre-workout window can begin before its session. */
+const MAX_WINDOW_LEAD_MS = 4 * 60 * 60 * 1000
+
 /** Differences between a day total and its items below this are rounding, not food. */
 const MIN_UNITEMIZED_KCAL = 20
 const MIN_UNITEMIZED_CARBS_G = 5
@@ -409,7 +412,7 @@ export function calculateGlycogenState(
   const baselinePct = resolveStartingGlycogenPercentage(startingPercentage, metabolicFloor)
   let currentGrams = C_cap * (baselinePct / 100)
 
-  const targetCarbs = nutritionRecord.carbsGoal || 300
+  const targetCarbs = nutritionRecord.carbsGoal ?? 300
 
   let absorbedUntilNow = 0
   const mealTypes = ['breakfast', 'lunch', 'dinner', 'snacks']
@@ -575,8 +578,9 @@ export function simulateEnergyDay(
   const C_cap = resolveGlycogenCapacityG(settings)
   const metabolicFloor = settings?.metabolicFloor || 0.6
 
+  // A goal of zero is a real one: a day locked by hand can ask for no carbohydrate
   const effectiveCarbsGoal =
-    nutritionRecord.carbsGoal || (settings?.fuelState1Min ? settings.fuelState1Min * weight : 300)
+    nutritionRecord.carbsGoal ?? (settings?.fuelState1Min ? settings.fuelState1Min * weight : 300)
 
   // The metabolic floor is a default for days the chain knows nothing about, not a correction to
   // apply to a value it does know. It used to be forced on any starting value at or below zero,
@@ -688,6 +692,7 @@ export function simulateEnergyDay(
           // The meal before a session just after midnight starts on the day before, which knows
           // nothing of this plan
           time: new Date(Math.max(new Date(window.startTime).getTime(), dayStart.getTime())),
+          startTime: new Date(window.startTime),
           endTime: new Date(window.endTime),
           name: window.type,
           type: window.type,
@@ -884,11 +889,20 @@ export function simulateEnergyDay(
         (other) => other.type === 'DAILY_BASE' && mealTypeForSlotName(other.slotName) === slotType
       ).length === 1
 
+    // Food for this window that was logged before midnight, so the day before has counted it
+    const loggedDayBefore =
+      cand.startTime < dayStart &&
+      (options.carryOver?.lateLogs ?? []).some(
+        (time) => time >= cand.startTime && time < cand.endTime
+      )
+
     // Food for a session is eaten all through it
     const eatenDuring = (m: any) =>
       cand.type === 'INTRA_WORKOUT' && m.time >= windowStartTime && m.time <= cand.endTime
 
     const hasRealLog = actualMeals.some((m) => {
+      // What was eaten around a session is not the food for during it
+      if (cand.type === 'INTRA_WORKOUT' && !eatenDuring(m)) return false
       // Water says nothing about food. Only a drink logged as breakfast, lunch or dinner fills its
       // own slot.
       if (m.isHydrationEntry) return false
@@ -930,16 +944,17 @@ export function simulateEnergyDay(
       return
     }
 
-    if (!hasRealLog && !hasBetterSynthetic) addPlannedMeal(cand, hasPassed, isExpected)
+    if (!hasRealLog && !loggedDayBefore && !hasBetterSynthetic) {
+      addPlannedMeal(cand, hasPassed, isExpected)
+    }
 
     // In a session that is still going on, the rest of its food is yet to come
     if (hasRealLog && hasPassed && cand.endTime > now) {
       const eaten = actualMeals.filter(eatenDuring)
       const carbs = eaten.reduce((sum, m) => sum + Number(m.totalCarbs), 0)
       const kcal = eaten.reduce((sum, m) => sum + Number(m.totalKcal), 0)
-      if (carbs > 0 && carbs < cand.targetCarbs) {
-        addPlannedMeal(cand, false, false, { carbs, kcal }, now)
-      }
+      // Its drinks too, even with all of its carbohydrate already taken
+      if (eaten.length > 0) addPlannedMeal(cand, false, false, { carbs, kcal }, now)
     }
   })
 
@@ -1248,6 +1263,10 @@ export function simulateEnergyDay(
           provenance: meal.provenance
         })),
       workouts: activeWorkouts.filter((w) => w.end > dayEnd),
+      lateLogs: actualMeals
+        .filter((m) => !m.isHydrationEntry && !m.isEmptyDrink)
+        .map((m) => m.time)
+        .filter((time) => time.getTime() >= dayEnd.getTime() - MAX_WINDOW_LEAD_MS),
       gutCarbs: carriedGramsIn,
       gutKcal: carriedKcalIn
     }

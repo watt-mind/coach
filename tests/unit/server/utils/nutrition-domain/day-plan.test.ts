@@ -606,7 +606,8 @@ describe('daily targets on any day (CW-1391)', () => {
     expect(build({}).dailyTotals.fuelState).toBe(1)
     expect(build({ fuelState1Trigger: 0 }).dailyTotals.fuelState).toBe(2)
     expect(minutesBefore(build({}))).toEqual([90])
-    expect(minutesBefore(build({ preWorkoutWindow: 0 }))).toEqual([0])
+    // Zero turns the meal off, it does not fall back to the default length
+    expect(minutesBefore(build({ preWorkoutWindow: 0 }))).toEqual([])
   })
 })
 
@@ -747,5 +748,50 @@ describe('energy of a rest day (CW-1480)', () => {
       fuelState1Max: 9
     })
     expect(calories).toBeGreaterThan(1590)
+  })
+})
+
+describe('windows against the daily targets (CW-1485)', () => {
+  const at = (id: string, hour: string, extra: object = {}) =>
+    workout({ id, startTime: new Date(`2026-07-21T${hour}:00:00.000Z`), ...extra })
+  const build = (workouts: any[], extra: Partial<FuelingProfile> = {}) =>
+    buildDayFuelingPlan({ ...profile, sweatRate: 0.8, ...extra }, workouts, {
+      date: DAY,
+      mealSlots
+    })
+  const during = (plan: ReturnType<typeof build>) =>
+    plan.windows.find((w) => w.type === 'INTRA_WORKOUT')
+
+  it.each([0.5, 1, 2])('fuels a race of %s h as its race plan does', (hours) => {
+    const race = at('a', '09', {
+      durationSec: hours * 3600,
+      isRace: true,
+      strategyOverride: 'HIGH_CARB'
+    })
+    const card = raceFueling({
+      seconds: hours * 3600,
+      weightKg: 80,
+      carbLimitPerHour: 90,
+      sweatRateLph: 0.8,
+      sodiumMgPerLiter: 750
+    })
+    const plan = build([race])
+    expect(during(plan)?.targetCarbs ?? 0).toBe(card.carbsTotal)
+    expect(during(plan)?.targetFluid ?? 0).toBe((card.fluidPerHourMl?.high ?? 0) * hours)
+    expect(during(plan)?.targetSodium ?? 0).toBe((card.sodiumPerHourMg ?? 0) * hours)
+  })
+
+  it('keeps the meals of several sessions within the sodium of the day', () => {
+    const plan = build([at('a', '08'), at('b', '12'), at('c', '16')])
+    expect(plan.windows.filter((w) => w.type === 'PRE_WORKOUT')).toHaveLength(3)
+    const total = plan.windows.reduce((sum, w) => sum + (w.targetSodium || 0), 0)
+    expect(total).toBeLessThanOrEqual(plan.dailyTotals.sodium)
+    expect(total).toBeGreaterThan(plan.dailyTotals.sodium - 50)
+  })
+
+  it('plans no window of no length', () => {
+    const plan = build([at('a', '09')], { preWorkoutWindow: 0, postWorkoutWindow: 0 })
+    expect(plan.windows.filter((w) => /PRE|POST/.test(w.type))).toEqual([])
+    expect(plan.windows.reduce((sum, w) => sum + w.targetCarbs, 0)).toBe(plan.dailyTotals.carbs)
   })
 })

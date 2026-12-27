@@ -82,8 +82,11 @@ function storeSymptoms(...events: { category: string; severity: number; timestam
 }
 
 function storePlanned(...workouts: ReturnType<typeof planned>[]) {
-  vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) =>
-    workouts.filter((w) => w.date >= where.date.gte && w.date <= where.date.lte)) as any)
+  // The race loader asks for its days as one of two alternatives
+  vi.mocked(prisma.plannedWorkout.findMany).mockImplementation((async ({ where }: any) => {
+    const { gte, lte } = where.date ?? where.OR[0].date
+    return workouts.filter((w) => w.date >= gte && w.date <= lte)
+  }) as any)
   vi.mocked(plannedWorkoutRepository.list).mockImplementation((async (
     _userId: string,
     options: { startDate: Date; endDate: Date }
@@ -183,6 +186,20 @@ describe('day plan and simulation agree (CW-1290)', () => {
     it('is not counted next to the planned workout for it', async () => {
       storePlanned(planned('long run', '08:00', { type: 'Run', durationSec: 4 * 3600 }))
       expect(during(await planFor(DAY)).map((w: any) => w.workoutTitle)).toEqual(['long run'])
+    })
+
+    it('fuels that workout as the race', async () => {
+      storePlanned(planned('long run', '08:00', { type: 'Run', durationSec: 4 * 3600 }))
+      const asRace = during(await planFor(DAY))[0]
+      vi.mocked(prisma.event.findMany).mockResolvedValue([])
+      const asTraining = during(await planFor(DAY))[0]
+
+      expect(asTraining.targetFluid).toBeGreaterThan(asRace.targetFluid)
+      vi.mocked(prisma.event.findMany).mockResolvedValue([race] as any)
+      const { points } = await metabolicService.getDailyTimeline('user-1', DAY, 60, 0, new Date())
+      const inSession = points.find((p: any) => String(p.event).includes('Planned INTRA_WORKOUT'))
+      // The drinks of a meal at the same hour are in the same point
+      expect(inSession!.eventFluid).toBeLessThan(asTraining.targetFluid)
     })
   })
 

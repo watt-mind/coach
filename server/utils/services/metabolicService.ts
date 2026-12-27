@@ -49,7 +49,7 @@ import {
 import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
 import { eatingDateKey } from '../nutrition/eating-day'
-import { loadRaceSessions } from '../nutrition/race-sessions'
+import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
 import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
 import {
   CARB_LOADING_DAYS,
@@ -494,7 +494,10 @@ export const metabolicService = {
       loadRaceSessions(userId, date, date, timezone)
     ])
 
-    return selectRelevantWorkouts(completed, [...planned, ...races])
+    return selectRelevantWorkouts(markRaces(completed, races), [
+      ...markRaces(planned, races),
+      ...races
+    ])
   },
 
   /**
@@ -769,13 +772,13 @@ export const metabolicService = {
         }),
         loadRaceSessions(userId, from, to, timezone)
       ])
-      const completedByDate = groupByKey((completed ?? []) as any[], (w) =>
+      const completedByDate = groupByKey(markRaces((completed ?? []) as any[], races), (w) =>
         getTimestampDateKey(w.date, timezone)
       )
       return {
         completedByDate,
         plannedByDate: withoutMissedSessions(
-          groupByKey([...((planned ?? []) as any[]), ...races], (w) =>
+          groupByKey([...markRaces((planned ?? []) as any[], races), ...races], (w) =>
             formatDateUTC(new Date(w.date))
           ),
           completedByDate,
@@ -1414,7 +1417,7 @@ export const metabolicService = {
     }
 
     const completedByDate = new Map<string, any[]>()
-    for (const workout of allWorkouts) {
+    for (const workout of markRaces(allWorkouts, races)) {
       const key = getDateKey(workout.date, athlete.timezone)
       const bucket = completedByDate.get(key)
       if (bucket) bucket.push(workout)
@@ -1422,7 +1425,7 @@ export const metabolicService = {
     }
 
     const plannedByDate = new Map<string, any[]>()
-    for (const planned of [...allPlanned, ...races]) {
+    for (const planned of [...markRaces(allPlanned, races), ...races]) {
       const key = formatDateUTC(new Date(planned.date))
       const bucket = plannedByDate.get(key)
       if (bucket) bucket.push(planned)
@@ -2031,7 +2034,7 @@ export const metabolicService = {
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) - otherwise a late-night or early-morning session shifts
     // onto the wrong day's glycogen simulation.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: a day that has already ended is reconstructed from what actually happened, not from a
     // session that was planned but never completed - the same policy `finalizeDay` and
     // `getDailyTimeline` use for a past day. Only today-or-later keeps planned-but-uncompleted
@@ -2039,8 +2042,9 @@ export const metabolicService = {
     // happened yet.
     // PlannedWorkout.date is a @db.Date column (a calendar date, not a timestamp), so it is
     // already keyed by day and does not need timezone conversion.
-    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
-      formatDateUTC(p.date)
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
     )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)
@@ -2273,7 +2277,7 @@ export const metabolicService = {
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
-        isRace: isRace(completed.type, completed.plannedWorkout?.category)
+        isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category)
       })
     }
 
@@ -2544,9 +2548,13 @@ export const metabolicService = {
       loadRaceSessions(userId, targetDateStart, lastDate, timezone)
     ])
     const now = new Date()
-    const completedByDate = groupByKey(allCompleted, (w) => getTimestampDateKey(w.date, timezone))
+    const completedByDate = groupByKey(markRaces(allCompleted, races), (w) =>
+      getTimestampDateKey(w.date, timezone)
+    )
     const plannedByDate = withoutMissedSessions(
-      groupByKey([...(allPlanned as any[]), ...races], (w) => formatDateUTC(w.date)),
+      groupByKey([...markRaces(allPlanned as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -2730,11 +2738,13 @@ export const metabolicService = {
           )
         : rawPlannedWorkouts
 
-    const completedByDate = groupByKey(completedWorkouts as any[], (w) =>
+    const completedByDate = groupByKey(markRaces(completedWorkouts as any[], races), (w) =>
       getTimestampDateKey(w.date, timezone)
     )
     const plannedByDate = withoutMissedSessions(
-      groupByKey([...(plannedWorkouts as any[]), ...races], (w) => formatDateUTC(w.date)),
+      groupByKey([...markRaces(plannedWorkouts as any[], races), ...races], (w) =>
+        formatDateUTC(w.date)
+      ),
       completedByDate,
       getUserLocalDate(timezone, now)
     )
@@ -3095,10 +3105,11 @@ export const metabolicService = {
 
     // CW-84: Workout.date is a real timestamp, so it must be bucketed by the user's local
     // calendar day (not the UTC date) to line up with the day-by-day simulation below.
-    allWorkouts.forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
+    markRaces(allWorkouts, races).forEach((w) => addWorkout(w, getDateKey(w.date, timezone)))
     // CW-76: match `getWaveRange` — skip planned-but-uncompleted ghost sessions on past days.
-    for (const [key, planned] of groupByKey([...(allPlanned as any[]), ...races], (p) =>
-      formatDateUTC(p.date)
+    for (const [key, planned] of groupByKey(
+      [...markRaces(allPlanned as any[], races), ...races],
+      (p) => formatDateUTC(p.date)
     )) {
       const recorded = workoutsByDate.get(key) || []
       unrecordedSessions(recorded, planned)
