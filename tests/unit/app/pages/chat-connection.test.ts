@@ -413,7 +413,7 @@ it('moves the room of the latest message to the top with that message as its pre
     { ...room('new', HOUR), lastMessage: { content: 'Newer chat' } },
     { ...room('old', 5 * HOUR), lastMessage: { content: 'Old answer' } }
   ]
-  const old = { id: 'm1', senderId: 'ai_agent', content: 'Old answer' }
+  const old = { id: 'm1', role: 'assistant', content: 'Old answer' }
   history.old = [{ ...old, createdAt: new Date(Date.now() - 5 * HOUR).toISOString() }]
   const { vm } = await openPage({ room: 'old' })
   expect(vm.currentRoomId).toBe('old')
@@ -422,12 +422,19 @@ it('moves the room of the latest message to the top with that message as its pre
   const createdAt = new Date().toISOString()
   history.old = [
     ...history.old!,
-    { id: 'm2', senderId: 'athlete', content: 'And today?', createdAt },
-    { id: 'm3', senderId: 'ai_agent', content: '', createdAt }
+    {
+      id: 'm2',
+      role: 'user',
+      content: 'And today?',
+      createdAt,
+      metadata: { senderId: 'athlete' }
+    },
+    // The server sends an answer without text yet as a space
+    { id: 'm3', role: 'assistant', content: ' ', createdAt }
   ]
   await vm.loadMessages('old', { silent: true })
   expect(vm.rooms.map((entry: any) => entry.roomId)).toEqual(['old', 'new'])
-  expect(vm.rooms[0].lastMessage.content).toBe('And today?')
+  expect(vm.rooms[0].lastMessage).toMatchObject({ content: 'And today?', senderId: 'athlete' })
 
   history.old[2].content = 'Rest today.'
   await vm.loadMessages('old', { silent: true })

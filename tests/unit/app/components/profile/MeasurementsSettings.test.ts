@@ -148,6 +148,28 @@ it('gives two names that lead to the same key separate histories', async () => {
   wrapper.unmount()
 })
 
+it('reads the names in use before it saves a custom one after a failed load', async () => {
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({
+      items: [],
+      latestByMetric: { 'custom:arm_l': { metricKey: 'custom:arm_l', displayName: 'Arm-L' } }
+    })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  await vi.waitFor(() => expect(vm.loadFailed).toBe(true))
+  vm.selectedMetric = 'custom'
+  vm.customName = 'Arm L'
+  vm.value = 30
+  await vm.saveMeasurement()
+
+  const post = fetch.mock.calls.find((call: any[]) => call[1]?.method === 'POST')
+  expect(post?.[1].body.metricKey).toBe('custom:arm_l_2')
+  wrapper.unmount()
+})
+
 it('sends an entry again with its id and locks the form while saving', async () => {
   let fail: (error: Error) => void = () => {}
   const fetch = vi.fn((_url: string, options?: any) =>

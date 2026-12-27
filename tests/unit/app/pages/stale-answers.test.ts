@@ -297,6 +297,27 @@ describe('plan pages that cannot load (CW-1343)', () => {
     expect(page.filteredPlans).toEqual([])
   })
 
+  it('shows both libraries in full, whatever folder was stored for one of them', async () => {
+    localStorage.setItem('library-source:plan-library', 'all')
+    localStorage.setItem('training-plan-folders:scope:plan-library', 'f1')
+    const folder = { id: 'f1', parentId: null, name: 'Base', children: [] }
+    const fetchMock = vi.fn((url: string, _options?: any) =>
+      Promise.resolve(url === '/api/library/plan-folders' ? { tree: [folder], flat: [folder] } : [])
+    )
+    vi.stubGlobal('$fetch', fetchMock)
+    clearNuxtData()
+    const coaching = useCoachingStore()
+    coaching.actingAsUserId = 'athlete-1'
+    try {
+      await mount(PlanLibraryPage)
+      const lists = fetchMock.mock.calls.filter(([url]) => url === '/api/library/plans')
+      expect(lists.at(-1)?.[1].query).toMatchObject({ scope: 'all', folderId: undefined })
+    } finally {
+      localStorage.clear()
+      coaching.actingAsUserId = null
+    }
+  })
+
   it('keeps the past plan opened last, whatever answers later', async () => {
     const first = deferred()
     let fail!: (error: unknown) => void

@@ -59,7 +59,7 @@
           >
             <div class="flex items-center gap-3">
               <span class="text-sm font-medium text-highlighted">{{ item.ingredient }}</span>
-              <span class="ml-auto whitespace-nowrap text-sm tabular-nums text-default">
+              <span class="ml-auto text-right text-sm tabular-nums text-default">
                 {{ formatGroceryQuantity(item) }}{{ item.unit ? ` ${item.unit}` : '' }}
               </span>
             </div>

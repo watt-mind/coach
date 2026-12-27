@@ -298,4 +298,19 @@ describe('GET /api/library/plans?folderId', () => {
       in: ['parent', 'child', 'grandchild']
     })
   })
+
+  it('answers when folders are moved into each other', async () => {
+    vi.mocked(prisma.teamMember.findMany).mockResolvedValue([])
+    vi.mocked(prisma.trainingPlan.findMany).mockResolvedValue([])
+    vi.mocked(prisma.trainingPlanFolder.findMany).mockResolvedValue([
+      { id: 'a', parentId: 'b' },
+      { id: 'b', parentId: 'a' }
+    ] as any)
+
+    await callHandler(await getHandler(), { folderId: 'a' }, { id: 'user-b' })
+
+    expect(vi.mocked(prisma.trainingPlan.findMany).mock.lastCall![0]!.where!.folderId).toEqual({
+      in: ['a', 'b']
+    })
+  })
 })
