@@ -147,3 +147,12 @@ it('gives the weekly summary what became of the planned sessions', async () => {
   expect(prompt).toContain('- SICK, 2026-12-23: Flu')
   expect(scores.required).toContain('consistency')
 })
+
+it('does not grade consistency against a calendar note', async () => {
+  planned.mockResolvedValueOnce([
+    { type: 'Note', title: 'Remember shoes', date: new Date(), completedWorkouts: [] }
+  ])
+  const { prompt, scores } = await summary()
+  expect(prompt).toContain('No sessions were planned')
+  expect(scores.required).not.toContain('consistency')
+})

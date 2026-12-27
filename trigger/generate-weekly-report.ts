@@ -22,6 +22,7 @@ import {
 } from '../server/utils/date'
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { filterGoalsForContext } from '../server/utils/goal-context'
+import { isPlannedNote } from '../shared/planned-note'
 import { resolveGoalCurrentValue } from '../shared/goal-current-value'
 import { describeGoalRaces, goalRaces } from '../server/utils/event-schedule'
 import {
@@ -100,6 +101,7 @@ async function loadSchedule(userId: string, firstDay: Date, today: Date, since: 
         date: true,
         title: true,
         type: true,
+        category: true,
         durationSec: true,
         tss: true,
         completed: true,
@@ -119,9 +121,14 @@ async function loadSchedule(userId: string, firstDay: Date, today: Date, since: 
       select: { changes: true }
     })
   ])
-  const sessions = planned.filter(({ type, trainingWeek }) => {
-    const plan = trainingWeek?.block.plan
-    return type !== 'Rest' && !plan?.isTemplate && plan?.status !== 'DRAFT'
+  const sessions = planned.filter((session) => {
+    const plan = session.trainingWeek?.block.plan
+    return (
+      !isPlannedNote(session) &&
+      session.type !== 'Rest' &&
+      !plan?.isTemplate &&
+      plan?.status !== 'DRAFT'
+    )
   })
   const moves = proposals
     .flatMap(({ changes }) => changes as unknown as PlanChange[])
