@@ -10,6 +10,11 @@ vi.mock('../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn().mockResolvedValue({ id: 'redis:run-1' })
 }))
 
+const analysis = vi.hoisted(() => ({ isEnabled: vi.fn(async () => false) }))
+vi.mock('../../../../server/utils/workout-analysis-enqueue', () => ({
+  isAutomaticWorkoutAnalysisEnabled: analysis.isEnabled
+}))
+
 vi.mock('../../../../server/utils/ingestion-settings', () => ({
   shouldAutoDeduplicateWorkoutsAfterIngestion: vi.fn().mockResolvedValue(true)
 }))
@@ -70,5 +75,17 @@ describe('triggerWorkoutDeduplicationIfEnabled', () => {
 
     expect(triggered).toBe(false)
     expect(dispatchTask).not.toHaveBeenCalled()
+  })
+
+  it('still looks for workouts to analyze when only deduplication is disabled', async () => {
+    vi.mocked(shouldAutoDeduplicateWorkoutsAfterIngestion).mockResolvedValue(false)
+    analysis.isEnabled.mockResolvedValueOnce(true)
+
+    expect(await triggerWorkoutDeduplicationIfEnabled(userId)).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledExactlyOnceWith(
+      'deduplicate-workouts',
+      { userId, dryRun: false, analysisOnly: true },
+      expect.objectContaining({ debounce: { key: userId, delaySec: 30 } })
+    )
   })
 })

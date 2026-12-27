@@ -6,6 +6,7 @@ import { findThresholdTarget, isFromOtherSport, readStoredThreshold } from '../t
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
+import { isRecentForNotices } from '../workout-notice-age'
 import { logger } from '@trigger.dev/sdk/v3'
 import { workoutStreamRepository } from '../repositories/workoutStreamRepository'
 import { formatPromptPace } from '../ai-prompt-format'
@@ -29,6 +30,14 @@ import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
  * blanket pessimism applied equally to real threshold efforts and to easy runs.
  */
 export const THRESHOLD_PACE_PEAK_DURATION_SEC = 2400
+
+/** The length of the effort that each threshold is read from. A max HR is a single peak. */
+const PEAK_DURATION_MINUTES = {
+  LTHR: 20,
+  FTP: 20,
+  MAX_HR: undefined,
+  THRESHOLD_PACE: THRESHOLD_PACE_PEAK_DURATION_SEC / 60
+}
 
 /**
  * Share of the peak window's samples that must carry a usable reading before the
@@ -544,7 +553,8 @@ export const thresholdDetectionService = {
               // The non-circular reference a first max-HR nomination is
               // measured against (CW-446); without it nothing is nominated.
               dob: true,
-              distanceUnits: true
+              distanceUnits: true,
+              createdAt: true
             }
           }
         }
@@ -576,6 +586,8 @@ export const thresholdDetectionService = {
     }
 
     const castWorkout = workout as any
+    // The recommendation still waits in the app for what an import of older days brings
+    const announces = !dryRun && !noNotify && isRecentForNotices(workout, workout.user?.createdAt)
 
     const results = {
       lthr: null as { old: number; new: number; detected: boolean } | null,
@@ -701,12 +713,12 @@ export const thresholdDetectionService = {
             sportName,
             workout.date,
             prisma,
-            noNotify,
+            !announces,
             undefined,
             sportSettings?.id,
             workout.type
           )
-          if (isRecommended) {
+          if (announces && isRecommended) {
             const workoutLabel = workout.title || workout.type || 'workout'
             await createUserNotification(workout.userId, {
               title: sportName
@@ -813,13 +825,13 @@ export const thresholdDetectionService = {
               sportName,
               workout.date,
               prisma,
-              noNotify,
+              !announces,
               undefined,
               sportSettings?.id,
               workout.type
             )
 
-            if (!noNotify && isRecommended) {
+            if (announces && isRecommended) {
               await createUserNotification(workout.userId, {
                 title: sportName
                   ? `New Heart Rate Threshold Detected (${sportName})`
@@ -910,13 +922,13 @@ export const thresholdDetectionService = {
               sportName,
               workout.date,
               prisma,
-              noNotify,
+              !announces,
               undefined,
               sportSettings?.id,
               workout.type
             )
 
-            if (!noNotify && isRecommended) {
+            if (announces && isRecommended) {
               await createUserNotification(workout.userId, {
                 title: sportName ? `New ${sportName} FTP Detected` : 'New FTP Detected',
                 message: hasPreviousValue(currentFtp)
@@ -1061,11 +1073,11 @@ export const thresholdDetectionService = {
               'THRESHOLD_PACE',
               effectiveOldPace || 0,
               detectedPacePerKm,
-              peak40mPace,
+              detectedPacePerKm,
               sportName,
               workout.date,
               prisma,
-              noNotify,
+              !announces,
               workout.user?.distanceUnits,
               sportSettings?.id,
               workout.type
@@ -1082,6 +1094,24 @@ export const thresholdDetectionService = {
     }
 
     return results
+  },
+
+  /**
+   * For a workout that just got its first recording: an analysis that finished before it arrived
+   * found no thresholds. One that is still to finish looks for them itself. Never throws.
+   */
+  async detectFromLateStreams(workoutId: string): Promise<void> {
+    try {
+      const workout = await globalPrisma.workout.findUnique({
+        where: { id: workoutId },
+        select: { aiAnalysisStatus: true }
+      })
+      // The first power of a recording marks a finished analysis as outdated
+      if (!['COMPLETED', 'OUTDATED'].includes(workout?.aiAnalysisStatus ?? '')) return
+      await this.detectThresholdIncreases(workoutId)
+    } catch (error) {
+      console.error('[ThresholdDetection] Failed to check a late recording', { workoutId, error })
+    }
   },
 
   /**
@@ -1394,6 +1424,7 @@ export const thresholdDetectionService = {
           newValue,
           unit,
           peakValue,
+          peakDurationMinutes: PEAK_DURATION_MINUTES[metric],
           sportProfileName: sportName || undefined
         })
       } catch (err) {

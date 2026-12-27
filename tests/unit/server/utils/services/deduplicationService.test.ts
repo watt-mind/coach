@@ -72,6 +72,34 @@ describe('deduplicationService.areDuplicates', () => {
     ).toBe(expected)
   })
 
+  it.each([
+    ['two rides of clearly different distances back to back', '08:05:00', 2500, 'strava', false],
+    ['the same distance after a clock that is wrong', '08:05:00', 2060, 'strava', true],
+    ['a distance that differs during the first ride', '08:03:00', 2500, 'strava', true],
+    ['a missing distance', '08:05:00', null, 'strava', true],
+    ['an entry logged by hand', '08:05:00', 2500, 'manual', true]
+  ])('compares short rides: %s', (_name, time, distanceMeters, source, expected) => {
+    const first = {
+      id: 'a',
+      source: 'intervals',
+      externalId: 'a',
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters: 2000,
+      date: new Date('2026-05-03T08:00:00Z')
+    }
+    const second = {
+      ...first,
+      id: 'b',
+      source,
+      externalId: 'b',
+      distanceMeters,
+      date: new Date(`2026-05-03T${time}Z`)
+    }
+    expect(deduplicationService.areDuplicates(first, second)).toBe(expected)
+    expect(deduplicationService.areDuplicates(second, first)).toBe(expected)
+  })
+
   describe('sessions of one FIT file', () => {
     const at = (minute: number) => new Date(Date.UTC(2026, 4, 3, 8, minute))
     const session = (n: number, type: string, minute: number, minutes: number) => ({

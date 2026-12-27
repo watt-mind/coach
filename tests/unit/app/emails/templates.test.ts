@@ -57,6 +57,24 @@ describe('email templates', () => {
     expect(text).toContain('TSS')
   })
 
+  it.each([
+    [40, 'Detected Peak 40-minute effort: 4:10/km'],
+    [undefined, 'Detected Peak: 4:10/km']
+  ])('ThresholdUpdateDetected names an effort of %s minutes', async (minutes, expected) => {
+    const result = await render('ThresholdUpdateDetected.vue', {
+      workoutTitle: 'Long Run',
+      metricLabel: 'Threshold Pace',
+      oldValue: '4:46',
+      newValue: '4:10',
+      unit: '/km',
+      peakValue: '4:10',
+      peakDurationMinutes: minutes
+    })
+
+    const text = result.html.replace(/<!--.*?-->|<[^>]*>/gs, '').replace(/\s+/g, ' ')
+    expect(text).toContain(expected)
+  })
+
   it('DailyRecommendation snapshot + unsubscribe footer', async () => {
     const result = await render('DailyRecommendation.vue', {
       name: 'Alex Athlete',
