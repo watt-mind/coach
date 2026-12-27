@@ -92,16 +92,49 @@ const metricSchema = {
   required: ['executive_summary', 'sections']
 }
 
-function buildMetricsSchema(metrics: string[]) {
+// Shown by Nutrition History and the score dialog.
+const nutritionMetricSchema = {
+  type: 'object',
+  properties: {
+    ...metricSchema.properties,
+    recommendations: {
+      type: 'array',
+      description: '1-2 actionable recommendations for this metric',
+      items: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: 'Short recommendation title (max 80 characters)',
+            maxLength: 80
+          },
+          description: {
+            type: 'string',
+            description: 'One concrete step, 1-2 sentences (max 300 characters)',
+            maxLength: 300
+          },
+          priority: { type: 'string', enum: ['high', 'medium', 'low'] }
+        },
+        required: ['title', 'description', 'priority']
+      }
+    }
+  },
+  required: [...metricSchema.required, 'recommendations']
+}
+
+function buildMetricsSchema(metrics: string[], schema: object) {
   return {
     type: 'object',
-    properties: Object.fromEntries(metrics.map((metric) => [metric, metricSchema])),
+    properties: Object.fromEntries(metrics.map((metric) => [metric, schema])),
     required: metrics
   }
 }
 
-export const nutritionScoreExplanationSchema = buildMetricsSchema(NUTRITION_METRICS)
-export const workoutScoreExplanationSchema = buildMetricsSchema(WORKOUT_METRICS)
+export const nutritionScoreExplanationSchema = buildMetricsSchema(
+  NUTRITION_METRICS,
+  nutritionMetricSchema
+)
+export const workoutScoreExplanationSchema = buildMetricsSchema(WORKOUT_METRICS, metricSchema)
 
 function getMetricDisplayName(type: string, metric: string): string {
   const nutritionNames: Record<string, string> = {
@@ -167,7 +200,8 @@ ${NUTRITION_METRICS.map((m) => `- ${getMetricDisplayName('nutrition', m)} (Key: 
 
 For each metric, provide:
 1. An executive summary (2-3 sentences)
-2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)`
+2. Detailed analysis sections with status (excellent, good, moderate, needs_improvement)
+3. 1-2 actionable recommendations with a priority (high, medium, low)`
 
   let usageId: string | undefined
   const analysis = await generateStructuredAnalysis<BatchedAnalysisResponse>(

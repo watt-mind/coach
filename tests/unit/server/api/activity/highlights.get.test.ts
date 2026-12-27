@@ -67,6 +67,8 @@ describe('GET /api/activity/highlights', () => {
         distanceMeters: 45000,
         tss: 100
       },
+      // A fourth recorded week, outside the period and without load
+      { date: new Date('2026-12-02T10:00:00.000Z'), durationSec: 600, tss: 0 },
       // 30 days ago: inside 42d chronic only
       {
         date: new Date('2026-11-25T10:00:00.000Z'),
@@ -105,6 +107,29 @@ describe('GET /api/activity/highlights', () => {
     expect(result.load.acuteLoad).toBeCloseTo(70 / 7, 5)
     expect(result.load.chronicLoad).toBeCloseTo(310 / 42, 5)
     expect(result.load.hasEnoughHistory).toBe(true)
+  })
+
+  it('needs four recorded weeks, not one old workout, for the load ratio', async () => {
+    const on = (date: string) => ({ date: new Date(date), durationSec: 3600, tss: 60 })
+    const { default: handler } = await import('../../../../../server/api/activity/highlights.get')
+    const load = async (dates: string[]) => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(dates.map(on) as any)
+      return ((await handler({} as any)) as any).load
+    }
+    vi.mocked(workoutRepository.count).mockResolvedValue(1)
+
+    expect(await load(['2026-12-25T10:00Z'])).toMatchObject({ hasEnoughHistory: false })
+    expect(
+      await load(['2026-12-25T10:00Z', '2026-12-15T10:00Z', '2026-12-08T10:00Z'])
+    ).toMatchObject({ hasEnoughHistory: false })
+    expect(
+      await load([
+        '2026-12-25T10:00Z',
+        '2026-12-15T10:00Z',
+        '2026-12-08T10:00Z',
+        '2026-12-01T10:00Z'
+      ])
+    ).toMatchObject({ hasEnoughHistory: true })
   })
 
   it("counts today's workout entered without a time also before noon", async () => {

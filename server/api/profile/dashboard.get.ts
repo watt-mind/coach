@@ -298,6 +298,7 @@ export default defineEventHandler(async (event) => {
         formatDateUTC(edited.recordedAt, 'yyyy-MM-dd') > formatDateUTC(bodyFatDate, 'yyyy-MM-dd'))
     ) {
       recentBodyFat = edited.value
+      bodyFatDate = edited.recordedAt
     }
 
     const dailyMetricSleepData = latestSleepDailyMetric
@@ -485,6 +486,7 @@ export default defineEventHandler(async (event) => {
         recentSleep,
         recentSleepDate: recentSleepDate?.toISOString() ?? null,
         recentBodyFat,
+        recentBodyFatDate: recentBodyFat === null ? null : (bodyFatDate?.toISOString() ?? null),
         recentRecoveryScore,
         recentSpO2,
         recentRespiration,

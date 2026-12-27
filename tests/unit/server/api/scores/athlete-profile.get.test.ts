@@ -134,6 +134,22 @@ describe('GET /api/scores/athlete-profile', () => {
     expect(result.personalBestsPending).toBe(true)
   })
 
+  it('reports a rebuild that could not be queued as failed, not as pending', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: null,
+      personalBests: []
+    } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ id: 'workout-old' } as any)
+    vi.mocked(dispatchTask).mockRejectedValue(new Error('queue down'))
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+
+    const handler = await getHandler()
+    const result = await handler({} as any)
+
+    expect(result).toMatchObject({ personalBestsPending: false, personalBestsFailed: true })
+  })
+
   it('leaves the backfill open and does not enqueue a job for an account without workouts', async () => {
     vi.mocked(prisma.user.findUnique).mockResolvedValue({
       id: 'user-1',
