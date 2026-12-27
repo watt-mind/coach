@@ -72,7 +72,16 @@ async function fillAccount() {
         }
       },
       mobilePushDevices: { create: { token: 'secret-i', platform: 'ios' } },
-      auditLogs: { create: { action: 'USER_LOGIN' } },
+      auditLogs: {
+        create: [
+          { action: 'USER_LOGIN' },
+          {
+            action: 'REFERRAL_ATTRIBUTED',
+            metadata: { referrer_user_id: otherId, code: 'secret-l', source: 'link' }
+          }
+        ]
+      },
+      sessions: { create: { sessionToken: 'secret-m', expires: day } },
       notifications: {
         create: [
           { title: 'Read', message: 'a', read: true, createdAt: earlier },
@@ -340,6 +349,36 @@ it('replaces an account with its export, more than once, and leaves others alone
   })
 })
 
+it('keeps the links that an older export says nothing about', async () => {
+  await prisma.favoriteTrainingPlan.create({ data: { ...own, planId: 'export-own-plan' } })
+  const { goals } = (await read()).plans
+  const archive = await read()
+  delete archive.plans.favoritePlans
+  for (const goal of archive.plans.goals) delete goal.events
+
+  await new UserUniverseImporter(prisma).import(archive, { clearExisting: true })
+
+  const restored = (await read()).plans
+  expect(goals[0].events).toHaveLength(1)
+  expect(restored.goals).toEqual(goals)
+  expect(restored.favoritePlans.map((row: any) => row.planId).sort()).toEqual([
+    'export-own-plan',
+    'export-public-plan'
+  ])
+})
+
+it('keeps the old data when a replacement fails half-way', async () => {
+  const before = await read()
+  const archive = await read()
+  archive.system.notifications.push(archive.system.notifications[0])
+
+  await expect(
+    new UserUniverseImporter(prisma).import(archive, { clearExisting: true })
+  ).rejects.toThrow()
+
+  expect(comparable(await read())).toEqual(comparable(before))
+})
+
 it('restores an account that is gone, with the catalog entry under another id', async () => {
   const archive = await read()
   await prisma.user.delete({ where: { id: userId } })
@@ -407,4 +446,23 @@ it('clears only the own chats when a transfer replaces them', async () => {
   const shared = (await rowsOfOthers()).room!
   expect(shared.messages).toEqual(others.room!.messages.filter((m) => m.senderId === otherId))
   expect(shared.users).toEqual(others.room!.users.filter((user) => user.userId === otherId))
+})
+
+it('reports a table that a replacing transfer could not clear', async () => {
+  const target = new Proxy(prisma as any, {
+    get: (client, model) =>
+      model === 'goal'
+        ? { deleteMany: () => Promise.reject(new Error('locked')), createMany: async () => ({}) }
+        : client[model]
+  })
+
+  const report = await transferUserData(prisma as any, target, {
+    sourceUserId: userId,
+    targetUserId: userId,
+    sections: ['goals'],
+    replace: true
+  })
+
+  expect(report.totals.failed).toBe(1)
+  expect(report.tables[0]!.errors).toEqual(['could not clear: locked'])
 })

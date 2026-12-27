@@ -38,11 +38,17 @@ const NOT_INCLUDED = [
   'Passwords, keys, tokens, invitation codes and the addresses of share links.',
   'What other people wrote in a shared chat, and answers not linked to your messages there.',
   'Who your coaches, athletes and team members are.',
-  'The text of emails sent to you. The list of emails is included.'
+  'The text of emails sent to you. The list of emails is included.',
+  'Technical logs of the messages that connected services send to our servers.'
 ]
 
 /** What staff did to the account, without who they are and where they were. */
-function withoutStaffDetails({ ...entry }: Record<string, any>) {
+function withoutOtherPeople({ ...entry }: Record<string, any>) {
+  if (entry.action === 'REFERRAL_ATTRIBUTED') {
+    // The person who invited the athlete, and the code of that person.
+    const { referrer_user_id: _referrer, code: _code, ...metadata } = entry.metadata ?? {}
+    entry.metadata = metadata
+  }
   const isAdminAction = /^admin/i.test(entry.action ?? '')
   if (!isAdminAction && !entry.metadata?.impersonation) return entry
   const { ipAddress, userAgent, metadata, ...rest } = entry
@@ -300,13 +306,24 @@ export class UserUniverseCollector {
       })
     const relationship = ['status', 'permissions', 'createdAt', 'updatedAt']
     const invitation = ['status', 'expiresAt', 'createdAt']
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true }
+    })
 
     return {
       signInMethods: await find('account', { userId }, ['provider', 'providerAccountId', 'type']),
+      sessions: await find('session', { userId }, ['createdAt', 'updatedAt', 'expires']),
       apiKeys: await find('apiKey', { userId }, ['name', 'lastUsedAt', 'expiresAt', 'createdAt']),
       connectedApps: await find('oAuthConsent', { userId }, ['scopes', 'createdAt', 'updatedAt'], {
         app: { select: { name: true } }
       }),
+      appAccess: await find(
+        'oAuthToken',
+        { userId },
+        ['scopes', 'createdAt', 'lastUsedAt', 'lastIp'],
+        { app: { select: { name: true } } }
+      ),
       developerApps: await find('oAuthApp', { ownerId: userId }, [
         'name',
         'description',
@@ -383,12 +400,20 @@ export class UserUniverseCollector {
         'openedAt',
         'clickedAt',
         'createdAt'
-      ])
+      ]),
+      emailBlocks: user
+        ? await find('emailSuppression', { email: user.email }, [
+            'reason',
+            'source',
+            'active',
+            'createdAt'
+          ])
+        : []
     }
   }
 
   private async *auditLogBatches() {
-    for await (const entries of this.rows('auditLog')) yield entries.map(withoutStaffDetails)
+    for await (const entries of this.rows('auditLog')) yield entries.map(withoutOtherPeople)
   }
 
   async collectSystem() {

@@ -7,8 +7,12 @@ import pg from 'pg'
 import fs from 'fs/promises'
 import path from 'path'
 import zlib from 'zlib'
+import { createWriteStream } from 'node:fs'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { UserUniverseCollector } from '../../server/utils/data-management/collector'
 import { UserUniverseImporter } from '../../server/utils/data-management/importer'
+import { createJsonStreamFromSections } from '../../server/utils/json-stream'
 import transferCommand from './data-transfer'
 
 const dataCommand = new Command('data').description('Export and import user data universes')
@@ -37,6 +41,8 @@ async function getPrisma(isProd: boolean) {
   const pool = new pg.Pool({ connectionString })
   const adapter = new PrismaPg(pool)
   const prisma = new PrismaClient({ adapter })
+  // Recordings are read through the shared client, which would use DATABASE_URL.
+  globalThis.prismaGlobalV2 = prisma
 
   return { prisma, pool }
 }
@@ -67,7 +73,6 @@ dataCommand
       console.log(chalk.yellow(`Collecting data universe... this may take a moment.`))
 
       const collector = new UserUniverseCollector(prisma, user.id)
-      const bundle: Record<string, any> = await collector.bundle()
 
       const outputDir = options.output
         ? path.dirname(path.resolve(options.output))
@@ -77,31 +82,30 @@ dataCommand
       const filename = options.output
         ? path.basename(options.output)
         : `${user.email.replace(/[@.]/g, '_')}_${new Date().toISOString().split('T')[0]}.json`
-      const outputPath = options.output
-        ? path.resolve(options.output)
-        : path.join(outputDir, filename)
+      const outputPath = path.join(outputDir, filename)
 
-      // Handle binary data (FitFiles) serialization
-      const content = JSON.stringify(
-        bundle,
-        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
-        2
-      )
-      if (outputPath.endsWith('.gz')) {
-        console.log(chalk.yellow(`Compressing GZIP file...`))
-        const compressed = zlib.gzipSync(content)
-        await fs.writeFile(outputPath, compressed)
-      } else {
-        await fs.writeFile(outputPath, content)
+      // A big account does not fit into one string. The file gets its name once it is complete.
+      const partPath = `${outputPath}.part`
+      try {
+        await pipeline([
+          Readable.from(createJsonStreamFromSections(collector.exportSections())),
+          ...(outputPath.endsWith('.gz') ? [zlib.createGzip()] : []),
+          createWriteStream(partPath)
+        ])
+        await fs.rename(partPath, outputPath)
+      } catch (error) {
+        await fs.rm(partPath, { force: true })
+        throw error
       }
 
+      const where = { userId: user.id }
       console.log(chalk.green(`\n✅ Export successful!`))
       console.log(chalk.white(`Package saved to: `) + chalk.cyan(outputPath))
       console.log(chalk.white(`Records gathered: `))
-      console.log(`- Workouts: ${bundle.activities.workouts.length}`)
-      console.log(`- Planned: ${bundle.activities.plannedWorkouts.length}`)
-      console.log(`- Wellness: ${bundle.health.wellness.length}`)
-      console.log(chalk.white(`- Chat Rooms: ${bundle.ai.rooms.length}`))
+      console.log(`- Workouts: ${await prisma.workout.count({ where })}`)
+      console.log(`- Planned: ${await prisma.plannedWorkout.count({ where })}`)
+      console.log(`- Wellness: ${await prisma.wellness.count({ where })}`)
+      console.log(`- Chat Rooms: ${await prisma.chatParticipant.count({ where })}`)
     } catch (e: any) {
       console.error(chalk.red('Error exporting data:'), e.message)
       process.exit(1)
@@ -161,11 +165,8 @@ dataCommand
         ? path.resolve(options.output)
         : path.join(outputDir, filename)
 
-      const content = JSON.stringify(
-        bundle,
-        (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toJSON() : value),
-        2
-      )
+      // Without indentation, which makes recordings and files several times larger.
+      const content = JSON.stringify(bundle)
       if (outputPath.endsWith('.gz')) {
         console.log(chalk.yellow(`Compressing GZIP file...`))
         const compressed = zlib.gzipSync(content)

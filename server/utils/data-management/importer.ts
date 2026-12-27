@@ -461,7 +461,8 @@ export class UserUniverseImporter {
         return user
       },
       {
-        timeout: 60000 // Extend timeout for large imports
+        // 1,800 recordings of an hour take longer than a minute.
+        timeout: 30 * 60 * 1000
       }
     )
 
@@ -478,9 +479,20 @@ export class UserUniverseImporter {
    */
   private async clearAccount(tx: any, universe: any, userId: string) {
     const ofOthers = { userId: { not: userId } }
+    // The athlete's own stay as well when the archive is from before favorites were exported.
     const favorites: Row[] = await tx.favoriteTrainingPlan.findMany({
-      where: { ...ofOthers, plan: { userId } }
+      where: { ...(universe.plans?.favoritePlans && ofOthers), plan: { userId } }
     })
+    // The same for the events of goals.
+    const goals: Row[] = (universe.plans?.goals ?? []).filter(({ events }: Row) => !events)
+    if (goals.length > 0) {
+      const linked: Row[] = await tx.goal.findMany({
+        where: { userId, events: { some: {} } },
+        select: { id: true, events: { select: { id: true } } }
+      })
+      const eventsByGoal = new Map(linked.map(({ id, events }) => [id, events]))
+      for (const goal of goals) goal.events = eventsByGoal.get(goal.id)
+    }
     const derivedPlans: Row[] = await tx.trainingPlan.findMany({
       where: { ...ofOthers, template: { userId } },
       select: { id: true, fromTemplateId: true, updatedAt: true }

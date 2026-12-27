@@ -138,3 +138,12 @@ it.each([Buffer.from([1, 2, 255]), new Uint8Array([1, 2, 255])])(
     expect([...rows.fitFile![0].fileData]).toEqual([1, 2, 255])
   }
 )
+it('gives the import of a big account more time than a minute', async () => {
+  const transaction = vi.fn(async () => ({ id: 'a' }))
+  const user = { findUnique: async () => null }
+
+  await new UserUniverseImporter({ user, $transaction: transaction }).import({ profile })
+
+  const [, options] = transaction.mock.calls[0] as unknown as [unknown, { timeout: number }]
+  expect(options.timeout).toBeGreaterThan(10 * 60 * 1000)
+})
