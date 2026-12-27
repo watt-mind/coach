@@ -442,3 +442,32 @@ describe('countLoadingWeeks', () => {
     expect(countLoadingWeeks([week(0, 0), week(300, 250)], today, new Date('2026-02-01'))).toBe(1)
   })
 })
+
+describe('retargetWeeks there and back (CW-1516)', () => {
+  it('gives a week the targets it had before', () => {
+    const blockOf = (type: string, isRecovery: boolean, volumeTargetMinutes: number) => ({
+      id: 'block',
+      type,
+      durationWeeks: 1,
+      weeks: [
+        {
+          id: 'week',
+          weekNumber: 1,
+          isRecovery,
+          volumeTargetMinutes,
+          tssTarget: Math.round((volumeTargetMinutes / 60) * 50)
+        }
+      ]
+    })
+    const change = (block: ReturnType<typeof blockOf>, type: string) =>
+      retargetWeeks({
+        blocks: [block],
+        chosenVolumeMinutes: 301,
+        blockId: 'block',
+        change: { type }
+      })
+    const [peak] = change(blockOf('BASE', true, 181), 'PEAK')
+    const [base] = change(blockOf('PEAK', true, peak!.volumeTargetMinutes), 'BASE')
+    expect(base!.volumeTargetMinutes).toBe(181)
+  })
+})

@@ -21,6 +21,7 @@ import {
   queueMovedPlannedWorkouts,
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
+import { clearDaysTakenOver } from '../plans/replaced-plans'
 import { MAX_BLOCK_WEEKS } from '../plans/block-durations'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
@@ -366,6 +367,7 @@ export const planService = {
         }
 
         await relinkPlanWorkouts(tx, planId, linkedIds)
+        queuedRemovals += await clearDaysTakenOver(tx, userId, planId, today)
 
         // 5. Update Plan End Date. A plan for an event keeps the day of the event.
         if (

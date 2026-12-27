@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from './db'
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { findRaceIds, isAthleteRace } from './planned-sessions'
+import { ENDED_PLAN_STATUSES } from './plans/ended-plan'
 import { findOtherDays } from './plans/moved-sessions'
 
 /** Matches planned workouts that count as not done, neither by status nor by a visible activity. */
@@ -232,7 +233,15 @@ export async function trackPlanFueling(userId: string, planId: string, today: Da
 
   const before = await readDates({
     date: { gte: today },
-    trainingWeek: { block: { trainingPlanId: planId } }
+    trainingWeek: {
+      block: {
+        OR: [
+          { trainingPlanId: planId },
+          // Their last sessions can go with the change, see `clearDaysTakenOver`.
+          { plan: { isTemplate: false, status: { in: [...ENDED_PLAN_STATUSES] } } }
+        ]
+      }
+    }
   })
 
   return async () => {

@@ -190,21 +190,45 @@ describe('a goal that loses its last race (CW-1516)', () => {
   })
 
   it.each([
-    ['its own deadline', day('2026-11-01'), day('2026-11-01')],
-    ['the day of the race as a deadline', null, day('2026-10-10')]
-  ])('forgets the day of the race and keeps %s', async (_name, targetDate, kept) => {
-    await change({ type: 'EVENT', eventDate: race.date, targetDate }, [race], [])
-    expect(db.goal.update.mock.calls).toEqual([
-      [{ where: { id: 'goal' }, data: { eventDate: null, targetDate: kept } }]
-    ])
-    expect(db.trainingPlan.update).not.toHaveBeenCalled()
+    ['its own deadline', { targetDate: day('2026-11-01') }, null],
+    ['no copy of the day', { targetDate: day('2026-10-10') }, { targetDate: null }],
+    ['no first day', { targetDate: day('2026-10-09') }, { targetDate: null }],
+    [
+      'no event date',
+      { targetDate: day('2026-11-01'), eventDate: day('2026-10-10') },
+      { eventDate: null }
+    ]
+  ])('keeps %s', async (_name, dates, data) => {
+    const twoDays = { ...race, date: day('2026-10-09'), endDate: day('2026-10-10') as any }
+    await change({ type: 'EVENT', ...dates }, [twoDays], [])
+    expect(db.goal.update.mock.calls).toEqual(data ? [[{ where: { id: 'goal' }, data }]] : [])
   })
 
-  it.each([
-    ['an event date of another day', { type: 'EVENT', eventDate: day('2026-10-20') }, [race]],
-    ['an event date that had no race', { type: 'EVENT', eventDate: race.date }, []]
-  ])('keeps %s', async (_name, goal, before) => {
-    await change({ targetDate: null, ...goal }, before, [])
+  it('no longer lets a plan end on the day of the race', async () => {
+    const plan = {
+      startDate: day('2026-08-03'),
+      blocks: [{ durationWeeks: 8 }, { durationWeeks: 2 }]
+    }
+    db.trainingPlan.findMany.mockResolvedValue([
+      { ...plan, id: 'follows', targetDate: day('2026-10-10') },
+      { ...plan, id: 'own', targetDate: day('2026-10-31') }
+    ])
+    await change({ type: 'EVENT', targetDate: day('2026-10-10') }, [race], [])
+    expect(db.trainingPlan.update.mock.calls).toEqual([
+      [{ where: { id: 'follows' }, data: { targetDate: day('2026-10-12') } }]
+    ])
+  })
+
+  it('gets the day of its next race', async () => {
+    await change({ type: 'EVENT', targetDate: null }, [], [race], ['goal'])
+    expect(db.goal.update.mock.calls).toEqual([
+      [{ where: { id: 'goal' }, data: { targetDate: day('2026-10-10') } }]
+    ])
+  })
+
+  it('keeps dates that had no race', async () => {
+    const typed = day('2026-10-10')
+    await change({ type: 'EVENT', eventDate: typed, targetDate: typed }, [], [])
     expect(db.goal.update).not.toHaveBeenCalled()
   })
 })

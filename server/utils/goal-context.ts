@@ -8,6 +8,15 @@ type GoalDateFields = {
   events?: EventDates[]
 }
 
+/**
+ * The day of a race that the athlete typed. An event goal without a linked race keeps it in one of
+ * its two dates: the API stores the deadline of an event goal only as `targetDate`.
+ */
+export function goalRaceDate(goal: GoalDateFields): Date | null {
+  if (goal.eventDate) return goal.eventDate
+  return (goal.type === 'EVENT' && !goal.events?.length && goal.targetDate) || null
+}
+
 export function filterGoalsForContext<T extends GoalDateFields>(
   goals: T[] | null | undefined,
   timezone: string = 'UTC',

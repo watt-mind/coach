@@ -113,6 +113,9 @@ vi.mock('../../../../../server/utils/repositories/trainingWeekRepository', () =>
   }
 }))
 
+vi.mock('../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)
 }))

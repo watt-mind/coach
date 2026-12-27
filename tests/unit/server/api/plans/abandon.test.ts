@@ -19,6 +19,7 @@ vi.mock('../../../../../server/utils/db', () => {
   const tx = {
     $queryRaw: async () => [],
     trainingPlan: {
+      findFirst: async () => null,
       updateMany: async ({ where, data }: any) => {
         if (where.status && where.status !== h.status) return { count: 0 }
         h.status = data.status

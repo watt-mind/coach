@@ -4,6 +4,7 @@ import { recoveryTargets, saveWeekOff } from '../../server/utils/plans/change-we
 import { clearEndedPlans, findDaysToClear } from '../../server/utils/plans/replaced-plans'
 import { planService } from '../../server/utils/services/planService'
 
+vi.mock('../../server/utils/auth-guard', () => ({ requireAuth: async () => ({ id: userId }) }))
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
 vi.mock('../../server/utils/activity-realtime', () => ({ publishActivityEvent: vi.fn() }))
 vi.mock('../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
@@ -12,6 +13,9 @@ vi.mock('../../server/utils/nutrition/refresh-stored-fueling', async (original) 
 }))
 
 const userId = 'plan-changes-user'
+vi.stubGlobal('defineEventHandler', (fn: any) => fn)
+vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
+vi.stubGlobal('readBody', async () => ({}))
 const day = (value: string) => new Date(`${value}T00:00:00Z`)
 const plus = (value: string, days: number) => new Date(day(value).getTime() + days * 86_400_000)
 const iso = (date: Date) => date.toISOString().slice(0, 10)
@@ -188,6 +192,62 @@ describe('a replaced plan (CW-1516)', () => {
     expect(Object.keys(await calendar()).sort()).toEqual(['before', 'done', 'kept', 'later', 'own'])
     expect(dates.map(iso)).toContain('2027-01-11')
     expect(await weeklyStatuses()).toEqual(['ACTIVE', 'ARCHIVED', 'ACTIVE'])
+  })
+
+  /** The first block was never generated, so the old session of its days is still there. */
+  const seedWaitingPlan = async () => {
+    const old = await seedPlan([3], { status: 'ARCHIVED' })
+    const [first, second] = old.blocks[0]!.weeks
+    await addWorkout('old, before the start', '2027-01-06', first!.id)
+    await addWorkout('old, waiting', '2027-01-12', second!.id)
+    await addWorkout('old, own', '2027-01-13', second!.id, { managedBy: 'USER' })
+    const plan = await seedPlan([1, 1], {}, '2027-01-11')
+    const saved = plan.blocks[1]!.weeks[0]!
+    await prisma.trainingWeek.update({ where: { id: saved.id }, data: { explanation: 'Saved.' } })
+    await addWorkout('new', '2027-01-19', saved.id)
+    return { plan }
+  }
+
+  it('leaves no waiting session behind when the new plan is abandoned', async () => {
+    const { plan } = await seedWaitingPlan()
+    const { default: abandon } = await import('../../server/api/plans/[id]/abandon.post')
+
+    await (abandon as any)({ params: { id: plan.id } })
+
+    expect(Object.keys(await calendar()).sort()).toEqual(['old, before the start', 'old, own'])
+  })
+
+  it('stays when a draft is abandoned', async () => {
+    const { plan } = await seedWaitingPlan()
+    await prisma.trainingPlan.update({ where: { id: plan.id }, data: { status: 'DRAFT' } })
+    const { default: abandon } = await import('../../server/api/plans/[id]/abandon.post')
+
+    await (abandon as any)({ params: { id: plan.id } })
+
+    expect(await calendar()).toHaveProperty(['old, waiting'])
+  })
+
+  it('makes room for a saved block that moves onto its days', async () => {
+    const { plan } = await seedWaitingPlan()
+    const { default: remove } = await import('../../server/api/plans/[id]/blocks/[blockId].delete')
+
+    await (remove as any)({ params: { id: plan.id, blockId: plan.blocks[0]!.id } })
+
+    expect(await calendar()).toEqual({
+      'old, before the start': '2027-01-06',
+      'old, own': '2027-01-13',
+      new: '2027-01-12'
+    })
+  })
+
+  it('is gone from a week of the new plan that is set to 0 hours', async () => {
+    const { plan } = await seedWaitingPlan()
+    const week = plan.blocks[0]!.weeks[0]!
+
+    await saveWeekOff(userId, week, plan.id, async () => undefined)
+
+    expect(await calendar()).not.toHaveProperty(['old, waiting'])
+    expect(await calendar()).toHaveProperty(['old, own'])
   })
 
   it('is cleared at once only on days that no block still has to fill', async () => {

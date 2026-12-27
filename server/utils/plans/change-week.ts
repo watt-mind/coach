@@ -12,6 +12,7 @@ import {
   removeGeneratedPlannedWorkouts
 } from '../planned-workout-service'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { clearEndedPlans } from './replaced-plans'
 import { retargetWeeks } from './week-targets'
 
 /**
@@ -64,7 +65,16 @@ export async function saveWeekOff<T>(
     const queued = await removeGeneratedPlannedWorkouts(tx, userId, [week.id], today, {
       completionStatus: { not: 'SKIPPED' }
     })
-    return { saved, queued }
+    const isActive = await tx.trainingPlan.findFirst({
+      where: { id: planId, status: 'ACTIVE', isTemplate: false },
+      select: { id: true }
+    })
+    // Sessions of a replaced plan can still wait there for those of this one.
+    const left = isActive
+      ? await clearEndedPlans(tx, userId, { from, to: week.endDate })
+      : { dates: [], queuedRemovals: 0 }
+    dates.push(...left.dates)
+    return { saved, queued: queued + left.queuedRemovals }
   }, USER_LOCK_TRANSACTION)
 
   await publishActivityEvent(userId, {

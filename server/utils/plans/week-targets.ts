@@ -285,7 +285,8 @@ function calculatedLoadingVolumes(
           (volume < planVolume &&
             weeks.some((w) => isNextStep(volume, w.volume) || isNextStep(w.volume, volume)))
       )
-      .map(({ id, volume }) => [id, volume])
+      // The exact volume of the plan, so that a change and its undoing give the same targets
+      .map(({ id, volume }) => [id, isSameVolume(volume, planVolume) ? planVolume : volume])
   )
 }
 

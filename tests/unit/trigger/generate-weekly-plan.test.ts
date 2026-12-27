@@ -286,6 +286,16 @@ describe('generateWeeklyPlan task', () => {
         expect(await promptFor([])).toContain('**Criterium**')
       })
 
+      it('names the race day that an event goal only stores as its target date (CW-1516)', async () => {
+        const generate = await answer()
+        const goal = { type: 'EVENT', priority: 'HIGH', title: 'Season', eventType: 'Criterium' }
+        vi.mocked(prisma.goal.findMany).mockResolvedValue([
+          { ...goal, targetDate: new Date('2026-05-02'), eventDate: null, events: [] }
+        ] as any)
+        await run()
+        expect(generate.mock.calls[0]![0]).toContain('Event: Criterium on ')
+      })
+
       it('describes every race of a goal as it is now, not as the goal stored it', async () => {
         const generate = await answer()
         const race = { type: 'Run', distance: null, elevation: null, expectedDuration: null }

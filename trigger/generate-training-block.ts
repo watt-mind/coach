@@ -64,6 +64,7 @@ import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
 import { sessionLoad } from '../server/utils/plans/session-load'
 import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
+import { goalRaceDate } from '../server/utils/goal-context'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { clearEndedPlans } from '../server/utils/plans/replaced-plans'
 import { endGeneratedWeeks, processQueuedRemovals } from '../server/utils/planned-workout-service'
@@ -536,10 +537,9 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const endsByLength =
     planStart && planEnd && calendarDaysBetween(planStart, planEnd) === totalPlanWeeks * 7
   const planGoalDate = endsByLength ? null : planEnd
-  // A goal for an event can have its date only as the end of the plan. Of other goals that is a
-  // deadline, and so is the target date of an event goal whose race was deleted.
+  // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
   const raceDate =
-    goal?.eventDate ?? (goal?.type === 'EVENT' && !goal.targetDate ? planGoalDate : undefined)
+    goal && (goalRaceDate(goal) ?? (goal.type === 'EVENT' ? planGoalDate : undefined))
   const deadline = goal?.targetDate ?? planGoalDate
   const hasRace = events.length > 0 || Boolean(raceDate)
   let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
