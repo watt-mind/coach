@@ -35,11 +35,19 @@ export const useRecommendationStore = defineStore('recommendation', () => {
   }
 
   const todayDay = ref<string | null>(null)
-  /** Drops what an earlier day left behind, so that a failed load does not show it as today's. */
-  function startDay(day: string) {
-    const isNewDay = todayDay.value !== null && todayDay.value !== day
+  const todayAthlete = ref<string | null>(null)
+
+  function startDay(day: string, athleteId?: string | null) {
+    const isNewDay =
+      todayDay.value !== null &&
+      (todayDay.value !== day || (todayAthlete.value !== null && todayAthlete.value !== athleteId))
+    todayAthlete.value = athleteId ?? null
     todayDay.value = day
     if (!isNewDay) return false
+    workoutRequest++
+    recommendationRequest++
+    loadingWorkout.value = false
+    loading.value = false
     todayWorkouts.value = []
     todayRecommendation.value = null
     workoutsLoaded.value = false
@@ -262,6 +270,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     todayRecommendation,
     todayWorkouts,
     todayDay,
+    todayAthlete,
     startDay,
     loading,
     loadingWorkout,

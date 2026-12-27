@@ -39,6 +39,18 @@ describe('GET /api/activity/highlights', () => {
     vi.useRealTimers()
   })
 
+  it('includes a date-only session before noon and stops at local midnight', async () => {
+    vi.setSystemTime(new Date('2026-12-25T01:00Z'))
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Asia/Kathmandu')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+    const handler = (await import('../../../../../server/api/activity/highlights.get')).default
+    await handler({} as any)
+    expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ endDate: new Date('2026-12-25T18:14:59.999Z') })
+    )
+  })
   it('fetches the union range once with lean select and computes period, acute, and chronic loads accurately', async () => {
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([
       // 3 days ago: inside 7d acute, 14d period, 42d chronic

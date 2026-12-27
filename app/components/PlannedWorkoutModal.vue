@@ -857,7 +857,9 @@
 
   const { units, distanceText, distanceValue, distanceUnit } = useDistanceUnits()
 
-  const { formatDate, formatDateUTC, getUserDateFromLocal, getUserLocalDate } = useFormat()
+  const { formatDate, formatDateUTC, getUserDateFromLocal, getUserLocalDate } = useFormat(
+    useAthleteDay().timezone
+  )
   const toast = useToast()
 
   const props = withDefaults(

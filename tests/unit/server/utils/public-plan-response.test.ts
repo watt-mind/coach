@@ -6,6 +6,8 @@ import {
   getPublicAuthorSummary
 } from '../../../../server/utils/public-plan-response'
 
+import { firstFreePlanSlug } from '../../../../server/utils/public-plans'
+
 function makePlan(accessState: 'FREE' | 'RESTRICTED', sampleWeekIds: string[] = []) {
   return {
     id: 'plan-1',
@@ -174,4 +176,7 @@ describe('getPublicAuthorSummary', () => {
       socialLinks: [{ label: 'Blog' }]
     })
   })
+})
+it('reserves subtype names when assigning publication slugs', () => {
+  expect(firstFreePlanSlug('marathon', ['marathon-2'])).toBe('marathon-3')
 })

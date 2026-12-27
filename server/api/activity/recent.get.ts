@@ -65,7 +65,7 @@ export default defineEventHandler(async (event) => {
   const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
 
   // Get date range for the past 5 days
-  const endDate = new Date()
+  const endDate = getEndOfDayUTC(timezone)
   // For timestamped columns (Workout)
   const rangeStart = new Date()
   rangeStart.setDate(rangeStart.getDate() - 5)

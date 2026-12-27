@@ -13,7 +13,8 @@
   const { t } = useTranslate('analytics')
   const { t: tc } = useTranslate('common')
   const { t: tp } = useTranslate('performance')
-  const { formatDateUTC, getUserLocalDate } = useFormat()
+  const { formatDateUTC } = useFormat()
+  const { localDay } = useAthleteDay()
   const { presetText, categoryText } = usePresetText()
 
   definePageMeta({
@@ -610,12 +611,31 @@
     return key ? tp.value(key) : value.toUpperCase()
   }
 
+  const validCustomRange = computed(
+    () =>
+      !!customStartDate.value &&
+      !!customEndDate.value &&
+      customStartDate.value <= customEndDate.value
+  )
+  watch(datePickerOpen, (open) => {
+    if (!open && activeDateRange.value?.type !== 'fixed') {
+      selectedRangeKey.value =
+        activeDateRange.value?.type === 'ytd' ? 'ytd' : activeDateRange.value?.value || '90d'
+      customStartDate.value = ''
+      customEndDate.value = ''
+    }
+    if (!open && activeDateRange.value?.type === 'fixed') {
+      customStartDate.value = activeDateRange.value.startDate.slice(0, 10)
+      customEndDate.value = activeDateRange.value.endDate.slice(0, 10)
+    }
+  })
   const dateRangeLabel = computed(() => {
-    if (selectedRangeKey.value === 'custom' && customStartDate.value && customEndDate.value) {
-      return `${formatDateUTC(customStartDate.value, 'MMM d, yyyy')} – ${formatDateUTC(customEndDate.value, 'MMM d, yyyy')}`
+    const range = activeDateRange.value
+    if (range?.type === 'fixed') {
+      return `${formatDateUTC(range.startDate, 'MMM d, yyyy')} – ${formatDateUTC(range.endDate, 'MMM d, yyyy')}`
     }
 
-    return rangeText(selectedRangeKey.value)
+    return rangeText(range?.type === 'ytd' ? 'ytd' : range?.value || '90d')
   })
 
   const expandedWidget = computed(
@@ -782,12 +802,12 @@
   }
 
   function activateCustomRange() {
-    const today = getUserLocalDate()
-    const start = new Date(today.getTime() - 89 * 86_400_000)
+    const now = localDay.value
+    const start = new Date(now)
+    start.setUTCDate(now.getUTCDate() - 89)
     customStartDate.value ||= start.toISOString().slice(0, 10)
-    customEndDate.value ||= today.toISOString().slice(0, 10)
+    customEndDate.value ||= now.toISOString().slice(0, 10)
     selectedRangeKey.value = 'custom'
-    activeDateRange.value = resolveActiveDateRange()
     analyticsLog('activateCustomRange', {
       customStartDate: customStartDate.value,
       customEndDate: customEndDate.value,
@@ -796,6 +816,7 @@
   }
 
   function applyCustomRange() {
+    if (!validCustomRange.value) return
     activeDateRange.value = resolveActiveDateRange()
     datePickerOpen.value = false
     analyticsLog('applyCustomRange', {
@@ -918,6 +939,7 @@
                       size="xs"
                       color="neutral"
                       variant="outline"
+                      :disabled="!validCustomRange"
                       @click="
                         () => {
                           void applyCustomRange()

@@ -29,42 +29,50 @@ function sleep(ms: number): Promise<void> {
 
 type WahooWorkout = Awaited<ReturnType<typeof fetchWahooWorkouts>>['workouts'][number]
 
-/**
- * Fetch all Wahoo workouts across pages, stopping once we've collected everything the
- * API reports as available, the API returns a short/empty page, or we hit the safety cap.
- */
+// Wahoo documents descending starts at https://cloud-api.wahooligan.com/#get-all-workouts.
+// Process the entire boundary page, including older activities uploaded during the window.
 export async function fetchAllWahooWorkouts(
-  integration: Parameters<typeof fetchWahooWorkouts>[0]
+  integration: Parameters<typeof fetchWahooWorkouts>[0],
+  start?: Date,
+  end?: Date
 ): Promise<WahooWorkout[]> {
   const allWorkouts: WahooWorkout[] = []
   let page = 1
-  let total = Infinity
-
-  while (page <= WAHOO_MAX_PAGES && allWorkouts.length < total) {
-    const result = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
-    total = result.total
-
+  let fetched = 0
+  let previous = Infinity
+  let descending = true
+  while (page <= WAHOO_MAX_PAGES) {
+    const { workouts, total } = await fetchWahooWorkouts(integration, page, WAHOO_PAGE_SIZE)
+    fetched += workouts.length
     logger.log(
-      `Fetched Wahoo page ${page}: ${result.workouts.length} workouts (${allWorkouts.length + result.workouts.length}/${total} total)`
+      `Fetched Wahoo page ${page}: ${workouts.length} workouts (${fetched}/${total} total)`
     )
-
-    allWorkouts.push(...result.workouts)
-
-    if (result.workouts.length === 0) {
+    for (const workout of workouts) {
+      const time = Date.parse(workout.starts)
+      if (!Number.isFinite(time) || time > previous) descending = false
+      previous = time
+      if (end && time > end.getTime()) continue
+      if (start && time < start.getTime()) {
+        const uploaded = Date.parse(workout.created_at)
+        if (
+          !Number.isFinite(uploaded) ||
+          uploaded < start.getTime() ||
+          (end && uploaded > end.getTime())
+        )
+          continue
+      }
+      allWorkouts.push(workout)
+    }
+    if (!workouts.length || fetched >= total || (start && descending && previous < start.getTime()))
       break
-    }
-
     page++
-
-    if (allWorkouts.length < total) {
-      await sleep(WAHOO_PAGE_DELAY_MS)
-    }
+    if (page <= WAHOO_MAX_PAGES) await sleep(WAHOO_PAGE_DELAY_MS)
   }
 
   if (page > WAHOO_MAX_PAGES) {
     logger.warn(
       `Wahoo pagination hit the safety cap of ${WAHOO_MAX_PAGES} pages; some workouts may not have been fetched`,
-      { fetched: allWorkouts.length, total }
+      { fetched }
     )
   }
 
@@ -116,13 +124,11 @@ export const ingestWahooTask = task({
 
     try {
       logger.log('Fetching workouts from Wahoo...')
-      // Wahoo Cloud API returns descending by default. Paginate until we've retrieved
-      // everything the API reports as available (bounded by a safety cap).
-      const workouts = await fetchAllWahooWorkouts(integration)
-      logger.log(`Fetched ${workouts.length} total workouts from Wahoo`)
-
-      const start = new Date(startDate)
-      const end = new Date(endDate)
+      const workouts = await fetchAllWahooWorkouts(
+        integration,
+        new Date(startDate),
+        new Date(endDate)
+      )
 
       let workoutsUpserted = 0
       let workoutsSkipped = 0
@@ -130,11 +136,6 @@ export const ingestWahooTask = task({
 
       for (const workout of workouts) {
         const workoutDate = new Date(workout.starts)
-
-        // Filter by date range
-        if (workoutDate < start || workoutDate > end) {
-          continue
-        }
 
         // Check if this activity already exists from Intervals.icu
         // Match by date (within 5 minutes) and duration (within 60 seconds)

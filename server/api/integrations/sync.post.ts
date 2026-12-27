@@ -305,6 +305,8 @@ export default defineEventHandler(async (event) => {
       {
         // Withings has an application-wide limit, which a concurrency key would split per user.
         ...(taskId === 'ingest-withings' ? {} : { concurrencyKey: userId }),
+        // Cover simultaneous requests before either job appears in the active run list.
+        activeKey: `manual-sync:${provider}:${userId}:${startDate.toISOString()}:${endDate.toISOString().slice(0, 10)}`,
         tags: [`user:${userId}`]
       }
     )

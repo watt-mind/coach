@@ -181,6 +181,7 @@
   "dedup_done": "Dédoublonnage terminé",
   "dedup_duplicate": "Doublon",
   "dedup_found": "{count, plural, one {<b>#</b> groupe d’activités en double trouvé.} other {<b>#</b> groupes d’activités en double trouvés.}}",
+  "dedup_check_before_merging": "Vérifier avant de fusionner",
   "dedup_group": "Groupe",
   "dedup_intro": "Analysez votre historique à la recherche de séances en double. Nous repérons les activités similaires selon l'heure, la durée et les métadonnées, et vous les vérifiez avant la fusion.",
   "dedup_keeping": "Conservée (meilleure version)",

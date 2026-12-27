@@ -39,10 +39,10 @@ describe('useUserRuns socket ownership', () => {
   let scope: vue.EffectScope
   let fetch: ReturnType<typeof vi.fn>
   let api: ReturnType<typeof load>
-  function load() {
+  function loadModule(name: string) {
     // Execute the production module with Nuxt's client flag and auto-imports supplied.
     // Each load has fresh singleton state; Vue scopes and watchers remain real.
-    const source = readFileSync('app/composables/useUserRuns.ts', 'utf8').replace(
+    const source = readFileSync('app/composables/' + name + '.ts', 'utf8').replace(
       /import\.meta\.client/g,
       'true'
     )
@@ -54,7 +54,11 @@ describe('useUserRuns socket ownership', () => {
       (id: string) => (id === 'vue' ? vue : runUtils),
       exports
     )
-    return exports as {
+    return exports
+  }
+  function load() {
+    vi.stubGlobal('useActingAsUserId', loadModule('useAthleteDay').useActingAsUserId)
+    return loadModule('useUserRuns') as {
       useUserRuns: () => { isConnected: vue.Ref<boolean>; runs: vue.Ref<unknown[]> }
     }
   }
@@ -64,12 +68,47 @@ describe('useUserRuns socket ownership', () => {
     FakeSocket.peers = []
     session = vue.ref({ user: { id: 'A' } })
     fetch = vi.fn(async (url: string) => (url === '/api/websocket-token' ? { token: 'token' } : []))
+    vi.stubGlobal('useCoachingStore', () => ({ actingAsUserId: null }))
+    vi.stubGlobal('computed', vue.computed)
+    vi.stubGlobal('useCookie', () => vue.ref(null))
     vi.stubGlobal('useAuth', () => ({ data: session }))
     vi.stubGlobal('$fetch', fetch)
     vi.stubGlobal('window', { location: { protocol: 'https:', host: 'example.test' } })
     vi.stubGlobal('WebSocket', FakeSocket)
     api = load()
     scope = vue.effectScope()
+  })
+  it('tracks the selected athlete and returns to the coach for all subscribers', async () => {
+    const coaching = vue.reactive<{ actingAsUserId: string | null }>({ actingAsUserId: 'B' })
+    vi.stubGlobal('useCoachingStore', () => coaching)
+    fetch.mockImplementation(async () =>
+      ['A', 'B'].map((id) => ({ id, tags: ['user:' + id], status: 'QUEUED' }))
+    )
+    const state = scope.run(() => api.useUserRuns())!
+    scope.run(() => api.useUserRuns())
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'B' }])
+    coaching.actingAsUserId = null
+    await flush()
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'A' }])
+  })
+  it('gives admin impersonation precedence and switches back on exit', async () => {
+    const meta = vue.ref<{ impersonatedUserId?: string }>({ impersonatedUserId: 'B' })
+    const coaching = vue.reactive<{ actingAsUserId: string | null }>({ actingAsUserId: 'C' })
+    vi.stubGlobal('useCoachingStore', () => coaching)
+    vi.stubGlobal('useCookie', () => meta)
+    fetch.mockImplementation(async () =>
+      ['A', 'B'].map((id) => ({ id, tags: ['user:' + id], status: 'QUEUED' }))
+    )
+    const state = scope.run(() => api.useUserRuns())!
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'B' }])
+    coaching.actingAsUserId = null
+    meta.value = {}
+    await flush()
+    await flush()
+    expect(state.runs.value).toMatchObject([{ id: 'A' }])
   })
   it('routes unsuccessful output to the page failure handler', async () => {
     const completed = vi.fn(),

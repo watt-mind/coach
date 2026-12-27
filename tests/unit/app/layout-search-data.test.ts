@@ -14,7 +14,15 @@ const { loaded, fakeFetch } = vi.hoisted(() => {
       loaded.push(url)
     }
     if (options.immediate !== false) void execute()
-    return { data: { value: null }, execute, refresh: execute }
+    return {
+      data: {
+        value: url.endsWith('/upcoming')
+          ? { workouts: [{ id: 'one', title: 'Ride', date: '2026-04-10T00:00:00Z' }] }
+          : null
+      },
+      execute,
+      refresh: execute
+    }
   }
   return { loaded, fakeFetch }
 })
@@ -35,6 +43,11 @@ vi.mock('../../../app/components/navigation/useCoachingRole', () => ({
   })
 }))
 
+mockNuxtImport('useFormat', () => () => ({
+  getUserLocalDate: () => new Date(),
+  formatDateUTC: () => 'Friday',
+  formatDate: () => 'Thursday'
+}))
 mockNuxtImport('useAuth', () => () => ({
   data: ref(null),
   refresh: vi.fn(),
@@ -69,6 +82,10 @@ describe('search data in the default layout', () => {
     })
     expect(loaded).toEqual([])
 
+    const upcoming = (wrapper.vm as any).groups.find(
+      (group: any) => group.id === 'upcoming-workouts'
+    )
+    expect(upcoming.items[0].description).toBe('Friday')
     const search = wrapper.findComponent({ name: 'SearchStub' })
     search.vm.$emit('update:open', false)
     expect(loaded).toEqual([])

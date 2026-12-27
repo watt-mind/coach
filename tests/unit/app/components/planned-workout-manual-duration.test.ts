@@ -14,6 +14,8 @@ mockNuxtImport('useAuth', () => () => ({
   status: computed(() => 'authenticated')
 }))
 
+const athlete = vi.hoisted(() => ({ timezone: { value: 'Pacific/Auckland' } }))
+mockNuxtImport('useAthleteDay', () => () => athlete)
 afterEach(() => vi.unstubAllGlobals())
 
 it('keeps the decimals of manually entered minutes', async () => {
@@ -87,4 +89,24 @@ it('records a manual entry at the planned start time of the athlete', async () =
 
   const post = fetch.mock.calls.find((call: any[]) => call[0] === '/api/workouts/manual')
   expect(post?.[1].body.date).toBe('2026-12-24T18:00:00.000Z')
+})
+
+it('uses the athlete clock when the coach lives in Auckland', async () => {
+  athlete.timezone.value = 'Asia/Kathmandu'
+  const fetch = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(PlannedWorkoutModal, {
+    shallow: true,
+    props: {
+      modelValue: false,
+      plannedWorkout: { id: 'p', title: 'Run', type: 'Run', date: '2026-01-01', startTime: '07:00' }
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.manualWorkout.title = 'Run'
+  vm.manualWorkout.durationMinutes = 30
+  await vm.createManualWorkout()
+  expect(fetch.mock.calls.find(([url]) => url === '/api/workouts/manual')?.[1].body.date).toBe(
+    '2026-01-01T01:15:00.000Z'
+  )
 })

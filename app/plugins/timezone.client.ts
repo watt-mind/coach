@@ -72,19 +72,6 @@ export default defineNuxtPlugin((nuxtApp) => {
       } catch (e) {
         if (actingForAnother()) return
         console.warn('[Timezone] Failed to auto-detect or save timezone:', e)
-        // Fallback mechanism:
-        // If browser detection fails completely (rare), we could default to 'UTC' explicitly
-        // or just let the backend handle the 'null' case as UTC (which it already does).
-        // Explicitly setting UTC might be better for consistency if the user is truly in a weird environment.
-        try {
-          await ($fetch as any)('/api/profile', {
-            method: 'PATCH',
-            body: { timezone: 'UTC' }
-          })
-          await Promise.all([getSession(), userStore.fetchProfile(true)])
-        } catch (err) {
-          console.error('[Timezone] Fallback to UTC failed:', err)
-        }
       }
     }
   })

@@ -4,10 +4,10 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { subDays } from 'date-fns'
 import { requireAuth } from '../../utils/auth-guard'
 import {
+  getEndOfDayUTC,
   getUserTimezone,
   getStartOfYearUTC,
-  getStartOfDaysAgoUTC,
-  getEndOfDayUTC
+  getStartOfDaysAgoUTC
 } from '../../utils/date'
 import { parseTagQueryParam } from '../../utils/workout-tags'
 import { sportTypeFilter } from '../../../shared/sport-family'

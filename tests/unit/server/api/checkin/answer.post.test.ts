@@ -99,3 +99,101 @@ it.each(['stale page', 'write retry'])(
     expect(update).toHaveBeenCalledTimes(phase === 'write retry' ? 1 : 0)
   }
 )
+
+it('returns current questions if another device answered before removal', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const questions = [{ id: 'a', text: 'Ready?', answer: 'YES' }]
+  vi.mocked(repo.findById).mockResolvedValue({
+    id: 'c1',
+    userId: 'user-1',
+    questions,
+    status: 'COMPLETED'
+  } as any)
+  update.mockRejectedValueOnce({ code: 'P2025' })
+  await expect(
+    handler({
+      body: { questions: [], expectedQuestions: [{ ...questions[0], answer: null }] }
+    } as any)
+  ).rejects.toMatchObject({ statusCode: 409, data: { questions } })
+  expect(update).toHaveBeenLastCalledWith('c1', expect.anything(), [
+    { ...questions[0], answer: null }
+  ])
+})
+
+it('retries overlapping legacy check-in edits against the latest answers', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const q = { id: 'a', text: 'Ready?', answer: 'YES' }
+  const before = { userId: 'user-1', questions: [q, { id: 'b', text: 'Rested?' }] }
+  const after = { ...before, questions: [{ ...q, answer: 'NO' }, before.questions[1]] }
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce(before as any)
+    .mockResolvedValueOnce(after as any)
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const result = await handler({ body: { questions: [q] } } as any)
+  expect(result.questions).toEqual([after.questions[0]])
+  expect(update).toHaveBeenLastCalledWith('c1', expect.anything(), after.questions)
+})
+
+it('does not reinsert questions concurrently removed by another legacy editor', async () => {
+  vi.stubGlobal('getRouterParam', () => 'c1')
+  vi.stubGlobal('createError', (error: any) => error)
+  const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+  const { dailyCheckinRepository: repo } =
+    await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+  const a = { id: 'a', text: 'Ready?' },
+    b = { id: 'b', text: 'Rested?' }
+  vi.mocked(repo.findById)
+    .mockResolvedValueOnce({ userId: 'user-1', questions: [a, b] } as any)
+    .mockResolvedValueOnce({ userId: 'user-1', questions: [b] } as any)
+  update
+    .mockReset()
+    .mockRejectedValueOnce({ code: 'P2025' })
+    .mockImplementationOnce((_, data) => data)
+  const result = await handler({ body: { questions: [a] } } as any)
+  expect(result.questions).toEqual([])
+})
+
+describe('legacy check-in answers during a concurrent change', () => {
+  const original = { id: 'q', text: 'Rested?' }
+  async function submit(current: object[], answer: string | null) {
+    vi.stubGlobal('getRouterParam', () => 'c1')
+    vi.stubGlobal('createError', (error: any) => error)
+    const handler = (await import('../../../../../server/api/checkin/[id].patch')).default
+    const { dailyCheckinRepository: repo } =
+      await import('../../../../../server/utils/repositories/dailyCheckinRepository')
+    vi.mocked(repo.findById)
+      .mockResolvedValueOnce({ userId: 'user-1', questions: [original] } as any)
+      .mockResolvedValueOnce({ userId: 'user-1', status: 'COMPLETED', questions: current } as any)
+    update
+      .mockReset()
+      .mockRejectedValueOnce({ code: 'P2025' })
+      .mockImplementationOnce((_, data) => data)
+    return handler({ body: { questions: [{ ...original, answer }] } } as any)
+  }
+  it('does not clear another answer when an empty answer arrives as null', async () => {
+    const current = [{ ...original, answer: 'YES' }]
+    expect((await submit(current, null)).questions).toEqual(current)
+  })
+  it.each(['q', 'replacement'])('reports regenerated questions with id %s', async (id) => {
+    const current = [{ id, text: 'Sore?' }]
+    await expect(submit(current, 'YES')).rejects.toMatchObject({
+      statusCode: 409,
+      data: { questions: current, status: 'COMPLETED' }
+    })
+    expect(update).toHaveBeenCalledOnce()
+  })
+  it('accepts a simple removal without restoring the question', async () => {
+    expect((await submit([], 'YES')).questions).toEqual([])
+  })
+})

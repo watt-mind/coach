@@ -2913,3 +2913,228 @@ describe('deduplicationService with recordings of different sources (CW-1380)', 
     expect(best(hidden(poor, 'strava'), fuller)).toEqual([])
   })
 })
+
+it('keeps separate legacy manual entries even with an imported copy', () => {
+  const ride = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Morning commute',
+    id: 'a',
+    externalId: 'manual-123'
+  }
+  const other = {
+    ...ride,
+    id: 'b',
+    externalId: 'manual-456',
+    title: 'Evening spin',
+    durationSec: 3000
+  }
+  const recording = { ...ride, id: 'c', source: 'strava', externalId: '789' }
+  expect(deduplicationService.findDuplicateGroups([ride, other])).toEqual([])
+  expect(deduplicationService.findDuplicateGroups([ride, recording])).toHaveLength(1)
+  expect(
+    deduplicationService.findDuplicateGroups([ride, other, recording]).flatMap((g) => g.toDelete)
+  ).toHaveLength(1)
+})
+
+it('protects two date-only logs even if one completes a plan during sync', () => {
+  const log = {
+    source: 'manual',
+    date: new Date('2026-01-02T12:00Z'),
+    type: 'Ride',
+    durationSec: 1800,
+    title: 'Ride'
+  }
+  expect(
+    deduplicationService.findDuplicateGroups(
+      [
+        { ...log, id: 'a', plannedWorkoutId: 'p' },
+        { ...log, id: 'b' }
+      ],
+      { automatic: true }
+    )
+  ).toEqual([])
+})
+
+describe('manual saves and review', () => {
+  const first = {
+    source: 'manual',
+    id: 'a',
+    title: 'Lunch ride',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    durationSec: 3600,
+    distanceMeters: 20000,
+    createdAt: new Date('2026-01-02T16:00Z')
+  }
+  const next = { ...first, id: 'b', createdAt: new Date('2026-01-02T16:02Z') }
+  const match = (a: any, b: any, automatic = true) =>
+    deduplicationService.findDuplicateGroups([a, b], { automatic })
+  it('matches a repeated save or the same plan during sync', () => {
+    expect(match(first, next)).toHaveLength(1)
+    expect(
+      match({ ...first, plannedWorkoutId: 'p' }, { ...next, title: 'Other', plannedWorkoutId: 'p' })
+    ).toHaveLength(1)
+    expect(DEDUPLICATE_WORKOUT_SELECT).toHaveProperty('createdAt', true)
+  })
+  it.each([
+    { title: 'Evening ride' },
+    { distanceMeters: 25000 },
+    { durationSec: 3000 },
+    { createdAt: new Date('2026-01-02T16:30Z') }
+  ])('only offers a different manual log for review %o', (change) => {
+    const other = { ...next, ...change }
+    expect(match(first, other)).toHaveLength(0)
+    expect(match(first, other, false)).toHaveLength(1)
+  })
+})
+
+it.each([
+  [null, 1800, 'Commute', 'short'],
+  [null, 3600, 'Commute', 'long'],
+  [null, 2700, 'Lunch ride', 'long'],
+  ['plan-short', 3600, 'Lunch ride', 'short']
+])(
+  'matches a recording by plan %s then duration %i then title %s',
+  (plannedWorkoutId, durationSec, title, winner) => {
+    const base = { type: 'Ride', date: new Date('2026-01-02T12:00Z'), source: 'manual' }
+    const short = {
+      ...base,
+      id: 'short',
+      title: 'Commute',
+      durationSec: 1800,
+      plannedWorkoutId: 'plan-short'
+    }
+    const long = {
+      ...base,
+      id: 'long',
+      title: 'Lunch ride',
+      durationSec: 3600,
+      plannedWorkoutId: 'plan-long'
+    }
+    const recording = { ...base, id: 'rec', source: 'strava', plannedWorkoutId, durationSec, title }
+    for (const logs of [
+      [short, long],
+      [long, short]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups([...logs, recording], {
+        automatic: true
+      })
+      expect(groups).toHaveLength(1)
+      expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual([winner, 'rec'].sort())
+    }
+  }
+)
+
+describe('assigning date-only logs to recordings', () => {
+  const ride = (
+    id: string,
+    title: string,
+    duration: number,
+    source = 'manual',
+    time = '12:00'
+  ) => ({
+    id,
+    externalId: id,
+    title,
+    type: 'Ride',
+    durationSec: duration * 60,
+    source,
+    date: new Date('2026-01-02T' + time + ':00Z')
+  })
+  const commute = ride('a', 'Commute', 30)
+  const lunch = ride('b', 'Lunch ride', 60)
+  it.each([
+    [
+      'strava and garmin',
+      ride('c', 'Commute', 46, 'strava'),
+      ride('d', 'Lunch ride', 60, 'garmin', '13:00')
+    ],
+    [
+      'two from strava',
+      ride('c', 'Commute', 30, 'strava', '12:05'),
+      ride('d', 'Lunch ride', 60, 'strava', '13:00')
+    ]
+  ])('pairs both sessions independently of input order for %s', (_, one, two) => {
+    for (const rows of [
+      [commute, lunch, one, two],
+      [two, one, lunch, commute]
+    ]) {
+      const groups = deduplicationService.findDuplicateGroups(rows, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'c'],
+        ['b', 'd']
+      ])
+    }
+  })
+  it('joins each log to its session when both sessions come from two sources', () => {
+    const rows = [
+      commute,
+      lunch,
+      ride('c', 'Commute', 30, 'strava'),
+      ride('d', 'Lunch ride', 60, 'strava', '13:00'),
+      ride('e', 'Commute', 30, 'garmin'),
+      ride('f', 'Lunch ride', 60, 'garmin', '13:00')
+    ]
+    for (const input of [rows, rows.toReversed()]) {
+      const groups = deduplicationService.findDuplicateGroups(input, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'c', 'e'],
+        ['b', 'd', 'f']
+      ])
+    }
+  })
+  it('gives no two logs a copy of the same session', () => {
+    const rows = [
+      commute,
+      ride('b', 'Commute', 33),
+      ride('c', 'Commute', 32, 'strava'),
+      ride('e', 'Commute', 32, 'garmin'),
+      ride('d', 'Commute', 35, 'strava', '13:00')
+    ]
+    for (const input of [rows, rows.toReversed()]) {
+      const groups = deduplicationService.findDuplicateGroups(input, { automatic: true })
+      expect(groups.map((g) => g.workouts.map((w) => w.id).sort()).sort()).toEqual([
+        ['a', 'd'],
+        ['b', 'c', 'e']
+      ])
+    }
+  })
+  it('prefers a matching title for close durations', () => {
+    const other = ride('b', 'Lunch ride', 31)
+    const recording = ride('c', 'Commute', 31, 'strava')
+    const groups = deduplicationService.findDuplicateGroups([recording, other, commute], {
+      automatic: true
+    })
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['a', 'c'])
+  })
+})
+
+it('offers unmatched manual entries for explicit review and keeps the best recording match alone', () => {
+  const commute = {
+    id: 'a',
+    title: 'Commute',
+    type: 'Ride',
+    date: new Date('2026-01-02T12:00Z'),
+    source: 'manual',
+    durationSec: 1800
+  }
+  const lunch = { ...commute, id: 'b', title: 'Lunch ride', durationSec: 3600 }
+  const recording = { ...lunch, id: 'c', source: 'strava' }
+  const review = (rows: any[]) =>
+    deduplicationService.findDuplicateGroups(rows, { automatic: false })
+  expect(review([commute, lunch])).toMatchObject([{ uncertain: true }])
+  for (const rows of [
+    [recording, commute, lunch],
+    [commute, lunch, recording]
+  ]) {
+    const groups = review(rows)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]!.workouts.map((w) => w.id).sort()).toEqual(['b', 'c'])
+    expect(groups[0]!.uncertain).toBeFalsy()
+  }
+  const repeat = { ...commute, id: 'again', plannedWorkoutId: 'p' }
+  expect(review([repeat, { ...repeat, id: 'copy' }])[0]!.uncertain).toBeFalsy()
+})
