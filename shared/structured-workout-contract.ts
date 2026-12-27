@@ -240,8 +240,10 @@ function normalizeStepPaceTargets(
       copy.pace = { ...copy.pace, units: 'm/s' }
     } else {
       const result = paceTargetToCanonical(copy.pace, snapshot)
-      if (result.target) copy.pace = result.target
-      else if (result.issue) {
+      if (result.target) {
+        const { ramp } = copy.pace
+        copy.pace = typeof ramp === 'boolean' ? { ...result.target, ramp } : result.target
+      } else if (result.issue) {
         // Preserve unknown legacy input for audit/display, but make it impossible
         // for charts and exporters to mistake it for a speed.
         copy.pace = { metric: 'pace', kind: 'freeform', raw: copy.pace, unresolved: true }

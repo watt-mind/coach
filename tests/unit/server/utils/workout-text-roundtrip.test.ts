@@ -759,3 +759,11 @@ it('keeps sprint power through the editor, trainer and watch', () => {
   const payload = serializeCanonicalForGarmin(options) as any
   expect(payload.segments[0].steps[0]).toMatchObject({ targetValueLow: 865, targetValueHigh: 885 })
 })
+
+it('keeps a progressive pace target when reopening the editor', () => {
+  const text = '- Build 5m ramp 75-95% Pace'
+  const first = save('Run', text, settings)
+  const written = editorText('Run', first.structure, settings, true)
+  expect(written).toBe(text)
+  expect(save('Run', written, settings, first.structure).structure.steps[0].pace.ramp).toBe(true)
+})

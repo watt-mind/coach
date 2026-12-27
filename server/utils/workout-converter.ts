@@ -1154,7 +1154,12 @@ export const WorkoutConverter = {
               return formatSpeed(startBounds.start, endBounds.end)
             }
           }
-          if (units === 'm/s') return formatEnteredSpeed(target.kind, start, end)
+          if (units === 'm/s') {
+            const speed = formatEnteredSpeed(target.kind, start, end)
+            return workout.exactTargets && target.ramp && target.kind === 'relative'
+              ? `ramp ${speed}`
+              : speed
+          }
         }
         if (units && units.includes('/')) return `${start}-${end}${units}`
         const pct = toRangePct(start, end)
