@@ -11,6 +11,7 @@ export async function runAdaptTrainingPlan(payload: {
   userId: string
   adaptationType: string
   context?: string
+  requestedAt?: string
 }) {
   const { planId, userId, adaptationType } = payload
 
@@ -66,9 +67,15 @@ export async function runAdaptTrainingPlan(payload: {
       preview: false,
       anchorWorkoutIds,
       planFromDate: firstDay,
-      userInstructions: `Recalculate the remainder of this week. Only schedule workouts from ${firstDay} to ${lastDay}; do not add workouts on earlier days. Take missed and completed workouts into account and choose the best load for the remaining days.`
+      requestedAt: payload.requestedAt,
+      userInstructions: `Recalculate the remainder of this week. Only schedule workouts from ${firstDay} to ${lastDay}; do not add workouts on earlier days. Take missed and completed workouts into account, count an open workout of today as planned, and choose the best load for the remaining days.`
     }
   )
+
+  // A later request has planned these days, so there is nothing left to do.
+  if (run.ok && run.output?.reason === 'SUPERSEDED') {
+    return { success: true, trainingWeekId: currentWeek.id, workoutsCreated: 0 }
+  }
 
   // Judge the result by what was saved, not by what the run reported. The generator
   // removes old workouts only together with saving new ones.
