@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   intraWorkoutPortions,
+  getWorkoutDate,
   getPlannedWorkoutsWithMissingStartTime,
   mapNutritionToTimeline,
   parseItemTime
@@ -229,4 +230,9 @@ describe('intraWorkoutPortions (CW-1391)', () => {
     expect(minutes.at(-1)).toBeLessThan(240)
     expect(minutes.at(-1)).toBeGreaterThan(180)
   })
+})
+
+it('starts a planned ride at the first valid time on the Santiago fueling timeline', () => {
+  const ride = { date: '2026-09-06', startTime: '00:30', completed: false }
+  expect(getWorkoutDate(ride, 'America/Santiago')).toBe(Date.parse('2026-09-06T04:00Z'))
 })

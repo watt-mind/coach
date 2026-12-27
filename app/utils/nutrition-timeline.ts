@@ -114,12 +114,15 @@ export function getWorkoutDate(workout: any, timezone: string): number {
 
   // Use UTC components of the base date to ensure we stay on the intended calendar day
   // This handles dates like "2026-02-11T00:00:00Z" correctly regardless of local timezone
-  const dateStr = d.toISOString().split('T')[0]
+  const dateStr = d.toISOString().slice(0, 10)
   const hh = String(h).padStart(2, '0')
   const mm = String(m).padStart(2, '0')
 
   try {
-    return fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    const start = fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    return isCompleted
+      ? start
+      : Math.max(start, getStartOfLocalDateUTC(timezone, dateStr).getTime())
   } catch (e) {
     return new Date(`${dateStr}T${hh}:${mm}:00Z`).getTime()
   }
