@@ -128,6 +128,25 @@ describe('createTurnOnce', () => {
     }
   })
 
+  it('does not write an approval over a denial saved since the lookup', async () => {
+    tx.chatTurn.findFirst.mockResolvedValue(null)
+
+    await chatTurnService.createTurnOnce({
+      roomId: 'room-1',
+      userId: 'user-1',
+      userMessageId: 'approval-a',
+      approvalId: 'call-1',
+      messageMetadata: answered(true).metadata,
+      request: {}
+    })
+
+    expect(tx.chatMessage.updateMany.mock.calls[0]![0].where).toEqual({
+      id: 'approval-a',
+      roomId: 'room-1',
+      metadata: { path: ['toolResponse', '0', 'approved'], equals: true }
+    })
+  })
+
   it('carries out the answer it saves when another tab replaced it just before', async () => {
     const answer = (approved: boolean) => ({
       toolResponse: [{ type: 'tool-approval-response', toolCallId: 'call-1', approved }]
