@@ -3,7 +3,7 @@ import { createError } from 'h3'
 import { isMultisportPlan, isWholeSession, legSport, MULTISPORT } from '../../shared/multisport'
 import { isPlannedNote } from '../../shared/planned-note'
 import { sportProfileTypes } from '../../shared/ski-types'
-import { raceSports, sportFamily } from '../../shared/sport-family'
+import { raceFormat, raceSports, sportFamily } from '../../shared/sport-family'
 import { prisma } from './db'
 import { NOT_NOTE_WHERE, RACE_CATEGORIES } from './planned-sessions'
 import { runSerializable } from './serializable-transaction'
@@ -29,7 +29,11 @@ type PlannedWorkoutMatch = Pick<
 
 export function workoutTypeMatchesPlan(workoutType: string, planType: string) {
   if (planType === workoutType) return true
-  if (MULTISPORT.test(planType) && MULTISPORT.test(workoutType)) return true
+  if (MULTISPORT.test(planType) && MULTISPORT.test(workoutType)) {
+    const planned = raceFormat(planType)
+    const recorded = raceFormat(workoutType)
+    return !planned || !recorded || planned === recorded
+  }
   // One leg alone does not complete it: see `linkLegsToMultisportPlan`.
   if (isWholeSession(planType) || isWholeSession(workoutType)) return false
   // A plan or an activity of the general type Ski matches every kind of skiing.
