@@ -21,8 +21,8 @@ const METERS_PER_UNIT: Record<string, number> = {
 const MPS_PER_SPEED: [RegExp, number][] = [
   [/^(m\/s|mps|met(re|er)s\/second)$/, 1],
   [/^(m\/min|mpm|met(re|er)s\/minute)$/, 1 / 60],
-  [/^(km\/hr?|kmh|kph)$/, 1 / 3.6],
-  [/^(mi\/hr?|mph)$/, 0.44704]
+  [/^((?:km|kilomet(?:er|re)s?)\/(?:hr?|hour)|kmh|kph)$/, 1 / 3.6],
+  [/^(mi\/hr?|miles?\/hour|mph)$/, 0.44704]
 ]
 
 const unitText = (unit: unknown) =>
@@ -47,7 +47,7 @@ const FASTEST_MPS = 25
  * `/km`.
  */
 export function paceToMps(value: unknown, unit: unknown): number | null {
-  const pace = Number(value)
+  const pace = Number(typeof value === 'string' ? value.replace(',', '.') : value)
   if (!Number.isFinite(pace) || pace <= 0) return null
   const factor = speedFactor(unit)
   if (factor) return pace * factor

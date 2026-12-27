@@ -86,17 +86,17 @@ export const supportTools = (userId: string, chatRoomId?: string, aiSettings?: A
       'Find existing bug reports submitted by the user. Use this when the user asks about the status of their reports or wants to modify one.',
     inputSchema: z.object({
       status: bugStatusSchema.optional(),
-      limit: z.number().optional().default(5)
+      limit: z.number().int().positive().optional().default(5)
     }),
     execute: async ({ status, limit = 5 }) => {
       try {
-        const reports = await prisma.bugReport.findMany({
+        const matches = await prisma.bugReport.findMany({
           where: {
             userId,
             ...(status ? { status } : {})
           },
           orderBy: { createdAt: 'desc' },
-          take: limit,
+          take: limit + 1,
           select: {
             id: true,
             title: true,
@@ -106,7 +106,9 @@ export const supportTools = (userId: string, chatRoomId?: string, aiSettings?: A
           }
         })
 
+        const reports = matches.slice(0, limit)
         return {
+          has_more: matches.length > limit,
           count: reports.length,
           reports
         }

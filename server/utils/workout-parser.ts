@@ -1,3 +1,4 @@
+import { followsNumberLabel } from '../../shared/number-labels'
 import { extractSwimDistanceFromText } from './swim-structure'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 
@@ -41,7 +42,7 @@ const PACE_UNITS = String.raw`km|kilomet(?:er|re)s?|mi(?:les?)?|m(?:trs?|et(?:er
 const PER_DISTANCE = String.raw`\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d+)?\s*(${PACE_UNITS})\b`
 /** "5:00/km", "4:45-5:00 min/km" or, with a unit on both ends, "8:00/mi - 5:30/km" */
 const TIMED_PACE = new RegExp(
-  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):(\d{2})(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):(\d{2}))?${PER_DISTANCE}`,
+  String.raw`(?:(?:\bat|@)\s*)?\b(\d{1,2}):([0-5]\d(?:[.,]\d+)?)(?:(?:${PER_DISTANCE})?\s*[-–]\s*(\d{1,2}):([0-5]\d(?:[.,]\d+)?))?${PER_DISTANCE}`,
   'i'
 )
 
@@ -49,7 +50,7 @@ const TIMED_PACE = new RegExp(
  * Not the "500m" of "2:00/500m", also in a protected name, nor the "4 mile" of "1/4 mile", but the
  * "10m" of "Warm up / 10m".
  */
-const NOT_PER = String.raw`(?<!(?::\d{2}-?|\bx)\s*(?:min\s*)?\/\s*|\d\/|\bper\s*)`
+const NOT_PER = String.raw`(?<!(?::\d{2}(?:[.,]\d+)?-?|\bx)\s*(?:min\s*)?\/\s*|\d\/|\bper\s*)`
 /** Not the "12 km" of "12 km/h". */
 const NOT_SPEED = String.raw`(?!\s*\/\s*(?:h|s|min)\b)`
 const SPACED_TIME = new RegExp(
@@ -81,7 +82,7 @@ function paceMeters(amount: string | undefined, unit: string): number {
 function timedPace(match: RegExpMatchArray): ParsedWorkoutStep['pace'] | null {
   const [, minutes, seconds, amount, unit, endMinutes, endSeconds, lastAmount, lastUnit] = match
   const speed = (min: string, sec: string, meters: number) =>
-    Number((meters / (Number(min) * 60 + Number(sec))).toFixed(4))
+    Number((meters / (Number(min) * 60 + Number(sec.replace(',', '.')))).toFixed(4))
   const lastMeters = paceMeters(lastAmount, lastUnit!)
   const speeds = [speed(minutes!, seconds!, unit ? paceMeters(amount, unit) : lastMeters)]
   if (endMinutes) speeds.push(speed(endMinutes, endSeconds!, lastMeters))
@@ -108,7 +109,7 @@ const REPEAT_LINE = /^(?:-\s*)?\d+\s*x$/i
 const AMOUNT =
   /(?<![\w.,:/])(?:\d{1,2}:\d{2}(?::\d{2})?(?![\d:]|\s*(?:-\s*\d{1,2}:\d{2}\s*)?(?:min\s*)?(?:\/|per\b))|(?:\d+(?:[.,]\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s|kilomet(?:er|re)s?|km|met(?:er|re)s?|mtrs?|miles?|mi|y(?:r?ds?|ards?)?|m)(?![a-z])\s*)+|(?:\d+\s*['′’](?:\s*\d+\s*(?:"|″|''))?|\d+\s*(?:"|″)))/giu
 const TARGET = new RegExp(
-  String.raw`(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?\d+(?:[.,]\d+)?\s*(?:%|w(?:atts?)?\b|bpm\b|rpm\b|m\/s\b)|\bz(?:one\s*)?[1-9](?:\s*[-–]\s*z?[1-9])?\b|\brpe\s*\d+(?:[.,]\d+)?|\d{1,2}:\d{2}(?:\s*[-–]\s*\d{1,2}:\d{2})?\s*(?:min\s*)?(?:\/|per\b)\s*\d*\s*(?:${PACE_UNITS})\b`,
+  String.raw`(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?\d+(?:[.,]\d+)?\s*(?:%|w(?:atts?)?\b|bpm\b|rpm\b|m\/s\b)|\bz(?:one\s*)?[1-9](?:\s*[-–]\s*z?[1-9])?\b|\brpe\s*\d+(?:[.,]\d+)?|\d{1,2}:\d{2}(?:[.,]\d+)?(?:\s*[-–]\s*\d{1,2}:\d{2}(?:[.,]\d+)?)?\s*(?:min\s*)?(?:\/|per\b)\s*\d*\s*(?:${PACE_UNITS})\b`,
   'giu'
 )
 const STEP_WORDS =
@@ -215,14 +216,14 @@ export function protectNameTargets(name: string, withLabels: boolean) {
   // A ramp with a zone left in the name is refused, see `hasUnreadTarget`.
   if (!withLabels && !/\bramp\b/i.test(name)) return text
   return text
-    .replace(new RegExp(String.raw`(\d:\d{2})${NAME_PER_DISTANCE}`, 'gi'), '$1-')
+    .replace(new RegExp(String.raw`(\d:\d{2}(?:[.,]\d+)?)${NAME_PER_DISTANCE}`, 'gi'), '$1-')
     .replace(new RegExp(String.raw`${NAME_ZONE}(?=\s*\d)`, 'gi'), '$1-')
 }
 
 const replaceProtected = (text: string, replacement: string) =>
   text
     .replace(new RegExp(String.raw`(\d)-${NAME_UNIT}`, 'gi'), replacement)
-    .replace(new RegExp(String.raw`(\d:\d{2})-${NAME_PER_DISTANCE}`, 'gi'), replacement)
+    .replace(new RegExp(String.raw`(\d:\d{2}(?:[.,]\d+)?)-${NAME_PER_DISTANCE}`, 'gi'), replacement)
     .replace(new RegExp(String.raw`${NAME_ZONE}-(?=\s*\d)`, 'gi'), replacement)
     .replace(new RegExp(String.raw`${NAME_METRIC}-(?![\p{L}\d])`, 'giu'), replacement)
 
@@ -238,6 +239,19 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
   const seen = new Set<string>()
   return (
     text
+      // French grouping spaces in distances, including pasted non-breaking spaces.
+      .replace(
+        /(?<![\p{L}\d.,:])([1-9]\d{0,2})([ \u00a0\u202f])(\d{3})(?=\s*(?:m(?:trs?)?|y(?:r?ds?|ards?)?)\b)/giu,
+        (token, first, space, last, index) => {
+          if (last.startsWith('0')) return first + last
+          const before = text.slice(0, index)
+          if (/\d\s*[-–—]\s*$/.test(before) || followsNumberLabel(before)) return token
+          // Bare swim counts such as "4 100m" leave the distance on the right.
+          if (index === 0 && isSwim && first !== '1') return token
+          if (index !== 0 && space === ' ') return token
+          return first + last
+        }
+      )
       // "1,500m" and "1.500m" are a thousand and more: nobody plans thousandths of a metre.
       .replace(
         /(?<![\d.,])([1-9]\d{0,2})[.,](\d{3})\s*(m(?:trs?)?|y(?:r?ds?|ards?)?)(?![a-z/])/gi,

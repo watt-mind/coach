@@ -364,3 +364,20 @@ it('frees the form after a save without waiting for the history', async () => {
   expect(vm.saving).toBe(false)
   wrapper.unmount()
 })
+
+it('keeps decimal inches and refuses a cleared measurement', async () => {
+  const fetch = vi.fn().mockResolvedValue({ items: [] })
+  vi.stubGlobal('$fetch', fetch)
+  const wrapper = await mountSuspended(MeasurementsSettings, { shallow: true })
+  const vm = wrapper.vm as any
+  vm.openEditModal({ id: 'm1', metricKey: 'waist', unit: 'cm', value: 81.28 })
+  vm.editValue = ''
+  await vm.saveEdit()
+  expect(fetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false)
+  vm.editValue = '32,5'
+  await vm.saveEdit()
+  expect(fetch.mock.calls.find(([, options]) => options?.method === 'PATCH')?.[1].body.value).toBe(
+    82.55
+  )
+  wrapper.unmount()
+})

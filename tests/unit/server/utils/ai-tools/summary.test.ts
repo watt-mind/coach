@@ -77,6 +77,15 @@ describe('get_daily_summary training load', () => {
     expect((await summary('2026-12-25')).training_load.ctl).toBeNull()
   })
 
+  it('counts both recorded and manually completed sessions', async () => {
+    db.planned.push(
+      { completed: true, completionStatus: 'PENDING', completedWorkouts: [] },
+      { completed: false, completionStatus: 'PENDING', completedWorkouts: [{ id: 'run' }] }
+    )
+    expect((await summary()).planned_workouts).toMatchObject(
+      Array(2).fill({ completed: true, completion_status: 'COMPLETED' })
+    )
+  })
   it('says which sessions were skipped', async () => {
     db.planned.push({ id: 'p1', completed: false, completionStatus: 'SKIPPED' })
     expect((await summary()).planned_workouts).toMatchObject([

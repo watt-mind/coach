@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Átlagpulzus alvás közben.",
   "wellness_edit_sdnn_help": "SDNN-variabilitás ezredmásodpercben.",
   "wellness_edit_skin_temp": "Bőrhőm.",
-  "wellness_edit_skin_temp_help": "A bőrhőmérséklet eltérése az alapértéktől.",
+  "wellness_edit_skin_temp_help": "Add meg a bőrhőmérsékletedet vagy az alapértékhez képest mért eltérést.",
   "wellness_edit_soreness": "Izomláz",
   "wellness_edit_soreness_help": "Az izomláz szubjektív skálája (1–10).",
   "wellness_edit_spo2_help": "A vér oxigéntelítettsége százalékban.",

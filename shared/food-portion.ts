@@ -1,3 +1,5 @@
+import { followsNumberLabel } from './number-labels'
+
 export interface Portion {
   amount: number
   unit: string
@@ -15,13 +17,14 @@ const VULGAR_FRACTIONS: Record<string, number> = {
 const VULGAR = Object.keys(VULGAR_FRACTIONS).join('')
 
 /** A number as people write it: "0,5", "1.000", "1/2", "½" or "1 1/2". For use in a pattern. */
-export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*[ \u00a0]?[${VULGAR}]|\d+(?:[.,\u00a0\u202f]\d+)*|[.,]\d+)`
+export const AMOUNT_PATTERN = String.raw`(?:\d+[ \u00a0]+\d+\s*[/⁄]\s*\d+|\d+\s*[/⁄]\s*\d+|\d*[ \u00a0]?[${VULGAR}]|[1-9]\d{0,2}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,\u00a0\u202f]\d+)*|[.,]\d+)`
 
 /** Not in the middle of a word or of another number. */
 export const AMOUNT_START = String.raw`(?<![\p{L}\p{N}/⁄])(?<!\p{N}[.,])`
 
 // Units in which a thousands separator is common in localized free text.
-const SMALL_UNITS = /^(ml|milliliters?|millilitres?|g|gr|grams?|mg|kcal)$/i
+const isSmallUnit = (unit: string) =>
+  volumeOfUnit(unit)?.ml === 1 || /^(g|gr|grams?|mg|kcal)$/i.test(unit.trim())
 
 export function parseAmount(text: string, unit = ''): number | null {
   const value = text.trim()
@@ -34,7 +37,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   const vulgar = new RegExp(`^(\\d*)\\s*([${VULGAR}])$`).exec(value)
   if (vulgar) return Number(vulgar[1]) + VULGAR_FRACTIONS[vulgar[2]!]!
 
-  const digits = value.replace(/[\u00a0\u202f]/g, '')
+  const digits = value.replace(/[\u00a0\u202f]|(?<=\d) (?=\d{3}(?:[ .,]|$))/g, '')
   if (!/^(\d+([.,]\d+)*|[.,]\d+)$/.test(digits)) return null
   const separators = digits.match(/[.,]/g) ?? []
   const last = separators.at(-1)
@@ -47,7 +50,7 @@ export function parseAmount(text: string, unit = ''): number | null {
   }
 
   const grouped = /^[1-9]\d{0,2}([.,]\d{3})+$/.test(digits)
-  if (separators.length > 1 || (grouped && SMALL_UNITS.test(unit.trim()))) {
+  if (separators.length > 1 || (grouped && isSmallUnit(unit.trim()))) {
     return grouped ? Number(digits.replace(/[.,]/g, '')) : null
   }
   return Number(digits.replace(',', '.'))
@@ -63,29 +66,62 @@ export interface Volume {
   onlyForDrinks: boolean
 }
 
-const VOLUME_UNITS = String.raw`fl\.?\s?oz|ml|milliliters?|millilitres?|cl|dl|l|liters?|litres?|oz|ounces?`
+const VOLUME_SPELLINGS: [string, Volume][] = [
+  [
+    'ml|millilit(?:er|re)s?|mililitros?|millilitr[oi]|ミリリットル|毫升|мл|миллилитр(?:а|ов)?',
+    { ml: 1, onlyForDrinks: false }
+  ],
+  ['l|lit(?:er|re|ro)s?|litri|リットル|升|л|литр(?:а|ов)?', { ml: 1000, onlyForDrinks: false }],
+  [String.raw`fl\.?\s?oz`, { ml: OUNCE_TO_ML, onlyForDrinks: false }],
+  ['oz|ounces?', { ml: OUNCE_TO_ML, onlyForDrinks: true }],
+  ['cl|centilit(?:er|re|ro)s?|centilitri', { ml: 10, onlyForDrinks: true }],
+  ['dl|decilit(?:er|re|ro)s?|decilitri', { ml: 100, onlyForDrinks: true }]
+]
+const VOLUME_UNITS = VOLUME_SPELLINGS.map(([pattern]) => pattern).join('|')
+const VOLUME_NAMES = VOLUME_SPELLINGS.map(([pattern, volume]) => ({
+  match: new RegExp('^(?:' + pattern + ')$', 'iu'),
+  volume
+}))
+// A count can precede a grouped size, as in "2 1 000 ml bottles".
+const PORTION_AMOUNT = String.raw`(?:[1-9]\d{0,2} [1-9]\d? \d{3}(?:[.,]\d+)?|${AMOUNT_PATTERN})`
 const VOLUME_PATTERN = new RegExp(
-  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
+  String.raw`${AMOUNT_START}(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(${VOLUME_UNITS})(?![\p{L}\p{N}])${TIMES_AFTER}`,
   'giu'
 )
 
 /** How many ml one of this unit is; null for a unit that is no volume. */
 export function volumeOfUnit(unit: string): Volume | null {
-  const name = unit.toLowerCase().replace(/[.\s]/g, '')
-  if (/^(ml|millilit(er|re)s?)$/.test(name)) return { ml: 1, onlyForDrinks: false }
-  if (/^(l|lit(er|re)s?)$/.test(name)) return { ml: 1000, onlyForDrinks: false }
-  if (name === 'floz') return { ml: OUNCE_TO_ML, onlyForDrinks: false }
-  if (/^(oz|ounces?)$/.test(name)) return { ml: OUNCE_TO_ML, onlyForDrinks: true }
-  if (name === 'cl') return { ml: 10, onlyForDrinks: true }
-  if (name === 'dl') return { ml: 100, onlyForDrinks: true }
-  return null
+  const name = unit.trim().normalize('NFKC').replace(/[.\s]/g, '')
+  return VOLUME_NAMES.find(({ match }) => match.test(name))?.volume ?? null
+}
+
+const SPACED_SIZE = /^([1-9]\d{0,2}) ((?:[1-9]\d? )?\d{3}(?:[.,]\d+)?)$/
+const CONTAINER =
+  /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|tazz[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
+
+function amountInContext(amount: string, unit: string, after: string, before = '') {
+  const size = SPACED_SIZE.exec(amount)
+  if (size && !size[2]!.startsWith('0')) {
+    const count = Number(size[1])
+    const portion = parseAmount(size[2]!, unit)
+    if (CONTAINER.test(after) && (!before || (count <= 6 && !followsNumberLabel(before)))) {
+      return portion === null ? null : count * portion
+    }
+    if (before || size[2]!.includes(' ')) return portion
+  }
+  return parseAmount(amount, unit)
 }
 
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
-  return Array.from(text.matchAll(VOLUME_PATTERN)).flatMap(([, count, amount, unit, times]) => {
+  const normalized = text.replace(/[０-９Ａ-Ｚａ-ｚ．，]+/g, (part) => part.normalize('NFKC'))
+  return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap((match) => {
+    const [, count, amount, unit, times] = match
     const volume = volumeOfUnit(unit!)!
-    const ml = (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1) * volume.ml
+    const after = count || times ? '' : normalized.slice(match.index + match[0].length)
+    const before = count ? '' : normalized.slice(0, match.index).trimEnd()
+    const quantity = amountInContext(amount!, unit!, after, before)
+    const ml = (quantity ?? 0) * Number(count ?? times ?? 1) * volume.ml
     return ml > 0 ? [{ ...volume, ml }] : []
   })
 }
@@ -99,15 +135,27 @@ export function parseQuantity(
     .trim()
     .match(
       new RegExp(
-        String.raw`^(?:(\d+)\s*[x×*]\s*)?(${AMOUNT_PATTERN})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
+        String.raw`^(?:(\d+)\s*[x×*]\s*)?(${PORTION_AMOUNT})\s*(\p{L}[\p{L} ]*?)${TIMES_AFTER}$`,
         'u'
       )
     )
   if (!match) return null
   const [, count, number, unit, times] = match
+  if (
+    SPACED_SIZE.test(number!) &&
+    !count &&
+    !times &&
+    unit!.includes(' ') &&
+    !volumeOfUnit(unit!)
+  ) {
+    const [measure, word] = unit!.split(/ +/)
+    if (!measure || (!isSmallUnit(measure) && !volumeOfUnit(measure))) return null
+    const amount = amountInContext(number!, measure, word ?? '')
+    return amount === null ? null : { amount, unit: measure }
+  }
   // Generated quantity text uses a decimal point. A localized edit with one
   // separator and three trailing digits needs an explicit numeric amount.
-  const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && SMALL_UNITS.test(unit!)
+  const ambiguous = /^[1-9]\d{0,2}[.,]\d{3}$/.test(number!) && isSmallUnit(unit!)
   // A single portion of 100 kg, 100 litres or 100,000 kcal is implausible.
   // Milligrams can still be grouped at that size.
   const storedDecimal =

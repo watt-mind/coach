@@ -107,6 +107,20 @@ describe('MCP retries with an idempotency key', () => {
     expect(result.structuredContent).toEqual(failure)
     expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(failure) }])
   })
+  it('reuses the saved workout when interval generation failed', async () => {
+    const result = {
+      success: true,
+      workout_id: 'ride',
+      structure_generation: 'failed',
+      structure_error: 'queue down'
+    }
+    execute.mockResolvedValue(result)
+    const first = await call()
+    expect(first.structuredContent).toEqual(result)
+    expect(keys[0].status).toBe('completed')
+    expect(await call()).toEqual(first)
+    expect(execute).toHaveBeenCalledOnce()
+  })
   it('returns the original result without running the tool again', async () => {
     const result = { success: true, workout_id: 'workout-1', run_id: 'run-1' }
     execute.mockResolvedValue(result)

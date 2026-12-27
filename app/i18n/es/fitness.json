@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Frecuencia cardíaca media durante el sueño.",
   "wellness_edit_sdnn_help": "Variabilidad SDNN en milisegundos.",
   "wellness_edit_skin_temp": "Temp. de la piel",
-  "wellness_edit_skin_temp_help": "Diferencia de temperatura de la piel respecto a la base.",
+  "wellness_edit_skin_temp_help": "Introduce la temperatura de la piel o la variación respecto a tu valor habitual.",
   "wellness_edit_soreness": "Agujetas",
   "wellness_edit_soreness_help": "Escala subjetiva de agujetas (1-10).",
   "wellness_edit_spo2_help": "Porcentaje de saturación de oxígeno en sangre.",

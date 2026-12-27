@@ -182,3 +182,18 @@ it('redraws a pinned crosshair only when its position changes', async () => {
   await triggerScrub({ workoutId: 'pinned', index: 2, x: 62 })
   expect(chart.draw).toHaveBeenCalledTimes(2)
 })
+
+it('distinguishes the year of a calendar bucket in the tooltip and on the axis', async () => {
+  const labels = ['2026-01-01', '2027-01-01']
+  mount(ChartRenderer, {
+    props: {
+      data: { labels, datasets: [{ label: 'Hours', data: [1, 3] }] },
+      config: {},
+      axisUnits: { x: '', y: 'h', y1: '' },
+      visualType: 'line'
+    }
+  })
+  await flushPromises()
+  expect(chart.options.plugins.tooltip.callbacks.title([{ label: labels[0] }])).toBe('Jan 1, 2026')
+  expect(chart.options.scales.x.ticks.callback(1)).toBe('Jan 1, 2027')
+})

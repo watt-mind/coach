@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "睡眠期间的平均心率。",
   "wellness_edit_sdnn_help": "SDNN 变异性（毫秒）。",
   "wellness_edit_skin_temp": "皮肤温度",
-  "wellness_edit_skin_temp_help": "皮肤温度相对基线的变化。",
+  "wellness_edit_skin_temp_help": "请输入皮肤温度或与基准值的差值。",
   "wellness_edit_soreness": "酸痛",
   "wellness_edit_soreness_help": "主观酸痛评分（1-10）。",
   "wellness_edit_spo2_help": "血氧饱和度百分比。",

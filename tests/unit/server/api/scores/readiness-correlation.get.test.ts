@@ -26,6 +26,25 @@ describe('GET /api/scores/readiness-correlation', () => {
     vi.resetModules()
   })
 
+  it('starts seven days of recovery and training on the same local day', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-15T07:30Z'), toFake: ['Date'] })
+    mocks.workouts.mockResolvedValue([])
+    mocks.wellness.mockResolvedValue([])
+    const handler = (await import('../../../../../server/api/scores/readiness-correlation.get'))
+      .default
+    await handler({ path: '/?days=7', node: { req: { url: '/?days=7' } } } as any).finally(() =>
+      vi.useRealTimers()
+    )
+    expect(mocks.workouts).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2027-03-09T08:00Z') })
+    )
+    expect(mocks.wellness).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ startDate: new Date('2027-03-09') })
+    )
+  })
+
   it('pairs an evening workout with recovery from the same local day', async () => {
     const date = new Date('2026-06-11T03:00:00Z') // 10 June, 20:00 local
     mocks.workouts.mockResolvedValue([

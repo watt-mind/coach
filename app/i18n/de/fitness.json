@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Durchschnittliche Herzfrequenz im Schlaf.",
   "wellness_edit_sdnn_help": "SDNN-Variabilität in Millisekunden.",
   "wellness_edit_skin_temp": "Hauttemp.",
-  "wellness_edit_skin_temp_help": "Abweichung der Hauttemperatur vom Ausgangswert.",
+  "wellness_edit_skin_temp_help": "Gib deine Hauttemperatur oder die Abweichung von deinem Basiswert ein.",
   "wellness_edit_soreness": "Muskelkater",
   "wellness_edit_soreness_help": "Subjektive Muskelkater-Skala (1-10).",
   "wellness_edit_spo2_help": "Sauerstoffsättigung des Blutes in Prozent.",

@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "睡眠中の平均心拍数。",
   "wellness_edit_sdnn_help": "SDNN変動（ミリ秒）。",
   "wellness_edit_skin_temp": "皮膚温",
-  "wellness_edit_skin_temp_help": "基準値からの皮膚温度の差。",
+  "wellness_edit_skin_temp_help": "皮膚温または基準値との差を入力してください。",
   "wellness_edit_soreness": "筋肉痛",
   "wellness_edit_soreness_help": "筋肉痛の主観評価（1～10）。",
   "wellness_edit_spo2_help": "血中酸素飽和度（%）。",

@@ -211,3 +211,32 @@ describe('the water assumed with a meal', () => {
     expect(at(points, '19:00').eventFluid).toBe(150)
   })
 })
+
+it('keeps the previous evening out of the energy curve when midnight is skipped', () => {
+  const timeline = (date: string) =>
+    calculateEnergyTimeline({ date }, [], { bmr: 1600, weight: 75 }, 'America/Santiago')
+  const before = timeline('2027-09-04')
+  const after = timeline('2027-09-05')
+  expect(before).toHaveLength(24 * 4 + 1)
+  expect(after).toHaveLength(23 * 4 + 1)
+  expect(after[0]!.time).toBe('01:00')
+})
+
+it.each([
+  ['America/Santiago', '2026-09-06', '00:00'],
+  ['America/Havana', '2027-03-14', '00:30'],
+  ['Asia/Beirut', '2027-03-28', '00:00'],
+  ['Africa/Cairo', '2027-04-30', '00:30']
+])('keeps a planned ride at a skipped midnight in %s', (zone, date, startTime) => {
+  const ride = { date, startTime, title: 'Ride', type: 'Ride', completed: false, durationSec: 3600 }
+  const timeline = (time: string) =>
+    calculateEnergyTimeline(
+      { date },
+      [{ ...ride, startTime: time }],
+      { bmr: 1600, weight: 75 },
+      zone
+    )
+  const points = timeline(startTime)
+  expect(points[0]).toMatchObject({ time: '01:00', eventType: 'workout', event: 'Ride' })
+  expect(points[4]!.kcalBalance).toBe(timeline('01:00')[4]!.kcalBalance)
+})

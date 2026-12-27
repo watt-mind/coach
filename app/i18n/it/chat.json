@@ -309,7 +309,6 @@
   "planned_blocked": "Generazione della struttura in corso — modifica diretta bloccata",
   "planned_checking": "Controllo dello stato...",
   "planned_generating": "Generazione della struttura in corso",
-  "planned_generation_start_failed": "Impossibile avviare la generazione della struttura",
   "planned_hide_cues": "Nascondi indicazioni",
   "planned_hide_json": "Nascondi JSON grezzo",
   "planned_hide_steps": "Nascondi passaggi",

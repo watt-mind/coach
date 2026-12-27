@@ -72,3 +72,8 @@ describe('the pace of a step', () => {
     expect(getStepMetric({}, 'pace')).toBe('pace')
   })
 })
+
+it('shows a captured swim speed range even without a duplicate raw range', () => {
+  const pace = { units: 'm/s', kind: 'absolute', rangeMps: { min: 1, max: 1.25 } }
+  expect(enteredTargetText({ pace }, context('Swim'))).toBe('1:20-1:40/100 m')
+})

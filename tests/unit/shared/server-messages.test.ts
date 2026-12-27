@@ -36,6 +36,14 @@ describe('server messages (CW-1176)', () => {
     expect(gone.map(([code]) => code)).toEqual([])
   })
 
+  it('keeps one interval-generation warning per locale in server messages', () => {
+    for (const language of readdirSync('app/i18n')) {
+      const chat = JSON.parse(readFileSync(`app/i18n/${language}/chat.json`, 'utf8'))
+      expect(messageFile(language).chat_intervals_failed, language).toBeTruthy()
+      expect(chat, language).not.toHaveProperty('planned_generation_start_failed')
+    }
+  })
+
   it('has every code in every language, with the same placeholders', () => {
     expect(messageFile('en')).toEqual(SERVER_MESSAGES)
 
@@ -87,3 +95,18 @@ describe('addErrorCode (CW-1176)', () => {
     expect(thrown.data).toEqual((extra as any).data)
   })
 })
+
+it('identifies the workout with unresolved units in every language', () => {
+  for (const language of readdirSync('app/i18n')) {
+    expect(messageFile(language).workout_unresolved, language).toContain('{title}')
+  }
+})
+
+it.each(['nutrition_day_updated', 'nutrition_day_created'] as const)(
+  'identifies the affected day in %s',
+  (code) => {
+    for (const language of readdirSync('app/i18n')) {
+      expect(messageFile(language)[code], language).toContain('{date}')
+    }
+  }
+)

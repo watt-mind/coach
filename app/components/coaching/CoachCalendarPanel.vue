@@ -161,7 +161,7 @@
   }>()
 
   const { formatDateUTC, getUserLocalDate } = useFormat()
-  const { formatLocalizedDate } = useLocalizedDate()
+  const { formatLocalizedDate, formatLocalizedDateRange } = useLocalizedDate()
   const { t } = useTranslate('coaching')
   const { serverError } = useServerMessage()
   const dragTargetDateKey = ref<string | null>(null)
@@ -170,13 +170,14 @@
     content: 'min-w-[20rem]'
   }
 
-  function formatDay(date: Date) {
-    return formatLocalizedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  }
-
   const currentLabel = computed(() =>
     props.viewMode === 'week-board'
-      ? `${formatDay(props.currentDate)} - ${formatDay(addDays(props.currentDate, 6))}`
+      ? formatLocalizedDateRange(props.currentDate, addDays(props.currentDate, 6), {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC'
+        })
       : formatLocalizedDate(props.currentDate, {
           month: 'long',
           year: 'numeric',

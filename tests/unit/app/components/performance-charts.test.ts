@@ -87,3 +87,16 @@ it.each([
     wrapper.unmount()
   }
 )
+
+it('identifies years on both training load and form charts', async () => {
+  const data = ['2026-12-31', '2027-01-01'].map((date) => ({ date, ctl: 50, atl: 40, tsb: 10 }))
+  vi.stubGlobal('$fetch', async (url: string) =>
+    url === '/api/performance/pmc' ? { data, summary: {} } : []
+  )
+  const wrapper = await mountSuspended(PMCChart, { shallow: true })
+  await flushPromises()
+  const { loadData, formData } = (wrapper.vm as any).$.setupState
+  expect(loadData.labels).toEqual(['Dec 31, 2026', 'Jan 1, 2027'])
+  expect(formData.labels).toEqual(loadData.labels)
+  wrapper.unmount()
+})

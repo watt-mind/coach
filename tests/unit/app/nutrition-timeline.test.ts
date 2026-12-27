@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   intraWorkoutPortions,
+  getWorkoutDate,
   getPlannedWorkoutsWithMissingStartTime,
   mapNutritionToTimeline,
   parseItemTime
@@ -16,6 +17,13 @@ describe('Nutrition Timeline Utility', () => {
     weight: 75,
     timezone: 'UTC'
   }
+
+  it('covers exactly the local day when midnight moves in Santiago', () => {
+    const windows = (date: string) =>
+      mapNutritionToTimeline({ date }, [], { ...options, timezone: 'America/Santiago' })
+    expect(windows('2027-09-05')[0]!.startTime).toEqual(new Date('2027-09-05T04:00Z'))
+    expect(windows('2027-04-03').at(-1)!.endTime).toEqual(new Date('2027-04-04T03:59:59Z'))
+  })
 
   it('should correctly map a workout to timeline windows', () => {
     const nutritionRecord = {
@@ -222,4 +230,9 @@ describe('intraWorkoutPortions (CW-1391)', () => {
     expect(minutes.at(-1)).toBeLessThan(240)
     expect(minutes.at(-1)).toBeGreaterThan(180)
   })
+})
+
+it('starts a planned ride at the first valid time on the Santiago fueling timeline', () => {
+  const ride = { date: '2026-09-06', startTime: '00:30', completed: false }
+  expect(getWorkoutDate(ride, 'America/Santiago')).toBe(Date.parse('2026-09-06T04:00Z'))
 })

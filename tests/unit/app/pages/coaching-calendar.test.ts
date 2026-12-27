@@ -124,3 +124,9 @@ it('adds another workout once the panel shows the first one (CW-1508)', async ()
   await state.onScheduleTemplate(drop)
   expect(ids[2]).not.toBe(ids[0])
 })
+
+it('identifies both years of a week spanning New Year in the toolbar', async () => {
+  const state = await mountCalendar()
+  state.setPanelDate('primary', new Date('2027-01-01'))
+  expect(state.toolbarLabel).toMatch(/2026.*2027/)
+})

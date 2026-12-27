@@ -1,3 +1,4 @@
+import { strengthDurationSeconds } from '../../shared/strength-duration'
 import { listRepeatedLeafSteps } from '../../shared/planned-step-traversal'
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'])
@@ -313,7 +314,7 @@ function buildLibrarySummaryFields(normalized: Record<string, any>) {
   normalized.rest = normalized.defaultRest || firstRestOverride || undefined
 
   if (normalized.prescriptionMode === 'duration') {
-    const duration = normalizePositiveInt(valueSummary)
+    const duration = normalizePositiveInt(inSeconds(valueSummary || ''))
     normalized.duration = duration
     delete normalized.reps
   } else if (valueSummary) {
@@ -665,7 +666,7 @@ export function flattenStrengthBlocksToExercises(blocks: unknown) {
         exercise.rest = step.defaultRest || firstRestOverride
 
       if (step.prescriptionMode === 'duration') {
-        const duration = normalizePositiveInt(valueSummary)
+        const duration = normalizePositiveInt(inSeconds(valueSummary || ''))
         if (duration) exercise.duration = duration
       } else if (valueSummary) {
         exercise.reps =
@@ -698,9 +699,8 @@ const EXERCISE_TEXT_FIELDS = new Set([
 
 /** Set rows hold bare seconds; other text, such as a range, stays as written. */
 function inSeconds(duration: string) {
-  const [, amount, unit] = /^(\d+)\s*(s|secs?|seconds?|mins?|minutes?)$/i.exec(duration) ?? []
-  if (!amount) return duration
-  return String(Number(amount) * (/^m/i.test(unit!) ? 60 : 1))
+  const seconds = strengthDurationSeconds(duration)
+  return seconds == null ? duration : String(Math.round(seconds))
 }
 
 /** Sets one summary field on the set rows of an exercise, which everything else is read from. */
