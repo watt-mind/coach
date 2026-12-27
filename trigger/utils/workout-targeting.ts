@@ -421,7 +421,7 @@ function clampTargetInOwnUnits(
   }
 
   // metric === 'pace'
-  const isAbsolutePaceUnit = normalized === 'm/s' || normalized.includes('/')
+  const isAbsolutePaceUnit = isSpeedUnit(normalized) || normalized.includes('/')
   if (isAbsolutePaceUnit) {
     if (!(refs.thresholdPace > 0)) return null
     const clampedMps = nextFactor * refs.thresholdPace
@@ -693,7 +693,8 @@ function paceValueToMps(
   const normalizedUnits = String(units || '')
     .trim()
     .toLowerCase()
-  if (normalizedUnits.includes('/')) return paceToMps(value, normalizedUnits)
+  if (normalizedUnits.includes('/') || isSpeedUnit(normalizedUnits))
+    return paceToMps(value, normalizedUnits)
 
   if (normalizedUnits === '%pace' || normalizedUnits === 'percentpace') {
     if (value > 150) return 1000 / value
@@ -1026,7 +1027,7 @@ function normalizePaceTarget(
       normalizedUnits.includes('/') ||
       normalizedUnits === '%pace' ||
       normalizedUnits === 'percentpace' ||
-      normalizedUnits === 'm/s'
+      isSpeedUnit(normalizedUnits)
     const toRelative = (value: number) => {
       if (!hasExplicitPaceUnit && isSpeedInMixedRange(step, value, thresholdPace)) {
         return value / thresholdPace
