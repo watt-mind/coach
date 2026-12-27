@@ -58,6 +58,19 @@ describe('activity list filters', () => {
     expect(date).toHaveBeenCalledTimes(100)
   })
 
+  it('scans recorded sports once when building the filter choices', async () => {
+    const vm = await mount()
+    const type = vi.fn(() => 'Ride')
+    vm.allWorkouts = Array.from({ length: 100 }, (_, id) => ({
+      id,
+      get type() {
+        return type()
+      }
+    }))
+    expect(vm.activityTypeOptions.map((option: any) => option.value)).toContain('Ride')
+    expect(type).toHaveBeenCalledTimes(100)
+  })
+
   it('takes a sport with its variants, and everything else as Other', async () => {
     const vm = await mount()
 

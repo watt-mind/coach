@@ -709,6 +709,9 @@
 
   // Filter options
   const workoutTypeOptions = useWorkoutTypeOptions()
+  const recordedSports = computed(
+    () => new Set(allWorkouts.value.map((w) => getCanonicalActivityType(w.type || '')))
+  )
   const activityTypeOptions = computed(() => [
     { label: t.value('index_all_sports'), value: undefined },
     { label: t.value('index_sport_run'), value: 'Run' },
@@ -718,7 +721,7 @@
     ...workoutTypeOptions.value.filter(
       ({ value }) =>
         !['Ride', 'Run', 'Swim', 'Workout', 'Other'].includes(value) &&
-        allWorkouts.value.some((w) => getCanonicalActivityType(w.type || '') === value)
+        recordedSports.value.has(value)
     ),
     { label: t.value('index_other'), value: 'Other' }
   ])
