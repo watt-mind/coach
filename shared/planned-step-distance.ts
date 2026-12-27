@@ -1,4 +1,5 @@
 import { isAbsolutePaceUnit, isLegacyPaceSpeed, isRelativePaceUnit, paceToMps } from './pace-units'
+import { sportFamily } from './sport-family'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -272,7 +273,7 @@ export function targetDistanceStepSeconds(step: any, context: EstimateContext): 
   const { refs, fallbackOrder = ['pace'] } = context
   const sport = normalizeWorkoutSport(context.workoutType)
   const speed =
-    sport === 'run'
+    sport === 'run' || sportFamily(context.workoutType) === 'Rowing'
       ? inferStepSpeedMps(step, refs, fallbackOrder)
       : sport === 'swim'
         ? swimTargetSpeedMps(step, refs, fallbackOrder)

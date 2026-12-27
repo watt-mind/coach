@@ -731,6 +731,17 @@ it('rates the swim by the written split used for its duration', () => {
   ).toMatchObject({ durationSec: 1000, distanceMeters: 1000, tss: 28 })
 })
 
+it('times a rowing distance at the prescribed split per 500 m', () => {
+  const steps = [{ distance: 2000, pace: { value: 2, units: '/500m' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Rowing', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ durationSec: 480, distanceMeters: 2000 })
+})
+
 it('rounds a set of timed yard swims only after adding up the lengths', () => {
   const steps = [{ reps: 10, durationSeconds: 90, pace: { value: 90, units: 's/100yd' } }]
   const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 }
