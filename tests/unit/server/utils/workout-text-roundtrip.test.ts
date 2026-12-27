@@ -836,3 +836,11 @@ it.each(['Ride', 'Run'])('keeps the typed effort in a published %s cue', (type) 
   expect(first.structure.steps[0].rpe).toBe(8)
   expect(second.structure.steps[0].rpe).toBe(8)
 })
+
+it.each(['200%', '250%', '300%', '350%', '625w'])(
+  'rates five minutes at %s at the intensity cap',
+  (power) => {
+    const { metrics } = save('Ride', '- Sprint 5m ' + power, settings)
+    expect(metrics.tss).toBe(27)
+  }
+)

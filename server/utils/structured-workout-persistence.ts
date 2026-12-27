@@ -178,7 +178,7 @@ export function toIntensityFactorFromTarget(
     .toLowerCase()
 
   const isRelative = units.includes('%') || units === 'relative' || units.includes('pct')
-  const value = isRelative && valueRaw > 2 ? valueRaw / 100 : valueRaw
+  const value = kind === 'pace' && isRelative && valueRaw > 2 ? valueRaw / 100 : valueRaw
 
   const clamp = (n: number) => Math.max(0.3, Math.min(1.8, n))
   const paceValueToMps = (paceValue: number) => {
