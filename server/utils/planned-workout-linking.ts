@@ -382,34 +382,37 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   const legs = findLegsAround(workout.id, nearby)
   const isSettled = (w: { autoLinkDisabledAt: Date | null; plannedWorkoutId: string | null }) =>
     Boolean(w.autoLinkDisabledAt || w.plannedWorkoutId)
-  // Two sports complete a duathlon or brick, so another leg can arrive after that and joins them.
-  const linkedPlanIds = new Set(legs.flatMap((leg) => leg.plannedWorkoutId ?? []))
-  const isLaterLeg = linkedPlanIds.size === 1
-  const newLegs = isLaterLeg ? legs.filter(({ id }) => id === workout.id) : legs
-  if (
-    legs.length < 2 ||
-    legs.some((leg) => leg.autoLinkDisabledAt) ||
-    newLegs.some((leg) => isSettled(leg) || deduplicationService.hasCopy(nearby, leg.id, isSettled))
-  ) {
-    return null
-  }
-
+  if (legs.length < 2) return null
   const timezone = await getUserTimezone(workout.userId)
-  const sports = new Set<string | null>(legs.map((leg) => legSport(leg.type)))
-  const plan = plans.find((candidate) => {
-    const required = raceSports(candidate)
-    if (required && !required.includes(legSport(workout.type)!)) return false
-    if (isLaterLeg) return linkedPlanIds.has(candidate.id)
-    if (candidate.completed && candidate.completedWorkouts.length > 0) return false
-    if (!isOnPlanDay(legs[0]!, candidate, timezone)) return false
-    return required ? required.every((sport) => sports.has(sport)) : sports.size >= 2
-  })
-  if (!plan) return null
+  function matchPlan() {
+    for (const plan of plans) {
+      const required = raceSports(plan)
+      const parts = required ? legs.filter((leg) => required.includes(legSport(leg.type)!)) : legs
+      if (parts.length < 2 || !parts.some(({ id }) => id === workout.id)) continue
+      if (parts.some((leg) => leg.autoLinkDisabledAt)) continue
 
-  const required = raceSports(plan)
-  const legIds = newLegs
-    .filter((leg) => !required || required.includes(legSport(leg.type)!))
-    .map(({ id }) => id)
+      // A duathlon can already be complete when its second run arrives.
+      const linkedPlanIds = new Set(parts.flatMap((leg) => leg.plannedWorkoutId ?? []))
+      const isLaterLeg = linkedPlanIds.size === 1 && linkedPlanIds.has(plan.id)
+      if (!isLaterLeg) {
+        if (linkedPlanIds.size || (plan.completed && plan.completedWorkouts.length)) continue
+        if (!isOnPlanDay(parts[0]!, plan, timezone)) continue
+        const sports = new Set(parts.map((leg) => legSport(leg.type)))
+        if (sports.size < (required?.length ?? 2)) continue
+      }
+      const newLegs = isLaterLeg ? parts.filter(({ id }) => id === workout.id) : parts
+      if (
+        newLegs.some(
+          (leg) => isSettled(leg) || deduplicationService.hasCopy(nearby, leg.id, isSettled)
+        )
+      )
+        continue
+      return { plan, isLaterLeg, legIds: newLegs.map(({ id }) => id) }
+    }
+  }
+  const match = matchPlan()
+  if (!match) return null
+  const { plan, isLaterLeg, legIds } = match
   const linked = await runSerializable(async (tx) => {
     const free = {
       id: { in: legIds },

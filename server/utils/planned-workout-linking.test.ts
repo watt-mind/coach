@@ -1078,6 +1078,14 @@ describe('planned workout linking', () => {
       }
     )
 
+    it('completes an aquabike when the cooldown already belongs to a run plan', async () => {
+      const cooldown = { ...run(), plannedWorkoutId: 'cooldown' }
+      const plan = race({ type: 'Aquabike' })
+      expect(await importAll(plan, [cooldown, bike(), swim()])).toEqual(['2', '1'])
+      expect(cooldown.plannedWorkoutId).toBe('cooldown')
+      expect(plan.completed).toBe(true)
+    })
+
     it('takes no strength session for a leg', async () => {
       const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
       expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
