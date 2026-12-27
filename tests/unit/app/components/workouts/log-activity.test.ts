@@ -154,3 +154,40 @@ it('reuses the manual entry id when the response was lost', async () => {
   expect(ids[0]).toBeTruthy()
   expect(ids).toEqual([ids[0], ids[0]])
 })
+
+it('locks the form while the activity is sent', async () => {
+  const pending = Promise.withResolvers<unknown>()
+  vi.stubGlobal('$fetch', () => pending.promise)
+  const { wrapper, type, submit } = await open('2026-01-14')
+  await type('input[aria-required]', 'Ride')
+  await type('input[placeholder="60"]', '30')
+  await submit()
+
+  expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+  pending.resolve({})
+  await flushPromises()
+  expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined()
+  wrapper.unmount()
+})
+
+it('refuses a start time the clocks skip on that day', async () => {
+  const fetch = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const user = useUserStore()
+  user.profile = { timezone: 'Europe/Budapest' } as any
+  const { wrapper, type, submit } = await open('2026-03-29')
+  await type('input[aria-required]', 'Night run')
+  await type('input[placeholder="60"]', '30')
+  await type('input[type="time"]', '02:30')
+  await submit()
+  await flushPromises()
+
+  expect(fetch).not.toHaveBeenCalled()
+  expect(wrapper.text()).toContain('log_skipped_time')
+  await type('input[type="time"]', '03:30')
+  await submit()
+  await flushPromises()
+  expect(fetch.mock.calls[0]![1].body.date).toBe('2026-03-29T01:30:00.000Z')
+  user.profile = null
+  wrapper.unmount()
+})

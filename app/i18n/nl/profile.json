@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Bepaal je wekelijkse ritme om de AI-coach te helpen je trainingen effectief te plannen.",
   "availability_header_title": "Trainingsschema",
+  "availability_load_failed": "Je trainingsschema kon niet worden geladen.",
   "athlete_title": "Atletenprofiel",
   "athlete_toast_copied_title": "Gekopieerd",
   "athlete_toast_copied_description": "Deellink naar klembord gekopieerd.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Ontbrekende waarde",
   "measurements_toast_save_failed_desc": "Kon meting niet opslaan.",
   "measurements_toast_save_failed_title": "Opslaan mislukt",
+  "measurements_toast_skipped_time_desc": "Deze tijd bestaat niet op die dag: de klok slaat hem over.",
   "measurements_toast_update_failed_desc": "Kon meting niet bijwerken.",
   "measurements_toast_update_failed_title": "Bijwerken mislukt",
   "measurements_toast_updated_desc": "De meting is bijgewerkt.",

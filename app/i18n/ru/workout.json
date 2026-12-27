@@ -554,6 +554,7 @@
   "log_description": "Добавьте тренировку, которую не записало устройство или приложение.",
   "log_future_day": "Выберите сегодня или более ранний день.",
   "log_created": "Активность записана",
+  "log_skipped_time": "В этот день такого времени нет: часы переводят вперёд.",
   "editor_estimate": "Оценить",
   "editor_estimate_basis": "По длительности ({type}).",
   "editor_intervals_tags": "Теги Intervals",

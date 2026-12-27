@@ -554,6 +554,7 @@
   "log_description": "Ajoutez une séance qu'aucun appareil ni aucune application n'a enregistrée.",
   "log_future_day": "Choisissez aujourd'hui ou un jour antérieur.",
   "log_created": "Activité enregistrée",
+  "log_skipped_time": "Cette heure n'existe pas ce jour-là : les horloges la sautent.",
   "editor_estimate": "Estimer",
   "editor_estimate_basis": "D’après la durée ({type}).",
   "editor_intervals_tags": "Étiquettes Intervals",

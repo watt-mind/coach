@@ -999,23 +999,35 @@
       }
       wellnessData.value = response && withSleepHours(response)
 
+      // The record can be edited without what follows, so each of these may fail on its own
       // Fetch 7-day trend data
       // The day is a UTC calendar date; local date arithmetic gains a day across a clock change.
       const startDate = formatDateUTC(new Date(date.getTime() - 6 * 86_400_000), 'yyyy-MM-dd')
       const endDate = dateStr
-      const trendResponse = (await ($fetch as any)(
-        `/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`
-      )) as any[]
-      if (request !== latestFetch) return
-      trendData.value = trendResponse.map((d: any) => ({
-        ...withSleepHours(d),
-        date: new Date(d.date)
-      }))
+      try {
+        const trendResponse = (await ($fetch as any)(
+          `/api/wellness/trend?startDate=${startDate}&endDate=${endDate}`
+        )) as any[]
+        if (request !== latestFetch) return
+        trendData.value = trendResponse.map((d: any) => ({
+          ...withSleepHours(d),
+          date: new Date(d.date)
+        }))
+      } catch (error) {
+        if (request !== latestFetch) return
+        console.error('Error fetching the wellness trend:', error)
+        if (!refreshing) trendData.value = []
+      }
 
       // Fetch Custom Field Definitions
-      const fieldsData = await $fetch<any[], string & {}>('/api/analytics/fields/definitions')
-      if (request !== latestFetch) return
-      customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
+      try {
+        const fieldsData = await $fetch<any[], string & {}>('/api/analytics/fields/definitions')
+        if (request !== latestFetch) return
+        customFieldDefinitions.value = fieldsData.filter((f) => f.entityType === 'WELLNESS')
+      } catch (error) {
+        if (request !== latestFetch) return
+        console.error('Error fetching custom wellness fields:', error)
+      }
     } catch (error: any) {
       if (request !== latestFetch) return
       console.error('Error fetching wellness data:', error)

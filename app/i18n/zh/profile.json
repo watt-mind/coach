@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "设定你的每周作息规律，帮助 AI 教练有效地规划你的训练计划。",
   "availability_header_title": "训练日程",
+  "availability_load_failed": "无法加载你的训练时间表。",
   "athlete_title": "运动员档案",
   "athlete_toast_copied_title": "已复制",
   "athlete_toast_copied_description": "分享链接已复制到剪贴板。",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "缺少数值",
   "measurements_toast_save_failed_desc": "测量结果无法保存。",
   "measurements_toast_save_failed_title": "保存失败",
+  "measurements_toast_skipped_time_desc": "这一天不存在该时间：时钟会直接跳过它。",
   "measurements_toast_update_failed_desc": "无法更新测量结果。",
   "measurements_toast_update_failed_title": "更新失败",
   "measurements_toast_updated_desc": "测量数据已更新。",

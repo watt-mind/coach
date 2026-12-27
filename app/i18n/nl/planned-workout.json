@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "Workouts met een lijst oefeningen kunnen niet naar Garmin worden gestuurd.",
   "modal_undo_done": "Markeren als niet gedaan",
   "modal_undo_done_failed": "Workout kon niet als niet gedaan worden gemarkeerd",
+  "modal_workouts_failed": "De trainingen voor deze datum konden niet worden geladen.",
   "generated_objective": "Doel",
   "generated_cues": "Uitvoeringstips",
   "generated_reasoning": "Onderbouwing"

@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Definiere deinen Wochenrhythmus, damit der KI-Coach deine Workouts effektiv planen kann.",
   "availability_header_title": "Trainingszeiten",
+  "availability_load_failed": "Dein Trainingsplan konnte nicht geladen werden.",
   "athlete_title": "Athletenprofil",
   "athlete_toast_copied_title": "Kopiert",
   "athlete_toast_copied_description": "Link in die Zwischenablage kopiert.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Fehlender Wert",
   "measurements_toast_save_failed_desc": "Messung konnte nicht gespeichert werden.",
   "measurements_toast_save_failed_title": "Speichern fehlgeschlagen",
+  "measurements_toast_skipped_time_desc": "Diese Uhrzeit gibt es an diesem Tag nicht: Die Uhren überspringen sie.",
   "measurements_toast_update_failed_desc": "Messung konnte nicht aktualisiert werden.",
   "measurements_toast_update_failed_title": "Aktualisierung fehlgeschlagen",
   "measurements_toast_updated_desc": "Die Messung wurde aktualisiert.",

@@ -338,6 +338,7 @@
 </template>
 
 <script setup lang="ts">
+  import { localTimeInstant } from '~/utils/local-time'
   import { getEffectiveTss } from '#shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
@@ -678,6 +679,16 @@
     const entered = formValues()
     const isChanged = (field: Exclude<keyof typeof loaded, 'customMetrics'>) =>
       entered[field] !== loaded[field]
+
+    const start = localTimeInstant(state.date, `${state.startTime || '00:00'}:00`, timezone.value)
+    if (isChanged('start') && !start) {
+      toast.add({
+        title: t.value('editor_invalid_date'),
+        description: t.value('log_skipped_time'),
+        color: 'error'
+      })
+      return
+    }
     const changedMetrics = Object.fromEntries(
       Object.entries(entered.customMetrics).filter(
         ([key, value]) => value !== loaded.customMetrics[key]
@@ -698,7 +709,7 @@
         body: {
           ...(isChanged('title') && { title: state.title }),
           ...(isChanged('type') && { type: state.type }),
-          ...(isChanged('start') && { date: utcDate.toISOString() }),
+          ...(isChanged('start') && { date: start!.toISOString() }),
           ...(isChanged('description') && { description: state.description }),
           ...(isChanged('tags') && { setLocalTags: normalizedLocalTags.value }),
           ...(isChanged('seconds') && { durationSec: entered.seconds }),

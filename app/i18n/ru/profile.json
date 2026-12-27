@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Определите свой недельный ритм, чтобы ИИ-тренер мог эффективно планировать ваши тренировки.",
   "availability_header_title": "График тренировок",
+  "availability_load_failed": "Не удалось загрузить расписание тренировок.",
   "athlete_title": "Профиль спортсмена",
   "athlete_toast_copied_title": "Скопировано",
   "athlete_toast_copied_description": "Ссылка скопирована.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Нет значения",
   "measurements_toast_save_failed_desc": "Не удалось сохранить замер.",
   "measurements_toast_save_failed_title": "Не удалось сохранить",
+  "measurements_toast_skipped_time_desc": "В этот день такого времени нет: часы переводят вперёд.",
   "measurements_toast_update_failed_desc": "Не удалось обновить замер.",
   "measurements_toast_update_failed_title": "Не удалось обновить",
   "measurements_toast_updated_desc": "Замер обновлён.",

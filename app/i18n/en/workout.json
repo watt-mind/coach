@@ -554,6 +554,7 @@
   "log_description": "Add a workout that was not recorded by a device or an app.",
   "log_future_day": "Choose today or an earlier day.",
   "log_created": "Activity logged",
+  "log_skipped_time": "This time does not exist on that day: the clocks skip it.",
   "editor_estimate": "Estimate",
   "editor_estimate_basis": "Based on {type} duration.",
   "editor_intervals_tags": "Intervals tags",

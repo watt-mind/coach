@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "Тренировки со списком упражнений нельзя отправить в Garmin.",
   "modal_undo_done": "Отметить как невыполненную",
   "modal_undo_done_failed": "Не удалось отметить тренировку как невыполненную",
+  "modal_workouts_failed": "Не удалось загрузить тренировки за эту дату.",
   "generated_objective": "Цель",
   "generated_cues": "Указания по выполнению",
   "generated_reasoning": "Обоснование"

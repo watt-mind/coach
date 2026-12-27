@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "Workouts with a list of exercises cannot be sent to Garmin.",
   "modal_undo_done": "Mark as not done",
   "modal_undo_done_failed": "Failed to mark the workout as not done",
+  "modal_workouts_failed": "Could not load the workouts for this date.",
   "generated_objective": "Objective",
   "generated_cues": "Execution cues",
   "generated_reasoning": "Reasoning"

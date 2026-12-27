@@ -554,6 +554,7 @@
   "log_description": "添加未被设备或应用记录的训练。",
   "log_future_day": "请选择今天或更早的日期。",
   "log_created": "活动已记录",
+  "log_skipped_time": "这一天不存在该时间：时钟会直接跳过它。",
   "editor_estimate": "估算",
   "editor_estimate_basis": "根据 {type} 的时长估算。",
   "editor_intervals_tags": "Intervals 标签",

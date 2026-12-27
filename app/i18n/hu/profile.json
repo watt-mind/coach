@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Határozd meg a heti ritmusodat, hogy az AI Coach hatékonyan tervezhesse meg az edzéseidet.",
   "availability_header_title": "Edzésbeosztás",
+  "availability_load_failed": "Nem sikerült betölteni az edzésbeosztásodat.",
   "athlete_title": "Sportolói profil",
   "athlete_toast_copied_title": "Másolva",
   "athlete_toast_copied_description": "A megosztó link a vágólapra került.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Hiányzó érték",
   "measurements_toast_save_failed_desc": "Nem sikerült menteni a mérést.",
   "measurements_toast_save_failed_title": "A mentés sikertelen",
+  "measurements_toast_skipped_time_desc": "Ez az időpont azon a napon nem létezik: az óraátállítás átugorja.",
   "measurements_toast_update_failed_desc": "Nem sikerült frissíteni a mérést.",
   "measurements_toast_update_failed_title": "A frissítés sikertelen",
   "measurements_toast_updated_desc": "A mérés frissült.",
