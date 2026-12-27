@@ -84,6 +84,8 @@ const architectPatchSchema = z.object({
           weekNumber: z.number().int(),
           volumeTargetMinutes: z.number().int(),
           tssTarget: z.number().int(),
+          // Used for new weeks only; the editor cannot change it
+          isRecovery: z.boolean().optional(),
           focus: z.string().nullable().optional(),
           focusKey: z.string().nullable().optional(),
           focusLabel: z.string().nullable().optional(),
@@ -98,6 +100,9 @@ const architectPatchSchema = z.object({
               durationSec: z.number().nullable(),
               tss: z.number().nullable(),
               category: z.string().nullable(),
+              // Distance, intensity: used for new workouts only, as copies bring them along
+              distanceMeters: z.number().nullable().optional(),
+              workIntensity: z.number().nullable().optional(),
               structuredWorkout: z.any().nullable(),
               startTime: z.string().nullable().optional(),
               fuelingStrategy: z.string().nullable().optional(),
@@ -567,6 +572,7 @@ export default defineEventHandler(async (event) => {
                 weekNumber: wData.weekNumber,
                 volumeTargetMinutes: wData.volumeTargetMinutes,
                 tssTarget: wData.tssTarget,
+                isRecovery: wData.isRecovery,
                 focus: wData.focus,
                 focusKey: wData.focusKey,
                 focusLabel: wData.focusLabel,
@@ -690,6 +696,8 @@ export default defineEventHandler(async (event) => {
                   weekIndex: woData.weekIndex,
                   startTime: woData.startTime,
                   fuelingStrategy: woData.fuelingStrategy,
+                  distanceMeters: woData.distanceMeters,
+                  workIntensity: woData.workIntensity,
                   ...fields,
                   managedBy: 'COACH_WATTS',
                   modifiedLocally: true

@@ -255,10 +255,7 @@
   import WorkoutTemplatePreview from '~/components/workouts/WorkoutTemplatePreview.vue'
   import WorkoutTemplatePreviewModal from '~/components/workouts/WorkoutTemplatePreviewModal.vue'
   import WorkoutTechnicalViewModal from '~/components/workouts/WorkoutTechnicalViewModal.vue'
-  import RideView from '~/components/workouts/planned/RideView.vue'
-  import RunView from '~/components/workouts/planned/RunView.vue'
-  import SwimView from '~/components/workouts/planned/SwimView.vue'
-  import StrengthView from '~/components/workouts/planned/StrengthView.vue'
+  import { plannedWorkoutView } from '~/utils/planned-workout-view'
   import TriggerMonitorButton from '~/components/dashboard/TriggerMonitorButton.vue'
 
   const { serverError, errorText } = useServerMessage()
@@ -353,23 +350,6 @@
     return `${mins}m`
   }
 
-  function getWorkoutComponent(type: string) {
-    switch (type) {
-      case 'Ride':
-      case 'VirtualRide':
-        return RideView
-      case 'Run':
-        return RunView
-      case 'Swim':
-        return SwimView
-      case 'Gym':
-      case 'WeightTraining':
-        return StrengthView
-      default:
-        return RideView
-    }
-  }
-
   async function generateStructure() {
     generating.value = true
     try {
@@ -398,7 +378,9 @@
   }
 
   async function handleSaveStructure(payload: any) {
-    const isStrength = ['Gym', 'WeightTraining'].includes(String(template.value?.type || ''))
+    // The view that was edited decides what the payload holds
+    const isStrength =
+      plannedWorkoutView(template.value?.type, template.value?.structuredWorkout) === 'strength'
     const structuredWorkout = {
       ...(template.value?.structuredWorkout || {}),
       ...(isStrength
