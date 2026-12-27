@@ -20,6 +20,13 @@ describe('formatTime of a stored time of day', () => {
     setDateLanguageSource(() => language)
     expect(useFormat().formatTime('18:00')).toBe(expected)
   })
+  it('orders weekday dates for check-ins and plan proposals', async () => {
+    await loadDateLocale('fr')
+    setDateLanguageSource(() => 'fr')
+    const { formatDateUTC } = useFormat()
+    expect(formatDateUTC('2026-03-08', 'EEE, MMM d')).toBe('dim., 8 mars')
+    expect(formatDateUTC('2026-03-08', 'EEE, MMM d, yyyy')).toBe('dim., 8 mars 2026')
+  })
   it('shows a stored time with a single digit hour', async () => {
     await loadDateLocale('de')
     setDateLanguageSource(() => 'de')
