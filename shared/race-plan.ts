@@ -1,3 +1,4 @@
+import { adaptiveSport } from './adaptive-sports'
 import { isWholeSession, sportFamily } from './sport-family'
 
 /** The fixed formulas behind the race plan of an event: finish time, pacing, fueling, race week. */
@@ -124,6 +125,12 @@ export function raceSport({ type, subType }: Pick<RaceEvent, 'type' | 'subType'>
   if (family === 'Run') return 'RUN'
   if (family === 'Ride') return 'RIDE'
   return null
+}
+
+/** Race fueling also applies to adaptive events without a cycling or running plan. */
+export function enduranceRaceSport(event: Pick<RaceEvent, 'type' | 'subType'>) {
+  if (/^social.ride$/i.test(event.subType || '')) return null
+  return adaptiveSport(event.type) ?? raceSport(event)
 }
 
 /** Meters. A distance that is a standard one but for rounding counts as the standard one. */
