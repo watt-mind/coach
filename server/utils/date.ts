@@ -386,6 +386,11 @@ export function buildZonedDateTimeFromUtcDate(
     if (typeof m === 'number' && Number.isFinite(m)) minute = m
   }
 
+  if (hour >= 24) {
+    if (hour !== 24 || minute !== 0) return new Date(NaN)
+    return getStartOfLocalDateUTC(timezone, formatDateUTC(shiftUtcCalendarDate(date, 1)))
+  }
+
   const dateStr = formatDateUTC(date, 'yyyy-MM-dd')
   const hh = String(hour).padStart(2, '0')
   const mm = String(minute).padStart(2, '0')

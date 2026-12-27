@@ -198,3 +198,11 @@ it('uses the UTC calendar year and day for an unknown zone at New Year', () => {
   expect(getStartOfDayUTC(zone, now)).toEqual(first)
   expect(getEndOfDayUTC(zone, now)).toEqual(new Date('2027-01-01T23:59:59.999Z'))
 })
+
+it('resolves 24:00 to the next local midnight and rejects later hours', () => {
+  const day = new Date('2026-12-31')
+  const at = (time: string) => buildZonedDateTimeFromUtcDate(day, time, 'Europe/Budapest')
+  expect(at('24:00')).toEqual(new Date('2026-12-31T23:00Z'))
+  expect(at('24:30').getTime()).toBeNaN()
+  expect(at('25:00').getTime()).toBeNaN()
+})
