@@ -802,3 +802,10 @@ it('keeps multiline ride cues within one step in the editor', () => {
   expect(steps).toHaveLength(1)
   expect(steps[0]).toMatchObject({ name: 'Climb 🚴 - Stay seated', durationSeconds: 300 })
 })
+
+it('retains an explicit zero watt recovery through the editor', () => {
+  const rest = { type: 'Rest', durationSeconds: 60, power: { value: 0, units: 'w' } }
+  const text = editorText('Ride', { steps: [rest] }, settings, true)
+  const [step] = WorkoutParser.parseIntervalsICU(text, { workoutType: 'Ride' })
+  expect(step?.power).toEqual(rest.power)
+})

@@ -1177,7 +1177,10 @@ export const WorkoutConverter = {
       }
 
       if (target.range) return formatRange(target.range.start ?? 0, target.range.end ?? 0)
-      if (typeof target.value === 'number' && target.value > 0.01) return formatValue(target.value)
+      if (typeof target.value === 'number') {
+        if (kind === 'power' ? target.value >= 0 : target.value > 0.01)
+          return formatValue(target.value)
+      }
       return ''
     }
 
