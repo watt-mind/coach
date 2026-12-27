@@ -180,16 +180,12 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss != null || getEffectiveTss(workout) != null"
+                v-if="workout.plannedWorkout.tss || getEffectiveTss(workout) != null"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
                 <span class="text-center text-xs font-semibold text-default tabular-nums">
-                  {{
-                    workout.plannedWorkout.tss != null
-                      ? Math.round(workout.plannedWorkout.tss)
-                      : '—'
-                  }}
+                  {{ workout.plannedWorkout.tss ? Math.round(workout.plannedWorkout.tss) : '—' }}
                 </span>
                 <span
                   class="text-right text-sm font-semibold tabular-nums"
@@ -557,7 +553,7 @@
         unit: 'kJ'
       },
       { label: 'RPE', value: workout.rpe, unit: '/ 10' }
-    ].filter((stat) => stat.value != null && stat.value !== '')
+    ].filter((stat) => stat.value || (stat.label === 'TSS' && load === 0))
   })
 
   function getComplianceColor(

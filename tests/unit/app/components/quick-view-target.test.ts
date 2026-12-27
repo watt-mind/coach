@@ -172,6 +172,24 @@ describe('duration in the workout quick view', () => {
   })
 })
 
+it('omits empty provider stats from quick view', async () => {
+  const wrapper = await mountSuspended(WorkoutQuickViewModal, {
+    shallow: true,
+    props: {
+      modelValue: true,
+      workout: {
+        ...athleteWeek.ride,
+        averageHr: 0,
+        averageWatts: 0,
+        normalizedPower: 0,
+        kilojoules: 0
+      }
+    }
+  })
+  expect((wrapper.vm as any).stats.filter((s: any) => s.value === 0)).toEqual([
+    { label: 'TSS', value: 0 }
+  ])
+})
 it('keeps entered zero TSS in the quick stats', async () => {
   const wrapper = await mountSuspended(WorkoutQuickViewModal, {
     shallow: true,
