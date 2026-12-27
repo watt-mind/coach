@@ -6,6 +6,7 @@ import {
   findTodaysRecommendationRun,
   logManualRecommendation
 } from '../../server/utils/recommendation-inputs'
+import { renewRecommendationAfterSync } from '../../server/utils/recommendation-renewal'
 import { dispatchTask } from '../../server/utils/task-dispatcher'
 import { dailyRecommendationEmailCron } from '../../trigger/daily-recommendation-email'
 
@@ -455,6 +456,130 @@ describe('what the job sends or starts', () => {
     await tick()
 
     expect(names('send-email')).toEqual(['entered'])
+  })
+
+  describe('advice made before the plan or the health changed (CW-1503)', () => {
+    const planned = { externalId: 'hard', date: today, title: 'VO2max', type: 'Ride', tss: 90 }
+    const advised = async (name: string, user: object = {}) => {
+      const id = await athlete(name, { user: { plannedWorkouts: { create: planned }, ...user } })
+      await logManualRecommendation(id, today)
+      await prisma.auditLog.updateMany({
+        where: { userId: id },
+        data: { createdAt: new Date('2026-11-09T05:00:00Z') }
+      })
+      await recommend(id, { createdAt: new Date('2026-11-09T05:05:00Z') })
+      return id
+    }
+    const plan = (userId: string, data: object) =>
+      prisma.plannedWorkout.updateMany({ where: { userId }, data })
+    const fallIll = (userId: string) =>
+      prisma.calendarNote.create({
+        data: {
+          userId,
+          title: 'Flu',
+          category: 'SICK',
+          externalId: 'flu',
+          startDate: today,
+          endDate: new Date('2026-11-12')
+        }
+      })
+
+    it.each<[string, (id: string) => Promise<unknown>]>([
+      ['an illness', fallIll],
+      [
+        'an illness in a plain note',
+        (userId) =>
+          prisma.calendarNote.create({
+            data: {
+              userId,
+              title: 'Sick today',
+              category: 'NOTE',
+              externalId: 'plain',
+              startDate: today
+            }
+          })
+      ],
+      ['a session moved to another day', (id) => plan(id, { date: new Date('2026-11-11') })],
+      ['another session', (id) => plan(id, { title: 'Easy', durationSec: 1800, tss: 20 })],
+      ['a skipped session', (id) => plan(id, { completionStatus: 'SKIPPED' })]
+    ])('is renewed instead of sent after %s', async (_name, change) => {
+      const id = await advised('changed')
+      await change(id)
+      await tick()
+      expect(names('send-email')).toEqual([])
+      expect(dispatched('recommend-today-activity')).toEqual([
+        expect.objectContaining({ userId: id, isRenewal: true, emailForDay: '2026-11-09' })
+      ])
+    })
+
+    it('is only withheld without automatic analysis', async () => {
+      const id = await advised('manual', { aiAutoAnalyzeReadiness: false })
+      await fallIll(id)
+      await tick()
+      expect(dispatchTask).not.toHaveBeenCalled()
+    })
+
+    it.each<[string, (id: string) => Promise<unknown>]>([
+      ['a session that is done', (id) => plan(id, { completed: true })],
+      [
+        'an errand in the calendar',
+        (userId) =>
+          prisma.calendarNote.create({
+            data: {
+              userId,
+              title: 'Dentist at 9, will be late',
+              category: 'NOTE',
+              externalId: 'dentist',
+              startDate: today
+            }
+          })
+      ],
+      ['generated steps', (id) => plan(id, { description: '- 60m', tss: 95 })],
+      [
+        'new recovery values',
+        (userId) => prisma.wellness.create({ data: { userId, date: today, hrv: 45 } })
+      ]
+    ])('is still sent, without another AI run, after %s', async (_name, change) => {
+      await change(await advised('same'))
+      await tick()
+      expect(names('send-email')).toEqual(['same'])
+      expect(names('recommend-today-activity')).toEqual([])
+    })
+  })
+
+  it('starts the same first run as a sync at that moment (CW-1503)', async () => {
+    const id = await athlete('both')
+    vi.setSystemTime(new Date(NOW))
+    const both: any[] = []
+    let release = () => {}
+    const started = new Promise<void>((resolve) => (release = resolve))
+    // Neither notes its run before the other one has started its job.
+    vi.mocked(dispatchTask).mockImplementation(async (_task, payload, options) => {
+      both.push({ job: options!.id, run: payload.run.id })
+      if (both.length === 2) release()
+      await started
+      return { id: 'job' }
+    })
+    await Promise.all([tick(), renewRecommendationAfterSync(id, 'UTC', true)])
+    expect(both).toHaveLength(2)
+    expect(both[0]).toEqual(both[1])
+    expect(await prisma.auditLog.count({ where: { userId: id } })).toBe(1)
+  })
+
+  it('starts nothing next to a run that a sync started after the athletes were read (CW-1503)', async () => {
+    const id = await athlete('late')
+    const read = prisma.auditLog.findMany.bind(prisma.auditLog)
+    const spy = vi.spyOn(prisma.auditLog, 'findMany').mockImplementationOnce(((args: any) =>
+      read(args).then(async (entries: unknown) => {
+        await renewRecommendationAfterSync(id, 'UTC', true)
+        return entries
+      })) as any)
+    try {
+      expect(await tick()).toMatchObject({ started: 0 })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(names('recommend-today-activity')).toEqual(['late'])
   })
 
   it('goes on after an athlete that fails, and spreads the starts', async () => {

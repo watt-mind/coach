@@ -158,8 +158,11 @@ export const generateWeeklyReportTask = task({
   maxDuration: 600, // 10 minutes for AI processing
   queue: userReportsQueue,
   run: async (
-    /** `automatic`: started by weekly-summary.ts, not by the athlete. */
-    payload: { userId: string; reportId: string; automatic?: boolean },
+    /**
+     * `automatic`: started by weekly-summary.ts, not by the athlete. `timezone`: the one it counted
+     * the week in.
+     */
+    payload: { userId: string; reportId: string; automatic?: boolean; timezone?: string },
     context
   ) => {
     const { userId, reportId, automatic = false } = payload
@@ -178,7 +181,7 @@ export const generateWeeklyReportTask = task({
       // The day the report was requested on and the six days before it, in the athlete's timezone.
       // The run may start after midnight, when "today" is another day.
       const [timezone, report] = await Promise.all([
-        getUserTimezone(userId),
+        payload.timezone ?? getUserTimezone(userId),
         prisma.report.findUnique({ where: { id: reportId }, select: { dateRangeEnd: true } })
       ])
       const requestedAt = report?.dateRangeEnd ?? new Date()

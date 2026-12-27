@@ -284,9 +284,19 @@ export class UserUniverseImporter {
   }
 
   private async importTrainingPlans(tx: any, universe: any) {
+    // Folders first, nested ones after all of them exist.
+    const folders = universe.plans?.planFolders ?? []
+    for (const folder of folders) {
+      await tx.trainingPlanFolder.create({ data: { ...folder, parentId: null } })
+    }
+    for (const { id, parentId, updatedAt } of folders) {
+      if (parentId) {
+        await tx.trainingPlanFolder.update({ where: { id }, data: { parentId, updatedAt } })
+      }
+    }
     if (universe.plans?.trainingPlans) {
       for (const plan of universe.plans.trainingPlans) {
-        const { blocks, ...planData } = plan
+        const { blocks, sampleWeeks, ...planData } = plan
         await tx.trainingPlan.create({ data: this.stripRelations(planData) })
         if (blocks) {
           for (const block of blocks) {
@@ -299,7 +309,15 @@ export class UserUniverseImporter {
             }
           }
         }
+        for (const sample of sampleWeeks ?? []) {
+          await tx.trainingPlanPublicSampleWeek.create({ data: sample })
+        }
       }
+    }
+    // A favorite can be another athlete's plan, which the export does not hold.
+    const planIds = new Set((universe.plans?.trainingPlans ?? []).map((plan: any) => plan.id))
+    for (const favorite of universe.plans?.favoritePlans ?? []) {
+      if (planIds.has(favorite.planId)) await tx.favoriteTrainingPlan.create({ data: favorite })
     }
     if (universe.plans?.weeklyTrainingPlans) {
       for (const plan of universe.plans.weeklyTrainingPlans) {

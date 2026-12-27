@@ -443,6 +443,7 @@ describe('planned workout linking', () => {
         title: 'Konnyu futas',
         type: 'Run',
         durationSec: 2400,
+        startTime: '07:00',
         date: new Date('2026-04-17T00:00:00.000Z'),
         completed: false,
         completionStatus: 'PENDING'
@@ -474,6 +475,9 @@ describe('planned workout linking', () => {
         id: 'planned-1',
         userId: 'user-1',
         date: new Date('2026-04-17T00:00:00Z'),
+        type: 'Run',
+        durationSec: 2400,
+        startTime: '07:00',
         ...NOT_NOTE_WHERE,
         completed: false,
         completionStatus: { not: 'SKIPPED' }
@@ -736,6 +740,7 @@ describe('planned workout linking', () => {
 
   it.each([
     'plan moved',
+    'plan got another sport',
     'activity moved',
     'plan taken',
     'completed plan taken',
@@ -768,7 +773,8 @@ describe('planned workout linking', () => {
               (change === 'plan taken' && where.completed === false) ||
               (change === 'completed plan taken' &&
                 where.completedWorkouts?.none?.isDuplicate === false)
-            return { count: moved || taken ? 0 : 1 }
+            const isOther = change === 'plan got another sport' && where.type === 'Run'
+            return { count: moved || taken || isOther ? 0 : 1 }
           })
         },
         planAdherence: { deleteMany: vi.fn() }
@@ -822,6 +828,37 @@ describe('planned workout linking', () => {
       expect(publishActivityEvent).toHaveBeenCalledTimes(free ? 2 : 0)
     }
   )
+
+  it.each([
+    ['sport', { type: 'Ride' }],
+    ['duration', { durationSec: 60 }]
+  ])('matches again after an edit of the %s before the transaction', async (_name, edit) => {
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)
+    const saved: any = { ...workout, plannedWorkoutId: null, autoLinkDisabledAt: null, ...edit }
+    const find = vi.fn(async ({ where }: any) =>
+      Object.keys(edit).every((key) => !(key in where) || where[key] === saved[key]) ? saved : null
+    )
+    // The search for copies finds none.
+    vi.mocked(prisma.workout.findFirst).mockImplementation(((args: any) =>
+      args.select.duplicateOf ? null : saved) as any)
+    const tx = {
+      $queryRaw: vi.fn(),
+      workout: { findFirst: find, updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      plannedWorkout: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+      planAdherence: { deleteMany: vi.fn() }
+    }
+    vi.mocked(prisma.$transaction).mockImplementation(async (callback: any) => callback(tx))
+
+    const result = await linkWorkoutToMatchingPlannedWorkout({
+      ...workout,
+      autoLinkDisabledAt: null
+    })
+
+    // A ride does not complete the run; a run of another length still does.
+    expect(result.linked).toBe(!('type' in edit))
+    expect(tx.plannedWorkout.updateMany).toHaveBeenCalledTimes('type' in edit ? 0 : 1)
+    vi.mocked(prisma.workout.findFirst).mockReset()
+  })
 
   it('lets an unlink that lands before the transaction win', async () => {
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([runPlan] as any)

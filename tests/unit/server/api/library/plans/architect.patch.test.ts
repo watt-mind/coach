@@ -483,6 +483,50 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     })
     expect(prisma.plannedWorkout.update).not.toHaveBeenCalled()
   })
+
+  it('writes the recovery mark, distance and intensity of a copied week (CW-1505)', async () => {
+    const handler = await getHandler()
+    vi.mocked(prisma.trainingWeek.create).mockResolvedValue({ id: 'week-new' } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+    const week = baseBlockPayload.weeks[0]
+
+    await handler({
+      params: { id: 'plan-attacker' },
+      body: {
+        revision: planRevision(attackerPlan as any),
+        blocks: [
+          {
+            ...baseBlockPayload,
+            weeks: [
+              week,
+              {
+                ...week,
+                id: 'temp-week-1',
+                weekNumber: 2,
+                isRecovery: true,
+                workouts: [
+                  {
+                    ...week.workouts[0],
+                    id: 'temp-workout-1',
+                    distanceMeters: 15000,
+                    workIntensity: 0.65
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    } as any)
+
+    expect(vi.mocked(prisma.trainingWeek.create).mock.lastCall![0].data).toMatchObject({
+      isRecovery: true
+    })
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.lastCall![0].data).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
 })
 
 describe('PATCH /api/library/plans/:id/architect library session uses', () => {
@@ -811,6 +855,68 @@ describe('PATCH /api/library/plans/:id/architect clearing structure', () => {
       const { data } = vi.mocked(write).mock.calls[0]![0]
       expect(data.tss).toBe(saved)
       expect(data.structureRevision).toEqual(op === 'update' ? { increment: 1 } : undefined)
+    }
+  )
+
+  it('keeps the planned distance and intensity of a copy whose steps give none (CW-1505)', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockReturnValue({
+      data: { distanceMeters: null, workIntensity: undefined }
+    } as any)
+    vi.mocked(prisma.plannedWorkout.create).mockResolvedValue({ id: 'workout-new' } as any)
+
+    await save({
+      ...note,
+      id: 'temp-1',
+      type: 'Run',
+      category: 'Workout',
+      distanceMeters: 15000,
+      workIntensity: 0.65,
+      structuredWorkout: { steps: [{ name: 'Easy by heart rate' }] }
+    })
+
+    expect(vi.mocked(prisma.plannedWorkout.create).mock.calls[0]![0].data).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
+
+  it.each([
+    ['Run', 'Ride', true],
+    ['Run', 'TrailRun', false],
+    ['Workout', 'Run', false]
+  ])(
+    'from %s to %s drops the distance of a stored workout: %s (CW-1505)',
+    async (from, type, drops) => {
+      const stored = { id: 'workout-1', type: from, distanceMeters: 15000, workIntensity: 0.65 }
+      const week = { id: 'week-1', workouts: [stored] }
+      vi.mocked(prisma.trainingPlan.findFirst).mockResolvedValue({
+        ...plan,
+        blocks: [{ id: 'block-1', weeks: [week] }]
+      } as any)
+
+      await (
+        await getHandler()
+      )({
+        params: { id: 'plan-1' },
+        body: {
+          blocks: [
+            {
+              ...baseBlockPayload,
+              id: 'block-1',
+              weeks: [
+                {
+                  ...baseBlockPayload.weeks[0],
+                  id: 'week-1',
+                  workouts: [{ ...note, type, category: 'Workout', structuredWorkout: null }]
+                }
+              ]
+            }
+          ]
+        }
+      } as any)
+
+      const { distanceMeters, workIntensity } = updatedData()
+      expect([distanceMeters, workIntensity]).toEqual(drops ? [null, null] : [undefined, undefined])
     }
   )
 

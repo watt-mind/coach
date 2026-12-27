@@ -352,7 +352,7 @@ export async function runWorkoutAnalysis(
       return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
     }
 
-    if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout, user?.language)
+    if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout)
 
     try {
       await publishWorkoutSummaryToIntervals(workoutId, workout.userId)

@@ -76,6 +76,7 @@ function buildIntervalsPayload(
     externalId?: string | null
     category?: string | null
     durationSec?: number | null
+    distanceMeters?: number | null
     tss?: number | null
     managedBy?: string | null
   },
@@ -91,6 +92,7 @@ function buildIntervalsPayload(
     category: importedCategory(workout),
     // Only a missing duration gets the default: an explicit zero stays zero
     durationSec: workout.durationSec ?? 3600,
+    distanceMeters: workout.distanceMeters ?? undefined,
     tss: workout.tss ?? undefined,
     workout_doc: workoutDoc,
     managedBy: workout.managedBy

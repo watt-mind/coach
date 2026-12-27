@@ -5,6 +5,7 @@
 
   import { useTranslate } from '@tolgee/vue'
   import { getWorkoutSourceLabel } from '~/utils/workout-source'
+  import { loadSimilarity, similarityLoadReference } from '~/utils/similar-load'
   import {
     WORKOUT_COMPARISON_CATEGORIES,
     WORKOUT_COMPARISON_PRESETS,
@@ -365,10 +366,6 @@
     const distances = selectedWorkoutDetails.value
       .map((workout) => Number(workout.distanceMeters || 0))
       .filter((value) => value > 0)
-    const loads = selectedWorkoutDetails.value
-      .map((workout) => getStressScore(workout))
-      .filter((value) => value > 0)
-
     const average = (values: number[]) =>
       values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null
 
@@ -387,7 +384,7 @@
     return {
       duration: average(durations),
       distance: average(distances),
-      load: average(loads),
+      load: similarityLoadReference(selectedWorkoutDetails.value),
       type: topKey(typeCounts),
       source: topKey(sourceCounts)
     }
@@ -568,7 +565,7 @@
       weight += 0.25
     }
 
-    const loadScore = relativeScore(getStressScore(workout), similarityReference.value.load)
+    const loadScore = loadSimilarity(workout, similarityReference.value.load)
     if (loadScore !== null) {
       score += loadScore * 0.25
       weight += 0.25
@@ -859,7 +856,9 @@
                         <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                         <span>{{ formatDuration(workout.durationSec) }}</span>
                         <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                        <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
+                        <span v-if="formatStressScore(workout)">{{
+                          stressScoreText(workout)
+                        }}</span>
                       </div>
                     </div>
                     <UButton
@@ -1047,7 +1046,9 @@
                           <span>{{ activityTypeLabel(workout.type) || t('workout') }}</span>
                           <span>{{ formatDuration(workout.durationSec) }}</span>
                           <span>{{ formatDistance(workout.distanceMeters) }}</span>
-                          <span v-if="getStressScore(workout)">{{ stressScoreText(workout) }}</span>
+                          <span v-if="formatStressScore(workout)">{{
+                            stressScoreText(workout)
+                          }}</span>
                         </div>
                       </div>
                       <UBadge

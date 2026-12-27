@@ -397,7 +397,7 @@ export const analyzeWorkoutTask = task({
         return { success: true, skipped: true, reason: 'OUTDATED', workoutId, outdated: true }
       }
 
-      if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout, user?.language)
+      if (source === 'AUTOMATIC') await announceWorkoutAnalysis(workout)
 
       try {
         const publishResult = await publishWorkoutSummaryToIntervals(workoutId, workout.userId)

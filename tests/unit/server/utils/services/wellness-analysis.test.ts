@@ -368,7 +368,7 @@ describe('analyzeWellness sleep duration', () => {
   it('projects seconds and uses hours-first durations in history and averages, excluding withdrawn nights', async () => {
     prismaWellnessFindUnique.mockResolvedValue({ ...record, sleepSecs: 28800 })
     historyMock.mockResolvedValue([
-      { ...record, date: new Date('2026-03-06'), sleepSecs: 28800 },
+      { ...record, date: new Date('2026-03-06'), sleepSecs: 28800, recoveryScore: 0 },
       { ...record, date: new Date('2026-03-07'), sleepHours: 6, sleepSecs: 36000 },
       { ...record, date: new Date('2026-03-08'), sleepHours: 0, sleepSecs: 36000 },
       { ...record, date: new Date('2026-03-09'), sleepHours: 7 },
@@ -385,7 +385,7 @@ describe('analyzeWellness sleep duration', () => {
       })
     )
     const prompt = generateStructuredAnalysisMock.mock.calls[0][0]
-    expect(prompt).toContain('- 2026-03-06: Sleep:8.0h')
+    expect(prompt).toContain('- 2026-03-06: Sleep:8.0h Rec:0%')
     expect(prompt).toContain('- 2026-03-07: Sleep:6.0h')
     expect(prompt).toContain('- 2026-03-08: Sleep:10.0h')
     expect(prompt).toContain('- 2026-03-09: Sleep:7.0h')
@@ -493,6 +493,29 @@ describe('analyzeWellness publication of superseded runs', () => {
       })
     )
     expect(await checkin()).toHaveBeenCalled()
+  })
+
+  const earlier = (date: string, history: any[] = []) => ({
+    id: date,
+    date: new Date(date),
+    history
+  })
+  const hrvEdit = { source: 'manual_edit', changedFields: ['hrv'] }
+  it.each([
+    ['yesterday', '2026-03-08', hrvEdit, false],
+    ['a day that is no longer listed', '2026-03-04', hrvEdit, true],
+    ['yesterday by an import', '2026-03-08', { source: 'garmin', changes: { hrv: {} } }, true],
+    ['an injury of last week', '2026-03-01', { ...hrvEdit, changedFields: ['injury'] }, false]
+  ])('checks for a correction of %s during the model call', async (_name, date, entry, stored) => {
+    prismaWellnessFindUnique.mockResolvedValue(snapshot)
+    historyMock.mockResolvedValue([earlier(date)])
+    generateStructuredAnalysisMock.mockImplementation(async () => {
+      historyMock.mockResolvedValue([earlier(date, [entry])])
+      return { status: 'READY' }
+    })
+
+    expect((await run()).success).toBe(stored)
+    expect(prismaWellnessUpdate).toHaveBeenCalledTimes(stored ? 1 : 0)
   })
 
   it('leaves the newer run alone when a tag was added during the model call', async () => {

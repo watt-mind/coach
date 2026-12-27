@@ -553,6 +553,81 @@ describe('usePlanArchitect saving new items', () => {
     })
   })
 
+  it('keeps the recovery mark, distance and intensity of a copied week (CW-1505)', async () => {
+    weeks()[0].isRecovery = true
+    weeks()[0].workouts.push({
+      id: 'run',
+      dayIndex: 0,
+      title: 'Long run',
+      type: 'Run',
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+
+    architect.duplicateWeek('block-1', 'week-1')
+    await save()
+
+    const copy = server.architectBodies[0].blocks[0].weeks[1]
+    expect(copy.isRecovery).toBe(true)
+    expect(copy.workouts.find((w: any) => w.title === 'Long run')).toMatchObject({
+      distanceMeters: 15000,
+      workIntensity: 0.65
+    })
+  })
+
+  it.each([
+    ['WeightTraining', 'Ride', { exercises: [{ name: 'Squat' }] }],
+    ['Ride', 'WeightTraining', { steps: [{ name: 'Warmup' }] }]
+  ])('asks before a change from %s to %s drops the structure (CW-1505)', (from, to, structure) => {
+    weeks()[0].workouts.push({
+      id: 'session',
+      dayIndex: 0,
+      title: 'Session',
+      type: from,
+      durationSec: 3600,
+      structuredWorkout: structure
+    })
+    const session = () => weeks()[0].workouts.find((w: any) => w.id === 'session')
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+    vi.stubGlobal('confirm', confirm)
+
+    architect.openWorkoutEditor('week-1', 0, session())
+    architect.editingWorkout.value.type = to
+    architect.applyWorkoutEditor()
+    expect(session()).toMatchObject({ type: from, structuredWorkout: structure })
+    expect(architect.isWorkoutEditorOpen.value).toBe(true)
+
+    architect.applyWorkoutEditor()
+    expect(session()).toMatchObject({ type: to, structuredWorkout: null })
+    expect(confirm).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['Workout', { type: 'Run' }, 15000],
+    ['Run', { type: 'Ride' }, null],
+    ['Run', { durationMinutes: 30 }, null]
+  ])(
+    'keeps the distance of a new %s changed to %o only when it fits (CW-1505)',
+    (type, edit, distance) => {
+      weeks()[0].workouts.push({
+        id: 'temp-copy',
+        dayIndex: 0,
+        title: 'Copy',
+        type,
+        durationSec: 3600,
+        distanceMeters: 15000,
+        structuredWorkout: { steps: [{ name: 'Easy', durationSeconds: 3600 }] }
+      })
+      const copy = () => weeks()[0].workouts.find((w: any) => w.id === 'temp-copy')
+
+      architect.openWorkoutEditor('week-1', 0, copy())
+      Object.assign(architect.editingWorkout.value, edit)
+      architect.applyWorkoutEditor()
+
+      expect(copy().distanceMeters).toBe(distance)
+    }
+  )
+
   it('tells a workout without a load from one with a load of zero (CW-1460)', async () => {
     weeks()[0].workouts.push(
       { id: 'none', dayIndex: 0, title: 'None', type: 'Ride', durationSec: 3600, tss: null },

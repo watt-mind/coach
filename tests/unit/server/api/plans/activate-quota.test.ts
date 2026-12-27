@@ -105,6 +105,23 @@ describe('plan activation generation quota', () => {
     listActiveTaskRuns.mockResolvedValue([])
   })
 
+  it('gives the draft its own instructions back when the first block cannot be queued', async () => {
+    repo.getById.mockResolvedValue({
+      id: 'plan-1',
+      status: 'DRAFT',
+      startDate,
+      customInstructions: 'Easy Fridays',
+      blocks: [{ id: 'block-1', weeks: [{ id: 'week-1' }] }]
+    })
+    dispatchTask.mockRejectedValue(new Error('Queue is down'))
+
+    await expect(activate({ body: { customInstructions: 'More hills' } })).rejects.toThrow(
+      'Queue is down'
+    )
+
+    expect(repo.revertToDraft.mock.lastCall!.at(-1)).toBe('Easy Fridays')
+  })
+
   it('refuses an exhausted allowance before changing anything', async () => {
     checkQuota.mockRejectedValue(
       Object.assign(new Error('Quota exceeded'), { statusCode: 429, data: { limit: 1 } })
@@ -249,6 +266,25 @@ describe('plan activation generation quota', () => {
         activatedAt
       )
     })
+  })
+
+  it('puts the replaced instructions back when nothing could be queued', async () => {
+    repo.getById.mockResolvedValue({
+      ...(await repo.getById()),
+      customInstructions: 'No Mondays'
+    })
+    dispatchTask.mockRejectedValue(new Error('queue down'))
+
+    await expect(activate({ body: { customInstructions: 'Only swim' } })).rejects.toThrow()
+
+    expect(repo.revertToDraft).toHaveBeenLastCalledWith(
+      'plan-1',
+      'user-1',
+      startDate,
+      0,
+      activatedAt,
+      'No Mondays'
+    )
   })
 
   it('leaves the draft and the current plan when nothing could be queued', async () => {

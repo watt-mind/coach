@@ -49,3 +49,31 @@ describe('Relative Effort chart settings', () => {
     expect(vm.relativeEffortChartOptions.scales.y).toMatchObject({ min: 100, beginAtZero: false })
   })
 })
+
+describe('workout list averages', () => {
+  it('include the days and weeks before the first one shown', async () => {
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+    // The six days before the 30 shown, and one workout in each of the three weeks before the 8
+    const workouts = [
+      ...[30, 31, 32, 33, 34, 35].map((days) => ({ date: daysAgo(days), tss: 70 })),
+      ...[56, 63, 70].map((days) => ({ date: daysAgo(days), durationSec: 4 * 3600 }))
+    ]
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/workouts' ? workouts.map((workout, id) => ({ id, ...workout })) : []
+      )
+    )
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    await flushPromises()
+    const vm = wrapper.vm as any
+
+    const [daily, dailyAverage] = vm.trainingLoadData.datasets
+    expect(daily.data).toHaveLength(30)
+    expect(dailyAverage.data[0]).toBe(60)
+
+    const [weekly, weeklyAverage] = vm.weeklyVolumeData.datasets
+    expect(weekly.data).toHaveLength(8)
+    expect(weeklyAverage.data[0]).toBeGreaterThan(weekly.data[0] / 4)
+  })
+})

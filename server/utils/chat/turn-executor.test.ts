@@ -44,6 +44,7 @@ vi.mock('../task-dispatcher', () => ({
   dispatchTask: dispatchTaskMock
 }))
 
+const approvalPins = await import('./approval-pins')
 const {
   buildApprovedContinuationConfirmation,
   buildEmptyResponseFallbackFromToolResults,
@@ -1107,6 +1108,47 @@ describe('executeChatTurn approval continuation', () => {
     expect(streamTextMock).not.toHaveBeenCalled()
   })
 
+  it('checks that the action still applies to what the athlete was shown', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    const approval = { ...pendingCall, targetHash: 'shown' }
+    const messages = await prismaMock.chatMessage.findMany()
+    messages[0].metadata.pendingApprovals = [approval]
+    const refusal = { success: false as const, error: 'Changed.' }
+    const refuse = vi.spyOn(approvalPins, 'refuseChangedTarget').mockResolvedValue(refusal)
+
+    await executeChatTurn('turn-2', 'run-1')
+
+    const { context } = executeToolMock.mock.calls[0]![1]
+    expect(context.isApproved).toBe(true)
+    await expect(context.refuseBeforeRun()).resolves.toBe(refusal)
+    expect(refuse).toHaveBeenCalledWith('user-1', {
+      toolName: approval.toolName,
+      args: approval.args,
+      targetHash: 'shown'
+    })
+  })
+
+  it('gives the tool what the approval was prepared for', async () => {
+    prismaMock.chatMessage.findFirst.mockResolvedValue(null)
+    const messages = await prismaMock.chatMessage.findMany()
+    messages[0].metadata.pendingApprovals = [
+      { ...pendingCall, targetHash: 'shown', isTargetUnknown: true, plannedWorkoutIds: ['ride'] }
+    ]
+    const refusal = { success: false as const, error: 'Changed.' }
+    const refuse = vi.spyOn(approvalPins, 'refuseChangedRecord').mockReturnValue(refusal)
+
+    await executeChatTurn('turn-2', 'run-1')
+
+    const { context } = executeToolMock.mock.calls[0]![1]
+    expect(context.plannedWorkoutIds).toEqual(['ride'])
+    await expect(context.refuseBeforeRun()).resolves.toMatchObject({ success: false })
+    expect(context.refuseIfChanged({ id: 'day' })).toBe(refusal)
+    expect(refuse).toHaveBeenCalledWith(
+      { toolName: pendingCall.toolName, args: pendingCall.args, targetHash: 'shown' },
+      { id: 'day' }
+    )
+  })
+
   it.each([
     ['approved again and refused again', true, 'The day is full.'],
     ['declined', false, 'execution-denied']
@@ -1325,5 +1367,32 @@ describe('executeChatTurn approval continuation', () => {
 
     expect(executeToolMock).not.toHaveBeenCalled()
     expect(JSON.stringify(streamTextMock.mock.calls[0]?.[0].messages)).toContain('execution-denied')
+  })
+})
+
+describe('fallback answers that list only a part (CW-1496)', () => {
+  it('names the whole period and its averages for a long wellness history', () => {
+    // Newest first, as the tool returns it
+    const metrics = Array.from({ length: 50 }, (_, index) => ({
+      date: `day-${50 - index}`,
+      sleep: { hours: index < 25 ? 8 : 6 }
+    }))
+
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      { toolName: 'get_wellness_metrics', result: { metrics } }
+    ])
+
+    expect(answer).toContain('newest 7 of 50 recorded days, day-1 to day-50')
+    expect(answer).toContain('sleep 7h (6h → 8h)')
+  })
+
+  it('says how many workouts it leaves out', () => {
+    const workouts = Array.from({ length: 12 }, () => ({ title: 'Ride' }))
+
+    const answer = buildEmptyResponseFallbackFromToolResults([
+      { toolName: 'get_recent_workouts', result: { workouts } }
+    ])
+
+    expect(answer).toContain('Showing 8 of 12 workouts.')
   })
 })

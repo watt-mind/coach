@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
   wellness: { findMany: async () => [] },
   event: { findMany: async () => [] },
   athleteJourneyEvent: { findMany: async () => [] },
+  integration: { findMany: async () => [] },
   calendarNote: { findMany: vi.fn() },
   trainingAvailability: { findMany: vi.fn() },
   planProposal: {
@@ -17,7 +18,8 @@ const db = vi.hoisted(() => ({
     create: vi.fn(),
     findFirst: vi.fn()
   },
-  $transaction: vi.fn()
+  $transaction: vi.fn(),
+  $queryRaw: vi.fn()
 }))
 vi.mock('../../../../server/utils/db', () => ({ prisma: db }))
 afterEach(() => vi.useRealTimers())
@@ -54,4 +56,37 @@ it('honors future holidays when proposing and accepting a move', async () => {
   )
   expect.soft(await getCurrentPlanProposal('u', 'UTC')).toBeNull()
   expect((await preparePlanProposal('u', 'UTC', now)).created).toBeNull()
+})
+
+it.each([
+  ['stores the proposal of a single run', null, 'MISSED', 1],
+  ['leaves it to a run at the same time that stored one first', { id: 'other' }, null, 0]
+])('%s', async (_name, latest, created, stored) => {
+  const now = new Date('2026-12-23T09:15Z')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
+  db.planProposal.create.mockClear()
+  db.planProposal.findFirst.mockResolvedValue(latest)
+  db.$transaction.mockImplementation((run) => run(db))
+  db.plannedWorkout.findMany.mockResolvedValue(
+    ['2026-12-21', '2026-12-22'].map((date, index) => ({
+      id: `p${index}`,
+      title: 'Ride',
+      date: new Date(date),
+      durationSec: 3600,
+      tss: 100,
+      type: 'Ride',
+      completed: false,
+      completedWorkouts: [],
+      trainingWeek: { endDate: new Date('2026-12-27'), block: { plan: { status: 'ACTIVE' } } }
+    }))
+  )
+  db.workout.findMany.mockResolvedValue([{ date: new Date('2026-12-19'), tss: 10 }])
+  db.trainingAvailability.findMany.mockResolvedValue(
+    [4, 5].map((dayOfWeek) => ({ dayOfWeek, morning: true }))
+  )
+  db.calendarNote.findMany.mockResolvedValue([])
+
+  expect((await preparePlanProposal('u', 'UTC', now)).created).toBe(created)
+  expect(db.planProposal.create).toHaveBeenCalledTimes(stored)
 })

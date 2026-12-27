@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
 import { sportSettingsRepository } from '../../../../../server/utils/repositories/sportSettingsRepository'
@@ -174,6 +174,14 @@ function loggedMetrics(): unknown[] {
 }
 
 describe('thresholdDetectionService', () => {
+  // Only recent activities send messages, so the clock stands before the dates of these.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2025-01-10T00:00:00Z') })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(prisma.recommendation.findMany).mockResolvedValue([])
@@ -1790,6 +1798,40 @@ describe('thresholdDetectionService', () => {
       await detect(260)
       expect(prisma.recommendation.updateMany).toHaveBeenCalledTimes(1)
       expect(createUserNotification).toHaveBeenCalledTimes(1)
+    })
+
+    it('recommends a value of an older import without sending a message', async () => {
+      vi.setSystemTime(new Date('2026-03-08T06:00:00Z'))
+      try {
+        await detect()
+      } finally {
+        vi.setSystemTime(new Date('2025-01-10T00:00:00Z'))
+      }
+
+      expect(recommendedMetrics()).toEqual(['FTP'])
+      expect(createUserNotification).not.toHaveBeenCalled()
+      expect(queueThresholdUpdateEmail).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['COMPLETED', 1, 1],
+      ['OUTDATED', 1, 1],
+      ['PROCESSING', 1, 0],
+      ['NOT_STARTED', 1, 0],
+      ['COMPLETED', 700, 0]
+    ])('checks a late recording: analysis %s, %i days old', async (status, days, checks) => {
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+        aiAnalysisStatus: status,
+        date: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+      } as any)
+      const run = vi
+        .spyOn(thresholdDetectionService, 'detectThresholdIncreases')
+        .mockResolvedValue(null)
+
+      await thresholdDetectionService.detectFromLateStreams('ride-1')
+
+      expect(run).toHaveBeenCalledTimes(checks)
+      run.mockRestore()
     })
 
     it('drops a value when the workout got another sport after it was read', async () => {

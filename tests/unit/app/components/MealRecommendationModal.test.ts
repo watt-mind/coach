@@ -379,7 +379,8 @@ it('sends the meal the athlete saw, and shows the current one when it has change
   const wrapper = await mountModal({
     planMealId: 'meal-1',
     planMealTitle: 'Oats',
-    planMealStatus: 'PLANNED'
+    planMealStatus: 'PLANNED',
+    planMealSavedAt: '2026-03-10T08:00:00.000Z'
   })
   await wrapper.setProps({ open: true })
   const vm = wrapper.vm as any
@@ -389,7 +390,8 @@ it('sends the meal the athlete saw, and shows the current one when it has change
   expect(fetch.mock.calls.at(-1)![1].body).toMatchObject({
     action: 'replace',
     mealTitle: 'Oats',
-    mealStatus: 'PLANNED'
+    mealStatus: 'PLANNED',
+    mealSavedAt: '2026-03-10T08:00:00.000Z'
   })
   expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
   expect(wrapper.emitted('updated')).toHaveLength(1)

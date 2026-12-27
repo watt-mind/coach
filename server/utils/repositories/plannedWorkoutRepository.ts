@@ -42,15 +42,20 @@ export const plannedWorkoutRepository = {
    * Throw 404 unless the training week is part of one of the user's plans. Another user's week
    * reads the same as a missing one.
    */
-  async assertTrainingWeekOwned(userId: string, trainingWeekId: unknown) {
+  async assertTrainingWeekOwned(
+    userId: string,
+    trainingWeekId: unknown,
+    client: Prisma.TransactionClient = prisma
+  ) {
     const week =
       typeof trainingWeekId === 'string'
-        ? await prisma.trainingWeek.findFirst({
+        ? await client.trainingWeek.findFirst({
             where: { id: trainingWeekId, block: { plan: { userId } } },
-            select: { id: true }
+            select: { id: true, startDate: true, endDate: true }
           })
         : null
     if (!week) throw createError({ statusCode: 404, message: 'Training week not found' })
+    return week
   },
 
   /**

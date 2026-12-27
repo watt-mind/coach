@@ -199,12 +199,9 @@
                   {{ err }}
                 </div>
               </div>
-              <div
-                v-if="uploadResult.outcome"
-                class="mt-3 text-xs font-medium text-success leading-relaxed"
-              >
+              <div v-if="outcome" class="mt-3 text-xs font-medium text-success leading-relaxed">
                 {{
-                  uploadResult.outcome === 'processing'
+                  outcome === 'processing'
                     ? t(
                         'upload_success_hint',
                         'Your files are being processed. Workouts will appear on your dashboard when the analysis is done.'
@@ -223,6 +220,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import { uploadOutcome } from '~/utils/upload-result'
+  import { trackStartedRun } from '~/composables/useUserRuns'
 
   const { serverError } = useServerMessage()
 
@@ -242,8 +240,18 @@
     success: boolean
     message: string
     results?: any
-    outcome: ReturnType<typeof uploadOutcome>
+    /** Runs that look for deleted sessions of files that are there already. */
+    restoringRunIds: string[]
+    queued: boolean
   } | null>(null)
+  /** Runs that found nothing to restore */
+  const unchangedRunIds = ref<string[]>([])
+  const outcome = computed(() => {
+    const result = uploadResult.value
+    if (!result) return null
+    const isRestoring = result.restoringRunIds.some((id) => !unchangedRunIds.value.includes(id))
+    return uploadOutcome({ ...result.results, queued: result.queued || isRestoring })
+  })
 
   // Built in script rather than the template: the ICU plural default contains `}}`,
   // which Vue's template compiler would read as the end of the interpolation.
@@ -322,9 +330,12 @@
   // Listen for completion
   onTaskCompleted('ingest-fit-file', async (run) => {
     // A rejected file has its own notification with the reason.
-    if (run.output?.success === false) return
+    if (run.resultUnknown || run.output?.success === false) return
     // Sent again, with nothing that was missing
-    if (run.output?.unchanged) return
+    if (run.output?.unchanged) {
+      unchangedRunIds.value.push(run.id)
+      return
+    }
 
     useToast().add({
       title: t.value('upload_complete_title', 'Processing Complete'),
@@ -372,6 +383,7 @@
     const picked = [...selectedFiles.value]
     const results = { processed: 0, duplicates: 0, failed: 0, errors: [] as string[] }
     let queued = false
+    const restoringRunIds: string[] = []
 
     try {
       for (const planned of uploadBatches(picked)) {
@@ -390,6 +402,11 @@
           results.failed += response.results.failed
           results.errors.push(...response.results.errors)
           queued ||= Boolean(response.results.items?.some((item: any) => item.state === 'queued'))
+          for (const { state, jobId } of response.results.items ?? []) {
+            if (state !== 'stored' || !jobId) continue
+            restoringRunIds.push(jobId)
+            trackStartedRun(jobId, 'ingest-fit-file')
+          }
         } catch (error: any) {
           results.failed += batch.length
           results.errors.push(
@@ -413,7 +430,8 @@
           }
         ),
         results,
-        outcome: uploadOutcome({ ...results, queued })
+        restoringRunIds,
+        queued
       }
       refreshRuns()
 

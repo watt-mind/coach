@@ -37,7 +37,13 @@ import {
   sanitizeCoreMessagesForToolApprovals
 } from '../../api/chat/sanitize-tool-approval'
 import { signChatMessages } from '../chat-files'
-import { denyCancelledApproval } from './approval-continuation'
+import { denyCancelledApproval, findPendingApproval } from './approval-continuation'
+import {
+  pinApprovalTargets,
+  refuseChangedRecord,
+  refuseChangedTarget,
+  runBesideOtherApprovals
+} from './approval-pins'
 import { normalizeCoreMessagesForGemini } from './core-message-normalizer'
 import { askBeforeAddingAgain } from './kept-changes'
 import { extractMemoryCandidatesFromConversation } from './memory-extraction'
@@ -641,6 +647,9 @@ function buildWorkoutListFallback(toolName: string, payload: any, locale: UiLoca
   if (workouts.length === 0) return `${heading}\n\n${answerText(locale, 'chat_no_workouts')}`
 
   const lines = [heading]
+  if (workouts.length > 8) {
+    lines.push(answerText(locale, 'chat_list_partial', { shown: 8, count: workouts.length }))
+  }
   for (const workout of workouts.slice(0, 8)) {
     const metadata = [
       workout?.date,
@@ -658,11 +667,51 @@ function buildWorkoutListFallback(toolName: string, payload: any, locale: UiLoca
   return lines.join('\n')
 }
 
+/** Averages of the whole period, and of its older and newer half. `metrics` is newest first. */
+function describeWellnessTrend(metrics: any[]) {
+  const half = Math.floor(metrics.length / 2)
+  const fields: Array<[string, (metric: any) => unknown, string]> = [
+    ['recovery', (metric) => metric?.recovery?.recovery_score, ''],
+    ['HRV', (metric) => metric?.recovery?.hrv, ''],
+    ['sleep', (metric) => metric?.sleep?.hours, 'h'],
+    ['fatigue', (metric) => metric?.subjective?.fatigue, '']
+  ]
+  return fields
+    .flatMap(([label, read, unit]) => {
+      const average = (rows: any[]) => {
+        const values = rows.map(read).filter((value) => typeof value === 'number') as number[]
+        if (values.length === 0) return null
+        const mean = values.reduce((sum, value) => sum + value, 0) / values.length
+        return `${Math.round(mean * 10) / 10}${unit}`
+      }
+      const all = average(metrics)
+      if (!all) return []
+      const older = average(metrics.slice(-half))
+      const newer = average(metrics.slice(0, half))
+      return [`${label} ${all}${older && newer ? ` (${older} → ${newer})` : ''}`]
+    })
+    .join(' · ')
+}
+
 function buildWellnessMetricsFallback(payload: any, locale: UiLocale): string | null {
   if (!Array.isArray(payload?.metrics)) return null
   if (payload.metrics.length === 0) return answerText(locale, 'chat_no_wellness')
 
   const lines = ['## Wellness metrics']
+  // Newest first, so the end of the list is the start of the period
+  const count = payload.metrics.length
+  if (count > 7) {
+    lines.push(
+      answerText(locale, 'chat_wellness_partial', {
+        shown: 7,
+        count,
+        start: payload.metrics[count - 1]?.date,
+        end: payload.metrics[0]?.date
+      })
+    )
+    const trend = describeWellnessTrend(payload.metrics)
+    if (trend) lines.push(answerText(locale, 'chat_wellness_trend', { values: trend }))
+  }
   for (const metric of payload.metrics.slice(0, 7)) {
     const values = [
       typeof metric?.recovery?.recovery_score === 'number'
@@ -1508,18 +1557,35 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
         historyToolCalls.set(approvedContinuation.toolCallId, continuationCall)
         currentTurnToolCalls.set(approvedContinuation.toolCallId, continuationCall)
 
-        const directResult = await tools[approvedContinuation.toolName].execute(
-          approvedContinuation.args,
-          {
-            toolCallId: approvedContinuation.toolCallId,
-            context: {
-              turnId: activeTurn.id,
-              lineageId: turn.lineageId,
-              roomId: turn.roomId,
-              userId: turn.userId,
-              actorUserId
-            }
-          }
+        const { toolName, args } = approvedContinuation
+        const prepared = await findPendingApproval(turn.roomId, approvedContinuation.toolCallId)
+        const { targetHash, isTargetUnknown, plannedWorkoutIds } = prepared?.approval ?? {}
+        const directResult = await runBesideOtherApprovals(
+          turn.userId,
+          prepared?.message ?? null,
+          approvedContinuation.toolCallId,
+          () =>
+            tools[toolName].execute(args, {
+              toolCallId: approvedContinuation.toolCallId,
+              context: {
+                turnId: activeTurn.id,
+                lineageId: turn.lineageId,
+                roomId: turn.roomId,
+                userId: turn.userId,
+                actorUserId,
+                isApproved: true,
+                plannedWorkoutIds,
+                refuseBeforeRun: () =>
+                  refuseChangedTarget(turn.userId, {
+                    toolName,
+                    args,
+                    targetHash,
+                    isTargetUnknown
+                  }),
+                refuseIfChanged: (record: unknown) =>
+                  refuseChangedRecord({ toolName, args, targetHash }, record)
+              }
+            })
         )
 
         const directDetailedResult = {
@@ -2177,7 +2243,10 @@ export async function executeChatTurn(turnId: string, expectedRunId?: string | n
               currentPhase = 'completed'
               const hasMeaningfulText =
                 typeof assistantText === 'string' && assistantText.trim().length > 0
-              const pendingApprovals = collectPendingApprovals(event.content)
+              const pendingApprovals = await pinApprovalTargets(
+                turn.userId,
+                collectPendingApprovals(event.content)
+              )
               const shouldFallbackForEmptyResponse =
                 !hasMeaningfulText && pendingApprovals.length === 0
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  countLoadingWeeks,
   baseWeeklyVolumeMinutes,
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
@@ -348,5 +349,19 @@ describe('isAddedWeekRecovery', () => {
   it('leaves the recovery to a stored week that follows', () => {
     expect(added(weeks('LLL'), { isRecovery: true })).toBe(false)
     expect(added(weeks('LLL'), { isRecovery: false })).toBe(true)
+  })
+})
+
+describe('countLoadingWeeks', () => {
+  it('leaves out a week set to 0 hours', () => {
+    const week = (volumeTargetMinutes: number, tssTarget: number) => ({
+      isRecovery: false,
+      volumeTargetMinutes,
+      tssTarget,
+      startDate: new Date('2026-01-05'),
+      endDate: new Date('2026-01-11')
+    })
+    const today = new Date('2026-01-05')
+    expect(countLoadingWeeks([week(0, 0), week(300, 250)], today, new Date('2026-02-01'))).toBe(1)
   })
 })

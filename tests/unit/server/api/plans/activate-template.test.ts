@@ -22,11 +22,17 @@ const db = vi.hoisted(() => {
         const statuses = where.status.in ?? [where.status]
         return state.plans.filter((p) => statuses.includes(p.status)).map((p) => ({ ...p }))
       },
+      findUnique: async ({ where }: any) => state.plans.find((p) => p.id === where.id) ?? null,
       create: async ({ data }: any) => {
         await tick()
         if (state.failCreate) throw new Error('clone failed')
         state.created.push(data)
-        const plan = { id: `plan-${state.plans.length}`, status: data.status, isTemplate: false }
+        const plan = {
+          id: data.id ?? `plan-${state.plans.length}`,
+          userId: data.userId,
+          status: data.status,
+          isTemplate: false
+        }
         state.plans.push(plan)
         return plan
       },
@@ -93,13 +99,14 @@ const structuredWorkout = {
   ]
 }
 
-function template(workouts: any[], week: object = {}) {
+function template(workouts: any[], week: object = {}, plan: object = {}) {
   db.prisma.trainingPlan.findFirst.mockResolvedValue({
     id: 'template',
     isTemplate: true,
     status: 'ACTIVE',
     name: 'Base',
-    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts, ...week }] }]
+    blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts, ...week }] }],
+    ...plan
   })
 }
 
@@ -134,6 +141,69 @@ describe('activating a template', () => {
     await Promise.all([activate(event), activate(event)])
     expect(db.state.plans).toHaveLength(3)
     expect(activePlans()).toHaveLength(1)
+  })
+
+  describe('a repeated request', () => {
+    const activationId = '3b241101-e2bb-4255-8caf-4136c566a962'
+    const withId = { body: { ...event.body, activationId } }
+
+    it('finds the plan of the first one, also when both run at once', async () => {
+      const results = await Promise.all([activate(withId), activate(withId)])
+      results.push(await activate(withId))
+      expect(results).toEqual(Array(3).fill({ success: true, planId: activationId }))
+      expect(db.state.created).toHaveLength(1)
+      expect(activePlans()).toEqual([activationId])
+    })
+
+    it.each(['ARCHIVED', 'ABANDONED'])(
+      'reports no success for a plan that is %s by now',
+      async (status) => {
+        db.state.plans.push({ id: activationId, userId: 'user-1', status, isTemplate: false })
+        await expect(activate(withId)).rejects.toMatchObject({ statusCode: 409 })
+        expect(db.state.created).toEqual([])
+      }
+    )
+
+    it('starts the template again with another id', async () => {
+      await activate(withId)
+      const other = '9b2f1c1e-7c57-4a0c-9d0b-0f6f0f6a1d11'
+      expect(await activate({ body: { ...event.body, activationId: other } })).toMatchObject({
+        planId: other
+      })
+      expect(db.state.created).toHaveLength(2)
+    })
+
+    it('refuses an id of another athlete, and one that is no UUID', async () => {
+      db.state.plans.push({ id: activationId, userId: 'user-2', status: 'ACTIVE' })
+      await expect(activate(withId)).rejects.toMatchObject({ statusCode: 409 })
+      await expect(activate({ body: { activationId: 'x' } })).rejects.toMatchObject({
+        statusCode: 400
+      })
+      expect(db.state.created).toEqual([])
+    })
+  })
+
+  it.each([
+    ['chosen for the template', ['Run', 'Gym'], ['Run', 'Gym']],
+    ['of its sessions when it names none', null, ['Run']]
+  ])('gives the plan the sports %s', async (_name, activityTypes, expected) => {
+    template(
+      [
+        { dayIndex: 0, title: 'Run', type: 'Run' },
+        { dayIndex: 1, title: 'Holiday', type: 'Ride', category: 'Note' }
+      ],
+      {},
+      { activityTypes }
+    )
+    await activate(event)
+    expect(db.state.created[0].activityTypes).toEqual(expected)
+  })
+
+  it('keeps the fueling strategy of a session', async () => {
+    template([{ dayIndex: 0, title: 'Ride', type: 'Ride', fuelingStrategy: 'TRAIN_LOW' }])
+    await activate(event)
+    const [workout] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
+    expect(workout.fuelingStrategy).toBe('TRAIN_LOW')
   })
 
   describe('a template of the coach who acts as the athlete', () => {
@@ -202,6 +272,8 @@ describe('activating a template', () => {
 
     const [zero, none] = db.state.created[0].blocks.create[0].weeks.create[0].workouts.create
     expect(zero.tss).toBe(0)
+    expect(zero.structuredWorkout.isLoadHandSet).toBe(true)
+    expect(none.structuredWorkout).not.toHaveProperty('isLoadHandSet')
     expect(none.tss).toBeGreaterThan(0)
   })
 
@@ -218,9 +290,16 @@ describe('activating a template', () => {
     }
   )
 
-  it('keeps a week off that has only rest days (CW-1381)', async () => {
+  it('keeps a week off that has only rest days and notes (CW-1381)', async () => {
     const off = { volumeTargetMinutes: 0, tssTarget: 0 }
-    template([{ dayIndex: 0, title: 'Rest', type: 'Rest' }], off)
+    template(
+      [
+        { dayIndex: 0, title: 'Rest', type: 'Rest' },
+        { dayIndex: 1, title: 'Holiday', type: 'Note' },
+        { dayIndex: 2, title: 'Travel', type: 'Ride', category: 'Note' }
+      ],
+      off
+    )
     await activate(event)
     expect(db.state.created[0].blocks.create[0].weeks.create[0]).toMatchObject(off)
   })

@@ -23,6 +23,7 @@ vi.mock('../../../server/utils/strava', () => ({
   fetchStravaActivityDetails: vi.fn(async () => ({
     start_date: '2026-06-01T06:00:00Z',
     moving_time: 240,
+    distance: 800,
     sport_type: 'Run'
   })),
   normalizeStravaActivity: vi.fn(() => ({ externalId: '7' }))
@@ -67,6 +68,24 @@ describe('single Strava activity ingestion', () => {
         type,
         durationSec: 240,
         date: new Date(`2026-06-01T${time}Z`)
+      }
+    ])
+    const result = await runIngestStravaActivity({ userId: 'user-1', activityId: 7 })
+    expect(Boolean((result as any).skipped)).toBe(skipped)
+  })
+
+  it.each([
+    [650, false],
+    [790, true]
+  ])('compares a run of %i m right before one of 800 m', async (distanceMeters, skipped) => {
+    h.similar.mockResolvedValueOnce([
+      {
+        id: 'i1',
+        source: 'intervals',
+        type: 'Run',
+        durationSec: 240,
+        distanceMeters,
+        date: new Date('2026-06-01T05:55:00Z')
       }
     ])
     const result = await runIngestStravaActivity({ userId: 'user-1', activityId: 7 })

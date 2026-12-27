@@ -178,6 +178,7 @@
   import { useTranslate } from '@tolgee/vue'
 
   import { heartRateShareOfThreshold, isMaxHeartRateUnit } from '#shared/heart-rate-units'
+  import { isRampRange, withReadUnit } from '#shared/planned-step-reading'
   import { estimateDistanceStepSeconds, markImportedLengths } from '#shared/planned-step-distance'
   import { plannedStepReps } from '#shared/planned-step-traversal'
   import { expandWallRests } from '#shared/planned-wall-rests'
@@ -384,8 +385,10 @@
     return crypto.getRandomValues(new Uint32Array(2)).join('-')
   }
 
-  function resolveIntensityPct(target: any, metric: 'power' | 'hr' | 'pace'): number {
-    if (!target) return 0
+  function resolveIntensityPct(stored: any, metric: 'power' | 'hr' | 'pace'): number {
+    if (!stored) return 0
+    const target =
+      metric === 'pace' ? stored : withReadUnit(stored, metric === 'hr' ? 'heartRate' : 'power')
     const val = target.value ?? 0
     const units = String(target.units || '').toLowerCase()
 
@@ -438,12 +441,6 @@
     return val > 3 ? Math.round(val) : Math.round(val * 100)
   }
 
-  function isRampRange(step: any, target: any) {
-    if (!target?.range) return false
-    if (target.ramp === true) return true
-    return step?.type === 'Warmup' || step?.type === 'Cooldown'
-  }
-
   /** The values of the intensity inputs for the target of a step. */
   function readIntensity(step: any, metric: 'power' | 'hr' | 'pace') {
     const target = getTargetForMetric(step, metric)
@@ -457,7 +454,7 @@
       return {
         _intensityStartPct: toPct(start),
         _intensityEndPct: toPct(end),
-        _isRamp: isRampRange(step, target)
+        _isRamp: isRampRange(step, target, props.isImport)
       }
     }
     const intensity = resolveIntensityPct(target, metric)

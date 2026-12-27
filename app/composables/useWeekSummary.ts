@@ -36,14 +36,24 @@ export function getWeekSummary(
 
   const summary = weekDays.reduce(
     (acc, day) => {
+      // A day's recordings come in no particular order: the latest one counts.
+      let ctlAt = -Infinity
+      let atlAt = -Infinity
       day.activities.forEach((act) => {
         if (act.source === 'completed') {
           acc.hasCompleted = true
           acc.duration += act.duration || 0
           acc.distance += act.distance || 0
           acc.tss += getTssLoad(act)
-          if (act.ctl !== null && act.ctl !== undefined) lastCTL = act.ctl
-          if (act.atl !== null && act.atl !== undefined) lastATL = act.atl
+          const at = Date.parse(act.date) || 0
+          if (act.ctl !== null && act.ctl !== undefined && at >= ctlAt) {
+            lastCTL = act.ctl
+            ctlAt = at
+          }
+          if (act.atl !== null && act.atl !== undefined && at >= atlAt) {
+            lastATL = act.atl
+            atlAt = at
+          }
         } else if (
           act.source === 'planned' &&
           !linked.has(act.id) &&

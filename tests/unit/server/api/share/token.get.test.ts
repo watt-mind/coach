@@ -59,6 +59,13 @@ describe('GET /api/share/:token', () => {
     expect(data).toEqual({ readiness: 8, readinessOutOf: 100 })
   })
 
+  it('shares the sleep of a provider that sends seconds only', async () => {
+    shareTokenFindUnique.mockResolvedValue(share('WELLNESS'))
+    wellnessFindUnique.mockResolvedValue({ userId: 'owner', sleepSecs: 27000, sleepHours: null })
+
+    expect((await call()).data).toEqual({ sleepSecs: 27000, sleepHours: 7.5 })
+  })
+
   it('returns only the public fields of a workout', async () => {
     shareTokenFindUnique.mockResolvedValue(share('WORKOUT', 'PREVIEW'))
     getById.mockResolvedValue({

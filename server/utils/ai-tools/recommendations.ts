@@ -1,4 +1,5 @@
 import { refuseWrite } from './write-refusal'
+import type { McpToolRuntimeContext } from '../mcp/types'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { recommendationRepository } from '../repositories/recommendationRepository'
@@ -135,7 +136,28 @@ function formatActivityRecommendation(rec: {
   }
 }
 
-export const recommendationTools = (userId: string, timezone: string) => ({
+/**
+ * The chat model must name the version of a profile recommendation that the athlete saw. MCP clients
+ * may not send it yet, and approvals that are already open run without this check.
+ */
+const acceptSchema = <T extends z.ZodRawShape>(
+  mcpContext: McpToolRuntimeContext | undefined,
+  shape: T
+) => {
+  const schema = z.object(shape)
+  return (mcpContext
+    ? schema
+    : schema.refine((input) => input.source !== 'profile' || !!input.generated_at, {
+        message:
+          'A profile recommendation needs generated_at: the generatedAt of the version the user saw'
+      })) as unknown as typeof schema
+}
+
+export const recommendationTools = (
+  userId: string,
+  timezone: string,
+  mcpContext?: McpToolRuntimeContext
+) => ({
   recommend_workout: tool({
     description:
       'Recommend a specific workout based on the users goal and availability. This is read-only and does not create, schedule, publish, or sync a workout. If the user asks to generate, create, schedule, send, or sync a workout, use create_planned_workout instead.',
@@ -188,7 +210,9 @@ export const recommendationTools = (userId: string, timezone: string) => ({
               ? 'This is only a recommendation, and accept_recommendation cannot apply it. If the user wants to rest, ask whether to move the planned workout with reschedule_planned_workout or remove it with delete_planned_workout, and pass the planned_workout_id as workout_id.'
               : 'replaces' in recommendation
                 ? 'This is only a recommendation. To change the planned workout this way, call accept_recommendation with the recommendation_id.'
-                : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
+                : 'planned_workout_id' in recommendation
+                  ? 'This session is already on the calendar, so do not create it again. To change or publish it, pass the planned_workout_id as workout_id to the planned-workout tools.'
+                  : 'This is only a recommendation. To put it on the calendar or publish it to Intervals.icu, call create_planned_workout with these details.',
           recommendation
         }
       }
@@ -309,7 +333,7 @@ export const recommendationTools = (userId: string, timezone: string) => ({
   accept_recommendation: tool({
     description:
       'Accept a daily activity recommendation or complete a profile recommendation. Activity recommendations update or create the planned workout for that day.',
-    inputSchema: z.object({
+    inputSchema: acceptSchema(mcpContext, {
       recommendation_id: z.string().describe('Recommendation ID'),
       source: z
         .enum(['activity', 'profile'])

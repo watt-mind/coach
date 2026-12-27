@@ -122,12 +122,20 @@ export default defineEventHandler(async (event) => {
           volumeMinutes: (block.plan as any).weeklyVolumeMinutes,
           today
         })
-        const recoveryRhythm =
-          recoveryWeekIndex || block.recoveryWeekIndex || (block.plan as any).recoveryRhythm || 4
+        // Null removes the block's override, which only an omitted field keeps.
+        const override =
+          recoveryWeekIndex === undefined ? block.recoveryWeekIndex : recoveryWeekIndex
+        const recoveryRhythm = override || (block.plan as any).recoveryRhythm || 4
 
         const planWeeks = await tx.trainingWeek.findMany({
           where: { block: { trainingPlanId: planId } },
-          select: { isRecovery: true, startDate: true, endDate: true }
+          select: {
+            isRecovery: true,
+            volumeTargetMinutes: true,
+            tssTarget: true,
+            startDate: true,
+            endDate: true
+          }
         })
         let loadingWeekOrdinal = countLoadingWeeks(planWeeks, today, lastWeek.endDate)
 

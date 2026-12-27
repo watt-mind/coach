@@ -1031,6 +1031,26 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(tuesday!.durationSec).toBe(minutes * 60)
   })
 
+  it.each([{ type: 'Note' }, { category: 'Note' }])(
+    'plans a session on the day of a note that stays: %j (CW-1505)',
+    async (note) => {
+      Object.assign(anchor, note)
+
+      await runGenerateTrainingBlock({
+        userId: 'user-1',
+        blockId: 'block-1',
+        anchorWorkoutIds: [anchor.id]
+      })
+
+      expect(createdWorkouts().map((w) => w.title)).toContain('Monday')
+      expect(mocks.generate.mock.calls[0]![0]).not.toContain(anchor.title)
+      expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: [anchor.id] } },
+        data: { trainingWeekId: 'new-week-1' }
+      })
+    }
+  )
+
   it('leaves room for a locked session in the volume of the week', async () => {
     const block = await mocks.prisma.trainingBlock.findUnique()
     block.weeks[0].volumeTargetMinutes = 90
@@ -1045,6 +1065,26 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     // The locked ride on Monday takes 60 of the 90 minutes.
     const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
     expect(tuesday).toMatchObject({ durationSec: 40 * 60, tss: 27 })
+  })
+
+  it('counts what was recorded for a locked session against the week', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 180
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    Object.assign(anchor, {
+      completed: true,
+      completedWorkouts: [{ durationSec: 170 * 60, tss: 100 }]
+    })
+
+    await runGenerateTrainingBlock({
+      userId: 'user-1',
+      blockId: 'block-1',
+      anchorWorkoutIds: [anchor.id]
+    })
+
+    // 60 planned minutes would leave room for the 60 of Tuesday, 170 recorded ones do not.
+    const tuesday = createdWorkouts().find((w) => w.title === 'Tuesday')
+    expect(tuesday!.durationSec).toBeLessThan(60 * 60)
   })
 
   it('queues no removal for a workout the athlete takes over before the replacement', async () => {
@@ -1102,6 +1142,22 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       if (absent) expect(prompt).not.toContain(absent)
       else expect(prompt).toContain('Target date of the goal (no race): ')
     })
+
+    it.each(['EVENT', 'CONSISTENCY'])(
+      'takes the end of a plan made by its length for no date of the %s goal (CW-1505)',
+      async (type) => {
+        const block = await mocks.prisma.trainingBlock.findUnique()
+        const prompt = await promptFor({
+          startDate: new Date('2026-09-07'),
+          targetDate: new Date('2026-10-05'),
+          blocks: [{ ...block.plan.blocks[0], durationWeeks: 4 }],
+          goal: { title: 'Marathon', type, events: [] }
+        })
+        expect(prompt).toContain('This goal has no race')
+        expect(prompt).not.toContain('Primary Event Date')
+        expect(prompt).not.toContain('Target date of the goal')
+      }
+    )
 
     it('keeps the date of a race that is stored without an event', async () => {
       const goal = { title: 'Marathon', type: 'EVENT', events: [] }

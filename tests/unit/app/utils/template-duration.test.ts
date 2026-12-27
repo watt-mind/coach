@@ -16,3 +16,9 @@ it('finds a template by its tags and its type under either name', () => {
   expect(matchesTemplateSearch(template, 'base42')).toBe(true)
   expect(matchesTemplateSearch(template, 'intervals')).toBe(false)
 })
+
+it('finds the variants of a sport under Ride and Run, but no walks or hikes (CW-1505)', () => {
+  const types = ['VirtualRide', 'GravelRide', 'TrailRun', 'VirtualRun', 'Walk', 'Hike']
+  expect(types.filter((type) => matchesTemplateType(type, 'Ride'))).toEqual(types.slice(0, 2))
+  expect(types.filter((type) => matchesTemplateType(type, 'Run'))).toEqual(types.slice(2, 4))
+})

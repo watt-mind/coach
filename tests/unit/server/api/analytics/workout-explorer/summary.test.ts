@@ -346,3 +346,54 @@ describe('workout explorer coasting segments', () => {
     expect((await coasting()).datasets).toEqual([])
   })
 })
+
+describe('workout explorer scores without their inputs', () => {
+  const time = Array.from({ length: 1201 }, (_, i) => i)
+  const advanced = (advancedMode: string) =>
+    run('athlete', { summaryType: 'advanced', advancedMode })
+
+  beforeEach(() => {
+    state.type = 'Ride'
+    state.workAboveFtp = null
+  })
+
+  it('leaves a score unknown instead of perfect', async () => {
+    state.streams = { time, distance: time.map((s) => s * 3) }
+
+    const radar = await advanced('session_signature_radar')
+    const score = (label: string) => radar.datasets[0].data[radar.labels.indexOf(label)]
+
+    for (const label of ['Control', 'Durability', 'Efficiency', 'Recovery', 'Pedaling']) {
+      expect(score(label)).toBeNull()
+    }
+  })
+
+  it('says whether the half-split decoupling got better or worse', async () => {
+    state.streams = {
+      time,
+      watts: time.map((s) => (s <= 600 ? 200 : 220)),
+      heartrate: time.map(() => 150)
+    }
+
+    const split = await advanced('half_split_power_hr')
+
+    expect(split.annotations[0].label).toBe('Decoupling -10.0%')
+  })
+})
+
+it('gives a segment the zones of the thresholds, like the whole workout', async () => {
+  state.type = 'Ride'
+  state.settings = { athlete: { ftp: 250, hrZones: [], powerZones: [] } }
+  const lookup = async (userId: string) => state.settings[userId]
+  vi.mocked(sportSettingsRepository.getForActivityType).mockImplementation(lookup)
+  vi.mocked(sportSettingsRepository.getDefault).mockImplementation(lookup)
+  const time = Array.from({ length: 600 }, (_, i) => i)
+  state.streams = { time, watts: time.map(() => 150) }
+
+  const zones = { summaryType: 'zones', zoneType: 'power' }
+  const whole = await run('athlete', zones)
+  const part = await run('athlete', { ...zones, range: { start: 0, end: 599 } })
+
+  expect(part.datasets[0].data).toEqual(whole.datasets[0].data)
+  expect(part.datasets[0].data.length).toBeGreaterThan(0)
+})

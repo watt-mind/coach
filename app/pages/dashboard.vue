@@ -542,9 +542,11 @@
   }
 
   async function handleIngestAllComplete(run: {
+    resultUnknown?: boolean
     output?: { success?: boolean; failedCount?: number; results?: any[] }
   }) {
     await handleIngestTaskComplete()
+    if (run.resultUnknown) return
 
     // Require an explicit success flag — missing output must not look like a full sync.
     const failedCount = Number(run.output?.failedCount || 0)

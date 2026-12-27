@@ -68,7 +68,13 @@ export default defineEventHandler(async (event) => {
           // An editor can leave out why a question was asked
           questions: questions.map((q) => {
             const stored = current.find(({ id, text }) => id === q.id && text === q.text)
-            return { ...stored, ...q }
+            const merged = { ...stored, ...q }
+            // Without `expectedQuestions` an empty answer can be one that was given elsewhere
+            // after this editor was opened.
+            if (!body.expectedQuestions && !merged.answer && stored?.answer) {
+              merged.answer = stored.answer
+            }
+            return merged
           }),
           userNotes: body.userNotes === undefined ? undefined : body.userNotes || null,
           status: 'COMPLETED'

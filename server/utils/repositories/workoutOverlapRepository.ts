@@ -3,7 +3,14 @@ import { prisma } from '../db'
 
 const WINDOW_MS = 5 * 60 * 1000
 const BATCH_SIZE = 100
-const select = { id: true, source: true, date: true, type: true, durationSec: true } as const
+const select = {
+  id: true,
+  source: true,
+  date: true,
+  type: true,
+  durationSec: true,
+  distanceMeters: true
+} as const
 type Candidate = Pick<Workout, keyof typeof select>
 
 export function overlapWindow(date: Date, durationSec: number, toleranceSec: number) {

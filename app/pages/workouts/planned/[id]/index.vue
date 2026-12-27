@@ -1946,6 +1946,7 @@
 
     await fetchWorkout({ silent: true })
     generatingMessages.value = false
+    if (run.resultUnknown) return
     if (run.output?.success === false) {
       if (run.output.reason === 'QUOTA_EXCEEDED') await showMessagesPaywall()
       else showMessagesFailure()
@@ -2025,6 +2026,7 @@
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
     await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
     if (reportStructureJobWithoutResult(run.output, t.value('detail_adjust_failed'))) return
     toast.add({
       title: t.value('detail_adjust_complete'),
@@ -2038,6 +2040,7 @@
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
     await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
     if (reportStructureJobWithoutResult(run.output, t.value('detail_generation_failed'))) return
     toast.add({
       title: t.value('detail_structure_generated'),
@@ -2741,6 +2744,9 @@
   })
 
   let latestWorkoutRequest = 0
+  // Background loads share the request above, so their order is kept apart.
+  let sentWorkoutFetches = 0
+  let shownWorkoutFetch = 0
   let latestNutritionRequest = 0
 
   /** Nutrition for the workout date. */
@@ -2786,6 +2792,7 @@
   async function fetchWorkout(options: { silent?: boolean } = {}) {
     const workoutId = route.params.id
     const requestId = options.silent ? latestWorkoutRequest : ++latestWorkoutRequest
+    const sent = ++sentWorkoutFetches
 
     if (!options.silent) {
       loading.value = true
@@ -2810,18 +2817,24 @@
       const data: any = await ($fetch as any)(`/api/workouts/planned/${workoutId}`)
       // Also in the background: the page may show another workout by now.
       if (requestId !== latestWorkoutRequest) return
-      workout.value = data.workout
-      loadError.value = null
+      // A slow answer can be older than what is already shown.
+      const isOutdated = sent < shownWorkoutFetch
+      if (isOutdated && options.silent) return
+      if (!isOutdated) {
+        shownWorkoutFetch = sent
+        workout.value = data.workout
+        userFtp.value = data.userFtp
+        llmUsageId.value = data.llmUsageId
+        initialFeedback.value = data.initialFeedback
+        initialFeedbackText.value = data.initialFeedbackText
+        sportSettings.value = data.sportSettings
+        settingsStaleness.value = data.settingsStaleness
+        structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
+        workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      }
+      if (workout.value) loadError.value = null
       // The page was cleared for this load, so the editor starts again from the new workout.
-      if (!options.silent && editedWorkout.value) editedWorkout.value = data.workout
-      userFtp.value = data.userFtp
-      llmUsageId.value = data.llmUsageId
-      initialFeedback.value = data.initialFeedback
-      initialFeedbackText.value = data.initialFeedbackText
-      sportSettings.value = data.sportSettings
-      settingsStaleness.value = data.settingsStaleness
-      structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
-      workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
+      if (!options.silent && editedWorkout.value) editedWorkout.value = workout.value
 
       if (!options.silent) {
         void fetchWorkoutNutrition(requestId, { settingsPromise, fuelingPromise })
@@ -2846,10 +2859,13 @@
       ensureStructurePolling()
     } catch (error) {
       console.error('Failed to fetch workout', error)
-      if (options.silent && workout.value) return
-      if (requestId !== latestWorkoutRequest) return
-      workout.value = null
       const statusCode = (error as any)?.statusCode || (error as any)?.data?.statusCode
+      // A background load that fails keeps the page, unless the workout is gone.
+      if (options.silent && workout.value && statusCode !== 404) return
+      if (requestId !== latestWorkoutRequest || sent < shownWorkoutFetch) return
+      // Gone for good: an earlier answer that is still on its way must not bring it back
+      if (statusCode === 404) shownWorkoutFetch = sent
+      workout.value = null
       const message = errorText(error)
       loadError.value = { statusCode, message }
     } finally {
@@ -2858,6 +2874,27 @@
       }
     }
   }
+
+  /** Follows a change made elsewhere, such as a move on another device. */
+  async function refreshChangedWorkout() {
+    const before = workout.value
+    if (!before) return
+    await fetchWorkout({ silent: true })
+    const after = workout.value
+    if (!after || after.id !== before.id) return
+    if (after.date === before.date && after.startTime === before.startTime) return
+    reloadWorkoutNutrition()
+  }
+
+  useActivityRealtime(refreshChangedWorkout, (event) => {
+    if (event.entityType === 'planned_workout') return event.entityId === route.params.id
+    return event.entityType !== 'calendar_note'
+  })
+  // A change of any other session can change which ones come before and after this one
+  useActivityRealtime(
+    refreshNeighbors,
+    (event) => event.entityType === 'planned_workout' || event.entityType === 'bulk'
+  )
 
   function openAdjustModal() {
     adjustForm.feedback = ''

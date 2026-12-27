@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
+import { buildWahooSummaryUpdate } from '../../server/utils/wahoo-identity'
 import { fetchHevyWorkouts } from '../../server/utils/hevy'
 import { fetchAllLiftosaurHistory } from '../../server/utils/liftosaur'
 import { GarminService } from '../../server/utils/services/garminService'
 import { processWahooWebhookEvent } from '../../server/utils/services/wahooService'
+import { saveWorkoutAnalysis } from '../../server/utils/workout-analysis-result'
 import { ingestHevyTask } from '../../trigger/ingest-hevy'
 import { ingestLiftosaurTask } from '../../trigger/ingest-liftosaur'
 
@@ -140,5 +142,24 @@ describe('an analysis after another import of its workout (CW-1482)', () => {
 
     await importers[name]!(true)
     expect(await status()).toBe('OUTDATED')
+  })
+
+  it.each(['hevy', 'liftosaur'])('takes corrected sets from %s off a running one', async (name) => {
+    await importers[name]!(false)
+    const read = await prisma.workout.findFirstOrThrow({ where: { userId } })
+    const { id } = read
+    await prisma.workout.update({ where: { id }, data: { aiAnalysisStatus: 'PROCESSING' } })
+    await importers[name]!(true)
+    expect(await saveWorkoutAnalysis(read, new Date(), { aiAnalysis: '60 kg' })).toBe('OUTDATED')
+  })
+
+  it.each([
+    ['the same load again', '60', undefined],
+    ['a corrected load', '95', 95]
+  ])('gets %s from a Wahoo summary beside the load of its file', async (_name, sent, tss) => {
+    const summary = (load: string) => ({ workout_summary: { power_bike_tss_last: load } })
+    const stored = { fitFile: { id: 'f' }, tss: 82, rawJson: summary('60') }
+    const normalized = { externalId: 'x', tss: Number(sent), rawJson: summary(sent) }
+    expect((await buildWahooSummaryUpdate(userId, normalized, stored)).tss).toBe(tss)
   })
 })

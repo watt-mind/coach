@@ -33,6 +33,7 @@ describe('structure generation run', () => {
 
   it('supersedes active runs and creates a revisioned run atomically', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
       plannedWorkout: {
         findFirst: vi.fn().mockResolvedValue({ id: 'pw-1' }),
         update: vi.fn().mockResolvedValue({ generationRevision: 4 })

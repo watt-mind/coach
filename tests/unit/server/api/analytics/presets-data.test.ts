@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   readinessHistory: vi.fn(),
   runSettings: vi.fn(),
   settings: vi.fn(),
+  ftpHistory: vi.fn(async () => ({ workouts: [] })),
+  historicFtp: vi.fn(async (..._args: unknown[]): Promise<number | null> => null),
   fitness: new Map<string, number>(),
   streams: new Map<string, Record<string, number[]>>()
 }))
@@ -44,6 +46,10 @@ vi.mock('../../../../../server/utils/repositories/sportSettingsRepository', () =
     getDefault: mocks.settings,
     getForActivityType: mocks.runSettings
   }
+}))
+vi.mock('../../../../../server/utils/repositories/userRepository', () => ({
+  loadFtpHistory: mocks.ftpHistory,
+  userRepository: { findFtpForDate: mocks.historicFtp }
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
   attachStreamsToWorkouts: async (records: { id: string }[]) =>
@@ -265,7 +271,7 @@ describe('analytics presets data', () => {
   })
 
   it.each([
-    ['no threshold of its own', { ftp: 250, isDefault: true }, 0],
+    ['no threshold of its own', { ftp: 250, isDefault: true }, null],
     ['a running threshold', { ftp: 280, isDefault: false, source: 'intervals' }, 0.5]
   ])('measures a run with %s not against the cycling one (CW-1406)', async (_, profile, hours) => {
     mocks.runSettings.mockResolvedValue(profile)
@@ -376,15 +382,14 @@ describe('analytics presets data', () => {
   })
 
   it.each([
-    ['of an earlier calculation with the cycling FTP', { type: 'Run', ftp: 250 }, 0],
-    ['of Intervals.icu', { type: 'Run', ftp: 250, source: 'intervals' }, 1],
-    ['of a run without an FTP', { type: 'Run' }, 1],
-    ['of a ride', { type: 'Ride', ftp: 250 }, 1]
-  ])('goes by a stored intensity %s (CW-1423)', async (_name, extra, expected) => {
+    ['a run', { type: 'Run', ftp: 250 }],
+    ['an Intervals.icu workout', { type: 'Run', ftp: 250, source: 'intervals' }],
+    ['a ride', { type: 'Ride', ftp: 250 }]
+  ])('does not invent time above threshold from the intensity of %s', async (_name, extra) => {
     mocks.runSettings.mockResolvedValue({ isDefault: true, ftp: 250 })
     mocks.workouts.mockResolvedValue([workout('w', { intensity: 1.1, ...extra })])
     const chart = await run('power-duration', { mode: 'time-above-threshold' })
-    expect(chart.datasets[0].data[0]).toBe(expected)
+    expect(chart.datasets[0].data[0]).toBeNull()
   })
 })
 
@@ -471,4 +476,57 @@ it('compares the fitness of a team as each athlete sees it (CW-1301)', async () 
     ['Squad Average', [50]]
   ])
   mocks.fitness.clear()
+})
+
+describe('analytics presets thresholds', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.streams.clear()
+    mocks.scope.mockResolvedValue(['a'])
+    mocks.settings.mockResolvedValue({ ftp: 250 })
+  })
+
+  it('measures a ride against the FTP of its day, not the current one', async () => {
+    mocks.historicFtp.mockResolvedValueOnce(200)
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 260 }])
+    mocks.workouts.mockResolvedValue([workout('old')])
+    const time = Array.from({ length: 3600 }, (_, i) => i)
+    mocks.streams.set('old', { time, watts: time.map(() => 220) })
+
+    const chart = await run('power-duration', { mode: 'time-above-threshold' })
+
+    expect(chart.datasets[0].data).toEqual([1])
+    expect(mocks.historicFtp).toHaveBeenCalledWith(
+      'a',
+      new Date('2026-11-08T12:00:00Z'),
+      'Ride',
+      await mocks.ftpHistory.mock.results[0]!.value
+    )
+  })
+
+  it('reads the FTP history once for all rides, and not for rides that name theirs', async () => {
+    const rides = ['one', 'two', 'three']
+    for (const id of rides) mocks.streams.set(id, { time: [0, 1, 2], watts: [300, 300, 300] })
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 250 }])
+
+    mocks.workouts.mockResolvedValue(rides.map((id) => workout(id, { ftp: 240 })))
+    await run('power-duration', { mode: 'time-above-threshold' })
+    expect(mocks.ftpHistory).not.toHaveBeenCalled()
+
+    mocks.workouts.mockResolvedValue(rides.map((id) => workout(id)))
+    await run('power-duration', { mode: 'time-above-threshold' })
+    expect(mocks.ftpHistory).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a few minutes in a zone', async () => {
+    mocks.users.mockResolvedValue([{ id: 'a', timezone: 'UTC', ftp: 250 }])
+    mocks.workouts.mockResolvedValue([workout('short', { durationSec: 120 })])
+    const time = Array.from({ length: 120 }, (_, i) => i)
+    mocks.streams.set('short', { time, watts: time.map(() => 260) })
+
+    const chart = await run('power-duration', { mode: 'weekly-power-zones' })
+
+    const total = chart.datasets.reduce((sum: number, set: any) => sum + set.data[0], 0)
+    expect(total).toBeCloseTo(120 / 3600, 3)
+  })
 })

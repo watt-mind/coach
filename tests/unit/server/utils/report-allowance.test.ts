@@ -5,7 +5,12 @@ import { createReportWithinAllowance } from '../../../../server/utils/quotas/rep
 
 /** Reports and usage of one free athlete in memory. Locking the user waits for the last holder. */
 const { state, prisma } = vi.hoisted(() => {
-  const state = { reports: [] as any[], usage: [] as any[], automatic: [] as string[] }
+  const state = {
+    reports: [] as any[],
+    usage: [] as any[],
+    automatic: [] as string[],
+    isLocked: false
+  }
   let lock = Promise.resolve()
   const tick = () => new Promise((resolve) => setTimeout(resolve, 1))
   const isPlainCustom = (report: any) => report.type === 'CUSTOM' && !report.templateId
@@ -76,10 +81,12 @@ const { state, prisma } = vi.hoisted(() => {
         const previous = lock
         lock = new Promise((resolve) => (release = resolve))
         await previous
+        state.isLocked = true
       }
       try {
         return await run({ ...client, $queryRaw })
       } finally {
+        state.isLocked = false
         release()
       }
     }
@@ -87,6 +94,14 @@ const { state, prisma } = vi.hoisted(() => {
   return { state, prisma }
 })
 vi.mock('../../../../server/utils/db', () => ({ prisma }))
+const { activeTags } = vi.hoisted(() => ({ activeTags: new Set<string>() }))
+vi.mock('../../../../server/utils/task-dispatcher', () => ({
+  findActiveRunTags: async (_userId: string, tags: string[]) => {
+    // The queue can answer later than the transaction may last
+    if (state.isLocked) throw new Error('Transaction expired')
+    return new Set(tags.filter((tag) => activeTags.has(tag)))
+  }
+}))
 vi.stubGlobal('createError', (error: any) => Object.assign(new Error(error.message), error))
 
 const CUSTOM = 'custom_report_generation'
@@ -120,6 +135,15 @@ describe('report allowance of a free athlete: one a month', () => {
     state.reports = []
     state.usage = []
     state.automatic = []
+    activeTags.clear()
+  })
+
+  it('stays held by a report whose run still waits after an hour', async () => {
+    const { id } = await request()
+    state.reports[0].updatedAt = new Date(Date.now() - 61 * 60 * 1000)
+    activeTags.add(`report:${id}`)
+
+    await expect(request()).rejects.toMatchObject({ statusCode: 429 })
   })
 
   it.each([CUSTOM, UNIFIED] as const)('starts one of two simultaneous reports: %s', async (op) => {

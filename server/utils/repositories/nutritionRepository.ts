@@ -260,13 +260,15 @@ export const nutritionRepository = {
     id: string,
     expectedUpdatedAt: Date,
     data: Prisma.NutritionUpdateInput,
-    client?: Prisma.TransactionClient
+    client?: Prisma.TransactionClient,
+    /** The row as it was read. With it, a write that leaves the intake as it is keeps the analysis. */
+    stored?: object
   ) {
     const update = (tx: Prisma.TransactionClient) =>
       tx.nutrition.update({
         where: { id, updatedAt: expectedUpdatedAt },
         data: {
-          ...clearStaleAnalysis(data),
+          ...clearStaleAnalysis(data, stored),
           // Prisma @updatedAt may equal the snapshot within the same millisecond.
           // Advance in the guarded statement, even if the clock moved backwards.
           updatedAt: new Date(Math.max(Date.now(), expectedUpdatedAt.getTime() + 1))

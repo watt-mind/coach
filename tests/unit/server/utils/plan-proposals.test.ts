@@ -5,6 +5,7 @@ const db = vi.hoisted(() => ({
   planProposal: { findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
   plannedWorkout: { findMany: vi.fn() },
   workout: { findMany: vi.fn() },
+  integration: { findMany: async () => [] },
   calendarNote: { findMany: vi.fn(async (): Promise<object[]> => []) },
   event: { findMany: vi.fn(async () => []) },
   wellness: { findMany: vi.fn(async () => []) },

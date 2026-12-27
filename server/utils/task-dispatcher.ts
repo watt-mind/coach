@@ -466,6 +466,7 @@ export async function dispatchTask(
       jobOptions.delay = parseDelay(options.delay)
     }
 
+    if (jobOptions.jobId) await forgetCanceledRun(jobOptions.jobId)
     const job = await mainTaskQueue.add(
       taskIdentifier,
       {
@@ -800,6 +801,29 @@ export async function listTaskRunsForUser(userId: string, limit = 20): Promise<T
   return listTriggerRunsForUser(userId, limit)
 }
 
+/**
+ * Which of these tags belong to a run that still waits or works, however many runs the user has.
+ * `listTaskRunsForUser` alone does not tell: it returns the newest ones only.
+ */
+export async function findActiveRunTags(userId: string, tags: string[]): Promise<Set<string>> {
+  if (getTaskDriver() === 'trigger') {
+    const found = await Promise.all(
+      tags.map(async (tag) => {
+        const response = await runs.list({ tag, limit: 10 })
+        return response.data.some((run) => ACTIVE_RUN_STATUSES.has(run.status)) ? tag : null
+      })
+    )
+    return new Set(found.filter((tag) => tag !== null))
+  }
+
+  // Large enough to cut off no run that the queue still holds.
+  const userRuns = await listTaskRunsForUser(userId, 10_000)
+  const active = new Set(
+    userRuns.filter((run) => ACTIVE_RUN_STATUSES.has(run.status)).flatMap((run) => run.tags ?? [])
+  )
+  return new Set(tags.filter((tag) => active.has(tag)))
+}
+
 async function listTriggerRunsForUser(
   userId: string,
   limit: number,
@@ -859,6 +883,33 @@ export async function listRecentTaskRuns(limit = 50): Promise<TaskRunRecord[]> {
     .slice(0, limit)
 }
 
+const canceledRunKey = (rawId: string) => `task-runs:canceled:${rawId}`
+
+/** A cancelled job is removed. This tells it apart from one that ran and was cleared later. */
+async function rememberCanceledRun(rawId: string, userIds: string[]) {
+  try {
+    await getRedisConnection().set(canceledRunKey(rawId), userIds.join(','), 'EX', 7 * 86_400)
+  } catch (error) {
+    console.warn(`Failed to remember the cancellation of run ${rawId}:`, error)
+  }
+}
+
+/** A new run can take the ID of a cancelled one. */
+async function forgetCanceledRun(rawId: string) {
+  try {
+    await getRedisConnection().del(canceledRunKey(rawId))
+  } catch (error) {
+    console.warn(`Failed to forget the cancellation of run ${rawId}:`, error)
+  }
+}
+
+export async function wasTaskRunCanceled(runId: string, userId: string): Promise<boolean> {
+  const { driver, rawId } = parseTaskRunId(runId)
+  if (driver !== 'redis') return false
+  const userIds = await getRedisConnection().get(canceledRunKey(rawId))
+  return Boolean(userIds?.split(',').includes(userId))
+}
+
 export async function cancelTaskRun(
   runId: string
 ): Promise<{ canceled: boolean; reason?: string }> {
@@ -873,6 +924,7 @@ export async function cancelTaskRun(
     }
     await job.remove({ removeChildren: true })
     const taggedUserIds = extractUserIdsFromTags(redisJobTags(job))
+    await rememberCanceledRun(rawId, taggedUserIds)
     if (taggedUserIds.length > 0) {
       await Promise.all(
         taggedUserIds.map((userId) =>

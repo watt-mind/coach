@@ -2,6 +2,7 @@ import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError, isError } from 'h3'
 import { isUnwellEvent } from '../../shared/journey-events'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { isActivitySyncFailing } from './activity-source-status'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import {
   formatDateUTC,
@@ -36,6 +37,7 @@ import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import type { CurrentSession } from './repositories/plannedWorkoutRepository'
 import { availabilityRepository } from './repositories/availabilityRepository'
 import { findStartTime } from './start-time-slots'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UNDO_MS = DAY_MS
@@ -123,6 +125,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     })
   ])
 
+  const activitySyncFailed = await isActivitySyncFailing(userId, now)
+
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
   const startOfToday = getStartOfDaysAgoUTC(timezone, 0, now)
   const weekStart = getStartOfDaysAgoUTC(timezone, PAST_DAYS, now)
@@ -151,6 +155,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   return {
     today,
     planSessions: planned.flatMap(({ trainingWeek, ...session }) => {
+      // It may be done, but not imported yet.
+      if (activitySyncFailed && session.date < today) return []
       const plan = trainingWeek?.block.plan
       return plan?.status === 'ACTIVE' && !plan.isTemplate
         ? [{ ...session, weekEnd: trainingWeek!.endDate }]
@@ -471,19 +477,29 @@ export async function preparePlanProposal(
   )
   if (sameKind.some(({ status }) => status !== 'OPEN' && status !== 'EXPIRED')) return none
 
-  await prisma.$transaction([
-    prisma.planProposal.updateMany({
+  const stored = await prisma.$transaction(async (tx) => {
+    // A run at the same time may have stored one since the list above was read.
+    await lockUser(tx, userId)
+    const latest = await tx.planProposal.findFirst({
+      where: { userId, createdAt: { gte: plusDays(now, -COOLDOWN_DAYS) } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    })
+    if (latest?.id !== recent[0]?.id) return false
+    await tx.planProposal.updateMany({
       where: { userId, status: 'OPEN' },
       data: { status: 'EXPIRED' }
-    }),
-    prisma.planProposal.create({
+    })
+    await tx.planProposal.create({
       data: {
         userId,
         kind: proposal.kind,
         changes: proposal.changes as unknown as Prisma.InputJsonValue
       }
     })
-  ])
+    return true
+  }, USER_LOCK_TRANSACTION)
+  if (!stored) return none
   return { created: proposal.kind, announce: sameKind.length === 0 }
 }
 

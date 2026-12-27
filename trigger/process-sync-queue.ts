@@ -1,4 +1,5 @@
 import './init'
+import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
 import { dispatchTask } from '../server/utils/task-dispatcher'
@@ -7,27 +8,90 @@ import { dispatchTask } from '../server/utils/task-dispatcher'
 export const SYNC_CLAIM_LEASE_MS = 10 * 60 * 1000
 
 const BATCH_SIZE = 50
+/** Ends a run before the task is stopped, with time left for the item in progress. */
+const RUN_BUDGET_MS = 4 * 60 * 1000
+/** After so many, the other changes of an athlete wait for a later run. */
+const MAX_FAILURES_PER_ATHLETE = 3
+/** How long a change waits after its first and its second failed attempt. */
+const RETRY_DELAYS_MS = [30 * 60 * 1000, 6 * 60 * 60 * 1000]
+
+/** Changes that nothing touched for longer are too old to be sent without the athlete asking. */
+const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
+
+type SyncQueuePayload = {
+  after?: { createdAt: string; id: string }
+  /** Athletes whose changes keep failing in this series of runs. */
+  skipUserIds?: string[]
+  /**
+   * The changes of this athlete, who asked for a sync, do not wait for their next attempt and can
+   * have any age.
+   */
+  retryUserId?: string
+}
 
 /**
- * Workouts whose publication waits until the athlete has resolved a conflict. Left in the query,
- * they would take the places of the items that can be processed.
+ * The changes that were queued, tried or queued again lately; each of these writes `updatedAt`. Of
+ * the athlete who asked for a sync, all.
  */
-async function findConflictedWorkoutIds(): Promise<string[]> {
+function recentWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
+  const isRecent = { updatedAt: { gte: new Date(Date.now() - MAX_AGE_MS) } }
+  return retryUserId ? { OR: [isRecent, { userId: retryUserId }] } : isRecent
+}
+
+/** The waiting changes whose next attempt is due. */
+function duePendingWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
+  return {
+    status: 'PENDING',
+    attempts: { lt: 3 },
+    OR: [
+      { attempts: { lt: 1 } },
+      { lastAttempt: null },
+      ...RETRY_DELAYS_MS.map((delay, index) => ({
+        attempts: index + 1,
+        lastAttempt: { lt: new Date(Date.now() - delay) }
+      })),
+      ...(retryUserId ? [{ userId: retryUserId }] : [])
+    ]
+  }
+}
+
+/**
+ * Workouts whose publication waits until the athlete has resolved a conflict, or has turned the
+ * sync of planned workouts on again. Left in the query, they would take the places of the items
+ * that can be processed.
+ */
+async function findHeldWorkoutIds(isRecent: Prisma.SyncQueueWhereInput): Promise<string[]> {
   const waiting = await prisma.syncQueue.findMany({
     where: {
       status: { in: ['PENDING', 'PROCESSING'] },
       entityType: 'planned_workout',
-      operation: { not: 'DELETE' }
+      operation: { not: 'DELETE' },
+      AND: [isRecent]
     },
     select: { entityId: true },
     distinct: ['entityId']
   })
   if (waiting.length === 0) return []
-  const conflicted = await prisma.plannedWorkout.findMany({
-    where: { id: { in: waiting.map((item) => item.entityId) }, syncConflict: true },
+  const held = await prisma.plannedWorkout.findMany({
+    where: {
+      id: { in: waiting.map((item) => item.entityId) },
+      OR: [
+        { syncConflict: true },
+        {
+          user: {
+            integrations: {
+              some: {
+                provider: 'intervals',
+                settings: { path: ['importPlannedWorkouts'], equals: false }
+              }
+            }
+          }
+        }
+      ]
+    },
     select: { id: true }
   })
-  return conflicted.map((workout) => workout.id)
+  return held.map((workout) => workout.id)
 }
 
 /**
@@ -35,39 +99,49 @@ async function findConflictedWorkoutIds(): Promise<string[]> {
  *
  * This task processes pending sync operations.
  * It retries failed syncs to Intervals.icu for planned workouts and availability.
+ * Changes start it, and so does the schedule in server/utils/task-manifest.json.
  *
- * Max attempts: 3 per operation
+ * Max attempts: 3 per operation, spaced out by RETRY_DELAYS_MS
  * After 3 failures, the item is marked as FAILED and removed from retry queue.
  */
 export const processSyncQueueTask = task({
   id: 'process-sync-queue',
   maxDuration: 300, // 5 minutes max
-  run: async (payload?: { after?: { createdAt: string; id: string } }) => {
+  run: async (payload?: SyncQueuePayload) => {
     logger.log('Starting sync queue processing')
 
     try {
       // Fetch all pending sync operations
       // SyncQueue is a system utility table, not a core domain model like Workout/Nutrition.
       // Direct prisma access here is acceptable as it's not subject to business logic like duplicates.
-      const conflictedIds = await findConflictedWorkoutIds()
+      const startedAt = Date.now()
+      const isRecent = recentWhere(payload?.retryUserId)
+      const heldIds = await findHeldWorkoutIds(isRecent)
+      const skippedUserIds = new Set(payload?.skipUserIds)
       const after = payload?.after
       const pendingItems = await prisma.syncQueue.findMany({
         where: {
           NOT: {
             entityType: 'planned_workout',
             operation: { not: 'DELETE' },
-            entityId: { in: conflictedIds }
+            entityId: { in: heldIds }
           },
-          ...(after && {
-            AND: {
-              OR: [
-                { createdAt: { gt: new Date(after.createdAt) } },
-                { createdAt: new Date(after.createdAt), id: { gt: after.id } }
-              ]
-            }
-          }),
+          ...(skippedUserIds.size > 0 && { userId: { notIn: [...skippedUserIds] } }),
+          AND: [
+            isRecent,
+            ...(after
+              ? [
+                  {
+                    OR: [
+                      { createdAt: { gt: new Date(after.createdAt) } },
+                      { createdAt: new Date(after.createdAt), id: { gt: after.id } }
+                    ]
+                  }
+                ]
+              : [])
+          ],
           OR: [
-            { status: 'PENDING', attempts: { lt: 3 } },
+            duePendingWhere(payload?.retryUserId),
             {
               status: 'PROCESSING',
               OR: [
@@ -95,9 +169,14 @@ export const processSyncQueueTask = task({
 
       let succeeded = 0
       let failed = 0
+      const failuresByUser = new Map<string, number>()
+      let last: (typeof pendingItems)[number] | undefined
 
       // Process each item
       for (const item of pendingItems) {
+        if (Date.now() - startedAt > RUN_BUDGET_MS) break
+        last = item
+        if (skippedUserIds.has(item.userId)) continue
         const abandoned = item.status === 'PROCESSING'
         const attempts = item.attempts + (abandoned ? 1 : 0)
         const claimTimestamp = new Date()
@@ -134,8 +213,14 @@ export const processSyncQueueTask = task({
             attempts,
             lastAttempt: claimTimestamp
           })
-          if (success) succeeded++
-          else failed++
+          if (success) {
+            succeeded++
+          } else {
+            failed++
+            const failures = (failuresByUser.get(item.userId) ?? 0) + 1
+            failuresByUser.set(item.userId, failures)
+            if (failures >= MAX_FAILURES_PER_ATHLETE) skippedUserIds.add(item.userId)
+          }
         } catch (error) {
           await prisma.syncQueue.updateMany({
             where: { id: item.id, status: 'PROCESSING', lastAttempt: claimTimestamp, attempts },
@@ -149,12 +234,14 @@ export const processSyncQueueTask = task({
         }
       }
 
-      // A long plan queues more than one batch. The next run starts behind this one, so that what
-      // failed here is not tried again right away. Without a success, Intervals.icu may be down.
-      const last = pendingItems.at(-1)!
-      if (pendingItems.length === BATCH_SIZE && succeeded > 0) {
+      // A long plan queues more than one batch. The next run starts behind this one, also when
+      // nothing got through: the changes behind it can be those of other athletes.
+      const isLastItem = last === pendingItems.at(-1)
+      if (last && (pendingItems.length === BATCH_SIZE || !isLastItem)) {
         await dispatchTask('process-sync-queue', {
-          after: { createdAt: last.createdAt.toISOString(), id: last.id }
+          after: { createdAt: last.createdAt.toISOString(), id: last.id },
+          ...(skippedUserIds.size > 0 && { skipUserIds: [...skippedUserIds] }),
+          ...(payload?.retryUserId && { retryUserId: payload.retryUserId })
         }).catch((error) => logger.warn('Failed to start the next batch', { error }))
       }
 

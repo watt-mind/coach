@@ -8,7 +8,10 @@ import { computePowerCurveWindows } from '../power-curve'
 
 const streams = vi.hoisted(() => ({ current: {} as Record<string, any> }))
 vi.mock('../db', () => ({
-  prisma: { workout: { findUnique: async () => ({ type: 'Ride' }) } }
+  prisma: {
+    workout: { findUnique: async () => ({ type: 'Ride' }) },
+    user: { findUnique: async () => null }
+  }
 }))
 vi.mock('../repositories/workoutStreamRepository', () => ({
   workoutStreamRepository: { findByWorkoutId: async () => streams.current }
@@ -20,7 +23,8 @@ vi.mock('../repositories/sportSettingsRepository', () => ({
         { name: 'Low', min: 0, max: 199 },
         { name: 'High', min: 200, max: 500 }
       ]
-    })
+    }),
+    getDefault: async () => null
   }
 }))
 

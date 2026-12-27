@@ -13,6 +13,7 @@ import {
 import { userRepository } from '../../server/utils/repositories/userRepository'
 import { thresholdDetectionService } from '../../server/utils/services/thresholdDetectionService'
 import { processSyncQueueItem } from '../../server/utils/intervals-sync'
+import { planningTools } from '../../server/utils/ai-tools/planning'
 import { lockUser } from '../../server/utils/user-lock'
 import { beginStructureGenerationRun } from '../../server/utils/structure-generation-run'
 
@@ -150,6 +151,64 @@ describe('accepting a recommendation (CW-1327)', () => {
     expect(acceptResult).toMatchObject({ status: 'fulfilled', value: { success: true } })
     expect(generateResult).toMatchObject({ status: 'fulfilled', value: { generationRevision: 3 } })
     expect(await runStatuses()).toEqual(['SUPERSEDED', 'PENDING'])
+  })
+})
+
+describe('steps from the chat for a workout that is being generated (CW-1501)', () => {
+  it('does not deadlock with another generation that starts at the same time', async () => {
+    const workoutId = 'locks-chat-workout'
+    await prisma.plannedWorkout.create({
+      data: {
+        id: workoutId,
+        userId,
+        externalId: 'local-1',
+        date: new Date('2026-03-12T00:00:00Z'),
+        title: 'Intervals',
+        type: 'Ride',
+        durationSec: 3600,
+        syncStatus: 'LOCAL_ONLY'
+      }
+    })
+    const generate = () =>
+      beginStructureGenerationRun({
+        plannedWorkoutId: workoutId,
+        userId,
+        mode: 'generate',
+        source: 'api'
+      })
+    await generate()
+    const tools = planningTools(userId, 'UTC', { aiRequireToolApproval: false } as any)
+    const structured_workout = {
+      steps: [
+        {
+          type: 'Active',
+          name: 'Ride',
+          durationSeconds: 1800,
+          power: { value: 200, units: 'W' }
+        }
+      ]
+    }
+
+    let edited!: Promise<unknown>
+    let generated!: ReturnType<typeof generate>
+    await holding(
+      (tx) => tx.$queryRaw`SELECT "id" FROM "PlannedWorkout" WHERE "id" = ${workoutId} FOR UPDATE`,
+      async () => {
+        edited = (tools.set_planned_workout_structure as any).execute({
+          workout_id: workoutId,
+          structured_workout
+        })
+        await waitForBlocked(1)
+        generated = generate()
+        await waitForBlocked(2)
+      }
+    )
+
+    const results = await Promise.allSettled([edited, generated])
+    expect(results).toMatchObject([
+      { status: 'fulfilled', value: { success: true } },
+      { status: 'fulfilled', value: { runId: expect.any(String) } }
+    ])
   })
 })
 

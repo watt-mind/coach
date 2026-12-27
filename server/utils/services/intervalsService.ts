@@ -132,7 +132,7 @@ async function addMissingSportSettings(userId: string, workoutType: string) {
   }
 
   const missing: Record<string, unknown> = {}
-  for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
+  for (const key of ['ftp', 'indoorFtp', 'lthr', 'maxHr', 'thresholdPace']) {
     if (!existing[key] && incoming[key]) missing[key] = incoming[key]
   }
   for (const [zones, thresholds] of Object.entries(THRESHOLDS_OF_ZONES)) {
@@ -204,13 +204,13 @@ async function upsertIntervalsActivity(userId: string, activity: any) {
   const timezone = await timezoneForActivity(userId, activity)
   const normalized = normalizeIntervalsWorkout(activity, userId, ...timezone)
   const { externalId } = normalized
-  const existing = await workoutRepository.getByExternalId(userId, 'intervals', externalId)
   return await workoutRepository.upsert(
     userId,
     'intervals',
     externalId,
     normalized,
-    existing ? buildIntervalsWorkoutUpdate(activity, userId, existing, ...timezone) : normalized
+    // A tag that the athlete adds while the import waits for the lock is kept
+    (stored) => buildIntervalsWorkoutUpdate(activity, userId, stored, ...timezone)
   )
 }
 
@@ -655,10 +655,6 @@ function needsReadinessHistory(scale: string | undefined, records: any[]) {
 async function isNutritionOnlyWellnessChange(userId: string, record: any) {
   const date = parseIntervalsWellnessDate(record?.id)
   if (!date) return false
-  const existing = await wellnessRepository.getByDate(userId, date)
-  const imported = existing?.rawJson as Record<string, any> | null | undefined
-  if (!imported) return false
-
   const ignored = [
     'updated',
     'kcalConsumed',
@@ -671,9 +667,15 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
     )
-  if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
-  if (record.updated) await wellnessRepository.advanceRevision(userId, date, record.updated)
-  return true
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const existing = await wellnessRepository.getByDate(userId, date)
+    const imported = existing?.rawJson as Record<string, any> | null | undefined
+    if (!existing || !imported) return false
+    if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
+    if (!record.updated) return true
+    if (await wellnessRepository.advanceRevision(existing, record.updated)) return true
+  }
+  return false
 }
 
 type RefusedDays = { refusedDays?: Date[] }
@@ -727,8 +729,7 @@ async function upsertIntervalsWellnessSnapshot(
     localToday: Date
     /** The newest recent weight of the records so far, for `applyLatestWeight`. */
     latestWeight?: { value: number; date: Date }
-  } & RefusedDays,
-  intervalsWebhook = false
+  } & RefusedDays
 ) {
   const wellnessDate = parseIntervalsWellnessDate(wellness?.id)
   if (!wellnessDate || wellnessDate > context.localToday) return false
@@ -757,7 +758,6 @@ async function upsertIntervalsWellnessSnapshot(
     'intervals',
     {
       readinessScale: context.readinessScale,
-      intervalsWebhook,
       clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation', 'injury', 'comments'],
       replaceRawJson: true
     }
@@ -1626,15 +1626,15 @@ export const IntervalsService = {
             }
             const saved = await tx.workout.update({ where: { id: workoutId }, data: updateData })
             await discardAdherenceIfRemeasured(before, saved, tx)
+            if (isMeasuredDifferently(before, saved)) {
+              // The first recording arrives while a new activity is imported: a run that is still
+              // working compares the power itself.
+              const statuses = storedPowerSummary ? undefined : ['COMPLETED']
+              await workoutRepository.markAnalysisOutdated(workoutId, statuses, tx)
+            }
             return saved
           }, USER_LOCK_TRANSACTION)
           measured = updated
-          if (isMeasuredDifferently(before, updated)) {
-            if (storedPowerSummary) await workoutRepository.markAnalysisOutdated(workoutId)
-            // The first recording arrives while a new activity is imported: a run that is still
-            // working compares the power itself.
-            else await workoutRepository.markAnalysisOutdated(workoutId, ['COMPLETED'])
-          }
           await yieldTaskHeartbeat()
         }
       }
@@ -1854,7 +1854,7 @@ export const IntervalsService = {
       const isNew =
         options.mode === 'fitness'
           ? await upsertIntervalsFitnessSnapshot(userId, record, context)
-          : await upsertIntervalsWellnessSnapshot(userId, record, context, true)
+          : await upsertIntervalsWellnessSnapshot(userId, record, context)
 
       if (isNew) upsertedCount++
     }
@@ -2603,6 +2603,8 @@ export const IntervalsService = {
       }
 
       case 'ACTIVITY_DELETED': {
+        if (!integration.ingestWorkouts) break
+
         const deletedActivityId = intervalEvent.activity?.id || intervalEvent.id
         if (deletedActivityId) {
           await IntervalsService.deleteActivity(userId, deletedActivityId.toString())
@@ -2614,18 +2616,19 @@ export const IntervalsService = {
         const importPlannedWorkouts = intervalsSettings.importPlannedWorkouts !== false
         const changedEvents = Array.isArray(intervalEvent.events) ? intervalEvent.events : []
         const deletedEvents = intervalEvent.deleted_events || []
-        if (deletedEvents.length > 0) {
-          const deletedIds = getIntervalsDeletedEventIds(deletedEvents)
-          await IntervalsService.deletePlannedWorkouts(userId, deletedIds)
-        }
-
         if (!importPlannedWorkouts) {
-          if (changedEvents.length > 0) {
+          const skipped = changedEvents.length + deletedEvents.length
+          if (skipped > 0) {
             console.log(
-              `[Intervals Webhook] Skipping ${changedEvents.length} planned workout updates (import disabled)`
+              `[Intervals Webhook] Skipping ${skipped} planned workout changes (import disabled)`
             )
           }
           break
+        }
+
+        if (deletedEvents.length > 0) {
+          const deletedIds = getIntervalsDeletedEventIds(deletedEvents)
+          await IntervalsService.deletePlannedWorkouts(userId, deletedIds)
         }
 
         if (changedEvents.length > 0) {

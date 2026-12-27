@@ -1,11 +1,12 @@
 import { athleteWeek } from '../../../fixtures/athlete-week'
 import { beforeAll, expect, it, vi } from 'vitest'
 
+const extrasMeta = vi.hoisted(() => new Map<string, any>())
 vi.mock('../../../../../server/utils/session', () => ({
   getServerSession: async () => ({ user: { id: 'athlete' } })
 }))
 vi.mock('../../../../../server/utils/repositories/workoutStreamRepository', () => ({
-  workoutStreamRepository: { findExtrasMetaByWorkoutIds: async () => new Map() }
+  workoutStreamRepository: { findExtrasMetaByWorkoutIds: async () => extrasMeta }
 }))
 
 let metricKey: string
@@ -135,6 +136,47 @@ it('leaves a load measured as TRIMP out of the TSS history', async () => {
   const { points, periodPoints } = await (handler as any)({})
   expect(points.map(({ value }: any) => value)).toEqual([50])
   expect(periodPoints.map(({ value }: any) => value)).toEqual([50])
+})
+
+/** Answers with only the selected columns, like the database. */
+const historyOf = (row: Record<string, unknown>) =>
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => workout,
+      findMany: async ({ select }: any) => [
+        Object.fromEntries(Object.keys(select).map((key) => [key, row[key]]))
+      ]
+    }
+  })
+
+it.each([
+  ['TSS (Load)', { tss: 0, trainingLoad: null, manuallyEditedFields: ['tss'] }, [0]],
+  ['TSS (Load)', { tss: null, trainingLoad: null }, []],
+  [
+    'Calories',
+    { source: 'whoop', calories: null, manuallyEditedFields: ['calories'] },
+    [] as number[]
+  ]
+])('reads %s of %o as the workout page does', async (key, values, expected) => {
+  metricKey = key
+  historyOf({ ...workout, id: 'w-0', ...values })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points } = await (handler as any)({})
+  expect(points.map((point: any) => point.value)).toEqual(expected)
+})
+
+it.each([
+  ['Training Stress Score', []],
+  ['Total Ascent', [0]]
+])('reads a recorded 0 of %s as %o', async (key, expected) => {
+  metricKey = key
+  historyOf({ ...workout, id: 'w-0' })
+  extrasMeta.set('w-0', { sessionSummary: { trainingStressScore: 0, totalAscent: 0 } })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points } = await (handler as any)({})
+  expect(points.map((point: any) => point.value)).toEqual(expected)
 })
 
 it('includes an explicit zero in the TSS history and its averages', async () => {

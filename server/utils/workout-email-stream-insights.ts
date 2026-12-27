@@ -158,18 +158,17 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
   const fatigueDecayPct = fatigue ? fatigue.decay : null
   const decouplingPct = typeof input.decouplingPct === 'number' ? input.decouplingPct : null
 
-  if (efDecayPct !== null || fatigueDecayPct !== null || decouplingPct !== null) {
+  // The recorded decoupling is the only drift measure of a session without power.
+  const drifts = [efDecayPct, fatigueDecayPct, decouplingPct].filter((pct) => pct !== null)
+  const worstDrift = drifts.length ? Math.max(...drifts) : null
+  const strongDrift = worstDrift !== null && worstDrift > 10
+
+  if (worstDrift !== null) {
     const parts: string[] = []
     if (efDecayPct !== null) parts.push(say('drift_ef', { pct: round(efDecayPct) }))
     if (decouplingPct !== null) parts.push(say('drift_decoupling', { pct: round(decouplingPct) }))
     if (fatigueDecayPct !== null) parts.push(say('drift_fatigue', { pct: round(fatigueDecayPct) }))
-    const tone =
-      (efDecayPct !== null && efDecayPct > 10) || (fatigueDecayPct !== null && fatigueDecayPct > 10)
-        ? 'drift_strong'
-        : (efDecayPct !== null && efDecayPct > 5) ||
-            (fatigueDecayPct !== null && fatigueDecayPct > 5)
-          ? 'drift_moderate'
-          : 'drift_stable'
+    const tone = strongDrift ? 'drift_strong' : worstDrift > 5 ? 'drift_moderate' : 'drift_stable'
     bullets.push(say('drift', { values: parts.join(', '), tone: say(tone) }))
   }
 
@@ -250,8 +249,6 @@ export function buildWorkoutStreamInsights(input: StreamInsightsInput): StreamIn
     return { bullets: [] }
   }
 
-  const strongDrift =
-    (efDecayPct !== null && efDecayPct > 10) || (fatigueDecayPct !== null && fatigueDecayPct > 10)
   const whatItMeans = say(
     strongDrift ? 'means_drift' : hasDurationMismatch ? 'means_gaps' : 'means_controlled'
   )

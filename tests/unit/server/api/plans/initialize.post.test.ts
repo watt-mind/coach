@@ -155,6 +155,14 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
     expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z', durationWeeks: 8 })).toBe(8)
   })
 
+  it.each([
+    ['without a date', {}],
+    ['with another date', { targetDate: new Date('2027-09-01T00:00:00Z') }]
+  ])('takes a length alone for a goal %s (CW-1505)', async (_name, goal) => {
+    expect(await weeksOf({ durationWeeks: 8 }, goal)).toBe(8)
+    expect(h.createPlan.mock.calls[0]![0].targetDate).toEqual(new Date('2027-03-01T00:00:00Z'))
+  })
+
   it('keeps the number of weeks when an older app sends only the end', async () => {
     expect(await weeksOf({ endDate: '2027-03-01T23:59:59.000Z' })).toBe(8)
   })

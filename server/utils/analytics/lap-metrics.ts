@@ -1,5 +1,7 @@
-import { lapSplitsForAthlete } from '../pacing'
+import { lapSplitsForAthlete, providerLapSplits } from '../pacing'
 import { lapEndTimes } from '../../../shared/lap-times'
+import { measuredPower } from '../../../shared/power-gaps'
+import { sampleCoverageSeconds } from '../../../shared/sample-clock'
 
 export type LapMetricField = 'avgPower' | 'avgHr' | 'duration' | 'distance'
 
@@ -8,11 +10,13 @@ interface LapStreams {
   time?: unknown
   watts?: unknown
   heartrate?: unknown
+  /** Tells where the power meter was off, see `measuredPower` */
+  extrasMeta?: unknown
 }
 
 const LAP_KEYS: Record<LapMetricField, string[]> = {
   avgPower: ['avgPower', 'avg_power', 'averageWatts', 'average_watts'],
-  avgHr: ['avgHr', 'avg_hr', 'averageHr', 'average_heartrate'],
+  avgHr: ['avgHr', 'avg_hr', 'averageHr', 'averageHeartRate', 'average_heartrate'],
   duration: ['time', 'duration', 'elapsedTime', 'elapsed_time', 'movingTime'],
   distance: ['distance', 'distanceMeters', 'distance_meters']
 }
@@ -31,15 +35,19 @@ function readLap(split: any, field: LapMetricField): number | null {
   return null
 }
 
-/** The streams of a workout with its splits in the unit of the athlete who reads the chart. */
+/**
+ * The streams of a workout with its splits in the unit of the athlete who reads the chart. Without
+ * a recorded stream the splits of the provider, as on the workout page.
+ */
 export function withAthleteSplits(
-  workout: { type?: string | null; streams?: any },
+  workout: { type?: string | null; streams?: any; rawJson?: unknown },
   distanceUnits?: string | null
 ) {
   const { streams } = workout
-  return (
-    streams && { ...streams, lapSplits: lapSplitsForAthlete(streams, distanceUnits, workout.type) }
-  )
+  if (!streams) {
+    return { lapSplits: providerLapSplits(workout.rawJson, distanceUnits, workout.type) }
+  }
+  return { ...streams, lapSplits: lapSplitsForAthlete(streams, distanceUnits, workout.type) }
 }
 
 /**
@@ -56,7 +64,7 @@ export function getLapMetricValues(
   const values = splits.map((split) => readLap(split, field))
 
   if ((field === 'avgPower' || field === 'avgHr') && values.includes(null)) {
-    const series = field === 'avgPower' ? streams?.watts : streams?.heartrate
+    const series = field === 'avgPower' ? measuredPower(streams ?? {}) : streams?.heartrate
     const averages = averagePerLap(splits, streams?.time, series, field === 'avgHr')
     averages.forEach((average, index) => {
       values[index] ??= average
@@ -81,6 +89,10 @@ function averagePerLap(
       endTime: toNumber((split as any)?.endTime) ?? undefined
     }))
   )
+  // Sparse stretches of a recording stand for more time per sample than dense ones
+  const covered = sampleCoverageSeconds(
+    time.slice(0, length).map((second) => toNumber(second) ?? NaN)
+  )
   let index = 0
 
   return splits.map((split, lap) => {
@@ -88,7 +100,7 @@ function averagePerLap(
     const lapEnd = ends[lap]!
 
     let sum = 0
-    let count = 0
+    let total = 0
     for (; index < length; index++) {
       const second = toNumber(time[index])
       if (second === null) continue
@@ -97,10 +109,10 @@ function averagePerLap(
 
       const value = toNumber(series[index])
       if (value === null || (zeroIsGap && value === 0)) continue
-      sum += value
-      count++
+      sum += value * covered[index]!
+      total += covered[index]!
     }
 
-    return count > 0 ? Math.round(sum / count) : null
+    return total > 0 ? Math.round(sum / total) : null
   })
 }

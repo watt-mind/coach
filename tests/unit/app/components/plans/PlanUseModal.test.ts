@@ -75,4 +75,35 @@ describe('PlanUseModal athlete picker availability', () => {
     expect(wrapper.find('[data-label="overview_apply_to"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('repeats a failed start with the same id, and starts again with a new one', async () => {
+    isCoachingModeState.value = true
+    const wrapper = await mountModal()
+    fetchMock.mockRejectedValueOnce(new Error('network')).mockResolvedValue({ success: true })
+    for (let i = 0; i < 3; i++) {
+      await wrapper.findAll('button').at(-1)!.trigger('click')
+      await flushPromises()
+    }
+
+    const ids = fetchMock.mock.calls.map(([, options]) => options.body.activationId)
+    expect(ids).toHaveLength(3)
+    expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/)
+    expect(ids[1]).toBe(ids[0])
+    expect(ids[2]).not.toBe(ids[0])
+    wrapper.unmount()
+  })
+
+  it('takes a new id once the plan of the old one has ended', async () => {
+    isCoachingModeState.value = true
+    const wrapper = await mountModal()
+    fetchMock.mockRejectedValueOnce({ statusCode: 409 }).mockResolvedValue({ success: true })
+    for (let i = 0; i < 2; i++) {
+      await wrapper.findAll('button').at(-1)!.trigger('click')
+      await flushPromises()
+    }
+
+    const ids = fetchMock.mock.calls.map(([, options]) => options.body.activationId)
+    expect(new Set(ids).size).toBe(2)
+    wrapper.unmount()
+  })
 })

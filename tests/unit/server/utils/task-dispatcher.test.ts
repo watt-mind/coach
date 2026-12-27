@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runs } from '@trigger.dev/sdk/v3'
 import {
   cancelTaskRun,
+  wasTaskRunCanceled,
   dispatchTask,
   dispatchTaskAndWait,
+  findActiveRunTags,
   getTaskDriver,
   getTaskRun,
   getTaskStatus,
@@ -500,15 +502,50 @@ describe('Task Dispatcher Framework', () => {
       process.env.TASK_QUEUE_DRIVER = 'redis'
       const queuedJob = redisJob({ getState: vi.fn().mockResolvedValue('waiting') })
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(queuedJob as any)
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        pipeline: () => ({ zrem: vi.fn(), exec: vi.fn() }),
+        zrem: vi.fn()
+      } as any)
 
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({ canceled: true })
       expect(queuedJob.remove).toHaveBeenCalledWith({ removeChildren: true })
+      // The job is gone, but its owner can still learn that it was cancelled.
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'u1')).resolves.toBe(true)
+      await expect(wasTaskRunCanceled('redis:redis_job_888', 'someone-else')).resolves.toBe(false)
 
       vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(redisJob() as any)
       await expect(cancelTaskRun('redis:redis_job_888')).resolves.toEqual({
         canceled: false,
         reason: 'ALREADY_RUNNING'
       })
+    })
+
+    it('forgets a cancellation when a new run takes the same ID', async () => {
+      process.env.TASK_QUEUE_DRIVER = 'redis'
+      const stored = new Map<string, string>()
+      vi.mocked(getRedisConnection).mockReturnValue({
+        set: async (key: string, value: string) => stored.set(key, value),
+        get: async (key: string) => stored.get(key) ?? null,
+        del: async (key: string) => stored.delete(key),
+        zrem: vi.fn(),
+        srem: vi.fn()
+      } as any)
+      vi.mocked(mainTaskQueue.add).mockImplementation(
+        async (_name: any, _data: any, options: any) => ({ id: options.jobId }) as any
+      )
+      const dispatch = () => dispatchTask('ingest-strava', {}, { idempotencyKey: 'block-1' })
+      const { id } = await dispatch()
+      vi.mocked(mainTaskQueue.getJob).mockResolvedValueOnce(
+        redisJob({ getState: vi.fn().mockResolvedValue('waiting') }) as any
+      )
+      await cancelTaskRun(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(true)
+
+      expect((await dispatch()).id).toBe(id)
+      expect(await wasTaskRunCanceled(id, 'u1')).toBe(false)
     })
   })
 
@@ -780,6 +817,28 @@ describe('Redis per-user run index (Finding 1)', () => {
     const listed = await listTaskRunsForUser('u1', 20)
     expect(listed).toHaveLength(20)
     expect(listed.at(-1)).toMatchObject({ id: 'redis:long', status: 'EXECUTING' })
+  })
+
+  it('finds the tag of a queued run behind 200 newer ones that are still going on', async () => {
+    const fakeRedis = createInMemoryRedisIndex()
+    vi.mocked(getRedisConnection).mockReturnValue(fakeRedis as any)
+    await fakeRedis.set(USER_RUNS_SINCE_KEY, String(Date.now() - USER_RUNS_INDEX_WARMUP_MS - 1000))
+    const now = Date.now()
+    const jobs = new Map<string, any>()
+    const addRun = async (id: string, timestamp: number, tags: string[]) => {
+      const data = { options: { tags: ['user:u1', ...tags] } }
+      const getState = vi.fn().mockResolvedValue('waiting')
+      const name = 'generate-report'
+      jobs.set(id, redisJob({ id, name, timestamp, processedOn: undefined, data, getState }))
+      await recordUserRedisRun('u1', id, 'generate-report', timestamp)
+    }
+    await addRun('report', now - 2 * 60 * 60 * 1000, ['report:old'])
+    for (let i = 0; i < 201; i++) await addRun(`sync-${i}`, now - i * 1000, [])
+    vi.mocked(mainTaskQueue.getJob).mockImplementation(async (id) => jobs.get(String(id)))
+
+    await expect(findActiveRunTags('u1', ['report:old', 'report:gone'])).resolves.toEqual(
+      new Set(['report:old'])
+    )
   })
 
   it('never leaks another user run even if a foreign job id is in the index', async () => {

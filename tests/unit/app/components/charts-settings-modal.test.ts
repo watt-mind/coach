@@ -48,4 +48,19 @@ describe('ChartSettingsModal', () => {
       workoutCharts: { relativeEffort: { smooth: false } }
     })
   })
+
+  it('leaves the stored settings, which another tab may have changed, out of a save', async () => {
+    store.updateDashboardSettings.mockClear()
+    store.user.dashboardSettings = {
+      workoutCharts: { relativeEffort: { type: 'bar' }, load: { showLabels: true } }
+    }
+    const wrapper = await mount()
+    ;(wrapper.vm as any).settings.showLabels = true
+    await vi.advanceTimersByTimeAsync(600)
+
+    expect(store.updateDashboardSettings).toHaveBeenCalledWith({
+      workoutCharts: { relativeEffort: { showLabels: true } }
+    })
+    store.user.dashboardSettings = {}
+  })
 })

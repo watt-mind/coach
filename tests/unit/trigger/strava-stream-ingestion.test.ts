@@ -40,7 +40,8 @@ vi.mock('#app/nuxt', async (importOriginal) => ({
 }))
 vi.mock('../../../app/composables/useUserRuns', () => ({
   useRealtimeEvents: () => ({
-    onEvent: (callback: (message: any) => void) => subscribers.add(callback)
+    onEvent: (callback: (message: any) => void) => subscribers.add(callback),
+    onReconnect: () => {}
   })
 }))
 

@@ -603,7 +603,14 @@ describe('garmin push helpers', () => {
 
 it.each([
   ['VirtualSki', 'GENERIC'],
-  ['VirtualRide', 'CYCLING']
+  ['VirtualRide', 'CYCLING'],
+  ['Cycling', 'CYCLING'],
+  ['Treadmill', 'RUNNING'],
+  ['Walk', 'GENERIC'],
+  ['Nordic Walking', 'GENERIC'],
+  ['Hiking', 'GENERIC'],
+  ['Triathlon', 'GENERIC'],
+  ['Aquabike', 'GENERIC']
 ])('sends a planned %s to Garmin as %s', (type, sport) => {
   expect(mapSportToGarmin(type)).toBe(sport)
 })

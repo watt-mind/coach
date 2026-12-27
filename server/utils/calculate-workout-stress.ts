@@ -258,6 +258,8 @@ export async function calculateWorkoutStress(
       isDuplicate: true,
       durationSec: true,
       tssEstimate: true,
+      hrLoad: true,
+      averageHr: true,
       intensity: true,
       normalizedPower: true,
       manuallyEditedFields: true
@@ -295,6 +297,8 @@ async function ensureStressScore(
     tss: number | null
     trainingLoad: number | null
     trimp: number | null
+    hrLoad: number | null
+    averageHr: number | null
     type: string | null
     ftp: number | null
     source: string

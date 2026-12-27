@@ -324,7 +324,7 @@ export const workoutRepository = {
     id: string,
     build: (stored: Workout) => Prisma.WorkoutUpdateInput
   ): Promise<Workout> {
-    const { stored, updated } = await prisma.$transaction(async (tx) => {
+    const updated = await prisma.$transaction(async (tx) => {
       const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
       await lockUser(tx, owner.userId)
       await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${id} FOR NO KEY UPDATE`
@@ -332,9 +332,9 @@ export const workoutRepository = {
       const data = keepManualEdits(build(stored), stored)
       const updated = await tx.workout.update({ where: { id }, data })
       await discardAdherenceIfRemeasured(stored, updated, tx)
-      return { stored, updated }
+      await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
+      return updated
     }, USER_LOCK_TRANSACTION)
-    await this.markAnalysisOutdatedIfRemeasured(stored, updated)
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -422,31 +422,32 @@ export const workoutRepository = {
   },
 
   /**
-   * After an import: marks the analysis when the provider corrected what it describes. A failure is
-   * only logged, as the workout is saved by then. A run that is still working is left alone: without
-   * a result yet, marking it would make the next sync pay for a second automatic analysis. It
-   * compares the measurements itself when it saves.
+   * After an import: marks the analysis when the provider corrected what it describes. In the
+   * transaction that saves the workout, as a repeated import would no longer see the change. A run
+   * that is still working is left alone: without a result yet, marking it would make the next sync
+   * pay for a second automatic analysis. It compares the measurements itself when it saves.
    */
   async markAnalysisOutdatedIfRemeasured(
     before: Parameters<typeof isAnalyzedDifferently>[0] | null | undefined,
-    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id' | 'userId'>,
-    haveSetsChanged = false
-  ) {
-    if (!before || (!haveSetsChanged && !isAnalyzedDifferently(before, after))) return
+    after: Parameters<typeof isAnalyzedDifferently>[1] & Pick<Workout, 'id'>,
+    tx: Prisma.TransactionClient
+  ): Promise<boolean> {
+    if (!before || !isAnalyzedDifferently(before, after)) return false
+    return this.markAnalysisOutdated(after.id, ['COMPLETED'], tx)
+  },
+
+  /** Tells open pages about a change that was saved in a transaction, which announces nothing. */
+  async announceUpdate({ id, userId }: Pick<Workout, 'id' | 'userId'>) {
     try {
-      const isMarked = await this.markAnalysisOutdated(after.id, ['COMPLETED'])
-      // Changed sets already marked it in the transaction of the import, which announces nothing
-      if (haveSetsChanged && !isMarked) {
-        await publishActivityEvent(after.userId, {
-          scope: 'calendar',
-          entityType: 'workout',
-          entityId: after.id,
-          reason: 'updated'
-        })
-      }
+      await publishActivityEvent(userId, {
+        scope: 'calendar',
+        entityType: 'workout',
+        entityId: id,
+        reason: 'updated'
+      })
     } catch (error) {
-      console.error('[WorkoutRepository] Failed to mark the analysis outdated', {
-        workoutId: after.id,
+      console.error('[WorkoutRepository] Failed to announce an updated workout', {
+        workoutId: id,
         error
       })
     }
@@ -456,18 +457,26 @@ export const workoutRepository = {
    * Upsert a workout (create if new, update if exists)
    * Uses unique constraint on [userId, source, externalId]
    * Returns the record and a boolean indicating if it was created (isNew)
+   * `updateData` can be built from the workout as it is stored under the locks.
    */
   async upsert(
     userId: string,
     source: string,
     externalId: string,
     createData: Prisma.WorkoutUncheckedCreateInput,
-    updateData: Prisma.WorkoutUncheckedUpdateInput
+    updateData:
+      Prisma.WorkoutUncheckedUpdateInput | ((stored: Workout) => Prisma.WorkoutUncheckedUpdateInput)
   ) {
     const { existing, record } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       // Read under the locks: a correction can have been saved since the import started
       const existing = await lockImportedWorkout(tx, userId, source, externalId)
+      const update =
+        typeof updateData !== 'function'
+          ? updateData
+          : existing
+            ? updateData(existing)
+            : (createData as Prisma.WorkoutUncheckedUpdateInput)
       const record = await tx.workout.upsert({
         where: {
           userId_source_externalId: {
@@ -477,12 +486,12 @@ export const workoutRepository = {
           }
         },
         create: createData,
-        update: keepManualEdits(updateData, existing)
+        update: keepManualEdits(update, existing)
       })
       await discardAdherenceIfRemeasured(existing, record, tx)
+      await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
       return { existing, record }
     }, USER_LOCK_TRANSACTION)
-    await this.markAnalysisOutdatedIfRemeasured(existing, record)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {
@@ -538,14 +547,18 @@ export const workoutRepository = {
    */
   async delete(id: string, userId: string) {
     let promotedId: string | undefined
+    let promotedDate: Date | undefined
     const { deleted, pbTypes, recalculateFrom, clearedMarker } = await prisma.$transaction(
       async (tx) => {
         const workout = await tx.workout.findFirst({ where: { id, userId } })
         const recalculateFrom =
           workout &&
-          (await promoteBestDuplicate(tx, workout, (promoted) => {
+          (await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
             promotedId = promoted
+            promotedDate = shownOn
           }))
+        // The record of an uploaded file would otherwise outlive it and block a new upload.
+        await tx.fitFile.deleteMany({ where: { workoutId: id, userId } })
         const pbTypes = await pbDetectionService.removeForWorkout(userId, id, tx)
         const deleted = await tx.workout.delete({
           where: { id, userId }
@@ -568,6 +581,6 @@ export const workoutRepository = {
       reason: 'deleted'
     })
 
-    return { ...deleted, recalculateFrom }
+    return { ...deleted, recalculateFrom, promotedDate }
   }
 }

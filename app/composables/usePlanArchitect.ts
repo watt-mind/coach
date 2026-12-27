@@ -7,6 +7,7 @@ import {
   hasOnlySteps,
   scaleStructureToDuration
 } from '#shared/planned-step-scaling'
+import { isMovedToOtherSport } from '#shared/workout-support-matrix'
 import {
   isUnchangedLegacyPublication,
   isUnusablePlanSlug,
@@ -14,6 +15,7 @@ import {
 } from '#shared/public-plans'
 import { isStrengthRoutine, strengthSessionTss } from '#shared/strength-load'
 import { missingPublicationText } from '~/utils/plan-publication'
+import { structureKeysDroppedBySport } from '~/utils/template-steps'
 
 export type ViewMode = 'board' | 'table'
 export type ChartMetric = 'tss' | 'minutes'
@@ -40,6 +42,7 @@ export function usePlanArchitect(planId: string) {
   const { t } = useTranslate('library')
   const { serverError } = useServerMessage()
   const { t: tPlans } = useTranslate('plans')
+  const { t: tWorkout } = useTranslate('workout')
   const router = useRouter()
   const { getUserLocalDate, formatDateUTC } = useFormat()
   const { source: librarySource } = useLibrarySource(`plan-architect:${planId}`)
@@ -350,6 +353,7 @@ export function usePlanArchitect(planId: string) {
           weekNumber: weekIndex + 1,
           volumeTargetMinutes: Number(week.volumeTargetMinutes) || 0,
           tssTarget: Number(week.tssTarget) || 0,
+          isRecovery: week.isRecovery,
           focus: week.focus || null,
           workouts: orderedWorkouts(week).map((workout: any) => ({
             id: workout.id,
@@ -361,6 +365,8 @@ export function usePlanArchitect(planId: string) {
             durationSec: Number(workout.durationSec) || 0,
             tss: toLoad(workout.tss),
             category: workout.category || null,
+            distanceMeters: workout.distanceMeters ?? null,
+            workIntensity: workout.workIntensity ?? null,
             structuredWorkout: workout.structuredWorkout || null,
             startTime: workout.startTime || null,
             fuelingStrategy: workout.fuelingStrategy || null,
@@ -559,6 +565,7 @@ export function usePlanArchitect(planId: string) {
       // Without a TSS of its own, a structured session is estimated from its steps on save.
       tss: isNote ? 0 : hasTss ? Number(source.tss) || 0 : source.structuredWorkout ? null : 20,
       category: source.category || (isNote ? 'Note' : 'Workout'),
+      workIntensity: isNote ? null : source.workIntensity,
       structuredWorkout: isNote ? null : (source.structuredWorkout ?? null),
       // Only library sessions have an id here; the server counts their use on save
       libraryTemplateId: source.id as string | undefined
@@ -691,6 +698,11 @@ export function usePlanArchitect(planId: string) {
     }
   })
 
+  function droppedByTypeChange(original: any, edited: any) {
+    if (!edited.type || edited.type === original.type) return []
+    return structureKeysDroppedBySport(original.structuredWorkout, original.type, edited.type)
+  }
+
   /** Duration, load and steps of a workout after its edit: another duration changes all three. */
   function editedSession(original: any, edited: any) {
     if (edited.category === 'Note' || edited.type === 'Note') {
@@ -701,6 +713,13 @@ export function usePlanArchitect(planId: string) {
       durationSec: oldDurationSec,
       tss: toLoad(edited.tss),
       structuredWorkout: original.structuredWorkout ?? null
+    }
+    const dropped = droppedByTypeChange(original, edited)
+    if (dropped.length) {
+      const rest = clonePlain(session.structuredWorkout)
+      for (const key of dropped) Reflect.deleteProperty(rest, key)
+      const hasContent = ['steps', 'blocks', 'exercises'].some((key) => rest[key]?.length)
+      session.structuredWorkout = hasContent ? rest : null
     }
     const minutes = Number(edited.durationMinutes) || 0
     // The field shows whole minutes, so seconds stay until the minutes are changed.
@@ -760,6 +779,26 @@ export function usePlanArchitect(planId: string) {
       (entry: any) => entry.id === editingWorkoutTarget.value?.workoutId
     )
     if (!workout) return
+    const isNoteEdit =
+      editingWorkout.value.category === 'Note' || editingWorkout.value.type === 'Note'
+    if (
+      !isNoteEdit &&
+      droppedByTypeChange(workout, editingWorkout.value).length &&
+      !window.confirm(tWorkout.value('template_confirm_drop_structure'))
+    ) {
+      return
+    }
+    const session = editedSession(workout, editingWorkout.value)
+    if (isMovedToOtherSport(workout.type, editingWorkout.value.type)) {
+      workout.distanceMeters = null
+      workout.workIntensity = null
+    } else if (
+      session.structuredWorkout &&
+      session.durationSec !== (Number(workout.durationSec) || 0)
+    ) {
+      // The steps were scaled, so the server works their distance out again
+      workout.distanceMeters = null
+    }
     workout.title = editingWorkout.value.title || tPlans.value('architect_default_untitled')
     workout.description = editingWorkout.value.description || ''
     workout.type = editingWorkout.value.type || 'Workout'
@@ -769,7 +808,7 @@ export function usePlanArchitect(planId: string) {
       workout.type === 'Note' ||
       editingWorkout.value.category === 'Note' ||
       editingWorkout.value.type === 'Note'
-    Object.assign(workout, editedSession(workout, editingWorkout.value))
+    Object.assign(workout, session)
     closeWorkoutEditor()
     toast.add({
       title: t.value(isNote ? 'architect_draft_note_updated' : 'architect_draft_workout_updated'),

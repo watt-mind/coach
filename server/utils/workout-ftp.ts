@@ -3,7 +3,7 @@ import { isWholeSession } from '../../shared/sport-family'
 import { namedWorkoutSport, usesGeneralFtp } from '../../shared/workout-support-matrix'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
-import { userRepository } from './repositories/userRepository'
+import { userRepository, type FtpHistory } from './repositories/userRepository'
 
 export { usesGeneralFtp }
 
@@ -30,10 +30,20 @@ export function hasOwnFtp(
  */
 export async function findWorkoutFtp(
   userId: string,
-  workout: Pick<Workout, 'date' | 'type' | 'source' | 'ftp'>
+  workout: Pick<Workout, 'date' | 'type' | 'source' | 'ftp'>,
+  /** For many workouts of one athlete, see `loadFtpHistory`. Read only when a ride needs it. */
+  loadHistory?: () => Promise<FtpHistory>
 ): Promise<number | null> {
   if (usesGeneralFtp(workout.type)) {
-    return workout.ftp || (await userRepository.findFtpForDate(userId, workout.date, workout.type))
+    return (
+      workout.ftp ||
+      (await userRepository.findFtpForDate(
+        userId,
+        workout.date,
+        workout.type,
+        ...(loadHistory ? [await loadHistory()] : [])
+      ))
+    )
   }
   // Intervals.icu sends the one of the sport. On other workouts it can be the general one that an
   // earlier calculation used.

@@ -3,7 +3,11 @@ import { toRaw } from 'vue'
 import type { SubscriptionTier, SubscriptionStatus } from '@prisma/client'
 import { SPORT_TYPE_GROUPS } from '~~/shared/sport-family'
 import { LBS_TO_KG } from '~/utils/metrics'
-import { mergeDashboardSettings } from '~~/shared/dashboard-settings'
+import {
+  CHART_GROUPS,
+  FIELD_CHART_GROUPS,
+  mergeDashboardSettings
+} from '~~/shared/dashboard-settings'
 import { showDashboardProgressToast } from '~/utils/dashboard-progress-toast'
 import {
   isTrialActive as isUserTrialActive,
@@ -118,18 +122,22 @@ export const useUserStore = defineStore('user', () => {
 
     // Track the same units that mergeDashboardSettings replaces independently.
     const changes = Object.keys(patch)
-      .flatMap((key) =>
-        key === 'fitnessCharts' && patch.fitnessCharts
-          ? Object.keys(patch.fitnessCharts).map((chart) => ({ key: chart, chart: true }))
-          : [{ key, chart: false }]
-      )
-      .map(({ key, chart }) => {
-        const id = (chart ? 'chart:' : 'setting:') + key
-        const value = (chart ? patch.fitnessCharts : patch)[key]
+      .flatMap((key): string[][] => {
+        if (!CHART_GROUPS.includes(key) || !patch[key]) return [[key]]
+        const charts = Object.keys(patch[key])
+        if (!FIELD_CHART_GROUPS.includes(key)) return charts.map((chart) => [key, chart])
+        return charts.flatMap((chart) =>
+          Object.keys(patch[key][chart] ?? {}).map((field) => [key, chart, field])
+        )
+      })
+      .map((path) => {
+        const valueIn = (settings: any) => path.reduce((value, key) => value?.[key], settings)
+        const id = path.join(':')
+        const value = valueIn(patch)
         const saved = saves.get(id) ?? {
           latest: 0,
           confirmedAt: 0,
-          confirmed: (chart ? previous.fitnessCharts : previous)?.[key],
+          confirmed: valueIn(previous),
           pending: 0,
           latestFailed: false
         }
@@ -137,7 +145,7 @@ export const useUserStore = defineStore('user', () => {
         saved.latestFailed = false
         saved.pending++
         saves.set(id, saved)
-        return { id, key, chart, value, saved }
+        return { id, path, value, saved }
       })
 
     owner.dashboardSettings = mergeDashboardSettings(previous, patch)
@@ -157,7 +165,7 @@ export const useUserStore = defineStore('user', () => {
       })
       throw error
     } finally {
-      for (const { id, key, chart, value, saved } of changes) {
+      for (const { id, path, value, saved } of changes) {
         if (succeeded && request > saved.confirmedAt) {
           saved.confirmed = value
           saved.confirmedAt = request
@@ -167,7 +175,10 @@ export const useUserStore = defineStore('user', () => {
         if (!saved.latestFailed || owner !== user.value) continue
         // Only a late confirmation can change the rollback of a newer failure.
         if (request !== saved.latest && request !== saved.confirmedAt) continue
-        const current = chart ? owner.dashboardSettings.fitnessCharts : owner.dashboardSettings
+        const key = path.at(-1)!
+        const current = path
+          .slice(0, -1)
+          .reduce((settings, part) => settings[part], owner.dashboardSettings)
         if (saved.confirmed === undefined) Reflect.deleteProperty(current, key)
         else current[key] = saved.confirmed
       }
@@ -448,7 +459,7 @@ export const useUserStore = defineStore('user', () => {
     generating.value = false
 
     const output = run.output as any
-    if (output?.skipped) return
+    if (run.resultUnknown || output?.skipped) return
     if (output?.success === false) {
       if (output.reason === 'QUOTA_EXCEEDED') {
         const { showQuotaPaywall } = useQuotaPaywall()

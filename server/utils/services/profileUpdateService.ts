@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE, getUserLocalDate } from '../date'
+import { DEFAULT_TIMEZONE, getStartOfDayUTC, getUserLocalDate } from '../date'
 import { prisma } from '../db'
 import { athleteMetricsService } from '../athleteMetricsService'
 import { roundToTwoDecimals } from '../number'
@@ -88,7 +88,12 @@ export const profileUpdateService = {
    * Saves profile values the athlete entered, in Settings or through a chat tool, with everything
    * that depends on them: history, the Default sport profile, zones, goals, fueling, measurements.
    */
-  async updateProfile(userId: string, update: ProfileUpdate) {
+  async updateProfile(
+    userId: string,
+    update: ProfileUpdate,
+    /** The athlete names the weight they have today, so it counts also when it is the stored one. */
+    { isWeighIn = false }: { isWeighIn?: boolean } = {}
+  ) {
     const { weight, ftp, maxHr, lthr, restingHr, ...fields } = update
     // Stored as whole centimetres. The database would cut off the fraction of converted inches.
     if (fields.height != null) fields.height = Math.round(fields.height)
@@ -120,10 +125,11 @@ export const profileUpdateService = {
       delete fields.name
     }
 
-    // A weight sent back unchanged is no new measurement
+    // A weight sent back unchanged by a form is no new measurement
     const weightChanged =
       weight !== undefined &&
-      (weight === null ? null : roundToTwoDecimals(weight)) !== currentUser?.weight
+      ((isWeighIn && weight !== null) ||
+        (weight === null ? null : roundToTwoDecimals(weight)) !== currentUser?.weight)
     const heightChanged = fields.height !== undefined && fields.height !== currentUser?.height
 
     // Checked before anything is saved
@@ -182,7 +188,22 @@ export const profileUpdateService = {
     }
 
     const measurementWrites: Promise<unknown>[] = []
-    if (weightChanged) {
+    // Saying the same weight twice on one day is one weigh-in, unless another came in between
+    const lastToday =
+      isWeighIn &&
+      weight != null &&
+      (await prisma.bodyMeasurementEntry.findFirst({
+        where: {
+          userId,
+          metricKey: 'weight',
+          isDeleted: false,
+          recordedAt: { gte: getStartOfDayUTC(currentUser?.timezone || DEFAULT_TIMEZONE) }
+        },
+        orderBy: [{ recordedAt: 'desc' }, { createdAt: 'desc' }],
+        select: { value: true }
+      }))
+    const isRecordedToday = lastToday && lastToday.value === roundToTwoDecimals(weight!)
+    if (weightChanged && !isRecordedToday) {
       measurementWrites.push(bodyMeasurementService.recordProfileMetrics(userId, { weight }))
     }
     if (heightChanged) {

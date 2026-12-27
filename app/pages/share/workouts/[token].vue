@@ -342,7 +342,6 @@
   const { t: tt } = useTranslate('workout-tooltips')
   const { formatLocalizedDate } = useLocalizedDate()
 
-  const { timezone } = useFormat()
   const { enumLabel, activityTypeLabel } = useEnumLabel()
 
   // Public share page - accessible to everyone (authenticated or not)
@@ -385,7 +384,9 @@
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
-      timeZone: timezone.value
+      // The athlete's time, named, so that it reads the same to everyone
+      timeZone: workout.value?.user?.timezone || 'UTC',
+      timeZoneName: 'short'
     })
   }
 

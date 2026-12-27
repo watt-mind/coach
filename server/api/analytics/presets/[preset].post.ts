@@ -29,6 +29,7 @@ import { rangeDays, timestampRange, usableTimezone } from '../../../utils/analyt
 import { getUserLocalDate } from '../../../utils/date'
 import { storedSportTypes } from '../../../../app/utils/activity-types'
 import { findWorkoutFtp, usesGeneralFtp } from '../../../utils/workout-ftp'
+import { loadFtpHistory, type FtpHistory } from '../../../utils/repositories/userRepository'
 import {
   LOAD_HISTORY_DAYS,
   calculateTSB,
@@ -1140,7 +1141,8 @@ async function buildPowerDurationChart(
             const weekTotal = (weeklyTotals.get(bucket) || []).reduce((s, v) => s + v, 0)
             return weekTotal > 0 ? round((totalSeconds / weekTotal) * 100) : 0
           }
-          return round(totalSeconds / 3600)
+          // One decimal would lose a few minutes in a zone
+          return round(totalSeconds / 3600, 3)
         }),
         color: CHART_COLORS[index % CHART_COLORS.length],
         type: 'bar' as const
@@ -1151,31 +1153,45 @@ async function buildPowerDurationChart(
   if (mode === 'time-above-threshold') {
     const buckets = buildWeeklyBuckets(range.first, range.last)
     const totals = new Map<string, number>()
+    /** Weeks with a hard workout whose time above threshold was not recorded. */
+    const unknown = new Set<string>()
+    // toLocalDays replaced the instant with the athlete's day; the FTP history is read by instant
+    const recordedAt = new Map(workoutRecords.map((workout) => [workout.id, workout.date]))
+    const ftpHistories = new Map<string, Promise<FtpHistory>>()
+    const ftpHistoryOf = (userId: string) => {
+      const history = ftpHistories.get(userId) ?? loadFtpHistory(userId)
+      ftpHistories.set(userId, history)
+      return history
+    }
     for (const workout of workouts) {
       let seconds = 0
-      const ftp = Number(
-        usesGeneralFtp(workout.type)
-          ? workout.ftp || userProfiles.get(workout.userId)?.ftp || 0
-          : (await findSportFtp(workout)) || 0
-      )
       const watts = (workout.streams?.watts as number[] | undefined) || []
       const time = (workout.streams?.time as number[] | undefined) || []
+      const hasPower = time.length > 1 && watts.length > 1
+      const ftp = !hasPower
+        ? 0
+        : Number(
+            usesGeneralFtp(workout.type)
+              ? (await findWorkoutFtp(
+                  workout.userId,
+                  { ...workout, date: recordedAt.get(workout.id)! },
+                  () => ftpHistoryOf(workout.userId)
+                )) ||
+                  userProfiles.get(workout.userId)?.ftp ||
+                  0
+              : (await findSportFtp(workout)) || 0
+          )
 
-      if (ftp > 0 && time.length > 1 && watts.length > 1) {
+      if (ftp > 0) {
         const covered = sampleCoverageSeconds(time)
         for (let index = 0; index < time.length; index++) {
           const delta = covered[index]!
           if (delta <= 0) continue
           if (Number(watts[index] || 0) >= ftp) seconds += delta
         }
-      } else if (
-        Number(workout.intensity || 0) >= 1 &&
-        // With power or an FTP beside it, that of another sport can come from the cycling FTP
-        (usesGeneralFtp(workout.type) ||
-          workout.source === 'intervals' ||
-          (!workout.ftp && watts.length <= 1))
-      ) {
-        seconds += Number(workout.durationSec || 0)
+      } else if (Number(workout.intensity || 0) >= 1) {
+        // An intensity factor does not tell how long the athlete was above it
+        unknown.add(toWeekKey(workout.date))
       }
 
       addToBucket(totals, toWeekKey(workout.date), seconds / 3600)
@@ -1184,7 +1200,10 @@ async function buildPowerDurationChart(
     return buildSingleSeriesChart(
       buckets,
       'Hours Above Threshold',
-      buckets.map((bucket) => round(totals.get(bucket) || 0)),
+      buckets.map((bucket) => {
+        const hours = totals.get(bucket) || 0
+        return hours === 0 && unknown.has(bucket) ? null : round(hours, 3)
+      }),
       CHART_COLORS[2]
     )
   }

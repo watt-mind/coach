@@ -1201,6 +1201,59 @@ describe('generateWeeklyPlan task', () => {
         expect(minutes).toBeLessThanOrEqual(160)
       })
 
+      describe('notes (CW-1505)', () => {
+        const createdDays = () => {
+          const { data } = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]![0] as any
+          return data.map((w: any) => w.date.toISOString().slice(0, 10))
+        }
+        const bothDays = compliantDays.map(({ date }) => date)
+
+        it.each([
+          ['chosen', {}, ['note']],
+          ['completed', { completed: true, completionStatus: 'COMPLETED' }, []],
+          ['skipped', { completionStatus: 'SKIPPED' }, []]
+        ])('keeps a %s note and plans its day', async (_name, values, anchorWorkoutIds) => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          const fields = { category: 'Note', type: 'Ride', durationSec: 200 * 60, ...values }
+          onCalendar([
+            session('note', '2026-03-16', fields),
+            session('other', '2026-03-16', { type: 'Ride' })
+          ])
+          const { deletes, saved } = await run(() => {}, { anchorWorkoutIds })
+
+          expect(createdDays()).toEqual(bothDays)
+          expect(['note', 'other'].filter(deletes)).toEqual(['other'])
+          expect(saved.workoutCount).toBe(2)
+          expect(saved.totalDuration).toBe(300 * 60)
+          const prompt = vi.mocked(generateStructuredAnalysis).mock.calls[0]![0] as string
+          expect(prompt).toContain('LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):\nNone')
+        })
+
+        it('keeps one that is completed or added meanwhile and plans its day', async () => {
+          const note = session('note', '2026-03-16', { type: 'Note' })
+          const rows = [note]
+          onCalendar(rows)
+          const { deletes, days } = await run(() => {
+            note.completionStatus = 'COMPLETED'
+            rows.push(session('added', '2026-03-18', { type: 'Note' }))
+          })
+
+          expect(createdDays()).toEqual(bothDays)
+          expect(['note', 'added'].filter(deletes)).toEqual([])
+          expect(days.map(([, title]: string[]) => title)).toEqual(['Ride', 'Ride'])
+        })
+
+        it('still locks the day of a session next to a note', async () => {
+          onCalendar([
+            session('note', '2026-03-16', { type: 'Note' }),
+            session('done', '2026-03-16', { completed: true })
+          ])
+          const { deletes } = await run(() => {})
+          expect(createdDays()).toEqual(['2026-03-18'])
+          expect(['note', 'done'].filter(deletes)).toEqual([])
+        })
+      })
+
       it('starts around a workout the athlete adds, in the times saved by then', async () => {
         const { availabilityRepository } =
           await import('../../../server/utils/repositories/availabilityRepository')

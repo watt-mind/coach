@@ -250,6 +250,93 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     })
   })
 
+  it('drops a background answer that is older than the shown one', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    let answerSlow!: (value: unknown) => void
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerSlow = resolve)))
+    const slow = page.fetchWorkout({ silent: true })
+    fetchMock.mockImplementationOnce(async () =>
+      buildWorkoutResponse({ workout: { title: 'New' } })
+    )
+    await page.fetchWorkout({ silent: true })
+
+    answerSlow(buildWorkoutResponse({ workout: { title: 'Old' } }))
+    await slow
+
+    expect(page.workout.title).toBe('New')
+  })
+
+  it('finishes a full load that a background load has overtaken', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    page.activeStepsTab = 'edit'
+    let answerSlow!: (value: unknown) => void
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url !== `/api/workouts/planned/${WORKOUT_ID}`) return null
+      return new Promise((resolve) => (answerSlow = resolve))
+    })
+    const slow = page.fetchWorkout()
+    const answerFull = answerSlow
+    const background = page.fetchWorkout({ silent: true })
+    answerSlow(buildWorkoutResponse({ workout: { id: WORKOUT_ID, title: 'New' } }))
+    await background
+    answerFull(buildWorkoutResponse({ workout: { id: WORKOUT_ID, title: 'Old' } }))
+    await slow
+
+    expect(page.workout.title).toBe('New')
+    expect(page.editedWorkout.title).toBe('New')
+    // The full load cleared the nutrition of the day, so it has to bring it back.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/nutrition/'))).toBe(
+      true
+    )
+  })
+
+  it('shows that a workout deleted elsewhere is gone, and keeps it on other errors', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('down'), { statusCode: 502 }))
+    await page.refreshChangedWorkout()
+    expect(page.workout).not.toBeNull()
+
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await page.refreshChangedWorkout()
+    expect(page.workout).toBeNull()
+    expect(page.loadError.statusCode).toBe(404)
+  })
+
+  it('does not bring a deleted workout back with an earlier answer (CW-1501)', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let answerEarlier!: (value: unknown) => void
+
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerEarlier = resolve)))
+    const earlier = page.refreshChangedWorkout()
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await page.refreshChangedWorkout()
+    answerEarlier(buildWorkoutResponse())
+    await earlier
+
+    expect(page.workout).toBeNull()
+    expect(page.loadError.statusCode).toBe(404)
+  })
+
+  it('announces nothing for a run whose result is no longer stored (CW-1501)', async () => {
+    await mountPage()
+    addToast.mockClear()
+
+    await completed['generate-workout-messages']!({
+      tags: [`planned-workout:${WORKOUT_ID}`],
+      output: null,
+      resultUnknown: true
+    })
+
+    expect(addToast).not.toHaveBeenCalled()
+  })
+
   it('loads the fueling again after a schedule change (CW-1410)', async () => {
     const wrapper = await mountPage()
     const page = proxyRefs((wrapper as any).setupState) as any

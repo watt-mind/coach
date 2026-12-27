@@ -32,6 +32,7 @@ vi.mock('../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../server/utils/planned-workout-structure-sync', () => ({
+  computeStructuredWorkoutHash: vi.fn((structure: unknown) => JSON.stringify(structure)),
   buildStructureEditFields: vi.fn((structure: unknown, source: string) => ({
     structuredWorkout: structure,
     lastStructureEditSource: source,
@@ -105,6 +106,46 @@ describe('canonical planned workout write', () => {
       workIntensity: 0.85
     })
   })
+
+  it.each([
+    ['PENDING', 'PENDING'],
+    ['SYNCED', 'PENDING'],
+    ['LOCAL_ONLY', undefined]
+  ])(
+    'writes only the structure when only its messages change (stored as %s)',
+    async (stored, syncStatus) => {
+      const steps = [{ duration: 3600, rpe: 4 }]
+      vi.mocked(prisma.plannedWorkout.findUnique).mockResolvedValue({
+        type: 'Ride',
+        structuredWorkout: { steps, isLoadHandSet: true },
+        distanceMeters: 30000,
+        durationSec: 3600,
+        tss: 0,
+        workIntensity: 0.7,
+        syncStatus: stored
+      } as any)
+      vi.mocked(prisma.plannedWorkout.update).mockResolvedValue({ id: 'pw-1' } as any)
+      const write = await writeCanonicalPlannedWorkoutStructure({
+        plannedWorkoutId: 'pw-1',
+        source: 'MANUAL_EDIT',
+        incrementRevision: false,
+        allowDiagnostics: true,
+        messagesOnly: true,
+        structure: { steps, messages: [{ timestamp: 1, text: 'Go' }] }
+      })
+
+      const { data } = vi.mocked(prisma.plannedWorkout.update).mock.lastCall![0] as any
+      for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
+        expect(data[field]).toBeUndefined()
+      }
+      expect(data.syncStatus).toBe(syncStatus)
+      expect(data.structuredWorkout).toMatchObject({
+        messages: [{ text: 'Go' }],
+        isLoadHandSet: true
+      })
+      expect(write).toMatchObject({ previousSyncStatus: stored })
+    }
+  )
 
   it('builds atomic structure, metrics, hash, and revision fields together', () => {
     const snapshot = createZoneProfileSnapshot({

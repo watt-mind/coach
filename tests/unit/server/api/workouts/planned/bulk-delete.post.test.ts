@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../../server/utils/session'
 import { prisma } from '../../../../../../server/utils/db'
+import { publishActivityEvent } from '../../../../../../server/utils/activity-realtime'
 import { dispatchTask } from '../../../../../../server/utils/task-dispatcher'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
@@ -49,6 +50,9 @@ const { refreshStoredFuelingPlans } = vi.hoisted(() => ({ refreshStoredFuelingPl
 vi.mock('../../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   refreshStoredFuelingPlans
+}))
+vi.mock('../../../../../../server/utils/activity-realtime', () => ({
+  publishActivityEvent: vi.fn()
 }))
 vi.mock('../../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
 
@@ -401,6 +405,19 @@ describe('POST /api/workouts/planned/bulk-delete', () => {
     const handler = await getHandler()
     await expect(handler({ body: rangeBody() } as any)).rejects.toMatchObject({
       statusCode: 401
+    })
+  })
+
+  it('tells the open calendars after the deletion only', async () => {
+    const handler = await getHandler()
+    await handler({ body: rangeBody() } as any)
+    expect(publishActivityEvent).not.toHaveBeenCalled()
+
+    await handler({ body: rangeBody({ preview: false }) } as any)
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith('user-1', {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
     })
   })
 

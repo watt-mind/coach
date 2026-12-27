@@ -171,3 +171,140 @@ describe('wrapChatToolsForExecution without a stored turn', () => {
     expect(execute).toHaveBeenCalledTimes(1)
   })
 })
+
+describe.each([
+  ['with a stored turn', { turnId: 'turn-1', lineageId: 'lineage-1' }],
+  ['without a stored turn', undefined]
+])('a value that was replaced within one answer, %s', (_name, context) => {
+  const setWater = { date: '2026-12-01', volume_ml: 500, mode: 'SET' }
+  let nextCall = 0
+  const start = () => {
+    const tools = wrapChatToolsForExecution(
+      { log_hydration_intake: { execute } },
+      context && { ...context }
+    )
+    return (args: any) =>
+      tools.log_hydration_intake!.execute!(args, { toolCallId: `water-${(nextCall += 1)}` })
+  }
+
+  beforeEach(() => {
+    db.rows.length = 0
+    execute.mockReset().mockResolvedValue({ success: true })
+  })
+
+  it('is saved again', async () => {
+    const call = start()
+    await call(setWater)
+    await call({ ...setWater, volume_ml: 750 })
+    await call(setWater)
+    await call(setWater)
+
+    expect(execute.mock.calls.map(([args]) => args.volume_ml)).toEqual([500, 750, 500])
+  })
+
+  it('is not saved again after a change of another day', async () => {
+    const call = start()
+    await call(setWater)
+    await call({ ...setWater, date: '2026-12-02' })
+    await call(setWater)
+
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not append the same note twice', async () => {
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute }, update_workout: { execute } },
+      context && { ...context }
+    )
+    const append = (toolCallId: string) =>
+      tools.update_workout_notes!.execute!({ workout_id: 'w', notes: 'Windy' }, { toolCallId })
+    await append('note-1')
+    await tools.update_workout!.execute!({ workout_id: 'w', rpe: 5 }, { toolCallId: 'edit' })
+    await append('note-2')
+
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not add the same drink twice', async () => {
+    const call = start()
+    await call({ ...setWater, mode: 'ADD' })
+    await call({ ...setWater, mode: 'ADD', volume_ml: 250 })
+    await call({ ...setWater, mode: 'ADD' })
+
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('repeats and approvals of a stored turn', () => {
+  beforeEach(() => {
+    db.rows.length = 0
+    execute.mockReset().mockResolvedValue({ success: true })
+  })
+
+  it('does not run finished changes again when an interrupted turn is retried', async () => {
+    for (const turnId of ['turn-1', 'turn-2']) {
+      const tools = wrapChatToolsForExecution(
+        { reschedule_planned_workout: { execute } },
+        { turnId, lineageId: 'lineage-1' }
+      )
+      for (const new_date of ['2026-12-02', '2026-12-03']) {
+        await tools.reschedule_planned_workout!.execute!(
+          { workout_id: 'workout-1', new_date },
+          { toolCallId: `${turnId}-${new_date}` }
+        )
+      }
+    }
+
+    expect(execute).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks an approved action before it runs, but not one that already ran', async () => {
+    const refusal = { success: false, error: 'Changed.' }
+    const refuseBeforeRun = vi.fn().mockResolvedValueOnce(refusal).mockResolvedValueOnce(null)
+    const tools = wrapChatToolsForExecution(
+      { update_workout_notes: { execute } },
+      { turnId: 'turn-1', lineageId: 'lineage-1' }
+    )
+    const approve = () =>
+      tools.update_workout_notes!.execute!(args, {
+        toolCallId: 'call-1',
+        context: { refuseBeforeRun }
+      })
+
+    await expect(approve()).resolves.toEqual(refusal)
+    expect(execute).not.toHaveBeenCalled()
+    expect(db.rows[0]).toMatchObject({ status: 'FAILED', error: 'Changed.' })
+
+    await expect(approve()).resolves.toEqual({ success: true })
+    await expect(approve()).resolves.toEqual({ success: true })
+    expect(refuseBeforeRun).toHaveBeenCalledTimes(2)
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('creates a sport profile once when the same request is repeated', async () => {
+  db.rows.length = 0
+  execute.mockReset().mockResolvedValue({ success: true })
+  const tools = wrapChatToolsForExecution(
+    { update_sport_settings: { execute } },
+    { turnId: 'turn-1', lineageId: 'lineage-1' }
+  )
+  for (const [toolCallId, args] of [
+    ['a', { name: 'Cycling', ftp: 250 }],
+    ['b', { name: 'Running', lthr: 170 }],
+    ['c', { name: 'Cycling', ftp: 250 }],
+    ['d', { id: 'p', ftp: 200 }],
+    ['e', { id: 'p', ftp: 210 }],
+    ['f', { id: 'p', ftp: 200 }]
+  ] as const) {
+    await tools.update_sport_settings!.execute!(args, { toolCallId })
+  }
+
+  expect(execute.mock.calls.map(([args]) => args.name ?? args.ftp)).toEqual([
+    'Cycling',
+    'Running',
+    200,
+    210,
+    200
+  ])
+})

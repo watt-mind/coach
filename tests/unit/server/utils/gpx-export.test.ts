@@ -58,4 +58,27 @@ describe('generateGPX', () => {
     expect(gpx).toContain('<power>230</power>')
     expect(gpx).not.toContain('<power>240</power>')
   })
+
+  it('starts a new track segment after a gap in the positions', () => {
+    const gpx = generateGPX(
+      'Tunnel',
+      start,
+      [null, [47.5, 19], [47.501, 19], null, null, [47.51, 19], [47.511, 19], null],
+      [0, 1, 2, 3, 4, 5, 6, 7]
+    )
+
+    const segments = gpx.split('<trkseg>').slice(1)
+    expect(segments.map((segment) => segment.match(/<trkpt /g)?.length)).toEqual([2, 2])
+    expect(gpx.match(/<\/trkseg>/g)).toHaveLength(2)
+  })
+
+  it('keeps one segment when every other sample has a position', () => {
+    const gpx = generateGPX(
+      'Sparse',
+      start,
+      [[47.5, 19], null, [47.501, 19], null, [47.502, 19]],
+      [0, 1, 2, 3, 4]
+    )
+    expect(gpx.match(/<trkseg>/g)).toHaveLength(1)
+  })
 })

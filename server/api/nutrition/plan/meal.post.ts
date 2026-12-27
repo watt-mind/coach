@@ -31,7 +31,8 @@ const lockMealSchema = z.object({
       z.object({
         id: z.string(),
         title: z.string().nullish(),
-        status: z.string().nullish()
+        status: z.string().nullish(),
+        savedAt: z.string().nullish()
       })
     )
     .optional()

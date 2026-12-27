@@ -260,3 +260,229 @@ describe('a week without sessions, and one with a skipped session (CW-1430)', ()
     expect(vm.weekExcess).toBeNull()
   })
 })
+
+describe('generating a whole week and late answers', () => {
+  const day = (date: number) => `2099-03-${date}T00:00:00.000Z`
+  const session = (id: string, extra = {}) => ({
+    id,
+    title: id,
+    date: day(16),
+    type: 'Ride',
+    ...extra
+  })
+  const week = (id: string, workouts: unknown[] = []) => ({
+    id,
+    weekNumber: 1,
+    startDate: day(16),
+    endDate: day(22),
+    volumeTargetMinutes: 60,
+    tssTarget: 50,
+    workouts
+  })
+  const open = async (weeks: unknown[], request = vi.fn().mockResolvedValue([])) => {
+    vi.stubGlobal('$fetch', request)
+    const block = {
+      id: 'block-1',
+      name: 'Base',
+      type: 'BASE',
+      durationWeeks: weeks.length,
+      startDate: day(16),
+      weeks
+    }
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: { plan: { id: 'plan-1', blocks: [block] } as any }
+    })
+    const vm = wrapper.vm as any
+    vm.showIndependentWorkouts = false
+    vm.selectedBlockId = 'block-1'
+    vm.selectedWeekId = 'a'
+    await wrapper.vm.$nextTick()
+    toastAdd.mockClear()
+    return { wrapper, vm }
+  }
+  const run = (id: string, extra = {}) => ({ tags: [`planned-workout:${id}`], ...extra })
+  const asked = (request: ReturnType<typeof vi.fn>) =>
+    request.mock.calls
+      .map(([url]) => String(url).match(/planned\/(.+)\/generate-structure/)?.[1])
+      .filter(Boolean)
+
+  it('asks only for sessions whose row offers it', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    const { vm } = await open(
+      [
+        week('a', [
+          session('ride'),
+          session('rest', { type: 'Rest' }),
+          session('walk', { type: 'Active Recovery' }),
+          session('skipped', { completionStatus: 'SKIPPED' })
+        ])
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    expect(asked(request)).toEqual(['ride'])
+  })
+
+  it('goes on after a failed request and settles cancelled runs', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.includes('/two/')) throw Object.assign(new Error('gone'), { statusCode: 404 })
+      return []
+    })
+    const ids = ['one', 'two', 'three', 'four']
+    const { vm } = await open(
+      [
+        week(
+          'a',
+          ids.map((id) => session(id))
+        )
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    expect(asked(request)).toEqual(ids)
+    expect([...vm.pendingBatchStructureWorkoutIds]).toEqual(['one', 'three', 'four'])
+
+    await completed.get('generate-structured-workout')!(run('one', { output: { success: true } }))
+    await failed.get('generate-structured-workout')!(run('three', { status: 'CANCELED' }))
+    await completed.get('generate-structured-workout')!(run('four', { output: { success: true } }))
+
+    expect(vm.generatingAllStructures).toBe(false)
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Some workouts were not generated' })
+    )
+  })
+
+  it('counts an overtaken run only once its steps are saved', async () => {
+    const saved: Record<string, object> = {
+      edited: { workout: { structuredWorkout: { steps: [{}] } } },
+      gone: { workout: { structuredWorkout: null } },
+      replaced: { workout: {}, structureGenerationInFlight: true }
+    }
+    const request = vi.fn(async (url: string) => saved[url.split('/planned/')[1] ?? ''] ?? [])
+    const ids = Object.keys(saved)
+    const { vm } = await open(
+      [
+        week(
+          'a',
+          ids.map((id) => session(id))
+        )
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    const complete = completed.get('generate-structured-workout')!
+    for (const id of ids) await complete(run(id, { output: { success: false, stale: true } }))
+
+    expect([...vm.pendingBatchStructureWorkoutIds]).toEqual(['replaced'])
+    toastAdd.mockClear()
+    await failed.get('generate-structured-workout')!(run('replaced', { status: 'CANCELED' }))
+    expect(vm.generatingAllStructures).toBe(false)
+    expect(toastAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Some workouts were not generated' })
+    )
+  })
+
+  it('ends the batch when a run of another task replaced the generation', async () => {
+    const answer = {
+      workout: { structuredWorkout: null as any },
+      structureGenerationInFlight: true
+    }
+    const request = vi.fn(async (url: string) => (url.endsWith('/planned/adjusted') ? answer : []))
+    const { vm } = await open([week('a', [session('adjusted')])], request)
+    await vm.generateAllStructureForWeek()
+
+    vi.useFakeTimers()
+    try {
+      await completed.get('generate-structured-workout')!(
+        run('adjusted', { output: { success: false, stale: true } })
+      )
+      expect(vm.generatingAllStructures).toBe(true)
+      Object.assign(answer, {
+        workout: { structuredWorkout: { steps: [{}] } },
+        structureGenerationInFlight: false
+      })
+      await vi.advanceTimersByTimeAsync(15000)
+      expect(vm.generatingAllStructures).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops at the quota, also when another request of its group failed first', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url.includes('/one/')) throw Object.assign(new Error('gone'), { statusCode: 404 })
+      if (url.includes('/two/')) throw Object.assign(new Error('Quota'), { statusCode: 403 })
+      return []
+    })
+    const ids = ['one', 'two', 'three', 'four']
+    const { vm } = await open(
+      [
+        week(
+          'a',
+          ids.map((id) => session(id))
+        )
+      ],
+      request
+    )
+    await vm.generateAllStructureForWeek()
+    expect(asked(request)).toEqual(['one', 'two', 'three'])
+    expect([...vm.pendingBatchStructureWorkoutIds]).toEqual(['three'])
+  })
+
+  it('does not list a removed session in the week opened meanwhile', async () => {
+    let finish!: (value: unknown) => void
+    const request = vi.fn((url: string) =>
+      url.endsWith('/unlink') ? new Promise((resolve) => (finish = resolve)) : Promise.resolve([])
+    )
+    const { wrapper, vm } = await open([week('a', [session('ride')]), week('b')], request)
+    vm.showIndependentWorkouts = true
+    const unlinking = vm.unlinkWorkout(session('ride'))
+    vm.selectedWeekId = 'b'
+    await wrapper.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve))
+    finish({})
+    await unlinking
+    expect(vm.visibleWorkouts).toEqual([])
+  })
+
+  it('keeps the row busy when another workout finishes', async () => {
+    const { vm } = await open([week('a', [session('mine')])])
+    await vm.generateStructureForWorkout('mine')
+    await completed.get('generate-structured-workout')!(run('other', { output: {} }))
+    expect(vm.generatingStructureForWorkoutId).toBe('mine')
+    await completed.get('generate-structured-workout')!(run('mine', { output: {} }))
+    expect(vm.generatingStructureForWorkoutId).toBeNull()
+  })
+
+  it('drops the answer for a week that is no longer shown', async () => {
+    const answers: ((rows: unknown[]) => void)[] = []
+    const request = vi.fn(() => new Promise((resolve) => answers.push(resolve)))
+    const { wrapper, vm } = await open([week('a'), week('b')], request)
+    vm.showIndependentWorkouts = true
+    await wrapper.vm.$nextTick()
+    vm.selectedWeekId = 'b'
+    await wrapper.vm.$nextTick()
+    answers[1]!([session('of-b')])
+    answers[0]!([session('of-a')])
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(vm.visibleWorkouts.map((w: any) => w.id)).toEqual(['of-b'])
+  })
+
+  it('moves the independent session of a swap as well', async () => {
+    const { wrapper, vm } = await open(
+      [week('a', [session('planned')])],
+      vi.fn(async (url: string) =>
+        url === '/api/planned-workouts' ? [session('own', { date: day(18) })] : {}
+      )
+    )
+    vm.showIndependentWorkouts = true
+    await wrapper.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve))
+    await vm.moveWorkout('planned', vm.visibleWorkouts[1])
+    expect(vm.visibleWorkouts.map((w: any) => [w.id, w.date])).toEqual([
+      ['own', day(16)],
+      ['planned', day(18)]
+    ])
+  })
+})

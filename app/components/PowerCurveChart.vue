@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { chartAlpha, chartColors, chartLineColor } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
   import { Line } from 'vue-chartjs'
@@ -206,7 +207,7 @@
         query = {
           days: props.days || 90,
           sport: props.sport,
-          tags: props.tags?.join(',')
+          tags: joinTagQuery(props.tags)
         }
       }
 

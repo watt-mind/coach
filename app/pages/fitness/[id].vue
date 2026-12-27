@@ -552,6 +552,7 @@
     if (isRunForOtherWellness(run, wellness.value?.id)) return
     await fetchWellness()
     analyzingWellness.value = false
+    if (run.resultUnknown) return
     toast.add({
       title: t.value('detail_toast_complete_title'),
       description: t.value('detail_toast_complete_description'),

@@ -48,7 +48,6 @@ export default defineEventHandler(async (event) => {
 
   const userId = user.id
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(param)
-
   let wellnessData: any = null
   let targetDate: Date
 

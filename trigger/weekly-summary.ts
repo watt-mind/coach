@@ -12,14 +12,12 @@ import { prisma } from '../server/utils/db'
 import { resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
 import {
   AUTO_WEEKLY_SUMMARY_ACTION,
-  STALE_REPORT_MS
+  STALE_REPORT_MS,
+  STRANDED_REPORT_WINDOW_MS
 } from '../server/utils/quotas/report-allowance'
 import { recentlyUsedWhere } from '../server/utils/recent-use'
-import {
-  dispatchTask,
-  getTaskRunOutcome,
-  listTaskRunsForUser
-} from '../server/utils/task-dispatcher'
+import { dispatchTask, findActiveRunTags } from '../server/utils/task-dispatcher'
+import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const AUDIT_ACTION = AUTO_WEEKLY_SUMMARY_ACTION
@@ -32,6 +30,10 @@ const LOCAL_HOURS = ['19', '20']
 /** Everybody in a timezone is due at once, and other jobs need the worker's few slots too. */
 const START_INTERVAL_MS = 15_000
 const START_SPREAD_MS = 30 * 60 * 1000
+/** A summary that is still not written when the next week's is near is given up. */
+const EXPIRE_AFTER_MS = 6 * DAY_MS
+/** How far back unfinished summaries are looked for, after the worker was away. */
+const RESUME_WINDOW_MS = 35 * DAY_MS
 
 async function findDueAthletes(now: Date) {
   // Sunday 19:00 at UTC+14 through Sunday 20:59 at UTC-12.
@@ -97,10 +99,11 @@ async function findDueAthletes(now: Date) {
   })
 }
 
-function dispatchSummary(userId: string, reportId: string, delay = 0) {
+/** `timezone` is the one the week was counted in, which the athlete may have left since. */
+function dispatchSummary(userId: string, reportId: string, timezone?: string, delay = 0) {
   return dispatchTask(
     'generate-weekly-report',
-    { userId, reportId, automatic: true },
+    { userId, reportId, automatic: true, ...(timezone ? { timezone } : {}) },
     {
       id: `weekly-summary:${reportId}`,
       concurrencyKey: userId,
@@ -112,7 +115,8 @@ function dispatchSummary(userId: string, reportId: string, delay = 0) {
 
 /**
  * Queues reports again whose run was never queued, because the worker stopped right after storing
- * them. For all others this does nothing: a report has a single run, by its id.
+ * them. For all others this does nothing: a report has a single run, by its id. Old ones are removed,
+ * like an automatic report that failed.
  */
 async function resumeSummaries(now: Date) {
   const entries = await prisma.auditLog.findMany({
@@ -120,11 +124,11 @@ async function resumeSummaries(now: Date) {
       action: AUDIT_ACTION,
       resourceId: { not: null },
       createdAt: {
-        gte: new Date(now.getTime() - 3 * DAY_MS),
+        gte: new Date(now.getTime() - RESUME_WINDOW_MS),
         lte: new Date(now.getTime() - START_SPREAD_MS)
       }
     },
-    select: { resourceId: true }
+    select: { resourceId: true, createdAt: true, metadata: true }
   })
   if (entries.length === 0) return
 
@@ -132,17 +136,20 @@ async function resumeSummaries(now: Date) {
     where: { id: { in: entries.map((entry) => entry.resourceId!) }, status: 'PENDING' },
     select: { id: true, userId: true }
   })
+  const entryOf = new Map(entries.map((entry) => [entry.resourceId, entry]))
   for (const report of reports) {
+    const { createdAt, metadata } = entryOf.get(report.id)!
     try {
-      await dispatchSummary(report.userId, report.id)
+      if (createdAt.getTime() < now.getTime() - EXPIRE_AFTER_MS) {
+        await prisma.report.deleteMany({ where: { id: report.id, status: 'PENDING' } })
+      } else {
+        await dispatchSummary(report.userId, report.id, (metadata as any)?.timezone)
+      }
     } catch (error) {
       logger.error('Weekly summary could not be resumed', { userId: report.userId, error })
     }
   }
 }
-
-/** Older ones are left as they are, instead of changing the whole history at once. */
-const STRANDED_REPORT_WINDOW_MS = 7 * DAY_MS
 
 /**
  * Ends requested reports whose run was never queued, because the server stopped right after storing
@@ -170,9 +177,10 @@ async function failStrandedReports(now: Date) {
   const requested = stranded.filter((report) => !summaries.has(report.id))
   const waiting = new Set<string>()
   for (const userId of new Set(requested.map((report) => report.userId))) {
-    for (const { status, tags } of await listTaskRunsForUser(userId, 200)) {
-      if (getTaskRunOutcome(status) === 'running') tags?.forEach((tag) => waiting.add(tag))
-    }
+    const tags = requested
+      .filter((report) => report.userId === userId)
+      .map(({ id }) => `report:${id}`)
+    for (const tag of await findActiveRunTags(userId, tags)) waiting.add(tag)
   }
   const lost = requested.filter(({ id }) => !waiting.has(`report:${id}`))
   await prisma.report.updateMany({
@@ -189,8 +197,19 @@ async function startSummary(
 ) {
   const reportId = randomUUID()
   // The log entry keeps the next run from starting another one, also if this one fails later.
-  const [, entry] = await prisma.$transaction([
-    prisma.report.create({
+  const entry = await prisma.$transaction(async (tx) => {
+    // A run at the same time may have started it since the athlete was selected.
+    await lockUser(tx, userId)
+    const started = await tx.auditLog.findFirst({
+      where: {
+        userId,
+        action: AUDIT_ACTION,
+        createdAt: { gte: new Date(now.getTime() - 3 * DAY_MS) }
+      },
+      select: { id: true }
+    })
+    if (started) return null
+    await tx.report.create({
       data: {
         id: reportId,
         userId,
@@ -200,19 +219,20 @@ async function startSummary(
         dateRangeStart: getStartOfDaysAgoUTC(timezone, 6, now),
         dateRangeEnd: now
       }
-    }),
-    prisma.auditLog.create({
+    })
+    return tx.auditLog.create({
       data: {
         userId,
         action: AUDIT_ACTION,
         resourceType: 'Report',
         resourceId: reportId,
-        metadata: { day }
+        metadata: { day, timezone }
       }
     })
-  ])
+  }, USER_LOCK_TRANSACTION)
+  if (!entry) return false
   try {
-    await dispatchSummary(userId, reportId, delay)
+    await dispatchSummary(userId, reportId, timezone, delay)
   } catch (error) {
     await prisma.$transaction([
       prisma.report.delete({ where: { id: reportId } }),
@@ -220,6 +240,7 @@ async function startSummary(
     ])
     throw error
   }
+  return true
 }
 
 // A plain `task()`: cw:worker schedules it hourly from the `schedule.cron` entry in
@@ -250,8 +271,8 @@ export const weeklySummaryCron = task({
       try {
         const tier = await resolveEffectiveTierForUser(athlete.id)
         if (!tier || tier === 'FREE') continue
-        await startSummary(athlete, now, Math.round(started * interval), template?.id)
-        started++
+        const delay = Math.round(started * interval)
+        if (await startSummary(athlete, now, delay, template?.id)) started++
       } catch (error) {
         failed++
         logger.error('Weekly summary could not be started', { userId: athlete.id, error })

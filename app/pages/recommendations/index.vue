@@ -285,9 +285,11 @@
       icon: 'i-ph-check-circle-bold'
     })
   }
-  onTaskCompleted('generate-recommendations', (run) =>
-    finishAdvice(generationOutcome(run.output), run.output)
-  )
+  onTaskCompleted('generate-recommendations', async (run) => {
+    if (!run.resultUnknown) return finishAdvice(generationOutcome(run.output), run.output)
+    await refreshAll()
+    refreshingAdvice.value = false
+  })
   onTaskFailed('generate-recommendations', (run) => finishAdvice('failed', run.output), {
     statuses: GENERATION_FAILURE_STATUSES
   })

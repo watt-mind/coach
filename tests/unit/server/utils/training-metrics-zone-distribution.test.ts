@@ -226,3 +226,29 @@ describe('calculateZoneDistribution stream storage versions (CW-878)', () => {
     }
   })
 })
+
+describe('calculateZoneDistribution stored zone times', () => {
+  it('keeps the seconds of zones that the athlete no longer has', async () => {
+    vi.clearAllMocks()
+    const zones = [1, 2, 3, 4, 5].map((n) => ({ name: `Now ${n}`, min: n, max: n + 1 }))
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([{ id: 'w1', type: 'Ride' }] as any)
+    vi.mocked((prisma as any).workoutStreamV2.findMany).mockResolvedValue([])
+    vi.mocked(prisma.workoutStream.findMany).mockResolvedValue([
+      {
+        workoutId: 'w1',
+        heartrate: null,
+        watts: null,
+        hrZoneTimes: null,
+        powerZoneTimes: [0, 0, 0, 0, 0, 300, 300]
+      }
+    ] as any)
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue({
+      powerZones: zones
+    } as any)
+
+    const result = await calculateZoneDistribution(['w1'], 'user-1')
+
+    expect(result.power?.totalTime).toBe(600)
+    expect(result.power?.zones.map((zone) => zone.name)).toContain('Z7')
+  })
+})

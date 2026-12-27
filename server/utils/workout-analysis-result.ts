@@ -11,6 +11,7 @@ import {
 } from './outdated-adherence'
 import { noteText, WITHOUT_ANALYSIS_SCORES } from '../../shared/analysis-status'
 import { getStressScore } from '../../shared/training-load'
+import { isEstimatedTSS } from './workout-edits'
 
 /**
  * Marks the analyses of activities that got another plan or lost theirs. A run that is still working
@@ -29,20 +30,18 @@ export async function markAnalysesOutdatedByPlan(workoutIds: string[]) {
 
 /**
  * After a workout took over the corrected load of a merged copy: its analysis and its comparison
- * with the plan describe the old one. Call it after the transaction.
+ * with the plan describe the old one. For the transaction of the merge, as a repeated one would not
+ * see the change. Returns whether an analysis was marked.
  */
 export async function discardResultsOfOldLoad(
   before: Parameters<typeof getStressScore>[0] & { id: string },
-  correctedLoad: Parameters<typeof getStressScore>[0] | null
-) {
-  if (!correctedLoad) return
-  if (getStressScore({ ...before, ...correctedLoad }) === getStressScore(before)) return
-  try {
-    await workoutRepository.markAnalysisOutdated(before.id)
-  } catch (error) {
-    console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', before.id, error)
-  }
-  await discardPlanAdherence(before.id)
+  correctedLoad: Parameters<typeof getStressScore>[0] | null,
+  tx: Prisma.TransactionClient
+): Promise<boolean> {
+  if (!correctedLoad) return false
+  if (getStressScore({ ...before, ...correctedLoad }) === getStressScore(before)) return false
+  await discardPlanAdherence(before.id, tx)
+  return workoutRepository.markAnalysisOutdated(before.id, undefined, tx)
 }
 
 /** What the analysis reads of a workout and a merge can copy from another one, without the load. */
@@ -65,22 +64,20 @@ type AnalyzedWorkout = Parameters<typeof getStressScore>[0] &
 
 /**
  * After a merge filled in what a workout did not have: its analysis says that these measurements are
- * missing. `isRecorded` tells that it got a recording or exercises. Call it after the transaction.
+ * missing. `isRecorded` tells that it got a recording or exercises. For the transaction of the merge,
+ * like `discardResultsOfOldLoad`.
  */
 export async function discardAnalysisOfMissingData(
   before: AnalyzedWorkout,
   after: AnalyzedWorkout,
-  isRecorded: boolean
-) {
+  isRecorded: boolean,
+  tx: Prisma.TransactionClient
+): Promise<boolean> {
   const isSame =
     getStressScore(before) === getStressScore(after) &&
     ANALYZED_FIELDS.every((field) => (before[field] || null) === (after[field] || null))
-  if (isSame && !isRecorded) return
-  try {
-    await workoutRepository.markAnalysisOutdated(before.id)
-  } catch (error) {
-    console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', before.id, error)
-  }
+  if (isSame && !isRecorded) return false
+  return workoutRepository.markAnalysisOutdated(before.id, undefined, tx)
 }
 
 /**
@@ -115,7 +112,7 @@ export async function discardResultsWithoutRecording(
 export async function saveWorkoutAnalysis(
   workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
     MeasuredWorkout &
-    Partial<Pick<Workout, 'averageHr'>>,
+    Partial<Pick<Workout, 'averageHr' | 'tssEstimate' | 'source' | 'rawJson'>>,
   readAt: Date,
   analysis: Prisma.WorkoutUpdateManyMutationInput,
   source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL'
@@ -126,7 +123,12 @@ export async function saveWorkoutAnalysis(
     where: { id },
     select: { notes: true, ...ANALYZED_SELECT }
   })
-  const isRemeasured = current !== null && isAnalyzedDifferently(workout, current)
+  // The streams can arrive during the run and replace a missing or estimated load. That is no
+  // correction: dropping the answer for it would pay for a second one.
+  const isLoadPreliminary =
+    !current?.trainingLoad && (workout.tss == null || isEstimatedTSS(workout))
+  const read = isLoadPreliminary ? { ...workout, tss: undefined } : workout
+  const isRemeasured = current !== null && isAnalyzedDifferently(read, current)
   const unchanged = {
     ...where,
     type,
@@ -145,7 +147,9 @@ export async function saveWorkoutAnalysis(
       distanceMeters: current.distanceMeters,
       averageWatts: current.averageWatts,
       normalizedPower: current.normalizedPower,
-      averageHr: current.averageHr
+      averageHr: current.averageHr,
+      tss: current.tss,
+      trainingLoad: current.trainingLoad
     })
   }
   const completed = { ...analysis, aiAnalysisStatus: 'COMPLETED', aiAnalyzedAt: new Date() }

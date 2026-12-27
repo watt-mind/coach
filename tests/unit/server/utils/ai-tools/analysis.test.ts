@@ -72,6 +72,24 @@ describe('analysisTools', () => {
     vi.clearAllMocks()
   })
 
+  it('gives a hypothetical rest day no load', async () => {
+    vi.mocked(prisma.workout.findMany).mockResolvedValue([])
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
+    vi.mocked(calculateProjectedPMC).mockReturnValue([])
+
+    await tools.forecast_training_load.execute!(
+      {
+        start_date: '2099-01-01',
+        end_date: '2099-01-02',
+        planned_workouts: [{ date: '2099-01-01', type: 'Rest', duration_minutes: 60 }]
+      },
+      { toolCallId: '1', messages: [], context: {} }
+    )
+
+    const workloads = vi.mocked(calculateProjectedPMC).mock.calls[0]![4]
+    expect(workloads).toEqual([{ date: new Date('2099-01-01T00:00:00Z'), tss: 0 }])
+  })
+
   describe('analyze_training_load', () => {
     it('does not query workouts for a wholly future range', async () => {
       const result = await tools.analyze_training_load.execute!(

@@ -50,6 +50,25 @@ it.each([Nutrition, Wellness, Planned])(
     expect(calls.error).toMatchObject({ statusCode: 404 })
   }
 )
+it('shows the parts of a shared nutrition analysis instead of its Markdown', async () => {
+  const data = {
+    date: '2026-03-10T00:00:00Z',
+    aiAnalysis: '# Analysis\n\n## Executive Summary\nGut',
+    aiAnalysisJson: {
+      executive_summary: 'Gut',
+      sections: [{ title: 'Makros', analysis_points: ['Genug Protein'] }],
+      recommendations: [{ title: 'Mehr trinken', description: 'Zwei Liter am Tag' }],
+      strengths: ['Viel Gemüse']
+    }
+  }
+  vi.stubGlobal('$fetch', vi.fn().mockResolvedValue({ resourceType: 'NUTRITION', data }))
+  const text = (await mountSuspended(Nutrition, { shallow: true })).text()
+  expect(text).toContain('Makros')
+  expect(text).toContain('Genug Protein')
+  expect(text).toContain('Zwei Liter am Tag')
+  expect(text).toContain('Viel Gemüse')
+  expect(text).not.toContain('##')
+})
 it.each([
   ['Gym', { exercises: [{ name: 'Squat' }] }, 'strength-view'],
   ['Run', { steps: [{ duration: 600 }] }, 'workout-run-chart'],

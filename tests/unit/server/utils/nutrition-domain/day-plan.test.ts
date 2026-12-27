@@ -796,6 +796,16 @@ describe('windows against the daily targets (CW-1485)', () => {
     expect(during(leg('Swim'))).toBeUndefined()
   })
 
+  it('plans no intake during the swim of a long triathlon', () => {
+    const swim = at('a', '09', {
+      type: 'Swim',
+      durationSec: 3600,
+      isRace: true,
+      raceDurationSec: 6 * 3600
+    })
+    expect(during(build([swim]))).toBeUndefined()
+  })
+
   it('keeps the meals of several sessions within the sodium of the day', () => {
     const plan = build([at('a', '08'), at('b', '12'), at('c', '16')])
     expect(plan.windows.filter((w) => w.type === 'PRE_WORKOUT')).toHaveLength(3)

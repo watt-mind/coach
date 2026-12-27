@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { isUnwellEvent } from '../shared/journey-events'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { isActivitySyncFailing } from '../server/utils/activity-source-status'
 import { getCalendarNoteDisplayEndDate } from '../server/utils/calendar-notes'
 import { coachNotice } from '../server/utils/coach-notices'
 import {
@@ -48,56 +49,58 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const firstLoadDay = daysBefore(today, LOAD_DAYS)
   const weekStart = daysBefore(today, SESSION_DAYS)
-  const [initial, wellness, openSessions, workouts, notes, journeyEvents] = await Promise.all([
-    getInitialPMCValues(userId, firstLoadDay, undefined, { timezone }),
-    prisma.wellness.findMany({
-      where: { userId, date: { gte: daysBefore(today, WELLNESS_DAYS), lte: today } },
-      select: {
-        date: true,
-        hrv: true,
-        hrvSdnn: true,
-        sleepSecs: true,
-        sleepHours: true,
-        tags: true,
-        injury: true
-      }
-    }),
-    prisma.plannedWorkout.findMany({
-      where: { userId, date: { gte: weekStart, lt: today }, ...OPEN_PLANNED_WORKOUT_WHERE },
-      select: { date: true, type: true, durationSec: true, tss: true, workIntensity: true }
-    }),
-    prisma.workout.findMany({
-      where: {
-        userId,
-        isDuplicate: false,
-        date: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS + 1, now) }
-      },
-      select: {
-        date: true,
-        type: true,
-        durationSec: true,
-        plannedWorkoutId: true,
-        ...WORKOUT_LOAD_SELECT
-      }
-    }),
-    prisma.calendarNote.findMany({
-      where: {
-        userId,
-        category: { in: DAY_OFF_CATEGORIES },
-        // Notes hold calendar days at UTC midnight, like `today`.
-        startDate: { lte: today },
-        OR: [{ endDate: null, startDate: { gte: weekStart } }, { endDate: { gte: weekStart } }]
-      },
-      select: { startDate: true, endDate: true, source: true, rawJson: true }
-    }),
-    prisma.athleteJourneyEvent.findMany({
-      where: {
-        userId,
-        timestamp: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS, now), lte: now }
-      },
-      select: { timestamp: true, category: true, eventType: true }
-    })
-  ])
+  const [initial, wellness, openSessions, workouts, notes, journeyEvents, activitySyncFailed] =
+    await Promise.all([
+      getInitialPMCValues(userId, firstLoadDay, undefined, { timezone }),
+      prisma.wellness.findMany({
+        where: { userId, date: { gte: daysBefore(today, WELLNESS_DAYS), lte: today } },
+        select: {
+          date: true,
+          hrv: true,
+          hrvSdnn: true,
+          sleepSecs: true,
+          sleepHours: true,
+          tags: true,
+          injury: true
+        }
+      }),
+      prisma.plannedWorkout.findMany({
+        where: { userId, date: { gte: weekStart, lt: today }, ...OPEN_PLANNED_WORKOUT_WHERE },
+        select: { date: true, type: true, durationSec: true, tss: true, workIntensity: true }
+      }),
+      prisma.workout.findMany({
+        where: {
+          userId,
+          isDuplicate: false,
+          date: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS + 1, now) }
+        },
+        select: {
+          date: true,
+          type: true,
+          durationSec: true,
+          plannedWorkoutId: true,
+          ...WORKOUT_LOAD_SELECT
+        }
+      }),
+      prisma.calendarNote.findMany({
+        where: {
+          userId,
+          category: { in: DAY_OFF_CATEGORIES },
+          // Notes hold calendar days at UTC midnight, like `today`.
+          startDate: { lte: today },
+          OR: [{ endDate: null, startDate: { gte: weekStart } }, { endDate: { gte: weekStart } }]
+        },
+        select: { startDate: true, endDate: true, source: true, rawJson: true }
+      }),
+      prisma.athleteJourneyEvent.findMany({
+        where: {
+          userId,
+          timestamp: { gte: getStartOfDaysAgoUTC(timezone, SESSION_DAYS, now), lte: now }
+        },
+        select: { timestamp: true, category: true, eventType: true }
+      }),
+      isActivitySyncFailing(userId, now)
+    ])
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
   const loads = await calculatePMCForDateRange(
     firstLoadDay,
@@ -111,6 +114,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   return {
     today,
     loads,
+    activitySyncFailed,
     wellness,
     openSessions,
     trainedDays: new Set(workouts.map(localDay)),

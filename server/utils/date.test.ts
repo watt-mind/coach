@@ -129,3 +129,28 @@ describe('parseIsoDateOrTimestamp', () => {
     expect(parseIsoDateOrTimestamp(value)).toBeNull()
   })
 })
+
+describe('week days and offsets (CW-1496)', () => {
+  // 2026-12-23 is a Wednesday
+  it.each([
+    ['this Sunday', '2026-12-27'],
+    ['this Monday', '2026-12-21'],
+    ['next Sunday', '2026-12-27'],
+    ['last Sunday', '2026-12-20']
+  ])('resolves "%s" in a week that starts on Monday', (reference, date) => {
+    const result = resolveRelativeDateReference(reference, 'UTC', '2026-12-23')
+    expect(result.success && result.resolvedDateString).toBe(date)
+  })
+
+  it('adds a day across the clock change of the server', () => {
+    const serverZone = process.env.TZ
+    process.env.TZ = 'Europe/Berlin'
+    try {
+      const result = adjustCalendarDate('2026-03-29', 1)
+      expect(result.success && result.resolvedDateString).toBe('2026-03-30')
+    } finally {
+      if (serverZone === undefined) delete process.env.TZ
+      else process.env.TZ = serverZone
+    }
+  })
+})

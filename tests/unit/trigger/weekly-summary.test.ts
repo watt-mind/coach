@@ -18,8 +18,7 @@ vi.mock('@trigger.dev/sdk/v3', () => ({
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
   dispatchTask: mocks.dispatch,
-  listTaskRunsForUser: mocks.runs,
-  getTaskRunOutcome: (status: string) => (status === 'QUEUED' ? 'running' : 'failed')
+  findActiveRunTags: mocks.runs
 }))
 vi.mock('../../../server/utils/quotas/engine', () => ({
   resolveEffectiveTierForUser: async () => 'PRO'
@@ -33,8 +32,11 @@ vi.mock('../../../server/utils/db', () => ({
       create: mocks.createReport,
       updateMany: mocks.updateReports
     },
-    auditLog: { findMany: mocks.entries, create: mocks.createEntry },
-    $transaction: (operations: any[]) => Promise.all(operations)
+    auditLog: { findMany: mocks.entries, create: mocks.createEntry, findFirst: async () => null },
+    $queryRaw: async () => [],
+    async $transaction(run: any) {
+      return Array.isArray(run) ? Promise.all(run) : run(this)
+    }
   }
 }))
 
@@ -52,7 +54,7 @@ beforeEach(() => {
   mocks.users.mockResolvedValue([])
   mocks.entries.mockResolvedValue([])
   mocks.reports.mockResolvedValue([])
-  mocks.runs.mockResolvedValue([])
+  mocks.runs.mockResolvedValue(new Set())
   mocks.createEntry.mockResolvedValue({ id: 'entry-1' })
 })
 
@@ -77,7 +79,9 @@ it('tags the run and its log entry with the report', async () => {
 })
 
 it('queues a stored report again under the same run id', async () => {
-  mocks.entries.mockResolvedValue([{ resourceId: 'report-1' }])
+  mocks.entries.mockResolvedValue([
+    { resourceId: 'report-1', createdAt: new Date('2026-11-08T19:20:00Z'), metadata: {} }
+  ])
   mocks.reports.mockResolvedValue([{ id: 'report-1', userId: 'user-1' }])
 
   await run('2026-11-08T20:20:00Z')
@@ -131,6 +135,8 @@ it('only scans candidates during the worldwide Sunday evening window', async () 
 })
 
 it('ends a requested report that was never queued, and no automatic one', async () => {
+  // Nothing to queue again.
+  mocks.reports.mockResolvedValueOnce([])
   mocks.reports.mockResolvedValue([
     { id: 'requested', userId: 'user-1' },
     { id: 'summary', userId: 'user-1' }
@@ -157,10 +163,7 @@ it('leaves a requested report alone while its run still waits (CW-1490)', async 
     { id: 'waiting', userId: 'user-1' },
     { id: 'ended', userId: 'user-1' }
   ])
-  mocks.runs.mockResolvedValue([
-    { status: 'QUEUED', tags: ['user:user-1', 'report:waiting'] },
-    { status: 'FAILED', tags: ['user:user-1', 'report:ended'] }
-  ])
+  mocks.runs.mockResolvedValue(new Set(['report:waiting']))
 
   await run('2026-11-10T12:20:00Z')
 

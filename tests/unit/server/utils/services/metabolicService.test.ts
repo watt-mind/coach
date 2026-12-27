@@ -434,8 +434,11 @@ describe('metabolicService smoke coverage', () => {
     // Behaves like the audit table, with the lock serializing transactions.
     let alerts: any[] = []
     let queue: Promise<unknown> = Promise.resolve()
+    // The workout as it is stored when the alert is saved.
+    let stored: any = null
     const tx = {
       $executeRaw: vi.fn(),
+      plannedWorkout: { findFirst: vi.fn(async () => stored) },
       auditLog: {
         findFirst: vi.fn(
           async ({ where }: any) =>
@@ -447,10 +450,10 @@ describe('metabolicService smoke coverage', () => {
       }
     }
 
-    const planned = (overrides: Record<string, unknown> = {}) =>
-      vi
-        .mocked(plannedWorkoutRepository.list)
-        .mockResolvedValue([{ ...hardMorningWorkout, ...overrides }] as any)
+    const planned = (overrides: Record<string, unknown> = {}) => {
+      stored = { ...hardMorningWorkout, ...overrides }
+      vi.mocked(plannedWorkoutRepository.list).mockResolvedValue([stored])
+    }
 
     beforeEach(() => {
       vi.mocked(formatUserTime).mockReturnValue('02:10')
@@ -580,6 +583,23 @@ describe('metabolicService smoke coverage', () => {
         expect.objectContaining({ message: expect.stringContaining('(2026-02-14) at 07:00') }),
         tx
       )
+    })
+
+    it.each([
+      ['skipped', { ...hardMorningWorkout, completionStatus: 'SKIPPED' }],
+      ['moved to the evening', { ...hardMorningWorkout, startTime: '18:00' }],
+      ['moved to another day or deleted', null]
+    ])('does not alert for a session that was %s meanwhile', async (_, now) => {
+      planned()
+      stored = now
+
+      await metabolicService.checkCriticalAlerts(userId, 10, day)
+
+      expect(tx.plannedWorkout.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'w-hard-1', userId, date: day } })
+      )
+      expect(alerts).toEqual([])
+      expect(pushUserNotification).not.toHaveBeenCalled()
     })
 
     it('can repeat an alert whose notification was not saved', async () => {
@@ -1288,7 +1308,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
       dayNutrition: {
         carbs: 60,
         carbsGoal: 400,
-        [mealType]: [{ carbs: 60, logged_at: storedLoggedAt }]
+        [mealType]: [{ id: 'food', carbs: 60, logged_at: storedLoggedAt }]
       },
       liveStatus: { percentage: 80 }
     } as any)
@@ -1405,6 +1425,27 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     )
 
     expect(progressed).toMatchObject({ planMealId: 'm1', planMealStatus: status, ...expected })
+  })
+
+  it('counts a ticked off meal whose food was imported once (CW-1495)', async () => {
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    const meal = {
+      id: 'm1',
+      date: new Date(at('00:00')),
+      windowType: 'PRE_WORKOUT#1',
+      status: 'DONE',
+      mealJson: { totals: { carbs: 90 } }
+    }
+
+    const [progressed] = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00')],
+      '08:30',
+      undefined,
+      [meal]
+    )
+
+    // 60 of its 90 g are logged: the other 30 g leave 10 g of the 100 g open
+    expect(progressed).toMatchObject({ actualCarbs: 60, unmetCarbs: 10 })
   })
 })
 

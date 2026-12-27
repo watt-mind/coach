@@ -187,6 +187,28 @@ describe('compared streams', () => {
     ])
   })
 
+  it('leaves out the time without a power meter, but no real zeros', async () => {
+    const { default: handler } =
+      await import('../../../../../../server/api/analytics/workout-comparison/streams.post')
+    const streams = { time: [0, 1, 2, 3], watts: [200, 0, 0, 180] }
+    mocks.findMany.mockResolvedValue(['a', 'b'].map((id) => ({ id, title: 'Ride', date: 0 })))
+    mocks.streams.mockResolvedValue(
+      new Map<string, object>([
+        ['a', { ...streams, extrasMeta: { powerReadings: { gaps: [[2, 2]] } } }],
+        ['b', streams]
+      ])
+    )
+    body = { comparison: { type: 'workouts', mode: 'stream', workoutIds: ['a', 'b'] } }
+
+    const { datasets } = await (handler as any)({})
+
+    expect(datasets.map((set: any) => set.data.map((point: any) => point.y))).toEqual([
+      [200, 0, 180],
+      [200, 0, 0, 180]
+    ])
+    expect(mocks.streams.mock.lastCall![1]).toEqual({ fields: ['extrasMeta'] })
+  })
+
   it('keeps the first and the last sample of a long recording', async () => {
     const { default: handler } =
       await import('../../../../../../server/api/analytics/workout-comparison/streams.post')

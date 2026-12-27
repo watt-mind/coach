@@ -10,11 +10,16 @@ import { tool } from 'ai'
 import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
+import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
+import { WORKOUT_LIMITS } from '../../../shared/workout-limits'
 import { isPlannedNote } from '../../../shared/planned-note'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
-import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
+import {
+  refreshCompletedDays,
+  refreshStoredFuelingPlans
+} from '../nutrition/refresh-stored-fueling'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
@@ -50,6 +55,7 @@ import {
 } from '../structured-workout-persistence'
 import { publishTaskRunStartedEvent } from '../task-run-events'
 import { hasActiveStructureGenerationRun } from '../structure-generation-run'
+import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 import {
   buildStructureGenerationMessage,
   enqueuePlannedWorkoutStructureGeneration,
@@ -134,6 +140,29 @@ async function readStructureChangedResult(userId: string, workoutId: string) {
 const readClock = (time: string | null | undefined) => {
   const [, hours, minutes] = time?.trim().match(/^(\d{1,2}):(\d{2})/) || []
   return hours && minutes ? `${hours.padStart(2, '0')}:${minutes}` : null
+}
+
+/** The workouts of a day that fit the title and start time of a move without a workout ID. */
+export async function findWorkoutsToReschedule(
+  userId: string,
+  date: Date,
+  args: { title_contains?: string; current_time_of_day?: string }
+) {
+  const candidates = await plannedWorkoutRepository.list(userId, {
+    startDate: date,
+    endDate: date,
+    limit: 50
+  })
+
+  const titleQuery = args.title_contains?.trim().toLowerCase()
+  return candidates.filter((candidate) => {
+    if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
+    // "" names the session without a start time.
+    return (
+      args.current_time_of_day === undefined ||
+      readClock(candidate.startTime) === readClock(args.current_time_of_day)
+    )
+  })
 }
 
 /** Refuses a move that was prepared for another date or start time than the workout has now. */
@@ -865,8 +894,13 @@ const trainingWeekLookupBaseSchema = z.object({
 
 const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
   .extend({
-    tss_target: z.number().int().min(0).optional(),
-    volume_target_minutes: z.number().int().min(0).optional(),
+    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS).optional(),
+    volume_target_minutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_WEEKLY_HOURS * 60)
+      .optional(),
     focus_key: z
       .string()
       .optional()
@@ -910,16 +944,19 @@ const requiresSeenSchedule = <T extends z.ZodTypeAny>(
 class StructureChanged extends Error {}
 
 async function saveStructureEdit(
+  userId: string,
   options: Parameters<typeof writeCanonicalPlannedWorkoutStructure>[0],
-  replaceGeneration?: { userId: string; revision: number }
+  replaceGeneration?: { revision: number }
 ) {
   try {
     return await prisma.$transaction(async (tx) => {
+      // A generation that starts now locks the same workout and runs in another order.
+      await lockUser(tx, userId)
       if (replaceGeneration) {
         const { count } = await tx.plannedWorkout.updateMany({
           where: {
             id: options.plannedWorkoutId,
-            userId: replaceGeneration.userId,
+            userId,
             structureRevision: replaceGeneration.revision
           },
           data: { generationRevision: { increment: 1 } }
@@ -930,7 +967,7 @@ async function saveStructureEdit(
       // Superseding a generation happens before the revision check. Roll it back on conflict.
       if (write.stale) throw new StructureChanged()
       return write
-    })
+    }, USER_LOCK_TRANSACTION)
   } catch (error) {
     if (error instanceof StructureChanged) return { stale: true as const, workout: undefined }
     throw error
@@ -982,6 +1019,27 @@ async function finishStructureEdit(
     return { updated, sync }
   } catch {
     return { updated, sync: { synced: false, sync_status: 'PENDING' as const } }
+  }
+}
+
+/** The multi-week plan, whose IDs the structure editor takes. A weekly plan has other ones. */
+async function readActiveTrainingPlan(userId: string) {
+  const plan = await trainingPlanRepository.getActive(userId, {
+    include: { blocks: { orderBy: { order: 'asc' } } }
+  })
+  if (!plan) return null
+
+  return {
+    id: plan.id,
+    name: plan.name || undefined,
+    blocks: plan.blocks.map((block) => ({
+      id: block.id,
+      name: block.name,
+      type: block.type,
+      order: block.order,
+      duration_weeks: block.durationWeeks,
+      primary_focus: block.primaryFocus
+    }))
   }
 }
 
@@ -1119,14 +1177,19 @@ export const planningTools = (
 
   get_current_plan: tool({
     description:
-      'Get the current active training plan with all details including daily workouts and weekly summary.',
+      'Get the current plan: this week with its daily workouts and summary (`plan`), and the active multi-week training plan with its blocks (`training_plan`).',
     inputSchema: z.object({}),
     execute: async () => {
-      const { plan, isCurrent } = await findWeeklyPlan(userId, getUserLocalDate(timezone))
+      const [{ plan, isCurrent }, trainingPlan] = await Promise.all([
+        findWeeklyPlan(userId, getUserLocalDate(timezone)),
+        readActiveTrainingPlan(userId)
+      ])
+      const training = trainingPlan ? { training_plan: trainingPlan } : {}
 
       if (!plan) {
         return {
-          message: 'No training plan found',
+          ...training,
+          message: trainingPlan ? 'No weekly plan found' : 'No training plan found',
           suggestion: 'Ask me to plan your week'
         }
       }
@@ -1134,6 +1197,7 @@ export const planningTools = (
       if (!isCurrent) {
         const week = await readLiveWeek(userId, plan)
         return {
+          ...training,
           message: `No weekly plan covers today. The last one ended on ${formatDateUTC(plan.weekEndDate)}.`,
           suggestion: 'Ask me to plan your week',
           last_plan: {
@@ -1151,6 +1215,7 @@ export const planningTools = (
       const week = await readLiveWeek(userId, plan)
 
       return {
+        ...training,
         plan: {
           id: plan.id,
           week_start: formatDateUTC(plan.weekStartDate),
@@ -1449,6 +1514,7 @@ export const planningTools = (
       const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
       const write = await saveStructureEdit(
+        userId,
         {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
@@ -1465,7 +1531,7 @@ export const planningTools = (
             expectedStructureRevision: structure_revision
           })
         },
-        replacesGeneration ? { userId, revision: existing.structureRevision } : undefined
+        replacesGeneration ? { revision: existing.structureRevision } : undefined
       )
       if (!write) {
         return refuseWrite({
@@ -1560,7 +1626,7 @@ export const planningTools = (
         const { canonical, sportSettings, refs, fallbackOrder, preservePlannedDuration } = prepared
 
         writing = true
-        const write = await saveStructureEdit({
+        const write = await saveStructureEdit(userId, {
           plannedWorkoutId: workout_id,
           source: 'MANUAL_EDIT',
           structure: canonical,
@@ -1621,7 +1687,7 @@ export const planningTools = (
         .positive()
         .max(1440)
         .describe('Planned duration in minutes'),
-      tss: z.number().min(0).optional().describe('Planned TSS'),
+      tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional().describe('Planned TSS'),
       intensity: z
         .string()
         .optional()
@@ -1886,7 +1952,7 @@ export const planningTools = (
         description: z.string().optional(),
         type: z.string().optional(),
         duration_minutes: z.number().int().positive().max(1440).optional(),
-        tss: z.number().min(0).optional(),
+        tss: z.number().min(0).max(WORKOUT_LIMITS.tss.max).optional(),
         generate_structure: z
           .boolean()
           .optional()
@@ -2026,24 +2092,7 @@ export const planningTools = (
         const parsedCurrentDate = parsePlanningDateInput('current_date', args.current_date, args)
         if ('error' in parsedCurrentDate) return parsedCurrentDate.error
 
-        const candidates = await plannedWorkoutRepository.list(userId, {
-          startDate: parsedCurrentDate.date,
-          endDate: parsedCurrentDate.date,
-          limit: 50
-        })
-
-        const titleQuery = args.title_contains?.trim().toLowerCase()
-        const filtered = candidates.filter((candidate) => {
-          if (titleQuery && !candidate.title.toLowerCase().includes(titleQuery)) return false
-          // "" names the session without a start time.
-          if (
-            args.current_time_of_day !== undefined &&
-            readClock(candidate.startTime) !== readClock(args.current_time_of_day)
-          ) {
-            return false
-          }
-          return true
-        })
+        const filtered = await findWorkoutsToReschedule(userId, parsedCurrentDate.date, args)
 
         if (filtered.length === 0) {
           return refuseWrite({
@@ -2314,6 +2363,11 @@ export const planningTools = (
             }
           )
         }
+        // The copy that shows again can be on another day.
+        const promotedDate = deleted?.promotedDate
+        if (promotedDate && promotedDate.getTime() !== existingWorkout.date.getTime()) {
+          await refreshCompletedDays(userId, [promotedDate], 'PlanningTools')
+        }
 
         return { success: true, message: 'Completed workout deleted.' }
       } catch (e2: any) {
@@ -2326,7 +2380,7 @@ export const planningTools = (
     description:
       'Modify the structure of the active training plan (add, remove, or resize training blocks).',
     inputSchema: z.object({
-      plan_id: z.string(),
+      plan_id: z.string().describe('`training_plan.id` from get_current_plan, not `plan.id`'),
       operations: z.array(
         z.object({
           type: z.enum(['ADD', 'UPDATE', 'DELETE']),

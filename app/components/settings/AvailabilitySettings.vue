@@ -283,7 +283,8 @@
 </script>
 
 <template>
-  <div class="divide-y divide-default border-t border-default">
+  <div class="divide-y divide-default border-t border-default" :inert="loading">
+    <!-- Inert during a save: it reloads the week, which would discard what was typed meanwhile -->
     <div v-for="day in availability" :key="day.dayOfWeek" class="px-4 py-3 sm:px-5">
       <div class="flex items-center gap-2">
         <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">

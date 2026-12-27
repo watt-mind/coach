@@ -338,7 +338,7 @@ export default defineEventHandler(async (event) => {
                   type: 'line',
                   scaleID: 'y',
                   value: Math.max(firstPower || 0, secondPower || 0),
-                  label: `Decoupling ${Math.abs(splitDecoupling * 100).toFixed(1)}%`,
+                  label: `Decoupling ${(splitDecoupling * 100).toFixed(1)}%`,
                   borderColor: 'amber',
                   borderDash: [4, 4]
                 }
@@ -377,6 +377,7 @@ export default defineEventHandler(async (event) => {
           {
             label: 'Recovery Cost',
             type: 'line',
+            yAxisID: 'y',
             data: surges.map((surge) => surge.cost_avg_power)
           }
         ],
@@ -439,7 +440,10 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const hrRecovery = calculateHeartRateRecovery(slicedTime, slicedHr)
+    // A score whose inputs were not recorded is unknown, not perfect or zero.
+    const hrRecovery = hasSensor(heartrate, rawStreams.heartrate)
+      ? calculateHeartRateRecovery(slicedTime, slicedHr)
+      : null
     const coasting = calculateCoastingStats(
       slicedTime,
       measuredWatts,
@@ -447,26 +451,27 @@ export default defineEventHandler(async (event) => {
       slicedVelocity,
       hasCadence
     )
-    const durabilityScore = clampScore(
-      100 - Math.max(0, (calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr) || 0) * 900)
-    )
-    const controlScore = clampScore(100 - Math.max(0, ((workout.variabilityIndex || 1) - 1) * 220))
-    const efficiencyScore = clampScore(
-      Math.max(
-        0,
-        ((workout.powerHrRatio ||
-          workout.efficiencyFactor ||
-          (workout.averageWatts || 0) / Math.max(1, workout.averageHr || 0)) -
-          1.1) *
-          90
-      )
-    )
-    const punchScore = clampScore(
-      // Stored in joules; 20 kJ, about what an athlete has above FTP, fills the score.
-      (workout.workAboveFtp || 0) / 200 +
-        ((workout.normalizedPower || 0) / Math.max(1, workout.averageWatts || 1) - 1) * 120
-    )
-    const recoveryScore = clampScore((hrRecovery?.drops || 0) * 2.5)
+    const decoupling = calculateAerobicDecoupling(slicedTime, slicedWatts, slicedHr)
+    const durabilityScore =
+      decoupling === null ? null : clampScore(100 - Math.max(0, decoupling * 900))
+    const controlScore = workout.variabilityIndex
+      ? clampScore(100 - Math.max(0, (workout.variabilityIndex - 1) * 220))
+      : null
+    const powerPerBeat =
+      workout.powerHrRatio ||
+      workout.efficiencyFactor ||
+      (workout.averageWatts && workout.averageHr ? workout.averageWatts / workout.averageHr : null)
+    const efficiencyScore = powerPerBeat ? clampScore(Math.max(0, (powerPerBeat - 1.1) * 90)) : null
+    const surplus =
+      workout.normalizedPower && workout.averageWatts
+        ? (workout.normalizedPower / Math.max(1, workout.averageWatts) - 1) * 120
+        : null
+    const punchScore =
+      workout.workAboveFtp == null && surplus === null
+        ? null
+        : // Stored in joules; 20 kJ, about what an athlete has above FTP, fills the score.
+          clampScore((workout.workAboveFtp || 0) / 200 + (surplus ?? 0))
+    const recoveryScore = hrRecovery ? clampScore((hrRecovery.drops || 0) * 2.5) : null
     const pedalingScore = canTellCoasting ? clampScore(100 - coasting.percentTime * 2.4) : null
 
     return {

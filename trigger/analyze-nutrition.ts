@@ -376,10 +376,17 @@ export async function runAnalyzeNutrition(
       throw new AbortTaskRunError('Nutrition record not found')
     }
 
-    if (payload.source === 'AUTOMATIC' && !(await userAllowsAutomaticAi(nutrition.userId))) {
-      logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
-      await endWithStatus('NOT_STARTED')
-      return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+    if (payload.source === 'AUTOMATIC') {
+      if (!(await userAllowsAutomaticAi(nutrition.userId))) {
+        logger.log('Skipping nutrition analysis: AI permission withdrawn', { nutritionId })
+        await endWithStatus('NOT_STARTED')
+        return { success: true, skipped: true, reason: 'AI_PERMISSION_WITHDRAWN' }
+      }
+      // Turned off while the run was waiting.
+      if (!(await getUserAiSettings(nutrition.userId)).aiAutoAnalyzeNutrition) {
+        await endWithStatus('NOT_STARTED')
+        return { success: true, skipped: true, reason: 'TURNED_OFF' }
+      }
     }
 
     const timezone = await getUserTimezone(nutrition.userId)

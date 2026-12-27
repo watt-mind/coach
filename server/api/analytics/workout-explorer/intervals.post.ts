@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
         title: true,
         type: true,
         date: true,
+        rawJson: true,
         user: { select: { name: true, timezone: true } }
       }
     }
@@ -55,7 +56,7 @@ export default defineEventHandler(async (event) => {
 
   const requiredSeries: WorkoutStreamSeriesField[] =
     analysis.field === 'avgPower'
-      ? ['lapSplits', 'time', 'distance', 'watts']
+      ? ['lapSplits', 'time', 'distance', 'watts', 'extrasMeta']
       : analysis.field === 'avgHr'
         ? ['lapSplits', 'time', 'distance', 'heartrate']
         : ['lapSplits', 'time', 'distance']

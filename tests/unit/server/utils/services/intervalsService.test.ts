@@ -18,7 +18,8 @@ import {
   fetchIntervalsPlannedWorkouts,
   fetchIntervalsActivityStreams,
   fetchIntervalsAthleteProfile,
-  computeElevationGainFromAltitudeStream
+  computeElevationGainFromAltitudeStream,
+  buildIntervalsWorkoutUpdate
 } from '../../../../../server/utils/intervals'
 import { athleteMetricsService } from '../../../../../server/utils/athleteMetricsService'
 import { workoutRepository } from '../../../../../server/utils/repositories/workoutRepository'
@@ -86,7 +87,7 @@ vi.mock('../../../../../server/utils/intervals', () => ({
     type: activity.type || 'Other',
     durationSec: activity.moving_time || 0
   })),
-  buildIntervalsWorkoutUpdate: vi.fn(() => ({ update: 'only what was sent' })),
+  buildIntervalsWorkoutUpdate: vi.fn((..._args: any[]) => ({ update: 'only what was sent' })),
   normalizeIntervalsWellness: vi.fn(),
   normalizeIntervalsPlannedWorkout: vi.fn(),
   normalizeIntervalsCalendarNote: vi.fn(),
@@ -239,14 +240,15 @@ describe('IntervalsService ACTIVITY_UPDATED', () => {
   })
 
   it('changes only the values that were sent for a stored workout (CW-1222)', async () => {
-    vi.mocked(workoutRepository.getByExternalId).mockResolvedValueOnce({ id: 'w-1' } as any)
     vi.mocked(workoutRepository.upsert).mockResolvedValue({ record: { id: 'w-1' } } as any)
     await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_UPDATED', {
       activity: { id: 'i123', type: 'Run', start_date: '2026-01-21T19:11:43Z' }
     })
-    expect(vi.mocked(workoutRepository.upsert).mock.calls[0]![4]).toEqual({
-      update: 'only what was sent'
-    })
+    const update = vi.mocked(workoutRepository.upsert).mock.calls[0]![4] as (stored: any) => any
+    // Built from the workout as it is stored under the lock
+    const stored = { id: 'w-1', tags: ['local:new'] }
+    expect(update(stored)).toEqual({ update: 'only what was sent' })
+    expect(vi.mocked(buildIntervalsWorkoutUpdate).mock.lastCall![2]).toBe(stored)
   })
 
   it('does not sync activity streams inline on webhook when stream_types are present', async () => {
@@ -724,6 +726,27 @@ describe('IntervalsService CALENDAR_UPDATED', () => {
     deleteSpy.mockRestore()
   })
 
+  it('deletes nothing that the athlete does not synchronize', async () => {
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      ingestWorkouts: false,
+      settings: { importPlannedWorkouts: false }
+    } as any)
+    const deletions = [
+      vi.spyOn(IntervalsService, 'deletePlannedWorkouts').mockResolvedValue(undefined as any),
+      vi.spyOn(IntervalsService, 'deleteActivity').mockResolvedValue(undefined as any)
+    ]
+
+    await IntervalsService.processWebhookEvent(userId, 'CALENDAR_UPDATED', {
+      deleted_events: [{ id: 102317301 }]
+    })
+    await IntervalsService.processWebhookEvent(userId, 'ACTIVITY_DELETED', { id: 'i1' })
+
+    for (const deletion of deletions) {
+      expect(deletion).not.toHaveBeenCalled()
+      deletion.mockRestore()
+    }
+  })
+
   it('does not refresh Intervals sport settings during calendar webhook import', async () => {
     const syncProfileSpy = vi.spyOn(IntervalsService, 'syncProfile').mockResolvedValue({} as any)
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
@@ -989,7 +1012,7 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
 
     expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(count)
     expect(vi.mocked(workoutRepository.markAnalysisOutdated).mock.calls).toEqual(
-      hadPower ? [] : [[workoutId, ['COMPLETED']]]
+      hadPower ? [] : [[workoutId, ['COMPLETED'], prisma]]
     )
   })
 
@@ -1032,7 +1055,11 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
         }
       })
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
-      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(
+        workoutId,
+        undefined,
+        prisma
+      )
       expect(workoutStreamRepository.upsert).toHaveBeenCalledBefore(
         vi.mocked(recalculateDerivedTSS)
       )
@@ -1045,7 +1072,11 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
       await replaceRecording({ averageWatts: 250, maxWatts: 250, normalizedPower: 250 })
       expect(recalculateDerivedTSS).toHaveBeenCalledWith(workoutId, userId)
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
-      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(
+        workoutId,
+        undefined,
+        prisma
+      )
     })
 
     it('leaves nothing outdated that a repeated sync misses when it stops after the streams', async () => {
@@ -1055,7 +1086,11 @@ describe('IntervalsService syncActivityStream activity-specific zones', () => {
 
       expect(workoutStreamRepository.upsert).toHaveBeenCalledOnce()
       expect(prisma.planAdherence.deleteMany).toHaveBeenCalledTimes(1)
-      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(workoutId)
+      expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledWith(
+        workoutId,
+        undefined,
+        prisma
+      )
       // The repeated sync replaces a load that is marked as an estimate
       const saved = vi.mocked(prisma.workout.update).mock.calls[0]![0].data as any
       expect(saved.tssEstimate).toBe(40)
@@ -1477,6 +1512,16 @@ describe('IntervalsService import with missing sport zones', () => {
     await IntervalsService.syncPlannedWorkouts('user-1', new Date(), new Date()).catch(() => {})
     return vi.mocked(sportSettingsRepository.upsertSettings).mock.calls
   }
+
+  it('fills in a missing indoor FTP (CW-1501)', async () => {
+    const indoor = { source: 'intervals', externalId: 'indoor', types: ['VirtualRide'], ftp: 230 }
+    const calls = await importPlannedRun(
+      [{ id: 'sv', ...indoor }],
+      ['VirtualRide'],
+      [{ ...indoor, indoorFtp: 200 }]
+    )
+    expect(calls).toEqual([['user-1', [{ id: 'sv', indoorFtp: 200 }]]])
+  })
 
   it('stores only the sport that is missing', async () => {
     const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)

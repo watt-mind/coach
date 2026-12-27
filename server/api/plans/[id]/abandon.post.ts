@@ -1,5 +1,6 @@
 import { requireAuth } from '../../../utils/auth-guard'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { getUserLocalDate, getUserTimezone } from '../../../utils/date'
 import {
   clearFuturePlanWorkouts,
@@ -63,6 +64,11 @@ export default defineEventHandler(async (event) => {
     return { success: true, message: 'Plan is no longer a draft', deletedWorkouts: 0 }
   }
 
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await processQueuedRemovals(result.queuedRemovals)
   await refreshStoredFuelingPlans(userId, removedDates, 'PlanAbandon')
 

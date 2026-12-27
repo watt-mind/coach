@@ -44,9 +44,14 @@ export function generateGPX(
     <trkseg>`
 
   // Track Points
+  let missing = 0
+  let segmentHasPoints = false
   for (let i = 0; i < latlngs.length; i++) {
     const point = latlngs[i]
-    if (!point || point.length < 2) continue
+    if (!point || point.length < 2) {
+      missing++
+      continue
+    }
 
     const lat = point[0]
     const lon = point[1]
@@ -56,8 +61,19 @@ export function generateGPX(
       typeof lon !== 'number' ||
       !Number.isFinite(lon)
     ) {
+      missing++
       continue
     }
+
+    // A new segment, so that no reader draws a line across the gap. A single lost point is none:
+    // recordings with a position in every other sample would fall apart into single points.
+    if (missing > 1 && segmentHasPoints) {
+      gpx += `
+    </trkseg>
+    <trkseg>`
+    }
+    missing = 0
+    segmentHasPoints = true
 
     const sample = gpsSampleIndices?.[i] ?? i
     const elapsedSec = timeStream?.[sample]
@@ -91,8 +107,9 @@ export function generateGPX(
         <extensions>`
 
       if (hasPower) {
+        // No namespace of its own, against the schema: the plain name is the one Intervals.icu reads
         gpx += `
-          <power>${power}</power>`
+          <power>${Math.max(0, Math.round(power))}</power>`
       }
 
       if (hasHr) {

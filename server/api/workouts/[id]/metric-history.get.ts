@@ -2,28 +2,32 @@ import { readAverageSpeed } from '../../../../shared/units'
 import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
-import { getEffectiveTss, getStressScoreUnit } from '../../../../shared/training-load'
+import {
+  getEffectiveTss,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
 import { getCanonicalActivityType, storedSportTypes } from '../../../../app/utils/activity-types'
 
-const SESSION_SUMMARY_METRIC_KEYS = new Set([
-  'elapsed time',
-  'timer time',
-  'total distance',
-  'total ascent',
-  'total descent',
-  'total calories',
-  'training stress score'
-])
+/** Where the FIT session summary holds each of these metrics. */
+const SESSION_SUMMARY_FIELDS: Record<string, string> = {
+  'elapsed time': 'totalElapsedTime',
+  'timer time': 'totalTimerTime',
+  'total distance': 'totalDistance',
+  'total ascent': 'totalAscent',
+  'total descent': 'totalDescent',
+  'total calories': 'totalCalories',
+  'training stress score': 'trainingStressScore'
+}
 
 const METRIC_HISTORY_WORKOUT_SELECT = {
   id: true,
   date: true,
   title: true,
   type: true,
-  source: true,
   durationSec: true,
   distanceMeters: true,
   elevationGain: true,
@@ -43,7 +47,6 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   polarizationIndex: true,
   lrBalance: true,
   strainScore: true,
-  hrLoad: true,
   workAboveFtp: true,
   wBalDepletion: true,
   wPrime: true,
@@ -54,12 +57,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   rpe: true,
   sessionRpe: true,
   feel: true,
-  trimp: true,
   avgTemp: true,
-  trainingLoad: true,
-  tss: true,
-  manuallyEditedFields: true,
-  tssEstimate: true,
+  ...WORKOUT_LOAD_SELECT,
   intensity: true,
   calories: true,
   kilojoules: true
@@ -76,14 +75,12 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   const sessionSummary = workout?.streams?.extrasMeta?.sessionSummary
   if (!sessionSummary || typeof sessionSummary !== 'object') return null
 
-  if (key === 'elapsed time') return Number(sessionSummary.totalElapsedTime) || null
-  if (key === 'timer time') return Number(sessionSummary.totalTimerTime) || null
-  if (key === 'total distance') return Number(sessionSummary.totalDistance) || null
-  if (key === 'total ascent') return Number(sessionSummary.totalAscent) || null
-  if (key === 'total descent') return Number(sessionSummary.totalDescent) || null
-  if (key === 'total calories') return Number(sessionSummary.totalCalories) || null
-  if (key === 'training stress score') return Number(sessionSummary.trainingStressScore) || null
-  return null
+  const field = SESSION_SUMMARY_FIELDS[key]
+  const value = field ? sessionSummary[field] : null
+  // A device writes a load of 0 when it had nothing to work it out from
+  if (key === 'training stress score') return Number(value) || null
+  // A recorded 0, such as no climbing, is a value
+  return value === null || value === undefined ? null : Number(value)
 }
 
 function extractMetricValue(workout: any, metricKey: string): number | null {
@@ -253,7 +250,7 @@ export default defineEventHandler(async (event) => {
     ...new Map([...latestRecords, ...periodRecords].map((record) => [record.id, record])).values()
   ]
 
-  const needsSessionSummary = SESSION_SUMMARY_METRIC_KEYS.has(normalizeMetricKey(metricKey))
+  const needsSessionSummary = normalizeMetricKey(metricKey) in SESSION_SUMMARY_FIELDS
   const extrasMetaByWorkoutId =
     needsSessionSummary && candidateRecords.length > 0
       ? await workoutStreamRepository.findExtrasMetaByWorkoutIds(

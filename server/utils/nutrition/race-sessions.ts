@@ -3,6 +3,7 @@ import { eventDayCount } from '../../../shared/event-dates'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { raceSport } from '../../../shared/race-plan'
 import { isWholeSession, sportFamily } from '../../../shared/sport-family'
+import { mayLackStartTime } from '../../../shared/undated-start'
 import {
   formatDateUTC,
   getEndOfLocalDateUTC,
@@ -185,7 +186,7 @@ export async function loadRaceSessions(
             lte: getEndOfLocalDateUTC(timezone, lastKey)
           }
         },
-        select: { id: true, date: true, type: true, durationSec: true }
+        select: { id: true, date: true, type: true, durationSec: true, externalId: true }
       })
     ])
 
@@ -211,9 +212,11 @@ export async function loadRaceSessions(
     }
     const plannedStart = (plan: (typeof planned)[number]) =>
       plan.startTime ? getWorkoutDate({ ...plan, source: 'planned' }, timezone) : null
-    // Midnight UTC is a recording without a time
-    const recordedStart = ({ date }: { date: Date }) =>
-      date.getTime() % DAY_MS === 0 ? null : date.getTime()
+    // Only an old hand-made entry can hold its day at midnight UTC instead of a time
+    const recordedStart = (workout: { date: Date; externalId: string | null }) =>
+      mayLackStartTime(workout) && workout.date.getTime() % DAY_MS === 0
+        ? null
+        : workout.date.getTime()
 
     // A session stands for one race only: the one that it has been counted for
     const taken = new Map<object, (typeof races)[number]>()

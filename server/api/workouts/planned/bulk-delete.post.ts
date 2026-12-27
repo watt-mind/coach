@@ -2,6 +2,7 @@ import { z } from 'zod/v3'
 import type { Prisma } from '@prisma/client'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import { keepGoalDeadlines } from '../../../utils/goal-deadlines'
 import { isIntervalsEventId } from '../../../utils/intervals'
 import { formatDateUTC, getUserLocalDate, getUserTimezone } from '../../../utils/date'
@@ -269,6 +270,11 @@ export default defineEventHandler(async (event) => {
       },
       USER_LOCK_TRANSACTION
     )
+    await publishActivityEvent(userId, {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
     await processQueuedRemovals(deletedWorkouts.queued + queuedRaces)
 
     await refreshStoredFuelingPlans(userId, removedDates, 'PlannedBulkDelete')

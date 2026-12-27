@@ -30,6 +30,14 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+const lateStreams = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../server/utils/services/pbDetectionService', () => ({
+  pbDetectionService: { detectFromSavedStreams: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/services/thresholdDetectionService', () => ({
+  thresholdDetectionService: { detectFromLateStreams: lateStreams }
+}))
+
 /** Flattened SQL text of the Nth prisma.$queryRaw call. */
 function rawSqlOf(callIndex: number): string {
   const arg = vi.mocked(prisma.$queryRaw).mock.calls[callIndex]![0] as unknown as { sql: string }
@@ -301,6 +309,17 @@ describe('workoutStreamRepository', () => {
       workoutStreamV2.upsert.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict)
       await expect(workoutStreamRepository.upsert('workout-1', {})).rejects.toBe(conflict)
       expect(workoutStreamV2.upsert).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['the first recording', [], [0, 1], 1],
+      ['a recording that was there', [{ workoutId: 'w', hasData: true }], [0, 1], 0],
+      ['an empty recording', [], [], 0]
+    ])('looks for thresholds after %s', async (_name, stored, time, checks) => {
+      vi.mocked(prisma.$queryRaw).mockResolvedValue(stored)
+      await workoutStreamRepository.upsert('w', { time, watts: time.map(() => 300) })
+      vi.mocked(prisma.$queryRaw).mockReset()
+      expect(lateStreams).toHaveBeenCalledTimes(checks)
     })
 
     it('uses scalar workoutId and minimal select on upsert', async () => {

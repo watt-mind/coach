@@ -54,7 +54,7 @@ vi.mock('../../../../server/utils/repositories/userRepository', () => ({
 }))
 
 it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike'])(
-  'uses general FTP for %s power load and planned exports',
+  'uses general FTP for %s power load, and gives it no bike-only file',
   async (type) => {
     state.run = { isDefault: true, ftp: 250 }
     const workout = { ...run, type, durationSec: 7200, normalizedPower: null, intensity: null }
@@ -67,7 +67,9 @@ it.each(['Triathlon', 'Duathlon', 'Multisport', 'Aquabike'])(
     expect(resolveWorkoutExportContext({ type, liveUserFtp: 250 }).ftp).toBe(250)
     const structure = { steps: [{ durationSeconds: 600, power: { value: 200, units: 'w' } }] }
     for (const format of ['zwo', 'rouvy', 'mrc', 'erg'] as const) {
-      expect(validateCanonicalForDestination(structure, type, format)).toEqual([])
+      expect(validateCanonicalForDestination(structure, type, format)).toMatchObject([
+        { reason: 'ride_only' }
+      ])
     }
   }
 )

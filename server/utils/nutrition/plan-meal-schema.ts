@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseQuantity } from '../../../shared/meal-share'
 
 // mealJson flows untouched into grocery aggregation, dashboards, and reconciliation, so the
 // shape is validated here while unknown extra fields still pass through.
@@ -31,3 +32,16 @@ export const planMealSchema = z
     ingredients: z.array(ingredientSchema).optional()
   })
   .passthrough()
+
+/** Whether a meal from the chat model has a name and at least one readable nutrition value. */
+export function isUsablePlanMeal(meal: unknown) {
+  const parsed = planMealSchema.safeParse(meal)
+  if (!parsed.success) return false
+  const { title, name, totals, ...rest } = parsed.data as Record<string, any>
+  const values = { ...rest, ...totals }
+  return (
+    !!(title?.trim() || name?.trim()) &&
+    (['kcal', 'calories'].some((field) => parseQuantity(values[field], 'kcal') !== null) ||
+      ['carbs', 'protein', 'fat'].some((field) => parseQuantity(values[field], 'g') !== null))
+  )
+}

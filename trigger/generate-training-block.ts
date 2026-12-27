@@ -24,6 +24,8 @@ import {
   loadInterruptions,
   namesDay
 } from '../server/utils/plans/interruptions'
+import { calendarDaysBetween } from '../shared/event-dates'
+import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
 import { userReportsQueue } from './queues'
@@ -58,6 +60,8 @@ import type { TaskAttemptContext } from '../server/utils/task-retry'
 import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
 import { takeActivationUnit } from '../server/utils/plans/activation-allowance'
 import { describeRecoveryRhythm } from '../server/utils/plans/week-targets'
+import { sessionLoad } from '../server/utils/plans/session-load'
+import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
@@ -276,16 +280,20 @@ export async function runGenerateTrainingBlock(
           date: true,
           title: true,
           type: true,
+          category: true,
           durationSec: true,
           startTime: true,
           tss: true,
           completed: true,
-          completionStatus: true
+          completionStatus: true,
+          completedWorkouts: RECORDINGS
         }
       })
     : []
 
+  // A note stays as well, but takes no training day.
   const anchoredIds = anchoredWorkouts.map((w) => w.id)
+  const anchoredSessions = anchoredWorkouts.filter((w) => !isPlannedNote(w))
 
   // Fetch latest athlete profile
   const athleteProfileReport = await prisma.report.findFirst({
@@ -374,7 +382,7 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   let calendarContext = ''
 
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
-  const anchoredDays = new Set(anchoredWorkouts.map((w) => formatDateUTC(w.date)))
+  const anchoredDays = new Set(anchoredSessions.map((w) => formatDateUTC(w.date)))
   const blockEnd = new Date(currentCursor.getTime() + (block.durationWeeks * 7 - 1) * 86400000)
   const eventDays = await loadEventDays(prisma, userId, currentCursor, blockEnd)
   const isRaceFree = (day: Date) =>
@@ -522,11 +530,15 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
   const events = goal?.events ?? []
+  // A plan made by its length ends right after its last week, which is the date of no goal.
+  const { startDate: planStart, targetDate: planEnd } = block.plan
+  const endsByLength =
+    planStart && planEnd && calendarDaysBetween(planStart, planEnd) === totalPlanWeeks * 7
+  const planGoalDate = endsByLength ? null : planEnd
   // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
   const raceDate =
-    goal?.eventDate ??
-    (goal?.type === 'EVENT' ? (goal.targetDate ?? block.plan.targetDate) : undefined)
-  const deadline = goal?.targetDate ?? block.plan.targetDate
+    goal?.eventDate ?? (goal?.type === 'EVENT' ? (goal.targetDate ?? planGoalDate) : undefined)
+  const deadline = goal?.targetDate ?? planGoalDate
   const hasRace = events.length > 0 || Boolean(raceDate)
   let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
   if (events.length > 0) eventsList = events.map((e) => `- ${describeRace(e)}`).join('\n')
@@ -670,8 +682,8 @@ ${availabilitySummary || 'No availability set - assume flexible schedule'}
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
 ${
-  anchoredWorkouts.length > 0
-    ? anchoredWorkouts
+  anchoredSessions.length > 0
+    ? anchoredSessions
         .map(
           (w) =>
             `- ${formatDateUTC(w.date)}: ${w.title} (${w.type}, ${Math.round((w.durationSec || 0) / 60)}min) - KEEP THIS.`
@@ -782,7 +794,7 @@ Return valid JSON matching the schema provided.`
       tssTarget: original?.tssTarget ?? null,
       isRecovery: original?.isRecovery,
       allowedDaysOfWeek: original && isRestWeek(original) ? [] : freeDays.map((d) => d.getUTCDay()),
-      ...lockedLoad(anchoredWorkouts, schedule, userLocalToday),
+      ...lockedLoad(anchoredSessions, schedule, userLocalToday),
       allowsRest:
         schedule.validDays.filter(
           (d) => isRaceFree(d) && !isIllOrInjured(formatDateUTC(d), interruptions)
@@ -867,6 +879,7 @@ Return valid JSON matching the schema provided.`
     tss: number | null
     completed: boolean | null
     completionStatus: string | null
+    completedWorkouts?: Recording[]
     externalId: string
     category: string | null
   }> = []
@@ -1017,7 +1030,8 @@ Return valid JSON matching the schema provided.`
               completed: true,
               completionStatus: true,
               externalId: true,
-              category: true
+              category: true,
+              completedWorkouts: RECORDINGS
             }
           })
           const historyRaceIds = await findRaceIds(
@@ -1105,10 +1119,12 @@ Return valid JSON matching the schema provided.`
                 id: true,
                 date: true,
                 type: true,
+                category: true,
                 durationSec: true,
                 tss: true,
                 completed: true,
-                completionStatus: true
+                completionStatus: true,
+                completedWorkouts: RECORDINGS
               }
             })
           : []
@@ -1151,7 +1167,9 @@ Return valid JSON matching the schema provided.`
           !currentEventDays.has(formatDateUTC(day)) &&
           !isIllOrInjured(formatDateUTC(day), currentNotes) &&
           !isUnavailable(day, currentAvailability) &&
-          !currentAnchors.some((anchor) => formatDateUTC(anchor.date) === formatDateUTC(day))
+          !currentAnchors.some(
+            (anchor) => !isPlannedNote(anchor) && formatDateUTC(anchor.date) === formatDateUTC(day)
+          )
 
         // The answer was checked against the weeks from before the generation. It must also fit
         // the targets and the sessions that the athlete has changed or moved meanwhile. A race is
@@ -1160,12 +1178,17 @@ Return valid JSON matching the schema provided.`
         const lockedNow = [
           ...currentAnchors,
           ...keptWorkouts.filter(({ id }) => !currentAnchors.some((anchor) => anchor.id === id))
-        ].filter(({ id }) => anchoredIds.includes(id) || !keptRaceIds.has(id))
+        ].filter(
+          (workout) =>
+            !isPlannedNote(workout) &&
+            (anchoredIds.includes(workout.id) || !keptRaceIds.has(workout.id))
+        )
         // Don't prescribe again what the athlete already did or skipped that day.
         const isAlreadyDone = (day: Date, type: string) =>
           keptWorkouts.some(
             (kept) =>
               kept.managedBy !== 'USER' &&
+              !isPlannedNote(kept) &&
               kept.type === type &&
               formatDateUTC(kept.date) === formatDateUTC(day)
           )
@@ -1357,6 +1380,14 @@ Return valid JSON matching the schema provided.`
   }
 }
 
+/** What was recorded for a session. */
+const RECORDINGS = {
+  where: { isDuplicate: false },
+  select: { durationSec: true, ...WORKOUT_LOAD_SELECT }
+} as const
+
+type Recording = WorkoutLoad & { durationSec: number }
+
 /** What the sessions that stay in a week take of its targets. */
 function lockedLoad(
   workouts: Array<{
@@ -1366,6 +1397,7 @@ function lockedLoad(
     tss: number | null
     completed: boolean | null
     completionStatus: string | null
+    completedWorkouts?: Recording[]
   }>,
   week: { startDate: Date; endDate: Date },
   today: Date
@@ -1374,14 +1406,17 @@ function lockedLoad(
   const lastDay = formatDateUTC(week.endDate)
   const locked = workouts.filter((w) => {
     const day = formatDateUTC(w.date)
-    if (w.type === 'Rest' || day < firstDay || day > lastDay) return false
+    if (day < firstDay || day > lastDay) return false
+    if (w.completedWorkouts?.length) return true
+    if (w.type === 'Rest') return false
     if (w.completed || w.completionStatus === 'COMPLETED') return true
     // One that was skipped, or missed on a past day, adds nothing to the week.
     return w.date >= today && w.completionStatus !== 'SKIPPED'
   })
+  const loads = locked.map(sessionLoad)
   return {
-    lockedMinutes: Math.round(locked.reduce((sum, w) => sum + (w.durationSec || 0), 0) / 60),
-    lockedTss: locked.reduce((sum, w) => sum + (w.tss || 0), 0)
+    lockedMinutes: Math.round(loads.reduce((sum, load) => sum + load.seconds, 0) / 60),
+    lockedTss: loads.reduce((sum, load) => sum + load.budgetTss, 0)
   }
 }
 

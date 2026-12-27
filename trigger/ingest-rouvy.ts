@@ -144,7 +144,13 @@ export const ingestRouvyTask = task({
           overlapWindow(date, durationSec, 60)
         )
         const existingHighPriority = overlaps.find(
-          (existing) => !areConsecutiveSports(existing, { date, durationSec, type: 'VirtualRide' })
+          (existing) =>
+            !areConsecutiveSports(existing, {
+              date,
+              durationSec,
+              distanceMeters: activity.distanceMeters,
+              type: 'VirtualRide'
+            })
         )
 
         if (existingHighPriority) {

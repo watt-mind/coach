@@ -48,3 +48,21 @@ describe('PATCH /api/checkin/:id', () => {
     )
   })
 })
+
+describe('PATCH /api/checkin/:id from an editor without the list it was opened with', () => {
+  it('keeps an answer given elsewhere when that editor removes another question', async () => {
+    vi.clearAllMocks()
+    vi.mocked(dailyCheckinRepository.findById).mockResolvedValue({
+      id: 'c1',
+      userId: 'user-1',
+      status: 'COMPLETED',
+      questions: stored
+    } as any)
+
+    await patch({ questions: [{ id: 'a', text: 'Rested?', answer: null }] })
+
+    expect(vi.mocked(dailyCheckinRepository.update).mock.calls[0]![1].questions).toEqual([
+      stored[0]
+    ])
+  })
+})

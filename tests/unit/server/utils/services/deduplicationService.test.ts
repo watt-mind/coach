@@ -25,7 +25,7 @@ vi.mock('../../../../../server/utils/db', () => ({
 }))
 
 vi.mock('../../../../../server/utils/repositories/workoutRepository', () => ({
-  workoutRepository: { markAnalysisOutdated: vi.fn() }
+  workoutRepository: { markAnalysisOutdated: vi.fn(), announceUpdate: vi.fn() }
 }))
 
 vi.mock('../../../../../server/utils/date', () => ({
@@ -70,6 +70,63 @@ describe('deduplicationService.areDuplicates', () => {
         workout('strava', type, time)
       )
     ).toBe(expected)
+  })
+
+  it.each([
+    ['two rides of clearly different distances back to back', '08:05:00', 2500, 'strava', false],
+    ['the same distance after a clock that is wrong', '08:05:00', 2060, 'strava', true],
+    ['a distance that differs during the first ride', '08:03:00', 2500, 'strava', true],
+    ['a missing distance', '08:05:00', null, 'strava', true],
+    ['an entry logged by hand', '08:05:00', 2500, 'manual', true]
+  ])('compares short rides: %s', (_name, time, distanceMeters, source, expected) => {
+    const first = {
+      id: 'a',
+      source: 'intervals',
+      externalId: 'a',
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters: 2000,
+      date: new Date('2026-05-03T08:00:00Z')
+    }
+    const second = {
+      ...first,
+      id: 'b',
+      source,
+      externalId: 'b',
+      distanceMeters,
+      date: new Date(`2026-05-03T${time}Z`)
+    }
+    expect(deduplicationService.areDuplicates(first, second)).toBe(expected)
+    expect(deduplicationService.areDuplicates(second, first)).toBe(expected)
+  })
+
+  it('leaves a copy hidden that would count as another activity now', () => {
+    const ride = (id: string, source: string, minute: number, distanceMeters: number) => ({
+      id,
+      source,
+      externalId: id,
+      type: 'Ride',
+      durationSec: 240,
+      distanceMeters,
+      date: new Date(Date.UTC(2026, 4, 3, 8, minute)),
+      isDuplicate: false,
+      duplicateOf: null as string | null
+    })
+    const hidden = (copy: ReturnType<typeof ride>) => ({
+      ...copy,
+      isDuplicate: true,
+      duplicateOf: 'shown'
+    })
+    const shown = ride('shown', 'intervals', 0, 2000)
+    const groups = deduplicationService.findDuplicateGroups([
+      shown,
+      hidden(ride('other', 'strava', 5, 2500)),
+      hidden(ride('other-copy', 'garmin', 5, 2500))
+    ])
+    for (const { bestWorkoutId, keepWinnerHidden, toShow } of groups) {
+      expect(bestWorkoutId === 'shown' || keepWinnerHidden).toBe(true)
+      expect(toShow ?? []).toEqual([])
+    }
   })
 
   describe('sessions of one FIT file', () => {
@@ -834,6 +891,7 @@ function createTransactionDouble(liveWorkoutIds: string[]) {
 
   const tx = {
     $queryRaw: vi.fn(async () => []),
+    planAdherence: prisma.planAdherence,
     plannedWorkout: {
       update: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 }))
@@ -1071,7 +1129,25 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
     const { run } = await merge({ averageHr: 150 }, {}, true)
     await run()
-    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith('a')
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledExactlyOnceWith(
+      'a',
+      undefined,
+      expect.anything()
+    )
+  })
+
+  it.each([
+    ['a new copy', {}, 1],
+    ['a copy that was merged before', { isDuplicate: true, duplicateOf: 'a' }, 0]
+  ])('goes when an estimate gives way to the load of %s: %#', async (_name, copy, count) => {
+    vi.mocked(workoutRepository.markAnalysisOutdated).mockClear()
+    const { run } = await merge(
+      { averageHr: 150, tss: 36, tssEstimate: 36 },
+      { tss: 70, trainingLoad: null, ...copy }
+    )
+    await run()
+    expect(discarded()).toHaveLength(count)
+    expect(workoutRepository.markAnalysisOutdated).toHaveBeenCalledTimes(count)
   })
 
   it('goes when a copy brings power, but not again for the same data', async () => {
@@ -2637,7 +2713,8 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
           update: vi.fn()
         },
         workoutExercise: { count: vi.fn(async () => 0), updateMany: vi.fn() },
-        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) }
+        personalBest: { updateMany: vi.fn(async () => ({ count: 0 })) },
+        planAdherence: prisma.planAdherence
       })
     )
     vi.spyOn(pbDetectionService, 'rebuildPBs').mockResolvedValue(undefined as any)

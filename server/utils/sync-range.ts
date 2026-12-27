@@ -88,16 +88,15 @@ export function getSyncStart(
   if (!days) return requested
 
   const history = getPendingHistoryStart(integration.settings)
-  if (history && history < requested && getHistoryTries(integration.settings) < MAX_HISTORY_TRIES) {
-    requested = history
-  }
+  const gaveUp = !!history && getHistoryTries(integration.settings) >= MAX_HISTORY_TRIES
+  if (history && history < requested && !gaveUp) requested = history
 
   // Only Intervals.icu records its first import. The others have no `lastSyncAt` before it. Their
   // status says nothing: a later sync can fail too, for example on a rate limit, and asking for
   // more each time would keep it failing.
   const pending =
     integration.provider === 'intervals'
-      ? integration.initialSyncCompleted === false
+      ? integration.initialSyncCompleted === false && !gaveUp
       : !integration.lastSyncAt
   if (!pending) return requested
 

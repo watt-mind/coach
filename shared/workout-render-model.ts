@@ -3,6 +3,7 @@
  * infers pace units from numeric magnitude.
  */
 import { heartRateShareOfThreshold, isMaxHeartRateUnit } from './heart-rate-units'
+import { withReadUnit } from './planned-step-reading'
 import { powerZoneTargetWatts, zoneTargetBounds } from './step-zone-targets'
 import { paceToMps, type ZoneProfileSnapshot } from './structured-workout-contract'
 
@@ -81,7 +82,10 @@ function readStepTarget(
     return mps === null ? null : { value: mps }
   }
 
-  const target = metric === 'hr' ? step?.heartRate : step?.power
+  const target =
+    metric === 'hr'
+      ? withReadUnit(step?.heartRate, 'heartRate')
+      : withReadUnit(step?.power, 'power')
   if (isUnresolvedTarget(target)) return null
   const units = String(target?.units || '').toLowerCase()
   if (units.includes('zone')) {
@@ -157,7 +161,7 @@ export function formatStepTargetLabel(
     return `${min}:${String(sec).padStart(2, '0')}/km`
   }
   if (metric === 'hr') {
-    const hr = step?.heartRate
+    const hr = withReadUnit(step?.heartRate, 'heartRate')
     if (isUnresolvedTarget(hr)) return 'Unresolved HR'
     const units = String(hr?.units || '').toLowerCase()
     if (units.includes('zone')) return zoneLabel(hr)
@@ -167,7 +171,7 @@ export function formatStepTargetLabel(
     const percent = Math.round(mid > 3 ? mid : mid * 100)
     return `${percent}% ${isMaxHeartRateUnit(units) ? 'max HR' : 'LTHR'}`
   }
-  const power = step?.power
+  const power = withReadUnit(step?.power, 'power')
   if (isUnresolvedTarget(power)) return 'Unresolved power'
   const units = String(power?.units || '').toLowerCase()
   if (units.includes('zone')) return zoneLabel(power)

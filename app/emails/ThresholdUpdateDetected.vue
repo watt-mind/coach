@@ -22,10 +22,11 @@
       workoutTitle: string
       metricLabel: string // e.g. "Functional Threshold Power"
       sportProfileName?: string
-      oldValue: number
-      newValue: number
+      oldValue: number | string // A pace comes as text, e.g. "4:10"
+      newValue: number | string
       unit: string // e.g. "W" or "bpm"
-      peakValue: number
+      peakValue: number | string
+      peakDurationMinutes?: number
       percentIncrease?: number
       siteUrl?: string
       logoUrl?: string
@@ -220,7 +221,12 @@
               text-align: center;
             "
           >
-            Detected Peak 20-minute effort: <strong>{{ peakValue }}{{ unit }}</strong>
+            {{
+              peakDurationMinutes
+                ? `Detected Peak ${peakDurationMinutes}-minute effort:`
+                : 'Detected Peak:'
+            }}
+            <strong>{{ peakValue }}{{ unit }}</strong>
           </EText>
 
           <EText style="font-size: 15px; line-height: 1.6; color: #52525b; margin: 0 0 28px">

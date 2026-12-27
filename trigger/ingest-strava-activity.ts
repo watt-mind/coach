@@ -92,6 +92,7 @@ export async function runIngestStravaActivity(payload: IngestStravaActivityPaylo
         !areConsecutiveSports(workout, {
           date: detailedActivity.start_date,
           durationSec: detailedActivity.moving_time,
+          distanceMeters: detailedActivity.distance,
           type: detailedActivity.sport_type || detailedActivity.type
         })
     )

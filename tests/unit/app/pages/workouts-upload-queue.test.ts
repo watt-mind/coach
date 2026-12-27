@@ -1,6 +1,8 @@
 // @vitest-environment nuxt
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { useUserRuns } from '../../../../app/composables/useUserRuns'
 import Page from '../../../../app/pages/workouts/upload.vue'
 
 vi.mock('@tolgee/vue', async (importOriginal) => {
@@ -31,6 +33,35 @@ describe('FIT upload', () => {
     vi.advanceTimersByTime(2000)
 
     expect(vm.selectedFiles.map((file: File) => file.name)).toEqual(['second.fit'])
+  })
+
+  it('is processing while it looks for deleted sessions of a known file', async () => {
+    const item = { state: 'stored', workoutId: 'w', jobId: 'redis:restore' }
+    vi.stubGlobal('$fetch', async (url: string) =>
+      url === '/api/workouts/upload-fit'
+        ? { results: { processed: 0, duplicates: 1, failed: 0, errors: [], items: [item] } }
+        : new Promise(() => {})
+    )
+    const wrapper = await mountSuspended(Page, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.addFiles([new File(['a'], 'race.fit')])
+    await vm.uploadFiles()
+    expect(vm.outcome).toBe('processing')
+
+    const { runs } = useUserRuns()
+    const output = { success: true, unchanged: true }
+    runs.value = [
+      {
+        id: item.jobId,
+        taskIdentifier: 'ingest-fit-file',
+        status: 'COMPLETED',
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        output
+      }
+    ]
+    await nextTick()
+    expect(vm.outcome).toBe('nothing_new')
   })
 
   it('does not send a file that was removed before its turn (CW-1428)', async () => {

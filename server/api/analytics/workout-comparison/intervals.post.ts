@@ -47,12 +47,17 @@ export default defineEventHandler(async (event) => {
       title: true,
       type: true,
       date: true,
+      rawJson: true,
       user: { select: { name: true, timezone: true } }
     }
   })
 
   const workouts = await attachStreamsToWorkouts(workoutRecords, {
-    fields: ['lapSplits', 'distance']
+    fields: [
+      'lapSplits',
+      'distance',
+      ...(comparison.field === 'avgPower' ? ['extrasMeta' as const] : [])
+    ]
   })
 
   const byId = new Map(workouts.map((workout) => [workout.id, workout]))

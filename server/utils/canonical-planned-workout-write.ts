@@ -22,7 +22,7 @@ import { buildIntervalsSyncPayload } from './planned-workout-sync-payload'
 import { DEFAULT_WORKOUT_START_TIME } from './nutrition-domain/workout'
 import { nameStepsOutOfRange } from './step-issue-message'
 import { resolveSportLoadTargeting, type LoadRefs } from './sport-load-targeting'
-import { findEditedSessionLoad, markHandSetLoad } from './template-load'
+import { findEditedSessionLoad, isZeroLoadHandSet, markHandSetLoad } from './template-load'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import {
@@ -995,6 +995,11 @@ export async function writeCanonicalPlannedWorkoutStructure(
      * scales with the steps (edits by the AI), or is calculated again.
      */
     handSetLoad?: 'keep' | 'scale' | 'recalculate'
+    /**
+     * Only the messages of the structure change: the duration, distance, load and intensity stay
+     * as they are stored now. `syncStatus` is not used either.
+     */
+    messagesOnly?: boolean
     tx?: DbClient
   }
 ) {
@@ -1008,14 +1013,24 @@ export async function writeCanonicalPlannedWorkoutStructure(
       durationSec: true,
       tss: true,
       workIntensity: true,
-      rawJson: true
+      rawJson: true,
+      syncStatus: true
     }
   })
   options = { ...options, workoutType: options.workoutType ?? previous?.type }
   const { canonical, metrics, data } = buildCanonicalPlannedWorkoutWriteData(options)
 
   const loadMode = options.handSetLoad ?? 'keep'
-  if (
+  if (options.messagesOnly) {
+    for (const field of ['durationSec', 'distanceMeters', 'tss', 'workIntensity']) {
+      data[field] = undefined
+    }
+    // Left out when nothing was published, as a first publication may just be under way.
+    data.syncStatus = previous?.syncStatus === 'LOCAL_ONLY' ? undefined : 'PENDING'
+    if (isZeroLoadHandSet(previous?.tss, previous?.structuredWorkout)) {
+      data.structuredWorkout = markHandSetLoad(data.structuredWorkout, true)
+    }
+  } else if (
     options.source === 'MANUAL_EDIT' &&
     loadMode !== 'recalculate' &&
     options.extra?.tss === undefined
@@ -1028,7 +1043,7 @@ export async function writeCanonicalPlannedWorkoutStructure(
 
   // A total that came from the replaced structure must not outlive it. A distance that was
   // planned without one (a weekly plan sets it on the session) stays.
-  if (!metrics.distanceMeters) {
+  if (!metrics.distanceMeters && !options.messagesOnly) {
     const stored = previous?.structuredWorkout
     const replacesTotal =
       computeMetrics(stored, options).distanceMeters > 0 ||
@@ -1077,7 +1092,13 @@ export async function writeCanonicalPlannedWorkoutStructure(
       data
     })
     await discardAdherenceIfReplanned(previous, options.plannedWorkoutId, data)
-    return { canonical, metrics, stale: false, workout }
+    return {
+      canonical,
+      metrics,
+      stale: false,
+      workout,
+      previousSyncStatus: previous?.syncStatus
+    }
   } catch (error: any) {
     const isGuarded =
       options.expectedStructureRevision !== undefined || options.expectedDescription !== undefined

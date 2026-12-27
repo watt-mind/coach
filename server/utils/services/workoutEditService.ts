@@ -16,7 +16,7 @@ import {
 } from '../normalize-tss'
 import { publishLinkEvents, unlinkMovedWorkout } from '../planned-workout-linking'
 import { changedWorkoutFields, hasEditedTss, isLoadPending, PENDING_LOAD } from '../workout-edits'
-import { workoutValueError } from '../workout-values'
+import { isFutureWorkoutDay, workoutValueError } from '../workout-values'
 import { getWorkoutFamily } from '../../../shared/cadence'
 import { usesGeneralFtp } from '../workout-ftp'
 import { getSessionRpe, getStressScore } from '../../../shared/training-load'
@@ -142,6 +142,8 @@ function changesAnalysis(before: Workout, after: Workout) {
     changesComparison(before, after) ||
     after.date.getTime() !== before.date.getTime() ||
     (after.calories || 0) !== (before.calories || 0) ||
+    after.rpe !== before.rpe ||
+    after.feel !== before.feel ||
     (after.elevationGain || 0) !== (before.elevationGain || 0)
   )
 }
@@ -171,6 +173,15 @@ export async function editWorkout(
   }
 
   const changes = changedValues(workout, edit, options)
+  // A new time on the stored day stays possible, also for a workout that is dated ahead already.
+  if (changes.date && (await isOtherDay(userId, workout.date, changes.date))) {
+    if (isFutureWorkoutDay(changes.date, await getUserTimezone(userId))) {
+      throw createError({
+        statusCode: 400,
+        message: 'A workout cannot be logged for a future day.'
+      })
+    }
+  }
   let current: Workout | null = workout
   for (let attempt = 0; current && attempt < MAX_SAVE_ATTEMPTS; attempt++) {
     const updated = await applyEdit(userId, current, changes, extra, merge, options)
@@ -305,9 +316,15 @@ async function applyEdit(
   // An update without values would only read the row, without the lock that `merge` counts on.
   if (merge) updateData.updatedAt = new Date()
   // The comparison and analysis go with the save: a repeated request would no longer see the change.
-  const isResultInput = ['type', 'durationSec', 'distanceMeters', 'tss', 'calories'].some((f) =>
-    editedFields.includes(f)
-  )
+  const isResultInput = [
+    'type',
+    'durationSec',
+    'distanceMeters',
+    'tss',
+    'calories',
+    'rpe',
+    'feel'
+  ].some((f) => editedFields.includes(f))
   let isComparisonDiscarded = false
   let isAnalysisChecked = false
   const updateTogether =

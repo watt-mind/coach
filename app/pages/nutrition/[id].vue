@@ -615,6 +615,7 @@
     if (!isRunOfThisDay(run)) return
     await load()
     analyzingNutrition.value = false
+    if (run.resultUnknown) return
     const outcome = generationOutcome(run.output)
     if (outcome === 'failed') {
       toast.add({

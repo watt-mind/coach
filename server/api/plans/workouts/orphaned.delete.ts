@@ -1,5 +1,6 @@
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
 import { prisma } from '../../../utils/db'
+import { publishActivityEvent } from '../../../utils/activity-realtime'
 import {
   deleteIntervalsPlannedWorkout,
   fetchIntervalsPlannedWorkouts
@@ -208,6 +209,11 @@ export default defineEventHandler(async (event) => {
     })
   }, USER_LOCK_TRANSACTION)
   pendingCount += removal.queued
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await processQueuedRemovals(removal.queued)
 
   await refreshStoredFuelingPlans(userId, [...orphans.values()], 'PlanOrphanedDelete')

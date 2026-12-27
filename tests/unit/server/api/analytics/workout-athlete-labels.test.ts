@@ -112,8 +112,9 @@ describe('compared streams limits', () => {
   })
 
   it.each([
-    [{ field: 'watts' }, { baselineOnly: true }],
+    [{ field: 'watts' }, { fields: ['extrasMeta'] }],
     [{ field: 'cadence' }, { fields: ['cadence'] }],
+    [{ field: 'heartrate' }, { baselineOnly: true }],
     [{ field: 'grade', alignment: 'distance' }, { fields: ['distance', 'grade'] }]
   ])('reads only the series %o needs', async (options, expected) => {
     await (comparisonStreams as any)(
@@ -121,5 +122,12 @@ describe('compared streams limits', () => {
     )
 
     expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], expected)
+  })
+})
+
+describe('what the comparison reads', () => {
+  it('selects the recording source for Find Similar', async () => {
+    await (comparisonWorkouts as any)({ body: { workoutIds: ['a', 'b'] } })
+    expect(mocks.findMany.mock.calls[0]![0].select.source).toBe(true)
   })
 })

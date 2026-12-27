@@ -1,6 +1,7 @@
 import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { computeStructuredWorkoutHash } from './planned-workout-structure-sync'
+import { getStressScore, WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../../shared/training-load'
 
 export const MEASURED_FIELDS = [
   'durationSec',
@@ -14,15 +15,31 @@ export const MEASURED_SELECT = {
   durationSec: true,
   distanceMeters: true,
   averageWatts: true,
-  normalizedPower: true
+  normalizedPower: true,
+  ...WORKOUT_LOAD_SELECT
 } as const satisfies Record<(typeof MEASURED_FIELDS)[number], true>
 
-export type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>>
+export type MeasuredWorkout = Partial<Pick<Workout, (typeof MEASURED_FIELDS)[number]>> & WorkoutLoad
 
 /** The summary and the file of one activity differ a little, and each sync can write both. */
 export const SOURCE_TOLERANCE = 0.03
 
+/** Loads are rounded, which is more than the tolerance for a small one. */
+const LOAD_TOLERANCE = 1
+
+/**
+ * Whether the provider corrected the load. An import without one empties it until it is worked out
+ * again, so that is no correction. Neither are its heart rate load and TRIMP, which only count
+ * without a TSS.
+ */
+function isLoadDifferent(before: WorkoutLoad, after: WorkoutLoad) {
+  const load = after.tss ?? after.trainingLoad
+  if (!load || before.tss === undefined) return false
+  return Math.abs(load - getStressScore(before)) > Math.max(LOAD_TOLERANCE, load * SOURCE_TOLERANCE)
+}
+
 export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWorkout) {
+  if (isLoadDifferent(before, after)) return true
   return MEASURED_FIELDS.some((field) => {
     const value = after[field]
     // Many summaries have no power: an emptied value is no correction.

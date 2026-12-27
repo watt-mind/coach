@@ -30,10 +30,11 @@ import { saveWahooSummary } from '../server/utils/wahoo-summary'
 import {
   beginFitFileReplacement,
   finishFitFileReplacement,
+  markFitFileRejected,
   removeOutdatedFitFile
 } from '../server/utils/fit-file-versions'
 import { linkWorkoutToMatchingPlannedWorkout } from '../server/utils/planned-workout-linking'
-import { findWorkoutOfRepeatedFitFile } from '../server/utils/repeated-fit-file'
+import { findWorkoutOfRepeatedFitFile, isSameRecording } from '../server/utils/repeated-fit-file'
 import { waitForSharedLock } from '../server/utils/shared-lock'
 import type { PowerReadings } from '../server/utils/power-metrics'
 import { calculateWorkoutStress } from '../server/utils/calculate-workout-stress'
@@ -90,10 +91,11 @@ const IMPORT_LOCK_WAIT_MS = 120_000
  */
 async function rejectFitFile(
   { userId, source, rawJson }: { userId: string; source?: string; rawJson?: any },
-  fitFile: { id: string; filename: string },
+  fitFile: { id: string; filename: string; createdAt: Date },
   reason: string
 ) {
   logger.warn('Rejected unreadable FIT file', { fitFileId: fitFile.id, reason })
+  await markFitFileRejected(fitFile.id, fitFile.createdAt)
 
   const message = `"${fitFile.filename}" could not be imported because it contains no readable activity data.`
 
@@ -167,7 +169,11 @@ export async function runIngestFitFile(payload: {
 
   if (!fitFile) return missingFitFile(fitFileId)
 
-  const fitFileMeta = { id: fitFile.id, filename: fitFile.filename }
+  const fitFileMeta = {
+    id: fitFile.id,
+    filename: fitFile.filename,
+    createdAt: fitFile.createdAt
+  }
 
   // A file is linked once everything of it is saved, so a repeated request has nothing to add. It
   // must not bring back a session that the athlete deleted meanwhile.
@@ -228,7 +234,7 @@ export async function runIngestFitFile(payload: {
     if (restoreDeleted && (!restored || parts.length < 2)) return unchanged
 
     // Multisession files keep the id that the whole file had, even if it starts with a transition.
-    const baseExternalId =
+    let baseExternalId =
       restored?.externalId ||
       providedExternalId ||
       (fitData.sessions?.length > 1
@@ -265,11 +271,24 @@ export async function runIngestFitFile(payload: {
     if (isDone(current)) {
       return { success: true, workoutId: current.workoutId, filename: fitFileMeta.filename }
     }
-    const known = await workoutRepository.getByExternalId(
+    let known = await workoutRepository.getByExternalId(
       userId,
       identity.source,
       identity.externalId
     )
+    if (isUnidentified && !current.workoutId) {
+      const ownExternalId = identity.externalId
+      const recording = { session: parts[0]!.session, records: parts[0]!.fitData.records }
+      for (let copy = 2; known && !(await isSameRecording(known, recording)); copy++) {
+        logger.log('Another recording has the id of this file', { fitFileId, workoutId: known.id })
+        identity.externalId = baseExternalId = `${ownExternalId}_recording_${copy}`
+        known = await workoutRepository.getByExternalId(
+          userId,
+          identity.source,
+          identity.externalId
+        )
+      }
+    }
     if (!known && isUnidentified) {
       const storedId = await findWorkoutOfRepeatedFitFile(
         userId,
@@ -282,7 +301,7 @@ export async function runIngestFitFile(payload: {
             date: new Date(part.session.start_time)
           },
           records: part.fitData.records,
-          newChannels: fitData.hasDeveloperPower ? ['watts'] : []
+          newChannels: part.fitData.hasDeveloperPower ? ['watts'] : []
         }))
       )
       if (storedId) {

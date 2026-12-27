@@ -73,3 +73,53 @@ describe('user-runs-client', () => {
     expect(pruned.map((run) => run.id)).toEqual(['fresh-complete'])
   })
 })
+
+it('keeps every active run and the one that just ended, however old it is', () => {
+  const now = Date.now()
+  const at = (ms: number) => new Date(ms).toISOString()
+  const run = (id: string, status: string, startedAt: number, finishedAt?: number): TriggerRun => ({
+    id,
+    taskIdentifier: 'ingest-fit-file',
+    status,
+    startedAt: at(startedAt),
+    ...(finishedAt ? { finishedAt: at(finishedAt) } : {})
+  })
+  const newer = Array.from({ length: 60 }, (_, i) =>
+    run(`new-${i}`, 'COMPLETED', now - 60_000 + i, now - 30_000)
+  )
+
+  const active = pruneRunsForCurrentUser(
+    [...newer, run('long', 'EXECUTING', now - 600_000)],
+    'u',
+    now
+  )
+  expect(active.map((r) => r.id)).toContain('long')
+
+  const ended = pruneRunsForCurrentUser(
+    [...newer, run('long', 'COMPLETED', now - 600_000, now)],
+    'u',
+    now
+  )
+  expect(ended).toHaveLength(50)
+  expect(ended.map((r) => r.id)).toContain('long')
+})
+
+describe('runs that the server no longer lists (CW-1501)', () => {
+  it('keeps an ended one until it expires, and drops one that was still running', () => {
+    const run = (id: string, status: string): TriggerRun => ({
+      id,
+      status,
+      taskIdentifier: 'ingest-all',
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString()
+    })
+
+    const merged = mergeActiveRunsFromApi(
+      [run('done', 'COMPLETED'), run('running', 'EXECUTING')],
+      []
+    )
+
+    expect(merged.map((item) => item.id)).toEqual(['done'])
+    expect(pruneRunsForCurrentUser(merged, 'user-a', Date.now() + 6 * 60_000)).toEqual([])
+  })
+})

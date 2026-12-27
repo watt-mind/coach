@@ -1,3 +1,4 @@
+import type { PlannedWorkout } from '@prisma/client'
 import { loadMealMarker } from '../nutrition/excluded-meals'
 import { createError } from 'h3'
 import { raceSport } from '../../../shared/race-plan'
@@ -45,6 +46,7 @@ import {
   getDateKey,
   selectRelevantWorkouts
 } from '../nutrition-domain'
+import { FUELING_SPORT_SETTINGS_SELECT } from '../nutrition-domain/energy'
 import {
   isMarkedDone,
   selectClosedDayWorkouts,
@@ -63,7 +65,7 @@ import {
   raceLoadingTarget
 } from '../nutrition-domain/carb-loading'
 import { dailyFatTarget, dailyProteinTarget } from '../nutrition-domain/day-plan'
-import type { DayCarryOver } from '../nutrition-domain/types'
+import type { DayCarryOver, FuelingProfile } from '../nutrition-domain/types'
 import {
   DEFAULT_WORKOUT_INTENSITY,
   DEFAULT_WORKOUT_START_HOUR,
@@ -230,11 +232,20 @@ const METABOLIC_NUTRITION_SELECT = {
 
 const METABOLIC_STATE_MAX_DEPTH = 5
 
+const METABOLIC_USER_SELECT = {
+  weight: true,
+  weightSourceMode: true,
+  ftp: true,
+  dashboardSettings: true,
+  sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT }
+} as const
+
 interface PreloadedMetabolicAthlete {
   settings: any
   timezone: string
   weightKg: number
   ftp: number
+  sportSettings?: FuelingProfile['sportSettings']
 }
 
 interface PreloadedMetabolicWindow {
@@ -357,6 +368,7 @@ export interface PreloadedMetabolicRangeData {
     weightSourceMode?: string | null
     ftp?: number | null
     dashboardSettings?: any
+    sportSettings?: FuelingProfile['sportSettings']
   } | null
   weightKg?: number
   nutrition?: any[]
@@ -588,13 +600,19 @@ export const metabolicService = {
       getUserNutritionSettings(userId),
       prisma.user.findUnique({
         where: { id: userId },
-        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        select: METABOLIC_USER_SELECT
       })
     ])
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
 
     const [day, carryOver] = await Promise.all([
       this.loadSimulationDay(userId, date, athlete, policy, currentTime),
@@ -656,7 +674,13 @@ export const metabolicService = {
     date: Date,
     dayNutrition: any,
     dayWorkouts: any[],
-    athlete: { settings: any; timezone: string; weightKg: number; ftp: number },
+    athlete: {
+      settings: any
+      timezone: string
+      weightKg: number
+      ftp: number
+      sportSettings?: FuelingProfile['sportSettings']
+    },
     projectPlan: boolean,
     now: Date,
     preloadedSevereEvents?: readonly SevereSymptomEvent[],
@@ -676,7 +700,7 @@ export const metabolicService = {
       return { ...dayNutrition, date, fuelingPlan: await withMeals(dayNutrition.fuelingPlan) }
     }
 
-    const profile = this.buildFuelingProfile(settings, weightKg, ftp)
+    const profile = this.buildFuelingProfile(settings, weightKg, ftp, athlete.sportSettings)
     // Only planned rows have a `completed` field
     const contexts = this.resolveDayWorkoutContexts(
       dayWorkouts.filter((w) => w.completed === undefined),
@@ -761,7 +785,7 @@ export const metabolicService = {
     plans: Map<string, any> = new Map()
   ): CarbLoader {
     const { settings, timezone, weightKg, ftp } = athlete
-    const profile = this.buildFuelingProfile(settings, weightKg, ftp)
+    const profile = this.buildFuelingProfile(settings, weightKg, ftp, athlete.sportSettings)
     const to = addDays(lastDate, CARB_LOADING_DAYS)
 
     const readWorkouts = readFromDay(async (from) => {
@@ -1239,15 +1263,17 @@ export const metabolicService = {
       const isEaten = lockedMeal?.status === 'DONE'
       const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
-      // Of a meal that was eaten in part, the rest is still planned.
-      const eatenCarbs = isEaten
-        ? 0
-        : foodOfPlannedMeal(lockedMeal, w, loggedItems, day.windows, nearbyWindows).reduce(
-            (sum: number, i: any) => sum + (Number(i.carbs) || 0),
-            0
-          )
+      // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
+      // been logged too.
+      const eatenCarbs = foodOfPlannedMeal(
+        lockedMeal,
+        w,
+        loggedItems,
+        day.windows,
+        nearbyWindows
+      ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
-      const tickedOffCarbs = isEaten && !isLogged ? mealCarbs : 0
+      const tickedOffCarbs = isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0
 
       const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
       let carryoverCredit = 0
@@ -1455,11 +1481,17 @@ export const metabolicService = {
         getUserNutritionSettings(userId),
         prisma.user.findUnique({
           where: { id: userId },
-          select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+          select: METABOLIC_USER_SELECT
         })
       ])
       const weightKg = await resolveWeightKg(userId, user)
-      athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+      athlete = {
+        settings,
+        timezone,
+        weightKg,
+        ftp: user?.ftp || 0,
+        sportSettings: user?.sportSettings
+      }
     }
 
     // Depth 0..5 reads days [targetDate - 6d, targetDate] (depth 4 simulates targetDate - 5d
@@ -2036,13 +2068,19 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
 
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
     const now = new Date()
 
     const todayKey = formatDateUTC(getUserLocalDate(timezone))
@@ -2302,10 +2340,16 @@ export const metabolicService = {
    * across a date range, which is exactly why the range version fetches them once instead of once
    * per day.
    */
-  buildFuelingProfile(settings: any, weightKg: number, ftp: number) {
+  buildFuelingProfile(
+    settings: any,
+    weightKg: number,
+    ftp: number,
+    sportSettings?: FuelingProfile['sportSettings']
+  ) {
     return {
       weight: weightKg,
       ftp: ftp || 0,
+      sportSettings,
       currentCarbMax: settings.currentCarbMax,
       sodiumTarget: settings.sodiumTarget,
       sweatRate: settings.sweatRate ?? undefined,
@@ -2649,12 +2693,17 @@ export const metabolicService = {
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+      select: METABOLIC_USER_SELECT
     })
 
     const weightKg = await resolveWeightKg(userId, user)
 
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
+    const profile = this.buildFuelingProfile(
+      settings,
+      weightKg,
+      user?.ftp || 0,
+      user?.sportSettings
+    )
 
     // Check for symptom-based overrides
     const override = await this.getDayFuelingOverride(userId, targetDateStart, timezone, now)
@@ -2665,7 +2714,13 @@ export const metabolicService = {
     )
     const mealSlots = this.resolveDayMealSlots(settings, targetDateStart, timezone)
 
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
     const loadCarbsAhead = this.createCarbLoader(userId, athlete, targetDateStart, now, {
       completedByDate,
       plannedByDate
@@ -2754,12 +2809,17 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
-    const profile = this.buildFuelingProfile(settings, weightKg, user?.ftp || 0)
+    const profile = this.buildFuelingProfile(
+      settings,
+      weightKg,
+      user?.ftp || 0,
+      user?.sportSettings
+    )
 
     const localRangeStart = getStartOfLocalDateUTC(timezone, formatDateUTC(dayCursorStart))
     const localRangeEnd = getEndOfLocalDateUTC(timezone, formatDateUTC(dayCursorEnd))
@@ -2843,7 +2903,7 @@ export const metabolicService = {
       preloaded?.plannedWorkouts !== undefined || preloaded?.workouts !== undefined
     const loadCarbsAhead = this.createCarbLoader(
       userId,
-      { settings, timezone, weightKg, ftp: user?.ftp || 0 },
+      { settings, timezone, weightKg, ftp: user?.ftp || 0, sportSettings: user?.sportSettings },
       dayCursorEnd,
       now,
       isPreloaded ? undefined : { completedByDate, plannedByDate, severeEvents },
@@ -2930,7 +2990,7 @@ export const metabolicService = {
       getUserNutritionSettings(userId),
       prisma.user.findUnique({
         where: { id: userId },
-        select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+        select: METABOLIC_USER_SELECT
       })
     ])
     const today = getUserLocalDate(timezone)
@@ -3124,14 +3184,20 @@ export const metabolicService = {
         ? Promise.resolve(preloaded.user)
         : prisma.user.findUnique({
             where: { id: userId },
-            select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+            select: METABOLIC_USER_SELECT
           })
     ])
 
     const weightKg =
       preloaded?.weightKg !== undefined ? preloaded.weightKg : await resolveWeightKg(userId, user)
 
-    const athlete = { settings, timezone, weightKg, ftp: user?.ftp || 0 }
+    const athlete = {
+      settings,
+      timezone,
+      weightKg,
+      ftp: user?.ftp || 0,
+      sportSettings: user?.sportSettings
+    }
     const now = new Date()
     const today = getUserLocalDate(timezone)
     const todayKey = formatDateUTC(today)
@@ -3304,15 +3370,19 @@ export const metabolicService = {
     const defaultStartTime = `${DEFAULT_WORKOUT_START_HOUR}:00`
     // Today's session that has passed is no alert.
     const isToday = dateKey === getUserLocalDate(timezone).toISOString().split('T')[0]
-    const morningHardWorkout = planned.find(
-      (workout) =>
-        !workout.completed &&
-        workout.completionStatus !== 'SKIPPED' &&
-        (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
-        (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
-        (workout.workIntensity ?? 0) >= 0.85 &&
-        (workout.durationSec ?? 0) >= 45 * 60
-    )
+    const needsFuel = (
+      workout: Pick<
+        PlannedWorkout,
+        'completed' | 'completionStatus' | 'startTime' | 'workIntensity' | 'durationSec'
+      >
+    ) =>
+      !workout.completed &&
+      workout.completionStatus !== 'SKIPPED' &&
+      (!workout.startTime || Number(workout.startTime.split(':')[0]) < 10) &&
+      (!isToday || (workout.startTime || defaultStartTime).padStart(5, '0') > localNow) &&
+      (workout.workIntensity ?? 0) >= 0.85 &&
+      (workout.durationSec ?? 0) >= 45 * 60
+    const morningHardWorkout = planned.find(needsFuel)
 
     if (!morningHardWorkout) return
 
@@ -3320,10 +3390,10 @@ export const metabolicService = {
     // The notification is read later, so it names the day. The app translates these texts and
     // formats the date, see shared/server-messages.ts.
     const weekday = formatDateUTC(date, 'EEEE')
-    const { title, startTime } = morningHardWorkout
-    const message = startTime
-      ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
-      : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
+    const describe = ({ title, startTime }: Pick<PlannedWorkout, 'title' | 'startTime'>) =>
+      startTime
+        ? `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}) at ${startTime}. Eat carbohydrates before you start.`
+        : `Your estimated fuel stores are very low for "${title}" on ${weekday} (${dateKey}). Eat carbohydrates before you start.`
 
     // One alert per athlete and day, and one per workout if it is moved. The lock makes overlapping
     // runs take turns, so the check and the insert cannot interleave.
@@ -3343,6 +3413,20 @@ export const metabolicService = {
       })
       if (alreadyLogged) return null
 
+      // It may have been skipped, moved or changed since it was read.
+      const current = await tx.plannedWorkout.findFirst({
+        where: { id: morningHardWorkout.id, userId, date },
+        select: {
+          title: true,
+          startTime: true,
+          completed: true,
+          completionStatus: true,
+          workIntensity: true,
+          durationSec: true
+        }
+      })
+      if (!current || !needsFuel(current)) return null
+
       await tx.auditLog.create({
         data: {
           userId,
@@ -3353,7 +3437,7 @@ export const metabolicService = {
             date: dateKey,
             startingGlycogen,
             workoutId: morningHardWorkout.id,
-            workoutTitle: morningHardWorkout.title
+            workoutTitle: current.title
           }
         }
       })
@@ -3361,7 +3445,7 @@ export const metabolicService = {
         userId,
         {
           title: 'Low fuel before a hard session',
-          message,
+          message: describe(current),
           icon: 'i-ph-fork-knife-bold',
           link: '/nutrition'
         },

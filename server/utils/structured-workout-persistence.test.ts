@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeTargetPolicy } from './workout-target-policy'
+import { normalizeTargetFormatPolicy } from './workout-target-format-policy'
 import {
   estimateStrengthExerciseDurationSec,
   normalizeStructuredWorkoutForPersistence,
@@ -457,6 +459,41 @@ describe('structured workout persistence', () => {
 
     expect(normalized.steps[0].power.ramp).toBe(true)
     expect(normalized.steps[1].power.ramp).toBe(true)
+  })
+
+  it.each([
+    ['a range marked as such', {}, { ramp: false }],
+    ['a range of Intervals.icu, which marks its ramps', { source: 'INTERVALS_IMPORT' }, {}]
+  ])('keeps %s steady in a warmup and a cooldown', (_name, structure, mark) => {
+    const power = { range: { start: 0.5, end: 0.7 }, units: '%', ...mark }
+    const { steps } = normalizeStructuredWorkoutForPersistence(
+      {
+        ...structure,
+        steps: ['Warmup', 'Cooldown'].map((type) => ({
+          type,
+          durationSeconds: 600,
+          primaryTarget: 'power',
+          power
+        }))
+      },
+      {
+        refs: {
+          ftp: 250,
+          lthr: 170,
+          maxHr: 190,
+          thresholdPace: 0,
+          hrZones: [],
+          powerZones: [],
+          paceZones: []
+        },
+        targetPolicy: normalizeTargetPolicy(null, 'POWER_HR_PACE'),
+        targetFormatPolicy: normalizeTargetFormatPolicy(null)
+      }
+    )
+    expect(steps).toHaveLength(2)
+    for (const step of steps) {
+      expect(step.power).toMatchObject({ range: { start: 0.5, end: 0.7 }, ramp: false })
+    }
   })
 
   it('keeps warmup and cooldown pace ranges flat when preferRange is enabled', () => {

@@ -7,6 +7,7 @@ import {
   computeStrengthExerciseMetrics,
   isStrengthRoutine
 } from '../../../utils/structured-workout-persistence'
+import { sportOfType } from '../../../../shared/workout-support-matrix'
 import { z } from 'zod/v3'
 import {
   annotateLibraryOwner,
@@ -29,7 +30,7 @@ const workoutTemplateSchema = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   type: z.string().default('Ride'),
-  sport: z.string().default('Cycling'),
+  sport: z.string().optional(),
   folderId: z.string().nullable().optional(),
   category: z.string().optional(),
   structuredWorkout: z.any().optional(),
@@ -147,7 +148,7 @@ export default defineEventHandler(async (event) => {
       title: data.title,
       description: data.description,
       type: data.type,
-      sport: data.sport,
+      sport: data.sport ?? sportOfType(data.type),
       category: data.category,
       structuredWorkout: data.structuredWorkout,
       tags: data.tags || [],

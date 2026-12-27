@@ -76,6 +76,8 @@
   import { ZONE_COLORS, fallbackZoneColor } from '~/utils/zone-colors'
   import { resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
   import { paceToMps } from '#shared/pace-units'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+  import { readPlannedSteps } from '#shared/planned-step-reading'
   import { resolveStepChartIntensity, type ChartMetric } from '#shared/workout-render-model'
   import {
     formatCadenceWithUnit,
@@ -130,7 +132,21 @@
   const chartSteps = computed(() => {
     const rawSteps = normalizedWorkout.value?.steps
     if (!Array.isArray(rawSteps) || rawSteps.length === 0) return []
-    return flattenWorkoutSteps(rawSteps, { maxDepth: 16, maxSteps: 500, maxReps: 50 })
+    const workoutType = normalizedWorkout.value?._workoutContext?.type || props.workout?.type
+    const steps = readPlannedSteps(rawSteps, {
+      isImport: isIntervalsImport(normalizedWorkout.value)
+    })
+    return flattenWorkoutSteps(steps, { maxDepth: 16, maxSteps: 500, maxReps: 50 }).map(
+      (step: any) => {
+        if (getStepDuration(step) > 0 || !(Number(step?.distance) > 0)) return step
+        // As wide as the full chart draws a step planned by distance
+        const refs = chartTargetRefs.value
+        return {
+          ...step,
+          durationSeconds: estimateDistanceStepSeconds(step, { refs, workoutType })
+        }
+      }
+    )
   })
 
   const strengthBlocks = computed(() => normalizeStrengthBlocks(normalizedWorkout.value || {}))
@@ -192,8 +208,10 @@
 
   // Zone targets in watts and bpm refer to the same thresholds as the zones drawn.
   const zoneProfileSnapshot = computed(() => {
-    const { powerZones, hrZones } = effectiveSportSettings.value
+    const { powerZones, hrZones, paceZones } = effectiveSportSettings.value
     return {
+      // A public workout has no stored zones; its pace zones come with the sport settings.
+      pace: { unit: 'm/s' as const, ranges: paceZones },
       ...normalizedWorkout.value?.zoneProfileSnapshot,
       power: { unit: 'watts' as const, ranges: powerZones },
       heartRate: { unit: 'bpm' as const, ranges: hrZones }

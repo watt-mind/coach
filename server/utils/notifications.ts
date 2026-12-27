@@ -69,22 +69,35 @@ export async function createUserNotification(
   }
 }
 
+/** Lets the other open tabs and devices of the user follow. The change is saved either way. */
+async function pushRead(userId: string, read: { id: string } | { all: true }) {
+  try {
+    await sendToUser(userId, { type: 'notification_read', channel: 'notification', ...read })
+  } catch (error) {
+    console.warn(`Failed to publish read notifications of user ${userId}:`, error)
+  }
+}
+
 /**
  * Marks all notifications as read for a user.
  */
 export async function markAllNotificationsAsRead(userId: string) {
-  return await prisma.userNotification.updateMany({
+  const result = await prisma.userNotification.updateMany({
     where: { userId, read: false },
     data: { read: true }
   })
+  if (result.count > 0) await pushRead(userId, { all: true })
+  return result
 }
 
 /**
  * Marks a single notification as read.
  */
 export async function markNotificationAsRead(userId: string, notificationId: string) {
-  return await prisma.userNotification.updateMany({
+  const result = await prisma.userNotification.updateMany({
     where: { id: notificationId, userId },
     data: { read: true }
   })
+  if (result.count > 0) await pushRead(userId, { id: notificationId })
+  return result
 }

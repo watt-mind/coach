@@ -133,6 +133,19 @@ describe('remembering what the athlete corrected', () => {
     expect(saved().manuallyEditedFields).toEqual(['title'])
   })
 
+  it('refuses to move a completed workout to a future day', async () => {
+    const tomorrow = new Date(Date.now() + 36 * 3_600_000).toISOString()
+    await expect(patch({ date: tomorrow })).rejects.toMatchObject({ statusCode: 400 })
+    expect(workoutRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('still moves the time of a workout that is dated ahead already', async () => {
+    const ahead = { ...stored, date: new Date('2099-03-10T12:00:00.000Z') }
+    vi.mocked(workoutRepository.getById).mockResolvedValue(ahead as any)
+    await patch({ date: '2099-03-10T13:00:00.000Z' })
+    expect(saved().date).toEqual(new Date('2099-03-10T13:00:00.000Z'))
+  })
+
   it('checks the plan of a moved recording', async () => {
     const linked = { ...stored, plannedWorkoutId: 'p' }
     const tx = {}

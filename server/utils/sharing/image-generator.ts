@@ -210,7 +210,9 @@ export const imageGenerator = {
   prepareImageData(workout: WorkoutData, ratio: WorkoutImageRatio = 'story'): WorkoutImageTextData {
     const ratioScale = ratio === 'square' ? 0.74 : ratio === 'post' ? 0.86 : 1
     const miles = workout.distanceUnits === 'Miles'
-    const distance = ((workout.distanceMeters || 0) / (miles ? 1609.344 : 1000)).toFixed(1)
+    const distance = workout.distanceMeters
+      ? (workout.distanceMeters / (miles ? 1609.344 : 1000)).toFixed(1)
+      : '--'
     const paceStr = getPaceString(workout)
     const fittedTitle = fitTitle(workout.title || 'Untitled Activity')
     const heroScale = getHeroScale(distance)

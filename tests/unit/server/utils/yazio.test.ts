@@ -629,3 +629,48 @@ describe('a Yazio sync of a drink whose portion was corrected', () => {
     expect((merged.lunch![0] as any).water_ml).not.toBe(300)
   })
 })
+
+describe('a Yazio sync of solid food whose portion was corrected', () => {
+  const day = (amount: number, unresolved = false) =>
+    normalizeYazioData(
+      {},
+      {
+        products: [
+          {
+            id: 'p1',
+            product_id: 'x',
+            date: '2026-04-03T12:00:00.000Z',
+            daytime: 'lunch',
+            amount,
+            ...(unresolved
+              ? { unresolved_product: true }
+              : { product_name: 'Muesli', product_nutrients: { 'energy.energy': 1.3 } })
+          } as any
+        ],
+        simple_products: [],
+        recipe_portions: []
+      },
+      'user-1',
+      '2026-04-03'
+    )
+  const corrected = (imported: ReturnType<typeof day>) => ({
+    ...imported,
+    lunch: [applyItemEdit(imported.lunch![0], { amount: 50 })]
+  })
+
+  it('keeps the amount and the nutrients of the correction, sync after sync', () => {
+    const merged = mergeYazioNutritionWithExisting(day(100), corrected(day(100)))
+
+    expect(merged.lunch![0]).toMatchObject({ amount: 50, calories: 65 })
+    expect(merged.calories).toBe(65)
+    expect(mergeYazioNutritionWithExisting(day(100), merged).calories).toBe(65)
+  })
+
+  it('works out the figures of a product that was looked up only after the correction', () => {
+    const stored = corrected(day(100, true))
+
+    const merged = mergeYazioNutritionWithExisting(day(100), stored)
+
+    expect(merged.lunch![0]).toMatchObject({ amount: 50, calories: 65 })
+  })
+})

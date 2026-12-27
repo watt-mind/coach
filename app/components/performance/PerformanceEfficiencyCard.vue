@@ -15,6 +15,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { useTranslate } from '@tolgee/vue'
   import EfficiencyTrendChart from '~/components/EfficiencyTrendChart.vue'
   import { useEnumLabel } from '~/composables/useEnumLabel'
@@ -38,7 +39,7 @@
     query: computed(() => ({
       days: props.period,
       sport: props.sport,
-      tags: props.tags?.join(',')
+      tags: joinTagQuery(props.tags)
     }))
   }) as { data: Ref<any>; pending: Ref<boolean> }
 

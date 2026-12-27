@@ -594,6 +594,7 @@ describe('mealRecommendationService', () => {
       const preWorkout = (key: number, startsInHours: number, requiredCarbs: number) => ({
         type: 'PRE_WORKOUT',
         windowKey: `PRE_WORKOUT#${key}`,
+        plannedWorkoutIds: [`ride-${key}`],
         startTime: new Date(Date.now() + startsInHours * 3_600_000).toISOString(),
         endTime: new Date(Date.now() + (startsInHours + 1) * 3_600_000).toISOString(),
         requiredCarbs
@@ -607,6 +608,7 @@ describe('mealRecommendationService', () => {
 
       const next = await recommend('PRE_WORKOUT')
       expect(next.windowKey).toBe('PRE_WORKOUT#2')
+      expect(next.plannedWorkoutIds).toEqual(['ride-2'])
       expect(next.options[0].totals.carbs).toBe(80)
 
       const named = await recommend('PRE_WORKOUT#1')

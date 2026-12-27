@@ -49,7 +49,13 @@ type WindowAssignment = {
 }
 
 /** A saved meal as the athlete saw it. */
-type SeenMeal = { id: string; title?: string | null; status?: string | null }
+type SeenMeal = {
+  id: string
+  title?: string | null
+  status?: string | null
+  /** `savedAt` of its `mealJson`, null for none. Older clients do not send it. */
+  savedAt?: string | null
+}
 
 type PlanMealAction = 'complete' | 'skip' | 'unlock' | 'replace'
 
@@ -149,6 +155,12 @@ const mealChangedError = () =>
   })
 
 /**
+ * When the athlete chose this food, which tells it from another portion under the same title. Unlike
+ * `updatedAt`, it stays the same when only the target, the time or the status changes.
+ */
+const savedAtOf = (meal: any): string | null => meal?.mealJson?.savedAt ?? null
+
+/**
  * Whether this meal can give way to the one the athlete chooses now: it is one they saw, unchanged,
  * or one that nobody has chosen or eaten.
  */
@@ -160,7 +172,8 @@ function isMealAsSeen(meal: any, seenMeals: SeenMeal[]) {
     (seen) =>
       seen.id === meal.id &&
       statusOf(seen) === statusOf(meal) &&
-      String(seen.title || '') === String(meal.mealJson?.title || '')
+      String(seen.title || '') === String(meal.mealJson?.title || '') &&
+      (seen.savedAt === undefined || seen.savedAt === savedAtOf(meal))
   )
 }
 
@@ -176,6 +189,11 @@ function windowOfSessions(windows: any[], key: string, sessionIds: string[]) {
   })
   return own.find((window) => resolveWindowKey(window) === key) ?? own[0]
 }
+
+const findDayWindow = (windows: any[], key: string) =>
+  windows.find((window) => resolveWindowKey(window) === key) ||
+  // A bare type addresses the first window of that type, but no meal slot in particular.
+  windows.find((window) => window.type === key && key !== 'DAILY_BASE')
 
 const generatedMealJson = (option: any) => ({
   ...option,
@@ -373,6 +391,7 @@ export const nutritionPlanService = {
       skippedAt,
       isLogged,
       loggedAt,
+      savedAt,
       ...chosen
     } = meal || {}
 
@@ -398,7 +417,8 @@ export const nutritionPlanService = {
         meal?.title ||
         meal?.name ||
         'Meal',
-      totals: normalizedTotals
+      totals: normalizedTotals,
+      savedAt: new Date().toISOString()
     }
   },
 
@@ -873,6 +893,20 @@ export const nutritionPlanService = {
     }
   },
 
+  /** The sessions of the workout window that has this key, or this bare type, now. */
+  async workoutIdsOfWindow(userId: string, date: Date, key: string): Promise<string[]> {
+    if (key.startsWith('DAILY_BASE')) return []
+    const dayStartUtc = toDayStartUtc(date)
+    const nutrition = await prisma.nutrition.findUnique({
+      where: { userId_date: { userId, date: dayStartUtc } }
+    })
+    const windowIn = (plan: any) =>
+      Array.isArray(plan?.windows) ? findDayWindow(plan.windows, key) : undefined
+    return windowWorkoutIds(
+      windowIn(nutrition?.fuelingPlan) ?? windowIn(await this.getLivePlan(userId, dayStartUtc))
+    )
+  },
+
   async lockMeal(
     userId: string,
     date: Date | string,
@@ -888,6 +922,8 @@ export const nutritionPlanService = {
        * was chosen or changed since is not written over. Older clients do not send it.
        */
       seenMeals?: SeenMeal[]
+      /** Checks the weekly plan with the meals of the day for an action approved earlier. */
+      refuseIfChanged?: (plan: any) => { error: string } | null
     }
   ) {
     const timezone = await getUserTimezone(userId)
@@ -918,10 +954,6 @@ export const nutritionPlanService = {
     let dayPlan = nutrition?.fuelingPlan as any
     let dayWindows: any[] = Array.isArray(dayPlan?.windows) ? dayPlan.windows : []
     let isLivePlan = false
-    const findWindow = (key: string) =>
-      dayWindows.find((window) => resolveWindowKey(window) === key) ||
-      // A bare type addresses the first window of that type, but no meal slot in particular.
-      dayWindows.find((window) => window.type === key && key !== 'DAILY_BASE')
 
     const resolved: Array<WindowAssignment & { key: string; window?: any }> = []
     for (const assignment of rawAssignments) {
@@ -934,7 +966,7 @@ export const nutritionPlanService = {
       const sessionIds = windowWorkoutIds(assignment)
       const findOwn = () => {
         if (sessionIds.length > 0) return windowOfSessions(dayWindows, key, sessionIds)
-        if (key !== 'DAILY_BASE') return findWindow(key)
+        if (key !== 'DAILY_BASE') return findDayWindow(dayWindows, key)
         const slots = dayWindows.filter((window) => window.type === 'DAILY_BASE')
         return slots.length === 1 ? slots[0] : undefined
       }
@@ -980,6 +1012,12 @@ export const nutritionPlanService = {
     const plan = await this.getOrCreateWeeklyPlan(userId, dayStartUtc, 'ACTIVE')
     const dateKey = toDateKey(dayStartUtc)
     const dayMeals: any[] = (plan.meals || []).filter((meal) => toDateKey(meal.date) === dateKey)
+    if (options?.refuseIfChanged) {
+      // Read after `dayMeals`: a change from here on fails the write below.
+      const refusal = options.refuseIfChanged(await this.findPlanForDate(userId, dayStartUtc))
+      if (refusal) throw createError({ statusCode: 409, message: refusal.error })
+    }
+    const onlyUnchanged = Boolean(options?.seenMeals || options?.refuseIfChanged)
     const normalizedMeal = this.normalizeMealPayload(meal)
 
     // The meal is split by the first macro that the windows have targets for, else evenly.
@@ -1017,19 +1055,22 @@ export const nutritionPlanService = {
         }
       }
 
-      // Without this, a re-lock that carries no explicit targets overwrote the window target with
-      // the meal's own totals, making every target-vs-planned comparison self-referential.
       const hasExplicitTarget =
         assignment.targetCarbs != null ||
         assignment.targetProtein != null ||
         assignment.targetKcal != null
       const plannedWorkoutIds = windowWorkoutIds(window)
-      const targetJson = {
-        carbs: Number(assignment.targetCarbs ?? totals.carbs ?? 0),
-        protein: Number(assignment.targetProtein ?? totals.protein ?? 0),
-        kcal: Number(assignment.targetKcal ?? totals.kcal ?? 0),
-        ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
-      }
+      // The meal's own totals are the target only when neither the request nor the window has one:
+      // else comparing the target with what is planned would say nothing.
+      const targetJson = this.buildTargetJson(
+        {
+          ...window,
+          targetCarbs: assignment.targetCarbs ?? window?.targetCarbs,
+          targetProtein: assignment.targetProtein ?? window?.targetProtein,
+          targetKcal: assignment.targetKcal ?? window?.targetKcal
+        },
+        totals
+      )
 
       // The window's clock time, so a manually locked meal doesn't sort to midnight while
       // generated ones sit at their window start.
@@ -1077,11 +1118,7 @@ export const nutritionPlanService = {
           status: 'PLANNED',
           scheduledAt,
           // The session ids must follow the meal even when no targets were sent.
-          ...(hasExplicitTarget
-            ? { targetJson }
-            : plannedWorkoutIds.length > 0
-              ? { targetJson: this.buildTargetJson(window, totals) }
-              : {}),
+          ...((hasExplicitTarget || plannedWorkoutIds.length > 0) && { targetJson }),
           actualNutritionItemId: null,
           updatedAt: new Date()
         }
@@ -1090,7 +1127,7 @@ export const nutritionPlanService = {
 
     // A meal for several windows is saved for all of them or for none.
     const save = ({ occupant, ...write }: any) => {
-      if (!options?.seenMeals) return prisma.nutritionPlanMeal.upsert(write)
+      if (!onlyUnchanged) return prisma.nutritionPlanMeal.upsert(write)
       return occupant
         ? prisma.nutritionPlanMeal.update({
             where: { id: occupant.id, updatedAt: occupant.updatedAt },
@@ -1105,7 +1142,7 @@ export const nutritionPlanService = {
           ? [await save(writes[0])]
           : await prisma.$transaction(writes.map((write) => save(write)))
     } catch (error) {
-      if (options?.seenMeals && isWriteConflict(error)) throw mealChangedError()
+      if (onlyUnchanged && isWriteConflict(error)) throw mealChangedError()
       throw error
     }
 
@@ -1156,15 +1193,19 @@ export const nutritionPlanService = {
     const rangeStart = toDayStartUtc(startDate)
     const lastDay = toDayStartUtc(endDate)
     const dayCount = Math.round((lastDay.getTime() - rangeStart.getTime()) / 86_400_000) + 1
+    if (dayCount < 1) {
+      throw createError({
+        statusCode: 400,
+        message: 'Start date must not be after end date'
+      })
+    }
     if (dayCount > MAX_DRAFT_DAYS) {
       throw createError({
         statusCode: 400,
         message: `A nutrition plan can cover at most ${MAX_DRAFT_DAYS} days at a time.`
       })
     }
-    const days = Array.from({ length: Math.max(0, dayCount) }, (_, index) =>
-      addUtcDays(rangeStart, index)
-    )
+    const days = Array.from({ length: dayCount }, (_, index) => addUtcDays(rangeStart, index))
 
     // Each day's meals belong to the plan whose Monday-Sunday week covers that day. A range
     // may cross a week boundary (a client ahead of UTC serializes its local Monday as the
@@ -1372,6 +1413,9 @@ export const nutritionPlanService = {
 
   /** Carbohydrate that the saved meals of a day take from its target, besides the logged food. */
   assignedCarbs(dayMeals: any[], windows: any[], loggedItems: any[]) {
+    // Food that is linked to a saved meal is the food of that meal only.
+    const linkedIds = new Set(dayMeals.flatMap((meal) => meal.actualNutritionItemId || []))
+    const unlinkedItems = loggedItems.filter((item) => !linkedIds.has(item?.id))
     return dayMeals.reduce((sum, meal) => {
       if (!this.isWindowMealActive(meal)) return sum
       // Food that was logged for the meal is counted with the intake of the day.
@@ -1385,7 +1429,11 @@ export const nutritionPlanService = {
         const carbs = toFiniteNumber(meal.mealJson?.totals?.carbs)
         return sum + carbs * openShareOfPlannedMeal(meal, food)
       }
-      return sum + toFiniteNumber(meal.mealJson?.totals?.carbs)
+      // Ticked off by hand, but its food may have been imported too.
+      const window = windows.find((entry) => mealBelongsToWindow(meal, entry, windows))
+      const food = window ? foodOfPlannedMeal(meal, window, unlinkedItems, windows) : []
+      const carbs = toFiniteNumber(meal.mealJson?.totals?.carbs)
+      return sum + carbs * openShareOfPlannedMeal(meal, food)
     }, 0)
   },
 
@@ -1665,18 +1713,25 @@ export const nutritionPlanService = {
    * A write that comes in between is retried while it is still that meal, else it is a conflict.
    * A new meal starts as planned and an unlocked one is gone, so for these the status must stay the
    * same, too, and for every action it must be `payload.mealStatus` or already the wanted one.
+   * `payload.mealSavedAt` tells two portions with the same title apart.
    */
   async updatePlanMealStatus(
     userId: string,
     mealId: string,
     action: PlanMealAction,
-    payload?: { meal?: any; mealTitle?: string; mealStatus?: string }
+    payload?: {
+      meal?: any
+      mealTitle?: string
+      mealStatus?: string
+      mealSavedAt?: string | null
+    }
   ) {
     if (action === 'replace' && !payload?.meal) {
       throw new Error('Meal is required for replace action')
     }
     let expectedTitle = payload?.mealTitle
     let expectedStatus = payload?.mealStatus?.toUpperCase()
+    let expectedSavedAt = payload?.mealSavedAt
 
     for (let attempt = 1; attempt <= WRITE_ATTEMPTS; attempt++) {
       const existing = await prisma.nutritionPlanMeal.findUnique({
@@ -1692,7 +1747,10 @@ export const nutritionPlanService = {
       const mealJson = (existing.mealJson as any) || {}
       const title = String(mealJson.title || '')
       expectedTitle ??= title
-      if (title !== expectedTitle) throw mealChangedError()
+      if (expectedSavedAt === undefined) expectedSavedAt = savedAtOf(existing)
+      if (title !== expectedTitle || savedAtOf(existing) !== expectedSavedAt) {
+        throw mealChangedError()
+      }
       const status = String(existing.status || 'PLANNED').toUpperCase()
       if (action === 'replace' || action === 'unlock') expectedStatus ??= status
       const isAlreadyDone =

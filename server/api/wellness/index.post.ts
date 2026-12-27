@@ -250,7 +250,7 @@ export default defineEventHandler(async (event) => {
       { ...data, userId: user.id, date: targetDate, rawJson: rawJson || null },
       { ...data, rawJson: rawJson || null },
       writeSource,
-      athleteEntry ? { athleteEntry } : {}
+      { ...(athleteEntry ? { athleteEntry } : {}), rejectImpossible: isAthlete }
     )
 
     // Only measurements sent in this request belong to this source; the merged record

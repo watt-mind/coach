@@ -8,6 +8,10 @@ import {
   nutritionRepository
 } from '../server/utils/repositories/nutritionRepository'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
+import {
+  FUELING_SPORT_SETTINGS_SELECT,
+  fuelingFtpFor
+} from '../server/utils/nutrition-domain/energy'
 import type {
   SerializedFuelingPlan,
   SerializedFuelingWindow
@@ -153,9 +157,9 @@ export const adjustFuelingPostWorkoutTask = task({
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { ftp: true }
+      select: { ftp: true, sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT } }
     })
-    const ftp = user?.ftp
+    const ftp = fuelingFtpFor(planned.type, user?.ftp || 0, user?.sportSettings)
     if (!ftp) {
       console.log(`No FTP set, so the planned energy is unknown. Skipping delta check.`)
       return

@@ -234,3 +234,12 @@ describe('sanitizeSharedWorkout and analyses of older data (CW-1301)', () => {
     })
   })
 })
+
+describe('sanitizeSharedWorkout athlete time zone', () => {
+  it('keeps the zone of the athlete, so that the start time reads the same to every visitor', () => {
+    const shared = sanitizeSharedWorkout({
+      user: { timezone: 'Pacific/Honolulu', email: 'a@example.com' }
+    })
+    expect(shared.user).toEqual({ timezone: 'Pacific/Honolulu' })
+  })
+})

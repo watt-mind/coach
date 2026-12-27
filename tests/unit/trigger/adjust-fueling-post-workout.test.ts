@@ -12,10 +12,14 @@ import type {
 } from '../../../server/utils/nutrition-domain'
 
 const day = vi.hoisted(() => ({ current: null as any }))
+const athlete = vi.hoisted(() => ({
+  user: { ftp: 200 } as any,
+  workout: { type: undefined as string | undefined, kilojoules: 500, intensity: 0.5 }
+}))
 
 vi.mock('@trigger.dev/sdk/v3', () => ({ task: (config: any) => config }))
 vi.mock('../../../server/utils/db', () => ({
-  prisma: { user: { findUnique: async () => ({ ftp: 200 }) } }
+  prisma: { user: { findUnique: async () => athlete.user } }
 }))
 vi.mock('../../../server/utils/date', () => ({
   getUserTimezone: async () => 'UTC',
@@ -26,8 +30,13 @@ vi.mock('../../../server/utils/repositories/workoutRepository', () => ({
     getById: async () => ({
       date: new Date('2026-07-22T06:00:00Z'),
       durationSec: 3600,
-      kilojoules: 500,
-      plannedWorkout: { id: 'am', workIntensity: 0.5, durationSec: 3600 }
+      kilojoules: athlete.workout.kilojoules,
+      plannedWorkout: {
+        id: 'am',
+        type: athlete.workout.type,
+        workIntensity: athlete.workout.intensity,
+        durationSec: 3600
+      }
     })
   }
 }))
@@ -239,5 +248,27 @@ describe('adjust-fueling-post-workout for a workout processed again', () => {
 
     expect(day.current).toMatchObject({ carbsGoal: 330, proteinGoal: 110, caloriesGoal: 2160 })
     expect(day.current.fuelingPlan.windows[0]).toMatchObject({ targetCarbs: 70, targetKcal: 400 })
+  })
+})
+
+describe('recovery boost of an indoor ride (CW-1501)', () => {
+  it('compares the recording with the energy that the indoor FTP planned', async () => {
+    athlete.user = {
+      ftp: 250,
+      sportSettings: [{ types: ['Ride', 'VirtualRide'], ftp: 250, indoorFtp: 200 }]
+    }
+    athlete.workout = { type: 'VirtualRide', kilojoules: 700, intensity: 0.8 }
+    day.current = {
+      id: 'day-1',
+      updatedAt: new Date(),
+      fuelingPlan: {
+        windows: [{ ...MORNING_POST }],
+        dailyTotals: { calories: 2000, carbs: 250, protein: 120, fat: 60 }
+      }
+    }
+
+    await (adjustFuelingPostWorkoutTask as any).run({ workoutId: 'w-indoor', userId: 'u1' })
+
+    expect(day.current.carbsGoal).toBe(280)
   })
 })

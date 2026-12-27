@@ -35,7 +35,14 @@ export function listRepeatedLeafSteps(
 /** Duration of a step in seconds, or 0 for untimed steps (lap button, distance only). */
 export function plannedStepDurationSeconds(step: PlannedStepNode): number {
   return (
-    Number(step.durationSeconds || step.duration || step.duration_s || step.elapsed_time || 0) || 0
+    Number(
+      step.durationSec ||
+        step.durationSeconds ||
+        step.duration ||
+        step.duration_s ||
+        step.elapsed_time ||
+        0
+    ) || 0
   )
 }
 

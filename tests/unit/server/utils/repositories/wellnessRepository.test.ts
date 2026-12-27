@@ -569,18 +569,35 @@ describe('wellnessRepository', () => {
       expect(formatReadiness(row.readiness, row)).toBe('7/10')
     })
 
-    it('ignores a stale Intervals revision only on webhook delivery', async () => {
+    it('ignores a stale Intervals revision from a webhook or a sync', async () => {
       const snapshot = (hrv: number, hour: string) => ({
         hrv,
         rawJson: { updated: '2026-03-29T' + hour + ':00:00Z' }
       })
       await save('intervals', snapshot(65, '12'))
-      const late = await save('intervals', snapshot(48, '07'), { intervalsWebhook: true })
-      expect(late.record.hrv).toBe(65)
-      await save('intervals', snapshot(48, '07'))
-      expect(row.hrv).toBe(48)
-      await save('intervals', { hrv: 55 }, { intervalsWebhook: true })
+      const late = await save('intervals', snapshot(48, '07'))
+      expect(late).toMatchObject({ record: { hrv: 65 }, stale: true })
+      expect(row.hrv).toBe(65)
+      await save('intervals', { hrv: 55 })
       expect(row.hrv).toBe(55)
+    })
+
+    it('leaves out half a blood pressure reading that does not fit the entered half', async () => {
+      await save('manual', { systolic: 105 })
+      await save('healthkit', { systolic: 145, diastolic: 110 })
+      expect(row).toMatchObject({ systolic: 105 })
+      expect(row.diastolic ?? null).toBeNull()
+      expect(row.history).toHaveLength(1)
+      await save('healthkit', { systolic: 145, diastolic: 80 })
+      expect(row).toMatchObject({ systolic: 105, diastolic: 80 })
+    })
+    it('refuses an entered half that no longer fits the stored one', async () => {
+      vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+      await save('manual', { diastolic: 90 })
+      await expect(
+        save('manual', { systolic: 85 }, { rejectImpossible: true })
+      ).rejects.toMatchObject({ statusCode: 400 })
+      expect(row.systolic ?? null).toBeNull()
     })
 
     it('does not create a night from an empty upload', async () => {

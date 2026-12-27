@@ -676,7 +676,17 @@ export const WorkoutParser = {
       const label = behind?.[1] || text.match(/(?<!\d-?%\s*)\b(lthr|hr|pace)\b(?!-)/i)?.[1]
       return label?.toLowerCase()
     }
-    const rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
+    let rampMatch = text.match(/ramp\s+(\d+)-(\d+)%/i) || text.match(/(\d+)-(\d+)%/i)
+    // In "80% 75-85% HR" the range says what it is of, and the share in front is the first target.
+    const first = text.match(/(?<![\d.-])([2-9]\d|\d{3})%(?!\s*(?:ftp|lthr|hr|pace)\b)/i)
+    if (
+      rampMatch &&
+      first &&
+      first.index! < rampMatch.index! &&
+      /^\s*(lthr|hr|pace)\b/i.test(text.slice(rampMatch.index! + rampMatch[0].length))
+    ) {
+      rampMatch = null
+    }
     if (rampMatch) {
       const start = parseInt(rampMatch[1] || '0', 10) / 100
       const end = parseInt(rampMatch[2] || '0', 10) / 100

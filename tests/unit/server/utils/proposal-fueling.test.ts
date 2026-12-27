@@ -7,6 +7,7 @@ const changes = vi.hoisted(() =>
 vi.mock('../../../../server/utils/db', () => ({
   prisma: {
     event: { findMany: async () => [] },
+    integration: { findMany: async () => [] },
     workout: { findMany: async () => [] },
     wellness: { findMany: async () => [] },
     calendarNote: {

@@ -145,7 +145,7 @@
     plannedWorkouts: any[]
   }>()
 
-  const emit = defineEmits(['matched', 'cancel'])
+  const emit = defineEmits(['matched', 'cancel', 'stale'])
 
   const selectedCompleted = ref<any>(null)
   const selectedPlanned = ref<any>(null)
@@ -160,8 +160,17 @@
       (planned) => getCalendarActivityDateKey(planned, timezone.value) === day
     )
   })
+  // A reload brings new objects. A choice that is no longer offered must not be linked.
+  const stillOffered = (list: any[], chosen: any) =>
+    list.find((entry) => entry.id === chosen?.id) ?? null
+  watch(
+    () => props.completedWorkouts,
+    (workouts) => {
+      selectedCompleted.value = stillOffered(workouts, selectedCompleted.value)
+    }
+  )
   watch(linkablePlans, (plans) => {
-    if (!plans.includes(selectedPlanned.value)) selectedPlanned.value = null
+    selectedPlanned.value = stillOffered(plans, selectedPlanned.value)
   })
 
   const canMatch = computed(() => selectedCompleted.value && selectedPlanned.value)
@@ -173,7 +182,8 @@
     try {
       await $fetch<any, string & {}>(`/api/workouts/${selectedCompleted.value.id}/link`, {
         method: 'POST',
-        body: { plannedWorkoutId: selectedPlanned.value.id }
+        // The matcher offers unlinked workouts only, so an existing link is news to it.
+        body: { plannedWorkoutId: selectedPlanned.value.id, expectUnlinked: true }
       })
 
       emit('matched')
@@ -181,6 +191,7 @@
       selectedPlanned.value = null
     } catch (error) {
       console.error('Failed to link workouts', error)
+      if ((error as { statusCode?: number }).statusCode === 409) emit('stale')
       toast.add({
         title: t.value('matcher_link_failed'),
         description: serverError(error) || t.value('map_try_again'),

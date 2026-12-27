@@ -39,6 +39,14 @@ export function skinTemperature(wellness: Record<string, any>): number | null {
   return raw?.recovery?.score?.skin_temp_celsius ?? raw?.skinTemp ?? null
 }
 
+/** The hours of sleep as the pages show them, also for providers that only send seconds. */
+export function toSleepHours(
+  sleepHours: number | null | undefined,
+  sleepSecs: number | null | undefined
+): number | null {
+  return sleepHours ?? (sleepSecs != null ? Math.round((sleepSecs / 3600) * 10) / 10 : null)
+}
+
 export function getMoodLabel(score: number | null | undefined): string {
   if (score === null || score === undefined || score === 0) return 'N/A'
   if (score >= 8) return 'Great'

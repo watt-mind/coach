@@ -25,6 +25,8 @@ type Payload = {
   dryRun?: boolean
   targetBestWorkoutIds?: string[]
   reviewedGroups?: ReviewedGroup[]
+  /** Automatic deduplication is off: only look for workouts to analyze. */
+  analysisOnly?: boolean
 }
 type RunContext = { ctx: { attempt: { number: number }; run: { maxAttempts?: number } } }
 
@@ -75,6 +77,19 @@ export const deduplicateWorkoutsTask = task({
 
         actualUserId = user.id
         logger.log('Resolved user ID', { actualUserId })
+      }
+
+      if (payload.analysisOnly) {
+        analysisScanned = true
+        const analysis = await enqueueAutomaticWorkoutAnalysesForUser(actualUserId)
+        logger.log('🤖 [Auto-Analyze] Enqueue complete', analysis)
+        return {
+          success: true,
+          duplicateGroups: 0,
+          workoutsDeleted: 0,
+          workoutsKept: 0,
+          groupsSkipped: 0
+        }
       }
 
       // Before the whole of a triathlon can get hidden, its parts need their share of its file.

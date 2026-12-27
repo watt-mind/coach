@@ -287,6 +287,69 @@ describe('another file for a stored workout', () => {
   })
 })
 
+describe('a file with the start and the name of a stored one', () => {
+  const recording = (sport: string, seconds: number, heartRate: number, values: object = {}) =>
+    fit(
+      [{ start_time: at(0), sport, total_timer_time: seconds, total_distance: seconds * 5 }],
+      Array.from({ length: seconds }, (_, i) => ({
+        timestamp: at(i),
+        elapsed_time: i,
+        heart_rate: heartRate + (i % 20),
+        distance: i * 5,
+        ...values
+      }))
+    )
+  const ride = recording('cycling', 300, 130)
+  const importAs = (id: string, filename: string, file: any) => {
+    db.files.push({ id, filename, fileData: Buffer.from(id), workoutId: null })
+    vi.mocked(parseFitFile).mockResolvedValueOnce(file)
+    return run({ fitFileId: id })
+  }
+  const run_ = recording('running', 200, 160, { distance: undefined })
+
+  beforeEach(async () => {
+    db.files = []
+    await importAs('first', 'race-1.fit', ride)
+  })
+
+  it.each([
+    ['another sport', run_],
+    ['another sport of the same length', recording('running', 300, 160, { distance: undefined })],
+    ['another ride', recording('cycling', 200, 160, { distance: undefined })]
+  ])('is a workout of its own when it holds %s', async (_name, other) => {
+    const stored = structuredClone(db.workouts[0])
+    await importAs('second', 'race_1.fit', other)
+
+    expect(db.workouts).toHaveLength(2)
+    expect(db.workouts[0]).toEqual(stored)
+    expect(db.files.map((file) => file.workoutId)).toEqual(['workout-1', 'workout-2'])
+    expect(db.streams.get('workout-1').heartrate).toHaveLength(300)
+  })
+
+  it('updates that one when it comes again', async () => {
+    await importAs('second', 'race_1.fit', run_)
+    await importAs('third', 'race_1.fit', {
+      ...run_,
+      sessions: [{ ...run_.sessions[0], total_calories: 99 }]
+    })
+
+    expect(db.workouts).toMatchObject([{ type: 'Ride', calories: 0 }, { calories: 99 }])
+    expect(db.files.map((file) => file.id)).toEqual(['first', 'third'])
+  })
+
+  it.each([
+    ['a longer version', recording('cycling', 600, 130)],
+    ['another sport for the same samples', recording('running', 300, 130)],
+    ['corrected samples', recording('cycling', 300, 160, { distance: undefined })],
+    ['a summary only', fit([{ ...ride.sessions[0], total_calories: 99 }], [])]
+  ])('updates the stored one when it is %s of the recording', async (_name, version) => {
+    await importAs('second', 'race-1.fit', version)
+
+    expect(db.workouts).toHaveLength(1)
+    expect(db.files).toMatchObject([{ id: 'second', workoutId: 'workout-1' }])
+  })
+})
+
 describe('a refresh of a stored workout', () => {
   const position = { position_lat: 47.5, position_long: 19 }
   const session = (values = {}) => ({

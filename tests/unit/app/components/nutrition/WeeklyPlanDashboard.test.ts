@@ -112,7 +112,7 @@ describe('WeeklyPlanDashboard', () => {
 
     expect(globalThis.$fetch).toHaveBeenCalledWith('/api/nutrition/plan/meals/a', {
       method: 'PATCH',
-      body: { action: 'unlock', mealTitle: 'Meal a', mealStatus: 'PLANNED' }
+      body: { action: 'unlock', mealTitle: 'Meal a', mealStatus: 'PLANNED', mealSavedAt: null }
     })
     expect(window.plannedWorkoutIds).toEqual(['kept'])
   })

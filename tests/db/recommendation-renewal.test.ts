@@ -3,7 +3,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { prisma } from '../../server/utils/db'
 import { acceptActivityRecommendation } from '../../server/utils/recommendation-actions'
 import { logManualRecommendation } from '../../server/utils/recommendation-inputs'
-import { renewRecommendationAfterSync } from '../../server/utils/recommendation-renewal'
+import {
+  noteRunInputs,
+  renewIfChangedDuringRun,
+  renewRecommendationAfterSync,
+  type AutomaticRun
+} from '../../server/utils/recommendation-renewal'
+import { activityRecommendationRepository } from '../../server/utils/repositories/activityRecommendationRepository'
 import { dispatchTask, isTaskRunningForUser } from '../../server/utils/task-dispatcher'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({
@@ -235,6 +241,42 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
     expect(await sync()).toBe('current')
   })
 
+  it('renews it for an event that is logged late, as far back as the advice reads them', async () => {
+    await sync()
+    await prisma.wellness.create({
+      data: { userId, date: new Date('2026-10-31T00:00:00Z'), tags: 'Sick' }
+    })
+    expect(await sync()).toBe('started')
+    const logged = (timestamp: string) =>
+      prisma.athleteJourneyEvent.create({
+        data: {
+          userId,
+          timestamp: new Date(timestamp),
+          eventType: 'SYMPTOM',
+          category: 'FATIGUE',
+          severity: 7
+        }
+      })
+    await logged('2026-10-31T12:00:00Z')
+    expect(await sync()).toBe('started')
+    await prisma.calendarNote.create({
+      data: {
+        userId,
+        title: 'Flu',
+        category: 'SICK',
+        source: 'manual',
+        externalId: 'flu',
+        startDate: new Date('2026-10-29T00:00:00Z'),
+        endDate: new Date('2026-10-30T00:00:00Z')
+      }
+    })
+    expect(await sync()).toBe('started')
+
+    // Older than the 14 days of the advice
+    await logged('2026-10-25T12:00:00Z')
+    expect(await sync()).not.toBe('started')
+  })
+
   it('renews it for a logged illness and for another availability today (CW-1455)', async () => {
     await sync()
     await prisma.wellness.update({ ...day, data: { tags: 'Sick' } })
@@ -361,6 +403,112 @@ describe("renewing today's recommendation after a sync (CW-1349)", () => {
       data: { stress: 9, lastSource: 'manual', history: [...history, entry] }
     })
     expect(await sync()).toBe('started')
+  })
+})
+
+describe('data that changes around a run (CW-1503)', () => {
+  const lastRun = () => vi.mocked(dispatchTask).mock.lastCall![1].run as AutomaticRun
+  /** The last started job, from reading the data until its advice is saved. */
+  const work = async (meanwhile: () => Promise<unknown> = async () => {}) => {
+    vi.setSystemTime(Date.now() + 60_000)
+    const run = lastRun()
+    await noteRunInputs(userId, run)
+    await meanwhile()
+    vi.setSystemTime(Date.now() + 60_000)
+    await advise()
+    return renewIfChangedDuringRun(userId, run, '2026-11-09')
+  }
+
+  it('leaves one entry for a run, whoever writes it first', async () => {
+    vi.mocked(dispatchTask).mockImplementationOnce(async (_task, { run }) => {
+      await noteRunInputs(userId, run)
+      return { id: 'job' }
+    })
+    await start(true)
+    await noteRunInputs(userId, lastRun())
+    const entries = await prisma.auditLog.findMany({ where: { userId } })
+    expect(entries.map(({ id }) => id)).toEqual([lastRun().id])
+  })
+
+  it('needs no renewal for what changed before the run read its data', async () => {
+    await start(true)
+    await setHrv(45)
+    expect(await work()).toBe(false)
+    expect(await sync()).toBe('current')
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('renews once for what changed while it worked', async () => {
+    await start(true)
+    expect(await work(() => setHrv(45))).toBe(true)
+    expect(vi.mocked(dispatchTask).mock.lastCall![1]).toMatchObject({
+      isRenewal: true,
+      source: 'AUTOMATIC',
+      emailForDay: '2026-11-09'
+    })
+    expect(await work()).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops at the daily limit when the data changes during every run', async () => {
+    await start(true)
+    const renewals: boolean[] = []
+    for (const hrv of [40, 50, 60, 70, 80]) renewals.push(await work(() => setHrv(hrv)))
+    expect(renewals).toEqual([true, true, true, false, false])
+    expect(await start(true)).toBe('limit-reached')
+  })
+
+  it('starts none that the allowance would stop, so that this advice is announced', async () => {
+    await start(true)
+    await prisma.llmUsage.createMany({
+      data: [1, 2].map(() => ({
+        userId,
+        provider: 'gemini',
+        model: 'flash',
+        operation: 'activity_recommendation',
+        success: true,
+        counted: true
+      }))
+    })
+    expect(await work(() => setHrv(45))).toBe(false)
+    expect(dispatchTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('dates its advice before what the athlete asks for while it works', async () => {
+    await start(true)
+    const run = lastRun()
+    const readAt = await noteRunInputs(userId, run)
+    const entry = await prisma.auditLog.findUniqueOrThrow({ where: { id: run.id } })
+    expect(readAt!.getTime()).toBeGreaterThanOrEqual(entry.createdAt.getTime())
+
+    const asked = await advise()
+    await prisma.activityRecommendation.update({
+      where: { id: asked.id },
+      data: { createdAt: new Date(readAt!.getTime() + 1000) }
+    })
+    vi.setSystemTime(readAt!.getTime() + 60_000)
+    await activityRecommendationRepository.create({
+      id: run.id,
+      createdAt: readAt,
+      user: { connect: { id: userId } },
+      date: today,
+      recommendation: 'rest',
+      confidence: 1,
+      reasoning: 'Automatic',
+      status: 'COMPLETED'
+    })
+    expect((await activityRecommendationRepository.findToday(userId, today))?.id).toBe(asked.id)
+  })
+
+  it('leaves it to the advice that the athlete asked for meanwhile', async () => {
+    await start(true)
+    expect(
+      await work(async () => {
+        await setHrv(45)
+        await ask()
+        await setHrv(50)
+      })
+    ).toBe(false)
   })
 })
 

@@ -252,6 +252,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { hasExplanationPeriod } from '~/utils/score-explanations'
   import { useTranslate } from '@tolgee/vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
@@ -402,7 +403,7 @@
             query: {
               days: period.value,
               sport: sport.value,
-              tags: tags.value.join(',')
+              tags: joinTagQuery(tags.value)
             }
           }),
         { watch: [period, scope] }

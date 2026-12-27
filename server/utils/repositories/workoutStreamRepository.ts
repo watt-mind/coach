@@ -1523,6 +1523,9 @@ export const workoutStreamRepository = {
       if (column in updateData) updateData[column] = writeData[column]
     }
 
+    const isFirstRecording =
+      Boolean(time?.length) && !(await this.existsByWorkoutId(workoutId).catch(() => true))
+
     const write = () =>
       (prisma as any).workoutStreamV2.upsert({
         where: { workoutId },
@@ -1556,6 +1559,11 @@ export const workoutStreamRepository = {
         workoutId,
         error
       })
+    }
+
+    if (isFirstRecording) {
+      const { thresholdDetectionService } = await import('../services/thresholdDetectionService')
+      await thresholdDetectionService.detectFromLateStreams(workoutId)
     }
 
     return saved

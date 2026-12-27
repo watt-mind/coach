@@ -204,3 +204,15 @@ describe('isWeekAhead (CW-1455)', () => {
     expect(isWeekAhead(summary, true)).toBe(false)
   })
 })
+
+it('takes the fitness of the latest recording of a day, listed newest first', () => {
+  const ride = (hour: string, ctl: number, atl: number) => ({
+    source: 'completed',
+    date: `2026-12-27T${hour}:00:00.000Z`,
+    ctl,
+    atl
+  })
+  const summary = getWeekSummary([{ activities: [ride('18', 55, 60), ride('07', 50, 40)] }] as any)
+
+  expect(summary).toMatchObject({ ctl: 55, atl: 60, tsb: -5 })
+})

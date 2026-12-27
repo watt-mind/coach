@@ -52,6 +52,7 @@
 </template>
 
 <script setup lang="ts">
+  import { joinTagQuery } from '#shared/tag-query'
   import { chartAlpha, chartColors } from '~/utils/chart-colors'
   import { Line } from 'vue-chartjs'
   import { useTranslate } from '@tolgee/vue'
@@ -119,7 +120,7 @@
         query: {
           months: props.months || 12,
           sport: props.sport,
-          tags: props.tags?.join(',')
+          tags: joinTagQuery(props.tags)
         }
       })
       if (request !== latestRequest) return

@@ -26,6 +26,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
     report: h.report,
+    auditLog: { createMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
 }))
@@ -43,7 +44,8 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
 }))
-vi.mock('../../../server/utils/recommendation-inputs', () => ({
+vi.mock('../../../server/utils/recommendation-inputs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   findTodaysRecommendationRun: h.findRecommendation
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
@@ -227,6 +229,21 @@ describe('ingest-all date ranges', () => {
     await run('2026-02-10')
 
     expect(new Set(Object.values(ends()))).toEqual(new Set(['2026-02-10']))
+  })
+})
+
+describe('ingest-all and the waiting Intervals.icu changes', () => {
+  // The chat starts the same sync without this flag.
+  it.each([true, undefined])('sends those of the athlete at once: %s', async (manualSync) => {
+    vi.mocked(dispatchTaskAndWait).mockReset()
+    vi.mocked(dispatchTaskAndWait).mockResolvedValue({ ok: true, output: { success: true } } as any)
+    h.integrations.mockResolvedValue([])
+    await (ingestAllTask as any)
+      .run({ userId: 'u1', startDate: '2026-02-01', endDate: '2026-02-10', manualSync })
+      .catch(() => {})
+    expect(dispatchTaskAndWait).toHaveBeenCalledWith('process-sync-queue', {
+      retryUserId: 'u1'
+    })
   })
 })
 

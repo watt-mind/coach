@@ -275,6 +275,7 @@
             size="sm"
             @click="
               () => {
+                cancelInitialization()
                 step = 1
               }
             "
@@ -1157,7 +1158,7 @@
           color="primary"
           :loading="initializing"
           icon="i-ph-sparkle-bold"
-          :disabled="selectedActivityTypes.length === 0"
+          :disabled="selectedActivityTypes.length === 0 || (isEventBased && !endDate)"
           @click="
             () => {
               void initializePlan()
@@ -1247,6 +1248,7 @@
   import { useTranslate } from '@tolgee/vue'
   import { eventLastDay } from '#shared/event-dates'
   import { raceTypesOfGoal, sportForRaceType } from '#shared/race-types'
+  import { isPlannedNote } from '#shared/planned-note'
   import { DEFAULT_PLAN_SPORTS, PLAN_SPORTS, planSportOf } from '#shared/plan-sports'
   import EventGoalWizard from '~/components/goals/EventGoalWizard.vue'
   import { useUserStore } from '~/stores/user'
@@ -1407,29 +1409,22 @@
       if (!startD) return
 
       const start = new Date(startD)
-      let end = new Date(start)
-
-      if (isEventBased.value && endDate.value) {
-        end = new Date(endDate.value)
-      } else {
-        // Use filtered duration
-        const weeks = filteredBlocks.value.reduce((acc: number, b: any) => acc + b.durationWeeks, 0)
-        end.setUTCDate(end.getUTCDate() + weeks * 7)
-      }
+      // The last day of the last week, which can lie after the event
+      const end = new Date(start)
+      end.setUTCDate(end.getUTCDate() + totalWeeks.value * 7 - 1)
 
       const workouts: any[] = await ($fetch as any)('/api/planned-workouts', {
         query: {
           startDate: start.toISOString(),
-          endDate: end.toISOString(),
-          // The sessions of the running plan, left out below, count towards it.
-          limit: 300
+          endDate: end.toISOString()
         }
       })
       if (request !== workoutsRequest) return
-      // A skipped workout is no session to plan around, and what the running plan generated goes
+      // A note or a skipped workout is no session to plan around, and what the running plan generated goes
       // when the new one takes its place.
       const openWorkouts = workouts.filter(
         (w) =>
+          !isPlannedNote(w) &&
           w.completionStatus !== 'SKIPPED' &&
           (!w.trainingWeekId || w.managedBy === 'USER' || w.completed)
       )
@@ -1509,14 +1504,12 @@
       const day = formatStoredDay(targetDate, timezone.value, 'yyyy-MM-dd')
       const event = goal.events?.find((e: any) => String(e.date).slice(0, 10) === day)
       endDate.value = event ? eventLastDay(event) : day
-      isEventBased.value = true
     } else {
-      // Default to 12 weeks if no event date
-      const d = getUserLocalDate()
-      d.setUTCDate(d.getUTCDate() + 84)
-      endDate.value = d.toISOString().split('T')[0] || ''
-      isEventBased.value = false
+      const lastDay = (goal.events ?? []).map(eventLastDay).sort().at(-1) ?? ''
+      // No plan can lead to races that are all over.
+      endDate.value = lastDay >= getUserLocalDate().toISOString().slice(0, 10) ? lastDay : ''
     }
+    isEventBased.value = Boolean(endDate.value)
   }
 
   function onGoalCreated(goal?: { id: string }) {
@@ -1685,11 +1678,28 @@
 
   let initialization = 0
 
-  /** Drops the answer still to come: its plan would be for a goal that is no longer selected. */
+  /** Drops the answer still to come: its plan would be for answers that have changed since. */
   function cancelInitialization() {
     initialization++
     initializing.value = false
   }
+
+  watch(
+    [
+      volumeHours,
+      strategy,
+      recoveryRhythm,
+      startingPhase,
+      startDate,
+      endDate,
+      isEventBased,
+      durationWeeks,
+      selectedActivityTypes
+    ],
+    cancelInitialization,
+    // Sync, so that it can't drop a request made right after the change
+    { deep: true, flush: 'sync' }
+  )
 
   function abandonDraft(planId: string) {
     void $fetch<any, string & {}>(`/api/plans/${planId}/abandon`, {

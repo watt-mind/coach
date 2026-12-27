@@ -119,3 +119,12 @@ describe('drink names written together with their amount or as one word', () => 
     expect(extractFluidIntakeMl(text)).toBe(ml)
   })
 })
+
+describe('text without spaces around an amount', () => {
+  it.each(['水500mlとコーヒー250ml', '水500mlと、コーヒー250mlを飲んだ'])(
+    'reads both of %s',
+    (text) => {
+      expect(extractFluidIntakeMl(text)).toBe(750)
+    }
+  )
+})

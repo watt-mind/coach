@@ -302,6 +302,30 @@ It has multiple lines.
     })
   })
 
+  describe('planned load and distance of an event', () => {
+    it.each([
+      [0, 10000, { tss: 0, distance: 10000 }],
+      [null, undefined, {}]
+    ])('sends tss %s and distance %s as planned', async (tss, distanceMeters, sent) => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ id: 1 }) })
+      vi.stubGlobal('fetch', fetchMock)
+
+      await createIntervalsPlannedWorkout(
+        { accessToken: 'token', scope: 'CALENDAR:WRITE', refreshToken: null } as any,
+        {
+          date: new Date('2026-03-16T00:00:00Z'),
+          title: 'Easy Run',
+          type: 'Run',
+          tss,
+          distanceMeters
+        }
+      )
+
+      const body = JSON.parse(String(fetchMock.mock.calls[0]![1].body))
+      expect({ tss: body.tss, distance: body.distance }).toEqual(sent)
+    })
+  })
+
   describe('Structured Workout Normalization', () => {
     it('normalizes duration to durationSeconds', () => {
       const input = {

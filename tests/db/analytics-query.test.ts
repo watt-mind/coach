@@ -215,4 +215,56 @@ describe('analytics query on Postgres (CW-1405)', () => {
       [0, 2, 0]
     ])
   })
+
+  it('leaves a sensor that sent nothing out of an average', async () => {
+    await prisma.workout.createMany({
+      data: [150, 150, 0].map((averageHr, i) =>
+        workout(west, `hr-${i}`, '2026-10-06T18:00:00Z', { averageHr })
+      )
+    })
+
+    const chart = await query([{ field: 'averageHr', aggregation: 'avg' }], {
+      timeRange: {
+        startDate: new Date('2026-10-05T00:00:00.000Z'),
+        endDate: new Date('2026-10-11T23:59:59.999Z')
+      }
+    })
+    await prisma.workout.deleteMany({ where: { id: { startsWith: 'hr-' } } })
+
+    expect(values(chart)).toEqual([[150]])
+  })
+
+  it('filters on the calculated fitness that the chart shows', async () => {
+    const wellness = (filters?: AnalyticsQueryOptions['filters']) =>
+      query([{ field: 'ctl', aggregation: 'max' }], {
+        source: 'wellness',
+        grouping: 'daily',
+        filters
+      })
+
+    const all = await wellness()
+    const filtered = await wellness([{ field: 'ctl', operator: 'gt', value: 0 }])
+
+    const positive = (all.datasets[0]!.data as number[]).filter((value) => value > 0)
+    expect(positive.length).toBeGreaterThan(2)
+    expect((filtered.datasets[0]!.data as (number | null)[]).filter((v) => v !== null)).toEqual(
+      positive
+    )
+
+    // A filter on a stored value picks its days by that value
+    const byWeight = await query([{ field: 'ctl', aggregation: 'max' }], {
+      source: 'wellness',
+      grouping: 'daily',
+      filters: [{ field: 'weight', operator: 'gt', value: 71 }]
+    })
+    expect(byWeight.datasets[0]!.data.filter((v: unknown) => v !== null)).toHaveLength(1)
+
+    // And a stored value can be filtered by the calculated one
+    const weights = await query([{ field: 'weight', aggregation: 'avg' }], {
+      source: 'wellness',
+      grouping: 'daily',
+      filters: [{ field: 'ctl', operator: 'gt', value: 1000 }]
+    })
+    expect(weights.labels).toEqual([])
+  })
 })

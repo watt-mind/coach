@@ -297,7 +297,8 @@ describe('recalculation of impossible loads (CW-1352)', () => {
 
   it('works fitness out again when a workout arrived between the run and its restore', async () => {
     const { undo } = await apply()
-    await addRun('new', 9, 50)
+    // As stored by a computer whose clock is behind
+    await addRun('new', 9, 50, { createdAt: new Date(Date.now() - 60_000) })
     await recalculateFitness(userId, noUndo, { allowImplausible: true })
     await restoreLoads(db, undo.steps, { apply: true })
     const restored = await fitness()

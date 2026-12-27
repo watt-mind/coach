@@ -107,7 +107,7 @@
             :sport-settings="sportSettings"
             :preference="runPreference"
           />
-          <WorkoutChart v-else :workout="workout" />
+          <WorkoutChart v-else :workout="workout" :sport-settings="workout.chartThresholds" />
         </div>
 
         <WorkoutMessagesTimeline
@@ -167,10 +167,12 @@
     const { steps, exercises, blocks } = workout.value?.structuredWorkout || {}
     return [steps, exercises, blocks].some((part) => part?.length > 0)
   })
-  const sportSettings = computed(() => resolveWorkoutChartSportSettings(workout.value, null))
+  const sportSettings = computed(() =>
+    resolveWorkoutChartSportSettings(workout.value, workout.value?.chartThresholds)
+  )
   const runPreference = computed(() => {
     const steps: any[] = workout.value?.structuredWorkout?.steps || []
-    return getWorkoutChartPreference(workout.value, null, {
+    return getWorkoutChartPreference(workout.value, workout.value?.chartThresholds, {
       hasHr: steps.some((step) => step.heartRate),
       hasPower: steps.some((step) => step.power),
       hasPace: steps.some((step) => step.pace)

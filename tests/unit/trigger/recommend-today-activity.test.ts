@@ -8,7 +8,8 @@ const {
   releaseRecommendationUsage,
   generateStructuredAnalysis,
   createUserNotification,
-  sendExpoPushToUser
+  sendExpoPushToUser,
+  renewal
 } = vi.hoisted(() => ({
   activityRecommendationUpdate: vi.fn(),
   activityRecommendationCreate: vi.fn(),
@@ -17,9 +18,11 @@ const {
   releaseRecommendationUsage: vi.fn(),
   generateStructuredAnalysis: vi.fn(),
   createUserNotification: vi.fn(),
-  sendExpoPushToUser: vi.fn()
+  sendExpoPushToUser: vi.fn(),
+  renewal: { noteRunInputs: vi.fn(), renewIfChangedDuringRun: vi.fn() }
 }))
 
+vi.mock('../../../server/utils/recommendation-renewal', () => renewal)
 vi.mock('../../../server/utils/notifications', () => ({
   createUserNotification,
   notificationEventId: (user: string, key: string) => user + key
@@ -607,15 +610,18 @@ describe('recommendTodayActivityTask', () => {
   describe.each([
     ['update', 'rec-1', activityRecommendationUpdate, 2],
     ['create', undefined, activityRecommendationCreate, 0]
-  ])('planned workout link on the %s path (CW-1062)', (_path, recommendationId, save, arg) => {
-    async function saveWith(stillExists: boolean) {
+  ])('planned workout on the %s path (CW-1062, CW-1503)', (_path, recommendationId, save, arg) => {
+    const planned = {
+      id: 'planned-1',
+      date: new Date('2026-03-10T00:00:00.000Z'),
+      title: 'Endurance',
+      description: null,
+      updatedAt: new Date('2026-03-09T00:00:00.000Z')
+    }
+    async function runWith(now: object | null) {
       const { prisma } = await import('../../../server/utils/db')
-      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([
-        { id: 'planned-1', date: new Date('2026-03-10T00:00:00.000Z'), title: 'Endurance' }
-      ] as any)
-      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(
-        stillExists ? ({ id: 'planned-1' } as any) : null
-      )
+      vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([planned] as any)
+      vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValue(now as any)
       generateStructuredAnalysis.mockResolvedValue({
         recommendation: 'proceed',
         confidence: 0.9,
@@ -626,11 +632,16 @@ describe('recommendTodayActivityTask', () => {
 
       const { recommendTodayActivityTask } =
         await import('../../../trigger/recommend-today-activity')
-      await (recommendTodayActivityTask as any).run({
-        userId: 'user-1',
-        date: new Date('2026-03-10T00:00:00.000Z'),
-        recommendationId
-      })
+      return (recommendTodayActivityTask as any).run(
+        { userId: 'user-1', date: new Date('2026-03-10T00:00:00.000Z'), recommendationId },
+        { ctx: { attempt: { number: 1 }, run: { maxAttempts: 3 } } }
+      )
+    }
+
+    it('keeps the link when the planned workout still exists', async () => {
+      const { prisma } = await import('../../../server/utils/db')
+      // An import that finds nothing new only moves `updatedAt`.
+      await runWith({ ...planned, updatedAt: new Date('2026-03-10T05:00:00.000Z') })
 
       const [prompt] = generateStructuredAnalysis.mock.calls[0]!
       expect(prompt).toContain('- Title: Endurance')
@@ -641,22 +652,23 @@ describe('recommendTodayActivityTask', () => {
       const [from, to] = vi.mocked(calculateProjectedPMC).mock.lastCall!
       expect([from, to]).toEqual([new Date('2026-03-11'), new Date('2026-03-24')])
       expect(prisma.plannedWorkout.findFirst).toHaveBeenCalledWith({
-        where: { id: 'planned-1', userId: 'user-1' },
-        select: { id: true }
+        where: expect.objectContaining({
+          id: 'planned-1',
+          userId: 'user-1',
+          date: planned.date,
+          completionStatus: { not: 'SKIPPED' }
+        })
       })
       expect(save).toHaveBeenCalledTimes(1)
-      return save.mock.calls[0]![arg]
-    }
-
-    it('saves without a link when the planned workout is gone', async () => {
-      const data = await saveWith(false)
-      expect(data.status).toBe('COMPLETED')
-      expect(data.plannedWorkout).toBeUndefined()
+      expect(save.mock.calls[0]![arg].plannedWorkout).toEqual({ connect: { id: 'planned-1' } })
     })
 
-    it('keeps the link when the planned workout still exists', async () => {
-      const data = await saveWith(true)
-      expect(data.plannedWorkout).toEqual({ connect: { id: 'planned-1' } })
+    it.each([
+      ['moved, done or deleted', null],
+      ['changed', { ...planned, title: 'VO2max', updatedAt: new Date('2026-03-10T05:00:00.000Z') }]
+    ])('leaves it to the next attempt when the session was %s meanwhile', async (_name, now) => {
+      await expect(runWith(now)).rejects.toThrow('The planned workout changed')
+      expect(save).not.toHaveBeenCalled()
     })
   })
 
@@ -738,6 +750,120 @@ describe('recommendTodayActivityTask', () => {
         async () => ({ success: false, reason: 'INPUTS_CHANGED' })
       )
       expect(prompt).toContain('HRV has halved')
+    })
+  })
+
+  describe('an automatic run (CW-1503)', () => {
+    const run = { id: 'run-1', day: '2026-03-10', source: 'ingest-all', job: 'job' }
+    const start = async (payload: object = {}, attempt: object = { number: 1 }) => {
+      const { prisma } = await import('../../../server/utils/db')
+      vi.mocked(prisma.activityRecommendation.findFirst).mockResolvedValue(null)
+      const { recommendTodayActivityTask } =
+        await import('../../../trigger/recommend-today-activity')
+      return (recommendTodayActivityTask as any).run(
+        { userId: 'user-1', date: new Date('2026-03-10'), source: 'AUTOMATIC', run, ...payload },
+        { ctx: { attempt, run: { maxAttempts: 3 } } }
+      )
+    }
+    const answer = (reasoning: string) =>
+      generateStructuredAnalysis.mockImplementationOnce(async (...args: any[]) => {
+        await args[3].onUsageLogged('usage-1')
+        return { recommendation: 'rest', confidence: 0.9, reasoning }
+      })
+
+    beforeEach(() => {
+      renewal.renewIfChangedDuringRun.mockResolvedValue(false)
+      activityRecommendationFindById.mockResolvedValue(null)
+      activityRecommendationCreate.mockResolvedValue({ id: 'run-1' })
+      createUserNotification.mockResolvedValue({ id: 'n-1' })
+    })
+
+    it('stores its advice and its usage under its own id', async () => {
+      answer('Tired')
+      await start()
+      expect(activityRecommendationCreate.mock.calls[0]![0].id).toBe('run-1')
+      expect(generateStructuredAnalysis.mock.calls[0]![3]).toMatchObject({ entityId: 'run-1' })
+      expect(renewal.noteRunInputs).toHaveBeenCalledExactlyOnceWith('user-1', run)
+      expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+    })
+
+    it('does not ask the model again after a restart, but still tells the athlete', async () => {
+      activityRecommendationFindById.mockResolvedValue({
+        id: 'run-1',
+        status: 'COMPLETED',
+        recommendation: 'rest',
+        reasoning: 'Tired',
+        analysisJson: {}
+      })
+      await expect(start({}, { number: 1, isRestart: true })).resolves.toMatchObject({
+        skipped: true
+      })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      expect(releaseRecommendationUsage).not.toHaveBeenCalled()
+      expect(sendExpoPushToUser).toHaveBeenCalledOnce()
+    })
+
+    it('dates the advice when its data was read, not when it is finished', async () => {
+      answer('Tired')
+      const createdAt = new Date('2026-03-10T06:00:00.000Z')
+      renewal.noteRunInputs.mockResolvedValueOnce(createdAt)
+      await start()
+      expect(activityRecommendationCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'run-1', createdAt })
+      )
+    })
+
+    it('gives back what an attempt used that died before it saved', async () => {
+      answer('Tired')
+      await start({}, { number: 1, isRestart: true })
+      expect(releaseRecommendationUsage).toHaveBeenCalledExactlyOnceWith('run-1')
+    })
+
+    it('ends quietly when another worker saved the same run first', async () => {
+      answer('Tired')
+      activityRecommendationCreate.mockRejectedValueOnce(
+        Object.assign(new Error('duplicate'), { code: 'P2002' })
+      )
+      await expect(start()).resolves.toMatchObject({ skipped: true })
+      expect(releaseRunUsage).toHaveBeenCalledOnce()
+      expect(sendExpoPushToUser).not.toHaveBeenCalled()
+    })
+
+    it('does not start once its day is over', async () => {
+      await expect(start({ run: { ...run, day: '2026-03-09' } })).resolves.toMatchObject({
+        reason: 'DAY_OVER'
+      })
+      expect(generateStructuredAnalysis).not.toHaveBeenCalled()
+      expect(renewal.noteRunInputs).not.toHaveBeenCalled()
+    })
+
+    it('does not announce advice that is finished after midnight', async () => {
+      const { getUserLocalDate } = await import('../../../server/utils/date')
+      generateStructuredAnalysis.mockImplementationOnce(async () => {
+        vi.mocked(getUserLocalDate).mockReturnValueOnce(new Date('2026-03-11'))
+        return { recommendation: 'rest', confidence: 0.9, reasoning: 'Tired' }
+      })
+      await start()
+      expect(activityRecommendationCreate).toHaveBeenCalledOnce()
+      expect(sendExpoPushToUser).not.toHaveBeenCalled()
+      expect(renewal.renewIfChangedDuringRun).not.toHaveBeenCalled()
+    })
+
+    it('leaves the news to the renewal when its data changed meanwhile', async () => {
+      answer('Tired')
+      renewal.renewIfChangedDuringRun.mockResolvedValue(true)
+      await start({ emailForDay: '2026-03-10' })
+      expect(renewal.renewIfChangedDuringRun).toHaveBeenCalledWith('user-1', run, '2026-03-10')
+      expect(activityRecommendationCreate).toHaveBeenCalledOnce()
+      expect(sendExpoPushToUser).not.toHaveBeenCalled()
+    })
+
+    it('neither stores nor counts an answer without advice', async () => {
+      answer('   ')
+      await expect(start()).rejects.toThrow('without any advice')
+      expect(activityRecommendationCreate).not.toHaveBeenCalled()
+      expect(sendExpoPushToUser).not.toHaveBeenCalled()
+      expect(releaseRunUsage).toHaveBeenCalledWith(expect.objectContaining({ usageId: 'usage-1' }))
     })
   })
 

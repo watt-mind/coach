@@ -12,6 +12,9 @@ export const SERVER_MESSAGES = {
   athlete_access_denied: 'You do not have permission to access this athlete.',
   workout_not_found: 'Workout not found',
   planned_workout_not_found: 'Planned workout not found',
+  workout_linked_elsewhere: 'This workout was linked to another planned workout in the meantime.',
+  workout_outside_training_week: 'The workout does not fall within that training week',
+  rest_day_no_steps: 'A rest day has no workout steps to generate',
   plan_not_found: 'Plan not found',
   plan_proposal_stale: 'Your plan has changed in the meantime, so this suggestion no longer fits.',
   folder_not_found: 'Folder not found',
@@ -47,6 +50,10 @@ export const SERVER_MESSAGES = {
   chat_interrupted_after_changes: 'Turn interrupted after some of its changes were saved.',
   chat_interrupted_retries: 'Turn interrupted after recovery attempts were exhausted.',
   chat_draft_replaced: 'This draft was replaced by a newer one. Use the newer draft.',
+  chat_approval_outdated:
+    'The data this applies to was changed after it was prepared. Nothing was saved. Check the current data and ask for the change again.',
+  chat_approval_unchecked:
+    'The current data could not be read when this was prepared, so it cannot be checked now. Nothing was saved. Ask for the change again.',
   chat_change_declined: 'Cancelled. Nothing was changed.',
   chat_tool_done: 'Done: {tool}.',
   chat_tool_done_named: 'Done: {tool} ({name}).',
@@ -73,6 +80,10 @@ export const SERVER_MESSAGES = {
     'The workout was edited after this analysis, so it describes the old values.',
   chat_no_workouts: 'No matching workouts found.',
   chat_no_wellness: 'No wellness metrics were found for that period.',
+  chat_list_partial: 'Showing {shown} of {count} workouts.',
+  chat_wellness_partial:
+    'Listing only the newest {shown} of {count} recorded days, {start} to {end}.',
+  chat_wellness_trend: 'Averages of the whole period (older half → newer half): {values}',
   memory_updated: 'Updated memory.',
   memory_saved: 'Saved to memory.',
   memory_removed: 'Memory removed.',
@@ -217,6 +228,10 @@ export const SERVER_MESSAGES = {
     'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
   export_heart_rate_step:
     'The step "{step}" has a heart rate target and no power target, which ZWO files cannot express. Use FIT instead.',
+  export_step_no_length:
+    'The step "{step}" has no length, which ZWO, MRC and ERG files cannot express. Use FIT instead.',
+  export_power_zones_unset:
+    'This workout uses power zones that have no limits in your profile. Set your power zones to export it in this format.',
   export_needs_ftp: 'Set your FTP to export this workout in this format.',
   export_step_target_unsupported:
     'The step "{step}" has a target that this sport or format does not support. Choose another kind of target, or none.',

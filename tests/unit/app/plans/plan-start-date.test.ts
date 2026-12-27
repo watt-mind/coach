@@ -46,7 +46,10 @@ describe(`plan start date requests (TZ=${process.env.TZ})`, () => {
 
     await state.confirmUsePlan()
 
-    expect(sentTo('/api/plans/plan-1/activate')).toEqual({ startDate: '2026-01-01' })
+    expect(sentTo('/api/plans/plan-1/activate')).toEqual({
+      startDate: '2026-01-01',
+      activationId: expect.any(String)
+    })
   })
 
   it('sends the selected day for library coach application', async () => {

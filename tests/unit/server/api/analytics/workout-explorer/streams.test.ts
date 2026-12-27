@@ -175,6 +175,17 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     }
   )
 
+  it('shows no power where the meter was off, but real zeros', async () => {
+    const streams = { time: [0, 1, 2, 3], watts: [200, 0, 0, 0] }
+    const extrasMeta = { powerReadings: { gaps: [[2, 3]] } }
+
+    const measured = await chartOf({ ...streams, extrasMeta })
+    expect(ys(measured.datasets[0])).toEqual([200, 0, null, null])
+    expect(vi.mocked(attachStreamToWorkout).mock.lastCall![1]!.series).toContain('extrasMeta')
+    // Stored before the gaps were kept
+    expect(ys((await chartOf(streams)).datasets[0])).toEqual([200, 0, 0, 0])
+  })
+
   it.each([
     ['Ride', [31.8, 31.8]],
     ['Run', undefined],
@@ -254,4 +265,25 @@ describe('POST /api/analytics/workout-explorer/streams settings owner', () => {
     expect(result.datasets[0].label).toContain('Dec 24')
     expect(ys(result.datasets[0])).toEqual([166, 170])
   })
+})
+
+it('averages the readings of the last 30 seconds, however far apart they are', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z'),
+    streams: { time: [0, 10, 20, 30, 40, 50], watts: [100, 100, 100, 300, 300, 300] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: { analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1' } }
+  })
+
+  expect(result.datasets[1].data.at(-1).y).toBe(300)
 })

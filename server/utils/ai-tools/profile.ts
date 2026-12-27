@@ -5,7 +5,12 @@ import { userRepository } from '../repositories/userRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
-import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
+import {
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC,
+  getUserLocalDate,
+  formatDateUTC
+} from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { profileUpdateService } from '../services/profileUpdateService'
@@ -13,6 +18,7 @@ import { findUnmovedZones, movePaceZones, resolveZonesForUpdate } from '../sport
 import type { AiSettings } from '../ai-user-settings'
 import { bodyMetricResolver } from '../services/bodyMetricResolver'
 import type { McpToolRuntimeContext } from '../mcp/types'
+import type { ChatToolExecutionContext } from '../chat/turns'
 
 /** Tells the coach which zones did not follow a new threshold. */
 function unmovedZonesNote(before: any, after: any) {
@@ -45,6 +51,28 @@ const requiresUnits = <T extends z.ZodTypeAny>(
           })
         }
       })) as unknown as T
+
+const effectiveDateInput = z
+  .string()
+  .optional()
+  .describe(
+    'YYYY-MM-DD. Pass it only when the athlete says the new value applies from a day other than today ("from last Monday"); leave it out otherwise. Values can only be changed as of today, so such a call saves nothing.'
+  )
+
+/** There is no history to write a value into, so another day is refused rather than saved as today. */
+function refuseOtherDay(effectiveDate: string | undefined, timezone: string) {
+  const today = formatDateUTC(getUserLocalDate(timezone))
+  const day = effectiveDate?.trim().toLowerCase()
+  if (!day || day === 'today' || day.slice(0, 10) === today) return null
+  return refuseWrite({
+    success: false,
+    error: `Profile values and thresholds can only be changed as of today (${today}), not from ${effectiveDate}. Nothing was saved. Ask the athlete whether to apply the new value from today instead.`
+  })
+}
+
+/** An action that waited for approval was for the day it was prepared on, which can be over by now. */
+const isApproved = (options: unknown) =>
+  !!(options as { context?: Partial<ChatToolExecutionContext> } | undefined)?.context?.isApproved
 
 export const profileTools = (
   userId: string,
@@ -204,13 +232,18 @@ export const profileTools = (
           .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
         distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
         weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
-        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional()
+        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
+        effective_date: effectiveDateInput
       })
     ),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+    execute: async (data, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(data.effective_date, timezone)
+      if (refusal) return refusal
+
       try {
-        const { gender, sex, weight_unit, height_unit, ...rest } = data
+        const { gender, sex, weight_unit, height_unit, effective_date, ...rest } = data
         const normalizedSex = sex ?? gender
         const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
 
@@ -242,7 +275,12 @@ export const profileTools = (
 
         const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
         const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
-        await profileUpdateService.updateProfile(userId, payload)
+        // Other MCP clients can send a whole profile back, with the weight they read in it.
+        const isWholeProfile =
+          mcpContext && Object.keys(payload).some((key) => !['weight', 'weightUnits'].includes(key))
+        await profileUpdateService.updateProfile(userId, payload, {
+          isWeighIn: payload.weight !== undefined && !isWholeProfile
+        })
         const after = before
           ? await sportSettingsRepository.getDefault(userId).catch(() => null)
           : null
@@ -294,10 +332,15 @@ export const profileTools = (
       maxHr: z.number().optional(),
       lthr: z.number().optional(),
       thresholdPace: z.number().optional().describe('Pace in m/s'),
-      restingHr: z.number().optional()
+      restingHr: z.number().optional(),
+      effective_date: effectiveDateInput
     }),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+    execute: async ({ effective_date, ...data }, options) => {
+      const refusal = isApproved(options) ? null : refuseOtherDay(effective_date, timezone)
+      if (refusal) return refusal
+
       try {
         const existing = data.id
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)

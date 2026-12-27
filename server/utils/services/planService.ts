@@ -22,6 +22,7 @@ import {
 } from '../planned-workout-service'
 import { isGoalDay, type GoalDates } from '../plans/goal-days'
 import { getRampBaseMinutes } from '../plans/recent-volume'
+import { isRestWeek } from '../../../shared/rest-week'
 import { trainingPlanRepository } from '../repositories/trainingPlanRepository'
 import { hasPlanEnded } from '../plans/ended-plan'
 import { trainingBlockRepository } from '../repositories/trainingBlockRepository'
@@ -248,12 +249,20 @@ export const planService = {
           }
           const isUpcoming = (weekNumber: number) => dayInBlock(weekNumber * 7 - 1) >= today
           loadingWeekOrdinal += existingWeeks.filter(
-            (w: any) => w.weekNumber <= newDuration && !w.isRecovery && isUpcoming(w.weekNumber)
+            (w: any) =>
+              w.weekNumber <= newDuration &&
+              !w.isRecovery &&
+              !isRestWeek(w) &&
+              isUpcoming(w.weekNumber)
           ).length
 
           before.push(...weeksOf(config))
           if (newDuration > oldDuration) {
-            const recoveryRhythm = config.recoveryWeekIndex || plan.recoveryRhythm || 4
+            const override =
+              config.recoveryWeekIndex === undefined
+                ? (existingBlock as any)?.recoveryWeekIndex
+                : config.recoveryWeekIndex
+            const recoveryRhythm = override || plan.recoveryRhythm || 4
             for (let i = oldDuration + 1; i <= newDuration; i++) {
               const weekStart = dayInBlock((i - 1) * 7)
               const weekEnd = dayInBlock(i * 7 - 1)

@@ -47,6 +47,17 @@ describe('recommendationTools', () => {
     expect(completeProfile).toHaveBeenCalledWith(userId, 'rec-1', generatedAt)
   })
 
+  it('needs the shown version of a profile recommendation from the chat model only', () => {
+    const input = { recommendation_id: 'rec-1', source: 'profile' }
+    const accepts = (chat: typeof tools, value: object) =>
+      (chat.accept_recommendation.inputSchema as any).safeParse(value).success
+
+    expect(accepts(tools, input)).toBe(false)
+    expect(accepts(tools, { ...input, generated_at: '2026-08-10T10:00:00.123Z' })).toBe(true)
+    expect(accepts(tools, { recommendation_id: 'rec-1' })).toBe(true)
+    expect(accepts(recommendationTools(userId, timezone, {} as any), input)).toBe(true)
+  })
+
   it.each([
     ['2020-01-01', 0],
     ['2999-01-01', 1]
@@ -471,5 +482,25 @@ describe('recommendationTools', () => {
       expect(result.recommendation.title).toBe('Hills')
       expect(result.note).toContain('indoors')
     })
+  })
+
+  it('does not have a session that is on the calendar created again', async () => {
+    vi.mocked(activityRecommendationRepository.findToday).mockResolvedValue({
+      id: 'act-rec-9',
+      recommendation: 'proceed',
+      confidence: 0.9,
+      reasoning: 'Fresh.',
+      status: 'COMPLETED',
+      analysisJson: {},
+      plannedWorkout: { id: 'pw-9', title: 'Ride', type: 'Ride', durationSec: 3600, tss: 50 }
+    } as any)
+
+    const result: any = await tools.recommend_workout.execute(
+      { day_of_week: 3 },
+      { toolCallId: 'tool-1', messages: [], context: {} }
+    )
+
+    expect(result.next_action).toContain('already on the calendar')
+    expect(result.next_action).not.toContain('create_planned_workout')
   })
 })

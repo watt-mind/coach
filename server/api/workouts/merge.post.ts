@@ -158,6 +158,7 @@ export default defineEventHandler(async (event) => {
           ...correctedLoad
         }
       })
+      await discardResultsOfOldLoad(primaryWorkout, correctedLoad, tx)
       await completeLinkedPlan(tx, primaryWorkout.plannedWorkoutId || copiedPlanId)
 
       // Mark the secondary as duplicate. Copies of either side must not stay behind a workout that
@@ -167,13 +168,11 @@ export default defineEventHandler(async (event) => {
         primaryWorkout,
         secondaryWorkout,
         mergedDates: copies.map((w) => w.date),
-        correctedLoad,
         clearedMarker
       }
     }, USER_LOCK_TRANSACTION)
-    const { primaryWorkout, secondaryWorkout, mergedDates, correctedLoad, clearedMarker } = merged
+    const { primaryWorkout, secondaryWorkout, mergedDates, clearedMarker } = merged
 
-    await discardResultsOfOldLoad(primaryWorkout, correctedLoad)
     await refreshCompletedDays(userId, mergedDates, 'WorkoutMerge')
 
     let isChecked = true

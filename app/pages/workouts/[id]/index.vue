@@ -873,7 +873,7 @@
   import { formatCadenceWithUnit, resolveCadenceUnit, workoutCadence } from '#shared/cadence'
   import { readFitSession } from '~/utils/fit-session'
   import { hasIntervalSection, hasZoneSection } from '~/utils/workout-sections'
-  import { getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
   import { getExerciseCalories, readWorkoutEnergy } from '~~/shared/workout-energy'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors, chartLineColor } from '~/utils/chart-colors'
@@ -1249,6 +1249,10 @@
     return readFitSession(extrasMetaData.value)
   })
 
+  const hasTss = computed(
+    () => workout.value?.tss != null && formatStressScore(workout.value) !== null
+  )
+
   // Available metrics computed property
   const availableMetrics = computed(() => {
     if (!workout.value) return []
@@ -1273,7 +1277,7 @@
       })
 
     // Intensity & Load
-    if (workout.value.tss)
+    if (hasTss.value)
       metrics.push({
         key: 'tss',
         label: t.value('metrics_tss'),
@@ -1579,6 +1583,8 @@
 
       if (
         !workout.value.calories &&
+        // Calories the athlete cleared stay empty
+        !workout.value.manuallyEditedFields?.includes('calories') &&
         sessionSummary.totalCalories !== null &&
         sessionSummary.totalCalories !== undefined
       )
@@ -1630,9 +1636,9 @@
         })
 
       if (
-        !workout.value.tss &&
-        sessionSummary.trainingStressScore !== null &&
-        sessionSummary.trainingStressScore !== undefined
+        !hasTss.value &&
+        // A device writes 0 when it had nothing to work it out from
+        sessionSummary.trainingStressScore > 0
       )
         metrics.push({
           key: 'fitTss',
@@ -2229,6 +2235,7 @@
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingWorkout.value = false
+      if (run.resultUnknown) return
       if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('analyzing_ready_title'),
@@ -2250,6 +2257,7 @@
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingAdherence.value = false
+      if (run.resultUnknown) return
       if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('detail_adherence_complete'),

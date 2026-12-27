@@ -180,3 +180,51 @@ describe('getPublicAuthorSummary', () => {
 it('reserves subtype names when assigning publication slugs', () => {
   expect(firstFreePlanSlug('marathon', ['marathon-2'])).toBe('marathon-3')
 })
+
+describe('buildPublicPlanDetail weekdays and thresholds', () => {
+  const detail = (isTemplate: boolean, workout: Record<string, unknown>) => {
+    const plan: any = { ...makePlan('FREE'), isTemplate }
+    plan.blocks[0].weeks = [{ id: 'week-1', weekNumber: 1, workouts: [workout] }]
+    return buildPublicPlanDetail(plan, 'full').blocks[0]!.weeks[0]!.workouts[0] as any
+  }
+
+  it('gives a template workout its weekday, not the placeholder date', () => {
+    // 1 January 1970 was a Thursday
+    const shown = detail(true, { id: 'w', dayIndex: 0, date: new Date(0) })
+    expect(shown).toMatchObject({ dayIndex: 0, date: null })
+  })
+
+  it('takes the weekday of a plan on the calendar from the date', () => {
+    const date = new Date('2026-03-18T00:00:00Z')
+    expect(detail(false, { id: 'w', dayIndex: 0, date })).toMatchObject({ dayIndex: 2, date })
+  })
+
+  it('shares the thresholds that the targets need, and nothing else of the settings', () => {
+    const shown = detail(true, {
+      id: 'w',
+      dayIndex: 0,
+      lastGenerationSettingsSnapshot: { thresholds: { ftp: 250, lthr: 170 }, zones: {} },
+      structuredWorkout: {
+        steps: [{ steps: [{ durationSeconds: 60, power: { value: 100, units: 'w' } }] }]
+      }
+    })
+    expect(shown.chartThresholds).toEqual({ ftp: 250 })
+    expect(shown).not.toHaveProperty('lastGenerationSettingsSnapshot')
+  })
+
+  it('keeps the thresholds back when the targets are shares of them', () => {
+    const shown = detail(true, {
+      id: 'w',
+      type: 'Ride',
+      dayIndex: 0,
+      lastGenerationSettingsSnapshot: { thresholds: { ftp: 250, lthr: 170, thresholdPace: 4 } },
+      structuredWorkout: {
+        steps: [
+          { distance: 1000, power: { value: 0.8, units: '%' } },
+          { durationSeconds: 60, heartRate: { value: 0.8, units: 'LTHR' } }
+        ]
+      }
+    })
+    expect(shown).not.toHaveProperty('chartThresholds')
+  })
+})

@@ -585,14 +585,22 @@ export async function queueMovedPlannedWorkouts(userId: string, workoutIds: stri
     const workouts = await prisma.plannedWorkout.findMany({
       where: { id: { in: workoutIds }, userId }
     })
-    // The new updates carry the whole workout, so an older one must not be replayed after them.
+    // The new updates carry the whole workout, so an older one must not be replayed after them. One
+    // of a revision saved since the workouts were read stays: the queue skips ours in its favour.
     await prisma.syncQueue.updateMany({
       where: {
         userId,
         entityType: 'planned_workout',
         entityId: { in: workoutIds },
         operation: 'UPDATE',
-        status: 'PENDING'
+        status: 'PENDING',
+        OR: [
+          { structureRevision: null },
+          ...workouts.map(({ id, structureRevision }) => ({
+            entityId: id,
+            structureRevision: { lte: structureRevision }
+          }))
+        ]
       },
       data: { status: 'SUPERSEDED', completedAt: new Date(), error: null }
     })
@@ -1263,6 +1271,12 @@ export async function movePlannedWorkoutForUser(
         : []
     }
   }, USER_LOCK_TRANSACTION)
+
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
 
   if (sourceDate.getTime() !== targetDate.getTime()) {
     await queueMovedPlannedWorkouts(userId, movedPublishedIds)

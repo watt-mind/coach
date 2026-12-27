@@ -408,9 +408,14 @@ const MIXED_DRINKS = wordPattern([
   'sirop'
 ])
 
-/** "水500ml": Japanese and Chinese write no space between a name and its amount. */
+/** "水500mlと": Japanese and Chinese write no space around an amount. */
 const spaceAmounts = (text: string) =>
-  text.replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=\d)/gu, '$1 ')
+  text
+    .replace(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー])(?=\d)/gu, '$1 ')
+    .replace(
+      /(?<=\d\s?(?:ml|cl|dl|l|oz))(?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/giu,
+      ' '
+    )
 
 /** Whether the name of an item, or a phrase, is about a drink. */
 export function namesDrink(text: string): boolean {
