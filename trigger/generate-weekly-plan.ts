@@ -74,7 +74,7 @@ import { sortGoalsByPriority } from '../server/utils/goal-priority'
 import { raceTypesOfGoal } from '../shared/race-types'
 import { autoUploadPlannedWorkoutToIntervalsIfEnabled } from '../server/utils/intervals-sync'
 import { processQueuedRemovals } from '../server/utils/planned-workout-service'
-import { findRaceIds, isAthleteRace } from '../server/utils/planned-sessions'
+import { findRaceIds, isAthleteRace, isOwnSession } from '../server/utils/planned-sessions'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from '../server/utils/published-event'
 import {
   DRAFT_PREVIEW,
@@ -99,6 +99,11 @@ import {
 import { TSS_PER_HOUR } from '../server/utils/plans/week-targets'
 import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { sessionLoad } from '../server/utils/plans/session-load'
+import {
+  agreeingTss,
+  INTENSITY_SCORES,
+  SESSION_LOAD_RULE
+} from '../server/utils/plans/session-intensity'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-stored-fueling'
@@ -170,20 +175,13 @@ const weeklyPlanSchema = {
           'title',
           'description',
           'durationMinutes',
+          'intensity',
           'reasoningText'
         ]
       }
     }
   },
   required: ['weekSummary', 'totalTSS', 'days']
-}
-
-const INTENSITY_SCORES: Record<string, number> = {
-  recovery: 0.5,
-  easy: 0.6,
-  moderate: 0.75,
-  hard: 0.9,
-  very_hard: 1
 }
 
 const sportOf = (type?: string | null) => namedWorkoutSport(type) ?? type
@@ -637,15 +635,31 @@ export async function runGenerateWeeklyPlan(payload: {
   // Other workouts of that day stay as well, because nothing would take their place.
   type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
   const settledDays = daysOf(existingPlannedWorkouts.filter(isSettledSession))
+  // With planFromDate the instructions come from the app.
+  const athleteInstructions = planFromDate ? undefined : userInstructions?.trim()
+  const ownRaceIds = await findRaceIds(
+    prisma,
+    userId,
+    existingPlannedWorkouts.flatMap((w) =>
+      w.managedBy === 'USER' && w.externalId ? [w.externalId] : []
+    )
+  )
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
     return (
       date < firstPlannedDay ||
       settledDays.has(date) ||
       isSettled(w) ||
+      isOwnSession(w, ownRaceIds) ||
       !!anchorWorkoutIds?.includes(w.id)
     )
   }
+  // The athlete can ask for another session on the day of an own one, which stays all the same.
+  const isDayShared = (w: ExistingWorkout) =>
+    w.managedBy === 'USER' &&
+    !isSettled(w) &&
+    !anchorWorkoutIds?.includes(w.id) &&
+    namesDay(athleteInstructions, formatDateUTC(w.date))
   const isNotDone = (w: ExistingWorkout) =>
     !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < missedBefore())
   const anchoredWorkouts = existingPlannedWorkouts.filter(isAnchored)
@@ -848,8 +862,6 @@ CONTEXT FROM MASTER PLAN:
     }
   }
 
-  // With planFromDate the instructions come from the app.
-  const athleteInstructions = planFromDate ? undefined : userInstructions?.trim()
   // Without a requested week, the sessions go to the weeks of the active plan on their days: the one
   // that covers them all, or several, as the weeks of a plan need not start on a Monday.
   const findActiveWeeks = async () => {
@@ -909,7 +921,10 @@ CONTEXT FROM MASTER PLAN:
   ).filter((date) => date >= firstPlannedDay)
   const restDays = plannedDays.filter((date) => isWithin(date, restWeeks))
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
-  const anchoredDays = daysOf(anchoredSessions)
+  const anchoredDays = daysOf(anchoredSessions.filter((w) => !isDayShared(w)))
+  const sharedDays = [...daysOf(anchoredSessions.filter(isDayShared))].filter(
+    (date) => date >= firstPlannedDay && !anchoredDays.has(date)
+  )
   const eventDays = await loadEventDays(prisma, userId, calendarStart, calendarEnd)
   const raceDays = plannedDays.filter((date) => eventDays.has(date))
   // Nor on a day of illness or injury, or one without training time that the athlete did not name.
@@ -1144,7 +1159,7 @@ ${calendar}
 
 INSTRUCTIONS:
 1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles.
-2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days. Account for their TSS in the weekly total.
+2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days${sharedDays.length ? `, except on ${sharedDays.join(', ')} if the User Instructions ask for a session besides or instead of the locked one, which stays either way` : ''}. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
    - USE ONLY: ${[...sports, 'Rest'].join(', ')}.${planSports ? ' The athlete chose these sports for the plan. Use another one only when the instructions of the athlete ask for it.' : ''}${textSessionRule(sports)}
@@ -1154,6 +1169,7 @@ INSTRUCTIONS:
 5. **PROGRESSION**:
    - If User Instructions are absent/minimal, aim for progressive overload based on the current phase.
    - Weekly TSS target: ${tssTargetText} (unless overridden by instructions). The targetTSS of all days, kept workouts included, must add up to it${extraThisWeek.length > 0 ? ', less the load of the sessions already done this week outside the plan' : ''}.${remainingText}${hasUnmeasuredLoad ? ' The load of some sessions done this week was not measured: allow for it by their duration, and state no TSS for them.' : ''}${hasPastDays ? ' The days before the first day for new workouts count with what was done, and an open session of today with what is planned. Do not move the load they missed to the remaining days.' : ''}
+   - ${SESSION_LOAD_RULE}
    - Do not state a total TSS or total duration in weekSummary.
 6. **INTENSITY DISTRIBUTION**:
    - Keep the week polarized or pyramidal unless user constraints dictate otherwise.
@@ -1329,18 +1345,26 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const breaksBudget = (targets: WeekVolumeTarget[]) =>
     staysOverLoaded([daysToBlockWeek(newDays)], targets)
 
+  const honestTss = (d: any) => agreeingTss({ ...d, type: d.workoutType, tss: d.targetTSS })
+  const raisedTss = (d: any) => {
+    const tss = honestTss(d)
+    return tss !== undefined && tss > d.targetTSS ? tss : d.targetTSS
+  }
   // Only the days that can get a new session count towards the week, next to the locked ones.
   const newDaysOf = (answer: any): any[] =>
     Array.isArray(answer?.days)
-      ? answer.days.filter(
-          (d: any) =>
-            plannedDays.includes(d?.date) &&
-            !anchoredDays.has(d.date) &&
-            !restDays.includes(d.date) &&
-            !eventDays.has(d.date) &&
-            // A rest entry is no session.
-            (d.workoutType === 'Rest' || !closedDays.has(d.date))
-        )
+      ? answer.days
+          .filter(
+            (d: any) =>
+              plannedDays.includes(d?.date) &&
+              !anchoredDays.has(d.date) &&
+              !restDays.includes(d.date) &&
+              !eventDays.has(d.date) &&
+              // A rest entry is no session.
+              (d.workoutType === 'Rest' || !closedDays.has(d.date))
+          )
+          // The checks below need the true load. One that is too high is for them to refuse.
+          .map((d: any) => ({ ...d, targetTSS: raisedTss(d) }))
       : []
   let newDays: any[] = []
   const setNewDays = (days: any[]) => {
@@ -1475,6 +1499,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     }
   }
 
+  const isOverLoaded = breaksBudget(weekTargets)
+  for (const d of newDays) d.targetTSS = honestTss(d)
+
   // The total the model states can differ from its own days.
   if (
     newDays.length === 0 ||
@@ -1593,7 +1620,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     workoutsToCreate.length === 0 ||
     isEmpty(newDays) ||
     (isIncomplete(newDays) && !canBeLight) ||
-    breaksBudget(weekTargets)
+    isOverLoaded
   if (!isFilledByLocked() && !isWeekOff && isUnusable) {
     logger.warn('No usable week in the answers - keeping existing workouts')
     return UNUSABLE_RESULT
@@ -1785,21 +1812,27 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           ? seen.date.getTime() !== w.date.getTime()
           : !isGeneratedFor(w, formatDateUTC(w.date))
       }
-      scope.id.notIn.push(
-        ...current
-          .filter((w) => isOnSettledDay(w) || isSettled(w) || isChangedMeanwhile(w))
-          .map((w) => w.id)
-      )
-      const isKept = (w: { id: string }) => scope.id.notIn.includes(w.id)
-      // A race is no session of the plan: it stays, and takes nothing of the week's volume.
       const raceIds = await findRaceIds(
         tx,
         userId,
         current.flatMap((w) => w.externalId ?? [])
       )
+      scope.id.notIn.push(
+        ...current
+          .filter(
+            (w) =>
+              isOnSettledDay(w) || isSettled(w) || isChangedMeanwhile(w) || isOwnSession(w, raceIds)
+          )
+          .map((w) => w.id)
+      )
+      const isKept = (w: { id: string }) => scope.id.notIn.includes(w.id)
+      // A race is no session of the plan: it stays, and takes nothing of the week's volume.
       const races = current.filter((w) => isAthleteRace(w, raceIds))
       // A kept workout can have moved to another day of the week meanwhile.
-      const keptDays = daysOf([...current.filter((w) => isKept(w) && !isPlannedNote(w)), ...races])
+      const keptDays = daysOf([
+        ...current.filter((w) => isKept(w) && !isPlannedNote(w) && !isDayShared(w)),
+        ...races
+      ])
       let newWorkouts = allowedWorkouts.filter(
         (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
       )

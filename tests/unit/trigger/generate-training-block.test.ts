@@ -158,6 +158,16 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   let pendingQueue: QueueItem[]
   let committedQueue: QueueItem[]
   let replacedRows: ReturnType<typeof oldWorkout>[]
+  /** Open sessions of the athlete in the block. */
+  let ownRows: any[]
+  const findOwn = (where: any) =>
+    ownRows.filter(
+      (row) =>
+        !where.id.notIn.includes(row.id) &&
+        row.completionStatus !== where.completionStatus.not &&
+        row.date >= where.date.gte &&
+        row.date <= where.date.lte
+    )
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -168,6 +178,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     vi.setSystemTime(new Date('2026-10-12T08:00:00Z'))
     inTransaction = false
     failCommit = false
+    ownRows = []
     pending = []
     pendingQueue = []
     committedQueue = []
@@ -276,6 +287,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
     mocks.tx.plannedWorkout.findMany.mockImplementation(async ({ where, select }) => {
       expect(inTransaction).toBe(true)
+      if (where.managedBy === 'USER') return findOwn(where)
       if (where.id?.in) return [anchor].filter((row) => where.id.in.includes(row.id))
       if (where.externalId) {
         return [anchor, ...pending].filter(
@@ -323,6 +335,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       return { count: 5 }
     })
     mocks.prisma.plannedWorkout.findMany.mockImplementation(async ({ where }) => {
+      if (where.managedBy === 'USER') return findOwn(where)
       if (where.id) return [anchor]
       expect(inTransaction).toBe(false)
       return committed.filter(
@@ -379,6 +392,93 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.processQueuedRemovals).toHaveBeenCalledWith(2)
     const [, dates] = vi.mocked(refreshStoredFuelingPlans).mock.calls[0]!
     expect(dates).toContainEqual(day)
+  })
+
+  describe('sessions the athlete made or took over (CW-1519)', () => {
+    const own = (id: string, date: string, values = {}) => ({
+      id,
+      externalId: `adhoc-${id}`,
+      managedBy: 'USER',
+      date: new Date(date),
+      title: `Own ${id}`,
+      type: 'Ride',
+      category: null,
+      durationSec: 3600,
+      tss: 45,
+      completed: false,
+      completionStatus: 'PENDING',
+      completedWorkouts: [],
+      ...values
+    })
+    const createdTitles = () => pending.map((w) => w.title)
+    const run = (payload = {}) =>
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1', ...payload })
+
+    it('plans around an open one and tells the model', async () => {
+      ownRows = [own('edited', '2026-10-13')]
+      await run()
+      expect(mocks.generate.mock.calls[0]![0]).toContain(
+        '- 2026-10-13: Own edited (Ride, 60min) - KEEP THIS.'
+      )
+      expect(createdTitles()).toEqual(['Monday', 'Next Monday', 'Next Wednesday'])
+    })
+
+    it('counts its load against the week', async () => {
+      ownRows = [own('long', '2026-10-17', { durationSec: 250 * 60 })]
+      await run()
+      const monday = pending.filter((w) => w.date < new Date('2026-10-19'))
+      const minutes = monday.reduce((sum, w) => sum + w.durationSec! / 60, 0)
+      expect(minutes).toBeLessThanOrEqual(300 * 1.2 - 250)
+    })
+
+    it('adds nothing beside one that was taken over during the generation', async () => {
+      const answer = await mocks.generate()
+      mocks.generate.mockImplementation(async () => {
+        ownRows = [own('edited', '2026-10-13')]
+        return answer
+      })
+      await run()
+      expect(createdTitles()).toEqual(['Monday', 'Next Monday', 'Next Wednesday'])
+    })
+
+    it('keeps one in the plan only if it was a part of the block', async () => {
+      ownRows = [own('edited', '2026-10-13'), own('separate', '2026-10-14')]
+      mocks.tx.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) =>
+        sql.join('').includes('"PlannedWorkout"')
+          ? [{ id: 'edited', createdAt: new Date() }]
+          : [{ status: 'ACTIVE' }]
+      )
+      await run()
+      expect(mocks.tx.plannedWorkout.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['edited'] } },
+        data: { trainingWeekId: 'new-week-1' }
+      })
+    })
+
+    it.each([
+      ['left out by the athlete', {}, { leftOutWorkoutIds: ['x'] }],
+      ['skipped', { completionStatus: 'SKIPPED' }, {}],
+      ['completed', { completed: true }, {}],
+      ['a note', { type: 'Note' }, {}],
+      ['a race without an event', { category: 'RACE_B' }, {}]
+    ])('takes no day for one that is %s', async (_name, values, payload) => {
+      ownRows = [own('x', '2026-10-13', values)]
+      await run(payload)
+      expect(createdTitles()).toContain('Tuesday')
+    })
+  })
+
+  it('saves a load that agrees with the duration and intensity (CW-1519)', async () => {
+    const answer = structuredClone(await mocks.generate())
+    const [low, high] = answer.weeks[0].workouts
+    Object.assign(low, { durationMinutes: 90, tssEstimate: 13 })
+    Object.assign(high, { durationMinutes: 60, tssEstimate: 150 })
+    mocks.generate.mockResolvedValue(answer)
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    expect(pending.slice(0, 2)).toMatchObject([
+      { durationSec: 5400, tss: 54, workIntensity: 0.6 },
+      { durationSec: 3600, tss: 36, workIntensity: 0.6 }
+    ])
   })
 
   it('leaves the replaced plan alone when the generation fails (CW-1516)', async () => {
@@ -1595,7 +1695,10 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   it('keeps committed generation and structure requests when the upload read fails', async () => {
-    mocks.prisma.plannedWorkout.findMany.mockRejectedValueOnce(new Error('Read unavailable'))
+    mocks.prisma.plannedWorkout.findMany.mockImplementation(async ({ where }) => {
+      if (where.managedBy === 'USER') return []
+      throw new Error('Read unavailable')
+    })
     const result = await runGenerateTrainingBlock({
       userId: 'user-1',
       blockId: 'block-1',
@@ -1621,7 +1724,8 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
 
     expect(mocks.tx.plannedWorkout.createMany).not.toHaveBeenCalled()
     expect(mocks.upload).not.toHaveBeenCalled()
-    expect(mocks.prisma.plannedWorkout.findMany).not.toHaveBeenCalled()
+    // Only the athlete's own sessions were read, before the generation.
+    expect(mocks.prisma.plannedWorkout.findMany).toHaveBeenCalledTimes(1)
   })
 
   it.each(['ABANDONED', 'ARCHIVED'])(

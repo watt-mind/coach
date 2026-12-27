@@ -537,6 +537,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
       ? { countsTowardQuota: false }
       : { sharesUnitSince: block.createdAt.toISOString() }
   }
+  // The generation plans around every open session of the athlete, except those they left out here.
+  let leftOutWorkoutIds: string[] = []
   const dispatchBlock = (index: number) =>
     dispatchTask(
       'generate-training-block',
@@ -545,6 +547,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
         blockId: plan.blocks[index]!.id,
         // The open ones are unlinked below; each block links those inside its own weeks.
         anchorWorkoutIds,
+        ...(leftOutWorkoutIds.length > 0 && { leftOutWorkoutIds }),
         // Only generate detailed intervals for the first week that still has days to train.
         triggerStructureForWeekNumber: index === firstOpenBlock ? 1 : undefined,
         ...quotaOptions(index),
@@ -589,6 +592,19 @@ const activate = async (event: H3Event): Promise<Activation> => {
         where: anchorWhere,
         data: { trainingWeekId: null }
       })
+    }
+
+    if (body?.anchorWorkoutIds) {
+      const leftOut = await prisma.plannedWorkout.findMany({
+        where: {
+          userId,
+          managedBy: 'USER',
+          date: { gte: today },
+          id: { notIn: anchorWorkoutIds }
+        },
+        select: { id: true }
+      })
+      leftOutWorkoutIds = leftOut.map(({ id }) => id)
     }
 
     if (firstIndex !== undefined) await queueBlock(firstIndex)

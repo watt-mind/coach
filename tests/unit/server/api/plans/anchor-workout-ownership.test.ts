@@ -137,6 +137,25 @@ describe('plan activation anchors (CW-1272)', () => {
       expect.objectContaining({ blockId: 'block-2', anchorWorkoutIds: ['mine'] })
     ])
   })
+
+  it('come with the own sessions that the athlete left out, if they chose any (CW-1519)', async () => {
+    const generated = async (body: object) => {
+      vi.clearAllMocks()
+      const blocks = [{ id: 'block-1', weeks: [] }]
+      repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks })
+      repo.list.mockResolvedValue([])
+      prisma.plannedWorkout.count.mockResolvedValue(0)
+      prisma.plannedWorkout.findMany.mockImplementation(async ({ where }: any) =>
+        where.managedBy === 'USER' ? [{ id: 'left-out' }] : []
+      )
+      await activate({ body })
+      return dispatchTask.mock.calls[0]![1]
+    }
+    expect(await generated({ anchorWorkoutIds: [] })).toMatchObject({
+      leftOutWorkoutIds: ['left-out']
+    })
+    expect(await generated({})).not.toHaveProperty('leftOutWorkoutIds')
+  })
 })
 
 it.each([

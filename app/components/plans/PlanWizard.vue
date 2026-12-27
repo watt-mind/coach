@@ -1798,7 +1798,9 @@
           method: 'POST',
           body: {
             startDate: generatedPlan.value.startDate,
-            anchorWorkoutIds: anchorWorkoutIds.value,
+            // Without the list on screen the athlete has left nothing out.
+            anchorWorkoutIds:
+              loadingWorkouts.value || workoutsFailed.value ? undefined : anchorWorkoutIds.value,
             customInstructions: customInstructions.value
           }
         }
