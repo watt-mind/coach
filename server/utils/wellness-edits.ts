@@ -13,7 +13,9 @@ export const PROVIDER_RAW_KEYS = [
   'sleepLog',
   'dailySleep',
   'sleepPeriods',
-  'timeOffsetBodyBatteryValues'
+  'timeOffsetBodyBatteryValues',
+  'garminSpO2',
+  'garminRespiration'
 ]
 
 export function isAthleteWrite(source: string) {

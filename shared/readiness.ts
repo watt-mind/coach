@@ -24,7 +24,7 @@ function writesPercent(source: string) {
   return PERCENT_SOURCES.includes(source) || source.startsWith('oauth:')
 }
 
-function lastReadinessWriter(history: unknown): string | null {
+function lastReadinessWrite(history: unknown) {
   if (!Array.isArray(history)) return null
   const write = history.findLast(
     (entry) =>
@@ -32,7 +32,7 @@ function lastReadinessWriter(history: unknown): string | null {
       // A creation names its fields only when the athlete made it.
       (entry?.changes === 'created' && (entry.changedFields?.includes('readiness') ?? true))
   )
-  return write?.source ?? null
+  return write ?? null
 }
 
 export function readinessScaleForSource(source: string, scale?: string | null): ReadinessScale {
@@ -45,8 +45,10 @@ export function readinessScaleForSource(source: string, scale?: string | null): 
 export function readinessOutOf(value: number, origin: ReadinessOrigin = {}): ReadinessScale {
   if (value > 10) return 100
   if (origin.readinessOutOf) return origin.readinessOutOf
-  const writer = lastReadinessWriter(origin.history)
-  if (writer) return readinessScaleForSource(writer, origin.readinessScale)
+  const write = lastReadinessWrite(origin.history)
+  // Imports record the scale they used, which the current setting may no longer be.
+  if (write?.readinessOutOf) return write.readinessOutOf
+  if (write?.source) return readinessScaleForSource(write.source, origin.readinessScale)
   if (TEN_POINT_SOURCES.includes(origin.lastSource ?? '')) return 10
   return origin.readinessScale === 'HRV4TRAINING' ? 100 : 10
 }

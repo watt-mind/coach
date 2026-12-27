@@ -10,9 +10,10 @@ import { getUserLocalDate, getUserTimezone } from '../date'
 import { triggerDailyCheckinIfNeeded } from './checkin-service'
 import { checkQuota } from '../quotas/engine'
 import { isRetryAttempt, willRetryTask, type TaskAttemptContext } from '../task-retry'
-import { formatPromptTemperature, formatPromptWeight } from '../ai-prompt-format'
+import { formatPromptSkinTemperature, formatPromptWeight } from '../ai-prompt-format'
 import {
   ownedWhoopSleep,
+  skinTemperature,
   getMoodLabel,
   getStressLabel,
   getFatigueLabel,
@@ -372,10 +373,9 @@ export async function analyzeWellness(
     if (rawData?.rampRate !== undefined && rawData?.rampRate !== null) {
       advancedContext += `- Ramp Rate: ${rawData.rampRate.toFixed(1)} (Training Load Trend)\n`
     }
-    // Check both recovery.score and nested structure just in case
-    const skinTemp = rawData?.recovery?.score?.skin_temp_celsius ?? rawData?.skinTemp
-    if (skinTemp) {
-      advancedContext += `- Skin Temp: ${formatPromptTemperature(skinTemp, user?.temperatureUnits)}\n`
+    const skinTemp = skinTemperature(wellness)
+    if (skinTemp != null) {
+      advancedContext += `- Skin Temp: ${formatPromptSkinTemperature(skinTemp, user?.temperatureUnits)}\n`
     }
 
     const prompt = `
