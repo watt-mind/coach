@@ -62,3 +62,34 @@ it('keeps a new widget and a new date range that are saved together', async () =
     expect(layout).toMatchObject([{ _meta: { dateRange } }, widget])
   }
 })
+
+it('saves only one of two layouts that were made from the same version', async () => {
+  await createUser()
+  const { id } = await saveDashboard({ body: { name: 'Main', layout: [] } })
+
+  for (let round = 0; round < 5; round++) {
+    // As a browser knows it
+    const { updatedAt } = JSON.parse(
+      JSON.stringify(await prisma.dashboard.findUniqueOrThrow({ where: { id } }))
+    )
+    const save = (instanceId: string) =>
+      saveDashboard({ body: { id, layout: [{ instanceId }], updatedAt } })
+    const results = await Promise.allSettled([save('a'), save('b')])
+    expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  }
+})
+
+it('keeps every chart that is pinned at the same time', async () => {
+  await createUser()
+  const { id } = await saveDashboard({ body: { name: 'Main', layout: [] } })
+  const pin = (instanceId: string) => saveDashboard({ body: { id, addWidgets: [{ instanceId }] } })
+  await Promise.all(['a', 'b', 'c'].map(pin))
+
+  const { layout } = await prisma.dashboard.findUniqueOrThrow({ where: { id } })
+  expect(
+    (layout as any[])
+      .slice(1)
+      .map((widget) => widget.instanceId)
+      .sort()
+  ).toEqual(['a', 'b', 'c'])
+})

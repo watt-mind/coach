@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "标签页顺序保存失败",
   "hub_toast_save_failed": "仪表盘保存失败",
   "hub_toast_save_failed_description": "无法保存更改，请重试。",
+  "hub_toast_changed_elsewhere": "你对图表的上一次更改未保存",
+  "hub_toast_changed_elsewhere_description": "此仪表盘已在另一个窗口或另一台设备上更改。现在显示的是较新的版本，请重新进行更改。",
   "hub_toast_created": "仪表盘已创建",
   "hub_toast_create_failed": "仪表盘创建失败",
   "hub_toast_widget_added": "组件已添加到仪表盘",

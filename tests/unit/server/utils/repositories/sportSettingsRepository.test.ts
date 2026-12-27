@@ -27,7 +27,8 @@ vi.mock('../../../../../server/utils/db', () => ({
     user: {
       findUnique: vi.fn(),
       update: vi.fn()
-    }
+    },
+    $transaction: vi.fn((steps: Promise<unknown>[]) => Promise.all(steps))
   }
 }))
 
@@ -91,6 +92,11 @@ describe('sportSettingsRepository', () => {
 
       expect(prisma.sportSettings.deleteMany).toHaveBeenCalledWith({
         where: { id: { in: ['s-2', 's-3'] }, userId, isDefault: false }
+      })
+      // The sync of sent Garmin workouts notices the deletion by this date.
+      expect(prisma.user.update).toHaveBeenCalledWith({
+        where: { id: userId },
+        data: { updatedAt: expect.any(Date) }
       })
     })
   })

@@ -11,6 +11,7 @@ import {
   applyRampCap,
   scaleTssTargetToVolume,
   recalculateUpcomingWeeks,
+  retargetWeeks,
   DEFAULT_WEEKLY_VOLUME_MINUTES,
   RECOVERY_WEEK_FACTOR,
   RAMP_FLOOR_MINUTES
@@ -49,6 +50,82 @@ describe('deriveBaseVolumeMinutesFromWeeks', () => {
         { isRecovery: true, volumeTargetMinutes: 200 }
       ])
     ).toBeNull()
+  })
+})
+
+it('takes no reduced taper week for the volume of a plan that stores one (CW-1516)', () => {
+  const today = new Date('2027-01-04')
+  const week = (blockType: string, volumeTargetMinutes: number) => ({
+    blockType,
+    volumeTargetMinutes,
+    endDate: new Date('2027-01-10')
+  })
+  const chosen = { volumeMinutes: 600, today }
+  expect(deriveBaseVolumeMinutesFromWeeks([week('PEAK', 450)], chosen)).toBe(600)
+  expect(deriveBaseVolumeMinutesFromWeeks([week('PEAK', 450), week('BUILD', 480)], chosen)).toBe(
+    480
+  )
+})
+
+describe('retargetWeeks (CW-1516)', () => {
+  const week = (weekNumber: number, volumeTargetMinutes: number, extra = {}) => ({
+    id: `week-${weekNumber}`,
+    weekNumber,
+    isRecovery: false,
+    volumeTargetMinutes,
+    tssTarget: Math.round((volumeTargetMinutes / 60) * 50),
+    ...extra
+  })
+  const retarget = (
+    weeks: ReturnType<typeof week>[],
+    change: Parameters<typeof retargetWeeks>[0]['change'],
+    type = 'BUILD'
+  ) =>
+    retargetWeeks({
+      blocks: [{ id: 'block', type, durationWeeks: weeks.length, weeks }],
+      chosenVolumeMinutes: 600,
+      blockId: 'block',
+      change
+    }).map(({ id, volumeTargetMinutes, tssTarget }) => [id, volumeTargetMinutes, tssTarget])
+
+  it('gives a block that becomes a taper the targets of one, and back', () => {
+    expect(retarget([week(1, 600), week(2, 600)], { type: 'PEAK' })).toEqual([
+      ['week-1', 450, 375],
+      ['week-2', 300, 250]
+    ])
+    expect(retarget([week(1, 450), week(2, 300)], { type: 'BUILD' }, 'PEAK')).toEqual([
+      ['week-1', 600, 500],
+      ['week-2', 600, 500]
+    ])
+  })
+
+  it('spreads a taper over its new length', () => {
+    expect(retarget([week(1, 450), week(2, 300)], { durationWeeks: 4 }, 'PEAK')).toEqual([
+      ['week-1', 525, 438],
+      ['week-2', 450, 375]
+    ])
+  })
+
+  it('keeps the steps of a ramp', () => {
+    const [first, second] = retarget([week(1, 400), week(2, 440)], { type: 'PEAK' })
+    expect([first![1], second![1]]).toEqual([300, 220])
+  })
+
+  it('changes nothing between phases of full volume', () => {
+    expect(retarget([week(1, 600), week(2, 600)], { type: 'BASE' })).toEqual([])
+  })
+
+  it('keeps targets that the athlete typed', () => {
+    const typed = [week(1, 600, { tssTarget: 420 }), week(2, 520), week(3, 0)]
+    expect(retarget(typed, { type: 'PEAK' })).toEqual([])
+  })
+
+  it('reduces only the week that becomes a recovery week, and brings it back', () => {
+    const recovery = (is: boolean) => ({ recovery: { weekId: 'week-1', is } })
+    expect(retarget([week(1, 600), week(2, 600)], recovery(true))).toEqual([['week-1', 360, 300]])
+    expect(retarget([week(1, 360, { isRecovery: true }), week(2, 600)], recovery(false))).toEqual([
+      ['week-1', 600, 500]
+    ])
   })
 })
 
@@ -363,5 +440,34 @@ describe('countLoadingWeeks', () => {
     })
     const today = new Date('2026-01-05')
     expect(countLoadingWeeks([week(0, 0), week(300, 250)], today, new Date('2026-02-01'))).toBe(1)
+  })
+})
+
+describe('retargetWeeks there and back (CW-1516)', () => {
+  it('gives a week the targets it had before', () => {
+    const blockOf = (type: string, isRecovery: boolean, volumeTargetMinutes: number) => ({
+      id: 'block',
+      type,
+      durationWeeks: 1,
+      weeks: [
+        {
+          id: 'week',
+          weekNumber: 1,
+          isRecovery,
+          volumeTargetMinutes,
+          tssTarget: Math.round((volumeTargetMinutes / 60) * 50)
+        }
+      ]
+    })
+    const change = (block: ReturnType<typeof blockOf>, type: string) =>
+      retargetWeeks({
+        blocks: [block],
+        chosenVolumeMinutes: 301,
+        blockId: 'block',
+        change: { type }
+      })
+    const [peak] = change(blockOf('BASE', true, 181), 'PEAK')
+    const [base] = change(blockOf('PEAK', true, peak!.volumeTargetMinutes), 'BASE')
+    expect(base!.volumeTargetMinutes).toBe(181)
   })
 })

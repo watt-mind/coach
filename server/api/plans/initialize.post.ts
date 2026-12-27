@@ -4,7 +4,8 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '../../utils/db'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../utils/auth-guard'
-import { calculateAge, getUserTimezone } from '../../utils/date'
+import { goalRaceDate } from '../../utils/goal-context'
+import { calculateAge, formatStoredDay, getUserLocalDate, getUserTimezone } from '../../utils/date'
 import { addUtcDays } from '../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../utils/plans/start-date'
 import { generateStructuredAnalysis } from '../../utils/gemini'
@@ -149,10 +150,13 @@ export default defineEventHandler(async (event) => {
 
   // 3. AI Structural Decision (Gemini)
   // We ask Gemini to determine the macro-structure details based on the user context.
+  const typedRaceDate = goalRaceDate(goal)
   const allEventsContext =
     goal.events.length > 0
       ? goal.events.map((e) => `- ${describeRace(e)}`).join('\n    ')
-      : 'No specific events linked (General Fitness Goal).'
+      : typedRaceDate
+        ? `- ${goal.title}: ${formatStoredDay(typedRaceDate, timezone)}`
+        : 'No specific events linked (General Fitness Goal).'
 
   const goalTarget = describeGoalTarget(goal, {
     availability: await availabilityRepository.getFullSchedule(userId)
@@ -238,6 +242,7 @@ export default defineEventHandler(async (event) => {
   // requested volume; it never raises targets.
   const requestedBaseMinutes = baseWeeklyVolumeMinutes(volumeHours, volumePreference)
   const rampBaseMinutes = await getRampBaseMinutes(userId)
+  const today = getUserLocalDate(timezone, requestedAt)
   let loadingWeekOrdinal = 0
 
   const orderedBlocks = finalBlocksConfig.map((block, index) => ({ ...block, order: index + 1 }))
@@ -255,6 +260,7 @@ export default defineEventHandler(async (event) => {
     activityTypes: preferredActivityTypes,
     customInstructions: customInstructions,
     recoveryRhythm,
+    weeklyVolumeMinutes: requestedBaseMinutes,
     description: aiBlocks
       ? aiStructure?.rationale || 'Generated Training Plan'
       : fallbackDescription(locale),
@@ -292,7 +298,8 @@ export default defineEventHandler(async (event) => {
                 recoveryRhythm,
                 blockConfig.type
               )
-              if (!isRecovery) loadingWeekOrdinal++
+              // Weeks that are over trained nobody, so they are no steps of the ramp.
+              if (!isRecovery && weekEnd >= today) loadingWeekOrdinal++
 
               const targets = calculateWeekTargets({
                 blockType: blockConfig.type,

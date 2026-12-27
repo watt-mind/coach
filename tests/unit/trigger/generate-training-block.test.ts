@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   processDelete: vi.fn(),
   structure: vi.fn(),
   dispatchSaved: vi.fn(),
+  clearEndedPlans: vi.fn(async () => ({ dates: [] as Date[], queuedRemovals: 0 })),
+  endGeneratedWeeks: vi.fn(),
+  processQueuedRemovals: vi.fn(),
   prisma: {
     bodyMeasurementEntry: { findFirst: vi.fn() },
     calendarNote: { findMany: vi.fn(async () => []) },
@@ -53,6 +56,13 @@ vi.mock('../../../server/utils/nutrition/refresh-stored-fueling', () => ({
   refreshStoredFuelingPlans: vi.fn()
 }))
 vi.mock('../../../server/utils/db', () => ({ prisma: mocks.prisma }))
+vi.mock('../../../server/utils/plans/replaced-plans', () => ({
+  clearEndedPlans: mocks.clearEndedPlans
+}))
+vi.mock('../../../server/utils/planned-workout-service', () => ({
+  endGeneratedWeeks: mocks.endGeneratedWeeks,
+  processQueuedRemovals: mocks.processQueuedRemovals
+}))
 vi.mock('../../../server/utils/gemini', () => ({
   generateStructuredAnalysis: mocks.generate
 }))
@@ -350,6 +360,35 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   afterEach(() => vi.useRealTimers())
+
+  it('clears the replaced plan and the old weekly targets when the block is saved (CW-1516)', async () => {
+    const day = new Date('2026-10-14T00:00:00Z')
+    mocks.clearEndedPlans.mockResolvedValueOnce({ dates: [day], queuedRemovals: 2 })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const range = { from: new Date('2026-10-12'), to: new Date('2026-10-25') }
+    expect(mocks.clearEndedPlans).toHaveBeenCalledExactlyOnceWith(mocks.tx, 'user-1', range, [])
+    expect(mocks.endGeneratedWeeks).toHaveBeenCalledExactlyOnceWith(
+      mocks.tx,
+      'user-1',
+      'plan-1',
+      range.from,
+      range.to
+    )
+    expect(mocks.processQueuedRemovals).toHaveBeenCalledWith(2)
+    const [, dates] = vi.mocked(refreshStoredFuelingPlans).mock.calls[0]!
+    expect(dates).toContainEqual(day)
+  })
+
+  it('leaves the replaced plan alone when the generation fails (CW-1516)', async () => {
+    mocks.generate.mockRejectedValue(new Error('Model unavailable'))
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('Model unavailable')
+    expect(mocks.clearEndedPlans).not.toHaveBeenCalled()
+    expect(mocks.processQueuedRemovals).not.toHaveBeenCalled()
+  })
 
   it.each([
     [undefined, true],
@@ -785,13 +824,15 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
   })
 
   describe('edits of a week during the generation (CW-1413)', () => {
-    const run = async (edited: Record<string, unknown>) => {
+    const run = async (edited: Record<string, unknown>, stored = {}) => {
       const before = {
         volumeTargetMinutes: 300,
         tssTarget: 250,
         isRecovery: false,
         focusKey: 'TEMPO',
-        focusLabel: 'Tempo'
+        focusLabel: 'Tempo',
+        focus: 'Tempo',
+        ...stored
       }
       const block = await mocks.prisma.trainingBlock.findUnique()
       mocks.prisma.trainingBlock.findUnique.mockResolvedValue({
@@ -828,8 +869,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
         isRecovery: true
       })
       expect(weeks).toMatchObject([
-        { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Recovery', isRecovery: true },
+        { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Tempo', isRecovery: true },
         { focusKey: 'THRESHOLD', focusLabel: 'Threshold week' }
+      ])
+    })
+
+    it('keeps the chosen focus in a later generation too (CW-1516)', async () => {
+      const chosen = { focusKey: 'RECOVERY', focusLabel: 'Recovery', focus: 'Tempo' }
+      const { weeks } = await run(chosen, chosen)
+      expect(weeks).toMatchObject([chosen, chosen])
+    })
+
+    it('keeps the texts of a week that is over (CW-1516)', async () => {
+      vi.setSystemTime(new Date('2026-10-20T08:00:00Z'))
+      const { weeks } = await run({ explanation: 'What was done.' })
+      expect(weeks).toMatchObject([
+        { focusKey: 'TEMPO', focusLabel: 'Tempo', focus: 'Tempo', explanation: 'What was done.' },
+        { focusKey: 'THRESHOLD', explanation: 'Weekly progression.' }
       ])
     })
 
@@ -1159,6 +1215,21 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       }
     )
 
+    it.each(['targetDate', 'eventDate'])(
+      'prepares for the race that an event goal only stores as %s (CW-1516)',
+      async (field) => {
+        const goal = {
+          title: 'Marathon',
+          type: 'EVENT',
+          events: [],
+          [field]: new Date('2026-12-01')
+        }
+        const prompt = await promptFor({ targetDate: new Date('2026-11-23'), goal })
+        expect(prompt).toMatch(/Primary Event Date: .*(Dec|12).*1/)
+        expect(prompt).not.toContain('has no race')
+      }
+    )
+
     it('keeps the date of a race that is stored without an event', async () => {
       const goal = { title: 'Marathon', type: 'EVENT', events: [] }
       const prompt = await promptFor({ targetDate: new Date('2026-12-01'), goal })
@@ -1222,6 +1293,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
 
     expect(mocks.generate.mock.calls.map((call) => call[3].counted)).toEqual([true, false])
+  })
+
+  it('saves no block with a session whose load can not fit its week (CW-1516)', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    Object.assign(block.weeks[0], { volumeTargetMinutes: 60, tssTarget: 10 })
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    const answer = await mocks.generate()
+    const weeks = structuredClone(answer.weeks)
+    for (const workout of weeks[0].workouts) workout.tssEstimate = 900
+    mocks.generate.mockClear()
+    mocks.generate.mockResolvedValue({ ...answer, weeks })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('do not fit the weekly targets')
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
   })
 
   it('does not count a new attempt whose unit is already taken', async () => {

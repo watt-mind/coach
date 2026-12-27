@@ -169,6 +169,25 @@ it('refreshes the fueling targets that an interrupted request left (CW-1514)', a
   expect(refreshed()).toEqual([[day]])
 })
 
+it('refreshes the days that an interrupted replacement cleared (CW-1517)', async () => {
+  const cleared = new Date('2027-03-06')
+  await prisma.nutrition.createMany({
+    data: [new Date('2027-02-28'), cleared].map((date) => ({ userId, date }))
+  })
+  await createPlannedWorkoutForUser(userId, { ...ride, date: '2027-03-06' })
+  const options = { replaceFrom: new Date('2027-03-01'), scheduleId: randomUUID() }
+  const apply = async () =>
+    schedulePreparedPlannedWorkouts(
+      userId,
+      [await preparePlannedWorkoutForUser(userId, ride)],
+      options
+    )
+  await apply()
+  refreshFueling.mockClear()
+  await apply()
+  expect((refreshFueling.mock.calls as any[][])[0]![1]).toEqual([cleared, new Date('2027-03-01')])
+})
+
 it('saves the workout again after it was deleted between the attempts', async () => {
   const body = { ...ride, creationId: randomUUID() }
   await createPlannedWorkoutForUser(userId, body)

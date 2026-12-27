@@ -239,6 +239,7 @@
   "plan_ended_generate": "Questo piano è terminato, non si possono più generare allenamenti.",
   "plan_adapt_unavailable": "Questa modifica del piano non è ancora disponibile. Il piano non è cambiato.",
   "plan_move_past": "Questa modifica sposterebbe nel passato allenamenti futuri.",
+  "plan_already_over": "Questo piano sarebbe già finito. Scegli una data di inizio successiva.",
   "recommendation_accepted": "Il consiglio è già stato accettato.",
   "recommendation_no_changes": "Nessuna modifica suggerita.",
   "recommendation_threshold_changed": "Questa soglia è cambiata da quando è stato creato il consiglio, quindi è stato mantenuto il tuo valore attuale.",

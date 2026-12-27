@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   findGoal: vi.fn(),
@@ -186,6 +186,38 @@ describe('POST /api/plans/initialize plan length (CW-1272)', () => {
   })
 })
 
+describe('POST /api/plans/initialize week targets (CW-1516)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2027-01-20T12:00:00Z'), toFake: ['Date'] })
+    h.findDrafts.mockResolvedValue([])
+    h.findGoal.mockResolvedValue(goalOf('user-1'))
+    h.generate.mockResolvedValue({ rationale: 'ok', blocks: [] })
+    h.createPlan.mockResolvedValue({ id: 'plan-1' })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const volumesFrom = async (startDate: string) => {
+    h.createPlan.mockClear()
+    await handler({ body: { goalId: 'goal-1', startDate, durationWeeks: 10, volumeHours: 12 } })
+    const plan = h.createPlan.mock.calls[0]![0]
+    expect(plan.weeklyVolumeMinutes).toBe(720)
+    return plan.blocks.create
+      .flatMap((block: any) => block.weeks.create)
+      .filter((week: any) => !week.isRecovery)
+      .map((week: any) => week.volumeTargetMinutes)
+  }
+
+  it('starts the ramp in the first week that is not over', async () => {
+    const [first, second] = await volumesFrom('2027-01-18')
+    expect(second).toBeGreaterThan(first)
+    // The weeks of 4 and 11 January are over.
+    expect((await volumesFrom('2027-01-04')).slice(0, 4)).toEqual([first, first, first, second])
+  })
+})
+
 describe('POST /api/plans/initialize prompt (CW-1428)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -219,6 +251,17 @@ describe('POST /api/plans/initialize prompt (CW-1428)', () => {
     expect(prompt).toContain('an athlete of unknown age')
     expect(prompt).not.toContain('30-year-old')
   })
+
+  it.each([
+    ['EVENT', '- Goal: 2027-03-01'],
+    ['CONSISTENCY', 'No specific events linked']
+  ])(
+    'names a race day without a record for no goal but an event goal: %s (CW-1516)',
+    async (type, text) => {
+      const targetDate = new Date('2027-03-01T00:00:00Z')
+      expect(await promptFor({ type, targetDate })).toContain(text)
+    }
+  )
 
   it.each([
     [2, '1:1'],

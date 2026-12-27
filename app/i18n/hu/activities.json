@@ -161,6 +161,7 @@
   "page_week_number": "{week}. hét",
   "page_drop_workout": "Húzd ide az edzést",
   "page_empty_month": "Ebben a hónapban nincs tevékenység",
+  "page_empty_search": "Nincs a keresésnek megfelelő tevékenység",
   "page_commute": "Ingázás",
   "page_cancel": "Mégse",
   "page_merge_title": "Egyesíted az edzéseket?",

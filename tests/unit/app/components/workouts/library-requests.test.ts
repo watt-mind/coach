@@ -36,6 +36,16 @@ it('keeps the latest exercise search', async () => {
   expect(vm.libraryItems).toEqual(['Squat'])
 })
 
+it('asks for the whole exercise library', async () => {
+  const vm = (await mountSuspended(Strength, { shallow: true, props: { exercises: [] } })).vm as any
+  const request = vi.fn().mockResolvedValue([])
+  vi.stubGlobal('$fetch', request)
+
+  await vm.fetchLibraryExercises()
+
+  expect(request.mock.lastCall![1].query.all).toBe(true)
+})
+
 vi.mock('@tolgee/vue', async () => {
   const { ref } = await import('vue')
   return {

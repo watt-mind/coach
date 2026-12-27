@@ -7,13 +7,13 @@ import BestsPage from '../../../../app/pages/performance/bests.vue'
 
 const { failed, answer } = vi.hoisted(() => ({
   failed: vi.fn(),
-  answer: { data: null as any, refresh: vi.fn() }
+  answer: { data: null as any, pending: { value: false }, refresh: vi.fn() }
 }))
 
 mockNuxtImport('useUserRunsState', () => () => ({ onTaskCompleted: vi.fn(), onTaskFailed: failed }))
 mockNuxtImport('useAsyncData', () => async () => ({
   data: answer.data,
-  pending: ref(false),
+  pending: ref(answer.pending.value),
   refresh: answer.refresh
 }))
 vi.mock('@tolgee/vue', () => ({
@@ -32,5 +32,20 @@ it('asks again once it listens, and shows a rebuild that was cancelled as failed
 
   onFailed()
   expect((wrapper.vm as any).backfillFailed).toBe(true)
+  wrapper.unmount()
+})
+
+it('asks again also when older records are shown, and keeps showing them', async () => {
+  answer.refresh.mockClear()
+  answer.data = ref({ personalBests: [{ id: 'old' }], personalBestsPending: true })
+  answer.pending.value = true
+  const wrapper = await mountSuspended(BestsPage, {
+    shallow: true,
+    global: { stubs: { UDashboardPanel: { template: '<div><slot name="body" /></div>' } } }
+  })
+  await flushPromises()
+
+  expect(answer.refresh).toHaveBeenCalledTimes(1)
+  expect(wrapper.findComponent({ name: 'ProfileTrophyCase' }).exists()).toBe(true)
   wrapper.unmount()
 })

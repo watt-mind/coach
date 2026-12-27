@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 mockNuxtImport('refreshNuxtData', () => mocks.refreshNuxtData)
 mockNuxtImport('useUserRunsState', () => () => ({
+  runs: ref([]),
   onTaskCompleted: (task: string, run: (finished?: unknown) => Promise<void>) =>
     mocks.onCompleted.set(task, run),
   onTaskFailed: () => {}
@@ -45,12 +46,18 @@ beforeEach(() => {
 it.each([
   [{ triggered: 0 }, false, 'analyze_all_nothing_new'],
   [{ triggered: 0, failed: 2 }, false, 'analyzing_failed_title'],
-  [{ triggered: 1, failed: 1 }, true, 'history_analysis_started_title']
+  [
+    { triggered: 1, failed: 1, results: [{ queued: true, jobId: 'run-1' }] },
+    true,
+    'history_analysis_started_title'
+  ]
 ])('answers a bulk analysis with %j', async (response, busy, title) => {
   mocks.analyzeAll = response
   const page = await mount()
   await page.analyzeAllNutrition()
   expect(page.analyzingNutrition).toBe(busy)
+  // The menu on a phone starts no second batch either
+  expect(page.mobileActions.at(-1).disabled).toBe(busy)
   expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title }))
 })
 
@@ -129,4 +136,37 @@ it('reloads the score trends when an analysis finishes', async () => {
   await mount()
   await mocks.onCompleted.get('analyze-nutrition')!({})
   expect(mocks.refreshNuxtData).toHaveBeenCalledWith('nutrition-history-trends')
+})
+
+it('goes back to the last page when the filtered days become fewer', async () => {
+  mocks.days = Array.from({ length: 21 }, (_, i) => ({ id: `n${i}`, date: '2026-05-01' }))
+  const page = await mount()
+  page.filterAnalysis = 'NOT_STARTED'
+  await flushPromises()
+  page.currentPage = 2
+  mocks.days = mocks.days.map((day, i) => (i ? day : { ...day, aiAnalysisStatus: 'COMPLETED' }))
+  await page.fetchNutrition()
+  await flushPromises()
+
+  expect(page.currentPage).toBe(1)
+  expect(page.paginatedNutrition).toHaveLength(20)
+})
+
+it('analyzes only the filtered days', async () => {
+  mocks.analyzeAll = { triggered: 0 }
+  mocks.days = [
+    { id: 'over', date: '2026-05-01', calories: 3000, caloriesGoal: 2000 },
+    { id: 'met', date: '2026-05-02', calories: 2000, caloriesGoal: 2000 }
+  ]
+  const page = await mount()
+  const sentBody = () =>
+    ((globalThis.$fetch as any).mock.calls as any[]).findLast(([url]) =>
+      url.endsWith('/analyze-all')
+    )[1].body
+
+  await page.analyzeAllNutrition()
+  expect(sentBody()).toBeUndefined()
+  page.filterCalories = 'over'
+  await page.analyzeAllNutrition()
+  expect(sentBody()).toEqual({ nutritionIds: ['over'] })
 })

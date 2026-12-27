@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Volgorde van tabbladen opslaan mislukt",
   "hub_toast_save_failed": "Dashboard opslaan mislukt",
   "hub_toast_save_failed_description": "Je wijzigingen konden niet worden opgeslagen. Probeer het opnieuw.",
+  "hub_toast_changed_elsewhere": "Je laatste wijziging aan de grafieken is niet opgeslagen",
+  "hub_toast_changed_elsewhere_description": "Dit dashboard is in een ander venster of op een ander apparaat gewijzigd. Je ziet nu de nieuwere versie. Voer je wijziging opnieuw uit.",
   "hub_toast_created": "Dashboard aangemaakt",
   "hub_toast_create_failed": "Dashboard aanmaken mislukt",
   "hub_toast_widget_added": "Widget aan dashboard toegevoegd",

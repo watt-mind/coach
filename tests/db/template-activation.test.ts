@@ -16,7 +16,7 @@ const userId = 'template-activation'
 const activate = (await import('../../server/api/plans/[id]/activate.post')).default as any
 const saveTemplate = (await import('../../server/api/plans/[id]/save-template.post')).default as any
 const request = (id: string, body: object) => ({ context: { params: { id } }, body })
-const lastWeek = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
+const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
 
 const clear = () => prisma.user.deleteMany({ where: { id: userId } })
 beforeEach(async () => {
@@ -72,7 +72,7 @@ it('starts a saved plan once for a repeated request (CW-1505)', async () => {
   const plan = await seedPlan(['Run'])
   const { templateId } = await saveTemplate(request(plan.id, { name: 'Template' }))
   const activationId = crypto.randomUUID()
-  const start = () => activate(request(templateId, { startDate: lastWeek, activationId }))
+  const start = () => activate(request(templateId, { startDate: yesterday, activationId }))
 
   const results = await Promise.all([start(), start()])
   results.push(await start())
@@ -90,7 +90,7 @@ it('starts a saved plan once for a repeated request (CW-1505)', async () => {
 
   // On purpose, with a new id
   const again = await activate(
-    request(templateId, { startDate: lastWeek, activationId: crypto.randomUUID() })
+    request(templateId, { startDate: yesterday, activationId: crypto.randomUUID() })
   )
   expect(again.planId).not.toBe(activationId)
   expect(
@@ -110,7 +110,7 @@ it('starts a saved plan once for a repeated request (CW-1505)', async () => {
 it('takes the sports of a template without any from its sessions (CW-1505)', async () => {
   const plan = await seedPlan()
   const { templateId } = await saveTemplate(request(plan.id, { name: 'Template' }))
-  const { planId } = await activate(request(templateId, { startDate: lastWeek }))
+  const { planId } = await activate(request(templateId, { startDate: yesterday }))
   expect(await prisma.trainingPlan.findUnique({ where: { id: planId } })).toMatchObject({
     activityTypes: ['Run']
   })

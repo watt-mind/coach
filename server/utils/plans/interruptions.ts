@@ -63,7 +63,7 @@ export function describeInterruptions(interruptions: Interruption[]): string {
 /** The languages of the app. */
 const LOCALES = ['en', 'de', 'es', 'fr', 'hu', 'it', 'ja', 'nl', 'ru', 'zh']
 
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** Without accents, as `plain` writes them. */
 const WEEKEND =
@@ -100,7 +100,7 @@ const NEGATION_WORDS = [
   'niet|geen|nooit|zonder|behalve|rustdag\\p{L}*',
   'не|нет|нельзя|без|кроме|никогда|отдых\\p{L}*|выходнои'
 ]
-const NEGATION = new RegExp(
+export const NEGATION = new RegExp(
   `(?<!\\p{L})(${NEGATION_WORDS.join('|')})(?!\\p{L})|ない|なし|ません|以外|除|休|不|没|沒|无|無|别|勿`,
   'u'
 )

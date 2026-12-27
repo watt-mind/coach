@@ -1825,7 +1825,7 @@
 
       toast.add({
         title: t.value('wizard_activation_failed'),
-        description: t.value('wizard_activation_failed_desc'),
+        description: serverError(error) || t.value('wizard_activation_failed_desc'),
         color: 'error'
       })
     } finally {

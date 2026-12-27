@@ -231,7 +231,9 @@ export const adjustFuelingPostWorkoutTask = task({
           caloriesGoal: plan.dailyTotals.calories,
           carbsGoal: plan.dailyTotals.carbs,
           proteinGoal: plan.dailyTotals.protein
-        }
+        },
+        undefined,
+        nutrition
       )
       if (saved === CONCURRENT_UPDATE_CONFLICT) continue
 

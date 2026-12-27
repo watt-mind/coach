@@ -7,6 +7,7 @@ import ActivitiesPage from '../../../../app/pages/activities.vue'
 import CoachingCalendarPage from '../../../../app/pages/coaching/calendar.vue'
 import NutritionHistoryPage from '../../../../app/pages/nutrition/history.vue'
 import PerformancePage from '../../../../app/pages/performance/index.vue'
+import PastPlans from '../../../../app/components/plans/library/PastPlans.vue'
 import PlanPage from '../../../../app/pages/plan.vue'
 import PlanLibraryPage from '../../../../app/pages/library/plans/index.vue'
 import WorkoutPage from '../../../../app/pages/workouts/[id]/index.vue'
@@ -277,6 +278,71 @@ describe('plan pages that cannot load (CW-1343)', () => {
 
     expect(wrapper.text()).toContain('plans_load_failed')
     expect(wrapper.text()).toContain('Base block')
+  })
+
+  it('takes a plan out of Favorites once its star is removed', async () => {
+    const plan = { id: 'p1', name: 'Base block', isFavorite: true }
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(url === '/api/library/plans' ? [{ ...plan }] : { success: true })
+      )
+    )
+    clearNuxtData()
+    const page = await mount(PlanLibraryPage, '/?view=favorites')
+    await vi.waitFor(() => expect(page.filteredPlans).toHaveLength(1))
+
+    await page.toggleFavorite(page.filteredPlans[0])
+
+    expect(page.filteredPlans).toEqual([])
+  })
+
+  it('shows both libraries in full, whatever folder was stored for one of them', async () => {
+    localStorage.setItem('library-source:plan-library', 'all')
+    localStorage.setItem('training-plan-folders:scope:plan-library', 'f1')
+    const folder = { id: 'f1', parentId: null, name: 'Base', children: [] }
+    const fetchMock = vi.fn((url: string, _options?: any) =>
+      Promise.resolve(url === '/api/library/plan-folders' ? { tree: [folder], flat: [folder] } : [])
+    )
+    vi.stubGlobal('$fetch', fetchMock)
+    clearNuxtData()
+    const coaching = useCoachingStore()
+    coaching.actingAsUserId = 'athlete-1'
+    try {
+      await mount(PlanLibraryPage)
+      const lists = fetchMock.mock.calls.filter(([url]) => url === '/api/library/plans')
+      expect(lists.at(-1)?.[1].query).toMatchObject({ scope: 'all', folderId: undefined })
+    } finally {
+      localStorage.clear()
+      coaching.actingAsUserId = null
+    }
+  })
+
+  it('keeps the past plan opened last, whatever answers later', async () => {
+    const first = deferred()
+    let fail!: (error: unknown) => void
+    const second = new Promise((_resolve, reject) => (fail = reject))
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) => {
+        if (url === '/api/plans/a') return first.promise
+        if (url === '/api/plans/c') return second
+        return Promise.resolve(url === '/api/plans/b' ? { id: 'b' } : [])
+      })
+    )
+    clearNuxtData()
+    const page = await mount(PastPlans)
+
+    void page.viewPlan('a')
+    void page.viewPlan('c')
+    await page.viewPlan('b')
+    first.resolve({ id: 'a' })
+    fail(new Error('down'))
+    await flushPromises()
+
+    expect(page.detail).toEqual({ id: 'b' })
+    expect(page.isDetailOpen).toBe(true)
+    expect(page.loadingDetail).toBe(false)
   })
 
   it('sends one favorite change at a time', async () => {

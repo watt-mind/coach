@@ -57,6 +57,14 @@ export async function loadRaceFilters(client: Prisma.TransactionClient, userId: 
   } satisfies Record<string, Prisma.PlannedWorkoutWhereInput>
 }
 
+/**
+ * The planned workouts of the calendar. Saved plan templates store theirs with placeholder dates in
+ * January 1970.
+ */
+export const NOT_TEMPLATE_WHERE = {
+  OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }]
+} satisfies Prisma.PlannedWorkoutWhereInput
+
 /** Everything but the notes, for lists of what the athlete has ahead of them. */
 export const NOT_NOTE_WHERE = {
   AND: [

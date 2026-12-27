@@ -39,6 +39,9 @@ vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('getRouterParam', (event: any, name: string) => event.params[name])
 vi.stubGlobal('readBody', async (event: any) => event.body)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-a' }))
 }))
@@ -46,6 +49,9 @@ vi.mock('../../../../../../server/utils/db', () => ({ prisma: { $transaction: vi
 vi.mock('../../../../../../server/utils/date', async (original) => ({
   ...(await original<typeof import('../../../../../../server/utils/date')>()),
   getUserTimezone: vi.fn(async () => 'UTC')
+}))
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
 }))
 vi.mock('../../../../../../server/utils/plans/recent-volume', () => ({
   getRampBaseMinutes: vi.fn(async () => 240)

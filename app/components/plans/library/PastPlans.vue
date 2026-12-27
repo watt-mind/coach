@@ -141,13 +141,19 @@
   const detail = ref<any>(null)
   const loadingDetail = ref(false)
 
+  // Only the plan opened last may fill or close the dialog.
+  let latestView = 0
+
   async function viewPlan(planId: string) {
+    const view = ++latestView
     isDetailOpen.value = true
     loadingDetail.value = true
     detail.value = null
     try {
-      detail.value = await $fetch<any, string & {}>(`/api/plans/${planId}`)
+      const loaded = await $fetch<any, string & {}>(`/api/plans/${planId}`)
+      if (view === latestView) detail.value = loaded
     } catch (error: any) {
+      if (view !== latestView) return
       toast.add({
         title: t.value('page_error'),
         description: errorText(error) || t.value('index_load_failed'),
@@ -155,7 +161,7 @@
       })
       isDetailOpen.value = false
     } finally {
-      loadingDetail.value = false
+      if (view === latestView) loadingDetail.value = false
     }
   }
 </script>

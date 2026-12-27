@@ -263,7 +263,13 @@ export const sportSettingsRepository = {
       (synced || []).map((profile) => profile.externalId)
     )
 
-    return globalPrisma.sportSettings.deleteMany({ where })
+    // The workouts at Garmin follow the dates of the profiles and the user, and a deleted profile
+    // leaves none behind.
+    const [, deleted] = await globalPrisma.$transaction([
+      globalPrisma.user.update({ where: { id: userId }, data: { updatedAt: new Date() } }),
+      globalPrisma.sportSettings.deleteMany({ where })
+    ])
+    return deleted
   },
 
   /**

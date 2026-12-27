@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.stubGlobal('defineEventHandler', (fn: any) => fn)
 vi.stubGlobal('createError', (err: any) => Object.assign(new Error(err.message), err))
@@ -85,6 +85,11 @@ vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1' }))
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn() }))
+const refreshFueling = vi.hoisted(() => vi.fn(async (..._args: any[]) => {}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<any>()),
+  refreshStoredFuelingPlans: refreshFueling
+}))
 vi.mock('../../../../../server/utils/date', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getUserTimezone: vi.fn(async () => 'UTC')
@@ -113,6 +118,13 @@ function template(workouts: any[], week: object = {}, plan: object = {}) {
 const activePlans = () => db.state.plans.filter((p) => p.status === 'ACTIVE').map((p) => p.id)
 
 describe('activating a template', () => {
+  beforeAll(() => {
+    vi.useFakeTimers({ now: new Date('2026-01-02T12:00:00Z'), toFake: ['Date'] })
+  })
+  afterAll(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     Object.assign(db.state, {
       plans: [{ id: 'current', status: 'ACTIVE', isTemplate: false }],
@@ -153,6 +165,23 @@ describe('activating a template', () => {
       expect(results).toEqual(Array(3).fill({ success: true, planId: activationId }))
       expect(db.state.created).toHaveLength(1)
       expect(activePlans()).toEqual([activationId])
+    })
+
+    it('refreshes the days that the first one cleared', async () => {
+      const saturday = new Date('2026-01-10T00:00:00Z')
+      const findMany = vi.fn(async () => [{ date: saturday }])
+      Object.assign(db.prisma, { nutrition: { findMany } })
+      await activate(withId)
+      expect(refreshFueling.mock.lastCall![1]).not.toContainEqual(saturday)
+
+      await activate(withId)
+
+      expect(refreshFueling.mock.lastCall![1]).toContainEqual(saturday)
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'user-1', date: { gte: new Date('2026-01-05T00:00:00Z') } }
+        })
+      )
     })
 
     it.each(['ARCHIVED', 'ABANDONED'])(

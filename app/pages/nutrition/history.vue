@@ -37,6 +37,7 @@
             </UButton>
             <UButton
               :loading="analyzingNutrition"
+              :disabled="loading"
               color="neutral"
               variant="outline"
               size="sm"
@@ -633,7 +634,6 @@
   const theme = useTheme()
   const toast = useToast()
   const loading = ref(true)
-  const analyzingNutrition = ref(false)
   const generatingExplanations = ref(false)
   const allNutrition = ref<any[]>([])
   const currentPage = ref(1)
@@ -641,7 +641,6 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Period selection for nutrition scores
   const selectedPeriod = ref<number | string>(30)
@@ -655,17 +654,30 @@
   ])
 
   // Listeners
-  onTaskCompleted('analyze-nutrition', async (run) => {
-    await Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')])
-    analyzingNutrition.value = false
-    if (run.resultUnknown) return
-    toast.add({
-      title: t.value('history_analysis_complete_title'),
-      description: t.value('history_analysis_complete_desc'),
-      color: 'success',
-      icon: 'i-ph-check-circle-bold'
-    })
-  })
+  const { isRunning: analyzingNutrition, start: startAnalyses } = useAnalysisBatch(
+    'analyze-nutrition',
+    {
+      refresh: () => Promise.all([fetchNutrition(), refreshNuxtData('nutrition-history-trends')]),
+      announce({ completed, failure }) {
+        if (completed) {
+          toast.add({
+            title: t.value('history_analysis_complete_title'),
+            description: t.value('history_analysis_complete_desc'),
+            color: 'success',
+            icon: 'i-ph-check-circle-bold'
+          })
+        }
+        if (failure) {
+          toast.add({
+            title: t.value('history_analysis_failed_title'),
+            description: failure.error?.message || t.value('detail_analyze_error_desc'),
+            color: 'error',
+            icon: 'i-ph-warning-circle-bold'
+          })
+        }
+      }
+    }
+  )
 
   useScoreExplanationResults({
     async refresh() {
@@ -689,16 +701,6 @@
         icon: 'i-ph-warning-circle-bold'
       })
     }
-  })
-
-  onTaskFailed('analyze-nutrition', async (run) => {
-    analyzingNutrition.value = false
-    toast.add({
-      title: t.value('history_analysis_failed_title'),
-      description: run.error?.message || t.value('detail_analyze_error_desc'),
-      color: 'error',
-      icon: 'i-ph-warning-circle-bold'
-    })
   })
 
   // Fetch nutrition score trends (renamed to avoid conflict with chart data)
@@ -725,12 +727,13 @@
     {
       label: t.value('history_nav_insights'),
       icon: 'i-ph-sparkle-bold',
-      onSelect: () => void generateExplanations()
+      onSelect: (): void => void generateExplanations()
     },
     {
       label: t.value('history_nav_analyze'),
       icon: 'i-ph-sparkle-bold',
-      onSelect: () => void analyzeAllNutrition()
+      disabled: loading.value || analyzingNutrition.value,
+      onSelect: (): void => void analyzeAllNutrition()
     }
   ])
 
@@ -848,6 +851,8 @@
     return withCalories.reduce((sum, n) => sum + n.calories, 0) / withCalories.length
   })
 
+  useClampedPage(currentPage, () => filteredNutrition.value.length, itemsPerPage)
+
   const paginatedNutrition = computed(() => {
     const start = (currentPage.value - 1) * itemsPerPage
     const end = start + itemsPerPage
@@ -952,20 +957,20 @@
   }
 
   async function analyzeAllNutrition() {
-    analyzingNutrition.value = true
     trackNutritionAnalyze('bulk')
+    const isFiltered = filterAnalysis.value || filterCalories.value
+    const body = isFiltered
+      ? { nutritionIds: filteredNutrition.value.map(({ id }) => id) }
+      : undefined
     try {
-      const response: any = await $fetch<any, string & {}>('/api/nutrition/analyze-all', {
-        method: 'POST'
-      })
-      // No job means no completion event to end the spinner.
+      const response = await startAnalyses(() =>
+        $fetch<any, string & {}>('/api/nutrition/analyze-all', { method: 'POST', body })
+      )
       if (!response.triggered) {
-        analyzingNutrition.value = false
         const { key, color, icon } = analyzeAllIdleToast(response)
         toast.add({ title: tWorkout.value(key), color, icon })
         return
       }
-      refreshRuns()
 
       toast.add({
         title: t.value('history_analysis_started_title'),
@@ -974,8 +979,6 @@
         icon: 'i-ph-check-circle-bold'
       })
     } catch (error: any) {
-      analyzingNutrition.value = false
-
       if (error.statusCode === 429 || error.status === 429) {
         const { showQuotaPaywall } = useQuotaPaywall()
         await showQuotaPaywall({

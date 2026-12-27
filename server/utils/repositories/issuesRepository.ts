@@ -1,5 +1,6 @@
 import { prisma } from '../db'
 import type { BugStatus } from '@prisma/client'
+import { containsText } from '../../../shared/text-filter'
 
 export interface IssueMetadata {
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
@@ -125,8 +126,8 @@ export const issuesRepository = {
     }
     if (filters.search) {
       where.OR = [
-        { title: { contains: filters.search, mode: 'insensitive' } },
-        { description: { contains: filters.search, mode: 'insensitive' } }
+        { title: containsText(filters.search) },
+        { description: containsText(filters.search) }
       ]
     }
 

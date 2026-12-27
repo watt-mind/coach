@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Impossible d’enregistrer l’ordre des onglets",
   "hub_toast_save_failed": "Impossible d’enregistrer le tableau de bord",
   "hub_toast_save_failed_description": "Vos modifications n’ont pas pu être enregistrées. Veuillez réessayer.",
+  "hub_toast_changed_elsewhere": "Votre dernière modification des graphiques n’a pas été enregistrée",
+  "hub_toast_changed_elsewhere_description": "Ce tableau de bord a été modifié dans une autre fenêtre ou sur un autre appareil. Vous voyez maintenant la version la plus récente. Veuillez refaire votre modification.",
   "hub_toast_created": "Tableau de bord créé",
   "hub_toast_create_failed": "Impossible de créer le tableau de bord",
   "hub_toast_widget_added": "Widget ajouté au tableau de bord",

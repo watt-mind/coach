@@ -1070,13 +1070,14 @@
   function toggleWorkoutComparison() {
     if (!workout.value?.id) return
 
-    comparisonStore.toggleWorkout({
+    const changed = comparisonStore.toggleWorkout({
       id: workout.value.id,
       title: workout.value.title || 'Workout',
       type: workout.value.type || null,
       date: workout.value.date || null,
       athleteName: userStore.profile?.name || userStore.user?.email || 'Athlete'
     })
+    if (!changed) return
 
     toast.add({
       title: comparisonStore.isSelected(workout.value.id)

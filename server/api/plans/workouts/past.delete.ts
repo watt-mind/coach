@@ -6,6 +6,7 @@ import { getServerSession } from '../../../utils/session'
 import { rejectWhileActingAsAthlete } from '../../../utils/acting-as-athlete'
 import { PUBLISHED_EVENT_TARGETS } from '../../../utils/published-event'
 import { removePublishedEventsNow } from '../../../utils/published-event-removal'
+import { NOT_TEMPLATE_WHERE } from '../../../utils/planned-sessions'
 
 export default defineEventHandler(async (event) => {
   const session = await getServerSession(event)
@@ -39,8 +40,7 @@ export default defineEventHandler(async (event) => {
       lt: today
     },
     managedBy: 'COACH_WATTS',
-    // Saved plan templates store their workouts with placeholder dates in January 1970
-    OR: [{ trainingWeekId: null }, { trainingWeek: { block: { plan: { isTemplate: false } } } }],
+    ...NOT_TEMPLATE_WHERE,
     completed: false,
     completedWorkouts: {
       none: { isDuplicate: false }

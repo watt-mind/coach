@@ -18,6 +18,9 @@ vi.stubGlobal('createError', (err: any) => {
   return error
 })
 
+vi.mock('../../../../../../server/utils/plans/moved-sessions', () => ({
+  findOtherDays: vi.fn(async () => new Map())
+}))
 vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn()
 }))
@@ -44,9 +47,13 @@ vi.mock('../../../../../../server/utils/repositories/trainingBlockRepository', (
   }
 }))
 
+vi.mock('../../../../../../server/utils/plans/replaced-plans', () => ({
+  clearDaysTakenOver: vi.fn(async () => 0)
+}))
 vi.mock('../../../../../../server/utils/planned-workout-service', () => ({
   markMovedPlannedWorkouts: vi.fn(async () => []),
-  queueMovedPlannedWorkouts: vi.fn()
+  queueMovedPlannedWorkouts: vi.fn(),
+  processQueuedRemovals: vi.fn()
 }))
 
 vi.mock('../../../../../../server/utils/date', () => ({

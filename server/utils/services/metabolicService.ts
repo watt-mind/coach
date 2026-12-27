@@ -9,7 +9,10 @@ import {
 } from '../../../shared/window-keys'
 import { prisma } from '../db'
 import { insertUserNotification, pushUserNotification } from '../notifications'
-import { nutritionRepository } from '../repositories/nutritionRepository'
+import {
+  CONCURRENT_UPDATE_CONFLICT,
+  nutritionRepository
+} from '../repositories/nutritionRepository'
 import { workoutRepository } from '../repositories/workoutRepository'
 import { plannedWorkoutRepository } from '../repositories/plannedWorkoutRepository'
 import {
@@ -54,7 +57,6 @@ import {
 } from '../nutrition-domain/workout-selection'
 import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
-import { hasChangedTargets } from '../nutrition/analysis-targets'
 import { withFuelingPlanLock } from '../nutrition/fueling-plan-lock'
 import { eatingDateKey } from '../nutrition/eating-day'
 import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
@@ -233,6 +235,9 @@ const METABOLIC_NUTRITION_SELECT = {
 } as const
 
 const METABOLIC_STATE_MAX_DEPTH = 5
+
+/** How often a day is calculated anew when something else writes it meanwhile. */
+const MAX_FUELING_SAVES = 5
 
 const METABOLIC_USER_SELECT = {
   weight: true,
@@ -2581,22 +2586,32 @@ export const metabolicService = {
     }
   },
 
-  /** Stores the plan of a day with its targets, and the saved meals that belong to its windows. */
-  async saveFuelingPlan(userId: string, date: Date, plan: { windows: any[]; dailyTotals: any }) {
+  /**
+   * Stores the plan of a day with its targets, and the saved meals that belong to its windows.
+   * `read` is the day as it was before anything the plan is made from was read, null without one.
+   * Returns false, without storing the plan, when the day was written since: it can hold a plan made
+   * from newer workouts, or be locked by the athlete.
+   */
+  async saveFuelingPlan(
+    userId: string,
+    date: Date,
+    plan: { windows: any[]; dailyTotals: any },
+    read?: { updatedAt: Date } | null
+  ): Promise<boolean> {
+    const stored = await nutritionRepository.getByDate(userId, date)
+    if (read !== undefined && stored?.updatedAt?.getTime() !== read?.updatedAt?.getTime()) {
+      return false
+    }
     await this.keepSavedMeals(userId, formatDateUTC(date), plan)
     const data = {
       fuelingPlan: plan as any,
-      sourcePrecedence: 'AI',
       caloriesGoal: plan.dailyTotals.calories,
       carbsGoal: plan.dailyTotals.carbs,
       proteinGoal: plan.dailyTotals.protein,
       fatGoal: plan.dailyTotals.fat
     }
-    const stored = await nutritionRepository.getByDate(userId, date)
-    await nutritionRepository.upsert(userId, date, { userId, date, ...data }, data)
-    if (stored && hasChangedTargets(stored, data)) {
-      await nutritionRepository.markAnalysisOutdated(stored.id)
-    }
+    const saved = await nutritionRepository.saveWithVersionCheck(userId, date, stored, data, 'AI')
+    if (saved === CONCURRENT_UPDATE_CONFLICT) return false
 
     // A meal can be locked or unlocked between the marking and the write.
     try {
@@ -2604,6 +2619,7 @@ export const metabolicService = {
     } catch (err) {
       console.warn('[metabolicService] Could not mark the saved meals again:', err)
     }
+    return true
   },
 
   /**
@@ -2634,6 +2650,18 @@ export const metabolicService = {
 
   /** The work of `calculateFuelingPlanForDate`, which holds the lock for a plan that is stored. */
   async calculateDayFuelingPlan(userId: string, date: Date, persist: boolean) {
+    const day = new Date(date)
+    day.setUTCHours(0, 0, 0, 0)
+    for (let attempt = 1; attempt <= MAX_FUELING_SAVES; attempt++) {
+      const { read, ...result } = await this.buildDayFuelingPlanForDate(userId, date, persist)
+      if (!persist || result.skipped) return result
+      if (await this.saveFuelingPlan(userId, day, result.plan as any, read)) return result
+    }
+    throw new Error(`The nutrition day ${formatDateUTC(day)} kept changing while it was planned`)
+  },
+
+  /** Calculates one day from what is stored now, without saving it. */
+  async buildDayFuelingPlanForDate(userId: string, date: Date, persist: boolean) {
     const targetDateStart = new Date(date)
     targetDateStart.setUTCHours(0, 0, 0, 0)
     // The big days after this one can move carbohydrate to it
@@ -2641,6 +2669,7 @@ export const metabolicService = {
     const lastDateEnd = new Date(lastDate)
     lastDateEnd.setUTCHours(23, 59, 59, 999)
 
+    // Before everything else, so that a save notices whatever was calculated since
     const existingNutrition = await nutritionRepository.getByDate(userId, targetDateStart)
     if (
       existingNutrition &&
@@ -2650,7 +2679,8 @@ export const metabolicService = {
         success: true,
         skipped: true,
         reason: 'MANUAL_LOCK',
-        plan: withLockedTargets(existingNutrition.fuelingPlan as any, existingNutrition)
+        plan: withLockedTargets(existingNutrition.fuelingPlan as any, existingNutrition),
+        read: existingNutrition
       }
     }
 
@@ -2750,14 +2780,11 @@ export const metabolicService = {
       ? dayPlan
       : await loadCarbsAhead(targetDateStart, dayPlan)
 
-    if (persist) {
-      await this.saveFuelingPlan(userId, targetDateStart, finalPlan)
-    }
-
     return {
       success: true,
       skipped: false,
-      plan: finalPlan
+      plan: finalPlan,
+      read: existingNutrition
     }
   },
 
@@ -2820,6 +2847,15 @@ export const metabolicService = {
     const rangeStart = new Date(dayCursorStart)
     const rangeEnd = new Date(dayCursorEnd)
     rangeEnd.setUTCHours(23, 59, 59, 999)
+
+    const readNutrition = () =>
+      nutritionRepository.getForUser(userId, {
+        startDate: rangeStart,
+        endDate: rangeEnd,
+        select: METABOLIC_NUTRITION_SELECT
+      })
+    // Before everything else, so that a save notices whatever was calculated since
+    const nutritionToReplace = persist ? await readNutrition() : undefined
 
     // --- 1. Shared per-user context, fetched ONCE for the whole range ---
     const [settings, timezone, user] = await Promise.all([
@@ -2884,18 +2920,12 @@ export const metabolicService = {
               orderBy: { date: 'asc' },
               select: METABOLIC_WORKOUT_SELECT
             }),
-        preloaded?.nutrition !== undefined
-          ? Promise.resolve(
-              preloaded.nutrition.filter((n: any) => {
-                const d = new Date(n.date)
-                return d >= rangeStart && d <= rangeEnd
-              })
-            )
-          : nutritionRepository.getForUser(userId, {
-              startDate: rangeStart,
-              endDate: rangeEnd,
-              select: METABOLIC_NUTRITION_SELECT
-            }),
+        nutritionToReplace ??
+          preloaded?.nutrition?.filter((n: any) => {
+            const d = new Date(n.date)
+            return d >= rangeStart && d <= rangeEnd
+          }) ??
+          readNutrition(),
         this.fetchSevereSymptomEventsForRange(userId, dayCursorStart, lastDate, timezone),
         loadRaceSessions(userId, dayCursorStart, lastDate, timezone)
       ])
@@ -2993,7 +3023,11 @@ export const metabolicService = {
         : await loadCarbsAhead(date, dayPlan)
 
       if (persist) {
-        await this.saveFuelingPlan(userId, date, finalPlan)
+        const read = nutritionByDate.get(dateKey) ?? null
+        if (!(await this.saveFuelingPlan(userId, date, finalPlan, read))) {
+          results.set(dateKey, await this.calculateDayFuelingPlan(userId, date, persist))
+          continue
+        }
       }
 
       results.set(dateKey, { success: true, skipped: false, plan: finalPlan })

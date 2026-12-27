@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterGoalsForContext } from '../../../../server/utils/goal-context'
+import { filterGoalsForContext, goalRaceDate } from '../../../../server/utils/goal-context'
 import { daysUntilStoredDay, toStoredDay } from '../../../../server/utils/date'
 
 const keeps = (eventDate: string, timezone: string, now: string) =>
@@ -72,4 +72,20 @@ it('drops an undated event goal once its races are over', () => {
   expect(kept({ type: 'EVENT', events: [] })).toBe(true)
   // Its own objective outlives the race
   expect(kept({ type: 'PERFORMANCE', events: [race] })).toBe(true)
+})
+
+describe('goalRaceDate (CW-1516)', () => {
+  const typed = new Date('2026-10-10T00:00:00Z')
+  it.each([
+    ['the deadline of an event goal without a race', { type: 'EVENT', targetDate: typed }, typed],
+    ['a stored event date', { type: 'PERFORMANCE', eventDate: typed }, typed],
+    ['no deadline of another goal', { type: 'PERFORMANCE', targetDate: typed }, null],
+    [
+      'no deadline next to a race',
+      { type: 'EVENT', targetDate: typed, events: [{ date: typed }] },
+      null
+    ]
+  ])('takes %s', (_name, goal, date) => {
+    expect(goalRaceDate(goal)).toBe(date)
+  })
 })

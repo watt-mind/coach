@@ -10,7 +10,10 @@ import { getUserTimezone, getEndOfDayUTC, getUserLocalDate } from '../server/uti
 import { shouldIngestWellness } from '../server/utils/integration-settings'
 import { isNutritionTrackingEnabled } from '../server/utils/nutrition/feature'
 import { refreshFuelingAfterCalendarImport } from '../server/utils/nutrition/calendar-import-fueling'
-import { refreshFuelingAfterImport } from '../server/utils/nutrition/refresh-stored-fueling'
+import {
+  refreshFuelingAfterImport,
+  refreshStoredFuelingPlans
+} from '../server/utils/nutrition/refresh-stored-fueling'
 import type { IngestionResult } from './types'
 import { yieldTaskHeartbeat } from '../server/utils/task-runtime'
 import {
@@ -20,11 +23,21 @@ import {
 import { dispatchTaskAndWait } from '../server/utils/task-dispatcher'
 import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
 
-/** Recalculates the targets of today. Never throws. */
-async function refreshToday(userId: string) {
+/**
+ * Recalculates the targets of today, and of the day on which the import started when that is over by
+ * now: the import left that day to this call. Never throws.
+ */
+async function refreshToday(userId: string, startedOn?: Date) {
   try {
     if (!(await isNutritionTrackingEnabled(userId))) return
     const today = getUserLocalDate(await getUserTimezone(userId))
+    if (startedOn && startedOn.getTime() !== today.getTime()) {
+      await refreshStoredFuelingPlans(userId, [startedOn], 'IngestIntervals', {
+        includePast: true,
+        createMissing: true,
+        alreadyCalculated: today
+      })
+    }
     await metabolicService.calculateFuelingPlanForDate(userId, today, { persist: true })
   } catch (err) {
     logger.error('Failed to trigger fueling plan update', { err })
@@ -91,6 +104,7 @@ export async function runIngestIntervals(
   }
 
   let result: IngestionResult
+  let today: Date | undefined
 
   try {
     const timezone = await getUserTimezone(userId)
@@ -128,7 +142,7 @@ export async function runIngestIntervals(
     // Fetch planned workouts (import all categories)
     logger.log('Syncing planned workouts...')
     // Today is refreshed once, at the end; other days only where their workouts changed.
-    const today = getUserLocalDate(timezone)
+    today = getUserLocalDate(timezone)
     const planSync = await refreshFuelingAfterCalendarImport(
       userId,
       'IngestIntervals',
@@ -169,7 +183,7 @@ export async function runIngestIntervals(
 
     // REACTIVE: Trigger fueling plan update for today
     // This ensures that newly synced workouts/events are immediately reflected.
-    await refreshToday(userId)
+    await refreshToday(userId, today)
 
     result = {
       success: true,
@@ -186,7 +200,7 @@ export async function runIngestIntervals(
   } catch (error) {
     logger.error('Error ingesting Intervals data', { error })
     // What was saved before the failure is no change for the next attempt.
-    await refreshToday(userId)
+    await refreshToday(userId, today)
 
     const recorded = await writeSyncStatus(
       integration.id,

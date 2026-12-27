@@ -1464,6 +1464,8 @@
     currentPage.value = 1
   })
 
+  useClampedPage(currentPage, () => tableWellness.value.length, itemsPerPage)
+
   watch(
     selectedPeriod,
     () => {

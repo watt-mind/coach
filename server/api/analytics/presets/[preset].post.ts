@@ -1,7 +1,7 @@
 import { measuredPower } from '../../../../shared/power-gaps'
 import { readinessPercent } from '../../../../shared/readiness'
 import { getReadinessHistories, getReadinessScales } from '../../../utils/readiness-scale'
-import { PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
+import { NOT_TEMPLATE_WHERE, PLANNED_SESSION_WHERE } from '../../../utils/planned-sessions'
 import {
   getStressScore,
   getTssLoad,
@@ -629,7 +629,7 @@ async function buildComplianceChart(
   const planned = await prisma.plannedWorkout.findMany({
     where: {
       ...dayRangeWhere(zones, startDate, endDate),
-      AND: PLANNED_SESSION_WHERE
+      AND: [PLANNED_SESSION_WHERE, NOT_TEMPLATE_WHERE]
     },
     select: {
       date: true,
@@ -680,7 +680,7 @@ async function buildPlannedVsCompletedChart(
     prisma.plannedWorkout.findMany({
       where: {
         ...dayRangeWhere(zones, startDate, endDate),
-        AND: PLANNED_SESSION_WHERE
+        AND: [PLANNED_SESSION_WHERE, NOT_TEMPLATE_WHERE]
       },
       select: {
         date: true,
@@ -1387,7 +1387,7 @@ async function buildTeamComparisonChart(
     const planned = await prisma.plannedWorkout.findMany({
       where: {
         ...dayRangeWhere(zones, startDate, endDate),
-        AND: PLANNED_SESSION_WHERE
+        AND: [PLANNED_SESSION_WHERE, NOT_TEMPLATE_WHERE]
       },
       select: {
         userId: true,

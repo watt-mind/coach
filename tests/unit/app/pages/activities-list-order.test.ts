@@ -111,3 +111,36 @@ it('opens and groups the calendar on the coached athlete’s day', async () => {
     vi.useRealTimers()
   }
 })
+
+describe('activity list search', () => {
+  it('ignores surrounding spaces and how an accent was typed', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          String(url).includes('/api/calendar')
+            ? {
+                activities: [
+                  {
+                    id: 'cafe',
+                    source: 'completed',
+                    type: 'Ride',
+                    title: 'Café',
+                    date: '2026-12-10T12:00:00.000Z'
+                  }
+                ]
+              }
+            : []
+        )
+      )
+    )
+    const wrapper = await mountSuspended(ActivitiesPage, { shallow: true })
+    const vm = wrapper.vm as any
+    vm.currentDate = new Date('2026-12-10')
+    await flushPromises()
+
+    vm.tableSearch = ' Cafe\u0301 '
+
+    expect(vm.sortedActivities.map((a: any) => a.id)).toEqual(['cafe'])
+  })
+})

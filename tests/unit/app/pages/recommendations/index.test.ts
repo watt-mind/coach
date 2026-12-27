@@ -10,7 +10,10 @@ vi.mock('@tolgee/vue', () => {
   const translate = (key: string) => key
   return { useTranslate: () => ({ t: Object.assign(translate, { value: translate }) }) }
 })
-const { requests } = vi.hoisted(() => ({ requests: [] as any[] }))
+const { requests, openLimits } = vi.hoisted(() => ({
+  requests: [] as any[],
+  openLimits: [] as number[]
+}))
 
 mockNuxtImport('useToast', () => () => ({ add: vi.fn() }))
 mockNuxtImport('useFetch', () => (url: string, options: any = {}) => {
@@ -18,6 +21,7 @@ mockNuxtImport('useFetch', () => (url: string, options: any = {}) => {
   const load = () => {
     if (url.endsWith('categories')) return []
     if (value('status') !== 'CLOSED') {
+      openLimits.push(value('limit'))
       return value('isPinned') ? [] : [{ id: 'open', llmUsageId: 'usage-1', priority: 'low' }]
     }
     requests.push({ page: value('page'), limit: value('limit') })
@@ -71,6 +75,13 @@ describe('Recommendations page', () => {
 
     expect(cards()).toHaveLength(58)
     expect(requests.at(-1)).toEqual({ page: 1, limit: 100 })
+  })
+
+  it('asks for every open recommendation, not only the newest 50', async () => {
+    await mountPage()
+
+    expect(openLimits.length).toBeGreaterThan(0)
+    expect(openLimits.every((limit) => limit >= 1000)).toBe(true)
   })
 
   it('shows a rating on every card of the same generation', async () => {

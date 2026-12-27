@@ -26,7 +26,7 @@ import {
 } from '../../../utils/plans/activation-allowance'
 import { addUtcDays } from '../../../utils/plans/insert-weeks'
 import { parsePlanStartDate } from '../../../utils/plans/start-date'
-import { ENDED_PLAN_STATUSES } from '../../../utils/plans/ended-plan'
+import { findDaysToClear, findEndedPlans, type DayRange } from '../../../utils/plans/replaced-plans'
 import { findFirstOpenBlockIndex } from '../../../utils/plans/open-block'
 import { calculateWeekTargets } from '../../../utils/plans/week-targets'
 import { isRestWeek } from '../../../../shared/rest-week'
@@ -45,6 +45,7 @@ import {
   findPlannedWorkoutDates,
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
+import { findStoredFuelingDays } from '../../../utils/nutrition/stored-fueling-days'
 
 type Activation = {
   success: boolean
@@ -127,6 +128,16 @@ const activate = async (event: H3Event): Promise<Activation> => {
     startDate = storedStartDay ?? getUserLocalDate(timezone)
   }
 
+  const today = getUserLocalDate(timezone)
+  const totalWeeks = plan.blocks.reduce((sum, block) => sum + block.durationWeeks, 0)
+  // Nothing could be trained in it, and it would still replace the current plan.
+  if (!isResumed && totalWeeks > 0 && addUtcDays(startDate, totalWeeks * 7 - 1) < today) {
+    throw createError({
+      statusCode: 400,
+      message: 'This plan would already be over. Choose a later start date.'
+    })
+  }
+
   // The wizard asks for them after the draft was made.
   const instructions = z.string().max(5000).nullish().safeParse(body?.customInstructions)
   if (!instructions.success) {
@@ -168,18 +179,19 @@ const activate = async (event: H3Event): Promise<Activation> => {
   // The blocks that a resumed activation still owes their workouts. Weeks with generated workouts and
   // no explanation were copied from a template, whose activation generates nothing.
   const owedBlocks = new Map<string, BlockAllowance>()
+  let isTemplateCopy = false
   if (isResumed) {
     const blocks = plan.blocks.map((block) => ({
       ...block,
       weeks: 'weeks' in block ? block.weeks : [],
       plan: { status: 'ACTIVE' }
     }))
-    const isCopy = blocks.some(({ weeks }) =>
+    isTemplateCopy = blocks.some(({ weeks }) =>
       weeks.some(
         (week) => !week.explanation && week.workouts.some(({ managedBy }) => managedBy !== 'USER')
       )
     )
-    for (const block of isCopy ? [] : blocks) {
+    for (const block of isTemplateCopy ? [] : blocks) {
       const allowance = await getBlockAllowance(block, userId)
       if (allowance !== 'own') owedBlocks.set(block.id, allowance)
     }
@@ -198,7 +210,6 @@ const activate = async (event: H3Event): Promise<Activation> => {
     }
   }
 
-  const today = getUserLocalDate(timezone)
   // The new plan can start in the past. What the old ones held before today stays.
   const clearFrom = startDate > today ? startDate : today
   // Archive the other active plans. Overlapping activations take turns, so the last one archives
@@ -212,32 +223,21 @@ const activate = async (event: H3Event): Promise<Activation> => {
     if (!activePlans.some((p) => p.id === activePlanId)) return []
 
     await trainingPlanRepository.archiveAllExcept(userId, activePlanId, tx)
-    const endedPlans = await tx.trainingPlan.findMany({
-      where: {
-        userId,
-        isTemplate: false,
-        status: { in: [...ENDED_PLAN_STATUSES] },
-        blocks: {
-          some: {
-            weeks: {
-              some: {
-                OR: [
-                  { endDate: { gte: clearFrom } },
-                  { workouts: { some: { date: { gte: clearFrom } } } }
-                ]
-              }
-            }
-          }
-        }
-      },
-      select: { id: true }
-    })
-    return endedPlans.map((p) => p.id)
+    return findEndedPlans(tx, userId, clearFrom)
   }
-  const cleanupArchivedPlans = async (planIds: string[], tx: Prisma.TransactionClient) => {
+  const cleanupArchivedPlans = async (
+    planIds: string[],
+    tx: Prisma.TransactionClient,
+    ranges: DayRange[] = [{ from: clearFrom }]
+  ) => {
     let queued = 0
     for (const id of planIds) {
-      queued += (await clearFuturePlanWorkouts(tx, userId, id, clearFrom)).queuedRemovals
+      for (const { from, to } of ranges) {
+        const cleared = to
+          ? await clearFuturePlanWorkouts(tx, userId, id, from, to)
+          : await clearFuturePlanWorkouts(tx, userId, id, from)
+        queued += cleared.queuedRemovals
+      }
     }
     return queued
   }
@@ -440,7 +440,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
 
     const clearedDates = await findClearedDates()
     // The clone and the archiving succeed or fail together.
-    const { newPlan, queuedRemovals } = await prisma.$transaction(
+    const { newPlan, queuedRemovals, isRepeated } = await prisma.$transaction(
       async (tx) => {
         await lockUserPlans(tx)
         const earlier =
@@ -455,11 +455,12 @@ const activate = async (event: H3Event): Promise<Activation> => {
           }
           // It ended meanwhile, so no plan would be running after an answer of success.
           if (earlier.status !== 'ACTIVE') answerForNonDraft(earlier.status)
-          return { newPlan: earlier, queuedRemovals: 0 }
+          return { newPlan: earlier, queuedRemovals: 0, isRepeated: true }
         }
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)
         return {
           newPlan: created,
+          isRepeated: false,
           queuedRemovals: await cleanupArchivedPlans(await archiveOtherPlans(created.id, tx), tx)
         }
       },
@@ -476,7 +477,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
       userId,
       trainingWeek: { block: { plan: { id: newPlan.id } } }
     })
-    await refreshStoredFuelingPlans(userId, [...clearedDates, ...plannedDates], 'PlanActivate')
+    // The first request may have stopped before it refreshed the days it cleared.
+    const replacedDates = isRepeated ? await findStoredFuelingDays(userId, clearFrom) : clearedDates
+    await refreshStoredFuelingPlans(userId, [...replacedDates, ...plannedDates], 'PlanActivate')
 
     return { success: true, planId: newPlan.id }
   }
@@ -640,7 +643,9 @@ const activate = async (event: H3Event): Promise<Activation> => {
       const queued = await prisma.$transaction(
         async (tx) => {
           await lockUserPlans(tx)
-          return cleanupArchivedPlans(archivedIds, tx)
+          // The other days are cleared when the generation of their block is saved.
+          const ranges = isTemplateCopy ? undefined : await findDaysToClear(tx, planId, clearFrom)
+          return cleanupArchivedPlans(archivedIds, tx, ranges)
         },
         { maxWait: 10_000, timeout: 60_000 }
       )
@@ -651,7 +656,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
       })
       await processQueuedRemovals(queued)
     }
-    await refreshStoredFuelingPlans(userId, clearedDates, 'PlanActivate')
+    const replacedDates = isResumed ? await findStoredFuelingDays(userId, clearFrom) : []
+    await refreshStoredFuelingPlans(userId, [...clearedDates, ...replacedDates], 'PlanActivate')
   } catch (error) {
     console.error(`Failed to archive the previous plans of plan ${planId}:`, error)
   }

@@ -26,3 +26,24 @@ it('loads the loaded list again when an athlete profile is ready', async () => {
   await completed.get('generate-athlete-profile')!()
   expect(store.reports).toEqual([{ id: 'profile', status: 'COMPLETED' }])
 })
+
+it('drops a next page of a list that was loaded again meanwhile', async () => {
+  const list = (from: number, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: String(from + i) }))
+  let answerNextPage!: (data: unknown) => void
+  const request = vi.fn().mockResolvedValue(list(0, 21))
+  vi.stubGlobal('$fetch', request)
+  setActivePinia(createPinia())
+  const store = useReportStore()
+  await store.fetchReports()
+
+  request.mockReturnValueOnce(new Promise((resolve) => (answerNextPage = resolve)))
+  const append = store.fetchReports(true)
+  await store.fetchReports()
+  answerNextPage(list(20, 21))
+  await append
+
+  expect(store.reports).toHaveLength(20)
+  expect(store.nextOffset).toBe(20)
+  expect(store.loadingMore).toBe(false)
+})

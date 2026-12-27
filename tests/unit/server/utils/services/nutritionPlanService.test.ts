@@ -256,6 +256,67 @@ describe('nutritionPlanService', () => {
       }
     )
 
+    it('keeps a quantity written as words beside the sum of the numbers', async () => {
+      mockPlan([
+        mealWith([{ item: 'Eggs', quantity: 3, unit: 'eggs' }]),
+        mealWith([{ item: 'Eggs', quantity: 'two', unit: 'eggs' }], 'meal-2', 'DAILY_BASE:lunch')
+      ])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items[0]).toMatchObject({ quantity: 3, writtenQuantities: ['two'] })
+    })
+
+    it('counts a written quantity of a split recipe once', async () => {
+      const part = (id: string, windowType: string) => {
+        const meal = mealWith([{ item: 'Salt', quantity: 'a pinch' }], id, windowType)
+        Object.assign(meal.mealJson, { allocation: { ratio: 0.5, splitAcrossWindows: true } })
+        return meal
+      }
+      mockPlan([part('meal-1', 'DAILY_BASE:breakfast'), part('meal-2', 'DAILY_BASE:lunch')])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items[0]?.writtenQuantities).toEqual(['a pinch'])
+    })
+
+    it.each([
+      ['on every line that names it', 2, '2026-02-15T06:00:00.000Z', '2026-02-15'],
+      ['once when a part is eaten the evening before', 1, '2026-02-14T23:00:00.000Z', '2026-02-14']
+    ])('counts a written quantity of a split recipe %s', async (_, lines, firstAt, firstDay) => {
+      const ingredients = Array.from({ length: lines }, () => ({
+        item: 'Salt',
+        quantity: 'a pinch'
+      }))
+      const part = (id: string, windowType: string, scheduledAt: string) => {
+        const meal = mealWith(ingredients, id, windowType)
+        Object.assign(meal.mealJson, { allocation: { ratio: 0.5, splitAcrossWindows: true } })
+        return { ...meal, scheduledAt: new Date(scheduledAt) }
+      }
+      vi.mocked(getUserTimezone).mockResolvedValue('UTC')
+      mockPlan([
+        part('meal-1', 'PRE_WORKOUT', firstAt),
+        part('meal-2', 'POST_WORKOUT', '2026-02-15T09:00:00.000Z')
+      ])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-14'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items[0]?.sourceMeals[0].date).toBe(firstDay)
+      expect(result.items[0]?.writtenQuantities).toHaveLength(lines)
+    })
+
     it('keeps independently locked identical selections at full quantity', async () => {
       vi.mocked(getUserTimezone).mockResolvedValue('UTC')
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)

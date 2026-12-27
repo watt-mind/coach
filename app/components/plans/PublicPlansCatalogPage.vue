@@ -292,6 +292,19 @@
     const number = Number(value)
     return Number.isInteger(number) && number > 0 && number <= max ? number : undefined
   }
+  /** The filters the address holds. Sport and subtype are part of its path. */
+  function queryFilters() {
+    return {
+      q: (route.query.q as string) || '',
+      skillLevel: (route.query.skillLevel as PlanSkillLevel) || undefined,
+      language: (route.query.language as PlanLanguage) || undefined,
+      daysPerWeek: positiveInteger(route.query.daysPerWeek, 14),
+      lengthWeeks: positiveInteger(route.query.lengthWeeks, 52),
+      weeklyVolumeBand: (route.query.weeklyVolumeBand as PlanVolumeBand) || undefined,
+      accessState: (route.query.accessState as Exclude<PlanAccessState, 'PRIVATE'>) || undefined,
+      sort: (route.query.sort as string) || DEFAULT_SORT
+    }
+  }
   const filters = reactive<{
     q: string
     sport?: PlanSport
@@ -304,17 +317,16 @@
     accessState?: Exclude<PlanAccessState, 'PRIVATE'>
     sort: string
   }>({
-    q: (route.query.q as string) || '',
+    ...queryFilters(),
     sport: (activeSportMeta.value?.value as PlanSport) || undefined,
-    subtype: activeSubtypeLabel.value || undefined,
-    skillLevel: (route.query.skillLevel as PlanSkillLevel) || undefined,
-    language: (route.query.language as PlanLanguage) || undefined,
-    daysPerWeek: positiveInteger(route.query.daysPerWeek, 14),
-    lengthWeeks: positiveInteger(route.query.lengthWeeks, 52),
-    weeklyVolumeBand: (route.query.weeklyVolumeBand as PlanVolumeBand) || undefined,
-    accessState: (route.query.accessState as Exclude<PlanAccessState, 'PRIVATE'>) || undefined,
-    sort: (route.query.sort as string) || DEFAULT_SORT
+    subtype: activeSubtypeLabel.value || undefined
   })
+
+  // Back and forward change the address while the page stays.
+  watch(
+    () => route.query,
+    () => Object.assign(filters, queryFilters())
+  )
 
   watch(
     [activeSportMeta, activeSubtypeLabel],

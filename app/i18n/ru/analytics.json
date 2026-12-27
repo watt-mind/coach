@@ -181,6 +181,8 @@
   "hub_toast_tab_order_failed": "Не удалось сохранить порядок вкладок",
   "hub_toast_save_failed": "Не удалось сохранить панель",
   "hub_toast_save_failed_description": "Не удалось сохранить изменения. Попробуйте ещё раз.",
+  "hub_toast_changed_elsewhere": "Последнее изменение графиков не сохранено",
+  "hub_toast_changed_elsewhere_description": "Эта панель была изменена в другом окне или на другом устройстве. Сейчас показана более новая версия, внесите изменение ещё раз.",
   "hub_toast_created": "Панель создана",
   "hub_toast_create_failed": "Не удалось создать панель",
   "hub_toast_widget_added": "Виджет добавлен на панель",

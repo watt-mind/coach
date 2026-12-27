@@ -1,4 +1,6 @@
 import { formatAthleteIdentity, type AthleteIdentity } from '../server/utils/athlete-identity'
+import { isDeepStrictEqual } from 'node:util'
+import type { Nutrition } from '@prisma/client'
 import './init'
 import { AbortTaskRunError, logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
@@ -331,6 +333,15 @@ const RESULT_STATUSES = ANALYSIS_RESULT_STATUSES.filter((status) => status !== '
 const intakeRevision = (nutrition: any) =>
   JSON.stringify(INTAKE_FIELDS.map((key) => nutrition[key]))
 
+/** What the answer is compared with before it is saved, and an edit can change without a new status. */
+const comparedValues = ({ notes, caloriesGoal, proteinGoal, carbsGoal, fatGoal }: Nutrition) => ({
+  notes,
+  caloriesGoal,
+  proteinGoal,
+  carbsGoal,
+  fatGoal
+})
+
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks']
 
 const OPERATION = 'nutrition_analysis'
@@ -556,34 +567,8 @@ export async function runAnalyzeNutrition(
       completeness: structuredAnalysis.data_completeness?.status
     })
 
-    // Food changed during the generation resets the status, so that this result is not saved
-    const current = await nutritionRepository.getByIdInternal(nutritionId)
-    if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
-      logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
-      await releaseUsage()
-      return SUPERSEDED_RUN_RESULT
-    }
-
-    // Neither is an answer about other targets, training or notes, which do not reset the status
-    if (
-      hasChangedTargets(nutrition, current) ||
-      noteText(current.notes) !== noteText(nutrition.notes) ||
-      JSON.stringify(await readWorkouts()) !== JSON.stringify(workouts)
-    ) {
-      logger.log('The day changed during the analysis; dropping the result', { nutritionId })
-      await nutritionRepository.markAnalysisOutdated(nutritionId, ['PROCESSING'])
-      if (payload.source === 'AUTOMATIC') {
-        // Only this status lets the next import start the analysis that the day never got
-        await nutritionRepository.updateAnalysis(nutritionId, ['OUTDATED'], {
-          aiAnalysisStatus: 'NOT_STARTED'
-        })
-      }
-      await releaseUsage()
-      return SUPERSEDED_RUN_RESULT
-    }
-
-    // Save both formats to the database, including scores and explanations
-    const saved = await nutritionRepository.updateAnalysis(nutritionId, RESULT_STATUSES, {
+    const result = {
+      // Both formats, including scores and explanations
       aiAnalysis: markdownAnalysis,
       aiAnalysisJson: structuredAnalysis as any,
       aiAnalysisStatus: 'COMPLETED',
@@ -600,11 +585,51 @@ export async function runAnalyzeNutrition(
       macroDistributionExplanation: explanationOf('macro_balance'),
       hydrationStatusExplanation: explanationOf('hydration'),
       timingOptimizationExplanation: explanationOf('quality')
-    })
-    if (!saved) {
-      logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
-      await releaseUsage()
-      return SUPERSEDED_RUN_RESULT
+    }
+    let current = await nutritionRepository.getByIdInternal(nutritionId)
+    let saved = false
+    while (!saved) {
+      // Food changed during the generation resets the status, so that this result is not saved
+      if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
+        logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
+
+      // Neither is an answer about other targets, training or notes, which do not reset the status
+      if (
+        hasChangedTargets(nutrition, current) ||
+        noteText(current.notes) !== noteText(nutrition.notes) ||
+        JSON.stringify(await readWorkouts()) !== JSON.stringify(workouts)
+      ) {
+        logger.log('The day changed during the analysis; dropping the result', { nutritionId })
+        await nutritionRepository.markAnalysisOutdated(nutritionId, ['PROCESSING'])
+        if (payload.source === 'AUTOMATIC') {
+          // Only this status lets the next import start the analysis that the day never got
+          await nutritionRepository.updateAnalysis(nutritionId, ['OUTDATED'], {
+            aiAnalysisStatus: 'NOT_STARTED'
+          })
+        }
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
+
+      // With what was compared above, as a note can still be replaced before this
+      const compared = comparedValues(current)
+      saved = await nutritionRepository.updateAnalysis(
+        nutritionId,
+        RESULT_STATUSES,
+        result,
+        compared
+      )
+      if (saved) break
+
+      current = await nutritionRepository.getByIdInternal(nutritionId)
+      if (current && isDeepStrictEqual(comparedValues(current), compared)) {
+        logger.log('Nutrition analysis was taken over by a newer run', { nutritionId })
+        await releaseUsage()
+        return SUPERSEDED_RUN_RESULT
+      }
     }
 
     usage = undefined

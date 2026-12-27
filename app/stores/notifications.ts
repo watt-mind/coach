@@ -20,37 +20,43 @@ export const useNotificationStore = defineStore('notifications', () => {
   const error = ref<string | null>(null)
 
   let request = 0
-  let currentPage = 1
+  /** The page that is shown, or on its way. */
+  const page = ref(1)
   let currentLimit = 20
+  let loaded = { page: 1, limit: 20 }
   function invalidate() {
     request++
     loading.value = false
   }
-  const fetchNotifications = async (page = 1, limit = 20) => {
+  const fetchNotifications = async (nextPage = 1, limit = 20) => {
     const version = ++request
-    currentPage = page
+    page.value = nextPage
     currentLimit = limit
     loading.value = true
     error.value = null
     try {
       const data = await ($fetch as any)('/api/notifications', {
-        query: { page, limit }
+        query: { page: nextPage, limit }
       })
       if (version !== request) return
       notifications.value = data.notifications
       total.value = data.total
       unreadCount.value = data.unreadCount
+      loaded = { page: nextPage, limit }
     } catch (err) {
       if (version !== request) return
       console.error('Failed to fetch notifications:', err)
       error.value = 'Failed to load notifications'
+      // The rows of the last loaded page are still shown
+      page.value = loaded.page
+      currentLimit = loaded.limit
     } finally {
       if (version === request) loading.value = false
     }
   }
 
   /** Loads the shown page again, for what was missed. */
-  const reload = () => fetchNotifications(currentPage, currentLimit)
+  const reload = () => fetchNotifications(page.value, currentLimit)
 
   if (import.meta.client) useEventListener(window, 'focus', reload)
 
@@ -94,7 +100,7 @@ export const useNotificationStore = defineStore('notifications', () => {
         unreadCount.value++
       }
     } finally {
-      if (interrupted || version !== request) await fetchNotifications(currentPage, currentLimit)
+      if (interrupted || version !== request) await fetchNotifications(page.value, currentLimit)
     }
   }
 
@@ -113,19 +119,19 @@ export const useNotificationStore = defineStore('notifications', () => {
     } catch (error) {
       console.error('Failed to mark all notifications as read:', error)
     } finally {
-      if (interrupted || version !== request) await fetchNotifications(currentPage, currentLimit)
+      if (interrupted || version !== request) await fetchNotifications(page.value, currentLimit)
     }
   }
 
   const addNotification = (notification: UserNotification) => {
-    if (loading.value) void fetchNotifications(currentPage, currentLimit)
+    if (loading.value) void fetchNotifications(page.value, currentLimit)
     else invalidate()
     const existingIndex = notifications.value.findIndex((item) => item.id === notification.id)
 
     // A new one moves every later page along, and only the server knows whether an answer
     // already counted it
-    if (currentPage > 1) {
-      void fetchNotifications(currentPage, currentLimit)
+    if (page.value > 1) {
+      void fetchNotifications(page.value, currentLimit)
       return existingIndex === -1
     }
 
@@ -148,6 +154,7 @@ export const useNotificationStore = defineStore('notifications', () => {
     notifications,
     unreadCount,
     total,
+    page,
     loading,
     error,
     fetchNotifications,

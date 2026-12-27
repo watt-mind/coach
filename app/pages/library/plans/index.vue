@@ -593,9 +593,7 @@
           scope: librarySource.value,
           type: selectedTab.value,
           folderId:
-            selectedTab.value === 'my' && selectedScope.value !== 'all'
-              ? selectedScope.value
-              : undefined
+            canOrganize.value && selectedScope.value !== 'all' ? selectedScope.value : undefined
         }
       })
     },
@@ -691,9 +689,7 @@
           description: tl.value('plans_default_blueprint_description'),
           ownerScope: librarySource.value === 'all' ? undefined : librarySource.value,
           folderId:
-            selectedTab.value === 'my' &&
-            selectedScope.value !== 'all' &&
-            selectedScope.value !== 'unfiled'
+            canOrganize.value && selectedScope.value !== 'all' && selectedScope.value !== 'unfiled'
               ? selectedScope.value
               : null
         }
@@ -751,6 +747,9 @@
         method: 'POST',
         body: { planId: plan.id, isFavorite: next }
       })
+      if (!next && selectedTab.value === 'favorites' && Array.isArray(plans.value)) {
+        plans.value = plans.value.filter((entry: any) => entry.id !== plan.id)
+      }
     } catch (e) {
       plan.isFavorite = !next
       toast.add({ title: tl.value('plans_toast_update_failed'), color: 'error' })

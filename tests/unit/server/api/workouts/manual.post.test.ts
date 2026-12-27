@@ -264,6 +264,20 @@ describe('POST /api/workouts/manual', () => {
       expect(vi.mocked(editWorkout).mock.calls[0]![5]).toEqual({ isLoadEntered })
     })
 
+    it.each([
+      ['Felt  good', false],
+      ['Felt bad', true]
+    ])('dates the note anew only when its text changes: %s', async (notes, isDated) => {
+      const stored = { ...saved, notes: 'Felt good' }
+      vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce(stored as any)
+      await (
+        await getHandler()
+      )({ context: {}, body: { ...again, notes } } as any)
+      const extra = vi.mocked(editWorkout).mock.calls[0]![3]!
+      expect(extra.notes).toBe(notes)
+      expect('notesUpdatedAt' in extra).toBe(isDated)
+    })
+
     it('does so when the first request is saved at the same moment', async () => {
       vi.mocked(prisma.workout.findUnique)
         .mockResolvedValueOnce(null)

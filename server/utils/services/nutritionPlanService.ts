@@ -1887,13 +1887,15 @@ export const nutritionPlanService = {
       }))
 
     const grouped = new Map<string, any>()
+    // Every part of a split recipe lists it in full, so a written amount counts once per recipe.
+    const countedInWords = new Set<string>()
 
     for (const meal of eligibleMeals) {
       // Ingredients retain the full recipe at persistence time. Apply only this row's
       // saved share; excluded sibling rows must not redistribute their allocation.
       const openShare = openShareOfPlannedMeal(meal, foodOfMeals.get(meal.id)?.food ?? [])
       const allocationRatio = mealShare(meal.mealJson) * openShare
-      for (const ingredient of meal.mealJson.ingredients as any[]) {
+      for (const [index, ingredient] of (meal.mealJson.ingredients as any[]).entries()) {
         const name = normalizeIngredientName(ingredient?.item || ingredient?.name)
         const unit = String(ingredient?.unit || '').trim()
         if (!name) continue
@@ -1902,13 +1904,23 @@ export const nutritionPlanService = {
         // Ingredients come from AI-generated mealJson, so a quantity of 'two' is possible.
         // `Number(x || 0)` guards null but not that, and a single NaN propagates through every
         // later `+=` for the ingredient - the whole aggregated row renders as NaN.
-        const quantity = (parseQuantity(ingredient?.quantity, unit) ?? 0) * allocationRatio
+        const amount = parseQuantity(ingredient?.quantity, unit)
+        const quantity = (amount ?? 0) * allocationRatio
+        let written =
+          amount === null && allocationRatio > 0 ? String(ingredient?.quantity ?? '').trim() : ''
+        if (written && meal.mealJson?.allocation?.splitAcrossWindows) {
+          // The parts share the day they were planned for, but one can be eaten the evening before.
+          const part = JSON.stringify([toDateKey(meal.date), meal.mealJson.title, index, written])
+          if (countedInWords.has(part)) written = ''
+          countedInWords.add(part)
+        }
         const existing = grouped.get(key)
 
         if (!existing) {
           grouped.set(key, {
             ingredient: name,
             quantity,
+            ...(written && { writtenQuantities: [written] }),
             unit,
             category: ingredient?.category || null,
             sourceMeals: [
@@ -1922,6 +1934,7 @@ export const nutritionPlanService = {
         }
 
         existing.quantity += quantity
+        if (written) (existing.writtenQuantities ??= []).push(written)
         existing.sourceMeals.push({
           date: meal.eatingDate,
           title: meal.mealJson?.title || 'Meal'

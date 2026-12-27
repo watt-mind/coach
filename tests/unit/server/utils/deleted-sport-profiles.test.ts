@@ -13,8 +13,10 @@ vi.mock('../../../../server/utils/db', () => {
   return {
     prisma: {
       sportSettings: { findMany: vi.fn(), deleteMany: vi.fn() },
+      user: { update: vi.fn() },
       integration,
-      $transaction: (run: any) => run({ $queryRaw, integration })
+      $transaction: async (run: any) =>
+        Array.isArray(run) ? Promise.all(run) : run({ $queryRaw, integration })
     }
   }
 })
