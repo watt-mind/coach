@@ -1220,6 +1220,7 @@
         body: {
           date: day,
           startTime: sourceWorkout.startTime ?? undefined,
+          fuelingStrategy: sourceWorkout.fuelingStrategy ?? undefined,
           title: sourceWorkout.title,
           description: sourceWorkout.description || '',
           type: sourceWorkout.type || sourceWorkout.category || 'Ride',
