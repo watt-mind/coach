@@ -314,16 +314,15 @@ const isRaceSport = (type?: string | null) => ['Swim', 'Ride', 'Run'].includes(l
 
 type NearbyWorkout = Awaited<ReturnType<typeof findNearbyWorkouts>>[number]
 
-/** Whether the sports of the legs are those that the planned session is made of. */
-function hasSportsOf(sessionName: string, sports: Set<string | null>) {
-  const has = (...wanted: string[]) => wanted.every((sport) => sports.has(sport))
-  if (/aquabike/i.test(sessionName)) return has('Swim', 'Ride')
-  if (/aquathlon|swim-?run/i.test(sessionName)) return has('Swim', 'Run')
-  if (/duathlon/i.test(sessionName)) return has('Run', 'Ride')
+/** The sports of a named race. A brick or relay can use any combination. */
+function raceSports(sessionName: string) {
+  if (/aquabike/i.test(sessionName)) return ['Swim', 'Ride']
+  if (/aquathlon|swim-?run/i.test(sessionName)) return ['Swim', 'Run']
+  if (/duathlon/i.test(sessionName)) return ['Run', 'Ride']
   if (/triathlon/i.test(sessionName) && !/relay/i.test(sessionName)) {
-    return has('Swim', 'Ride', 'Run')
+    return ['Swim', 'Ride', 'Run']
   }
-  return ['Swim', 'Ride', 'Run'].filter((sport) => sports.has(sport)).length >= 2
+  return null
 }
 
 /** The activities of different sports done one after the other, of which this one is a part. */
@@ -393,16 +392,21 @@ export async function linkLegsToMultisportPlan(workout: WorkoutForPlannedLink) {
   }
 
   const timezone = await getUserTimezone(workout.userId)
-  const sports = new Set(legs.map((leg) => legSport(leg.type)))
+  const sports = new Set<string | null>(legs.map((leg) => legSport(leg.type)))
   const plan = plans.find((candidate) => {
+    const required = raceSports(`${candidate.type} ${candidate.title}`)
+    if (required && !required.includes(legSport(workout.type)!)) return false
     if (isLaterLeg) return linkedPlanIds.has(candidate.id)
     if (candidate.completed && candidate.completedWorkouts.length > 0) return false
     if (!isOnPlanDay(legs[0]!, candidate, timezone)) return false
-    return hasSportsOf(`${candidate.type} ${candidate.title}`, sports)
+    return required ? required.every((sport) => sports.has(sport)) : sports.size >= 2
   })
   if (!plan) return null
 
-  const legIds = newLegs.map(({ id }) => id)
+  const required = raceSports(`${plan.type} ${plan.title}`)
+  const legIds = newLegs
+    .filter((leg) => !required || required.includes(legSport(leg.type)!))
+    .map(({ id }) => id)
   const linked = await runSerializable(async (tx) => {
     const free = {
       id: { in: legIds },

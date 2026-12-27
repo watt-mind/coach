@@ -1060,6 +1060,18 @@ describe('planned workout linking', () => {
       ])
     })
 
+    it.each([false, true])(
+      'keeps a cooldown run out of an aquabike (reverse import: %s)',
+      async (reverse) => {
+        const activities = [swim(), bike(), run()]
+        const linked = await importAll(
+          race({ type: 'Aquabike' }),
+          reverse ? activities.reverse() : activities
+        )
+        expect(linked.sort()).toEqual(['1', '2'])
+      }
+    )
+
     it('takes no strength session for a leg', async () => {
       const plan = race({ title: 'Brick', type: 'Other', category: 'WORKOUT' })
       expect(await importAll(plan, [bike(), leg('3', 'WeightTraining', 127, 30)])).toEqual([])
