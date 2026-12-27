@@ -11,6 +11,7 @@ import { plannedWorkoutRepository } from '../repositories/plannedWorkoutReposito
 import { updatePlannedWorkoutForUser } from '../planned-workout-service'
 import { attachStreamToWorkout } from '../repositories/workoutStreamRepository'
 import {
+  DEFAULT_TIMEZONE,
   getStartOfDaysAgoUTC,
   getUserLocalDate,
   formatUserDate,
@@ -305,6 +306,13 @@ function completedWorkoutInstant(input: string, timezone: string) {
 }
 
 export const workoutTools = (
+  userId: string,
+  timezone: string | null | undefined,
+  aiSettings: AiSettings,
+  mcpContext?: McpToolRuntimeContext
+) => workoutToolsForZone(userId, timezone?.trim() || DEFAULT_TIMEZONE, aiSettings, mcpContext)
+
+const workoutToolsForZone = (
   userId: string,
   timezone: string,
   aiSettings: AiSettings,

@@ -1231,6 +1231,43 @@ describe('workoutTools', () => {
   })
 
   describe('create_manual_workout', () => {
+    it.each(['', null, undefined])(
+      'uses UTC for yearless dates without an athlete timezone (%j)',
+      async (zone) => {
+        vi.stubEnv('TZ', 'Pacific/Kiritimati')
+        vi.useFakeTimers({ now: new Date('2026-12-31T23:30:00Z'), toFake: ['Date'] })
+        try {
+          const unzoned = workoutTools(userId, zone, {} as any)
+          const date = new Date('2026-01-01T12:00Z')
+          vi.mocked(workoutRepository.create).mockImplementationOnce(
+            async (data) => ({ ...data, id: 'w1' }) as any
+          )
+          vi.mocked(workoutRepository.getById).mockResolvedValueOnce({
+            id: 'w1',
+            date: new Date('2026-12-29')
+          } as any)
+          vi.mocked(workoutRepository.update).mockResolvedValueOnce({ id: 'w1', date } as any)
+          const result = await unzoned.create_manual_workout.execute!(
+            { title: 'Ride', date: '01-01', duration_seconds: 900, tss: 10 },
+            {} as any
+          )
+          expect(workoutRepository.create).toHaveBeenCalledWith(
+            expect.objectContaining({ date }),
+            expect.anything()
+          )
+          expect(result).toMatchObject({ workout: { date: '2026-01-01' } })
+          const edited = await unzoned.update_workout.execute!(
+            { workout_id: 'w1', date: '01-01' },
+            {} as any
+          )
+          expect(vi.mocked(workoutRepository.update).mock.lastCall?.[1].date).toEqual(date)
+          expect(edited).toMatchObject({ workout: { date: '2026-01-01' } })
+        } finally {
+          vi.useRealTimers()
+          vi.unstubAllEnvs()
+        }
+      }
+    )
     it('preserves the translated same-day error on a rejected link', async () => {
       const error = 'Workout and planned workout must be on the same day to link.'
       vi.mocked(prisma.plannedWorkout.findFirst).mockResolvedValueOnce({
