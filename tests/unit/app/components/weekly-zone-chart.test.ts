@@ -128,3 +128,21 @@ describe('weekly zone chart with nine zones', () => {
     expect(datasets.at(-1).backgroundColor).toBeTruthy()
   })
 })
+
+it('distinguishes weeks of different years in the all-time chart', async () => {
+  const weeks = ['2026-12-28', '2027-01-04'].map((weekStart) => ({
+    weekStart,
+    powerZones: [1],
+    hrZones: [0],
+    totalDuration: 1
+  }))
+  const wrapper = await mountSuspended(WeeklyZoneChart, {
+    props: {
+      source: { data: { weeks, zoneLabels: { power: ['Z1'], hr: [] } }, pending: false }
+    }
+  })
+  expect(wrapper.findComponent({ name: 'Bar' }).props('data').labels).toEqual([
+    'Dec 28, 2026',
+    'Jan 4, 2027'
+  ])
+})
