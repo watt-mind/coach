@@ -103,11 +103,14 @@ export function findSportProfile<
     types?: string[] | null
     ftp?: number | null
     lthr?: number | null
+    thresholdPace?: number | null
   }
 >(settings: T[], activityType?: string | null): T | null {
   const matches = activityType ? sportProfileMatches(settings, activityType) : []
   return (
-    matches.find((profile) => profile.ftp != null || profile.lthr != null) ??
+    matches.find(
+      (profile) => profile.ftp != null || profile.lthr != null || profile.thresholdPace != null
+    ) ??
     matches[0] ??
     settings.find((profile) => profile.isDefault) ??
     null

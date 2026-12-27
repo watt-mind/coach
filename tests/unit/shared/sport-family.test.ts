@@ -117,3 +117,8 @@ it('does not give a wheelchair run the running profile through a partial match',
     'chair'
   )
 })
+
+it('prefers a pace threshold over an empty profile for the same sport', () => {
+  const pace = { id: 'pace', types: ['Run'], thresholdPace: 3.5 }
+  expect(profileFor('TrailRun', [fallback, run, pace])).toBe('pace')
+})
