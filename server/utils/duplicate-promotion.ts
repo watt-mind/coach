@@ -3,6 +3,7 @@ import { attachStreamsToWorkouts } from './repositories/workoutStreamRepository'
 import { completeLinkedPlan } from './planned-workout-linking'
 import { deduplicationService, findStoredPrimary } from './services/deduplicationService'
 import { lockUser } from './user-lock'
+import { discardResultsWithoutRecording } from './workout-analysis-result'
 import { transferredPlanEdits } from './workout-edits'
 
 type PlanLink = Pick<Workout, 'plannedWorkoutId' | 'manuallyEditedFields'> &
@@ -24,7 +25,8 @@ export function promotedPlan(survivor: PlanLink, previous: PlanLink) {
 /**
  * A merge moves the recording and the exercises of a copy to the workout it keeps, and nothing
  * stores whose they were. So before that workout is deleted, each goes to the first of its copies
- * that has none. Returns the copies that got something.
+ * that has none. Returns the copies that got something. What was worked out for one that had no
+ * recording or no exercises before is discarded.
  */
 async function handOverRecordings(
   tx: Prisma.TransactionClient,
@@ -42,11 +44,13 @@ async function handOverRecordings(
   }
   const where = { workoutId }
 
-  const recording = findReceiver(await tx.workoutStreamV2.findMany(read))
+  const recordings = await tx.workoutStreamV2.findMany(read)
+  const oldRecordings = await tx.workoutStream.findMany(read)
+  const recording = findReceiver(recordings)
   if (recording) {
     await tx.workoutStreamV2.updateMany({ where, data: { workoutId: recording } })
   }
-  const oldRecording = findReceiver(await tx.workoutStream.findMany(read))
+  const oldRecording = findReceiver(oldRecordings)
   if (oldRecording) {
     await tx.workoutStream.updateMany({ where, data: { workoutId: oldRecording } })
   }
@@ -54,6 +58,12 @@ async function handOverRecordings(
   if (exercises) {
     await tx.workoutExercise.updateMany({ where, data: { workoutId: exercises } })
   }
+  const recorded = new Set([...recordings, ...oldRecordings].map((row) => row.workoutId))
+  const completed = [recording, oldRecording].filter((id) => id && !recorded.has(id))
+  await discardResultsWithoutRecording(
+    tx,
+    [...new Set([...completed, exercises])].filter((id) => id !== undefined)
+  )
   return [recording, oldRecording, exercises].filter((id) => id !== undefined)
 }
 
@@ -105,7 +115,7 @@ export async function promoteBestDuplicate(
     include: { exercises: true }
   })
   const hydrated = duplicates.length
-    ? await attachStreamsToWorkouts(duplicates, { fields: [] })
+    ? await attachStreamsToWorkouts(duplicates, { fields: [], tx, throwOnFailure: true })
     : []
   const ranked = deduplicationService.rankCopies(hydrated)
   const survivor = ranked[0]

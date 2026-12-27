@@ -78,6 +78,28 @@ export async function discardAnalysisOfMissingData(
 }
 
 /**
+ * The analysis and the comparison with the plan of workouts that got their first recording or
+ * exercises say that these are missing. For the transaction that moves the recording.
+ */
+export async function discardResultsWithoutRecording(
+  tx: Prisma.TransactionClient,
+  workoutIds: string[]
+) {
+  if (workoutIds.length === 0) return
+  const id = { in: workoutIds }
+  // The same as `markAnalysisOutdated`
+  await tx.workout.updateMany({
+    where: { id, aiAnalysisStatus: { in: ['COMPLETED', 'PROCESSING'] } },
+    data: { aiAnalysisStatus: 'OUTDATED', ...WITHOUT_ANALYSIS_SCORES }
+  })
+  await tx.workout.updateMany({
+    where: { id, aiAnalysis: { not: null }, NOT: { aiAnalysisStatus: 'COMPLETED' } },
+    data: WITHOUT_ANALYSIS_SCORES
+  })
+  await tx.planAdherence.deleteMany({ where: { workoutId: id } })
+}
+
+/**
  * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
  * a note the model saw or a basic value changed since, the answer is kept as OUTDATED: the athlete
  * can read it and decides on a new analysis. A first automatic answer is dropped instead, because the

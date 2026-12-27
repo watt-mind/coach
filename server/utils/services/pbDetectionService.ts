@@ -291,6 +291,25 @@ function canSupport(type: string, streams: any) {
   return RUN_DISTANCE_TYPE.test(type) && !!streams.distance?.length
 }
 
+/** Whether a workout that got a record from a merged copy has nothing to show for it. */
+function isUnsupportedRecord(
+  { type, value }: { type: string; value: number },
+  candidates: PersonalBestCandidate[],
+  streams: any,
+  workout?: { type?: string | null; elevationGain?: number | null } | null
+): boolean {
+  const baseType = parseSportRecordType(type)?.baseType
+  if (baseType === 'ELEVATION_GAIN') {
+    return value > (workout?.elevationGain ?? 0) || changedSport(type, workout?.type)
+  }
+  const isStreamType = baseType?.startsWith('POWER_') || RUN_DISTANCE_TYPE.test(type)
+  return (
+    isStreamType &&
+    (!canSupport(type, streams) ||
+      isOutdatedRecord({ type, value }, candidates, streams, workout?.type))
+  )
+}
+
 /**
  * Whether the time series of a workout are still the ones that were measured. The row lock makes a
  * new recording wait, whose own check then sees the record that is stored now.
@@ -885,18 +904,7 @@ export const pbDetectionService = {
       })
       const candidates = streams ? this.collectCandidates({ ...workout, streams }) : []
       const types = records
-        .filter(({ type, value }) => {
-          const baseType = parseSportRecordType(type)?.baseType
-          if (baseType === 'ELEVATION_GAIN') {
-            return value > (workout?.elevationGain ?? 0) || changedSport(type, workout?.type)
-          }
-          const isStreamType = baseType?.startsWith('POWER_') || RUN_DISTANCE_TYPE.test(type)
-          return (
-            isStreamType &&
-            (!canSupport(type, streams) ||
-              isOutdatedRecord({ type, value }, candidates, streams, workout?.type))
-          )
-        })
+        .filter((record) => isUnsupportedRecord(record, candidates, streams, workout))
         .map((record) => record.type)
       if (types.length === 0) {
         if (earlier) await this.restoreBackfillMarker(userId, earlier)
@@ -1110,7 +1118,12 @@ export const pbDetectionService = {
       where: {
         userId,
         isDuplicate: false,
-        OR: [{ streams: { isNot: null } }, { streamsV2: { isNot: null } }]
+        OR: [
+          { streams: { isNot: null } },
+          { streamsV2: { isNot: null } },
+          // A merge that stopped before its check can have left records without their recording
+          { personalBests: { some: {} }, duplicates: { some: {} } }
+        ]
       },
       orderBy: { date: 'asc' },
       select: {
@@ -1122,7 +1135,8 @@ export const pbDetectionService = {
         averageHr: true,
         averageCadence: true,
         maxHr: true,
-        maxCadence: true
+        maxCadence: true,
+        duplicates: { select: { id: true }, take: 1 }
       }
     })
     if (workouts.length === 0) return 0
@@ -1155,9 +1169,13 @@ export const pbDetectionService = {
       for (let idx = 0; idx < batch.length; idx++) {
         const workout = batch[idx]!
         const workoutStreams = streams.get(workout.id)
-        if (!workoutStreams) continue
+        const existingForWorkout = existingByWorkout.get(workout.id) ?? []
+        const isMerged = workout.duplicates?.length > 0
+        if (!workoutStreams && !(isMerged && existingForWorkout.length > 0)) continue
 
-        const candidates = this.collectCandidates({ ...workout, streams: workoutStreams })
+        const candidates = workoutStreams
+          ? this.collectCandidates({ ...workout, streams: workoutStreams })
+          : []
         for (const candidate of candidates) {
           const current = best.get(candidate.type)
           if (
@@ -1169,15 +1187,16 @@ export const pbDetectionService = {
               candidate,
               workoutId: workout.id,
               date: workout.date,
-              measuredAt: workoutStreams.updatedAt
+              measuredAt: workoutStreams!.updatedAt
             })
           }
         }
 
-        const existingForWorkout = existingByWorkout.get(workout.id)
-        if (existingForWorkout?.length) {
+        if (existingForWorkout.length > 0) {
           const outdated = existingForWorkout.filter((record) =>
-            isOutdatedRecord(record, candidates, workoutStreams, workout.type)
+            isMerged
+              ? isUnsupportedRecord(record, candidates, workoutStreams, workout)
+              : isOutdatedRecord(record, candidates, workoutStreams, workout.type)
           )
           if (outdated.length > 0) outdatedByWorkout.set(workout.id, outdated)
         }

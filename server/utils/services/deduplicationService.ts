@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, Workout } from '@prisma/client'
 import { prisma } from '../db'
 import { logger } from '@trigger.dev/sdk/v3'
 import {
@@ -638,6 +638,38 @@ function leaveOutJoinedSeparations(
   }
   return groups.filter((group) => !leftOut.has(group))
 }
+
+/** What a merge decides from and the athlete can change by hand while it is prepared. */
+async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, ids: string[]) {
+  const workouts = await db.workout.findMany({
+    where: { id: { in: ids } },
+    select: {
+      id: true,
+      plannedWorkoutId: true,
+      autoLinkDisabledAt: true,
+      manuallyEditedFields: true
+    }
+  })
+  return new Map(workouts.map((w) => [w.id, w]))
+}
+
+type ManualChoices = Partial<
+  Pick<Workout, 'plannedWorkoutId' | 'autoLinkDisabledAt' | 'manuallyEditedFields'>
+>
+
+/** The corrected values, without the link: a merge can move that one. */
+const editedValues = (w: ManualChoices) =>
+  (w.manuallyEditedFields ?? [])
+    .filter((field) => field !== 'plannedWorkoutId')
+    .sort()
+    .join()
+
+const hasSameChoices = (a: ManualChoices, b: ManualChoices) =>
+  (a.plannedWorkoutId ?? null) === (b.plannedWorkoutId ?? null) &&
+  Boolean(a.autoLinkDisabledAt) === Boolean(b.autoLinkDisabledAt) &&
+  Boolean(a.manuallyEditedFields?.includes('plannedWorkoutId')) ===
+    Boolean(b.manuallyEditedFields?.includes('plannedWorkoutId')) &&
+  editedValues(a) === editedValues(b)
 
 export const deduplicationService = {
   /**
@@ -1600,6 +1632,19 @@ export const deduplicationService = {
   async mergeDuplicateGroup(group: DuplicateGroup): Promise<MergeDuplicateGroupResult> {
     if (group.toDelete.length === 0) return { deletedCount: 0, keptCount: 1 }
 
+    const memberIds = [group.bestWorkoutId, ...group.toDelete]
+    const choices = await readManualChoices(prisma, memberIds)
+    for (const workout of group.workouts) {
+      const stored = choices.get(workout.id)
+      if (!stored) continue
+      // The value beside a new correction is not known here.
+      if (editedValues(stored) !== editedValues(workout)) {
+        return { deletedCount: 0, keptCount: 0, skipped: true }
+      }
+      // An earlier group of the run, or the athlete, can have linked it since.
+      Object.assign(workout, stored)
+    }
+
     // V1-by-design: this relation identifies only a legacy-table donor.
     // V2 donors are selected independently inside the transaction below (CW-643).
     const duplicatesToDelete = await prisma.workout.findMany({
@@ -1874,25 +1919,32 @@ export const deduplicationService = {
           await lockUser(tx, bestWorkout.userId)
 
           // The athlete can have separated two of them since the group was computed, or merged one
-          // with a workout outside the group, which would leave both visible.
-          const ids = [group.bestWorkoutId, ...group.toDelete]
+          // with a workout outside the group, which would leave both visible, or chosen another one
+          // of them to show.
           const separated = await tx.workout.findMany({
-            where: { id: { in: ids }, separatedFromIds: { hasSome: ids } },
+            where: { id: { in: memberIds }, separatedFromIds: { hasSome: memberIds } },
             select: { id: true, separatedFromIds: true }
           })
           isStale = separated.some(({ id, separatedFromIds }) => {
             const known = group.workouts.find((w) => w.id === id)?.separatedFromIds ?? []
-            return separatedFromIds.some((other) => ids.includes(other) && !known.includes(other))
+            return separatedFromIds.some(
+              (other) => memberIds.includes(other) && !known.includes(other)
+            )
           })
           const hidden = await tx.workout.findMany({
-            where: { id: { in: ids }, isDuplicate: true },
+            where: { id: { in: memberIds }, isDuplicate: true },
             select: { id: true, duplicateOf: true }
           })
           for (const { id, duplicateOf } of hidden) {
             const known = group.workouts.find((w) => w.id === id)
             if (duplicateOf === (known?.storedDuplicateOf ?? known?.duplicateOf ?? null)) continue
             const primaryId = await findStoredPrimary(tx, id)
-            if (primaryId && !ids.includes(primaryId)) isStale = true
+            if (primaryId && primaryId !== group.bestWorkoutId) isStale = true
+          }
+          const currentChoices = await readManualChoices(tx, memberIds)
+          for (const [id, stored] of choices) {
+            const current = currentChoices.get(id)
+            if (current && !hasSameChoices(stored, current)) isStale = true
           }
           if (isStale) return
 
@@ -2090,8 +2142,9 @@ export const deduplicationService = {
     )
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
 
-    if (hasNewStreams || isPlanReplaced) await discardPlanAdherence(bestWorkout.id)
-    else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
+    if (hasNewStreams || hasNewExercises || isPlanReplaced) {
+      await discardPlanAdherence(bestWorkout.id)
+    } else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
     await discardResultsOfOldLoad(bestWorkout, correctedLoad)
     await discardAnalysisOfMissingData(
       measuredBefore,

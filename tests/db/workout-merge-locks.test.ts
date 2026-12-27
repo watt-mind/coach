@@ -1,11 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PrismaClient, type Prisma } from '@prisma/client'
+import { PrismaPg } from '@prisma/adapter-pg'
+import pg from 'pg'
 import { prisma } from '../../server/utils/db'
+import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
 import { promoteBestDuplicate } from '../../server/utils/duplicate-promotion'
 import { IntervalsService } from '../../server/utils/services/intervalsService'
 import { deduplicationService } from '../../server/utils/services/deduplicationService'
 import { WhoopService } from '../../server/utils/services/whoopService'
 import {
   linkWorkoutToPairedPlannedWorkout,
+  linkWorkoutToPlannedWorkout,
   unlinkFromPlan
 } from '../../server/utils/planned-workout-linking'
 import { GarminService } from '../../server/utils/services/garminService'
@@ -133,6 +138,53 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
     }
   })
 
+  it('keeps the copy that the athlete chose to show while the job waited (CW-1490)', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    await merge(b, a)
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+    expect((await visible()).sort()).toEqual([b, c])
+
+    // The same choice as that of the job
+    await merge(a, b)
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ deletedCount: 1 })
+    expect((await visible()).sort()).toEqual([a, c])
+  })
+
+  it('leaves out a group with a correction that it does not know yet (CW-1490)', async () => {
+    const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+    await prisma.workout.update({
+      where: { id: a },
+      data: { tss: 70, trainingLoad: 70, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    })
+    const group = { bestWorkoutId: a, toDelete: [b], workouts }
+    expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({ skipped: true })
+  })
+
+  it('deletes a workout with copies on a single connection (CW-1490)', async () => {
+    await merge(a, b)
+    const pool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 1,
+      connectionTimeoutMillis: 2000
+    })
+    const usual = globalThis.prismaGlobalV2
+    const single = new PrismaClient({ adapter: new PrismaPg(pool) })
+    globalThis.prismaGlobalV2 = single
+    // A read that gets no connection is only logged
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await workoutRepository.delete(a, userId)
+      expect(log).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+      globalThis.prismaGlobalV2 = usual
+      await single.$disconnect()
+      await pool.end()
+    }
+    expect((await visible()).sort()).toEqual([b, c])
+  })
+
   describe('with a plan (CW-1482)', () => {
     const planId = 'merge-locks-plan'
     const plan = () => prisma.plannedWorkout.findUniqueOrThrow({ where: { id: planId } })
@@ -148,6 +200,47 @@ describe('merging and deleting workouts at the same time (CW-1465)', () => {
         }
       })
     })
+
+    it.each(['before the merge', 'while the merge waited'])(
+      'keeps a link by hand that was saved %s (CW-1490)',
+      async (when) => {
+        const otherPlanId = 'merge-locks-other-plan'
+        await prisma.plannedWorkout.create({
+          data: { ...(await plan()), id: otherPlanId, externalId: otherPlanId } as any
+        })
+        const link = async (tx: Prisma.TransactionClient, id: string, plannedWorkoutId: string) =>
+          linkWorkoutToPlannedWorkout(
+            tx,
+            await tx.workout.findUniqueOrThrow({ where: { id } }),
+            plannedWorkoutId
+          )
+        await prisma.$transaction((tx) => link(tx, b, planId))
+        const workouts = await prisma.workout.findMany({ where: { id: { in: [a, b] } } })
+        const group = { bestWorkoutId: a, toDelete: [b], workouts }
+
+        if (when === 'before the merge') {
+          await prisma.$transaction((tx) => link(tx, a, otherPlanId))
+          expect(await deduplicationService.mergeDuplicateGroup(group)).toMatchObject({
+            deletedCount: 1
+          })
+          expect(await plan()).toMatchObject({ completed: false })
+        } else {
+          let merging: Promise<unknown> | undefined
+          await prisma.$transaction(async (tx) => {
+            await lockUser(tx, userId)
+            merging = deduplicationService.mergeDuplicateGroup(group)
+            await untilBlocked()
+            await link(tx, a, otherPlanId)
+          })
+          expect(await merging).toMatchObject({ skipped: true })
+          expect(await plan()).toMatchObject({ completed: true })
+        }
+        expect(await prisma.workout.findUnique({ where: { id: a } })).toMatchObject({
+          plannedWorkoutId: otherPlanId,
+          manuallyEditedFields: ['plannedWorkoutId']
+        })
+      }
+    )
 
     it('unlinks and promotes a copy at the same time', async () => {
       const event = (id: string) => ({ context: { params: { id } }, body: {} })

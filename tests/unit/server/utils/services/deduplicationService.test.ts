@@ -896,9 +896,10 @@ function installTransactionDouble(options: {
 
   // `mergeDuplicateGroup` re-reads the duplicates just before the transaction;
   // rows deleted in the meantime are simply absent from the result.
-  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where }: any) =>
+  // The links and manual edits are those of the group, so that read finds nothing newer.
+  vi.mocked(prisma.workout.findMany).mockImplementation((async ({ where, select }: any) =>
     (where.id.in as string[])
-      .filter((id) => double.live.has(id) && !where.autoLinkDisabledAt)
+      .filter((id) => double.live.has(id) && !select.autoLinkDisabledAt)
       .map((id) => ({
         id,
         plannedWorkoutId: null,
@@ -1090,6 +1091,12 @@ describe('deduplicationService.mergeDuplicateGroup and the comparison with the p
     const { run } = await merge({}, { averageHr: 150 })
     await run()
     expect(discarded()).toEqual([])
+  })
+
+  it('goes when a copy brings the exercises', async () => {
+    const { run } = await merge({ averageHr: 150 }, { exercises: [{ id: 'squat' }] })
+    await run()
+    expect(discarded()).toEqual([[{ where: { workoutId: 'a' } }]])
   })
 
   it.each([
@@ -2608,6 +2615,7 @@ describe('DEDUPLICATE_WORKOUT_SELECT parity on merge (Finding 15)', () => {
   const runMerge = async (rows: Record<string, any>[]) => {
     const workoutUpdates: Array<{ where: any; data: any }> = []
     vi.mocked(prisma.workout.findMany)
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'dup-1', plannedWorkoutId: 'plan-1', streams: null }] as any)
       .mockResolvedValueOnce([] as any)
     vi.mocked(prisma.$transaction).mockImplementationOnce(async (fn: any) =>
