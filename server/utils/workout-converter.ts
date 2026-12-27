@@ -11,8 +11,10 @@ import {
 } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts } from '../../shared/step-zone-targets'
 import { prescribedStepLength } from '../../shared/planned-step-distance'
+import { readPlannedSteps, stepIntensity } from '../../shared/planned-step-reading'
+import { MULTISPORT } from '../../shared/multisport'
 import { RIDE_SPEED_MPS } from './structured-workout-persistence'
-import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
+import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { protectNameTargets } from './workout-parser'
 
 interface WorkoutStep {
@@ -65,7 +67,7 @@ interface WorkoutData {
   exercises?: any[]
   messages?: WorkoutMessage[]
   ftp?: number // Optional, for calculating absolute watts if needed
-  /** Steps were edited by hand: the target each one names goes before the profile policy. */
+  /** Steps were planned by hand, here or elsewhere: the target each one names goes before the profile policy. */
   keepPrimaryTarget?: boolean
   /** A step without a target is meant to be open, so it gets no default one. */
   keepOpenSteps?: boolean
@@ -165,15 +167,17 @@ function downloadPower(
 // ERG and MRC have no "no target" point: a 0 would tell the trainer to drop all resistance.
 function requireDownloadPower(
   power: WorkoutStep['power'],
-  ftp: number | undefined,
+  workout: WorkoutData,
   absolute: boolean
 ) {
-  const converted = downloadPower(power, ftp, absolute)
+  const converted = downloadPower(power, workout.ftp, absolute, workout)
   if (converted) return converted
   throw createError({
     statusCode: 422,
-    message: ftp
-      ? 'This workout uses power zones, which this format cannot express. Use ZWO or FIT instead.'
+    message: String(power?.units || '')
+      .toLowerCase()
+      .includes('zone')
+      ? 'This workout uses power zones that have no limits in your profile. Set your power zones to export it in this format.'
       : 'Set your FTP to export this workout in this format.'
   })
 }
@@ -192,26 +196,12 @@ function getRepeatCount(step: WorkoutStep) {
 }
 
 // The download formats are written step by step, so every repetition of a repeat set
-// or a repeated step is written out in order. A nested step without its own target takes the set's one.
-function expandRepeats(
-  steps: WorkoutStep[],
-  parent?: WorkoutStep,
-  expanded: WorkoutStep[] = []
-): WorkoutStep[] {
-  for (const step of steps) {
-    const current = {
-      ...step,
-      primaryTarget:
-        step.primaryTarget ||
-        (step.power || step.pace || step.heartRate ? undefined : parent?.primaryTarget),
-      power: step.power || parent?.power,
-      pace: step.pace || parent?.pace,
-      heartRate: step.heartRate || parent?.heartRate,
-      cadence: step.cadence || parent?.cadence
-    }
+// or a repeated step is written out in order.
+function expandRepeats(steps: WorkoutStep[], expanded: WorkoutStep[] = []): WorkoutStep[] {
+  for (const current of steps) {
     const reps = getRepeatCount(current)
     if (current.steps?.length) {
-      for (let i = 0; i < reps; i++) expandRepeats(current.steps, current, expanded)
+      for (let i = 0; i < reps; i++) expandRepeats(current.steps, expanded)
       continue
     }
     if (expanded.length + reps > DEFAULT_WORKOUT_LIMITS.maxExpandedSteps) {
@@ -229,9 +219,16 @@ function expandRepeats(
 // pace target, or else from the usual ride speed or, as it is a running pace, the threshold pace.
 function downloadSeconds(step: WorkoutStep, workout: WorkoutData) {
   const seconds = step.durationSeconds || step.duration || 0
+  const length = prescribedStepLength(step, workout.type)
+  if (length.type === 'open') {
+    throw createError({
+      statusCode: 422,
+      message: `The step "${step.name || step.type || 'Step'}" has no length, which ZWO, MRC and ERG files cannot express. Use FIT instead.`
+    })
+  }
   const pace = step.pace
   const target = pace?.range ? (pace.range.start + pace.range.end) / 2 : pace?.value
-  if (prescribedStepLength(step, workout.type).type !== 'distance') return seconds
+  if (length.type !== 'distance') return seconds
   if (seconds && !(pace?.units === 'm/s' && target)) return seconds
   const usualSpeed =
     normalizeWorkoutSport(workout.type) === 'ride' ? RIDE_SPEED_MPS : workout.thresholdPace
@@ -283,7 +280,7 @@ function fitPercentWindow(start: number, end: number) {
 
 // The heart rate target of a step as a FIT window. null means the step has none.
 function fitHeartRateWindow(step: WorkoutStep, workout: WorkoutData, isRequired = true) {
-  const target = withPlausibleHeartRateUnit(step.heartRate, step.type)
+  const target = step.heartRate
   const start = Number(target?.range?.start ?? target?.value) || 0
   const end = Number(target?.range?.end ?? target?.value) || 0
   if (!target || (start <= 0 && end <= 0)) return null
@@ -354,7 +351,7 @@ function fitSport(type: string | undefined) {
   if (sport === 'strength') return 'training'
   const other = OTHER_FIT_SPORTS.find(([pattern]) => pattern.test(type || ''))?.[1]
   // A type that names no sport may well be a ride.
-  return other ?? (namedWorkoutSport(type) ? 'generic' : 'cycling')
+  return other ?? (namedWorkoutSport(type) || MULTISPORT.test(type || '') ? 'generic' : 'cycling')
 }
 
 function hasStepTarget(steps: WorkoutStep[], metric: 'power' | 'heartRate'): boolean {
@@ -518,7 +515,7 @@ export const WorkoutConverter = {
       .up()
       .ele('workout')
 
-    expandRepeats(workout.steps).forEach((step) => {
+    expandRepeats(readPlannedSteps(workout.steps)).forEach((step) => {
       // Safely access power
       const power = downloadPower(step.power, workout.ftp, false, workout)
       const duration = downloadSeconds(step, workout)
@@ -603,7 +600,7 @@ export const WorkoutConverter = {
       product_name: 'Coach Watts'
     })
 
-    const steps = expandRepeats(workout.steps)
+    const steps = expandRepeats(readPlannedSteps(workout.steps))
 
     // 2. Workout Message
     fitWriter.writeMessage('workout', {
@@ -690,14 +687,7 @@ export const WorkoutConverter = {
         custom_target_value_low: customTargetValueLow,
         custom_target_value_high: customTargetValueHigh,
 
-        intensity:
-          step.type === 'Active'
-            ? 'active'
-            : step.type === 'Rest'
-              ? 'rest'
-              : step.type === 'Warmup'
-                ? 'warmup'
-                : 'cooldown'
+        intensity: stepIntensity(step.type)
       })
     })
 
@@ -720,12 +710,12 @@ export const WorkoutConverter = {
 
     let currentTime = 0
 
-    expandRepeats(workout.steps).forEach((step) => {
+    expandRepeats(readPlannedSteps(workout.steps)).forEach((step) => {
       const durationMins = downloadSeconds(step, workout) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power
-      const power = requireDownloadPower(step.power, workout.ftp, false)
+      const power = requireDownloadPower(step.power, workout, false)
 
       // Calculate start and end power as percentage (0-100)
       let startPercent: number
@@ -769,12 +759,12 @@ export const WorkoutConverter = {
 
     let currentTime = 0
 
-    expandRepeats(workout.steps).forEach((step) => {
+    expandRepeats(readPlannedSteps(workout.steps)).forEach((step) => {
       const durationMins = downloadSeconds(step, workout) / 60
       const endTime = currentTime + durationMins
 
       // Safely access power
-      const power = requireDownloadPower(step.power, ftp, true)
+      const power = requireDownloadPower(step.power, workout, true)
 
       // Calculate start and end power in Watts
       let startWatts: number
@@ -898,7 +888,7 @@ export const WorkoutConverter = {
               start: Number(target.range.start) || 0,
               end: Number(target.range.end) || 0
             },
-            ramp: target.ramp === true,
+            ramp: target.ramp,
             units: normalizeUnits(target.units ?? target.range.units),
             kind: target.kind
           }
@@ -909,7 +899,7 @@ export const WorkoutConverter = {
               start: Number(target.start) || 0,
               end: Number(target.end) || 0
             },
-            ramp: target.ramp === true,
+            ramp: target.ramp,
             units: normalizeUnits(target.units)
           }
         }
@@ -1075,26 +1065,14 @@ export const WorkoutConverter = {
       if (!target) return ''
       const units = target.units?.toLowerCase()
       const isHrZoneUnit = units === 'hr_zone' || units === 'zone'
-      const inferredPowerUnits = (() => {
-        if (kind !== 'power' || units) return units
-        const values: number[] = []
-        if (typeof target.value === 'number') values.push(target.value)
-        if (typeof target.range?.start === 'number') values.push(target.range.start)
-        if (typeof target.range?.end === 'number') values.push(target.range.end)
-        if (values.length === 0) return units
-        const maxAbs = Math.max(...values.map((v) => Math.abs(v)))
-        return maxAbs > 3 ? 'w' : units
-      })()
       const hrLabel = isMaxHeartRateUnit(units) ? 'HR' : 'LTHR'
 
       const formatValue = (value: number) => {
         if (!Number.isFinite(value)) return ''
         if (kind === 'power') {
-          if (inferredPowerUnits === 'power_zone' || inferredPowerUnits === 'zone')
-            return `Z${Math.round(value)}`
-          if (inferredPowerUnits === 'w' || inferredPowerUnits === 'watts')
-            return `${Math.round(value)}w`
-          if (inferredPowerUnits?.startsWith('z')) return inferredPowerUnits.toUpperCase()
+          if (units === 'power_zone' || units === 'zone') return `Z${Math.round(value)}`
+          if (units === 'w' || units === 'watts') return `${Math.round(value)}w`
+          if (units?.startsWith('z')) return units.toUpperCase()
           return `${toValuePct(value)}%`
         }
         if (kind === 'hr') {
@@ -1115,13 +1093,13 @@ export const WorkoutConverter = {
 
       const formatRange = (start: number, end: number) => {
         if (kind === 'power') {
-          if (inferredPowerUnits === 'power_zone' || inferredPowerUnits === 'zone')
+          if (units === 'power_zone' || units === 'zone')
             return `Z${Math.round(start)}-${Math.round(end)}`
-          if (inferredPowerUnits === 'w' || inferredPowerUnits === 'watts') {
+          if (units === 'w' || units === 'watts') {
             const watts = `${Math.round(start)}-${Math.round(end)}w`
             return target.ramp === true ? `ramp ${watts}` : watts
           }
-          if (inferredPowerUnits?.startsWith('z')) return inferredPowerUnits.toUpperCase()
+          if (units?.startsWith('z')) return units.toUpperCase()
           const pct = toRangePct(start, end)
           return target.ramp === true ? `ramp ${pct.start}-${pct.end}%` : `${pct.start}-${pct.end}%`
         }
@@ -1309,11 +1287,7 @@ export const WorkoutConverter = {
     let section = ''
     const preamble = workout.description?.toLowerCase() || ''
 
-    const formatSteps = (
-      steps: WorkoutStep[],
-      indent = '',
-      parentStep: WorkoutStep | null = null
-    ) => {
+    const formatSteps = (steps: WorkoutStep[], indent = '') => {
       steps.forEach((step, index) => {
         if (indent === '') {
           const lastLine = lines.length > 0 ? lines[lines.length - 1] : ''
@@ -1352,16 +1326,16 @@ export const WorkoutConverter = {
             const lastLine = lines.length > 0 ? lines[lines.length - 1] : null
             if (lastLine && typeof lastLine === 'string' && !lastLine.endsWith('\n')) lines.push('')
             lines.push(`${indent}${reps}x`)
-            formatSteps(step.steps, indent + '  ', step)
+            formatSteps(step.steps, indent + '  ')
           } else {
-            formatSteps(step.steps, indent, step)
+            formatSteps(step.steps, indent)
           }
           return
         }
         if (reps > 1) {
           if (lines.length > 0 && !lines[lines.length - 1]!.endsWith('\n')) lines.push('')
           lines.push(`${indent}${reps}x`)
-          formatSteps([{ ...step, reps: 1 }], `${indent}  `, parentStep)
+          formatSteps([{ ...step, reps: 1 }], `${indent}  `)
           return
         }
 
@@ -1376,7 +1350,8 @@ export const WorkoutConverter = {
           stepType: WorkoutStep['type']
         ) => {
           if (!target?.range) return target
-          if (target.ramp === true) return target
+          // Older steps do not say whether the range is a ramp.
+          if (typeof target.ramp === 'boolean') return target
           if (stepType !== 'Warmup' && stepType !== 'Cooldown') return target
           return {
             ...target,
@@ -1420,26 +1395,21 @@ export const WorkoutConverter = {
         }
 
         let power = normalizeCooldownRampForExport(
-          normalizeTargetForExport(
-            normalizeTarget(step.power) || normalizeTarget(parentStep?.power),
-            step.type
+          normalizeTargetForExport(normalizeTarget(step.power), step.type),
+          step.type
+        )
+        const rawHeartRate = normalizeTargetForExport(normalizeTarget(step.heartRate), step.type)
+        // Values derived from the power say nothing that was planned.
+        const derivedFrom = workout.keepPrimaryTarget ? null : power
+        let heartRate = normalizeCooldownRampForExport(
+          normalizeHrTargetForExport(
+            rawHeartRate || deriveRunHeartRateTargetFromPower(derivedFrom)
           ),
           step.type
         )
-        const rawHeartRate = normalizeTargetForExport(
-          normalizeTarget(step.heartRate) || normalizeTarget(parentStep?.heartRate),
-          step.type
-        )
-        let heartRate = normalizeCooldownRampForExport(
-          normalizeHrTargetForExport(rawHeartRate || deriveRunHeartRateTargetFromPower(power)),
-          step.type
-        )
-        const rawPace = normalizeTargetForExport(
-          normalizeTarget(step.pace) || normalizeTarget(parentStep?.pace),
-          step.type
-        )
+        const rawPace = normalizeTargetForExport(normalizeTarget(step.pace), step.type)
         let pace = normalizeCooldownRampForExport(
-          rawPace || deriveRunPaceTargetFromPower(power),
+          rawPace || deriveRunPaceTargetFromPower(derivedFrom),
           step.type
         )
         const chosenTargets: Record<string, unknown> = {
@@ -1452,11 +1422,6 @@ export const WorkoutConverter = {
           workout.keepPrimaryTarget && chosenTargets[String(step.primaryTarget)]
             ? String(step.primaryTarget)
             : null
-        if (chosenMetric === 'power') {
-          // Derived from the power, so they say nothing the athlete chose.
-          if (!rawHeartRate) heartRate = null
-          if (!rawPace) pace = null
-        }
         const primaryExportMetric = chosenMetric || normalizedPolicy.primaryMetric
         const missingPrimaryTarget =
           (primaryExportMetric === 'power' && !power) ||
@@ -1634,7 +1599,7 @@ export const WorkoutConverter = {
       })
     }
 
-    formatSteps(workout.steps)
+    formatSteps(readPlannedSteps(workout.steps))
     return lines.join('\n')
   },
 

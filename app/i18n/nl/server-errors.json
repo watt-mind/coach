@@ -180,6 +180,8 @@
   "export_garmin_strength": "Krachttrainingen kunnen nog niet naar Garmin worden gestuurd. Publiceer ze in plaats daarvan op Intervals.icu.",
   "export_open_step_power": "De stap „{step}” heeft geen vermogensdoel, wat MRC- en ERG-bestanden niet kunnen weergeven. Gebruik FIT of ZWO.",
   "export_heart_rate_step": "De stap \"{step}\" heeft een hartslagdoel en geen vermogensdoel, wat ZWO-bestanden niet kunnen weergeven. Gebruik in plaats daarvan FIT.",
+  "export_step_no_length": "De stap „{step}” heeft geen duur of afstand, wat ZWO-, MRC- en ERG-bestanden niet kunnen weergeven. Gebruik FIT.",
+  "export_power_zones_unset": "Deze training gebruikt vermogenszones die in je profiel geen grenzen hebben. Stel je vermogenszones in om de training in dit formaat te exporteren.",
   "export_needs_ftp": "Stel je FTP in om deze training in dit formaat te exporteren.",
   "export_step_target_unsupported": "De stap \"{step}\" heeft een doel dat deze sport of dit formaat niet ondersteunt. Kies een ander soort doel of geen doel.",
   "workout_duration_range": "De duur moet tussen 1 seconde en 7 dagen liggen.",

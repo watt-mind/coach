@@ -1,4 +1,5 @@
 import { isMaxHeartRateUnit } from '#shared/heart-rate-units'
+import { withReadUnit } from '#shared/planned-step-reading'
 import { paceToMps } from '#shared/pace-units'
 import { formatPace } from '~/utils/metrics'
 
@@ -29,7 +30,9 @@ const joinPercent = (ends: [number, number]) => {
 
 /** The target of a step in the unit it was written in, or "-" when the step has none. */
 export function formatStepTarget(step: any): string {
-  const targets = [step?.power, step?.heartRate, step?.pace]
+  const power = withReadUnit(step?.power, 'power')
+  const heartRate = withReadUnit(step?.heartRate, 'heartRate')
+  const targets = [power, heartRate, step?.pace]
   const target = targets.find((item) => !item?.unresolved && endsOf(item))
   if (!target) return '-'
 
@@ -43,15 +46,12 @@ export function formatStepTarget(step: any): string {
     return `Z${join(zones, Math.round)}`
   }
 
-  if (target === step.power) {
+  if (target === power) {
     if (units === 'w' || units === 'watts') return `${join(ends, Math.round)} W`
     return `${joinPercent(ends)} FTP`
   }
-  if (target === step.heartRate) {
-    // Without a unit, a number that is too large for a share is in bpm.
-    if (units === 'bpm' || (!units && Math.max(...ends) > 3)) {
-      return `${join(ends, Math.round)} bpm`
-    }
+  if (target === heartRate) {
+    if (units === 'bpm') return `${join(ends, Math.round)} bpm`
     return `${joinPercent(ends)} ${isMaxHeartRateUnit(units) ? 'max HR' : 'LTHR'}`
   }
 

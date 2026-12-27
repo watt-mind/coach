@@ -349,6 +349,7 @@
 
 <script setup lang="ts">
   import { expandWallRests } from '#shared/planned-wall-rests'
+  import { readPlannedSteps } from '#shared/planned-step-reading'
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useZoneLabel } from '~/composables/useZoneLabel'
   import { chartColors } from '~/utils/chart-colors'
@@ -821,9 +822,11 @@
   const normalizedSteps = computed(() => {
     ensureStepUids(workoutData.value?.steps)
     return flattenWorkoutSteps(
-      expandWallRests(workoutData.value?.steps, {
-        thresholdPace: props.sportSettings?.thresholdPace
-      })
+      readPlannedSteps(
+        expandWallRests(workoutData.value?.steps, {
+          thresholdPace: props.sportSettings?.thresholdPace
+        })
+      )
     )
   })
 

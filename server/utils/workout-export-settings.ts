@@ -1,5 +1,6 @@
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
 import { indoorPowerRanges, withIndoorFtp } from '../../shared/indoor-ftp'
+import { pickWorkoutZones } from '../../shared/workout-zones'
 import { hasOwnFtp, usesGeneralFtp } from './workout-ftp'
 
 export type PlannedWorkoutExportSource = {
@@ -8,6 +9,8 @@ export type PlannedWorkoutExportSource = {
   createdFromSettingsSnapshot?: unknown
   structuredWorkout?: unknown
   user?: { ftp?: number | null } | null
+  completed?: boolean | null
+  completionStatus?: string | null
 }
 
 export type WorkoutExportContext = {
@@ -24,24 +27,32 @@ function asSnapshot(value: unknown): Record<string, unknown> | null {
 }
 
 function snapshotFromZoneProfile(
-  structure: unknown,
+  workout: PlannedWorkoutExportSource | null | undefined,
   type: string | null | undefined,
+  settings: any,
   indoorFtp: number | null | undefined
 ): Record<string, unknown> | null {
-  const zoneProfileSnapshot = (structure as any)?.zoneProfileSnapshot
+  const zoneProfileSnapshot = (workout?.structuredWorkout as any)?.zoneProfileSnapshot
   if (!zoneProfileSnapshot || typeof zoneProfileSnapshot !== 'object') return null
+  const sources = { workout, zoneProfile: zoneProfileSnapshot, settings }
+  const power = pickWorkoutZones('power', sources)
+  const heartRate = pickWorkoutZones('heartRate', sources)
+  const isCaptured = !power.threshold && power.zones === zoneProfileSnapshot.power?.ranges
+  const isOwnFtp = usesGeneralFtp(type) || hasOwnFtp(settings)
   return {
     thresholds: {
       thresholdPace: zoneProfileSnapshot.pace?.thresholdMps ?? null,
-      lthr: null,
-      ftp: null,
+      lthr: heartRate.threshold || null,
+      ftp: (isOwnFtp && power.threshold) || null,
       maxHr: null
     },
     zones: {
       pace: zoneProfileSnapshot.pace?.ranges || [],
-      heartRate: zoneProfileSnapshot.heartRate?.ranges || [],
+      heartRate: heartRate.zones,
       // The export goes by the current FTP, so zones captured with the general one are moved to it
-      power: indoorPowerRanges(zoneProfileSnapshot.power, type, indoorFtp)
+      power: isCaptured
+        ? indoorPowerRanges(zoneProfileSnapshot.power, type, indoorFtp)
+        : power.zones
     }
   }
 }
@@ -65,8 +76,9 @@ export function resolveWorkoutExportContext(input: {
     asSnapshot(input.workout?.lastGenerationSettingsSnapshot) ||
     asSnapshot(input.workout?.createdFromSettingsSnapshot) ||
     snapshotFromZoneProfile(
-      input.workout?.structuredWorkout,
+      input.workout,
       type,
+      liveSportSettings,
       input.liveSportSettings?.indoorFtp
     )
 

@@ -180,6 +180,8 @@
   "export_garmin_strength": "Gli allenamenti di forza non possono ancora essere inviati a Garmin. Pubblicali invece su Intervals.icu.",
   "export_open_step_power": "Il passaggio «{step}» non ha un obiettivo di potenza, cosa che i file MRC ed ERG non possono esprimere. Usa FIT o ZWO.",
   "export_heart_rate_step": "Il passo \"{step}\" ha un obiettivo di frequenza cardiaca e nessun obiettivo di potenza, cosa che i file ZWO non possono esprimere. Usa invece FIT.",
+  "export_step_no_length": "Il passaggio «{step}» non ha una durata né una distanza, cosa che i file ZWO, MRC ed ERG non possono esprimere. Usa FIT.",
+  "export_power_zones_unset": "Questo allenamento usa zone di potenza che non hanno limiti nel tuo profilo. Imposta le tue zone di potenza per esportarlo in questo formato.",
   "export_needs_ftp": "Imposta la tua FTP per esportare questo allenamento in questo formato.",
   "export_step_target_unsupported": "Il passo \"{step}\" ha un obiettivo non supportato da questo sport o formato. Scegli un altro tipo di obiettivo o nessuno.",
   "workout_duration_range": "La durata deve essere compresa tra 1 secondo e 7 giorni.",

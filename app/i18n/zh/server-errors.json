@@ -180,6 +180,8 @@
   "export_garmin_strength": "力量训练暂时无法发送到 Garmin，请改为发布到 Intervals.icu。",
   "export_open_step_power": "步骤“{step}”没有功率目标，MRC 和 ERG 文件无法表示。请使用 FIT 或 ZWO。",
   "export_heart_rate_step": "步骤“{step}”有心率目标但没有功率目标，ZWO 文件无法表达。请改用 FIT。",
+  "export_step_no_length": "步骤“{step}”没有时长或距离，ZWO、MRC 和 ERG 文件无法表示。请使用 FIT。",
+  "export_power_zones_unset": "此训练使用的功率区间在您的个人资料中没有设置范围。请设置功率区间后再以此格式导出。",
   "export_needs_ftp": "请设置 FTP 以此格式导出该训练。",
   "export_step_target_unsupported": "步骤“{step}”的目标不受此运动或格式支持。请选择其他类型的目标，或不设目标。",
   "workout_duration_range": "时长必须在 1 秒到 7 天之间。",

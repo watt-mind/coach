@@ -209,7 +209,7 @@ export function toIntensityFactorFromTarget(
   }
 
   if (kind === 'power') {
-    if (units === 'w' || units === 'watts') {
+    if (units === 'w' || units === 'watts' || (!units && value > 3)) {
       if (refs.ftp > 0) return clamp(value / refs.ftp)
       // No FTP reference: an absolute wattage cannot be converted to an intensity
       // factor. Never invent an FTP — a plausible-but-fabricated IF is worse than

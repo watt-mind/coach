@@ -224,6 +224,10 @@ export const SERVER_MESSAGES = {
     'The step "{step}" has no power target, which MRC and ERG files cannot express. Use FIT or ZWO instead.',
   export_heart_rate_step:
     'The step "{step}" has a heart rate target and no power target, which ZWO files cannot express. Use FIT instead.',
+  export_step_no_length:
+    'The step "{step}" has no length, which ZWO, MRC and ERG files cannot express. Use FIT instead.',
+  export_power_zones_unset:
+    'This workout uses power zones that have no limits in your profile. Set your power zones to export it in this format.',
   export_needs_ftp: 'Set your FTP to export this workout in this format.',
   export_step_target_unsupported:
     'The step "{step}" has a target that this sport or format does not support. Choose another kind of target, or none.',

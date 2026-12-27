@@ -3,6 +3,7 @@
  * Each cell documents whether a combination is supported end-to-end.
  */
 import { adaptiveSport } from './adaptive-sports'
+import { MULTISPORT } from './multisport'
 import { isWholeSession, raceSports } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
@@ -309,7 +310,11 @@ export function usesGeneralFtp(type?: string | null): boolean {
 }
 
 /** Whether ZWO, ROUVY, MRC and ERG can be offered for a workout of this type. */
-export const isRideOnlyExportType = usesGeneralFtp
+export function isRideOnlyExportType(type?: string | null): boolean {
+  if (MULTISPORT.test(type || '')) return false
+  const sport = namedWorkoutSport(type)
+  return sport === null || sport === 'ride'
+}
 
 /**
  * Whether the FTP stored with a workout is one of its sport. Intervals.icu sends that one; on
@@ -320,7 +325,9 @@ export function hasFtpOfItsSport(workout: { type?: string | null; source?: strin
 }
 
 const hasStepLength = (step: any) =>
-  [step?.durationSeconds, step?.duration, step?.distance].some((value) => Number(value) > 0)
+  [step?.durationSec, step?.durationSeconds, step?.duration, step?.distance].some(
+    (value) => Number(value) > 0
+  )
 
 /** ROUVY takes a ZWO file. */
 const ZWO_FILE_DESTINATIONS = new Set<WorkoutDestination>(['zwo', 'rouvy'])
@@ -401,13 +408,13 @@ export function validateCanonicalForDestination(
     return []
   }
 
-  const visit = (steps: any[] | undefined, path: string, inheritsPower = false) => {
+  const visit = (steps: any[] | undefined, path: string) => {
     if (!Array.isArray(steps)) return
     for (let index = 0; index < steps.length; index++) {
       const step = steps[index]
       const stepPath = `${path}[${index}]`
       if (Array.isArray(step?.steps) && step.steps.length > 0) {
-        visit(step.steps, `${stepPath}.steps`, inheritsPower || Boolean(step.power))
+        visit(step.steps, `${stepPath}.steps`)
         continue
       }
       const targets = detectStepTargetKinds(step)
@@ -429,7 +436,6 @@ export function validateCanonicalForDestination(
       if (
         ZWO_FILE_DESTINATIONS.has(destination) &&
         sport === 'ride' &&
-        !inheritsPower &&
         targets.includes('heartRate') &&
         !targets.includes('power') &&
         hasTargetAmount(step.heartRate || step.hr)

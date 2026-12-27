@@ -265,7 +265,7 @@ describe('download power units', () => {
     expect(() => fitSteps({ ftp: 250, steps: [step] })).toThrow('threshold heart rate')
   })
 
-  it("keeps the power of a repeat's steps when the repeat itself has a heart rate", () => {
+  it("keeps the power of a repeat's steps when the repeat itself has a heart rate, and its rest open", () => {
     const exported = fitSteps({
       ftp: 250,
       sportSettings: { lthr: 170 },
@@ -282,7 +282,7 @@ describe('download power units', () => {
         }
       ]
     })
-    expect(exported.map(({ target_type }) => target_type)).toEqual(['power', 'heart_rate'])
+    expect(exported.map(({ target_type }) => target_type)).toEqual(['power', 'open'])
   })
 
   it('gives the open last power zone a usable end', () => {

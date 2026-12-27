@@ -11,7 +11,12 @@ import {
   type DestinationValidationIssue,
   type WorkoutDestination
 } from '../../shared/workout-support-matrix'
-import { cssPaceTarget, splitPaceTarget } from '../../shared/planned-step-distance'
+import {
+  cssPaceTarget,
+  isIntervalsImport,
+  splitPaceTarget
+} from '../../shared/planned-step-distance'
+import { readPlannedSteps } from '../../shared/planned-step-reading'
 import { expandWallRests } from '../../shared/planned-wall-rests'
 import { swimStepCues } from '../../shared/swim-step-cues'
 import { listExecutablePlannedSteps } from '../../shared/planned-step-traversal'
@@ -52,7 +57,7 @@ function converterStep(step: any, swim: SwimContext | null): any {
       range: { start: pace.rangeMps.min, end: pace.rangeMps.max },
       units: 'm/s',
       kind: pace.kind,
-      ramp: pace.ramp === true
+      ramp: pace.ramp
     }
   }
   if (Array.isArray(result.steps)) {
@@ -167,7 +172,7 @@ function buildConverterWorkout(
   }
 }
 
-/** The workout in canonical units, every rest a step of its own, and the settings of its export. */
+/** The workout in canonical units, its steps as every reader takes them, and the settings of its export. */
 function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destination'>) {
   const stored = canonicalizeForProvider(options.structure, {
     zoneProfileSnapshot: options.zoneProfileSnapshot
@@ -181,14 +186,16 @@ function canonicalizeForExport(options: Omit<CanonicalExportOptions, 'destinatio
   })
   const canonical = {
     ...stored,
-    steps: expandWallRests(stored.steps, {
-      thresholdPace:
-        Number(
-          exportContext.sportSettings?.thresholdPace ||
-            options.liveSportSettings?.thresholdPace ||
-            stored.zoneProfileSnapshot.pace?.thresholdMps
-        ) || undefined
-    })
+    steps: readPlannedSteps(
+      expandWallRests(stored.steps, {
+        thresholdPace:
+          Number(
+            exportContext.sportSettings?.thresholdPace ||
+              options.liveSportSettings?.thresholdPace ||
+              stored.zoneProfileSnapshot.pace?.thresholdMps
+          ) || undefined
+      })
+    )
   }
   return { canonical, exportContext }
 }
@@ -269,32 +276,45 @@ export function serializeCanonicalForProvider(
   }
 
   // Intervals.icu gets a list of exercises as text. Everything else is made of steps.
+  const isStrength = normalizeWorkoutSport(options.type) === 'strength'
   const exerciseText =
     options.destination === 'intervals' &&
-    (canonical.exercises?.length || (canonical.blocks?.length && !canonical.steps.length))
+    (canonical.exercises?.length ||
+      (canonical.blocks?.length && (!isStrength || !canonical.steps.length)))
       ? formatStrengthWorkoutText(canonical)
       : null
   if (exerciseText === '') throw noStepsError()
+  // Next to the steps of another sport, the exercises are words that must not read as steps.
+  const hasBoth =
+    Boolean(exerciseText) && !isStrength && listExecutablePlannedSteps(canonical.steps).length > 0
   if (exerciseText === null && !listExecutablePlannedSteps(canonical.steps).length) {
     throw noStepsError()
   }
 
   const { workout, thresholds } = prepareExport(prepared, options)
 
+  const isPlannedByHand =
+    options.exactTargets ||
+    isIntervalsImport(options.structure) ||
+    ['MANUAL_EDIT', 'TEMPLATE'].includes(canonical.source)
+
   switch (options.destination) {
-    case 'intervals':
-      if (exerciseText) {
+    case 'intervals': {
+      if (exerciseText && !hasBoth) {
         return [options.description?.trim(), exerciseText].filter(Boolean).join('\n\n')
       }
-      return WorkoutConverter.toIntervalsICU({
+      const stepText = WorkoutConverter.toIntervalsICU({
         ...workout,
+        exercises: undefined,
         type: options.type || undefined,
-        keepPrimaryTarget: canonical.source === 'MANUAL_EDIT' || options.exactTargets,
-        keepOpenSteps:
-          options.exactTargets ||
-          ['MANUAL_EDIT', 'TEMPLATE', 'INTERVALS_IMPORT'].includes(canonical.source),
+        keepPrimaryTarget: isPlannedByHand,
+        keepOpenSteps: isPlannedByHand,
         exactTargets: options.exactTargets
       })
+      // Our own editor reads steps only, and keeps the exercises that are stored.
+      if (!hasBoth || options.exactTargets) return stepText
+      return `${stepText}\n\n${exerciseText!.replace(/^\s*-\s+/gm, '').replace(/\*\*/g, '')}`
+    }
     case 'garmin':
       return buildGarminTrainingPayload(
         {
