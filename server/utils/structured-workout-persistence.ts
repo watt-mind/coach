@@ -480,6 +480,7 @@ export function normalizeStructuredWorkoutForPersistence(
   const isSingleTarget = targetPolicy.strictPrimary || !targetPolicy.allowMixedTargetsPerStep
 
   const previousTargets = new Set<string>()
+  const unresolvedPaces = new Map<string, any>()
   const uncuedEfforts = new Set<string>()
   const effortKey = (step: any) => JSON.stringify([step.rpe, step.durationSeconds, step.distance, step.name || '', Boolean(step.power), Boolean(step.heartRate), Boolean(step.pace)])
   for (const { step } of listRepeatedLeafSteps({ steps: previousSteps })) {
@@ -488,6 +489,9 @@ export function normalizeStructuredWorkoutForPersistence(
     }
     if (step.rpe && !step.rpeCue) uncuedEfforts.add(effortKey(step))
     if (step.pace) previousTargets.add('pace')
+    if (step.pace?.metric === 'pace' && !step.pace.rangeMps && ['relative', 'zone'].includes(step.pace.kind)) {
+      unresolvedPaces.set(paceKey(step.pace), step.pace)
+    }
     if (step.cadence || step.cadenceRange) previousTargets.add('cadence')
   }
 
@@ -590,6 +594,8 @@ export function normalizeStructuredWorkoutForPersistence(
         step.cadenceRange = entered.cadenceRange
       }
     }
+    const unresolved = step.pace && unresolvedPaces.get(paceKey(step.pace))
+    if (unresolved) step.pace = { ...unresolved, ...step.pace }
     if (typedPace) step.pace = typedPace
     if (typedPaceRamp && step.pace?.range) step.pace.ramp = true
     if (typedHeartRate) step.heartRate = typedHeartRate

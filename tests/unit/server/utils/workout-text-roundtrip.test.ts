@@ -1302,3 +1302,28 @@ it.each(['insert', 'delete'])('keeps units and zones after an earlier %s', (edit
   const saved = save('Run', lines.join('\n'), sport, original)
   expect(targetShape(saved.structure.steps.slice(-3))).toEqual(targetShape(original.steps.slice(-3)))
 })
+
+it.each(['Run', 'Walk', 'Rowing', 'Swim'])('round-trips stored %s paces without receiver thresholds', async (type) => {
+  const { scheduledStructure } = await import('../../../../server/utils/canonical-planned-workout-write')
+  const sport = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0, powerZones: [], hrZones: [], paceZones: [] }
+  const source = adaptStructuredWorkout({ steps: storedSteps(type, sport) }, {
+    source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(type === 'Swim' ? swimSettings : settings)
+  })
+  let structure = scheduledStructure(source, sport) as any
+  const published = editorText(type, structure, sport)
+  const expected = targetShape(structure.steps)
+  let text = editorText(type, structure, sport, true)
+  for (let pass = 1; pass <= 3; pass++) {
+    const saved = save(type, text, sport, structure)
+    expect(saved.structure.diagnostics ?? []).toEqual([])
+    expect(targetShape(saved.structure.steps)).toEqual(expected)
+    expect(editorText(type, saved.structure, sport)).toBe(published)
+    const next = editorText(type, saved.structure, sport, true)
+    if (pass > 1) {
+      expect(next).toBe(text)
+      expect(saved.structure.steps).toEqual(structure.steps)
+    }
+    structure = saved.structure
+    text = next
+  }
+})
