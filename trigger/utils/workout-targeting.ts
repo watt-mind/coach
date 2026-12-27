@@ -926,6 +926,12 @@ function normalizePowerTarget(
 
   // percentFtp. Watts stay watts when there is no FTP to relate them to.
   if (writeAs(toFraction, '%')) {
+    // A fraction above 3 would be read as a whole percentage on the next save or export.
+    if (target.range && Math.max(target.range.start, target.range.end) > 3) {
+      target.range = { start: target.range.start * 100, end: target.range.end * 100 }
+    } else if (target.value > 3) {
+      target.value *= 100
+    }
     step.power = applyPreferRange(target, targetFormatPolicy.power.preferRange)
   } else {
     target.units = 'w'

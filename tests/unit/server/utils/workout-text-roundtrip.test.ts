@@ -750,3 +750,12 @@ it('tells the untouched imports, also in their oldest form', () => {
   expect(isIntervalsImport({ steps: [] })).toBe(false)
   expect(isIntervalsImport(null)).toBe(false)
 })
+
+it('keeps sprint power through the editor, trainer and watch', () => {
+  const { structure } = save('Ride', '- Sprint 10s 350%', settings)
+  const options = { title: 'Sprint', description: '', type: 'Ride', structure, ftp: 250 }
+  expect(editorText('Ride', structure, settings, true)).toContain('350%')
+  expect(serializeCanonicalDownload({ ...options, format: 'erg' })).toContain('0.00\t875')
+  const payload = serializeCanonicalForGarmin(options) as any
+  expect(payload.segments[0].steps[0]).toMatchObject({ targetValueLow: 865, targetValueHigh: 885 })
+})

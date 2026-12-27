@@ -713,7 +713,12 @@ export const WorkoutParser = {
       } else if (label === 'pace') {
         step.pace = { range: { start, end }, ramp: isRamp, units: 'Pace' }
       } else {
-        step.power = { range: { start, end }, ramp: isRamp, units: '%' }
+        // Readers take a share above 3 for a whole percentage. Keep both ends on one scale.
+        const range =
+          Math.max(start, end) > 3
+            ? { start: Number(rampMatch[1]), end: Number(rampMatch[2]) }
+            : { start, end }
+        step.power = { range, ramp: isRamp, units: '%' }
       }
       text = text.replace(rampMatch[0] || '', '').trim()
     } else {
@@ -726,7 +731,7 @@ export const WorkoutParser = {
         } else if (label === 'pace') {
           step.pace = { value, units: 'Pace' }
         } else {
-          step.power = { value, units: '%' }
+          step.power = { value: value > 3 ? Number(pctMatch[1]) : value, units: '%' }
         }
         text = text.replace(pctMatch[0] || '', '').trim()
       }
