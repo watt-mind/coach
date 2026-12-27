@@ -99,7 +99,12 @@ const runTemplate = async () => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  h.generate.mockResolvedValue({ title: 'Week', scores: { overall: 7, consistency: 3 } })
+  h.generate.mockResolvedValue({
+    title: 'Week',
+    executive_summary: 'Solid',
+    sections: [{ analysis_points: ['Steady'] }],
+    scores: { overall: 7, consistency: 3 }
+  })
   h.planned.mockResolvedValue([])
   h.notes.mockResolvedValue([])
   h.workouts.mockResolvedValue([])
@@ -156,9 +161,9 @@ it('says where the data of an automatic report ends', async () => {
   await runAutomatic('2026-11-09T03:15:00Z')
 
   expect(h.generate.mock.calls[0]![0]).toContain('DATA CUT-OFF: Sunday 2026-11-08 19:15')
-  expect(h.update.mock.calls.at(-1)![0].data.analysisJson.data_cutoff).toBe(
-    '2026-11-09T03:15:00.000Z'
-  )
+  const { analysisJson } = h.update.mock.calls.at(-1)![0].data
+  expect(analysisJson.data_cutoff).toBe('2026-11-09T03:15:00.000Z')
+  expect(analysisJson.record_figures).toEqual({ w: ['Run', 60, null, null, 0] })
 })
 
 it("takes up what came in after last week's automatic report", async () => {

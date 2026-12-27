@@ -135,6 +135,7 @@ it('shows a shared report with sections as on the report page', async () => {
     '$fetch',
     vi.fn().mockResolvedValue({
       resourceType: 'REPORT',
+      user: { distanceUnits: 'Miles' },
       data: {
         type: 'CUSTOM',
         createdAt: '2026-11-01T00:00:00Z',
@@ -145,4 +146,5 @@ it('shows a shared report with sections as on the report page', async () => {
   const wrapper = await mountSuspended(Profile, { shallow: true })
   expect(wrapper.text()).toContain('Solid')
   expect(wrapper.html()).toContain('report-body-stub')
+  expect(wrapper.html()).toContain('Miles')
 })

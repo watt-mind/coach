@@ -988,14 +988,17 @@ function jobUserId(job: Job): string | undefined {
  * unless it failed before it could, and the open page would then wait for the result forever.
  */
 async function failUnfinishedResult(job: Job) {
-  const { reportId, recommendationId } = job.data?.payload ?? {}
+  const { reportId, recommendationId, automatic } = job.data?.payload ?? {}
   const userId = jobUserId(job)
   if (!userId) return
   if (typeof reportId === 'string') {
-    const { count } = await prisma.report.updateMany({
-      where: { id: reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } },
-      data: { status: 'FAILED' }
-    })
+    const where = { id: reportId, userId, status: { in: ['PENDING', 'QUEUED', 'PROCESSING'] } }
+    if (automatic && job.name === 'generate-weekly-report') {
+      // Nobody asked for it, so the task leaves no failed one behind either.
+      await prisma.report.deleteMany({ where })
+      return
+    }
+    const { count } = await prisma.report.updateMany({ where, data: { status: 'FAILED' } })
     if (count) await releaseReportUsage(reportId)
   } else if (typeof recommendationId === 'string') {
     const { count } = await activityRecommendationRepository.failUnfinished(

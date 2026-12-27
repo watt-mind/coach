@@ -73,6 +73,7 @@ export default defineEventHandler(async (event) => {
           name: true,
           image: true,
           weightUnits: true,
+          distanceUnits: true,
           deactivatedAt: true
         }
       }
@@ -230,7 +231,8 @@ export default defineEventHandler(async (event) => {
     ? {
         name: shareToken.user.name,
         image: shareToken.user.image,
-        weightUnits: shareToken.user.weightUnits
+        weightUnits: shareToken.user.weightUnits,
+        distanceUnits: shareToken.user.distanceUnits
       }
     : shareToken.user
 

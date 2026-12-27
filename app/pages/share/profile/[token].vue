@@ -29,7 +29,10 @@
               {{ profile.analysisJson.executive_summary }}
             </p>
           </div>
-          <ReportBody :analysis="profile.analysisJson" />
+          <ReportBody
+            :analysis="profile.analysisJson"
+            :distance-units="sharedData.user?.distanceUnits"
+          />
         </div>
         <article
           v-else-if="profile.markdown && (isReport || !profile.analysisJson)"

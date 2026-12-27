@@ -35,6 +35,7 @@ import {
   buildReportAnalysisSchema,
   REPORT_SCORE_SCALE_TEXT
 } from '../server/utils/services/report-analysis-schema'
+import { withRecordFigures } from '../server/utils/report-records'
 import { BACKGROUND_AI_RETRY, willRetryTask } from '../server/utils/task-retry'
 import {
   assertReportHasContent,
@@ -392,7 +393,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout. Be specific with n
           where: { id: reportId },
           data: {
             status: 'COMPLETED',
-            analysisJson: analysisJson as any,
+            analysisJson: withRecordFigures(analysisJson, { workouts }) as any,
             modelVersion: aiSettings.aiModelPreference,
             dateRangeStart: startDate,
             dateRangeEnd: endDate,
