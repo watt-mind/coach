@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "p. ej. Quiero 3 sesiones de gimnasio, nada de natación el martes y una salida larga el domingo.",
   "ai_keep_workouts": "¿Conservar los entrenamientos existentes?",
   "ai_keep_hint": "Selecciona los entrenamientos que quieras bloquear. La IA planificará a su alrededor.",
+  "ai_workouts_load_failed": "No se pudieron cargar los entrenamientos de esta semana.",
   "ai_planning_for": "Planificando",
   "activity_run": "Carrera a pie",
   "activity_ride": "Bici",

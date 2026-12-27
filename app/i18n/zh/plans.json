@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "例如：本周安排 3 次力量训练，周二不游泳，周日长距离骑行。",
   "ai_keep_workouts": "保留现有训练？",
   "ai_keep_hint": "选择要锁定的训练，AI 会围绕它们安排。",
+  "ai_workouts_load_failed": "无法加载本周的训练。",
   "ai_planning_for": "规划对象",
   "activity_run": "跑步",
   "activity_ride": "骑行",
