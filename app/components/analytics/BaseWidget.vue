@@ -651,7 +651,11 @@
   }
 
   function labelsFromRegression(labels: string[], regression: Array<{ x: number; y: number }>) {
-    return labels.map((_, index) => regression.find((point) => point.x === index)?.y ?? null)
+    const values = labels.map<number | null>(() => null)
+    for (const { x, y } of regression) {
+      if (x < values.length) values[x] = y
+    }
+    return values
   }
 
   async function fetchChartResponse(

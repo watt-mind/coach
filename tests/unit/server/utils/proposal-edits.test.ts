@@ -93,7 +93,9 @@ it('restores a previously empty load on undo', async () => {
     answeredAt,
     before
   })
-  db.plannedWorkout.findMany.mockResolvedValue([{ ...empty, durationSec: 2100 }])
+  const shortened = { ...empty, durationSec: 2100 }
+  db.plannedWorkout.findMany.mockResolvedValue([shortened])
+  db.plannedWorkout.findFirst.mockResolvedValue(shortened)
   await answerPlanProposal('u', 'UTC', 'proposal', 'undo')
   expect(db.plannedWorkout.update.mock.calls.at(-1)![0].data).toMatchObject({
     durationSec: 3600,

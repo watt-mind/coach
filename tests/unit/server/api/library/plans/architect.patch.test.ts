@@ -291,6 +291,27 @@ describe('PATCH /api/library/plans/:id/architect IDOR', () => {
     expect.soft(data('finished')?.date).toBeUndefined()
     expect.soft(data('checked')?.date).toBeUndefined()
     expect.soft(data('linked')?.date).toBeUndefined()
+    for (const [query] of vi.mocked(prisma.trainingPlan.findFirst).mock.calls) {
+      expect(query?.include).toMatchObject({
+        blocks: {
+          include: {
+            weeks: {
+              include: {
+                workouts: {
+                  include: {
+                    completedWorkouts: {
+                      where: { isDuplicate: false },
+                      select: { id: true },
+                      take: 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      })
+    }
     expect.soft(data('finished')?.dayIndex).not.toBe(3)
     expect.soft(data('finished')?.title).toBe(week.workouts[0]!.title)
     expect.soft(data('move')?.date).toEqual(new Date('2026-03-26'))
@@ -1296,6 +1317,17 @@ describe('PATCH /api/library/plans/:id/architect new weeks in an active plan (CW
 
       expect(written(prisma.plannedWorkout, 'w1').date).toBeUndefined()
     })
+  })
+
+  it('makes the same scheduling decisions as filtered counts', async () => {
+    const { isCompletedInPlan } =
+      await import('../../../../../../server/utils/plans/architect-save')
+    for (const copies of [[], [true], [true, false], [false, false]]) {
+      const count = copies.filter((duplicate) => !duplicate).length
+      expect(isCompletedInPlan({ completedWorkouts: copies.filter((d) => !d).slice(0, 1) })).toBe(
+        count > 0
+      )
+    }
   })
 
   it('leaves a workout on its day that was completed while the save waited (CW-1446)', async () => {

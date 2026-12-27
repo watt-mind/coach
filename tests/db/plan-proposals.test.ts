@@ -256,6 +256,29 @@ describe('plan proposals (CW-1384)', () => {
     expect((await workouts(userId))[0]!.date).toEqual(day('2026-06-13'))
   })
 
+  it.each([
+    ['a move over a new start time', '2026-06-09', { startTime: '18:30' }],
+    ['shorter steps over other ones', '2026-06-13', { structureHash: 'other', tss: 61 }]
+  ])('does not undo %s that arrives while it runs (CW-1493)', async (_name, date, edit) => {
+    const userId = await athlete('edited-meanwhile')
+    const session = await planned(userId, date, { startTime: '07:00' })
+    if (date > '2026-06-10') await sick(userId)
+    await tick()
+    await answer(userId, 'accept')
+    const accepted = (await workouts(userId))[0]!
+    // The other device saves right after the undo has looked at the session
+    const updateMany = prisma.planProposal.updateMany.bind(prisma.planProposal)
+    vi.spyOn(prisma.planProposal, 'updateMany').mockImplementationOnce((async (args: any) => {
+      await prisma.plannedWorkout.update({ where: { id: session.id }, data: edit })
+      return updateMany(args)
+    }) as any)
+
+    await expect(answer(userId, 'undo')).rejects.toMatchObject({ statusCode: 409 })
+    expect(
+      await prisma.plannedWorkout.findUniqueOrThrow({ where: { id: session.id } })
+    ).toMatchObject({ date: accepted.date, durationSec: accepted.durationSec, ...edit })
+  })
+
   it('undoes the sessions that are still as accepted, not those done or edited since', async () => {
     const userId = await athlete('partly')
     const first = await planned(userId, '2026-06-13')

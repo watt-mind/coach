@@ -36,6 +36,11 @@ const EXPIRE_AFTER_MS = 6 * DAY_MS
 const RESUME_WINDOW_MS = 35 * DAY_MS
 
 async function findDueAthletes(now: Date) {
+  // Sunday 19:00 at UTC+14 through Sunday 20:59 at UTC-12.
+  const hourOfWeek = now.getUTCDay() * 24 + now.getUTCHours()
+  if (hourOfWeek < Number(LOCAL_HOURS[0]) - 14 || hourOfWeek > Number(LOCAL_HOURS.at(-1)) + 12)
+    return []
+
   const candidates = await prisma.user.findMany({
     where: {
       deactivatedAt: null,
@@ -64,7 +69,12 @@ async function findDueAthletes(now: Date) {
       timezone: true,
       aiConsentGranted: true,
       workouts: {
-        where: { isDuplicate: false, date: { lte: now } },
+        // Prisma applies take per parent after reading the rows. Allow a day for clock
+        // changes around the local week boundary, then apply the exact cutoff below.
+        where: {
+          isDuplicate: false,
+          date: { gte: new Date(now.getTime() - 8 * DAY_MS), lte: now }
+        },
         select: { date: true },
         orderBy: { date: 'desc' },
         take: 1
@@ -248,10 +258,12 @@ export const weeklySummaryCron = task({
     const interval = Math.min(START_INTERVAL_MS, START_SPREAD_MS / Math.max(1, due.length))
 
     // Only the name comes from it, so a database without it still gets its reports.
-    const template = await prisma.reportTemplate.findUnique({
-      where: { id: WEEKLY_TEMPLATE_ID },
-      select: { id: true }
-    })
+    const template = due.length
+      ? await prisma.reportTemplate.findUnique({
+          where: { id: WEEKLY_TEMPLATE_ID },
+          select: { id: true }
+        })
+      : null
 
     let started = 0
     let failed = 0

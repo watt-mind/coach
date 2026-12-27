@@ -97,6 +97,43 @@ it('queues a stored report again under the same run id', async () => {
   )
 })
 
+it('checks for interrupted reports but skips candidate scans outside Sunday evening worldwide', async () => {
+  for (const at of ['2026-11-03T19:20Z', '2026-11-05T05:20Z', '2026-11-06T22:20Z']) {
+    await expect(run(at)).resolves.toEqual({ success: true, due: 0, started: 0, failed: 0 })
+  }
+  expect(mocks.entries).toHaveBeenCalledTimes(3)
+  expect(mocks.users).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['Pacific/Kiritimati', '2026-11-08T05:20Z'],
+  ['Etc/GMT+12', '2026-11-09T08:20Z']
+])(
+  'keeps the same weekly eligibility in %s without reading years of workouts',
+  async (timezone, at) => {
+    const now = new Date(at)
+    const day = 86_400_000
+    const history = Array.from({ length: 5000 }, (_, i) => ({ date: new Date(+now - i * day) }))
+    let scanned = 0
+    mocks.users.mockImplementation(async ({ select }) => {
+      const { gte, lte } = select.workouts.where.date
+      const rows = history.filter(({ date }) => (!gte || date >= gte) && date <= lte)
+      scanned = rows.length
+      return [{ id: 'athlete', timezone, aiConsentGranted: true, workouts: rows.slice(0, 1) }]
+    })
+    await expect(run(at)).resolves.toEqual({ success: true, due: 1, started: 1, failed: 0 })
+    expect(scanned).toBeLessThanOrEqual(9)
+  }
+)
+
+it('only scans candidates during the worldwide Sunday evening window', async () => {
+  for (let hour = 0; hour < 168; hour++) {
+    await run(new Date(Date.UTC(2026, 10, 8, hour, 20)).toISOString())
+  }
+  expect(mocks.entries).toHaveBeenCalledTimes(168)
+  expect(mocks.users).toHaveBeenCalledTimes(28)
+})
+
 it('ends a requested report that was never queued, and no automatic one', async () => {
   // Nothing to queue again.
   mocks.reports.mockResolvedValueOnce([])

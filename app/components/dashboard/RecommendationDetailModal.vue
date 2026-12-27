@@ -191,7 +191,8 @@
   const canAccept = computed(() => {
     const hasMods = !!props.recommendation?.analysisJson?.suggested_modifications
     const isAccepted = props.recommendation?.userAccepted === true
-    return hasMods && !isAccepted
+    // Advice that failed or is still being written has no changes to accept yet
+    return hasMods && !isAccepted && props.recommendation.status === 'COMPLETED'
   })
 
   const activeRecoveryItems = computed<RecoveryContextItem[]>(() => activeToday.value)

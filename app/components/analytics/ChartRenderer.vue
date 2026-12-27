@@ -116,7 +116,7 @@
   const stopScrub = onScrub((event) => {
     if (event.workoutId !== props.config.analysis?.workoutId) return
     const chart = chartRef.value?.chart
-    if (!chart) return
+    if (!chart || chart._crosshairX === event.x) return
     chart._crosshairX = event.x
     chart.draw()
   })

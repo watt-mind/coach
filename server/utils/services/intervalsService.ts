@@ -153,14 +153,29 @@ async function getPlanningSettings(userId: string, type?: string | null) {
   return withIndoorFtp(await sportSettingsRepository.getForActivityType(userId, type || ''), type)
 }
 
-async function ensureSportSettingsForIntervalsImport(userId: string, workoutType: string) {
+type SportProfile = Awaited<ReturnType<typeof sportSettingsRepository.getForActivityType>>
+
+async function settingsForIntervalsImport(
+  userId: string,
+  workoutType: string,
+  profiles: Map<string, SportProfile>,
+  refreshedTypes: Set<string>
+) {
+  if (profiles.has(workoutType)) return profiles.get(workoutType)
   const sport = normalizeWorkoutSport(workoutType)
-  const profile = await sportSettingsRepository.getForActivityType(userId, workoutType)
+  const profile = await getPlanningSettings(userId, workoutType)
   const hasPaceZones = Array.isArray(profile?.paceZones) && profile.paceZones.length > 0
   const hasPowerZones = Array.isArray(profile?.powerZones) && profile.powerZones.length > 0
   const needsPaceProfile = (sport === 'run' || sport === 'swim') && !hasPaceZones
   const needsPowerProfile = sport === 'ride' && !hasPowerZones
-  if (!needsPaceProfile && !needsPowerProfile) return
+  if (refreshedTypes.has(workoutType) || (!needsPaceProfile && !needsPowerProfile)) {
+    profiles.set(workoutType, profile)
+    return profile
+  }
+
+  // Another type can use the same profile, which a refresh may change before it fails.
+  profiles.clear()
+  refreshedTypes.add(workoutType)
 
   try {
     await addMissingSportSettings(userId, workoutType)
@@ -171,6 +186,9 @@ async function ensureSportSettingsForIntervalsImport(userId: string, workoutType
       error: error instanceof Error ? error.message : String(error)
     })
   }
+  const refreshed = (await getPlanningSettings(userId, workoutType)) || profile
+  profiles.set(workoutType, refreshed)
+  return refreshed
 }
 
 function hasDateForActivityUpsert(activity: any): boolean {
@@ -2034,8 +2052,9 @@ export const IntervalsService = {
     let eventsUpserted = 0
     let notesUpserted = 0
     let plannedIndex = 0
+    const profiles = new Map<string, SportProfile>()
     // Asked for once each: every request loads the profile from Intervals.icu
-    const refreshedTypes = new Set<string | undefined>()
+    const refreshedTypes = new Set<string>()
 
     for (const planned of plannedWorkouts) {
       await yieldTaskHeartbeat()
@@ -2084,21 +2103,21 @@ export const IntervalsService = {
         continue
       }
 
-      const plannedSettings = await getPlanningSettings(userId, planned.type)
-      if (!refreshedTypes.has(planned.type)) {
-        refreshedTypes.add(planned.type)
-        await ensureSportSettingsForIntervalsImport(userId, planned.type || '')
-      }
-      const refreshedSettings = await getPlanningSettings(userId, planned.type)
+      const plannedSettings = await settingsForIntervalsImport(
+        userId,
+        planned.type || '',
+        profiles,
+        refreshedTypes
+      )
       const normalizedPlanned = normalizeIntervalsPlannedWorkout(
         planned,
         userId,
-        createZoneProfileSnapshot(refreshedSettings || plannedSettings)
+        createZoneProfileSnapshot(plannedSettings)
       )
 
       // Preserve local exercises/instructions if remote has no structure (Text-only sync)
       const existingRecord = existingMap.get(normalizedPlanned.externalId) as any
-      keepLocalExercises(existingRecord, normalizedPlanned, refreshedSettings || plannedSettings)
+      keepLocalExercises(existingRecord, normalizedPlanned, plannedSettings)
 
       const isRace = RACING_CATEGORIES.includes(category)
       if (
@@ -2112,7 +2131,7 @@ export const IntervalsService = {
         userId,
         existingRecord,
         normalizedPlanned,
-        sportSettings: refreshedSettings || plannedSettings,
+        sportSettings: plannedSettings,
         seenAt: new Date()
       })
       plannedUpserted++

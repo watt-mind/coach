@@ -34,6 +34,7 @@ import {
   sessionsDoneUnlinked
 } from './proactive-alerts'
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
+import type { CurrentSession } from './repositories/plannedWorkoutRepository'
 import { availabilityRepository } from './repositories/availabilityRepository'
 import { findStartTime } from './start-time-slots'
 import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
@@ -300,7 +301,29 @@ const shortenedIds = (changes: PlanChange[]) =>
 const shortenedOf = ({ before }: Pick<PlanProposal, 'before'>) =>
   (before ?? []) as unknown as ShortenedSession[]
 
-/** The changes of an accepted proposal whose sessions nobody has done or changed since. */
+/** Whether nobody has done or changed the session since the accepted change was made. */
+function isAsAccepted(
+  change: PlanChange,
+  workout: Omit<CurrentWorkout, 'id' | 'completedWorkouts'>,
+  shortened: ShortenedSession[]
+) {
+  if (workout.completed) return false
+  const date = formatDateUTC(workout.date)
+  if (change.action === 'MOVE') {
+    if (change.startTime !== undefined && workout.startTime !== change.startTime) return false
+    return date === change.to && workout.completionStatus !== 'SKIPPED'
+  }
+  if (date !== change.date) return false
+  if (change.action === 'SKIP') return workout.completionStatus === 'SKIPPED'
+  const session = shortened.find(({ id }) => id === change.workoutId)
+  if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
+  if (!session?.after) return true
+  // Steps that were only generated since, with their own load, are not an edit.
+  if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') return true
+  return workout.tss === session.after.tss && workout.structureHash === session.after.structureHash
+}
+
+/** The changes of an accepted proposal that can still be taken back. */
 function undoableChanges(
   changes: PlanChange[],
   workouts: CurrentWorkout[],
@@ -308,22 +331,8 @@ function undoableChanges(
 ) {
   return changes.filter((change) => {
     const workout = workouts.find(({ id }) => id === change.workoutId)
-    if (!workout || workout.completed || workout.completedWorkouts.length > 0) return false
-    const date = formatDateUTC(workout.date)
-    if (change.action === 'MOVE') {
-      if (change.startTime !== undefined && workout.startTime !== change.startTime) return false
-      return date === change.to && workout.completionStatus !== 'SKIPPED'
-    }
-    if (date !== change.date) return false
-    if (change.action === 'SKIP') return workout.completionStatus === 'SKIPPED'
-    const session = shortened.find(({ id }) => id === change.workoutId)
-    if (workout.completionStatus === 'SKIPPED' || workout.durationSec !== change.toSec) return false
-    if (!session?.after) return true
-    // Steps that were only generated since, with their own load, are not an edit.
-    if (!session.structuredWorkout && workout.lastStructureEditSource === 'AI') return true
-    return (
-      workout.tss === session.after.tss && workout.structureHash === session.after.structureHash
-    )
+    if (!workout || workout.completedWorkouts.length > 0) return false
+    return isAsAccepted(change, workout, shortened)
   })
 }
 
@@ -551,6 +560,10 @@ async function applyChange(userId: string, change: PlanChange) {
 
 async function undoChange(userId: string, change: PlanChange, shortened: ShortenedSession[]) {
   if (change.action === 'SKIP') return setSkipped(userId, change, false)
+  // Another device can change the session until the moment that this is saved.
+  const assertCurrent = (current: CurrentSession) => {
+    if (!isAsAccepted(change, current, shortened)) throw new OutdatedProposal()
+  }
   if (change.action === 'MOVE') {
     return movePlannedWorkoutForUser(
       userId,
@@ -558,7 +571,8 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
       change.date,
       undefined,
       change.to,
-      change.fromTime
+      change.fromTime,
+      assertCurrent
     )
   }
   const { workoutId } = change
@@ -569,8 +583,15 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
     // A generation that still runs would write over the steps.
     await supersedeActiveStructureGenerationRuns(workoutId)
     // Stretching the shortened steps again would leave them a second off.
-    await prisma.plannedWorkout.updateMany({
-      where: { id: workoutId, userId },
+    const { count } = await prisma.plannedWorkout.updateMany({
+      where: {
+        id: workoutId,
+        userId,
+        date: new Date(change.date),
+        durationSec: change.toSec,
+        completed: { not: true },
+        ...before.after
+      },
       data: {
         ...buildStructureEditFields(before.structuredWorkout, 'USER'),
         structureRevision: { increment: 1 },
@@ -581,6 +602,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
         managedBy: before.managedBy
       }
     })
+    if (count === 0) throw new OutdatedProposal()
     // Updates Intervals.icu and the nutrition targets.
     return updatePlannedWorkoutForUser(userId, workoutId, {}, KEEP_LOCAL)
   }
@@ -588,7 +610,7 @@ async function undoChange(userId: string, change: PlanChange, shortened: Shorten
     userId,
     workoutId,
     { durationSec: fromSec, tss: fromTss },
-    KEEP_LOCAL
+    { ...KEEP_LOCAL, assertCurrent }
   )
   // The edit made the session the athlete's own, which the plan then no longer touches.
   if (before) {
