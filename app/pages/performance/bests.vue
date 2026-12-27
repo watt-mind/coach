@@ -44,6 +44,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { GENERATION_FAILURE_STATUSES } from '~/utils/generation-outcome'
 
   const { t } = useTranslate('performance')
 
@@ -81,7 +82,15 @@
     return refresh()
   }
   onTaskCompleted('rebuild-personal-bests', () => retry())
-  onTaskFailed('rebuild-personal-bests', () => {
-    rebuildFailed.value = true
+  onTaskFailed(
+    'rebuild-personal-bests',
+    () => {
+      rebuildFailed.value = true
+    },
+    { statuses: GENERATION_FAILURE_STATUSES }
+  )
+  // The rebuild can end between the server's answer and the start of the listeners above.
+  onMounted(() => {
+    if (data.value?.personalBestsPending && !data.value.personalBests?.length) void refresh()
   })
 </script>

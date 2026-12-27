@@ -1,6 +1,6 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
-import { dispatchTask } from '../../utils/task-dispatcher'
+import { dispatchTask, getTaskRun, getTaskRunOutcome } from '../../utils/task-dispatcher'
 import { RUN_DISTANCE_TYPE, withSportRecordTypes } from '../../../shared/personal-best-types'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
@@ -149,7 +149,7 @@ export default defineEventHandler(async (event) => {
         select: { id: true }
       })
       if (hasStreamedWorkout) {
-        await dispatchTask(
+        const { id: runId } = await dispatchTask(
           'rebuild-personal-bests',
           { userId: user.id, mode: 'backfill' },
           {
@@ -162,8 +162,18 @@ export default defineEventHandler(async (event) => {
             idempotencyKeyTTL: '10m'
           }
         )
-        // Only a queued rebuild sends the completion that the page waits for.
-        personalBestsPending = true
+        // For ten minutes this is the earlier rebuild, also when that one has ended: only an
+        // unfinished one sends the completion that the page waits for.
+        const outcome = getTaskRunOutcome((await getTaskRun(runId).catch(() => null))?.status)
+        personalBestsPending = outcome === 'running' || outcome === 'unknown'
+        personalBestsFailed = outcome === 'failed'
+        if (outcome === 'completed') {
+          user.personalBests = await prisma.personalBest.findMany({
+            where: { userId: user.id },
+            select: personalBestSelect,
+            orderBy: { type: 'asc' }
+          })
+        }
       }
     } catch (error) {
       personalBestsFailed = true

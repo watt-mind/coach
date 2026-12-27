@@ -132,6 +132,20 @@ describe('GET /api/activity/highlights', () => {
     ).toMatchObject({ hasEnoughHistory: true })
   })
 
+  it('counts weeks by local days across a clock change', async () => {
+    vi.setSystemTime(new Date('2026-11-05T22:45:00Z'))
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('Europe/Budapest')
+    // Two of them are in the last seven days, the late one 42 days and some minutes after the start
+    vi.mocked(workoutRepository.getForUser).mockResolvedValueOnce(
+      ['2026-11-05T22:30Z', '2026-11-04T10:00Z', '2026-10-27T10:00Z', '2026-10-20T10:00Z'].map(
+        (date) => ({ date: new Date(date), durationSec: 3600, tss: 60 })
+      ) as any
+    )
+    const { default: handler } = await import('../../../../../server/api/activity/highlights.get')
+    expect(((await handler({} as any)) as any).load.hasEnoughHistory).toBe(false)
+  })
+
   it("counts today's workout entered without a time also before noon", async () => {
     vi.setSystemTime(new Date('2026-12-25T08:00:00.000Z'))
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([])

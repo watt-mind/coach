@@ -976,8 +976,7 @@ Create a comprehensive athlete profile that synthesizes all this data. This prof
 Focus on:
 - Current fitness state (not historical achievements, but current capability)
 - Training patterns and how the athlete responds to different stimuli
-- Recovery patterns and how well they handle training load
-- Recent performance trends from workout analysis
+${hasRecoveryEvidence ? '- Recovery patterns and how well they handle training load\n' : ''}- Recent performance trends from workout analysis
 - Key themes from recent recommendations
 - **Current goals and their feasibility** given the athlete's current state
 - **Current Plan Adherence**: How well is the athlete following the current plan? Are they meeting TSS targets?

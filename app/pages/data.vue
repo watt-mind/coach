@@ -1089,15 +1089,19 @@
     return getWorkoutSourceLabel({ source })
   }
 
-  // The summary and the fitness table share one request for the whole history.
+  // The summary and the fitness table share one request for the whole history, in the reduced form:
+  // years of complete days are megabytes.
   let wellnessRequest: Promise<any> | null = null
   function fetchAllWellness() {
     wellnessRequest ??= $fetch<any, string & {}>('/api/wellness', {
-      query: { allTime: true }
-    }).catch((error: unknown) => {
-      wellnessRequest = null
-      throw error
+      query: { allTime: true, compact: true }
     })
+      // Without an id: a weight that was moved to a day without a record
+      .then((days: any[]) => days.filter((day) => day.id))
+      .catch((error: unknown) => {
+        wellnessRequest = null
+        throw error
+      })
     return wellnessRequest
   }
 
@@ -1182,6 +1186,7 @@
 
   // Fetch fitness data
   async function fetchFitnessData() {
+    const page = fitnessPage.value
     try {
       const wellness = await fetchAllWellness()
 
@@ -1201,9 +1206,17 @@
       )
 
       fitnessTotalItems.value = sorted.length
-      const start = (fitnessPage.value - 1) * fitnessItemsPerPage
-      const end = start + fitnessItemsPerPage
-      fitnessData.value = sorted.slice(start, end)
+      const start = (page - 1) * fitnessItemsPerPage
+      const shown = sorted.slice(start, start + fitnessItemsPerPage)
+      const complete = shown.length
+        ? await $fetch<any, string & {}>('/api/wellness', {
+            query: { startDate: shown.at(-1).date, endDate: shown[0].date }
+          })
+        : []
+      // Another page was chosen meanwhile
+      if (page !== fitnessPage.value) return
+      const completeById = new Map(complete.map((day: any) => [day.id, day]))
+      fitnessData.value = shown.map((day: any) => completeById.get(day.id) ?? day)
     } catch (error) {
       console.error('Error fetching fitness data:', error)
     }
@@ -1211,18 +1224,21 @@
 
   // Fetch nutrition data
   async function fetchNutritionData() {
+    const page = nutritionPage.value
     try {
       const response: any = await $fetch<any, string & {}>('/api/nutrition', {
         query: {
           limit: nutritionItemsPerPage,
-          offset: (nutritionPage.value - 1) * nutritionItemsPerPage,
+          offset: (page - 1) * nutritionItemsPerPage,
           includeTotal: true
         }
       })
+      if (page !== nutritionPage.value) return
       nutritionTotalItems.value = response.total || 0
       nutritionData.value = response.nutrition || []
     } catch (error) {
       console.error('Error fetching nutrition data:', error)
+      if (page !== nutritionPage.value) return
       nutritionData.value = []
     }
   }
