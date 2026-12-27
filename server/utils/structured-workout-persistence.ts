@@ -3,6 +3,7 @@ import {
   applyTargetFormatPolicyToStep,
   applyStepIntentGuard
 } from '../../trigger/utils/workout-targeting'
+import { sportFamily } from '../../shared/sport-family'
 import { isStrengthRoutine, strengthSessionTss } from '../../shared/strength-load'
 import { plannedStepDurationSeconds, plannedStepReps } from '../../shared/planned-step-traversal'
 import { inRampDirection, isRampRange } from '../../shared/planned-step-reading'
@@ -372,7 +373,7 @@ export function estimateStepDistanceMeters(
     const speed = swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
     return speed ? durationSec * speed : explicitDistance
   }
-  if (sport !== 'run') return explicitDistance
+  if (sport !== 'run' && sportFamily(context.workoutType) !== 'Rowing') return explicitDistance
 
   const speedMps =
     inferStepSpeedMps(step, context.refs, context.fallbackOrder) ||

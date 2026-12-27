@@ -299,6 +299,7 @@ it.each(['WheelchairPushRun', 'Swimrun'])('keeps running instructions out of %s'
 })
 
 it.each([
+  ['Rowing', 4, '2:05/500m'],
   ['Swim', 1, '1:40/100m'],
   ['TrailRun', 3.335, '5:00/km']
 ] as const)('writes the threshold pace of %s in its sport unit', (workoutType, speed, pace) => {

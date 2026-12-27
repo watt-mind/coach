@@ -184,10 +184,11 @@ export function buildCompactZoneDefinitions(params: {
     const metersPerSecond = Number(sportSettings.thresholdPace)
     if (metersPerSecond > 0) {
       const secondsPerKm = 1000 / metersPerSecond
+      const family = sportFamily(workoutType)
       const pace =
-        sportFamily(workoutType) === 'Swim'
+        family === 'Swim'
           ? swimPaceText(secondsPerKm)
-          : formatPromptPace(secondsPerKm)
+          : formatPromptPace(secondsPerKm, family === 'Rowing' ? '500m' : null)
       parts.push(`Reference Threshold Pace: ${metersPerSecond} m/s (${pace})`)
     }
   }

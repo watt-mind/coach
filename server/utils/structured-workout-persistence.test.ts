@@ -817,3 +817,17 @@ it('does not use a unitless relative swim target as metres per second', () => {
   )
   expect(metrics.distanceMeters).toBe(0)
 })
+
+it.each(['Row', 'Indoor Rowing'])('computes distance from timed %s splits', (workoutType) => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 1200, pace: { units: '/500m', value: 2 } }]
+    },
+    {
+      workoutType,
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.distanceMeters).toBe(5000)
+})
