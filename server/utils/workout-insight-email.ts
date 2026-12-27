@@ -15,10 +15,11 @@ import { buildWorkoutStreamInsights } from './workout-email-stream-insights'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
 import { adaptiveSport } from '../../shared/adaptive-sports'
+import { formatPromptPace } from './ai-prompt-format'
+import { isRecentForNotices } from './workout-notice-age'
 import { workoutCadence } from '../../shared/cadence'
 import { workoutSummaryText, type SummaryText } from './workout-summary-text'
 
-const WORKOUT_RECEIVED_LOOKBACK_HOURS = 24
 const WORKOUT_RECEIVED_MIN_DURATION_SEC = 10 * 60
 const WORKOUT_RECEIVED_COOLDOWN_MINUTES = 15
 const COPY_VARIANT_LOOKBACK = 20
@@ -90,20 +91,19 @@ export function buildWorkoutReceivedActivityFingerprint(input: {
   ].join('|')
 }
 
-function getOldestEmailedWorkoutDate(now = new Date()) {
-  return new Date(now.getTime() - WORKOUT_RECEIVED_LOOKBACK_HOURS * 60 * 60 * 1000)
-}
-
 export function evaluateWorkoutReceivedEligibility(input: {
   durationSec: number
+  elapsedTimeSec?: number | null
   workoutDate: Date
+  accountCreatedAt?: Date | null
   now?: Date
 }) {
   if (input.durationSec < WORKOUT_RECEIVED_MIN_DURATION_SEC) {
     return { eligible: false as const, reason: 'duration_below_10_minutes' as const }
   }
 
-  if (input.workoutDate < getOldestEmailedWorkoutDate(input.now)) {
+  const workout = { ...input, date: input.workoutDate }
+  if (!isRecentForNotices(workout, input.accountCreatedAt, input.now)) {
     return { eligible: false as const, reason: 'workout_older_than_24_hours' as const }
   }
 
@@ -740,6 +740,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
         aiConsentGranted: true,
         distanceUnits: true,
         uiLanguage: true,
+        createdAt: true,
         deactivatedAt: true
       }
     }),
@@ -1000,7 +1001,9 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
 
     const eligibility = evaluateWorkoutReceivedEligibility({
       durationSec: workout.durationSec,
-      workoutDate: workout.date
+      elapsedTimeSec: workout.elapsedTimeSec,
+      workoutDate: workout.date,
+      accountCreatedAt: user.createdAt
     })
     if (!eligibility.eligible) {
       logWorkoutInsightSkip({
@@ -1069,7 +1072,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   }
 
   // Analysing the backlog must not use up the cooldown that a current workout needs
-  if (workout.date < getOldestEmailedWorkoutDate()) {
+  if (!isRecentForNotices(workout, user.createdAt)) {
     logWorkoutInsightSkip({
       ...logContext,
       userId: workout.userId,
@@ -1117,19 +1120,21 @@ export async function queueThresholdUpdateEmail(options: {
   newValue: number
   unit: string
   peakValue: number
+  peakDurationMinutes?: number
   sportProfileName?: string
 }) {
   const { userId, workoutId, metric, oldValue, newValue, unit, peakValue, sportProfileName } =
     options
+  const isPace = metric === 'THRESHOLD_PACE'
 
   const [workout, user, pref] = await Promise.all([
     prisma.workout.findUnique({
       where: { id: workoutId },
-      select: { title: true }
+      select: { title: true, date: true, durationSec: true, elapsedTimeSec: true }
     }),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, deactivatedAt: true }
+      select: { name: true, createdAt: true, deactivatedAt: true, distanceUnits: true }
     }),
     prisma.emailPreference.findUnique({
       where: {
@@ -1144,6 +1149,10 @@ export async function queueThresholdUpdateEmail(options: {
   if (!workout || !user) return { queued: false, reason: 'workout_or_user_not_found' }
   if (user.deactivatedAt) return { queued: false, reason: 'user_deactivated' }
 
+  if (!isRecentForNotices(workout, user.createdAt)) {
+    return { queued: false, reason: 'workout_older_than_24_hours' }
+  }
+
   // Check preferences
   if (pref?.globalUnsubscribe || pref?.thresholdUpdates === false) {
     return { queued: false, reason: 'preference_disabled' }
@@ -1156,8 +1165,13 @@ export async function queueThresholdUpdateEmail(options: {
     THRESHOLD_PACE: 'Threshold Pace'
   }
 
-  const percentIncrease =
-    oldValue > 0 ? Math.round(((newValue - oldValue) / oldValue) * 100) : undefined
+  // Pace improves as its seconds go down, so the change is the one of the speed
+  const improvement = isPace ? oldValue / newValue : newValue / oldValue
+  const percentIncrease = oldValue > 0 ? Math.round((improvement - 1) * 100) : undefined
+  const shownValue = (value: number) => {
+    if (!isPace) return value
+    return value > 0 ? formatPromptPace(value, user.distanceUnits).split('/')[0]! : '–'
+  }
   const baseUrl = process.env.NUXT_PUBLIC_SITE_URL || 'https://coachwatts.com'
 
   await queueEmail({
@@ -1174,10 +1188,11 @@ export async function queueThresholdUpdateEmail(options: {
       workoutTitle: workout.title || 'Workout',
       metricLabel: metricLabelMap[metric],
       sportProfileName,
-      oldValue,
-      newValue,
-      unit,
-      peakValue,
+      oldValue: shownValue(oldValue),
+      newValue: shownValue(newValue),
+      unit: isPace ? (user.distanceUnits === 'Miles' ? '/mi' : '/km') : unit,
+      peakValue: shownValue(peakValue),
+      peakDurationMinutes: options.peakDurationMinutes,
       percentIncrease,
       workoutUrl: `${baseUrl}/workouts/${workoutId}`,
       unsubscribeUrl: `${baseUrl}/profile/settings?tab=communication`

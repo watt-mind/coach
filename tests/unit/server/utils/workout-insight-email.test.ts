@@ -134,11 +134,23 @@ describe('workout received eligibility rules', () => {
     expect(result).toEqual({ eligible: false, reason: 'duration_below_10_minutes' })
   })
 
-  it('skips workouts older than 24 hours', () => {
+  it('skips workouts that ended more than 24 hours ago', () => {
     const result = evaluateWorkoutReceivedEligibility({
       durationSec: 1200,
-      workoutDate: new Date('2026-02-26T09:59:59.000Z'),
+      workoutDate: new Date('2026-02-26T09:39:59.000Z'),
       now: new Date('2026-02-27T10:00:00.000Z')
+    })
+
+    expect(result).toEqual({ eligible: false, reason: 'workout_older_than_24_hours' })
+  })
+
+  it('skips workouts from before the account existed', () => {
+    const now = new Date('2026-02-27T10:00:00.000Z')
+    const result = evaluateWorkoutReceivedEligibility({
+      durationSec: 1200,
+      workoutDate: new Date('2026-02-27T07:00:00.000Z'),
+      accountCreatedAt: new Date('2026-02-27T09:00:00.000Z'),
+      now
     })
 
     expect(result).toEqual({ eligible: false, reason: 'workout_older_than_24_hours' })
@@ -442,5 +454,66 @@ describe('recorded zero load in the activity email', () => {
 
     const { props } = vi.mocked(queueEmail).mock.lastCall![0] as any
     expect(props).toMatchObject({ tss: 0, tss7d: 0, loadDeltaPct: -100 })
+  })
+})
+
+describe('threshold email', () => {
+  const hour = 60 * 60 * 1000
+  const queueFor = async (options: object, date = new Date(Date.now() - 2 * hour), user = {}) => {
+    const { prisma } = await import('../../../../server/utils/db')
+    const { queueEmail } = await import('../../../../server/utils/email-service')
+    const { queueThresholdUpdateEmail } =
+      await import('../../../../server/utils/workout-insight-email')
+    vi.mocked(queueEmail).mockClear()
+    vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+      title: 'Long Run',
+      date,
+      durationSec: 3600
+    } as any)
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ name: 'Athlete', ...user } as any)
+    vi.mocked(prisma.emailPreference.findUnique).mockResolvedValueOnce(null)
+    await queueThresholdUpdateEmail({
+      userId: 'user',
+      workoutId: 'run',
+      metric: 'THRESHOLD_PACE',
+      oldValue: 1000 / 3.5,
+      newValue: 250,
+      unit: 's/km',
+      peakValue: 250,
+      peakDurationMinutes: 40,
+      ...options
+    })
+    return vi.mocked(queueEmail).mock.calls[0]?.[0].props
+  }
+
+  it('writes a pace as minutes and its improvement as speed', async () => {
+    expect(await queueFor({})).toMatchObject({
+      oldValue: '4:46',
+      newValue: '4:10',
+      peakValue: '4:10',
+      peakDurationMinutes: 40,
+      unit: '/km',
+      percentIncrease: 14
+    })
+    expect(await queueFor({}, undefined, { distanceUnits: 'Miles' })).toMatchObject({
+      newValue: '6:42',
+      unit: '/mi'
+    })
+    expect(await queueFor({ oldValue: 0 })).toMatchObject({ oldValue: '–' })
+  })
+
+  it('leaves power as it is', async () => {
+    const ftp = { metric: 'FTP', oldValue: 200, newValue: 285, unit: 'W', peakValue: 300 }
+    expect(await queueFor(ftp)).toMatchObject({
+      oldValue: 200,
+      newValue: 285,
+      unit: 'W',
+      peakValue: 300,
+      percentIncrease: 43
+    })
+  })
+
+  it('is not sent for an activity from an import of older days', async () => {
+    expect(await queueFor({}, new Date(Date.now() - 7 * 24 * hour))).toBeUndefined()
   })
 })

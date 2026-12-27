@@ -156,6 +156,7 @@ export const ingestRouvyTask = task({
             !areConsecutiveSports(existing, {
               date: activityDate,
               durationSec: activity.movingTimeSeconds,
+              distanceMeters: activity.distanceMeters,
               type: 'VirtualRide'
             })
         )

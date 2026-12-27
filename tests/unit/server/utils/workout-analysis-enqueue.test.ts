@@ -4,10 +4,11 @@ import {
   enqueueWorkoutAnalysis
 } from '../../../../server/utils/workout-analysis-enqueue'
 import { prisma } from '../../../../server/utils/db'
-import { dispatchTask } from '../../../../server/utils/task-dispatcher'
+import { dispatchTask, findActiveRunTags } from '../../../../server/utils/task-dispatcher'
 
 vi.mock('../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: vi.fn()
+  dispatchTask: vi.fn(),
+  findActiveRunTags: vi.fn()
 }))
 
 vi.mock('../../../../server/utils/db', () => ({
@@ -197,6 +198,54 @@ describe('workout analysis enqueue', () => {
 
     await expect(enqueueAutomaticWorkoutAnalysesForUser('user-1')).resolves.toMatchObject({
       queued
+    })
+  })
+
+  describe('a claim that was never dispatched', () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000)
+    const scan = (aiAnalysisStatus: string, updatedAt: Date) => {
+      vi.mocked(prisma.user.findUnique).mockResolvedValue({ aiAutoAnalyzeWorkouts: true } as any)
+      vi.mocked(prisma.workout.findMany).mockResolvedValue([
+        { id: 'w-1', title: 'Ride', date: new Date(), type: 'Ride', aiAnalysisStatus, updatedAt }
+      ] as any)
+      vi.mocked(prisma.auditLog.count).mockResolvedValue(0)
+      vi.mocked(prisma.workout.updateMany).mockResolvedValue({ count: 1 } as any)
+      vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' })
+      return enqueueAutomaticWorkoutAnalysesForUser('user-1')
+    }
+
+    it.each([
+      ['PENDING', 6],
+      ['PROCESSING', 16]
+    ])('is queued again after %s for %i minutes without a job', async (status, minutes) => {
+      vi.mocked(findActiveRunTags).mockResolvedValue(new Set())
+      const updatedAt = minutesAgo(minutes)
+
+      expect(await scan(status, updatedAt)).toMatchObject({ queued: 1 })
+      expect(findActiveRunTags).toHaveBeenCalledWith('user-1', ['workout:w-1'])
+      expect(vi.mocked(prisma.workout.updateMany).mock.calls[0]![0]!.where).toMatchObject({
+        aiAnalysisStatus: status,
+        updatedAt
+      })
+      expect(vi.mocked(prisma.workout.findMany).mock.calls[0]![0]!.where!.OR).toContainEqual({
+        aiAnalysisStatus: status
+      })
+    })
+
+    it('stays while its job waits, however long', async () => {
+      vi.mocked(findActiveRunTags).mockResolvedValue(new Set(['workout:w-1']))
+      expect(await scan('PENDING', minutesAgo(600))).toMatchObject({ queued: 0 })
+    })
+
+    it('stays when the jobs cannot be read', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      vi.mocked(findActiveRunTags).mockRejectedValue(new Error('Redis is down'))
+      expect(await scan('PENDING', minutesAgo(600))).toMatchObject({ queued: 0 })
+    })
+
+    it('stays while it is new, before its job can be there', async () => {
+      expect(await scan('PENDING', minutesAgo(1))).toMatchObject({ queued: 0 })
+      expect(findActiveRunTags).not.toHaveBeenCalled()
     })
   })
 

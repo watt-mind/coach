@@ -189,17 +189,32 @@ function areSeparateRecordings(w1: any, w2: any): boolean {
 }
 
 /**
- * Whether two recordings, also of different sources, are of different sports and one starts after
- * the other ended, such as a warm-up walk before a run. Further apart, a start in a wrong time zone
- * explains the gap as well.
+ * Whether two recordings, also of different sources, are different activities of which one starts
+ * after the other ended, such as a warm-up walk before a run or two short rides. Without another
+ * sport or distance, two clocks that differ explain the gap. Further apart, a start in a wrong time
+ * zone does as well.
  */
 export function areConsecutiveSports(w1: any, w2: any): boolean {
   const gapMs = Math.abs(new Date(w1.date).getTime() - new Date(w2.date).getTime())
   return (
     gapMs <= 30 * 60 * 1000 &&
     (!deduplicationService.areTypesSimilar(w1.type, w2.type) ||
-      isAdaptiveBesidePlain(w1.type, w2.type)) &&
+      isAdaptiveBesidePlain(w1.type, w2.type) ||
+      haveDifferentDistances(w1, w2)) &&
     startsAfterEnd(w1, w2)
+  )
+}
+
+/** Devices measure one route a few percent apart. A distance logged by hand is only a guess. */
+const COPY_DISTANCE_TOLERANCE = 0.05
+
+function haveDifferentDistances(w1: any, w2: any): boolean {
+  if (w1.source === 'manual' || w2.source === 'manual') return false
+  if (!(w1.distanceMeters > 0 && w2.distanceMeters > 0)) return false
+  const longest = Math.max(w1.distanceMeters, w2.distanceMeters)
+  return (
+    Math.abs(w1.distanceMeters - w2.distanceMeters) >
+    Math.max(20, longest * COPY_DISTANCE_TOLERANCE)
   )
 }
 

@@ -176,6 +176,7 @@ export async function runIngestStrava(payload: {
           !areConsecutiveSports(workout, {
             date: activity.start_date,
             durationSec: activity.moving_time,
+            distanceMeters: activity.distance,
             type: activity.sport_type || activity.type
           })
       )

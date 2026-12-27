@@ -1,5 +1,5 @@
 import { prisma } from './db'
-import { dispatchTask } from './task-dispatcher'
+import { dispatchTask, findActiveRunTags } from './task-dispatcher'
 import { auditLogRepository } from './repositories/auditLogRepository'
 import { isWorkoutEligibleForAutomaticInsights } from './automatic-workout-insights'
 import { allowsAutomaticAi } from './ai-consent'
@@ -88,16 +88,49 @@ export async function enqueueWorkoutAnalysis(input: {
   }
 }
 
-export async function enqueueAutomaticWorkoutAnalysesForUser(
-  userId: string,
-  options: { createdBefore?: Date } = {}
-) {
+export async function isAutomaticWorkoutAnalysisEnabled(userId: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { aiAutoAnalyzeWorkouts: true, aiConsentGranted: true }
   })
+  return Boolean(user?.aiAutoAnalyzeWorkouts && allowsAutomaticAi(user))
+}
 
-  if (!user?.aiAutoAnalyzeWorkouts || !allowsAutomaticAi(user)) return { enabled: false, queued: 0 }
+const isUnfinished = (status: string | null) => status === 'PENDING' || status === 'PROCESSING'
+
+/**
+ * Leaves out the unfinished analyses that still have a job. A process that ended between the claim
+ * and the dispatch leaves a claim without one, which nothing else would ever pick up.
+ */
+async function withoutRunningAnalyses<
+  T extends { id: string; aiAnalysisStatus: string | null; updatedAt: Date }
+>(userId: string, workouts: T[]): Promise<T[]> {
+  const tagOf = (workout: T) => `workout:${workout.id}`
+  const quiet = workouts.filter(
+    (workout) =>
+      isUnfinished(workout.aiAnalysisStatus) &&
+      !isAnalysisInProgress(workout.aiAnalysisStatus, workout.updatedAt)
+  )
+  let active = new Set(quiet.map(tagOf))
+  if (quiet.length > 0) {
+    try {
+      active = await findActiveRunTags(userId, [...active])
+    } catch (error) {
+      console.warn('[WorkoutAnalysis] Could not look for the jobs of unfinished analyses', error)
+    }
+  }
+  return workouts.filter(
+    (workout) =>
+      !isUnfinished(workout.aiAnalysisStatus) ||
+      (quiet.includes(workout) && !active.has(tagOf(workout)))
+  )
+}
+
+export async function enqueueAutomaticWorkoutAnalysesForUser(
+  userId: string,
+  options: { createdBefore?: Date } = {}
+) {
+  if (!(await isAutomaticWorkoutAnalysisEnabled(userId))) return { enabled: false, queued: 0 }
 
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const candidates = await prisma.workout.findMany({
@@ -110,18 +143,27 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(
         { aiAnalysisStatus: null },
         { aiAnalysisStatus: 'NOT_STARTED' },
         { aiAnalysisStatus: 'FAILED' },
+        { aiAnalysisStatus: 'PENDING' },
+        { aiAnalysisStatus: 'PROCESSING' },
         // Edited during its first analysis, which was then dropped
         { aiAnalysisStatus: 'OUTDATED', aiAnalysis: null }
       ]
     },
-    select: { id: true, title: true, date: true, type: true, aiAnalysisStatus: true }
+    select: {
+      id: true,
+      title: true,
+      date: true,
+      type: true,
+      aiAnalysisStatus: true,
+      updatedAt: true
+    }
   })
 
   let queued = 0
-  for (const workout of candidates) {
+  for (const workout of await withoutRunningAnalyses(userId, candidates)) {
     if (!isWorkoutEligibleForAutomaticInsights(workout.type)) continue
 
-    if (workout.aiAnalysisStatus === 'FAILED') {
+    if (workout.aiAnalysisStatus === 'FAILED' || isUnfinished(workout.aiAnalysisStatus)) {
       const attempts = await prisma.auditLog.count({
         where: {
           userId,
@@ -137,6 +179,7 @@ export async function enqueueAutomaticWorkoutAnalysesForUser(
       workoutId: workout.id,
       userId,
       currentStatus: workout.aiAnalysisStatus,
+      updatedAt: workout.updatedAt,
       source: 'AUTOMATIC',
       allowReanalysis: workout.aiAnalysisStatus === 'OUTDATED'
     })

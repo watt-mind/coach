@@ -107,6 +107,13 @@ it('still scans for workouts to analyze when it fails', async () => {
   await expect(run()).rejects.toThrow('merge failed')
   expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
 })
+it('only looks for workouts to analyze when deduplication is off', async () => {
+  mocks.analyze.mockResolvedValueOnce({ enabled: true, queued: 1 })
+  expect(await run({ analysisOnly: true })).toMatchObject({ success: true, workoutsDeleted: 0 })
+  expect(mocks.analyze).toHaveBeenCalledExactlyOnceWith('user')
+  expect(mocks.split).not.toHaveBeenCalled()
+  expect(mocks.merge).not.toHaveBeenCalled()
+})
 it('leaves the scan to the next attempt when there is one', async () => {
   mocks.merge.mockRejectedValue(new Error('merge failed'))
   await expect(run({}, 1)).rejects.toThrow('merge failed')

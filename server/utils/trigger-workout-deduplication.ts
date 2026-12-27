@@ -1,16 +1,20 @@
 import { dispatchTask } from './task-dispatcher'
+import { isAutomaticWorkoutAnalysisEnabled } from './workout-analysis-enqueue'
 import { shouldAutoDeduplicateWorkoutsAfterIngestion } from './ingestion-settings'
 
+/**
+ * Returns whether a deduplication was started. The automatic analysis is part of that job, so for
+ * an athlete who switched deduplication off, the job runs with only that part.
+ */
 export async function triggerWorkoutDeduplicationIfEnabled(userId: string): Promise<boolean> {
-  if (!(await shouldAutoDeduplicateWorkoutsAfterIngestion(userId))) {
-    return false
-  }
+  const isEnabled = await shouldAutoDeduplicateWorkoutsAfterIngestion(userId)
+  if (!isEnabled && !(await isAutomaticWorkoutAnalysisEnabled(userId))) return false
 
   // A run that is already going may have read the workouts before the newest arrived, so another
   // one always follows. Imports in quick succession share it.
   await dispatchTask(
     'deduplicate-workouts',
-    { userId, dryRun: false },
+    { userId, dryRun: false, ...(!isEnabled && { analysisOnly: true }) },
     {
       concurrencyKey: userId,
       tags: [`user:${userId}`],
@@ -18,7 +22,7 @@ export async function triggerWorkoutDeduplicationIfEnabled(userId: string): Prom
     }
   )
 
-  return true
+  return isEnabled
 }
 
 /** Starts a deduplication after a sync of one provider that brought workouts. Never fails the sync. */
