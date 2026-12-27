@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   const duration = Math.round(performance.now() - start)
 
-  // For releases (scripts/deploy/release.ts). It never changes the status: this address also
+  // For releases (scripts/deploy/vm/deploy.sh). It never changes the status: this address also
   // decides if the app is up, and a short problem with Redis or storage must not take it down.
   const deep = getQuery(event).deep === '1' ? await getDeepHealth() : undefined
 
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
     commit: process.env.COMMIT_SHA || null,
-    // Which copy of a blue-green deployment answers (scripts/deploy/release.ts).
+    // Which copy of a blue-green deployment answers (scripts/deploy/vm/deploy.sh).
     release: process.env.RELEASE_SERVICE?.match(/-(blue|green)$/)?.[1] ?? null,
     checks: {
       database: {

@@ -11,7 +11,7 @@ on:
         description: Blue-green action (docs/04-guides/deployment.md)
         type: choice
         default: release
-        options: [release, rollback, status, prepare, finish]
+        options: [release, rollback, status]
       no_cache:
         description: Build the image without the cache and replace it (action release only)
         type: boolean
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   # CI and the image build run in parallel. Only the release (moving the branch
-  # tag + triggering Dokploy) is gated on CI, so a red commit is never deployed —
+  # tag + switching the host to it) is gated on CI, so a red commit is never deployed —
   # but the ~10 min Docker build no longer waits ~6 min for CI to finish first.
   ci:
     name: CI
@@ -75,7 +75,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Only the immutable per-commit tag is pushed here. The branch tag
-      # (`develop` / `master`) and `latest` — what Dokploy pulls — are added by
+      # (`develop` / `master`) and `latest` are added by
       # the release job once CI has passed.
       - name: Extract metadata (tags, labels) for Docker
         id: meta
@@ -115,15 +115,15 @@ jobs:
           # failed cache upload must not fail an otherwise good image push.
           cache-to: type=registry,ref=ghcr.io/${{ github.repository }}:buildcache,mode=max,compression=zstd,ignore-error=true
 
-  # Releases through Dokploy. `develop` has moved to the Compose host (release-vm below);
-  # `master` follows once the repository variable AZURE_VM_PROD_DEPLOY_ENABLED is `true`.
+  # Blue-green release on a Docker Compose host over SSH (docs/04-guides/deployment.md). The
+  # runner is GitHub-hosted, so it joins the private network first. The key may only run
+  # scripts/deploy/vm/deploy.sh there.
   release:
-    name: Build and Deploy
+    name: Blue-green release
     needs: [ci, build]
     # The other actions use images that exist already, so they skip CI and the build.
     if: >-
-      !cancelled() &&
-      github.ref == 'refs/heads/master' && vars.AZURE_VM_PROD_DEPLOY_ENABLED != 'true' && (
+      !cancelled() && (
         (needs.ci.result == 'success' && needs.build.result == 'success') ||
         (github.event_name == 'workflow_dispatch' && inputs.action != 'release')
       )
@@ -132,193 +132,6 @@ jobs:
     # One job runs and one waits, and a newer one replaces the one that waits. A
     # push cannot replace a rollback that waits for another push: its own run only
     # starts when that one has ended. `status` only reads, so it stays outside.
-    concurrency:
-      group: release-${{ github.ref }}${{ inputs.action == 'status' && format('-{0}', github.run_id) || '' }}
-      cancel-in-progress: false
-    # NOTE (CW-129): this must be the environment that actually has
-    # DOKPLOY_WEBHOOK_URL configured (Settings > Environments). Environment
-    # secrets do not fall back to another environment by name, so renaming this
-    # from `preview` requires provisioning the secret on the new environment
-    # before merge, or this job fails at the "Trigger Dokploy Deployment" step.
-    # `develop` deploys to `staging` (coach-dev), `master` deploys to `production`.
-    environment: ${{ github.ref == 'refs/heads/master' && 'production' || 'staging' }}
-    permissions:
-      contents: read
-      packages: write
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-      # Blue-green is on for an environment once this variable is set there.
-      # Without it, a push deploys through the webhook as before.
-      RELEASE_CONFIG: ${{ vars.RELEASE_CONFIG }}
-      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || 'release' }}
-
-    steps:
-      - name: Check that blue-green is set up
-        if: env.RELEASE_CONFIG == '' && env.ACTION != 'release'
-        run: |
-          echo "::error::RELEASE_CONFIG is not set for this GitHub environment."
-          exit 1
-
-      - name: Checkout code
-        if: env.RELEASE_CONFIG != ''
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        if: env.RELEASE_CONFIG != ''
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version-file: '.nvmrc'
-
-      - name: Convert the stack (${{ inputs.action }})
-        id: convert
-        if: env.ACTION == 'prepare' || env.ACTION == 'finish'
-        env:
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-        run: |
-          set -euo pipefail
-          # Outside the checkout, so that npm does not install the whole app.
-          TOOL="$(mktemp -d)"
-          cp scripts/deploy/*.ts "${TOOL}/"
-          cd "${TOOL}"
-          echo '{"type":"module"}' > package.json
-          npm install --no-audit --no-fund --ignore-scripts yaml@2.9.0
-          node convert.ts "${ACTION}"
-
-      - name: Blue-green ${{ inputs.action || 'release' }}
-        id: blue-green
-        if: env.RELEASE_CONFIG != '' && contains(fromJSON('["release","rollback","status"]'), env.ACTION)
-        env:
-          DOKPLOY_API_KEY: ${{ secrets.DOKPLOY_API_KEY }}
-        run: |
-          if [ "${ACTION}" = "release" ]; then
-            node scripts/deploy/release.ts release "${GITHUB_SHA}"
-          else
-            node scripts/deploy/release.ts "${ACTION}"
-          fi
-
-      # The weekly image clean-up deletes old commits but keeps named tags, so
-      # these keep the version that serves and the one a rollback needs. The
-      # branch tag stays until `finish`, because the old service runs on it.
-      - name: Tag the active and the previous image
-        # A failed release reports no commit, unless visitors have probably moved.
-        if: ${{ !cancelled() && (steps.blue-green.outputs.commit != '' || steps.convert.outputs.commit != '') }}
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}
-          BRANCH_TAG: ${{ github.ref_name }}
-          IS_MASTER: ${{ github.ref == 'refs/heads/master' }}
-          COMMIT: ${{ steps.blue-green.outputs.commit || steps.convert.outputs.commit }}
-          PREVIOUS: ${{ steps.blue-green.outputs.previous || steps.convert.outputs.previous }}
-          MOVE_BRANCH: ${{ steps.blue-green.outputs.branch || steps.convert.outputs.branch }}
-        run: |
-          set -euo pipefail
-          TAGS=(-t "${IMAGE}:${BRANCH_TAG}-active")
-          if [ "${MOVE_BRANCH}" = "true" ]; then
-            TAGS+=(-t "${IMAGE}:${BRANCH_TAG}")
-            if [ "${IS_MASTER}" = "true" ]; then
-              TAGS+=(-t "${IMAGE}:latest")
-            fi
-          fi
-          docker buildx imagetools create "${TAGS[@]}" "${IMAGE}:sha-${COMMIT}"
-          if [ -n "${PREVIOUS}" ]; then
-            docker buildx imagetools create -t "${IMAGE}:${BRANCH_TAG}-previous" "${IMAGE}:sha-${PREVIOUS}" ||
-              echo "::warning::The previous image is gone, so a rollback needs a new build."
-          fi
-
-      # The runner may open the whole site only if it is public. It runs after the
-      # switch and does not move visitors: Chrome from a data centre is too easily
-      # stopped on the way for that.
-      - name: Open the site in a browser
-        if: >-
-          env.RELEASE_CONFIG != '' && steps.blue-green.outcome == 'success' &&
-          fromJSON(env.RELEASE_CONFIG || '{}').checkMiddlewares == null
-        run: |
-          set -euo pipefail
-          SITE="https://$(jq -r '.hosts[0]' <<< "${RELEASE_CONFIG}")"
-          # Outside the checkout, so that npm does not install the whole app.
-          TOOL="$(mktemp -d)"
-          cp scripts/deploy/browser-check.mjs "${TOOL}/"
-          cd "${TOOL}"
-          npm install --no-audit --no-fund --ignore-scripts playwright-core@1.62.0
-          if ! node browser-check.mjs "${SITE}"; then
-            echo "::error::Visitors already get this version. To go back, run this workflow with the action rollback."
-            exit 1
-          fi
-
-      # Registry-side retag of the image the build job pushed: no layers move.
-      - name: Tag image for ${{ github.ref_name }}
-        if: env.RELEASE_CONFIG == ''
-        env:
-          IMAGE: ghcr.io/${{ github.repository }}
-          SHA_TAG: sha-${{ github.sha }}
-          BRANCH_TAG: ${{ github.ref_name }}
-          IS_MASTER: ${{ github.ref == 'refs/heads/master' }}
-        run: |
-          set -euo pipefail
-          TAGS=(-t "${IMAGE}:${BRANCH_TAG}")
-          if [ "${IS_MASTER}" = "true" ]; then
-            TAGS+=(-t "${IMAGE}:latest")
-          fi
-          docker buildx imagetools create "${TAGS[@]}" "${IMAGE}:${SHA_TAG}"
-          docker buildx imagetools inspect "${IMAGE}:${BRANCH_TAG}" | head -n 5
-
-      - name: Trigger Dokploy Deployment
-        if: env.RELEASE_CONFIG == ''
-        env:
-          DOKPLOY_WEBHOOK: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
-        run: |
-          set -uo pipefail
-          # This used to warn and exit 0 when the secret was missing, which let a
-          # misconfigured environment "succeed" while silently deploying nothing
-          # (CW-129). GitHub environment secrets do not fall back to another
-          # environment, so pointing this job at a different `environment:` (see
-          # above) requires DOKPLOY_WEBHOOK_URL to be provisioned there too — fail
-          # loudly instead of masking that as a no-op.
-          if [ -z "${DOKPLOY_WEBHOOK:-}" ]; then
-            echo "::error::DOKPLOY_WEBHOOK_URL is not set for this job's GitHub environment. Environment secrets are not provisioned — add DOKPLOY_WEBHOOK_URL under Settings > Environments before this workflow can deploy."
-            exit 1
-          fi
-
-          RESPONSE_BODY=$(mktemp)
-          HTTP_CODE=$(curl -sS -X POST \
-            --retry 3 --retry-delay 5 --retry-connrefused \
-            --connect-timeout 10 --max-time 60 \
-            -o "${RESPONSE_BODY}" \
-            -w '%{http_code}' \
-            "${DOKPLOY_WEBHOOK}") || HTTP_CODE="000"
-
-          # A non-2xx response used to pass silently: the image was pushed, nothing
-          # was deployed, and the Discord notification still said "success".
-          case "${HTTP_CODE}" in
-            2??)
-              echo "✅ Dokploy deployment triggered (HTTP ${HTTP_CODE})"
-              ;;
-            *)
-              echo "::error::Dokploy webhook failed (HTTP ${HTTP_CODE}). Image was pushed to ghcr.io but the deployment was NOT triggered."
-              head -c 2000 "${RESPONSE_BODY}" || true
-              exit 1
-              ;;
-          esac
-
-  # Releases to a Docker Compose host over SSH (docs/04-guides/deployment.md). The runner is
-  # GitHub-hosted, so it joins the private network first. The key may only run deploy.sh there.
-  release-vm:
-    name: Deploy to the Compose host
-    needs: [ci, build]
-    if: >-
-      !cancelled() &&
-      (github.ref != 'refs/heads/master' || vars.AZURE_VM_PROD_DEPLOY_ENABLED == 'true') && (
-        (needs.ci.result == 'success' && needs.build.result == 'success') ||
-        (github.event_name == 'workflow_dispatch' && inputs.action != 'release')
-      )
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
     concurrency:
       group: release-${{ github.ref }}${{ inputs.action == 'status' && format('-{0}', github.run_id) || '' }}
       cancel-in-progress: false
@@ -343,10 +156,6 @@ jobs:
           KNOWN_HOSTS: ${{ secrets.VM_DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          case "${ACTION}" in
-            release | rollback | status) ;;
-            *) echo "::error::The action ${ACTION} only exists for Dokploy." && exit 1 ;;
-          esac
           for name in TS_CLIENT_ID TS_SECRET SSH_KEY SSH_HOST KNOWN_HOSTS; do
             if [ -z "${!name}" ]; then
               echo "::error::A secret is missing (${name}). See docs/04-guides/deployment.md."
@@ -388,16 +197,17 @@ jobs:
           exit "${status}"
 
       - name: Log in to GitHub Container Registry
-        if: steps.vm.outputs.commit != ''
+        if: ${{ !cancelled() && steps.vm.outputs.commit != '' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Named tags survive the weekly image clean-up.
+      # Named tags survive the weekly image clean-up. Also after a lost connection: once the host
+      # names the commit, visitors have it.
       - name: Tag the active and the previous image
-        if: steps.vm.outputs.commit != ''
+        if: ${{ !cancelled() && steps.vm.outputs.commit != '' }}
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           BRANCH_TAG: ${{ github.ref_name }}
@@ -434,13 +244,28 @@ jobs:
             exit 1
           fi
 
+      # After the switch, because Chrome from a data centre is easily stopped on the way.
+      - name: Open the site in a browser
+        if: env.VM_SITE_URL != '' && env.ACTION == 'release'
+        run: |
+          set -euo pipefail
+          # Outside the checkout, so that npm does not install the whole app.
+          TOOL="$(mktemp -d)"
+          cp scripts/deploy/browser-check.mjs "${TOOL}/"
+          cd "${TOOL}"
+          npm install --no-audit --no-fund --ignore-scripts playwright-core@1.62.0
+          if ! node browser-check.mjs "${VM_SITE_URL}"; then
+            echo "::error::Visitors already get this version. To go back, run this workflow with the action rollback."
+            exit 1
+          fi
+
   github-release:
     name: GitHub release
-    needs: [release, release-vm]
-    # One of the two release jobs must succeed, so only a version that serves visitors gets
-    # one. A failure here says nothing about the deployment, so it does not turn the run red.
+    needs: release
+    # Only a version that serves visitors gets one. A failure here says nothing about the
+    # deployment, so it does not turn the run red.
     if: >-
-      !cancelled() && (needs.release.result == 'success' || needs.release-vm.result == 'success') &&
+      !cancelled() && needs.release.result == 'success' &&
       github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.action == 'release')
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -466,10 +291,10 @@ jobs:
 
   notify:
     name: Notify
-    needs: [ci, build, release, release-vm]
+    needs: [ci, build, release]
     # Reports build and release outcomes. A CI-only failure skips the release
     # and was never notified before either, so it stays quiet here too.
-    if: always() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (needs.build.result == 'failure' || needs.release.result != 'skipped' || needs.release-vm.result != 'skipped')
+    if: always() && needs.build.result != 'cancelled' && needs.build.result != 'skipped' && (needs.build.result == 'failure' || needs.release.result != 'skipped')
     # GitHub-hosted like the rest (CW-1035). Hosted runners start in seconds, so
     # this 5 s job no longer risks holding the `cancel-in-progress: false`
     # concurrency group and delaying the branch's next deploy (CW-918).
@@ -478,7 +303,7 @@ jobs:
     env:
       DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
-      DEPLOY_STATUS: ${{ (needs.build.result == 'success' && (needs.release.result == 'success' || needs.release-vm.result == 'success')) && 'success' || 'failure' }}
+      DEPLOY_STATUS: ${{ (needs.build.result == 'success' && needs.release.result == 'success') && 'success' || 'failure' }}
     steps:
       - name: Discord Notification
         uses: sarisia/actions-status-discord@eb045afee445dc055c18d3d90bd0f244fd062708 # v1
