@@ -156,6 +156,17 @@ describe('useUserStore Pinia Store', () => {
     }
   )
 
+  it('uses the first cycling FTP in profile order for the ride group', () => {
+    const store = useUserStore()
+    store.profile = {
+      sportSettings: [
+        { types: ['VirtualRide'], ftp: 240 },
+        { types: ['Ride'], ftp: 260 }
+      ]
+    }
+    expect(store.rideFtp).toBe(240)
+  })
+
   it('uses the running FTP for the family even when a trail profile comes first', () => {
     const store = useUserStore()
     store.profile = {

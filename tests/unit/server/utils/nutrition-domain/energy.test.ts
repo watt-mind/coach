@@ -163,7 +163,7 @@ it('uses the resistance model for resistance training', () => {
   expect(estimateWorkoutCalories({ weight: 70, ftp: 220 }, session)).toBe(378)
 })
 
-it('selects the same indoor FTP from the fueling query in either profile order', () => {
+it('uses the first qualifying indoor FTP in fueling query order', () => {
   const rows = [
     { id: 'a', createdAt: new Date(1), types: ['VirtualRide'], ftp: 250, indoorFtp: 240 },
     { id: 'b', createdAt: new Date(0), types: ['VirtualRide'], ftp: 250, indoorFtp: 225 },
@@ -174,6 +174,8 @@ it('selects the same indoor FTP from the fueling query in either profile order',
       Object.entries(row).filter(([field]) => field in FUELING_SPORT_SETTINGS_SELECT)
     )
   )
-  expect(fuelingFtpFor('VirtualRide', 260, selected)).toBe(225)
-  expect(fuelingFtpFor('VirtualRide', 260, selected.reverse())).toBe(225)
+  expect(selected).toEqual(rows)
+  expect(fuelingFtpFor('VirtualRide', 260, selected)).toBe(240)
+  expect(fuelingFtpFor('VirtualRide', 260, selected.reverse())).toBe(230)
+  expect(fuelingFtpFor('VirtualRide', 260, selected.slice(1))).toBe(225)
 })

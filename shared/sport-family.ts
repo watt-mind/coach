@@ -169,6 +169,15 @@ export function findSportProfile<T extends SportProfile>(
 ): T | null {
   const matches = activityType ? sportProfileMatches(settings, activityType) : []
   const family = sportFamily(activityType)
+  // Cycling uses the first qualifying row as a whole, including its indoor FTP and zones.
+  if (family === 'Ride' || (!family && /^(indoor riding|spin(ning)?)$/i.test(activityType ?? ''))) {
+    return (
+      matches.find((profile) => profile.ftp != null || profile.lthr != null) ??
+      matches[0] ??
+      settings.find((profile) => profile.isDefault) ??
+      null
+    )
+  }
   const usesPace =
     family === 'Run' ||
     family === 'Swim' ||
@@ -185,7 +194,6 @@ export function findSportProfile<T extends SportProfile>(
   const rank = (a: T, b: T) =>
     score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
   const match = matches.sort(rank)[0]
-  if (family === 'Ride' && match) return match
   if (match && family && family !== activityType && !match.types?.includes(family)) {
     const plain = settings
       .filter((profile) => !profile.isDefault && profile.types?.includes(family))

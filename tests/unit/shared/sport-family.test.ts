@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import {
+  findSportProfile,
+  SPORT_TYPE_GROUPS,
   selectableSports,
   sportFamily,
   sportProfileMatches,
@@ -239,4 +241,70 @@ it('fills missing trail thresholds without changing custom zones', () => {
   const family = { ...run, ftp: 300, indoorFtp: 250, thresholdPace: 4, lthr: 170 }
   const selected = getSportSettingsForActivity([own, family], 'TrailRun')
   expect(selected).toEqual({ ...own, ftp: 300, thresholdPace: 4, lthr: 170 })
+})
+
+it.each([
+  ...SPORT_TYPE_GROUPS.Ride,
+  'Cycling',
+  'Indoor Cycling',
+  'Virtual Cycling',
+  'Bike',
+  'MTB',
+  'Gravel',
+  'Mountain Bike',
+  'Indoor Riding',
+  'Spinning'
+])('matches the original cycling profile rule for generated %s profiles', (type) => {
+  const variants = [
+    {},
+    { ftp: null, lthr: null },
+    { ftp: 0 },
+    { indoorFtp: 230, powerZones: [{ min: 130, max: 195 }] },
+    { lthr: 165 },
+    { ftp: 245 },
+    { ftp: 260, lthr: 170, indoorFtp: 220 }
+  ]
+  const ride = { id: 'ride', types: ['Ride'], ftp: 270, indoorFtp: 235 }
+  const partial = { id: 'partial', types: [type.slice(0, 3)], lthr: 155 }
+  const otherDefault = { ...fallback, id: 'other', ftp: 265 }
+  for (const first of variants) {
+    for (const second of variants) {
+      const a = { id: 'a', types: [type], ...first }
+      const b = { id: 'b', types: [type, 'Ride'], ...second }
+      const base = [fallback, otherDefault, partial]
+      const sets: {
+        types: string[]
+        ftp?: number | null
+        lthr?: number | null
+        isDefault?: boolean
+      }[][] = [
+        [a, b, ride, ...base],
+        [b, a, ride, ...base],
+        [a, ride, ...base],
+        [ride, ...base],
+        base,
+        [fallback, otherDefault],
+        []
+      ]
+      for (const rows of sets) {
+        const own = rows.filter((row) => !row.isDefault)
+        const exact = own.filter((row) => row.types.includes(type))
+        const family = ['Indoor Riding', 'Spinning'].includes(type)
+          ? []
+          : own.filter((row) => row.types.includes('Ride'))
+        const matches = exact.length
+          ? exact
+          : family.length
+            ? family
+            : own.filter((row) => row.types.some((word) => type.includes(word)))
+        const expected =
+          matches.find((row) => row.ftp != null || row.lthr != null) ??
+          matches[0] ??
+          rows.find((row) => row.isDefault) ??
+          null
+        expect(findSportProfile(rows, type)).toBe(expected)
+        expect(getSportSettingsForActivity(rows, type)).toBe(expected)
+      }
+    }
+  }
 })
