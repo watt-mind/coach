@@ -14,13 +14,15 @@ const TEMPLATE_TRANSACTION = { maxWait: 10_000, timeout: 60_000 }
 
 /** The checked steps of a session. A load that the athlete entered stands over their estimate. */
 function copyStructure(workout: any, sportSettings: any) {
-  const { data } = buildTemplateStructureWriteData({
+  const { data: fromSteps } = buildTemplateStructureWriteData({
     structure: workout.structuredWorkout,
     sportSettings,
     preservePlannedDuration: workout.durationSec,
     syncStatus: 'LOCAL_ONLY',
     workoutType: workout.type
   })
+  // Steps by time give no distance, so the planned one stays
+  const data = { ...fromSteps, distanceMeters: fromSteps.distanceMeters ?? workout.distanceMeters }
   const targeting = {
     ...resolveSportLoadTargeting(withIndoorFtp(sportSettings, workout.type)),
     workoutType: workout.type

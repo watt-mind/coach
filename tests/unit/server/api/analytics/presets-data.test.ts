@@ -333,6 +333,29 @@ describe('analytics presets data', () => {
     expect(chart.datasets.every((set: any) => set.data[0] === 0)).toBe(true)
   })
 
+  it.each([
+    ['weekly-power-zones', 'powerZones', 'powerZoneTimes'],
+    ['weekly-hr-zones', 'hrZones', 'hrZoneTimes']
+  ])('takes recorded zone times in %s and none from an average', async (mode, key, times) => {
+    mocks.settings.mockResolvedValue({
+      [key]: [
+        { name: 'Low', min: 0, max: 200 },
+        { name: 'High', min: 201, max: 400 }
+      ]
+    })
+    mocks.workouts.mockResolvedValue([
+      workout('average', { durationSec: 3600, averageWatts: 250, averageHr: 250 }),
+      workout('recorded', { durationSec: 3600, averageWatts: 250, averageHr: 250 }),
+      workout('other-zones', { durationSec: 3600 })
+    ])
+    mocks.streams.set('recorded', { [times]: [1800, 900] } as any)
+    mocks.streams.set('other-zones', { [times]: [1800, 900, 900] } as any)
+
+    const chart = await run('power-duration', { mode })
+
+    expect(chart.datasets.map((set: any) => set.data[0])).toEqual([0.5, 0.25])
+  })
+
   it('invents no threshold pace', async () => {
     mocks.runSettings.mockResolvedValue({ thresholdPace: null })
 

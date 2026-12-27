@@ -1416,7 +1416,8 @@
       const workouts: any[] = await ($fetch as any)('/api/planned-workouts', {
         query: {
           startDate: start.toISOString(),
-          endDate: end.toISOString()
+          endDate: end.toISOString(),
+          withoutStructure: true
         }
       })
       if (request !== workoutsRequest) return

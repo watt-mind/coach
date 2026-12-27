@@ -103,8 +103,16 @@ function rollingAverage(
   for (let i = 0; i < values.length; i++) {
     add(i, 1)
     while (start < i && times[start]! <= times[i]! - windowSeconds) add(start++, -1)
+    // The oldest sample can reach back past the window; only its part inside counts
+    const oldest = values[start] ?? null
+    const outside =
+      oldest === null
+        ? 0
+        : Math.max(0, (covered[start] ?? 0) - (times[start]! - times[i]! + windowSeconds))
     // Whole seconds, so that what is subtracted again leaves no rounding dust behind.
-    if (total > 0.5) result[i] = Math.round(sum / total)
+    if (total - outside > 0.5) {
+      result[i] = Math.round((sum - (oldest ?? 0) * outside) / (total - outside))
+    }
   }
 
   return result

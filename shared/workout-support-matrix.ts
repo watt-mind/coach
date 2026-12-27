@@ -503,3 +503,14 @@ export function validateCanonicalForDestination(
 
   return issues
 }
+
+/** Whether the FTP of a profile is one of another sport: not the general one, nor shared with rides. */
+export function hasOwnFtp(
+  profile: { isDefault?: boolean; types?: string[] } | null | undefined
+): boolean {
+  return Boolean(
+    profile &&
+    !profile.isDefault &&
+    !profile.types?.some((type) => namedWorkoutSport(type) === 'ride')
+  )
+}
