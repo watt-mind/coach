@@ -1,3 +1,4 @@
+import { athleteWeek } from '../../fixtures/athlete-week'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   generateCoachAnalysis,
@@ -34,6 +35,20 @@ vi.mock('../../../../server/utils/ai-operation-settings', () => ({
 }))
 
 describe('Gemini Utility & Prompt Formatters', () => {
+  it('keeps manual zero load in both summaries and leaves a missing comparison unknown', () => {
+    const { ride, timezone } = athleteWeek
+    expect(buildWorkoutSummary([ride], timezone)).toContain('**TSS**: 0')
+    expect(buildConciseWorkoutSummary([ride], timezone)).toContain('TSS: 0')
+    const missing = {
+      ...ride,
+      tss: null,
+      trainingLoad: null,
+      trimp: null,
+      plannedWorkout: { title: 'Tempo', tss: 60 }
+    }
+    expect(buildWorkoutSummary([missing], timezone)).not.toContain('Actual: 0, -60')
+  })
+
   it('writes run cadence in steps per minute in buildWorkoutSummary', () => {
     const workout = { date: new Date('2026-03-10T10:00:00Z'), durationSec: 3600 }
     const summary = buildWorkoutSummary(

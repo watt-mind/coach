@@ -1,4 +1,4 @@
-import { getStressScore, getStressScoreUnit } from '../../shared/training-load'
+import { getEffectiveTss, getStressScoreUnit } from '../../shared/training-load'
 import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import fs from 'node:fs'
@@ -1096,10 +1096,8 @@ export function buildWorkoutSummary(
       if (w.maxCadence) lines.push(`- **Max Cadence**: ${cadence(w.maxCadence)}`)
 
       // Training load & intensity
-      if (w.tss) lines.push(`- **TSS**: ${Math.round(w.tss)}`)
-      if (w.trainingLoad) lines.push(`- **Training Load**: ${Math.round(w.trainingLoad)}`)
-      if (!w.tss && !w.trainingLoad && getStressScore(w) > 0)
-        lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(getStressScore(w))}`)
+      const load = getEffectiveTss(w)
+      if (load != null) lines.push(`- **${getStressScoreUnit(w)}**: ${Math.round(load)}`)
       if (w.intensity) lines.push(`- **Intensity Factor**: ${w.intensity.toFixed(2)}`)
       const { calories, kilojoules } = readWorkoutEnergy(w)
       if (kilojoules) lines.push(`- **Mechanical Work**: ${kilojoules} kJ`)
@@ -1272,9 +1270,11 @@ export function buildWorkoutSummary(
             `- **Duration**: ${plannedDur}m (Actual: ${actualDur}m, ${diff > 0 ? '+' : ''}${diff}m)`
           )
         }
-        if (!isLeg && w.plannedWorkout.tss) {
+        if (!isLeg && w.plannedWorkout.tss && load == null) {
+          lines.push(`- **TSS**: ${Math.round(w.plannedWorkout.tss)} (Actual: unknown)`)
+        } else if (!isLeg && w.plannedWorkout.tss && load != null) {
           const plannedTSS = Math.round(w.plannedWorkout.tss)
-          const actualTSS = Math.round(getStressScore(w))
+          const actualTSS = Math.round(load)
           const diff = actualTSS - plannedTSS
           lines.push(
             getStressScoreUnit(w) === 'TRIMP'
@@ -1323,8 +1323,8 @@ export function buildConciseWorkoutSummary(workouts: any[], timezone?: string): 
         : formatDateUTC(w.date, 'MMM d')
       const duration = Math.round(w.durationSec / 60)
       const intensity = w.intensity ? ` (IF: ${w.intensity.toFixed(2)})` : ''
-      const load = getStressScore(w)
-      const tss = load > 0 ? ` ${getStressScoreUnit(w)}: ${Math.round(load)}` : ''
+      const load = getEffectiveTss(w)
+      const tss = load != null ? ` ${getStressScoreUnit(w)}: ${Math.round(load)}` : ''
       const power = w.averageWatts ? ` ${w.averageWatts}W` : ''
 
       return `${idx + 1}. ${dateStr}: ${w.type} - ${w.title} [${duration}m${tss}${intensity}${power}]`
