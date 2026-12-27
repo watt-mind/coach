@@ -108,6 +108,13 @@ describe('day bounds', () => {
     expect(getStartOfDaysAgoUTC(zone, 6, new Date('2027-09-11T15:00Z'))).toEqual(first)
   })
 
+  it('includes both occurrences of the last hour before the clocks go back', () => {
+    const zone = 'America/Santiago'
+    const last = new Date('2027-04-04T03:59:59.999Z')
+    expect(getEndOfLocalDateUTC(zone, '2027-04-03')).toEqual(last)
+    expect(getEndOfDayUTC(zone, new Date('2027-04-04T03:30Z'))).toEqual(last)
+  })
+
   it('keeps DST-aware bounds for a valid timezone', () => {
     expect(getStartOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-28T23:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-29T21:59:59.999Z')

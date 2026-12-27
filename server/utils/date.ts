@@ -1,5 +1,5 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { endOfDay, startOfYear } from 'date-fns'
+import { startOfYear } from 'date-fns'
 import { prisma } from './db'
 import { startOfWeekUtc } from '../../shared/calendar-week'
 import { calendarDaysBetween } from '../../shared/event-dates'
@@ -56,17 +56,7 @@ export function getStartOfDayUTC(timezone: string, date: Date = new Date()): Dat
  * Get the end of the day in UTC for a specific timezone.
  */
 export function getEndOfDayUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const zonedEnd = endOfDay(zonedDate)
-    const result = fromZonedTime(zonedEnd, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    console.warn(`[DateUtil] Invalid timezone '${timezone}', falling back to UTC`)
-    return new Date(new Date(date).setUTCHours(23, 59, 59, 999))
-  }
+  return getEndOfLocalDateUTC(timezone, formatUserDate(date, timezone))
 }
 
 /**
@@ -470,16 +460,10 @@ export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date 
  * representing the end of that day in the user's timezone.
  */
 export function getEndOfLocalDateUTC(timezone: string, dateStr: string): Date {
-  try {
-    const result = fromZonedTime(`${dateStr}T23:59:59.999`, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
-      throw new RangeError('Invalid time value')
-    }
-    return result
-  } catch (e) {
-    return new Date(`${dateStr}T23:59:59.999Z`)
-  }
+  const day = parseCalendarDate(dateStr)
+  if (!day) return new Date(Number.NaN)
+  const tomorrow = formatDateUTC(shiftUtcCalendarDate(day, 1))
+  return new Date(getStartOfLocalDateUTC(timezone, tomorrow).getTime() - 1)
 }
 
 /** When something entered now for a calendar day (UTC midnight) happened: this time on that day. */
