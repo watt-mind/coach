@@ -20,6 +20,7 @@ vi.mock('../../../../../server/utils/db', () => {
     $transaction: (run: any) => run(prisma),
     $executeRaw: vi.fn(),
     $queryRaw: vi.fn(),
+    user: { findUnique: vi.fn() },
     workout: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn() },
     metricHistory: {
       create: vi.fn(),
@@ -200,6 +201,34 @@ describe('thresholdDetectionService', () => {
         (p) => p.duration === THRESHOLD_PACE_PEAK_DURATION_SEC
       )
     ).toBeUndefined()
+  })
+
+  it.each([
+    ['writes nothing when the athlete raised the FTP past it meanwhile', 285, null],
+    ['compares with the value the athlete has by now', 260, 260]
+  ])('%s', async (_name, stored, oldValue) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({ ftp: stored } as any)
+
+    await thresholdDetectionService.createThresholdRecommendation(
+      'user-1',
+      'workout-1',
+      'FTP',
+      250,
+      266,
+      280,
+      null,
+      new Date('2026-03-01T10:00:00Z'),
+      undefined,
+      true
+    )
+
+    const written = vi.mocked(prisma.recommendation.create).mock.calls
+    if (oldValue === null) {
+      expect(written).toHaveLength(0)
+      expect(prisma.metricHistory.create).not.toHaveBeenCalled()
+    } else {
+      expect((written[0]![0] as any).data.history).toMatchObject({ oldValue, newValue: 266 })
+    }
   })
 
   it('logs FTP history on the triggering workout date and stores the sport profile', async () => {
@@ -1831,6 +1860,11 @@ describe('thresholdDetectionService', () => {
 
   describe('createThresholdRecommendation copy', () => {
     const workoutDate = new Date('2025-03-01T06:00:00Z')
+
+    // The copy compares with the stored value: none here, so the passed one stands.
+    beforeEach(() => {
+      vi.mocked(sportSettingsRepository.getDefault).mockReset()
+    })
 
     /** Runs the recommendation and returns the `{ title, description }` written. */
     async function recommendationCopy(options: {

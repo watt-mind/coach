@@ -202,6 +202,17 @@ describe('exportNutritionToIntervals (CW-1188)', () => {
     expect([...db.exports.values()][0].sent).toEqual({ kcalConsumed: 2300, protein: 120 })
   })
 
+  it('sends a value again that the answer did not confirm', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    put.mockImplementationOnce(async (integration: any, date: string, values: any) =>
+      applyPut(integration, date, { kcalConsumed: values.kcalConsumed })
+    )
+    log(2100, 250)
+    expect(await exportNutritionToIntervals()).toMatchObject({ days: 0, failed: 1 })
+    expect(await exportNutritionToIntervals()).toMatchObject({ days: 1, failed: 0 })
+    expect(remote.puts[1]).toEqual([DATE, { carbohydrates: 250 }])
+  })
+
   it('sends the other days when Intervals.icu refuses one', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     log(2100)

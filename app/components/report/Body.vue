@@ -89,7 +89,7 @@
       </template>
 
       <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div v-if="analysis.metrics_summary.total_duration_minutes" class="text-center">
+        <div v-if="analysis.metrics_summary.total_duration_minutes != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.total_duration_minutes) }}
           </div>
@@ -98,7 +98,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.total_tss" class="text-center">
+        <div v-if="analysis.metrics_summary.total_tss != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.total_tss) }}
           </div>
@@ -125,7 +125,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.total_distance_km" class="text-center">
+        <div v-if="analysis.metrics_summary.total_distance_km != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatDistance(analysis.metrics_summary.total_distance_km * 1000) }}
           </div>
@@ -134,7 +134,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.total_calories" class="text-center">
+        <div v-if="analysis.metrics_summary.total_calories != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.total_calories) }}
           </div>
@@ -143,7 +143,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.avg_protein_g" class="text-center">
+        <div v-if="analysis.metrics_summary.avg_protein_g != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.avg_protein_g) }} g
           </div>
@@ -152,7 +152,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.avg_carbs_g" class="text-center">
+        <div v-if="analysis.metrics_summary.avg_carbs_g != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.avg_carbs_g) }} g
           </div>
@@ -161,7 +161,7 @@
           </div>
         </div>
 
-        <div v-if="analysis.metrics_summary.avg_fat_g" class="text-center">
+        <div v-if="analysis.metrics_summary.avg_fat_g != null" class="text-center">
           <div class="text-2xl font-semibold text-primary">
             {{ formatNumber(analysis.metrics_summary.avg_fat_g) }} g
           </div>

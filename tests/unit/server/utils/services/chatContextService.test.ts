@@ -259,4 +259,43 @@ describe('chatContextService', () => {
       })
     }
   )
+
+  it('lists subjective and resting values and a recovery of zero', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(wellnessRepository.getForUser).mockResolvedValueOnce([
+      {
+        date: new Date('2026-03-10T00:00:00Z'),
+        recoveryScore: 0,
+        restingHr: 55,
+        fatigue: 8,
+        mood: 3
+      }
+    ] as any)
+
+    const { context } = await buildAthleteContext(userId)
+
+    expect(context).toContain('Recovery: 0% | Resting HR: 55 bpm')
+    expect(context).toContain('Fatigue: 8/10 (Extreme) | Mood: 3/10 (Grumpy)')
+  })
+
+  it('takes the HRV4Training baseline from the last 30 days only', async () => {
+    const { wellnessRepository } =
+      await import('../../../../../server/utils/repositories/wellnessRepository')
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-30T12:00:00Z') })
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({ name: 'A', timezone: 'UTC' } as any)
+    vi.mocked(prisma.integration.findUnique).mockResolvedValue({
+      settings: { readinessScale: 'HRV4TRAINING' }
+    } as any)
+
+    await buildAthleteContext(userId)
+    vi.useRealTimers()
+
+    expect(vi.mocked(wellnessRepository.getForUser).mock.calls[0]![1]).toMatchObject({
+      startDate: new Date('2026-03-01T00:00:00Z'),
+      endDate: new Date('2026-03-30T00:00:00Z')
+    })
+    vi.mocked(prisma.integration.findUnique).mockReset()
+  })
 })

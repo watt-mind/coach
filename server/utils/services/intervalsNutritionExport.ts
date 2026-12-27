@@ -137,6 +137,17 @@ async function exportForUser(integration: Integration): Promise<{ sent: number; 
           fields: FIELDS.filter((field) => !sameNumber(confirmed[field], logged[field]))
         })
       }
+      // An answer that lacks a sent value, or still has a cleared one, confirms nothing.
+      const isUnconfirmed = FIELDS.some((field) => {
+        if (update[field] === undefined) return false
+        if (update[field] !== CLEAR) return answer[field] === undefined
+        return current[field] !== undefined && sameNumber(answer[field], current[field])
+      })
+      if (isUnconfirmed) {
+        await save(date, { logged: null, sent: confirmed, pending: logged })
+        result.failed++
+        continue
+      }
       await save(date, { logged, sent: confirmed, pending: {} })
       result.sent++
     } catch (error) {
