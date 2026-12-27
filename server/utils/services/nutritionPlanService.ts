@@ -178,7 +178,7 @@ function isMealAsSeen(meal: any, seenMeals: SeenMeal[]) {
 }
 
 /** The window of these sessions under this key, or under the one it has now. */
-function windowOfSessions(windows: any[], key: string, sessionIds: string[]) {
+export function windowOfSessions(windows: any[], key: string, sessionIds: string[]) {
   const type = key.split(/[#:]/)[0]
   const own = windows.filter((window) => {
     if (window.type !== type) return false
@@ -893,18 +893,28 @@ export const nutritionPlanService = {
     }
   },
 
-  /** The sessions of the workout window that has this key, or this bare type, now. */
-  async workoutIdsOfWindow(userId: string, date: Date, key: string): Promise<string[]> {
-    if (key.startsWith('DAILY_BASE')) return []
+  /** The stored windows of a day, or the computed ones when the stored ones lack the wanted one. */
+  async dayWindowsWith(
+    userId: string,
+    date: Date,
+    findWanted: (windows: any[]) => unknown
+  ): Promise<any[]> {
     const dayStartUtc = toDayStartUtc(date)
     const nutrition = await prisma.nutrition.findUnique({
       where: { userId_date: { userId, date: dayStartUtc } }
     })
-    const windowIn = (plan: any) =>
-      Array.isArray(plan?.windows) ? findDayWindow(plan.windows, key) : undefined
-    return windowWorkoutIds(
-      windowIn(nutrition?.fuelingPlan) ?? windowIn(await this.getLivePlan(userId, dayStartUtc))
-    )
+    const windows = (nutrition?.fuelingPlan as any)?.windows
+    const stored: any[] = Array.isArray(windows) ? windows : []
+    if (findWanted(stored)) return stored
+    const livePlan = await this.getLivePlan(userId, dayStartUtc)
+    return livePlan?.windows?.length ? livePlan.windows : stored
+  },
+
+  /** The sessions of the workout window that has this key, or this bare type, now. */
+  async workoutIdsOfWindow(userId: string, date: Date, key: string): Promise<string[]> {
+    if (key.startsWith('DAILY_BASE')) return []
+    const find = (windows: any[]) => findDayWindow(windows, key)
+    return windowWorkoutIds(find(await this.dayWindowsWith(userId, date, find)))
   },
 
   async lockMeal(
@@ -922,8 +932,8 @@ export const nutritionPlanService = {
        * was chosen or changed since is not written over. Older clients do not send it.
        */
       seenMeals?: SeenMeal[]
-      /** Checks the weekly plan with the meals of the day for an action approved earlier. */
-      refuseIfChanged?: (plan: any) => { error: string } | null
+      /** Checks the meals and the windows of the day for an action approved earlier. */
+      refuseIfChanged?: (day: { meals: any[]; windows: any[] }) => { error: string } | null
     }
   ) {
     const timezone = await getUserTimezone(userId)
@@ -997,6 +1007,12 @@ export const nutritionPlanService = {
       // The sessions changed since the window was offered. A past day is only recorded, but not for
       // another session than the one the meal was chosen for.
       const isRefused = sessionIds.length > 0 || dayStartUtc >= getUserLocalDate(timezone)
+      if (!window && dayWindows.length === 0 && sessionIds.length > 0) {
+        throw createError({
+          statusCode: 409,
+          message: `The workout of this ${key} window could not be found in the plan of the day. Nothing was saved. Try again, or ask for new meal recommendations.`
+        })
+      }
       if (!window && dayWindows.length > 0 && isRefused) {
         throw createError({
           statusCode: 409,
@@ -1014,7 +1030,11 @@ export const nutritionPlanService = {
     const dayMeals: any[] = (plan.meals || []).filter((meal) => toDateKey(meal.date) === dateKey)
     if (options?.refuseIfChanged) {
       // Read after `dayMeals`: a change from here on fails the write below.
-      const refusal = options.refuseIfChanged(await this.findPlanForDate(userId, dayStartUtc))
+      const current = await this.findPlanForDate(userId, dayStartUtc)
+      const refusal = options.refuseIfChanged({
+        meals: current?.meals ?? [],
+        windows: dayWindows
+      })
       if (refusal) throw createError({ statusCode: 409, message: refusal.error })
     }
     const onlyUnchanged = Boolean(options?.seenMeals || options?.refuseIfChanged)

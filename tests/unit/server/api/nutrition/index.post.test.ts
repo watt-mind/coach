@@ -436,6 +436,43 @@ describe('POST /api/nutrition meal bucketing', () => {
     expect(data).toMatchObject({ calories: 1300, carbs: 20, protein: 60, waterMl: 1900 })
   })
 
+  describe('with a request ID', () => {
+    const snack = (name: string, id: string) => ({ ...item(name, '16:00'), meal: 'SNACK', id })
+    const first = {
+      requestId: 'upload-1',
+      items: [snack('Bar', '11111111-1111-4111-8111-111111111111')],
+      calories: 1800
+    }
+    const second = { items: [snack('Gel', '22222222-2222-4222-8222-222222222222')] }
+
+    it('applies a repeated upload once', async () => {
+      scalarDay()
+      await post(first)
+      await post({ ...second, rawJson: { app: 'diary' } })
+      const data = await post(first)
+      expect(data.snacks).toHaveLength(2)
+      expect(data.calories).toBe(1900)
+      expect(data.rawJson).toMatchObject({ app: 'diary' })
+    })
+
+    it.each(['upload-1', 'upload-2'])('still lowers a total under %s', async (requestId) => {
+      scalarDay()
+      await post(first)
+      await expect(post({ ...first, requestId, calories: 1500 })).resolves.toMatchObject({
+        calories: 1500
+      })
+    })
+
+    it.each([undefined, 7, ''])('works as before with %j', async (requestId) => {
+      scalarDay()
+      await post({ ...first, requestId })
+      await post(second)
+      const data = await post({ ...first, requestId })
+      expect(data.calories).toBe(1800)
+      expect(data.rawJson).toBeNull()
+    })
+  })
+
   it('keeps stored water on a later macros-only upload', async () => {
     scalarDay()
     await post({ waterMl: 1500 })

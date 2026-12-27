@@ -1,5 +1,5 @@
 import { journeyEventKind } from '../../../shared/journey-events'
-import { getCalendarNoteDisplayEndDate } from '../calendar-notes'
+import { calendarNotesBetween, getCalendarNoteDisplayEndDate, isNoteSince } from '../calendar-notes'
 import { prisma } from '../db'
 import { wellnessRepository } from '../repositories/wellnessRepository'
 import {
@@ -287,7 +287,6 @@ export async function getWellnessEventOverlaysForUser(
     loggedEventsTimezone?: string
   }
 ) {
-  const firstDay = startOfUtcDay(options.startDate)
   const [wellnessEntries, calendarNotes] = await Promise.all([
     wellnessRepository.getForUser(userId, {
       startDate: options.startDate,
@@ -304,16 +303,7 @@ export async function getWellnessEventOverlaysForUser(
     prisma.calendarNote.findMany({
       where: {
         userId,
-        AND: [
-          { startDate: { lte: options.endDate } },
-          {
-            // A note without an end lasts one day.
-            OR: [
-              { endDate: null, startDate: { gte: firstDay } },
-              { endDate: { gte: options.startDate } }
-            ]
-          }
-        ]
+        ...calendarNotesBetween(options.startDate, options.endDate)
       },
       orderBy: { startDate: 'asc' },
       select: {
@@ -331,11 +321,7 @@ export async function getWellnessEventOverlaysForUser(
 
   const overlays = buildWellnessEventOverlays({
     wellnessEntries,
-    // The stored end of an Intervals.icu note can be the day after its last one.
-    calendarNotes: calendarNotes.filter((note) => {
-      const lastDay = getCalendarNoteDisplayEndDate(note)
-      return lastDay ? lastDay >= options.startDate : note.startDate >= firstDay
-    })
+    calendarNotes: calendarNotes.filter((note) => isNoteSince(note, options.startDate))
   })
   if (!options.loggedEventsTimezone) return overlays
 

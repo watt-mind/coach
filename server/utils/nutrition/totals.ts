@@ -236,6 +236,26 @@ function lastSyncedWaterMl(rawJson: any): number {
 }
 
 /**
+ * The part of the stored water total that no logged item explains: a synced or uploaded total. Food
+ * logged on top leaves it as it is.
+ */
+export function waterBeyondItems(day: Record<string, any>): number {
+  const total = toNumber(day.waterMl)
+  const syncedMl = lastSyncedWaterMl(day.rawJson)
+  if (syncedMl > 0 && total === mergeSyncedWaterMl(syncedMl, day)) return syncedMl
+  return Math.max(0, total - Math.round(recalculateNutritionTotals(day).waterMl))
+}
+
+/** The fluid of each logged food that counts towards the water total, in no particular order. */
+export function fluidsInFood(day: Record<string, any>): number[] {
+  const isCoveredBySetTotal = coveredBySetTotal(day)
+  return MEAL_KEYS.flatMap((meal) => (day[meal] as any[]) || [])
+    .filter((item) => item?.entryType !== 'HYDRATION' && !isCoveredBySetTotal(item))
+    .map((item) => getItemHydrationContributionMl(item || {}))
+    .filter((ml) => ml > 0)
+}
+
+/**
  * Day totals after logged items were added, edited or deleted. A stored total can hold more than
  * its items (a sync or an API upload without items); that surplus is kept, per field.
  */
