@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "Define your weekly rhythm to help the AI Coach plan your workouts effectively.",
   "availability_header_title": "Training schedule",
+  "availability_load_failed": "Your training schedule could not be loaded.",
   "athlete_title": "Athlete profile",
   "athlete_toast_copied_title": "Copied",
   "athlete_toast_copied_description": "Share link copied to clipboard.",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "Missing value",
   "measurements_toast_save_failed_desc": "Could not save measurement.",
   "measurements_toast_save_failed_title": "Save failed",
+  "measurements_toast_skipped_time_desc": "This time does not exist on that day: the clocks skip it.",
   "measurements_toast_update_failed_desc": "Could not update measurement.",
   "measurements_toast_update_failed_title": "Update failed",
   "measurements_toast_updated_desc": "The measurement has been updated.",

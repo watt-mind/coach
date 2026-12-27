@@ -554,6 +554,7 @@
   "log_description": "Aggiungi un allenamento che non è stato registrato da un dispositivo o da un'app.",
   "log_future_day": "Scegli oggi o un giorno precedente.",
   "log_created": "Attività registrata",
+  "log_skipped_time": "Quest'ora non esiste in quel giorno: gli orologi la saltano.",
   "editor_estimate": "Stima",
   "editor_estimate_basis": "In base alla durata ({type}).",
   "editor_intervals_tags": "Tag di Intervals",

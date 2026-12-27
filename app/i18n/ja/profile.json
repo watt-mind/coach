@@ -1,6 +1,7 @@
 {
   "availability_header_desc": "毎週のリズムを定義して、AI コーチがワークアウトを効果的に計画できるようにします。",
   "availability_header_title": "トレーニングスケジュール",
+  "availability_load_failed": "トレーニングスケジュールを読み込めませんでした。",
   "athlete_title": "アスリートプロフィール",
   "athlete_toast_copied_title": "コピーしました",
   "athlete_toast_copied_description": "共有リンクをコピーしました。",
@@ -234,6 +235,7 @@
   "measurements_toast_missing_value_title": "値がありません",
   "measurements_toast_save_failed_desc": "測定値を保存できませんでした。",
   "measurements_toast_save_failed_title": "保存に失敗しました",
+  "measurements_toast_skipped_time_desc": "この日のこの時刻は存在しません（時計が飛ばします）。",
   "measurements_toast_update_failed_desc": "測定値を更新できませんでした。",
   "measurements_toast_update_failed_title": "更新に失敗しました",
   "measurements_toast_updated_desc": "測定値が更新されました。",

@@ -2,6 +2,7 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import PlanSettingsForm from '../../../../../app/components/plans/PlanSettingsForm.vue'
@@ -117,5 +118,20 @@ describe('PlanSettingsForm (CW-1218)', () => {
     const { vm } = await mountForm()
     vm.volumeHours = ''
     expect(vm.isValid).toBe(false)
+  })
+
+  it('locks the fields while the settings are saved', async () => {
+    const pending = Promise.withResolvers<unknown>()
+    vi.stubGlobal('$fetch', () => pending.promise)
+    const wrapper = await mountSuspended(PlanSettingsForm, { props: { plan } })
+    const saving = (wrapper.vm as any).save(false)
+    await nextTick()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('fieldset').find('textarea').exists()).toBe(true)
+
+    pending.resolve({})
+    await saving
+    await nextTick()
+    expect(wrapper.get('fieldset').attributes('disabled')).toBeUndefined()
   })
 })

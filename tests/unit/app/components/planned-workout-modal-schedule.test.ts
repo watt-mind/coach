@@ -167,3 +167,23 @@ describe('note dialogs', () => {
     expect(wrapper.html()).not.toContain('modal_delete_desc')
   })
 })
+
+describe('planned workout modal activity lookup', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('tells a failed lookup from a day without workouts, and tries again', async () => {
+    let offline = true
+    vi.stubGlobal('$fetch', async () => {
+      if (offline) throw new Error('offline')
+      return []
+    })
+    const wrapper = await mountModal()
+    const vm = wrapper.vm as any
+    await vm.fetchAvailableWorkouts()
+    expect(vm.workoutsFailed).toBe(true)
+
+    offline = false
+    await vm.fetchAvailableWorkouts()
+    expect(vm.workoutsFailed).toBe(false)
+  })
+})

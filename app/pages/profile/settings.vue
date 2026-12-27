@@ -65,12 +65,29 @@
                 </p>
               </template>
 
-              <SettingsAvailabilitySettings
-                v-if="availability"
-                :initial-availability="availability"
-                :loading="savingAvailability"
-                @save="handleAvailabilitySave"
-              />
+              <!-- Saving reloads the schedule, which would replace later edits. -->
+              <fieldset v-if="availability" :disabled="savingAvailability" class="min-w-0">
+                <SettingsAvailabilitySettings
+                  :initial-availability="availability"
+                  :loading="savingAvailability"
+                  @save="handleAvailabilitySave"
+                />
+              </fieldset>
+              <div v-else-if="availabilityStatus === 'error'" class="p-4 sm:p-6 space-y-3">
+                <p class="text-sm text-muted">{{ t('availability_load_failed') }}</p>
+                <UButton
+                  data-testid="availability-retry"
+                  color="neutral"
+                  variant="outline"
+                  @click="
+                    () => {
+                      void refreshAvailability()
+                    }
+                  "
+                >
+                  {{ $t({ key: 'retry', ns: 'common' }) }}
+                </UButton>
+              </div>
               <div v-else class="p-4 sm:p-6 space-y-4">
                 <div
                   v-for="i in 7"
@@ -480,7 +497,7 @@
 
   // Fetch availability, profile, and nutrition settings in parallel
   const [
-    { data: availability, refresh: refreshAvailability },
+    { data: availability, status: availabilityStatus, refresh: refreshAvailability },
     { data: profileData, refresh: refreshProfile },
     { data: nutritionData, refresh: refreshNutrition }
   ] = await Promise.all([

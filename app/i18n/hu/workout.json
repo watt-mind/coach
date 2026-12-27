@@ -554,6 +554,7 @@
   "log_description": "Adj hozzá egy edzést, amelyet nem rögzített eszköz vagy alkalmazás.",
   "log_future_day": "Válaszd a mai vagy egy korábbi napot.",
   "log_created": "Tevékenység rögzítve",
+  "log_skipped_time": "Ez az időpont azon a napon nem létezik: az óraátállítás átugorja.",
   "editor_estimate": "Becslés",
   "editor_estimate_basis": "A tevékenység ({type}) időtartama alapján.",
   "editor_intervals_tags": "Intervals-címkék",

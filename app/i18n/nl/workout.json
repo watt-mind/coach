@@ -554,6 +554,7 @@
   "log_description": "Voeg een training toe die niet door een apparaat of app is geregistreerd.",
   "log_future_day": "Kies vandaag of een eerdere dag.",
   "log_created": "Activiteit vastgelegd",
+  "log_skipped_time": "Deze tijd bestaat niet op die dag: de klok slaat hem over.",
   "editor_estimate": "Schatten",
   "editor_estimate_basis": "Op basis van de duur ({type}).",
   "editor_intervals_tags": "Intervals-tags",

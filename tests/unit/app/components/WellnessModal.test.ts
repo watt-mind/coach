@@ -377,3 +377,29 @@ describe('WellnessModal editor, trends and advice', () => {
     expect(wrapper.text()).not.toContain('wellness_modal_rec_good')
   })
 })
+
+describe('WellnessModal extras', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(['/trend', '/definitions'])('keeps the day when %s fails', async (failing) => {
+    vi.stubGlobal('$fetch', async (url: string) => {
+      if (url.includes(failing)) throw new Error('offline')
+      if (url.includes('/trend') || url.includes('/definitions')) return []
+      return { id: 'day', mood: 7 }
+    })
+    const wrapper = await mountSuspended(WellnessModal, {
+      props: { open: true, date: new Date('2026-01-02T00:00:00Z') },
+      global: {
+        stubs: { UModal: { template: '<div><slot name="body" /><slot name="footer" /></div>' } }
+      }
+    })
+    await flushPromises()
+
+    expect((wrapper.vm as any).wellnessData?.id).toBe('day')
+    expect((wrapper.vm as any).fetchError).toBeNull()
+    expect(wrapper.text()).toContain('wellness_modal_insights')
+    wrapper.unmount()
+  })
+})

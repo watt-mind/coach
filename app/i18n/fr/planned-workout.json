@@ -563,6 +563,7 @@
   "detail_garmin_no_exercises": "Les séances composées d’une liste d’exercices ne peuvent pas être envoyées à Garmin.",
   "modal_undo_done": "Marquer comme non fait",
   "modal_undo_done_failed": "Impossible de marquer la séance comme non faite",
+  "modal_workouts_failed": "Impossible de charger les séances de cette date.",
   "generated_objective": "Objectif",
   "generated_cues": "Consignes d’exécution",
   "generated_reasoning": "Justification"

@@ -554,6 +554,7 @@
   "log_description": "Trage ein Workout ein, das kein Gerät und keine App aufgezeichnet hat.",
   "log_future_day": "Wähle heute oder einen früheren Tag.",
   "log_created": "Aktivität eingetragen",
+  "log_skipped_time": "Diese Uhrzeit gibt es an diesem Tag nicht: Die Uhren überspringen sie.",
   "editor_estimate": "Schätzen",
   "editor_estimate_basis": "Basierend auf der Dauer ({type}).",
   "editor_intervals_tags": "Intervals-Tags",
