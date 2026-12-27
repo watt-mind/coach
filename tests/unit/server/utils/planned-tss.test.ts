@@ -21,3 +21,7 @@ it.each(['Gym', 'WeightTraining', 'Strength Training'])(
     expect(plannedTss({ type, durationSec: 5400, tss: 0 })).toBe(0)
   }
 )
+
+it.each(['Hike', 'Walking', 'Walk'])('uses walking effort for a planned %s', (type) => {
+  expect(plannedTss({ type, durationSec: 10800 })).toBe(48)
+})
