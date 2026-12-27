@@ -115,14 +115,14 @@ export const profileTools = (
     inputSchema: z.object({}),
     needsApproval: false,
     execute: async () => {
-      // Create a report record for tracking
+      const now = new Date()
       const report = await prisma.report.create({
         data: {
           userId,
           type: 'ATHLETE_PROFILE',
           status: 'PENDING',
-          dateRangeStart: getStartOfDaysAgoUTC(timezone, 30),
-          dateRangeEnd: getEndOfDayUTC(timezone, new Date())
+          dateRangeStart: getStartOfDaysAgoUTC(timezone, 29, now),
+          dateRangeEnd: getEndOfDayUTC(timezone, now)
         }
       })
 

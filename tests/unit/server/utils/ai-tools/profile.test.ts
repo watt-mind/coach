@@ -74,6 +74,23 @@ describe('profileTools', () => {
     })
   })
 
+  it('records thirty inclusive local days in the report', async () => {
+    vi.useFakeTimers({ now: new Date('2027-01-01T04:30:00Z'), toFake: ['Date'] })
+    try {
+      await profileTools(userId, 'America/Denver', aiSettings).generate_athlete_profile.execute!(
+        {},
+        {} as any
+      )
+      expect(report.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          dateRangeStart: new Date('2026-12-02T07:00Z'),
+          dateRangeEnd: new Date('2027-01-01T06:59:59.999Z')
+        })
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
   it('promises no new FTP or zones for a profile report (CW-1411)', async () => {
     const tool = tools.generate_athlete_profile as any
     const result = await tool.execute({}, { toolCallId: '1', messages: [], context: {} })
