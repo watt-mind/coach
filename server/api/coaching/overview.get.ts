@@ -147,7 +147,13 @@ export default defineEventHandler(async (event) => {
   const recentWorkouts = await workoutRepository.getForUsers(athleteIds, {
     limit: 20,
     orderBy: { date: 'desc' },
-    include: {
+    select: {
+      id: true,
+      userId: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
       user: { select: { name: true, image: true } }
     }
   })

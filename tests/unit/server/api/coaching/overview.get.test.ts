@@ -55,6 +55,22 @@ describe('GET /api/coaching/overview calendar week bounds', () => {
     getForUsers.mockResolvedValue([])
   })
 
+  it('reads only the workout and athlete fields shown in the recent feed', async () => {
+    getUserTimezone.mockResolvedValue('UTC')
+    plannedFindMany.mockResolvedValue([])
+    const { default: handler } = await import('../../../../../server/api/coaching/overview.get')
+    await handler({ context: {} } as any)
+    expect(getForUsers.mock.calls[0]![1].select).toEqual({
+      id: true,
+      userId: true,
+      date: true,
+      title: true,
+      type: true,
+      durationSec: true,
+      user: { select: { name: true, image: true } }
+    })
+  })
+
   it('matches local workouts and missed days across the date line in the same grid', async () => {
     getUserTimezone.mockResolvedValue('America/New_York')
     getAthletesForCoach.mockResolvedValue([
