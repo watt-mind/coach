@@ -95,8 +95,9 @@ describe.each(routes)('anchor workout ownership: %s', (_name, call) => {
 })
 
 describe('plan activation unlink', () => {
-  it('is limited to the plan owner', async () => {
+  it('is limited to the plan owner, and to today and later', async () => {
     vi.clearAllMocks()
+    vi.useFakeTimers({ now: new Date('2026-10-13T08:00:00Z'), toFake: ['Date'] })
     repo.getById.mockResolvedValue({ id: 'plan-1', status: 'DRAFT', blocks: [] })
     repo.list.mockResolvedValue([])
     prisma.plannedWorkout.count.mockResolvedValue(0)
@@ -104,9 +105,14 @@ describe('plan activation unlink', () => {
     await activate({ body: { anchorWorkoutIds: ['mine'] } })
 
     expect(prisma.plannedWorkout.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['mine'] }, userId: 'user-1' },
+      where: {
+        id: { in: ['mine'] },
+        userId: 'user-1',
+        date: { gte: new Date('2026-10-13T00:00:00Z') }
+      },
       data: { trainingWeekId: null }
     })
+    vi.useRealTimers()
   })
 })
 

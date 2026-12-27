@@ -500,7 +500,7 @@ const activate = async (event: H3Event): Promise<Activation> => {
       {
         userId,
         blockId: plan.blocks[index]!.id,
-        // All of them are unlinked below; each block links those inside its own weeks.
+        // The open ones are unlinked below; each block links those inside its own weeks.
         anchorWorkoutIds,
         // Only generate detailed intervals for the first week that still has days to train.
         triggerStructureForWeekNumber: index === firstOpenBlock ? 1 : undefined,
@@ -531,6 +531,8 @@ const activate = async (event: H3Event): Promise<Activation> => {
   const anchorWhere: Prisma.PlannedWorkoutWhereInput = {
     id: { in: anchorWorkoutIds },
     userId,
+    // The blocks take over none of the past days, which stay in the history of their own plan.
+    date: { gte: today },
     ...(isResumed && { trainingWeek: { block: { trainingPlanId: { not: planId } } } })
   }
   try {
