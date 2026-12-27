@@ -1,4 +1,4 @@
-import { isRelativePaceUnit, isSpeedUnit, paceToMps } from './pace-units'
+import { isAbsolutePaceUnit, isLegacyPaceSpeed, isRelativePaceUnit, paceToMps } from './pace-units'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -158,7 +158,8 @@ export function inferStepSpeedMps(
   const units = String(target?.units || target?.sourceUnit || '')
     .trim()
     .toLowerCase()
-  if (units.includes('/') || isSpeedUnit(units)) return paceToMps(value, units)
+  if (isAbsolutePaceUnit(units)) return paceToMps(value, units)
+  if (isLegacyPaceSpeed(value, units)) return value
   if (isRelativePaceUnit(units) && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
 
@@ -246,7 +247,7 @@ export function swimTargetSpeedMps(
   const units = String(step?.pace?.units || '')
     .trim()
     .toLowerCase()
-  const isKnownSpeed = step?.pace?.rangeMps || units.includes('/') || isSpeedUnit(units)
+  const isKnownSpeed = step?.pace?.rangeMps || isAbsolutePaceUnit(units)
   if (split && !isKnownSpeed) return (split.min + split.max) / 2
   if (followsPace(step, fallbackOrder)) {
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)

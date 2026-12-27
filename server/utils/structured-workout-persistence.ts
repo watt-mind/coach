@@ -22,7 +22,12 @@ import {
   swimTargetSpeedMps,
   targetDistanceStepSeconds
 } from '../../shared/planned-step-distance'
-import { isRelativePaceUnit, isSpeedUnit, paceToMps } from '../../shared/pace-units'
+import {
+  isAbsolutePaceUnit,
+  isLegacyPaceSpeed,
+  isRelativePaceUnit,
+  paceToMps
+} from '../../shared/pace-units'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
 import { powerZoneTargetWatts, zoneTargetBounds } from '../../shared/step-zone-targets'
 import { estimateStrengthExerciseDurationSec, toPositiveInt } from '../../shared/strength-duration'
@@ -184,7 +189,7 @@ export function toIntensityFactorFromTarget(
   const clamp = (n: number) => Math.max(0.3, Math.min(1.8, n))
   const paceValueToMps = (paceValue: number) => {
     if (!Number.isFinite(paceValue) || paceValue <= 0) return null
-    if (units.includes('/') || isSpeedUnit(units)) return paceToMps(paceValue, units)
+    if (isAbsolutePaceUnit(units)) return paceToMps(paceValue, units)
     if (paceValue > 1.5 && paceValue < 8) return paceValue
     if (refs.thresholdPace > 0) {
       if (paceValue > 3) return paceValue / refs.thresholdPace
@@ -233,12 +238,14 @@ export function toIntensityFactorFromTarget(
     if (bounds) return clamp((bounds.start + bounds.end) / 2)
     return clamp(0.45 + Math.max(1, Math.min(7, value)) * 0.1)
   }
+  if (isLegacyPaceSpeed(valueRaw, units))
+    return refs.thresholdPace > 0 ? clamp(valueRaw / refs.thresholdPace) : null
   if (isRelativePaceUnit(units)) return clamp(valueRaw > 3 ? valueRaw / 100 : valueRaw)
   const metersPerSecond = paceValueToMps(value)
   if (metersPerSecond !== null && refs.thresholdPace > 0)
     return clamp(metersPerSecond / refs.thresholdPace)
   // A speed or a time per distance says nothing about the effort without a threshold.
-  if (units.includes('/') || isSpeedUnit(units)) return null
+  if (isAbsolutePaceUnit(units)) return null
   return isRelative || value <= 2 ? clamp(value) : null
 }
 
@@ -387,7 +394,7 @@ function handChosenTarget(step: any): StepMetric | undefined {
 /** A pace given as a speed or as a time per distance, not relative to the threshold or a zone. */
 function isAbsolutePace(pace: any) {
   if (pace?.kind) return pace.kind === 'absolute'
-  return /^m\/s$|\//i.test(String(pace?.units || '').trim())
+  return isAbsolutePaceUnit(pace?.units)
 }
 
 function collectPrimaryTargets(

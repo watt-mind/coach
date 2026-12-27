@@ -1,4 +1,4 @@
-import { paceToMps } from '../../shared/structured-workout-contract'
+import { isLegacyPaceSpeed, paceToMps } from '../../shared/pace-units'
 import { isMaxHeartRateUnit, withPlausibleHeartRateUnit } from '../../shared/heart-rate-units'
 import {
   calculateFatigueSensitivity,
@@ -2070,9 +2070,7 @@ function resolveComparableTargetBounds(
   return a === null || b === null ? null : { start: Math.min(a, b), end: Math.max(a, b) }
 }
 
-export function isLegacyPaceSpeed(value: number, units: string | null): boolean {
-  return (!units || units.toLowerCase() === 'pace') && value > 1.5 && value < 8
-}
+export { isLegacyPaceSpeed }
 
 function resolveComparableTargetValue(
   planned: FlattenedPlannedStep,

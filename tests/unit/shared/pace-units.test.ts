@@ -76,6 +76,31 @@ it.each([
   const steps = [{ distance: 1000, pace: { units, value } }]
   const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
   expect(
-    computeStructuredWorkoutMetrics({ steps }, { refs, workoutType: 'Run', fallbackOrder: ['pace'] })
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
+    )
   ).toMatchObject({ durationSec: 313, tss: 6, workIntensity: 0.83 })
+})
+
+it('uses a written time per kilometre in distance and effort estimates', () => {
+  const steps = [{ durationSeconds: 600, pace: { value: 5, units: 'min per km' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ distanceMeters: 2000, tss: 12 })
+})
+
+it('preserves a legacy running speed stored with the Pace unit', () => {
+  const steps = [{ durationSeconds: 600, pace: { value: 3.6, units: 'Pace' } }]
+  const refs = { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 4 }
+  expect(
+    computeStructuredWorkoutMetrics(
+      { steps },
+      { refs, workoutType: 'Run', fallbackOrder: ['pace'] }
+    )
+  ).toMatchObject({ distanceMeters: 2160, tss: 14 })
 })

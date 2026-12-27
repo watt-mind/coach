@@ -37,6 +37,13 @@ const speedFactor = (unit: unknown) =>
 /** Whether a unit is a speed, not a time per distance. */
 export const isSpeedUnit = (unit: unknown) => speedFactor(unit) !== undefined
 
+export const isAbsolutePaceUnit = (unit: unknown) =>
+  unitText(unit).includes('/') || isSpeedUnit(unit)
+
+export function isLegacyPaceSpeed(value: number, units: string | null): boolean {
+  return (!units || units.toLowerCase() === 'pace') && value > 1.5 && value < 8
+}
+
 export function isRelativePaceUnit(unit: string) {
   return ['pace', '%pace', '%', 'relative', 'threshold_pace', 'percentpace'].includes(unit)
 }
