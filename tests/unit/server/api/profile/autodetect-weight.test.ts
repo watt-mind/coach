@@ -23,9 +23,11 @@ vi.stubGlobal('prisma', {
 })
 
 describe('profile autodetection of weight', () => {
-  it('returns kilograms whatever unit the athlete prefers', async () => {
+  it('returns kilograms to a page that asks for them, whatever unit the athlete prefers', async () => {
     const handler = (await import('../../../../../server/api/profile/autodetect.post'))
       .default as any
-    expect((await handler({})).detected).toEqual({ weight: 70 })
+    expect((await handler({ path: '/?weightUnit=kg' })).detected).toEqual({ weight: 70 })
+    // A page from before that would save a weight in kilograms as one in pounds
+    expect((await handler({ path: '/' })).detected).toEqual({ weight: 154.32 })
   })
 })

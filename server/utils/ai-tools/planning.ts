@@ -11,6 +11,7 @@ import { z } from 'zod/v3'
 import { prisma } from '../../utils/db'
 import { findWeeklyPlan } from '../plans/current-weekly-plan'
 import { isPlannedNote } from '../../../shared/planned-note'
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
@@ -603,7 +604,11 @@ async function prepareStructure(
   },
   rebaseZones?: boolean
 ) {
-  const sportSettings = await sportSettingsRepository.getForActivityType(userId, workout.type || '')
+  const sportSettings = withIndoorFtp(
+    await sportSettingsRepository.getForActivityType(userId, workout.type || ''),
+    workout.type,
+    workout.user?.ftp
+  )
   const { targetPolicy, targetFormatPolicy } = resolveWorkoutTargeting(sportSettings)
   const refs = {
     ftp: Number(sportSettings?.ftp || workout.user?.ftp || 0),

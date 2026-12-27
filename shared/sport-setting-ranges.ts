@@ -51,18 +51,23 @@ export function isLthrAboveMaxHr(
 
 /**
  * Whether zones cannot be used to classify effort: each needs both limits, the lower one not above
- * the upper one, and starts where the one before ends or higher. A last zone inside the others, like
- * sweet spot, is an extra band on top of them.
+ * the upper one, and starts where the one before ends or higher. Zones at the end that lie inside the
+ * others, like sweet spot, are extra bands on top of them.
  */
 export function areImpossibleZones(zones: unknown): boolean {
   if (!Array.isArray(zones)) return true
   let top = 0
-  return zones.some((zone, i) => {
+  let hasExtraBand = false
+  return zones.some((zone) => {
     const min = zone?.min
     const max = zone?.max
     if (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || min > max) return true
-    const isExtraBand = i === zones.length - 1 && min > 0 && min < max && max < top
-    if (!isExtraBand && min < top - 0.001) return true
+    // Paces are typed in whole seconds, so the same one can be stored as a slightly other speed
+    const startsLower = min < top * 0.99
+    if (hasExtraBand || startsLower) {
+      hasExtraBand = true
+      return !(min > 0 && min < max && max < top)
+    }
     top = Math.max(top, max)
     return false
   })

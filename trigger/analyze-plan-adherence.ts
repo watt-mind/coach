@@ -16,6 +16,7 @@ import {
 } from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
+import { indoorFtpFor } from '../shared/indoor-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import {
@@ -247,6 +248,17 @@ export function withWorkoutFtp<T extends { ftp?: number | null; powerZones?: unk
   }
 }
 
+/**
+ * The FTP that the watts of an indoor plan came from: the one it was generated with, else the indoor
+ * one. Null outside, and for a ride from Intervals.icu, which has the FTP that applied to it.
+ */
+export function findIndoorPlanFtp(workout: any, plan: any, sportSettings: any): number | null {
+  if (workout.source === 'intervals' && workout.ftp) return null
+  const indoorFtp = indoorFtpFor(plan?.type, sportSettings)
+  const snapshot = plan?.lastGenerationSettingsSnapshot ?? plan?.createdFromSettingsSnapshot
+  return indoorFtp && (Number(snapshot?.thresholds?.ftp) || indoorFtp)
+}
+
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {
   const ftp = sportSettings?.ftp || workout.ftp || null
   const isStrengthPlan = isStrengthStructure(plan.structuredWorkout)
@@ -474,13 +486,16 @@ export const analyzePlanAdherenceTask = task({
       const workout = await attachStreamToWorkout(leg.workout)
 
       // One threshold for the whole comparison: that of the sport on the day of the workout
-      const ftp = await findWorkoutFtp(workout.userId, workout)
+      const profile = await sportSettingsRepository.getForActivityType(
+        workout.userId,
+        workout.type || ''
+      )
+      const ftp =
+        findIndoorPlanFtp(workout, workout.plannedWorkout, profile) ??
+        (await findWorkoutFtp(workout.userId, workout))
       // Outside cycling the stored one can be the general FTP instead of that of the sport
       if (ftp) workout.ftp = ftp
-      const sportSettings = withWorkoutFtp(
-        await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
-        ftp
-      )
+      const sportSettings = withWorkoutFtp(profile, ftp)
 
       // A run takes one unit, also when it is retried after the model has answered.
       const isQuotaCounted = await hasRetriedRunUsage({

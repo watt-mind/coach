@@ -1,4 +1,4 @@
-import { withIndoorFtp } from './indoor-ftp'
+import { indoorFtpFor, withIndoorFtp } from './indoor-ftp'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 export type SettingsStalenessReason =
@@ -14,6 +14,27 @@ export type SettingsStaleness = {
 function finiteNumber(value: unknown): number | null {
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
+
+/**
+ * Whether two sets of watt zones scaled to the same indoor FTP are the same. The general FTP that
+ * they were scaled from may have changed: that leaves rounding, and another cap of the open top zone.
+ */
+function areSameIndoorZones(before: unknown, after: unknown, indoorFtp: number): boolean {
+  const [a, b] = [before, after].map((zones) => (Array.isArray(zones) ? zones : []))
+  const isSame = (x: unknown, y: unknown) => {
+    const [first, second] = [finiteNumber(x) ?? 0, finiteNumber(y) ?? 0]
+    return Math.abs(first - second) <= 1 || Math.min(first, second) > 3 * indoorFtp
+  }
+  return (
+    a!.length === b!.length &&
+    a!.every(
+      (zone, i) =>
+        (zone?.name || null) === (b![i]?.name || null) &&
+        isSame(zone?.min, b![i]?.min) &&
+        isSame(zone?.max, b![i]?.max)
+    )
+  )
 }
 
 function zonesSignature(zones: unknown): string {
@@ -85,7 +106,12 @@ export function assessWorkoutSettingsStaleness(input: {
       reasons.push('zones_changed')
     }
   } else if (sport === 'ride') {
-    if (zonesSignature(snapshotZones.power) !== zonesSignature(live?.powerZones)) {
+    const indoorFtp = indoorFtpFor(input.workoutType, live)
+    if (
+      indoorFtp
+        ? !areSameIndoorZones(snapshotZones.power, live?.powerZones, indoorFtp)
+        : zonesSignature(snapshotZones.power) !== zonesSignature(live?.powerZones)
+    ) {
       reasons.push('zones_changed')
     }
   } else if (zonesSignature(snapshotZones.heartRate) !== zonesSignature(live?.hrZones)) {

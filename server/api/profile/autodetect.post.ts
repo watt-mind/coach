@@ -1,7 +1,9 @@
+import { getQuery } from 'h3'
 import { isOutOfRange } from '../../../shared/body-ranges'
 import { getServerSession } from '../../utils/session'
 import { IntervalsService } from '../../utils/services/intervalsService'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
+import { LBS_TO_KG } from '../../utils/number'
 import { withoutDeletedSportProfiles } from '../../utils/deleted-sport-profiles'
 
 export default defineEventHandler(async (event) => {
@@ -20,6 +22,7 @@ export default defineEventHandler(async (event) => {
       select: {
         id: true,
         weight: true,
+        weightUnits: true,
         restingHr: true,
         maxHr: true,
         lthr: true,
@@ -58,7 +61,9 @@ export default defineEventHandler(async (event) => {
 
     // 1. Basic Fields
     // Weight stays in kilograms, as Intervals.icu and the database have it: clients convert it for
-    // display, so that a unit preference changed elsewhere cannot change what is saved.
+    // display, so that a unit preference changed elsewhere cannot change what is saved. Pages opened
+    // before that do not ask for it: they take the weight as one in the athlete's unit.
+    const inKg = getQuery(event).weightUnit === 'kg'
     const userWeightInKg = user.weight || 0
 
     if (
@@ -66,7 +71,11 @@ export default defineEventHandler(async (event) => {
       !isOutOfRange('weight', intervalsProfile.weight) &&
       Math.abs(userWeightInKg - intervalsProfile.weight) > 0.1
     ) {
-      const detectedWeight = Number(intervalsProfile.weight.toFixed(2))
+      const weight =
+        !inKg && user.weightUnits === 'Pounds'
+          ? intervalsProfile.weight / LBS_TO_KG
+          : intervalsProfile.weight
+      const detectedWeight = Number(weight.toFixed(2))
       diff.weight = detectedWeight
       detected.weight = detectedWeight
     }

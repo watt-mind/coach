@@ -13,6 +13,7 @@ import { userReportsQueue } from './queues'
 import { publishActivityEvent } from '../server/utils/activity-realtime'
 import { writeCanonicalPlannedWorkoutStructure } from '../server/utils/canonical-planned-workout-write'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
+import { withIndoorFtp } from '../shared/indoor-ftp'
 import { computeStructuredWorkoutDurationSec } from '../server/utils/structured-workout-persistence'
 import { resolveWorkoutTargeting } from './utils/workout-targeting'
 
@@ -144,9 +145,9 @@ export const generateWorkoutMessagesTask = task({
     // Merge messages into existing structure
     const updatedStructure = { ...structure, messages }
 
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type
     )
     const { targetPolicy } = resolveWorkoutTargeting(sportSettings)
     const write = await writeCanonicalPlannedWorkoutStructure({

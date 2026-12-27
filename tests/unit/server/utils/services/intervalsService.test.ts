@@ -1457,14 +1457,17 @@ describe('IntervalsService import with missing sport zones', () => {
     ]
   }
 
-  async function importPlannedRun(stored: any[]) {
+  async function importPlannedRun(stored: any[], types = ['Run'], more: any[] = []) {
     vi.clearAllMocks()
     vi.mocked(prisma.integration.findUnique).mockResolvedValue({ settings: null } as any)
     vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([])
-    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue(provider as any)
-    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue([
-      { id: 1, name: 'Easy', type: 'Run', category: 'WORKOUT' }
-    ] as any)
+    vi.mocked(fetchIntervalsAthleteProfile).mockResolvedValue({
+      ...provider,
+      sportSettings: [...provider.sportSettings, ...more]
+    } as any)
+    vi.mocked(fetchIntervalsPlannedWorkouts).mockResolvedValue(
+      types.map((type, i) => ({ id: i + 1, name: 'Easy', type, category: 'WORKOUT' })) as any
+    )
     vi.mocked(normalizeIntervalsPlannedWorkout).mockReturnValue({ externalId: '1' } as any)
     vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValue(stored[0] ?? null)
     Object.assign(sportSettingsRepository, {
@@ -1493,5 +1496,20 @@ describe('IntervalsService import with missing sport zones', () => {
       { ...run, id: 's1', maxHr: 190, thresholdPace: 4, paceZones: [] }
     ])
     expect(calls).toEqual([])
+  })
+
+  it('leaves zones empty that the athlete emptied', async () => {
+    const cleared = { clearedZones: { paceZones: { thresholdPace: 3.5 } } }
+    const calls = await importPlannedRun([
+      { ...run, id: 's1', maxHr: 190, paceZones: [], zoneConfiguration: cleared }
+    ])
+    expect(calls).toEqual([])
+  })
+
+  it('takes the profile of the very type, and asks for it once', async () => {
+    const track = { source: 'intervals', externalId: 'v', types: ['VirtualRun'], paceZones: zones }
+    const calls = await importPlannedRun([], ['VirtualRun', 'VirtualRun'], [track])
+    expect(calls).toEqual([['user-1', [track]]])
+    expect(fetchIntervalsAthleteProfile).toHaveBeenCalledTimes(1)
   })
 })
