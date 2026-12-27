@@ -165,12 +165,15 @@ export default defineEventHandler(async (event) => {
       const watts = measuredPower(streams)
       const hr = (streams.heartrate as number[]) || []
 
-      bucket.totalDuration += time.length
-        ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
+      const coverage = time.length ? sampleCoverageSeconds(time) : undefined
+      bucket.totalDuration += coverage
+        ? coverage.reduce((sum, seconds) => sum + seconds, 0)
         : Math.max(watts.length, hr.length)
       const powerSeconds =
-        sport || usesGeneralFtp(workout.type) ? calculateZoneSeconds(time, watts, powerZones) : []
-      const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+        sport || usesGeneralFtp(workout.type)
+          ? calculateZoneSeconds(time, watts, powerZones, undefined, coverage)
+          : []
+      const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate, coverage)
       powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
       hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))
     }
