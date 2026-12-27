@@ -65,6 +65,28 @@ it('links a workout with keyboard-focusable choices (CW-1224)', async () => {
 
   expect(fetch).toHaveBeenCalledWith('/api/workouts/done/link', {
     method: 'POST',
-    body: { plannedWorkoutId: 'plan' }
+    body: { plannedWorkoutId: 'plan', expectUnlinked: true }
   })
+})
+
+it('forgets a chosen workout that a reload no longer offers', async () => {
+  const fetch = vi.fn().mockResolvedValue({})
+  vi.stubGlobal('$fetch', fetch)
+  const done = { id: 'done', title: 'Ride', date: '2026-06-10T17:00:00Z', source: 'completed' }
+  const plan = { id: 'q', title: 'Endurance', date: '2026-06-10', source: 'planned' }
+  const wrapper = mount(WorkoutMatcher, {
+    props: { completedWorkouts: [done], plannedWorkouts: [plan] },
+    global: { directives: { press }, stubs: { UButton: true } }
+  })
+  const vm = wrapper.vm as any
+  vm.selectedCompleted = done
+  vm.selectedPlanned = plan
+
+  await wrapper.setProps({ plannedWorkouts: [{ ...plan }] })
+  expect(vm.selectedPlanned).toEqual(plan)
+
+  // Linked on another device meanwhile.
+  await wrapper.setProps({ completedWorkouts: [] })
+  await vm.matchWorkouts()
+  expect(fetch).not.toHaveBeenCalled()
 })

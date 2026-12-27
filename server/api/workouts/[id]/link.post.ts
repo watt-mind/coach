@@ -26,7 +26,11 @@ defineRouteMeta({
             type: 'object',
             required: ['plannedWorkoutId'],
             properties: {
-              plannedWorkoutId: { type: 'string' }
+              plannedWorkoutId: { type: 'string' },
+              expectUnlinked: {
+                type: 'boolean',
+                description: 'Refuse to replace a link to another planned workout.'
+              }
             }
           }
         }
@@ -48,7 +52,8 @@ defineRouteMeta({
       },
       400: { description: 'Invalid input' },
       401: { description: 'Unauthorized' },
-      404: { description: 'Workout or planned workout not found' }
+      404: { description: 'Workout or planned workout not found' },
+      409: { description: 'Workout is linked to another planned workout' }
     }
   }
 })
@@ -70,7 +75,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const body = await readBody(event)
-  const { plannedWorkoutId } = body
+  const { plannedWorkoutId, expectUnlinked } = body
 
   if (!plannedWorkoutId) {
     throw createError({
@@ -119,6 +124,16 @@ export default defineEventHandler(async (event) => {
       }
       const currentWorkout = await findVisibleWorkout(tx, selected)
       assertSameDayAsPlan(currentWorkout, currentPlan, timezone)
+      if (
+        expectUnlinked &&
+        currentWorkout.plannedWorkoutId &&
+        currentWorkout.plannedWorkoutId !== plannedWorkoutId
+      ) {
+        throw createError({
+          statusCode: 409,
+          message: 'This workout was linked to another planned workout in the meantime.'
+        })
+      }
       await linkWorkoutToPlannedWorkout(tx, currentWorkout, plannedWorkoutId)
       // An analysis from before the first link says nothing about another plan
       return {

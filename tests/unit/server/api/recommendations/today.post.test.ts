@@ -2,7 +2,13 @@ import { expect, it, vi } from 'vitest'
 
 import { checkQuota } from '../../../../../server/utils/quotas/engine'
 
-const h = vi.hoisted(() => ({ calls: [] as string[], fail: vi.fn(), dispatch: vi.fn() }))
+const h = vi.hoisted(() => ({
+  calls: [] as string[],
+  fail: vi.fn(),
+  dispatch: vi.fn(),
+  keys: new Set<string>(),
+  body: { userFeedback: 'Tired legs' } as Record<string, string>
+}))
 const step =
   (name: string, result?: unknown) =>
   async (..._args: unknown[]) => {
@@ -10,6 +16,12 @@ const step =
     return result
   }
 
+vi.mock('../../../../../server/utils/queue', () => ({
+  getRedisConnection: () => ({
+    set: async (key: string) => (h.keys.has(key) ? null : (h.keys.add(key), 'OK')),
+    del: async (key: string) => h.keys.delete(key)
+  })
+}))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
 }))
@@ -36,7 +48,7 @@ vi.mock('../../../../../server/utils/task-dispatcher', () => ({
 
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('defineRouteMeta', () => {})
-vi.stubGlobal('readBody', async () => ({ userFeedback: 'Tired legs' }))
+vi.stubGlobal('readBody', async () => h.body)
 
 it('logs the data of a manual request before its advice is stored (CW-1349)', async () => {
   const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
@@ -60,4 +72,16 @@ it('fails the pending record when dispatch fails', async () => {
   h.dispatch.mockRejectedValueOnce(new Error('queue down'))
   await expect((handler as any)({})).rejects.toThrow('queue down')
   expect(h.fail).toHaveBeenCalledWith('rec-1', 'user-1')
+})
+
+it('starts one follow-up for a run, however many tabs ask', async () => {
+  const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
+  h.body = { followUpOf: 'run-1' }
+  h.dispatch.mockClear()
+  h.dispatch.mockRejectedValueOnce(new Error('queue down'))
+  await expect((handler as any)({})).rejects.toThrow('queue down')
+  // The failed attempt does not count.
+  await expect((handler as any)({})).resolves.toMatchObject({ recommendationId: 'rec-1' })
+  await expect((handler as any)({})).resolves.toEqual({ success: true, duplicate: true })
+  expect(h.dispatch).toHaveBeenCalledTimes(2)
 })

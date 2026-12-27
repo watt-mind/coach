@@ -991,6 +991,7 @@
         :completed-workouts="unlinkedCompletedWorkouts"
         :planned-workouts="unlinkedPlannedWorkouts"
         @matched="onWorkoutsMatched"
+        @stale="() => void refresh()"
         @cancel="showMatcherModal = false"
       />
     </template>

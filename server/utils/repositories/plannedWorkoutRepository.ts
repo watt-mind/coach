@@ -32,10 +32,11 @@ export const plannedWorkoutRepository = {
       typeof trainingWeekId === 'string'
         ? await prisma.trainingWeek.findFirst({
             where: { id: trainingWeekId, block: { plan: { userId } } },
-            select: { id: true }
+            select: { id: true, startDate: true, endDate: true }
           })
         : null
     if (!week) throw createError({ statusCode: 404, message: 'Training week not found' })
+    return week
   },
 
   /**
