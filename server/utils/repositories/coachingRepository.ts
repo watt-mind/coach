@@ -160,11 +160,13 @@ async function withdrawPendingConsent(
 
 type RelationshipParty = 'coach' | 'athlete'
 
+type AthleteDay = { today: Date; userId: { in: string[] } }
+
 /** In two steps, because `distinct` would read the whole history of every athlete. */
-async function getLatestWellness(athleteIds: string[]) {
+async function getLatestWellness(days: AthleteDay[]) {
   const latest = await prisma.wellness.groupBy({
     by: ['userId'],
-    where: { userId: { in: athleteIds } },
+    where: { OR: days.map(({ userId, today }) => ({ userId, date: { lte: today } })) },
     _max: { date: true }
   })
   if (latest.length === 0) return []
@@ -238,7 +240,6 @@ export const coachingRepository = {
     if (relationships.length === 0) return []
 
     const athleteIds = relationships.map(({ athlete }) => athlete.id)
-    const thirtyDaysAgo = addDays(startOfUtcToday(), -30)
     // At most three local dates, even for a roster spanning the date line.
     const byDay = new Map<number, string[]>()
     for (const { athlete } of relationships) {
@@ -267,7 +268,7 @@ export const coachingRepository = {
         },
         _count: { _all: true }
       }),
-      getLatestWellness(athleteIds),
+      getLatestWellness(days),
       prisma.plannedWorkout.findMany({
         where: {
           OR: days.map(({ userId, today }) => ({ userId, date: { gte: today } })),
@@ -304,6 +305,7 @@ export const coachingRepository = {
         const timezone = athlete.timezone || 'UTC'
         const rows = loadRows.get(athlete.id)!
         const athleteToday = getUserLocalDate(timezone, now)
+        const thirtyDaysAgo = addDays(athleteToday, -30)
         const { plannedCount, completedCount, openTodayCount } = countDueSessions(
           plannedCounts.filter(({ userId }) => userId === athlete.id),
           athleteToday,
@@ -315,7 +317,7 @@ export const coachingRepository = {
         const [wellnessHistory, performanceSummary] = await Promise.all([
           correctWellnessLoads(
             athlete.id,
-            rows.wellness.filter(({ date }) => date >= thirtyDaysAgo),
+            rows.wellness.filter(({ date }) => date >= thirtyDaysAgo && date <= athleteToday),
             { timezone, rows }
           ),
           getCurrentFitnessSummary(athlete.id, undefined, {
@@ -420,12 +422,12 @@ export const coachingRepository = {
 
     const athlete = relationship.athlete
     const athleteIdStr = athlete.id
+    const today = getUserLocalDate(athlete.timezone || 'UTC')
     const athleteWellness = await applyMeasurementCorrections<(typeof athlete.wellness)[number]>(
       athleteIdStr,
-      athlete.wellness
+      athlete.wellness.filter(({ date }: { date: Date }) => date <= today)
     )
     const latestWellness = athleteWellness[0] ?? null
-    const today = getUserLocalDate(athlete.timezone || 'UTC')
     const nonTemplateWhere = {
       NOT: {
         trainingWeek: {
@@ -503,7 +505,7 @@ export const coachingRepository = {
       athleteMetricsService.getCurrentZones(athleteIdStr),
       sportSettingsRepository.getDefault(athleteIdStr),
       getCurrentRecommendations([athleteIdStr]),
-      getLatestWellness([athleteIdStr]),
+      getLatestWellness([{ today, userId: { in: [athleteIdStr] } }]),
       getReadinessScale(athleteIdStr),
       prisma.plannedWorkout.count({
         where: {
