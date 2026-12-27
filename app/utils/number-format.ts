@@ -26,7 +26,10 @@ export const formatVolumeHours = (hours: number): string =>
 /** An empty field is missing. Invalid input stays invalid so an edit cannot clear an old value. */
 export function parseNumberInput(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : Number.NaN
-  const text = String(value ?? '').trim()
+  const text = String(value ?? '')
+    .trim()
+    .replace(/[０-９．，＋－]/g, (char) => char.normalize('NFKC'))
+    .replaceAll('−', '-')
   if (!text) return null
   const thousands = /^[+-]?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/.exec(text)
   if (thousands && !formatNumber(1.5, 1).includes(thousands[1]!)) {

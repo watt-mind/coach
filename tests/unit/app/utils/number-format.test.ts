@@ -65,3 +65,12 @@ it('distinguishes cleared fields from invalid and zero values', () => {
   expect(parseNumberInput('1,2.3')).toBeNaN()
   expect(parseNumberInput('-0,2')).toBe(-0.2)
 })
+
+it.each([
+  ['７２，５', 72.5],
+  ['１．２３４，５', 1234.5],
+  ['−０．９', -0.9],
+  ['−0,5', -0.5]
+] as const)('normalizes %s before parsing', (text, expected) => {
+  expect(parseNumberInput(text)).toBe(expected)
+})
