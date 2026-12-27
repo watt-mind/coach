@@ -46,3 +46,12 @@ it.each(['mph', 'mi/h', 'miles per hour'])('times a mile at 6 %s', (units) => {
     600
   )
 })
+
+it.each(['1:30,5/100yd', '1:30.5/100 yards'])('times a 200 yard swim at %s', (targetSplit) => {
+  expect(
+    targetDistanceStepSeconds(
+      { distance: 182.88, targetSplit },
+      { workoutType: 'Swim', refs: { thresholdPace: 1 } }
+    )
+  ).toBe(181)
+})
