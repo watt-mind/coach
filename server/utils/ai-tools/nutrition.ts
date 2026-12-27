@@ -1480,7 +1480,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           brand: item.brand,
           barcode: item.barcode,
           categories: item.categories,
-          serving_description: item.serving_description || `${portionGram}g`,
+          serving_description:
+            serving_g === undefined && item.serving_description
+              ? item.serving_description
+              : `${portionGram}g`,
           has_nutrition_data: known,
           nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,
@@ -1537,7 +1540,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           brand: item.brand,
           barcode: item.barcode,
           categories: item.categories,
-          serving_description: item.serving_description || `${portionGram}g`,
+          serving_description:
+            serving_g === undefined && item.serving_description
+              ? item.serving_description
+              : `${portionGram}g`,
           has_nutrition_data: known,
           nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,

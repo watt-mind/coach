@@ -69,3 +69,54 @@ it('does not report a 0% minimum at an undefined time without timeline samples',
     energy_timeline: { minimum_level: null, summary: null, critical_drop_periods: null }
   })
 })
+
+it('labels calculated portions with the requested grams in both food lookups', async () => {
+  const oats = {
+    ...normalizeFoodItem({ name: 'Oats', calories: 380 }),
+    serving_size_g: 40,
+    serving_description: '40g'
+  }
+  search.mockResolvedValue([oats])
+  lookup.mockResolvedValue(oats)
+  const expected = {
+    serving_description: '75g',
+    calculated_portion: { gram_amount: 75, calories: 285 }
+  }
+  expect(
+    await tools.search_food_database.execute!({ query: 'Oats', limit: 5, serving_g: 75 }, {} as any)
+  ).toMatchObject({ items: [expected] })
+  expect(
+    await tools.lookup_food_barcode.execute!({ barcode: '1234567890123', serving_g: 75 }, {} as any)
+  ).toMatchObject({ item: expected })
+})
+
+it('matches the live strategy on a day without a saved meal plan', async () => {
+  vi.useFakeTimers({ now: new Date('2026-03-09T01:00Z'), toFake: ['Date'] })
+  try {
+    plans.mockResolvedValue(
+      new Map([
+        [
+          date,
+          {
+            plan: {
+              dailyTotals: { fuelState: 3, carbs: 379.7 },
+              windows: [{ type: 'PRE_WORKOUT' }]
+            }
+          }
+        ]
+      ])
+    )
+    const strategy = await tools.get_metabolic_strategy.execute!({ days_ahead: 1 }, {} as any)
+    expect(strategy).toMatchObject({
+      current_date: date,
+      hydration_debt_ml: 350,
+      user_weight_kg: 70,
+      strategy: [{ date, state: 'Performance', carbsTarget: 380, isRest: false }]
+    })
+    expect(
+      await tools.show_nutrition_plan.execute!({ start_date: date, end_date: date }, {} as any)
+    ).toMatchObject({ plan: null })
+  } finally {
+    vi.useRealTimers()
+  }
+})
