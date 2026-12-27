@@ -61,3 +61,7 @@ describe('paceToMps', () => {
     expect(metrics.workIntensity).toBeCloseTo(3.353 / 4, 1)
   })
 })
+
+it.each(['km per hour', 'kilometers per hour', 'kilometres per hour'])('reads 18 %s', (unit) => {
+  expect(paceToMps(18, unit)).toBe(5)
+})

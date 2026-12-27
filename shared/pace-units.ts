@@ -21,7 +21,7 @@ const METERS_PER_UNIT: Record<string, number> = {
 const MPS_PER_SPEED: [RegExp, number][] = [
   [/^(m\/s|mps|met(re|er)s\/second)$/, 1],
   [/^(m\/min|mpm|met(re|er)s\/minute)$/, 1 / 60],
-  [/^(km\/hr?|kmh|kph)$/, 1 / 3.6],
+  [/^((?:km|kilomet(?:er|re)s?)\/(?:hr?|hour)|kmh|kph)$/, 1 / 3.6],
   [/^(mi\/hr?|miles?\/hour|mph)$/, 0.44704]
 ]
 
