@@ -19,6 +19,21 @@ export default defineEventHandler(async (event) => {
   const ownerIds = getReadableLibraryOwnerIds(context, scope)
   const q = String(query.q || '').trim()
 
+  // The database compares array entries exactly, so aliases are matched here to ignore case.
+  const wanted = q.normalize('NFC').toLowerCase()
+  const aliasIds = q
+    ? (
+        await (prisma as any).strengthExerciseLibraryItem.findMany({
+          where: { userId: { in: ownerIds } },
+          select: { id: true, aliases: true }
+        })
+      )
+        .filter((item: any) =>
+          item.aliases?.some((alias: string) => alias.normalize('NFC').toLowerCase() === wanted)
+        )
+        .map((item: any) => item.id)
+    : []
+
   const items = await (prisma as any).strengthExerciseLibraryItem.findMany({
     where: {
       userId: { in: ownerIds },
@@ -26,7 +41,7 @@ export default defineEventHandler(async (event) => {
         ? {
             OR: [
               { title: { contains: q, mode: 'insensitive' } },
-              { aliases: { has: q } },
+              { id: { in: aliasIds } },
               { notes: { contains: q, mode: 'insensitive' } },
               { movementPattern: { contains: q, mode: 'insensitive' } }
             ]

@@ -161,6 +161,7 @@
   "page_week_number": "Semaine {week}",
   "page_drop_workout": "Déposez la séance ici",
   "page_empty_month": "Aucune activité ce mois-ci",
+  "page_empty_search": "Aucune activité ne correspond à cette recherche",
   "page_commute": "Trajet",
   "page_cancel": "Annuler",
   "page_merge_title": "Fusionner les séances ?",

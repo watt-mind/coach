@@ -256,6 +256,38 @@ describe('nutritionPlanService', () => {
       }
     )
 
+    it('keeps a quantity written as words beside the sum of the numbers', async () => {
+      mockPlan([
+        mealWith([{ item: 'Eggs', quantity: 3, unit: 'eggs' }]),
+        mealWith([{ item: 'Eggs', quantity: 'two', unit: 'eggs' }], 'meal-2', 'DAILY_BASE:lunch')
+      ])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items[0]).toMatchObject({ quantity: 3, writtenQuantities: ['two'] })
+    })
+
+    it('counts a written quantity of a split recipe once', async () => {
+      const part = (id: string, windowType: string) => {
+        const meal = mealWith([{ item: 'Salt', quantity: 'a pinch' }], id, windowType)
+        Object.assign(meal.mealJson, { allocation: { ratio: 0.5, splitAcrossWindows: true } })
+        return meal
+      }
+      mockPlan([part('meal-1', 'DAILY_BASE:breakfast'), part('meal-2', 'DAILY_BASE:lunch')])
+
+      const result = await nutritionPlanService.getGroceryList(
+        'user-1',
+        new Date('2026-02-15'),
+        new Date('2026-02-15T23:59:59.999Z')
+      )
+
+      expect(result.items[0]?.writtenQuantities).toEqual(['a pinch'])
+    })
+
     it('keeps independently locked identical selections at full quantity', async () => {
       vi.mocked(getUserTimezone).mockResolvedValue('UTC')
       vi.mocked(prisma.nutritionPlan.findFirst).mockResolvedValue({ id: 'plan-1' } as any)

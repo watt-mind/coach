@@ -36,6 +36,35 @@ describe('PlanDashboard generation results', () => {
     })
   })
 
+  it('loads every independent workout of the week', async () => {
+    const request = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', request)
+    const wrapper = await mountSuspended(PlanDashboard, {
+      shallow: true,
+      props: {
+        plan: {
+          id: 'plan-1',
+          blocks: [
+            {
+              id: 'block',
+              weeks: [{ id: 'week', startDate: '2026-12-21', endDate: '2026-12-27', workouts: [] }]
+            }
+          ]
+        }
+      }
+    })
+    const vm = wrapper.vm as any
+    vm.selectedBlockId = 'block'
+    vm.selectedWeekId = 'week'
+    vm.showIndependentWorkouts = true
+
+    await vi.waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/api/planned-workouts', expect.anything())
+    )
+    const [, options] = request.mock.calls.find(([url]) => url === '/api/planned-workouts')!
+    expect(options.query).not.toHaveProperty('limit')
+  })
+
   it('reports a failed recalculation as failed, with its reason', async () => {
     await failed.get('adapt-training-plan')!({ error: { message: 'Workouts were kept.' } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(

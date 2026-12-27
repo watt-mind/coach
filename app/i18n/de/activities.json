@@ -161,6 +161,7 @@
   "page_week_number": "Woche {week}",
   "page_drop_workout": "Workout hier ablegen",
   "page_empty_month": "Keine Aktivitäten in diesem Monat",
+  "page_empty_search": "Keine Aktivitäten zu dieser Suche",
   "page_commute": "Pendelfahrt",
   "page_cancel": "Abbrechen",
   "page_merge_title": "Workouts zusammenführen?",

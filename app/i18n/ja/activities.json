@@ -161,6 +161,7 @@
   "page_week_number": "第{week}週",
   "page_drop_workout": "ここにワークアウトをドロップ",
   "page_empty_month": "今月のアクティビティはありません",
+  "page_empty_search": "検索に一致するアクティビティはありません",
   "page_commute": "通勤",
   "page_cancel": "キャンセル",
   "page_merge_title": "ワークアウトを統合しますか？",

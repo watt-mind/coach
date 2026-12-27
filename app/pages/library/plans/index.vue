@@ -751,6 +751,9 @@
         method: 'POST',
         body: { planId: plan.id, isFavorite: next }
       })
+      if (!next && selectedTab.value === 'favorites' && Array.isArray(plans.value)) {
+        plans.value = plans.value.filter((entry: any) => entry.id !== plan.id)
+      }
     } catch (e) {
       plan.isFavorite = !next
       toast.add({ title: tl.value('plans_toast_update_failed'), color: 'error' })
