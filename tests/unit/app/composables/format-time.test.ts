@@ -20,4 +20,10 @@ describe('formatTime of a stored time of day', () => {
     setDateLanguageSource(() => language)
     expect(useFormat().formatTime('18:00')).toBe(expected)
   })
+  it('shows a stored time with a single digit hour', async () => {
+    await loadDateLocale('de')
+    setDateLanguageSource(() => 'de')
+    expect(useFormat().formatTime('7:05')).toBe('07:05')
+    expect(useFormat().formatTime('7:05:12')).toBe('07:05')
+  })
 })
