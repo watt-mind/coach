@@ -91,27 +91,30 @@ export function volumeOfUnit(unit: string): Volume | null {
   return VOLUME_NAMES.find(({ match }) => match.test(name))?.volume ?? null
 }
 
-const COUNTED_SIZE = /^([1-9]\d{0,2}) (\d{3})$/
+const SPACED_SIZE = /^([1-9]\d{0,2}) (\d{3}(?:[.,]\d+)?)$/
 const CONTAINER =
   /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|tazz[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
+
+function amountInContext(amount: string, unit: string, after: string, atStart: boolean) {
+  const size = SPACED_SIZE.exec(amount)
+  if (size) {
+    if (CONTAINER.test(after)) return Number(size[1]) * Number(size[2]!.replace(',', '.'))
+    // In "Lap 12 330 ml" the first number belongs to the preceding words.
+    if (!atStart) return parseAmount(size[2]!, unit)
+  }
+  return parseAmount(amount, unit)
+}
 
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
   const normalized = text.replace(/[０-９Ａ-Ｚａ-ｚ．，]+/g, (part) => part.normalize('NFKC'))
+  const start = normalized.search(/\S/)
   return Array.from(normalized.matchAll(VOLUME_PATTERN)).flatMap((match) => {
     const [, count, amount, unit, times] = match
-    const size = COUNTED_SIZE.exec(amount!)
-    const counted =
-      size &&
-      !count &&
-      !times &&
-      (normalized.slice(0, match.index).trim() ||
-        CONTAINER.test(normalized.slice(match.index + match[0].length)))
     const volume = volumeOfUnit(unit!)!
-    const quantity = counted
-      ? Number(size[1]) * Number(size[2])
-      : (parseAmount(amount!, unit) ?? 0) * Number(count ?? times ?? 1)
-    const ml = quantity * volume.ml
+    const after = count || times ? '' : normalized.slice(match.index + match[0].length)
+    const quantity = amountInContext(amount!, unit!, after, Boolean(count) || match.index === start)
+    const ml = (quantity ?? 0) * Number(count ?? times ?? 1) * volume.ml
     return ml > 0 ? [{ ...volume, ml }] : []
   })
 }
@@ -131,13 +134,16 @@ export function parseQuantity(
     )
   if (!match) return null
   const [, count, number, unit, times] = match
-  const size = COUNTED_SIZE.exec(number!)
-  if (size && !count && !times && unit!.includes(' ') && !volumeOfUnit(unit!)) {
+  if (
+    SPACED_SIZE.test(number!) &&
+    !count &&
+    !times &&
+    unit!.includes(' ') &&
+    !volumeOfUnit(unit!)
+  ) {
     const [measure, word] = unit!.split(/ +/)
     if (!measure || (!isSmallUnit(measure) && !volumeOfUnit(measure))) return null
-    const amount = CONTAINER.test(word ?? '')
-      ? Number(size[1]) * Number(size[2])
-      : parseAmount(number!, measure)
+    const amount = amountInContext(number!, measure, word ?? '', true)
     return amount === null ? null : { amount, unit: measure }
   }
   // Generated quantity text uses a decimal point. A localized edit with one

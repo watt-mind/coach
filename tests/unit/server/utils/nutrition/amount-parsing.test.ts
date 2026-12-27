@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseAmount, parseQuantity } from '../../../../../shared/food-portion'
+import { findVolumes, parseAmount, parseQuantity } from '../../../../../shared/food-portion'
 import {
   estimateDrinkMl,
   extractFluidIntakeMl
@@ -140,7 +140,17 @@ it.each([
 
 it.each([
   ['water bottle 1 500 ml', 500],
-  ['Gatorade 2 500 ml', 1000],
+  ['Gatorade 2 500 ml', 500],
+  ['at 10 500 ml water', 500],
+  ['at 10 500 ml x 2 water', 1000],
+  ['Km 30 500 ml x 3 water', 1500],
+  ['2 x 1 500 ml water', 3000],
+  ['Km 30 500 ml water', 500],
+  ['um 18 500 ml Bier', 500],
+  ['Lap 12 330 ml cola', 330],
+  ['Vitamin B 12 500 ml water', 500],
+  ['Day 2 500 ml water', 500],
+  ['Day 2 500 ml bottles of water', 1000],
   ['2 500ml bottles of water', 1000],
   ['3 330 ml cans of beer', 990],
   ['2 250 ml tazze di acqua', 500],
@@ -152,6 +162,7 @@ it.each([
   ['1 500 ml water', 1500],
   ['water 1 500 ml', 1500]
 ] as const)('distinguishes counts from grouped amounts in %s', (text, ml) => {
+  expect(findVolumes(text).map((v) => v.ml)).toEqual([ml])
   expect(extractFluidIntakeMl(text)).toBe(ml)
 })
 
@@ -187,4 +198,8 @@ it('halves the nutrients when editing 1 200 g of rice to 600 g', () => {
     carbs: 168,
     protein: 16
   })
+})
+
+it('keeps decimal millilitres separate from a preceding time', () => {
+  expect(findVolumes('at 10 500,5 ml water')[0]?.ml).toBe(500.5)
 })
