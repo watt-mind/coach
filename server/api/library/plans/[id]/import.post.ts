@@ -164,7 +164,7 @@ export default defineEventHandler(async (event) => {
                     distanceMeters: workout.distanceMeters,
                     tss: workout.tss,
                     workIntensity: workout.workIntensity,
-                    rawJson: toPrismaNullableJsonValue(workout.rawJson),
+                    syncStatus: 'LOCAL_ONLY',
                     modifiedLocally: true,
                     structuredWorkout: toPrismaNullableJsonValue(
                       workout.structuredWorkout

@@ -48,6 +48,18 @@ describe('POST /api/plans/:id/save-template', () => {
     )
   })
 
+  it('marks a plain template workout as local even if its source was synced', async () => {
+    const ride = workout('steady', { syncStatus: 'SYNCED', externalId: '123' })
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [ride] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(create.mock.calls[0]![0].data.syncStatus).toBe('LOCAL_ONLY')
+  })
+
   it('preserves planned distance when timed steps give no distance', async () => {
     vi.mocked(buildTemplateStructureWriteData).mockImplementationOnce(
       actual.buildTemplateStructureWriteData

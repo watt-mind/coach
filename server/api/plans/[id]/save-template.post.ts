@@ -166,6 +166,7 @@ export default defineEventHandler(async (event) => {
           const structureFields = workout.structuredWorkout
             ? copyStructure(workout, settings)
             : {
+                syncStatus: 'LOCAL_ONLY',
                 durationSec: workout.durationSec,
                 tss: workout.tss,
                 distanceMeters: workout.distanceMeters,
