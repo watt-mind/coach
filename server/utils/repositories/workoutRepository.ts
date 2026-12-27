@@ -289,7 +289,7 @@ export const workoutRepository = {
     id: string,
     data: Prisma.WorkoutUpdateInput,
     /** Throws P2025, without saving anything, when the workout does not match it. */
-    condition?: { [Field in keyof Workout]?: Prisma.WorkoutWhereInput[Field] } & { id?: never },
+    condition?: Omit<Prisma.WorkoutWhereUniqueInput, 'id'>,
     /** Runs in the same transaction as the update. */
     afterUpdate?: (updated: Workout, tx: Prisma.TransactionClient) => Promise<void>
   ) {

@@ -80,7 +80,7 @@ describe('nutrition analysis and the intake it describes', () => {
     lunch: [{ name: 'Rice', calories: 2000 }]
   }
 
-  it.each([
+  it.each<[string, object, string[]]>([
     ['a workout alone', {}, []],
     ['notes alone', { notes: 'Stomach upset' }, []],
     ['water alone', { calories: 0, protein: 0, carbs: 0, fat: 0, waterMl: 2000 }, ['hydration']],
