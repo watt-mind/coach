@@ -122,18 +122,22 @@ export const useUserStore = defineStore('user', () => {
 
     // Track the same units that mergeDashboardSettings replaces independently.
     const changes = Object.keys(patch)
-      .flatMap((key): { key: string; group: string | null }[] =>
-        CHART_GROUPS.includes(key) && patch[key]
-          ? Object.keys(patch[key]).map((chart) => ({ key: chart, group: key }))
-          : [{ key, group: null }]
-      )
-      .map(({ key, group }) => {
-        const id = (group ? `chart:${group}:` : 'setting:') + key
-        const value = (group ? patch[group] : patch)[key]
+      .flatMap((key): string[][] => {
+        if (!CHART_GROUPS.includes(key) || !patch[key]) return [[key]]
+        const charts = Object.keys(patch[key])
+        if (!FIELD_CHART_GROUPS.includes(key)) return charts.map((chart) => [key, chart])
+        return charts.flatMap((chart) =>
+          Object.keys(patch[key][chart] ?? {}).map((field) => [key, chart, field])
+        )
+      })
+      .map((path) => {
+        const valueIn = (settings: any) => path.reduce((value, key) => value?.[key], settings)
+        const id = path.join(':')
+        const value = valueIn(patch)
         const saved = saves.get(id) ?? {
           latest: 0,
           confirmedAt: 0,
-          confirmed: (group ? previous[group] : previous)?.[key],
+          confirmed: valueIn(previous),
           pending: 0,
           latestFailed: false
         }
@@ -141,7 +145,7 @@ export const useUserStore = defineStore('user', () => {
         saved.latestFailed = false
         saved.pending++
         saves.set(id, saved)
-        return { id, key, group, value, saved }
+        return { id, path, value, saved }
       })
 
     owner.dashboardSettings = mergeDashboardSettings(previous, patch)
@@ -161,13 +165,9 @@ export const useUserStore = defineStore('user', () => {
       })
       throw error
     } finally {
-      for (const { id, key, group, value, saved } of changes) {
+      for (const { id, path, value, saved } of changes) {
         if (succeeded && request > saved.confirmedAt) {
-          // These send only the changed fields of a chart
-          saved.confirmed =
-            group && FIELD_CHART_GROUPS.includes(group)
-              ? { ...(saved.confirmed as object), ...value }
-              : value
+          saved.confirmed = value
           saved.confirmedAt = request
         }
         if (request === saved.latest) saved.latestFailed = !succeeded
@@ -175,7 +175,10 @@ export const useUserStore = defineStore('user', () => {
         if (!saved.latestFailed || owner !== user.value) continue
         // Only a late confirmation can change the rollback of a newer failure.
         if (request !== saved.latest && request !== saved.confirmedAt) continue
-        const current = group ? owner.dashboardSettings[group] : owner.dashboardSettings
+        const key = path.at(-1)!
+        const current = path
+          .slice(0, -1)
+          .reduce((settings, part) => settings[part], owner.dashboardSettings)
         if (saved.confirmed === undefined) Reflect.deleteProperty(current, key)
         else current[key] = saved.confirmed
       }

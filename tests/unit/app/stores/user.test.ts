@@ -81,6 +81,17 @@ describe('useUserStore Pinia Store', () => {
       load: { smooth: true, showLabels: true }
     })
   })
+  it('takes back only the failed field of a workout chart after another one saves', async () => {
+    const store = useUserStore()
+    store.user = { dashboardSettings: { workoutCharts: { load: { smooth: true } } } } as any
+    const first = Promise.withResolvers<unknown>()
+    vi.stubGlobal('$fetch', vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue({}))
+    const save = store.updateDashboardSettings({ workoutCharts: { load: { smooth: false } } })
+    await store.updateDashboardSettings({ workoutCharts: { load: { yMin: 5 } } })
+    first.reject(new Error('offline'))
+    await expect(save).rejects.toThrow('offline')
+    expect(store.user?.dashboardSettings.workoutCharts).toEqual({ load: { smooth: true, yMin: 5 } })
+  })
   it.each(['map', 'chart'])(
     'restores the confirmed %s value after both overlapping saves fail',
     async (kind) => {

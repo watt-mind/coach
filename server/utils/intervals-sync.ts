@@ -747,7 +747,8 @@ export async function processSyncQueueItem(queueItem: any): Promise<boolean> {
 /**
  * Whether this is all that is left of the first publication of a workout. An edit queues its own
  * only while it finds this one waiting, so skipping it could leave the workout unpublished. What is
- * sent is the workout as it is saved now.
+ * sent is the workout as it is saved now. A waiting update does not count: without an event it sends
+ * nothing.
  */
 async function isOnlyFirstPublication(queueItem: any, current: PlannedWorkout) {
   if (queueItem.operation !== 'CREATE' || isIntervalsEventId(current.externalId)) return false
@@ -756,7 +757,7 @@ async function isOnlyFirstPublication(queueItem: any, current: PlannedWorkout) {
       userId: queueItem.userId,
       entityType: 'planned_workout',
       entityId: current.id,
-      operation: { in: ['CREATE', 'UPDATE'] },
+      operation: 'CREATE',
       status: { in: ['PENDING', 'PROCESSING'] },
       structureRevision: current.structureRevision,
       id: { not: queueItem.id }
