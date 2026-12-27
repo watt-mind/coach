@@ -55,6 +55,8 @@ export const SERVER_MESSAGES = {
     'This entry is now {entry}. Nothing was deleted. Call get_nutrition_log and confirm the entry.',
   chat_observed_time:
     'Pass the original start time in current_time_of_day or "" for no time. Nothing changed.',
+  chat_fixed_workout_date:
+    'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.',
   chat_intervals_failed:
     'The workout was saved, but interval generation failed to start. Retry only the intervals.',
   chat_tool_failed: "I couldn't complete {tool}: {reason}",

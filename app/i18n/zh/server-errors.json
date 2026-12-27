@@ -44,6 +44,7 @@
   "chat_tool_started": "已开始：{tool}。结果稍后就会出来。",
   "chat_entry_changed": "当前记录为{entry}。未删除任何内容。请调用 get_nutrition_log 并确认记录。",
   "chat_observed_time": "请在 current_time_of_day 中填写原开始时间，没有时间则填 \"\"。未做任何更改。",
+  "chat_fixed_workout_date": "已完成的训练请先调用 resolve_temporal_reference，再传入 YYYY-MM-DD 格式的日期。",
   "chat_intervals_failed": "训练已保存，但未能开始生成间歇训练。请仅重试生成间歇训练。",
   "chat_tool_failed": "未能完成：{tool}。{reason}",
   "chat_zones_not_moved": "部分区间是自定义的，因此没有随新阈值变化，仍保留原来的范围。你可以在设置的运动项目中重新计算。",

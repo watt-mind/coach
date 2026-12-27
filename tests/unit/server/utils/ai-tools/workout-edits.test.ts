@@ -1,6 +1,8 @@
 import { it, expect, vi, beforeEach } from 'vitest'
 import { workoutTools } from '../../../../../server/utils/ai-tools/workouts'
 import { isWriteRefusal } from '../../../../../server/utils/ai-tools/write-refusal'
+const editWorkout = vi.hoisted(() => vi.fn(async (_user, _row, data) => ({ ...data, id: 'run' })))
+vi.mock('../../../../../server/utils/services/workoutEditService', () => ({ editWorkout }))
 const { getById, update, create, planned, savePlan, search } = vi.hoisted(() => ({
   getById: vi.fn(),
   update: vi.fn(),
@@ -114,4 +116,32 @@ it('does not drop an invalid local day and return unrelated workouts', async () 
   const result = await tools.search_workouts.execute!({ date: '2026-02-30' }, {} as any)
   expect(result).toMatchObject({ error_code: 'INVALID_CALENDAR_DATE' })
   expect(search).not.toHaveBeenCalled()
+})
+
+it('uses the last December and requires fixed days across approvals', async () => {
+  vi.useFakeTimers({ now: new Date('2027-01-02T18:00Z'), toFake: ['Date'] })
+  try {
+    getById.mockResolvedValue({ id: 'run', date: new Date('2026-12-29') })
+    const change = (date: string) =>
+      tools.update_workout.execute!({ workout_id: 'run', date }, {} as any)
+    await change('12-30')
+    expect(editWorkout.mock.calls[0]?.[2].date).toEqual(new Date('2026-12-30T19:00Z'))
+    expect(await change('2027-01-03')).toMatchObject({ error: expect.stringMatching(/future/i) })
+    for (const date of ['Friday', 'Monday', 'yesterday', 'today', 'tomorrow']) {
+      for (const result of [
+        await change(date),
+        await tools.create_manual_workout.execute!(
+          { date, title: 'Run', duration_seconds: 900 },
+          {} as any
+        )
+      ])
+        expect(result).toMatchObject({
+          error: expect.stringMatching(/resolve_temporal_reference.*YYYY-MM-DD/)
+        })
+    }
+    expect(editWorkout).toHaveBeenCalledTimes(1)
+    expect(create).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })

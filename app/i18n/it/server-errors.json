@@ -44,6 +44,7 @@
   "chat_tool_started": "Avviato: {tool}. Il risultato arriverà a breve.",
   "chat_entry_changed": "La voce ora è {entry}. Non è stato eliminato nulla. Chiama get_nutrition_log e conferma la voce.",
   "chat_observed_time": "Indica l’ora iniziale in current_time_of_day o \"\" se assente. Nessuna modifica.",
+  "chat_fixed_workout_date": "Usa prima resolve_temporal_reference e indica YYYY-MM-DD per un allenamento completato.",
   "chat_intervals_failed": "L’allenamento è stato salvato, ma la generazione degli intervalli non è partita. Riprova solo a generare gli intervalli.",
   "chat_tool_failed": "Non ha funzionato: {tool}. {reason}",
   "chat_zones_not_moved": "Alcune zone sono personalizzate, quindi non hanno seguito la nuova soglia e mantengono i vecchi limiti. Puoi ricalcolarle nelle impostazioni, nella sezione degli sport.",

@@ -20,7 +20,6 @@ import {
   parseCalendarDate,
   buildInvalidCalendarDateResult,
   parseIsoDateOrTimestamp,
-  resolveRelativeDateReference,
   parseWorkoutInstant
 } from '../../utils/date'
 import type { AiSettings } from '../ai-user-settings'
@@ -283,14 +282,23 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
   }
 }
 
+const fixedWorkoutDate =
+  'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.'
 function completedWorkoutInstant(input: string, timezone: string) {
   const value = input.trim()
-  const relative = resolveRelativeDateReference(value, timezone)
-  const date = relative.success
-    ? relative.resolvedDateString
-    : /^\d{2}-\d{2}$/.test(value)
-      ? `${getUserLocalDate(timezone).getUTCFullYear()}-${value}`
-      : value
+  let date = value
+  if (/^\d{2}-\d{2}$/.test(value)) {
+    const today = getUserLocalDate(timezone)
+    // A leap day can be eight years back across a century.
+    for (let back = 0; back <= 8; back++) {
+      const candidate = String(today.getUTCFullYear() - back) + '-' + value
+      const day = parseCalendarDate(candidate)
+      if (day && day <= today) {
+        date = candidate
+        break
+      }
+    }
+  }
   return parseIsoDateOrTimestamp(date) ? parseWorkoutInstant(date, timezone) : new Date(Number.NaN)
 }
 
@@ -875,7 +883,12 @@ export const workoutTools = (
       workout_id: z.string().describe('The ID of the workout to update'),
       title: z.string().optional().describe('New workout title'),
       type: z.string().optional().describe('New workout type/sport'),
-      date: z.string().optional().describe('New workout date/time (ISO string or YYYY-MM-DD)'),
+      date: z
+        .string()
+        .optional()
+        .describe(
+          'New workout date (ISO or latest MM-DD). Resolve relative words before approval.'
+        ),
       description: z
         .string()
         .nullable()
@@ -924,9 +937,11 @@ export const workoutTools = (
 
         const parsedDate = date === undefined ? undefined : completedWorkoutInstant(date, timezone)
         if (parsedDate && Number.isNaN(parsedDate.getTime())) {
-          return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
+          return refuseWrite({ error: fixedWorkoutDate })
         }
 
+        if (parsedDate && isFutureWorkoutDay(parsedDate, timezone))
+          return refuseWrite({ error: SERVER_MESSAGES.workout_future_day })
         const edit = {
           title,
           type,
@@ -1042,7 +1057,9 @@ export const workoutTools = (
     description: 'Log a completed workout manually when it was not imported from a device or app.',
     inputSchema: z.object({
       title: z.string().describe('Workout title'),
-      date: z.string().describe('Workout date/time (ISO string or YYYY-MM-DD)'),
+      date: z
+        .string()
+        .describe('Workout date (ISO or latest MM-DD). Resolve relative words before approval.'),
       duration_seconds: z.number().int().positive().describe('Duration in seconds'),
       type: z.string().optional().describe('Sport type (Ride, Run, Swim, WeightTraining, etc.)'),
       description: z.string().optional().describe('Optional workout description'),
@@ -1068,7 +1085,7 @@ export const workoutTools = (
     }) => {
       const parsedDate = completedWorkoutInstant(date, timezone)
       if (Number.isNaN(parsedDate.getTime())) {
-        return refuseWrite({ error: 'Invalid date format. Use ISO date/time or YYYY-MM-DD.' })
+        return refuseWrite({ error: fixedWorkoutDate })
       }
 
       const valueError = workoutValueError({
