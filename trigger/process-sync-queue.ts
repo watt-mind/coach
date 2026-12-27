@@ -2,6 +2,7 @@ import './init'
 import type { Prisma } from '@prisma/client'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { prisma } from '../server/utils/db'
+import { isHeldBySkip } from '../server/utils/published-event'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 
 // Twice the 300-second task duration, allowing conservative recovery after interruption.
@@ -59,9 +60,9 @@ function duePendingWhere(retryUserId?: string): Prisma.SyncQueueWhereInput {
 }
 
 /**
- * Workouts whose publication waits until the athlete has resolved a conflict, or has turned the
- * sync of planned workouts on again. Left in the query, they would take the places of the items
- * that can be processed.
+ * Workouts whose publication waits until the athlete has resolved a conflict, has planned a skipped
+ * workout again, or has turned the sync of planned workouts on again. Left in the query, they would
+ * take the places of the items that can be processed.
  */
 async function findHeldWorkoutIds(isRecent: Prisma.SyncQueueWhereInput): Promise<string[]> {
   const waiting = await prisma.syncQueue.findMany({
@@ -94,7 +95,11 @@ async function findHeldWorkoutIds(isRecent: Prisma.SyncQueueWhereInput): Promise
     },
     select: { id: true }
   })
-  return held.map((workout) => workout.id)
+  const skipped = await prisma.plannedWorkout.findMany({
+    where: { id: { in: waiting.map((item) => item.entityId) }, completionStatus: 'SKIPPED' },
+    select: { id: true, completionStatus: true, externalId: true }
+  })
+  return [...held, ...skipped.filter(isHeldBySkip)].map((workout) => workout.id)
 }
 
 /**

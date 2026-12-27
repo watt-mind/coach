@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { requireAuth } from '../../../utils/auth-guard'
+import { replacesAnalyzedNote } from '../../../../shared/analysis-status'
 import { parseCalendarDate } from '../../../utils/date'
 import { nutritionRepository } from '../../../utils/repositories/nutritionRepository'
 
@@ -113,10 +114,23 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  const updatedNutrition = await nutritionRepository.update(nutrition.id, {
+  let updatedNutrition = await nutritionRepository.update(nutrition.id, {
     notes: notes,
     notesUpdatedAt: new Date()
   })
+
+  // An analysis can have finished since the entry was read
+  const aiAnalyzedAt = updatedNutrition.aiAnalyzedAt ?? nutrition.aiAnalyzedAt
+  if (replacesAnalyzedNote({ ...nutrition, aiAnalyzedAt }, notes)) {
+    try {
+      // A run that is still working compares the note itself
+      await nutritionRepository.markAnalysisOutdated(nutrition.id, ['COMPLETED'])
+      updatedNutrition =
+        (await nutritionRepository.getById(nutrition.id, userId)) ?? updatedNutrition
+    } catch (error) {
+      console.error('[NutritionNotes] Failed to mark the analysis outdated:', error)
+    }
+  }
 
   return {
     success: true,

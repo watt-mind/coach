@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import {
+  createIntervalsPlannedWorkout,
   deleteIntervalsPlannedWorkout,
   updateIntervalsPlannedWorkout
 } from '../../server/utils/intervals'
@@ -19,6 +20,7 @@ vi.mock('../../server/utils/planned-workout-publish-lock', async (importOriginal
 vi.mock('../../server/utils/intervals', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   updateIntervalsPlannedWorkout: vi.fn(),
+  createIntervalsPlannedWorkout: vi.fn(async () => ({ id: 900 })),
   deleteIntervalsPlannedWorkout: vi.fn()
 }))
 
@@ -133,6 +135,36 @@ describe('the Intervals.icu queue', () => {
       ).toMatchObject({ syncStatus: expected })
     }
   )
+
+  it('publishes a skipped workout only once it is planned again (CW-1511)', async () => {
+    const save = (data: object) => prisma.plannedWorkout.update({ where: { id: workoutId }, data })
+    await save({ externalId: 'ai-gen-1', completionStatus: 'SKIPPED' })
+    const item = await queue('CREATE')
+    await run()
+    expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+    expect(await queued('CREATE')).toMatchObject({ status: 'PENDING', attempts: 0 })
+
+    // Skipped after the run had looked for the workouts that wait
+    const { processSyncQueueItem } = await import('../../server/utils/intervals-sync')
+    await expect(processSyncQueueItem(item)).resolves.toBe(false)
+    expect(createIntervalsPlannedWorkout).not.toHaveBeenCalled()
+
+    await save({ completionStatus: 'PENDING' })
+    await run()
+    expect(createIntervalsPlannedWorkout).toHaveBeenCalledTimes(1)
+    expect(await queued('CREATE')).toMatchObject({ status: 'COMPLETED' })
+  })
+
+  it('still updates the event of a skipped workout', async () => {
+    await prisma.plannedWorkout.update({
+      where: { id: workoutId },
+      data: { completionStatus: 'SKIPPED' }
+    })
+    update.mockResolvedValue({ id: 123 } as any)
+    await queue()
+    await run()
+    expect(await queued()).toMatchObject({ status: 'COMPLETED' })
+  })
 
   it('shows that the last attempt for a race was interrupted', async () => {
     const race = await prisma.event.create({

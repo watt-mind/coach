@@ -110,6 +110,34 @@ describe('workouts sent to Garmin', () => {
     expect(requests).toEqual([])
   })
 
+  it('follows a new FTP, but not into a workout with its own (CW-1511)', async () => {
+    const relative = {
+      steps: [
+        { type: 'Active', name: 'Z4', durationSeconds: 1200, power: { value: 1, units: '%ftp' } }
+      ]
+    }
+    const low = () => onlyWorkout().segments[0].steps[0].targetValueLow
+    await change({ structuredWorkout: relative })
+    await syncSentGarminWorkouts(now)
+    expect(low()).toBe(190)
+
+    const setFtp = (ftp: number) =>
+      prisma.sportSettings.updateMany({ where: { userId }, data: { ftp } })
+    await setFtp(250)
+    failWith = 503
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ failed: 1 })
+    failWith = 0
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })
+    expect(low()).toBe(240)
+
+    await change({ lastGenerationSettingsSnapshot: { thresholds: { ftp: 250 } } })
+    await syncSentGarminWorkouts(now)
+    requests = []
+    await setFtp(300)
+    await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 0, failed: 0 })
+    expect(requests).toEqual([])
+  })
+
   it('follows a changed step and a new day', async () => {
     await change({ structuredWorkout: steps(250), date: day('2026-12-24') })
     await expect(syncSentGarminWorkouts(now)).resolves.toMatchObject({ updated: 1 })

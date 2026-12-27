@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   workouts: vi.fn(async (_args: any): Promise<object[]> => []),
   generate: vi.fn(),
   updateAnalysis: vi.fn(async (_id: string, _from: string[], _data: unknown) => true),
+  markOutdated: vi.fn(),
   checkQuota: vi.fn(),
   releaseUsage: vi.fn()
 }))
@@ -37,7 +38,8 @@ vi.mock('../../../server/utils/repositories/nutritionRepository', () => ({
   nutritionRepository: {
     getByIdInternal: vi.fn(async () => ({ ...mocks.row })),
     updateStatus: vi.fn(),
-    updateAnalysis: mocks.updateAnalysis
+    updateAnalysis: mocks.updateAnalysis,
+    markAnalysisOutdated: mocks.markOutdated
   }
 }))
 
@@ -195,6 +197,25 @@ describe('nutrition analysis and the intake it describes', () => {
     await expect(runAnalyzeNutrition({ nutritionId: 'n1' })).resolves.toMatchObject({
       reason: 'SUPERSEDED'
     })
+  })
+
+  it.each<[string, () => void, boolean]>([
+    ['a new target', () => (mocks.row.caloriesGoal = 2100), true],
+    ['another note', () => (mocks.row.notes = 'Fine again'), true],
+    ['a removed workout', () => mocks.workouts.mockResolvedValue([]), true],
+    ['a note with other spacing', () => (mocks.row.notes = 'Stomach  upset '), false],
+    ['a target that was unknown before', () => (mocks.row.fatGoal = 70), false]
+  ])('compares the day again when it is done: %s', async (_name, change, isDropped) => {
+    Object.assign(mocks.row, { calories: 2000, caloriesGoal: 2500, notes: 'Stomach upset' })
+    mocks.generate.mockImplementation(async () => {
+      change()
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1' })
+
+    expect((result as any).reason).toBe(isDropped ? 'SUPERSEDED' : undefined)
+    // Nothing else resets the status, unlike for a change of the food
+    expect(mocks.markOutdated.mock.calls).toEqual(isDropped ? [['n1', ['PROCESSING']]] : [])
   })
 
   describe('the allowance', () => {
