@@ -93,7 +93,7 @@ export function volumeOfUnit(unit: string): Volume | null {
 
 const COUNTED_SIZE = /^([1-9]\d{0,2}) (\d{3})$/
 const CONTAINER =
-  /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
+  /^\s*(?:bottles?|cans?|glass(?:es)?|cups?|packs?|cartons?|flasks?|jars?|tins?|servings?|yoghurts?|flaschen?|dosen?|bouteilles?|canettes?|botellas?|latas?|palack(?:ok)?|doboz(?:ok)?|bottigli[ae]|lattin[ae]|tazz[ae]|flessen|fles|blikjes?|бутыл(?:ка|ки|ок)|бан(?:ка|ки|ок)|ボトル|缶|瓶|罐)(?!\p{L})/iu
 
 /** The volumes a text states, such as "0,5 l" or "2x500ml". */
 export function findVolumes(text: string): Volume[] {
@@ -133,9 +133,12 @@ export function parseQuantity(
   const [, count, number, unit, times] = match
   const size = COUNTED_SIZE.exec(number!)
   if (size && !count && !times && unit!.includes(' ') && !volumeOfUnit(unit!)) {
-    const [measure] = unit!.split(' ')
-    if (!isSmallUnit(measure!) && !volumeOfUnit(measure!)) return null
-    return { amount: Number(size[1]) * Number(size[2]), unit: measure! }
+    const [measure, word] = unit!.split(/ +/)
+    if (!measure || (!isSmallUnit(measure) && !volumeOfUnit(measure))) return null
+    const amount = CONTAINER.test(word ?? '')
+      ? Number(size[1]) * Number(size[2])
+      : parseAmount(number!, measure)
+    return amount === null ? null : { amount, unit: measure }
   }
   // Generated quantity text uses a decimal point. A localized edit with one
   // separator and three trailing digits needs an explicit numeric amount.

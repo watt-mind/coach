@@ -143,6 +143,7 @@ it.each([
   ['Gatorade 2 500 ml', 1000],
   ['2 500ml bottles of water', 1000],
   ['3 330 ml cans of beer', 990],
+  ['2 250 ml tazze di acqua', 500],
   ['2 500 ml Flaschen Wasser', 1000],
   ['2 500 ml bouteilles d’eau', 1000],
   ['2 500 ml botellas de agua', 1000],
@@ -168,4 +169,22 @@ it.each([
   ['вода 1.500 миллилитров', 1500]
 ] as const)('uses the same volume names throughout %s', (text, ml) => {
   expect(extractFluidIntakeMl(text)).toBe(ml)
+})
+
+it.each([
+  ['1 200 g rice', 1200, 'g'],
+  ['1 500 ml eau', 1500, 'ml'],
+  ['1 000 g rice', 1000, 'g'],
+  ['2 250 ml tazze', 500, 'ml']
+] as const)('uses the unit and portion word in %s', (text, amount, unit) => {
+  expect(parseQuantity(text)).toEqual({ amount, unit })
+})
+
+it('halves the nutrients when editing 1 200 g of rice to 600 g', () => {
+  const rice = { quantity: '1 200 g rice', calories: 1560, carbs: 336, protein: 32 }
+  expect(applyItemEdit(rice, { quantity: '600 g' })).toMatchObject({
+    calories: 780,
+    carbs: 168,
+    protein: 16
+  })
 })
