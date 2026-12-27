@@ -277,6 +277,9 @@ describe('GET /api/stats/monthly-comparison without TSS', () => {
       tss: true,
       trainingLoad: true,
       hrLoad: true,
+      source: true,
+      manuallyEditedFields: true,
+      tssEstimate: true,
       trimp: true
     })
   })

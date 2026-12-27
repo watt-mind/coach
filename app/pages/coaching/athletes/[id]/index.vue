@@ -674,7 +674,11 @@
               {{ getStressScoreUnit(selectedWorkout) }}
             </div>
             <div class="mt-1 text-base font-semibold">
-              {{ Math.round(getStressScore(selectedWorkout)) }}
+              {{
+                getEffectiveTss(selectedWorkout) == null
+                  ? '—'
+                  : Math.round(getEffectiveTss(selectedWorkout)!)
+              }}
             </div>
           </div>
         </div>
@@ -684,7 +688,7 @@
 </template>
 
 <script setup lang="ts">
-  import { formatStressScore, getStressScore, getStressScoreUnit } from '~~/shared/training-load'
+  import { formatStressScore, getEffectiveTss, getStressScoreUnit } from '~~/shared/training-load'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
   import { chartAlpha, chartColors } from '~/utils/chart-colors'

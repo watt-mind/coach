@@ -156,3 +156,15 @@ it('uses a fallback instead of the calendar request line', async () => {
   expect(wrapper.text()).not.toContain('[GET]')
   wrapper.unmount()
 })
+
+it('uses the same readiness as the coach list when recovery differs', async () => {
+  const panel = mountPanel()
+  await panel.setProps({
+    data: {
+      activities: [],
+      daySummaries: { '2026-07-27': { readinessScore: 8 } },
+      wellnessByDate: { '2026-07-27': { recoveryScore: 81 } }
+    }
+  })
+  expect(panel.findComponent(CoachCalendarDayCard).props('readinessScore')).toBe(8)
+})

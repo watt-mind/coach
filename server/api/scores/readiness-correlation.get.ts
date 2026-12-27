@@ -1,4 +1,4 @@
-import { getTssLoad } from '../../../shared/training-load'
+import { getTssLoad, WORKOUT_LOAD_SELECT } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { getServerSession } from '../../utils/session'
@@ -97,10 +97,7 @@ export default defineEventHandler(async (event) => {
       includeDuplicates: false,
       select: {
         date: true,
-        tss: true,
-        trainingLoad: true,
-        hrLoad: true,
-        trimp: true,
+        ...WORKOUT_LOAD_SELECT,
         type: true,
         title: true
       }

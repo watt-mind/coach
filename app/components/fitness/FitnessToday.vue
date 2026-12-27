@@ -32,7 +32,12 @@
         {{ explanation }}
       </p>
       <p v-else-if="hrv && !usual" class="mt-1 max-w-prose text-base text-toned">
-        {{ t('today_not_enough', { count: hrvWindow.length, min: MIN_BASELINE_READINGS }) }}
+        {{
+          t('today_not_enough', {
+            count: hrvWindow.length,
+            min: minimumBaselineReadings(baselineDays)
+          })
+        }}
       </p>
       <p v-if="usual" class="mt-1 text-sm text-muted">
         {{
@@ -108,7 +113,7 @@
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
   import FitnessRecoveryStatusModal from '~/components/fitness/FitnessRecoveryStatusModal.vue'
-  import { MIN_BASELINE_READINGS } from '~/utils/recovery-baseline'
+  import { minimumBaselineReadings } from '~/utils/recovery-baseline'
 
   const props = defineProps<{
     /** Every loaded record, at least as far back as the baseline window. */

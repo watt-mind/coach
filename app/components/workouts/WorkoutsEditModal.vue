@@ -338,6 +338,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getEffectiveTss } from '#shared/training-load'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import {
@@ -558,7 +559,7 @@
         state.type = newWorkout.type || 'Ride'
         state.description = newWorkout.description || ''
         state.distanceKm = storedDistanceInput(newWorkout.distanceMeters)
-        state.trainingLoad = newWorkout.tss ?? newWorkout.trainingLoad ?? null
+        state.trainingLoad = getEffectiveTss(newWorkout)
         state.calories = newWorkout.calories ?? null
         state.elevationGain = elevationInputValue(newWorkout.elevationGain, units.value) ?? null
 

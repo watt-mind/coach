@@ -59,7 +59,7 @@ describe('analytics query filters', () => {
     ])
 
     expect(where()).toContain(
-      '"isDuplicate" = false AND (COALESCE("tss", CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
+      '"isDuplicate" = false AND (COALESCE(CASE WHEN "tss" <> 0 OR \'tss\' = ANY("manuallyEditedFields") OR ("source" = \'manual\' AND "tss" IS DISTINCT FROM "tssEstimate") THEN "tss" END, CASE WHEN "trainingLoad" > 0 THEN "trainingLoad" END,' +
         ' CASE WHEN "hrLoad" > 0 THEN "hrLoad" END))' +
         '::double precision > ?::double precision' +
         ' AND ("averageHr")::double precision < ?::double precision' +

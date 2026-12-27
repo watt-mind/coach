@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildWorkoutAnalysisData,
   buildWorkoutAnalysisPrompt,
   getAnalysisSectionsGuidance
 } from '../../../../../server/utils/services/workout-analysis-prompt'
@@ -19,6 +20,21 @@ describe('the analysis request per sport', () => {
     expect(prompt({ type })).not.toMatch(/pedal|## Power Metrics/i)
   })
 
+  it('uses the corrected speed and entered load for the analysis', () => {
+    const data = buildWorkoutAnalysisData({
+      id: 'ride',
+      date: new Date(),
+      durationSec: 3600,
+      distanceMeters: 18000,
+      averageSpeed: 8,
+      tss: 0,
+      manuallyEditedFields: ['tss'],
+      trainingLoad: 75
+    })
+    expect(data).toMatchObject({ avg_speed_ms: 5, tss: 0 })
+    expect(data.training_load).toBeUndefined()
+    expect(prompt(data)).toContain('TSS: 0')
+  })
   it('treats a treadmill session as a run', () => {
     expect(getAnalysisSectionsGuidance('Treadmill', true, false)).toBe(
       getAnalysisSectionsGuidance('Run', true, false)

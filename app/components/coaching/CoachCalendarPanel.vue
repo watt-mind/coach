@@ -212,7 +212,10 @@
       isCurrentMonth,
       isToday: key === formatDateUTC(getUserLocalDate(), 'yyyy-MM-dd'),
       activities: getActivitiesForDate(date),
-      readinessScore: props.data?.wellnessByDate?.[key]?.recoveryScore ?? null,
+      readinessScore:
+        props.data?.daySummaries?.[key]?.readinessScore ??
+        props.data?.wellnessByDate?.[key]?.recoveryScore ??
+        null,
       daySummary: props.data?.daySummaries?.[key] ?? null
     }
   }

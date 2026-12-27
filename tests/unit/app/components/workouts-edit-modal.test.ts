@@ -48,6 +48,24 @@ const workout = {
 }
 
 describe('WorkoutsEditModal', () => {
+  it('opens with the effective heart rate load and sends an entered zero', async () => {
+    const body = await save(
+      {
+        ...workout,
+        source: 'garmin',
+        tss: 0,
+        trainingLoad: null,
+        hrLoad: 48,
+        manuallyEditedFields: []
+      },
+      (state) => {
+        expect(state.trainingLoad).toBe(48)
+        state.trainingLoad = 0
+      }
+    )
+    expect(body).toEqual({ tss: 0, trainingLoad: 0 })
+  })
+
   it('leaves the start time and the load alone on a rename', async () => {
     const body = await save(workout, (state) => (state.title = 'Renamed'))
 

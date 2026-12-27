@@ -1,3 +1,4 @@
+import { toSleepHours } from '../../../shared/sleep-quality'
 import { readinessOutOf } from '../../../shared/readiness'
 import { getReadinessScale } from '../../utils/readiness-scale'
 import { usesPower } from '../../../shared/power-use'
@@ -56,8 +57,8 @@ export default defineEventHandler(async (event) => {
             { weight: { not: null } },
             { bodyFat: { not: null } },
             { readiness: { not: null } },
-            { sleepHours: { not: null } },
-            { sleepSecs: { not: null } },
+            { sleepHours: { gt: 0 } },
+            { sleepSecs: { gt: 0 } },
             { recoveryScore: { not: null } },
             { spO2: { not: null } },
             { respiration: { not: null } },
@@ -113,7 +114,7 @@ export default defineEventHandler(async (event) => {
             { restingHr: { not: null } },
             { hrv: { not: null } },
             { recoveryScore: { not: null } },
-            { hoursSlept: { not: null } },
+            { hoursSlept: { gt: 0 } },
             { spO2: { not: null } },
             { sleepDeepSecs: { not: null } },
             { sleepRemSecs: { not: null } },
@@ -145,7 +146,7 @@ export default defineEventHandler(async (event) => {
           date: {
             lte: latestAllowedDate
           },
-          OR: [{ sleepHours: { not: null } }, { sleepSecs: { not: null } }]
+          OR: [{ sleepHours: { gt: 0 } }, { sleepSecs: { gt: 0 } }]
         },
         orderBy: { date: 'desc' },
         select: {
@@ -164,7 +165,7 @@ export default defineEventHandler(async (event) => {
           date: {
             lte: latestAllowedDate
           },
-          hoursSlept: { not: null }
+          hoursSlept: { gt: 0 }
         },
         orderBy: { date: 'desc' },
         select: {
@@ -220,7 +221,7 @@ export default defineEventHandler(async (event) => {
       nutritionRepository.count(user.id),
       wellnessRepository.count(user.id),
       prisma.workout.findFirst({
-        where: { userId: user.id },
+        where: { userId: user.id, isDuplicate: false },
         orderBy: { date: 'desc' },
         select: { date: true }
       }),
@@ -246,72 +247,18 @@ export default defineEventHandler(async (event) => {
 
     const defaultProfile = sportSettings.find((s: any) => s.isDefault)
 
-    // Determine which record is more recent or use Wellness as primary
-    let wellnessData: any = null
-    let wellnessDate = null
-
-    if (wellness && dailyMetric) {
-      // If we have both, take the more recent one
-      if (new Date(wellness.date).getTime() >= new Date(dailyMetric.date).getTime()) {
-        wellnessData = wellness
-        wellnessDate = wellness.date
-      } else {
-        // DailyMetric is newer, use that
-        wellnessData = {
-          date: dailyMetric.date,
-          restingHr: dailyMetric.restingHr,
-          hrv: dailyMetric.hrv,
-          weight: null,
-          bodyFat: null,
-          readiness: null,
-          sleepHours: dailyMetric.hoursSlept,
-          sleepSecs: null,
-          recoveryScore: dailyMetric.recoveryScore,
-          spO2: dailyMetric.spO2,
-          sleepDeepSecs: dailyMetric.sleepDeepSecs,
-          sleepRemSecs: dailyMetric.sleepRemSecs,
-          sleepLightSecs: dailyMetric.sleepLightSecs,
-          sleepAwakeSecs: dailyMetric.sleepAwakeSecs,
-          respiration: null,
-          skinTemp: null,
-          vo2max: null,
-          systolic: null,
-          diastolic: null,
-          fatigue: null,
-          stress: null,
-          mood: null
-        }
-        wellnessDate = dailyMetric.date
-      }
-    } else if (wellness) {
-      wellnessData = wellness
-      wellnessDate = wellness.date
-    } else if (dailyMetric) {
-      wellnessData = {
-        date: dailyMetric.date,
-        restingHr: dailyMetric.restingHr,
-        hrv: dailyMetric.hrv,
-        weight: null,
-        bodyFat: null,
-        readiness: null,
-        sleepHours: dailyMetric.hoursSlept,
-        sleepSecs: null,
-        recoveryScore: dailyMetric.recoveryScore,
-        spO2: dailyMetric.spO2,
-        sleepDeepSecs: dailyMetric.sleepDeepSecs,
-        sleepRemSecs: dailyMetric.sleepRemSecs,
-        sleepLightSecs: dailyMetric.sleepLightSecs,
-        sleepAwakeSecs: dailyMetric.sleepAwakeSecs,
-        respiration: null,
-        skinTemp: null,
-        vo2max: null,
-        systolic: null,
-        diastolic: null,
-        fatigue: null,
-        stress: null,
-        mood: null
-      }
-      wellnessDate = dailyMetric.date
+    const wellnessDate =
+      wellness && (!dailyMetric || wellness.date >= dailyMetric.date)
+        ? wellness.date
+        : (dailyMetric?.date ?? null)
+    const primary = wellness?.date.getTime() === wellnessDate?.getTime() ? wellness : null
+    const fallback = dailyMetric?.date.getTime() === wellnessDate?.getTime() ? dailyMetric : null
+    const wellnessData = {
+      ...primary,
+      restingHr: primary?.restingHr ?? fallback?.restingHr,
+      hrv: primary?.hrv ?? fallback?.hrv,
+      recoveryScore: primary?.recoveryScore ?? fallback?.recoveryScore,
+      spO2: primary?.spO2 ?? fallback?.spO2
     }
 
     const age = calculateAge(user.dob, timezone)
@@ -374,14 +321,10 @@ export default defineEventHandler(async (event) => {
       latestSleepData = dailyMetricSleepData
     }
 
-    const recentSleep =
-      latestSleepData?.sleepHours ??
-      (latestSleepData?.sleepSecs != null
-        ? Math.round((latestSleepData.sleepSecs / 3600) * 10) / 10
-        : null)
+    const recentSleep = toSleepHours(latestSleepData?.sleepHours, latestSleepData?.sleepSecs)
     const recentSleepDate = latestSleepData?.date ?? null
     const recentRecoveryScore = wellnessData?.recoveryScore ?? null
-    const wellnessSource = wellnessData?.lastSource || wellnessData?.source || null
+    const wellnessSource = wellnessData.lastSource || fallback?.source || null
     const latestWellnessDate = wellnessDate
 
     // Additional wellness fields

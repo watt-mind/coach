@@ -50,6 +50,16 @@ describe('GET /api/wellness/:date', () => {
     expect(day.sleepSecs).toBe(27000)
     expect(day.rawJson.sleep).toBeUndefined()
   })
+  it('omits a retracted sleep duration', async () => {
+    h.findFirst.mockResolvedValue({
+      id: 'day',
+      date: new Date('2026-03-08'),
+      sleepHours: 0,
+      sleepSecs: 0
+    })
+    expect((await handler({})).sleepHours).toBeNull()
+  })
+
   it('returns the sleep of a daily metric', async () => {
     h.findFirst.mockResolvedValue(null)
     h.dailyMetric.mockResolvedValue({ hoursSlept: 6.2 })

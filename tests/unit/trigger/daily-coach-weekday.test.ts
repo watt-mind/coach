@@ -237,6 +237,15 @@ describe.each(Object.entries(runs))('%s email weekday', (_name, run) => {
     }
   )
 
+  it('includes seconds-only sleep in the daily briefing', async () => {
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue({
+      date: new Date('2026-11-09'),
+      sleepSecs: 27000
+    } as any)
+    await emailAt('UTC', '2026-11-09T07:00:00Z')
+    vi.mocked(wellnessRepository.getByDate).mockResolvedValue(null)
+    expect(generateStructuredAnalysis.mock.calls[0]![0]).toContain('Sleep: 7.5 hours')
+  })
   it('tells the AI the name of the athlete (CW-764)', async () => {
     await emailAt('UTC', '2026-11-09T07:00:00Z')
 

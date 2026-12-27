@@ -1,3 +1,4 @@
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
 import { z } from 'zod/v3'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getAnalyticsViewer } from '../../../utils/acting-as-athlete'
@@ -29,14 +30,12 @@ export default defineEventHandler(async (event) => {
         userId: true,
         title: true,
         type: true,
-        source: true,
         date: true,
         durationSec: true,
         elapsedTimeSec: true,
         distanceMeters: true,
         elevationGain: true,
-        tss: true,
-        trainingLoad: true,
+        ...WORKOUT_LOAD_SELECT,
         averageWatts: true,
         maxWatts: true,
         normalizedPower: true,
@@ -51,8 +50,6 @@ export default defineEventHandler(async (event) => {
         efficiencyFactor: true,
         decoupling: true,
         powerHrRatio: true,
-        trimp: true,
-        hrLoad: true,
         workAboveFtp: true,
         user: {
           select: {
@@ -72,7 +69,8 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
-    ...workout,
+    ...withTssOrigin(workout),
+    source: workout.source,
     athleteName: workout.user?.name || 'Athlete'
   }
 })

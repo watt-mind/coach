@@ -42,6 +42,23 @@ describe('workout browser date filters', () => {
     return (handler as any)({})
   }
 
+  it('preserves the source and only exposes the zero-load decision', async () => {
+    body = {}
+    mocks.findMany.mockResolvedValue([
+      {
+        id: 'ride',
+        source: 'garmin',
+        tss: 0,
+        hrLoad: 48,
+        manuallyEditedFields: ['tss'],
+        tssEstimate: null
+      }
+    ])
+    expect((await browse()).workouts).toEqual([
+      { id: 'ride', source: 'garmin', tss: 0, hrLoad: 48, tssEdited: true }
+    ])
+  })
+
   it.each([
     [
       'Ride',

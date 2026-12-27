@@ -73,6 +73,49 @@ describe('analysisTools', () => {
   })
 
   describe('analyze_training_load', () => {
+    it('does not query workouts for a wholly future range', async () => {
+      const result = await tools.analyze_training_load.execute!(
+        { start_date: '2099-01-01', end_date: '2099-01-02' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(workoutRepository.getForUser).not.toHaveBeenCalled()
+      expect(result).toMatchObject({ error: expect.stringMatching(/no data/i) })
+    })
+
+    it('uses the adjusted dashboard form when the range ends today', async () => {
+      vi.useFakeTimers({ now: new Date('2026-03-09T05:30:00Z'), toFake: ['Date'] })
+      try {
+        const date = new Date('2026-03-08')
+        vi.mocked(workoutRepository.getForUser).mockResolvedValue([])
+        vi.mocked(calculatePMCForDateRange).mockResolvedValueOnce([
+          { date, ctl: 45, atl: 55, tsb: -10 }
+        ] as any)
+        vi.mocked(getCurrentFitnessSummary).mockResolvedValueOnce({
+          day: date,
+          ctl: 42,
+          atl: 35,
+          tsb: 7
+        } as any)
+        const tool = analysisTools(
+          userId,
+          'America/Los_Angeles',
+          mockSettings
+        ).analyze_training_load
+        const result = await tool.execute!(
+          { start_date: '2026-03-08', end_date: '2026-03-10' },
+          { toolCallId: '1', messages: [], context: {} }
+        )
+        const today = { date: '2026-03-08', ctl: 42, atl: 35, tsb: 7 }
+        expect(result).toMatchObject({ metrics: { start: today, end: today } })
+        expect(workoutRepository.getForUser).toHaveBeenCalledWith(
+          userId,
+          expect.objectContaining({ endDate: new Date('2026-03-09T06:59:59.999Z') })
+        )
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('totals the whole of today, also workouts stored at noon that is still ahead', async () => {
       vi.useFakeTimers()
       vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
@@ -109,6 +152,34 @@ describe('analysisTools', () => {
         total_tss: 150,
         avg_tss: 75,
         metrics: { start: null, end: null }
+      })
+    })
+
+    it('counts all rides but only averages known TSS, including an entered zero', async () => {
+      const ride = {
+        source: 'garmin',
+        tss: 0,
+        manuallyEditedFields: [],
+        type: 'Ride',
+        durationSec: 1800,
+        date: new Date('2023-01-02')
+      }
+      const rides = [
+        { ...ride, id: 'fallback', hrLoad: 48 },
+        { ...ride, id: 'entered', manuallyEditedFields: ['tss'] },
+        { ...ride, id: 'missing' },
+        { ...ride, id: 'trimp', trimp: 60 }
+      ]
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue(rides as any)
+      const result = await tools.analyze_training_load.execute(
+        { start_date: '2023-01-01' },
+        { toolCallId: '1', messages: [], context: {} }
+      )
+      expect(result).toMatchObject({
+        total_workouts: 4,
+        total_tss: 48,
+        avg_tss: 24,
+        total_trimp: 60
       })
     })
 
@@ -306,6 +377,15 @@ describe('analysisTools', () => {
         ])
       })
 
+      it('forecasts the same rest with a dated rest entry or an empty schedule', async () => {
+        const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
+        const rest = await forecast({ ...range, planned_workouts: [] })
+        const given = await forecast({
+          ...range,
+          planned_workouts: [{ date: range.start_date, type: 'Rest', duration_minutes: 60 }]
+        })
+        expect(given.predictions).toEqual(rest.predictions)
+      })
       it('simulates rest for an empty schedule', async () => {
         const range = { start_date: '2026-03-04', end_date: '2026-03-04' }
         const calendar = await forecast(range)
@@ -450,6 +530,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true
@@ -507,6 +590,9 @@ describe('analysisTools', () => {
           tss: true,
           trainingLoad: true,
           hrLoad: true,
+          source: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trimp: true,
           durationSec: true,
           type: true

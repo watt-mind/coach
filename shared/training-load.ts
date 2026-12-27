@@ -3,26 +3,61 @@ export interface WorkoutLoad {
   trainingLoad?: number | null
   hrLoad?: number | null
   trimp?: number | null
+  source?: string | null
+  manuallyEditedFields?: string[] | null
+  tssEstimate?: number | null
+  tssEdited?: boolean
+}
+
+/**
+ * Whether the athlete entered the stored TSS, so that no calculation may replace it, even a 0. On a
+ * workout they created that is any TSS that we did not estimate.
+ */
+export function hasEditedTss(workout: WorkoutLoad): boolean {
+  if (workout.tss == null) return false
+  if (workout.tssEdited != null) return workout.tssEdited
+  if (workout.manuallyEditedFields?.includes('tss')) return true
+  return workout.source === 'manual' && workout.tss !== workout.tssEstimate
+}
+
+/** Older projections have no edit information and already treat zero as entered. */
+function recordedTss(workout: WorkoutLoad) {
+  if (workout.tss !== 0) return workout.tss
+  if (
+    workout.tssEdited == null &&
+    workout.manuallyEditedFields === undefined &&
+    workout.tssEstimate === undefined
+  )
+    return 0
+  return hasEditedTss(workout) ? 0 : null
+}
+
+/** Only send the edit decision for ambiguous zeros, never the list of edits. */
+export function withTssOrigin<T extends WorkoutLoad>(workout: T) {
+  const { manuallyEditedFields, tssEstimate, source, ...rest } = workout
+  return workout.tss === 0 ? { ...rest, tssEdited: hasEditedTss(workout) } : rest
 }
 
 /**
  * The load a completed workout counts with, in the order in which normalizeTSS fills a missing TSS:
- * TSS, the provider's training load, heart rate load, TRIMP. A TSS of 0 counts as entered; a 0 in
- * the other fields means that there was no usable data.
+ * TSS, the provider's training load, heart rate load, TRIMP. Only an entered zero counts.
  */
 export function getStressScore(workout: WorkoutLoad): number {
-  const { tss, trainingLoad, hrLoad, trimp } = workout
-  return tss ?? [trainingLoad, hrLoad, trimp].find((load) => load && load > 0) ?? 0
+  const { trainingLoad, hrLoad, trimp } = workout
+  return recordedTss(workout) ?? [trainingLoad, hrLoad, trimp].find((load) => load && load > 0) ?? 0
 }
 
 /** `getStressScore` for a metric called TSS: null for a workout without any load. */
 export function getEffectiveTss(workout: WorkoutLoad): number | null {
   const load = getStressScore(workout)
-  return load > 0 ? load : (workout.tss ?? null)
+  return load > 0 ? load : (recordedTss(workout) ?? null)
 }
 
 /** The fields `getStressScore` reads, for Prisma selects. */
 export const WORKOUT_LOAD_SELECT = {
+  source: true,
+  manuallyEditedFields: true,
+  tssEstimate: true,
   tss: true,
   trainingLoad: true,
   hrLoad: true,
@@ -31,8 +66,10 @@ export const WORKOUT_LOAD_SELECT = {
 
 /** A load that comes from TRIMP alone keeps its own unit. */
 export function getStressScoreUnit(workout: WorkoutLoad): 'TSS' | 'TRIMP' {
-  const { tss, trainingLoad, hrLoad } = workout
-  return tss == null && !trainingLoad && !hrLoad && getStressScore(workout) > 0 ? 'TRIMP' : 'TSS'
+  const { trainingLoad, hrLoad } = workout
+  return recordedTss(workout) == null && !trainingLoad && !hrLoad && getStressScore(workout) > 0
+    ? 'TRIMP'
+    : 'TSS'
 }
 
 /** What a total labelled TSS adds up: a load from TRIMP alone has another unit and is left out. */
@@ -67,8 +104,8 @@ export function describeTss({ total, measured, unmeasured }: TssSummary, unit = 
 
 /** The load with its unit, such as `85 TSS`, or null when there is none. */
 export function formatStressScore(workout: WorkoutLoad): string | null {
-  const load = getStressScore(workout)
-  return load > 0 || workout.tss === 0 ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
+  const load = getEffectiveTss(workout)
+  return load != null ? `${Math.round(load)} ${getStressScoreUnit(workout)}` : null
 }
 
 /** The load under the key that names its unit, for data handed to the AI. */

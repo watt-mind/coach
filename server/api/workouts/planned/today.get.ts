@@ -1,9 +1,10 @@
+import type { Prisma } from '@prisma/client'
 import { NOT_NOTE_WHERE } from '../../../utils/planned-sessions'
 import { requireAuth } from '../../../utils/auth-guard'
 import { getEffectiveUserId } from '../../../utils/coaching'
 import { getUserTimezone, getUserLocalDate } from '../../../utils/date'
 import { plannedWorkoutRepository } from '../../../utils/repositories/plannedWorkoutRepository'
-import { WORKOUT_LOAD_SELECT } from '../../../../shared/training-load'
+import { WORKOUT_LOAD_SELECT, withTssOrigin } from '../../../../shared/training-load'
 
 defineRouteMeta({
   openAPI: {
@@ -48,7 +49,20 @@ export default defineEventHandler(async (event) => {
   const timezone = await getUserTimezone(userId)
   const today = getUserLocalDate(timezone)
 
-  const workouts = await plannedWorkoutRepository.list(userId, {
+  const completedWorkouts = {
+    where: { isDuplicate: false },
+    select: {
+      id: true,
+      type: true,
+      durationSec: true,
+      ...WORKOUT_LOAD_SELECT
+    },
+    orderBy: { date: 'desc' }
+  } as const
+  type WithRecordings = Prisma.PlannedWorkoutGetPayload<{
+    include: { completedWorkouts: typeof completedWorkouts }
+  }>
+  const workouts = (await plannedWorkoutRepository.list(userId, {
     where: { date: today, ...NOT_NOTE_WHERE },
     orderBy: [{ startTime: 'asc' }, { tss: 'desc' }],
     select: {
@@ -76,13 +90,12 @@ export default defineEventHandler(async (event) => {
       trainingWeekId: true,
       syncStatus: true,
       modifiedLocally: true,
-      completedWorkouts: {
-        where: { isDuplicate: false },
-        select: { id: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT },
-        orderBy: { date: 'desc' }
-      }
+      completedWorkouts
     }
-  })
+  })) as WithRecordings[]
 
-  return workouts
+  return workouts.map((plan) => ({
+    ...plan,
+    completedWorkouts: plan.completedWorkouts.map(withTssOrigin)
+  }))
 })

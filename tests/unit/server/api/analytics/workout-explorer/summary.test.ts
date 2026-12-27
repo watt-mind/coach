@@ -30,6 +30,9 @@ vi.mock('../../../../../../server/utils/db', () => {
     get type() {
       return state.type
     },
+    durationSec: 3600,
+    distanceMeters: 10000,
+    averageSpeed: 7,
     averageWatts: 200,
     normalizedPower: 200,
     get workAboveFtp() {
@@ -200,6 +203,10 @@ describe('POST /api/analytics/workout-explorer/summary settings owner', () => {
     expect(summary.datasets[0].data).toEqual([spm])
   })
 
+  it('uses the corrected moving speed for the full workout', async () => {
+    const summary = await run('athlete', { metrics: [{ field: 'averageSpeed' }] })
+    expect(summary.datasets[0].data).toEqual([10])
+  })
   it('splits an unevenly sampled ride at half of its time', async () => {
     const time = [
       ...Array.from({ length: 1201 }, (_, i) => i),

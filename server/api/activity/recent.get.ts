@@ -1,8 +1,8 @@
-import { formatSleepQuality } from '../../../shared/sleep-quality'
-import { getStressScore, getStressScoreUnit } from '../../../shared/training-load'
+import { formatSleepQuality, toSleepHours } from '../../../shared/sleep-quality'
+import { getEffectiveTss, getStressScoreUnit } from '../../../shared/training-load'
 import { requireAuth } from '../../utils/auth-guard'
 import { getWorkoutIcon } from '../../utils/activity-types'
-import { getEndOfDayUTC } from '../../utils/date'
+import { getEndOfDayUTC, getStartOfLocalDateUTC } from '../../utils/date'
 import { normalizeStressScore } from '../../utils/wellness'
 
 defineRouteMeta({
@@ -64,13 +64,6 @@ export default defineEventHandler(async (event) => {
   const timezone = user?.timezone ?? 'UTC'
   const nutritionEnabled = user?.nutritionTrackingEnabled ?? true
 
-  // Get date range for the past 5 days
-  const endDate = getEndOfDayUTC(timezone)
-  // For timestamped columns (Workout)
-  const rangeStart = new Date()
-  rangeStart.setDate(rangeStart.getDate() - 5)
-
-  // For date-only columns (Nutrition, Wellness) - @db.Date
   const todayLocal = getUserLocalDate(timezone)
   const calendarStart = new Date(todayLocal)
   calendarStart.setUTCDate(calendarStart.getUTCDate() - 5)
@@ -78,9 +71,9 @@ export default defineEventHandler(async (event) => {
   try {
     const [workouts, nutrition, wellness] = await Promise.all([
       workoutRepository.getForUser(userId, {
-        startDate: rangeStart,
+        startDate: getStartOfLocalDateUTC(timezone, calendarStart.toISOString().slice(0, 10)),
         // A workout entered without a time sits at noon of its day, also before noon.
-        endDate: getEndOfDayUTC(timezone, endDate),
+        endDate: getEndOfDayUTC(timezone),
         limit: 10,
         orderBy: { date: 'desc' },
         select: {
@@ -88,6 +81,8 @@ export default defineEventHandler(async (event) => {
           date: true,
           durationSec: true,
           tss: true,
+          manuallyEditedFields: true,
+          tssEstimate: true,
           trainingLoad: true,
           hrLoad: true,
           trimp: true,
@@ -133,6 +128,7 @@ export default defineEventHandler(async (event) => {
           restingHr: true,
           sleepQuality: true,
           sleepHours: true,
+          sleepSecs: true,
           stress: true,
           fatigue: true,
           mood: true,
@@ -160,8 +156,8 @@ export default defineEventHandler(async (event) => {
           color: 'text-gray-500 dark:text-gray-400'
         })
       }
-      const load = getStressScore(workout)
-      if (load > 0) {
+      const load = getEffectiveTss(workout)
+      if (load != null) {
         description.push(`${Math.round(load)} ${getStressScoreUnit(workout)}`)
         details.push({
           label: getStressScoreUnit(workout),
@@ -318,10 +314,11 @@ export default defineEventHandler(async (event) => {
       if (entry.sleepQuality) {
         description.push(`Sleep: ${formatSleepQuality(entry.sleepQuality)}`)
       }
-      if (entry.sleepHours) {
+      const hours = toSleepHours(entry.sleepHours, entry.sleepSecs)
+      if (hours != null) {
         details.push({
           label: 'Sleep',
-          value: `${entry.sleepHours.toFixed(1)}h`,
+          value: `${hours.toFixed(1)}h`,
           icon: 'i-ph-moon-bold',
           color: 'text-purple-500'
         })

@@ -1,7 +1,8 @@
+import { readAverageSpeed } from '../../../../shared/units'
 import { workoutCadenceScale } from '../../../../shared/cadence'
 import { expandSportTypes, sportFamily } from '../../../../shared/sport-family'
 import { hasFtpOfItsSport } from '../../../../shared/workout-support-matrix'
-import { getStressScore, getStressScoreUnit } from '../../../../shared/training-load'
+import { getEffectiveTss, getStressScoreUnit } from '../../../../shared/training-load'
 import { readWorkoutEnergy } from '../../../../shared/workout-energy'
 import { getServerSession } from '../../../utils/session'
 import { workoutStreamRepository } from '../../../utils/repositories/workoutStreamRepository'
@@ -57,6 +58,8 @@ const METRIC_HISTORY_WORKOUT_SELECT = {
   avgTemp: true,
   trainingLoad: true,
   tss: true,
+  manuallyEditedFields: true,
+  tssEstimate: true,
   intensity: true,
   calories: true,
   kilojoules: true
@@ -81,14 +84,6 @@ function getSessionSummaryValue(workout: any, key: string): number | null {
   if (key === 'total calories') return Number(sessionSummary.totalCalories) || null
   if (key === 'training stress score') return Number(sessionSummary.trainingStressScore) || null
   return null
-}
-
-/** Like the workout page, from distance and duration, which the athlete can correct. */
-function readAverageSpeed(workout: any): number | null {
-  const { distanceMeters, durationSec, averageSpeed } = workout
-  return distanceMeters > 0 && durationSec > 0
-    ? distanceMeters / durationSec
-    : (averageSpeed ?? null)
 }
 
 function extractMetricValue(workout: any, metricKey: string): number | null {
@@ -143,7 +138,7 @@ function extractMetricValue(workout: any, metricKey: string): number | null {
   if (key === 'training load') return workout.trainingLoad || null
   if (key === 'tss (load)' || key === 'tss') {
     // TRIMP is a scale of its own
-    return getStressScoreUnit(workout) === 'TRIMP' ? null : getStressScore(workout) || null
+    return getStressScoreUnit(workout) === 'TRIMP' ? null : getEffectiveTss(workout)
   }
   if (key === 'intensity (if)') return workout.intensity ?? null
   if (key === 'calories') return readWorkoutEnergy(workout).calories

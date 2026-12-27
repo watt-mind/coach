@@ -1,5 +1,6 @@
 import {
   describeTss,
+  WORKOUT_LOAD_SELECT,
   getEffectiveTss,
   getStressScore,
   getStressScoreUnit,
@@ -134,7 +135,7 @@ interface TrainingContext {
  * Calculate Training Stress Score using the same fallback logic as the frontend
  */
 export function calculateTSS(workout: any): number {
-  return workout.tss ?? (getStressScore(workout) || (workout.plannedTss ?? 0))
+  return getEffectiveTss(workout) ?? workout.plannedTss ?? 0
 }
 
 /**
@@ -229,7 +230,7 @@ async function zonesForWorkouts(
     let seconds: number[] | null = null
     if (Array.isArray(readings) && readings.length > 0) {
       seconds = calculateZoneSeconds(time, readings, zones, isReading)
-    } else if (Array.isArray(cached) && cached.length >= 5) {
+    } else if (Array.isArray(cached) && (cached.length === zones.length || cached.length >= 5)) {
       seconds = cached as number[]
     }
     if (!seconds) return
@@ -426,10 +427,7 @@ export async function calculateActivityBreakdown(
       type: true,
       durationSec: true,
       distanceMeters: true,
-      tss: true,
-      trainingLoad: true,
-      hrLoad: true,
-      trimp: true
+      ...WORKOUT_LOAD_SELECT
     }
   })
 
@@ -585,10 +583,7 @@ export async function generateTrainingContext(
         date: true,
         durationSec: true,
         distanceMeters: true,
-        tss: true,
-        trainingLoad: true,
-        hrLoad: true,
-        trimp: true,
+        ...WORKOUT_LOAD_SELECT,
         ctl: true,
         atl: true,
         intensity: true,

@@ -294,7 +294,7 @@ describe('GET /api/wellness/trend', () => {
         date: '2026-03-11',
         hrv: 50,
         restingHr: 60,
-        hoursSlept: 0,
+        hoursSlept: 8,
         sleepScore: 70,
         recoveryScore: 0,
         readiness: 90
