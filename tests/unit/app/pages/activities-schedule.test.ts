@@ -166,6 +166,20 @@ describe('calendar page (CW-1410)', () => {
     }
   })
 
+  it('keeps the newer answer for the open workout when an older one is late', async () => {
+    const vm = await mountPage()
+    vm.selectedPlannedWorkout = { id: 'w1', title: 'Opened' }
+    vm.showPlannedWorkoutModal = true
+    let answerSlow!: (value: unknown) => void
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerSlow = resolve)))
+    const slow = vm.refreshQuickView()
+    fetchMock.mockImplementationOnce(async () => ({ id: 'w1', title: 'New' }))
+    await vm.refreshQuickView()
+    answerSlow({ id: 'w1', title: 'Old' })
+    await slow
+    expect(vm.selectedPlannedWorkout.title).toBe('New')
+  })
+
   it('reloads the open workout and closes it once it is deleted', async () => {
     const vm = await mountPage()
     vm.selectedPlannedWorkout = { id: 'w1', date: '2026-12-08' }

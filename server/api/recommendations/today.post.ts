@@ -6,7 +6,26 @@ import { activityRecommendationRepository } from '../../utils/repositories/activ
 import { checkQuota } from '../../utils/quotas/engine'
 import { logManualRecommendation } from '../../utils/recommendation-inputs'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
-import { getRedisConnection } from '../../utils/queue'
+import { getFailFastRedis } from '../../utils/shared-lock'
+
+/** Whether this is the first request for the key. Without Redis nobody can tell, so it counts as one. */
+async function claimFollowUp(key: string) {
+  try {
+    const redis = await getFailFastRedis()
+    return !redis || Boolean(await redis.set(key, '1', 'EX', 86_400, 'NX'))
+  } catch (error) {
+    console.warn('Failed to look for another follow-up recommendation:', error)
+    return true
+  }
+}
+
+async function releaseFollowUp(key: string) {
+  try {
+    await (await getFailFastRedis())?.del(key)
+  } catch (error) {
+    console.warn('Failed to release a follow-up recommendation:', error)
+  }
+}
 
 defineRouteMeta({
   openAPI: {
@@ -50,7 +69,7 @@ export default defineEventHandler(async (event) => {
       typeof body?.followUpOf === 'string'
         ? `recommendation-follow-up:${userId}:${body.followUpOf}`
         : null
-    if (followUpKey && !(await getRedisConnection().set(followUpKey, '1', 'EX', 86_400, 'NX'))) {
+    if (followUpKey && !(await claimFollowUp(followUpKey))) {
       return { success: true, duplicate: true }
     }
 
@@ -109,7 +128,7 @@ export default defineEventHandler(async (event) => {
       }
     } catch (error) {
       // Nothing was started, so another request may try.
-      if (followUpKey) await getRedisConnection().del(followUpKey)
+      if (followUpKey) await releaseFollowUp(followUpKey)
       throw error
     }
   } catch (error: any) {

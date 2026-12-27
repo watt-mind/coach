@@ -267,6 +267,31 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(page.workout.title).toBe('New')
   })
 
+  it('finishes a full load that a background load has overtaken', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    page.activeStepsTab = 'edit'
+    let answerSlow!: (value: unknown) => void
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url !== `/api/workouts/planned/${WORKOUT_ID}`) return null
+      return new Promise((resolve) => (answerSlow = resolve))
+    })
+    const slow = page.fetchWorkout()
+    const answerFull = answerSlow
+    const background = page.fetchWorkout({ silent: true })
+    answerSlow(buildWorkoutResponse({ workout: { id: WORKOUT_ID, title: 'New' } }))
+    await background
+    answerFull(buildWorkoutResponse({ workout: { id: WORKOUT_ID, title: 'Old' } }))
+    await slow
+
+    expect(page.workout.title).toBe('New')
+    expect(page.editedWorkout.title).toBe('New')
+    // The full load cleared the nutrition of the day, so it has to bring it back.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/nutrition/'))).toBe(
+      true
+    )
+  })
+
   it('shows that a workout deleted elsewhere is gone, and keeps it on other errors', async () => {
     const wrapper = await mountPage()
     const page = proxyRefs((wrapper as any).setupState) as any

@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   fail: vi.fn(),
   dispatch: vi.fn(),
   keys: new Set<string>(),
+  redisDown: false,
   body: { userFeedback: 'Tired legs' } as Record<string, string>
 }))
 const step =
@@ -16,11 +17,14 @@ const step =
     return result
   }
 
-vi.mock('../../../../../server/utils/queue', () => ({
-  getRedisConnection: () => ({
-    set: async (key: string) => (h.keys.has(key) ? null : (h.keys.add(key), 'OK')),
-    del: async (key: string) => h.keys.delete(key)
-  })
+vi.mock('../../../../../server/utils/shared-lock', () => ({
+  getFailFastRedis: async () => {
+    if (h.redisDown) throw new Error('Connection is closed.')
+    return {
+      set: async (key: string) => (h.keys.has(key) ? null : (h.keys.add(key), 'OK')),
+      del: async (key: string) => h.keys.delete(key)
+    }
+  }
 }))
 vi.mock('../../../../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'user-1' })
@@ -84,4 +88,18 @@ it('starts one follow-up for a run, however many tabs ask', async () => {
   await expect((handler as any)({})).resolves.toMatchObject({ recommendationId: 'rec-1' })
   await expect((handler as any)({})).resolves.toEqual({ success: true, duplicate: true })
   expect(h.dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('starts a follow-up, and reports its failure, while Redis is away', async () => {
+  const { default: handler } = await import('../../../../../server/api/recommendations/today.post')
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  h.body = { followUpOf: 'run-2' }
+  h.redisDown = true
+  try {
+    h.dispatch.mockRejectedValueOnce(new Error('task service down'))
+    await expect((handler as any)({})).rejects.toThrow('task service down')
+    await expect((handler as any)({})).resolves.toMatchObject({ recommendationId: 'rec-1' })
+  } finally {
+    h.redisDown = false
+  }
 })

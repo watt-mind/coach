@@ -224,6 +224,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
       return
     }
     await fetchTodayWorkout()
+    if (!runId) return
     toast.add({ title: t('store_workout_ready'), color: 'success' })
     await generateTodayRecommendation(undefined, runId)
   }
@@ -234,7 +235,8 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     statuses: GENERATION_FAILURE_STATUSES
   })
   onTaskCompleted('generate-ad-hoc-workout', (run) =>
-    finishWorkout(generationOutcome(run.output), run.id)
+    // Without a stored result it ended long ago, and advice must not be asked for again.
+    finishWorkout(generationOutcome(run.output), run.output === null ? undefined : run.id)
   )
   onTaskFailed('generate-ad-hoc-workout', () => finishWorkout('failed'), {
     statuses: GENERATION_FAILURE_STATUSES

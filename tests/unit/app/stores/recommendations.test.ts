@@ -224,6 +224,19 @@ describe('generation outcomes', () => {
     expect(fetchPage).toHaveBeenLastCalledWith('/api/reports', { query: { limit: 21, offset: 20 } })
   })
 
+  it('asks for no new advice after a workout run whose result is no longer stored', async () => {
+    const fetch = vi.fn().mockResolvedValue([])
+    vi.stubGlobal('$fetch', fetch)
+    const toast = vi.fn()
+    tasks.toast = toast
+    const store = useRecommendationStore()
+    store.generatingAdHoc = true
+    await tasks.completed.get('generate-ad-hoc-workout')!({ id: 'run-1', output: null })
+    expect(store.generatingAdHoc).toBe(false)
+    expect(fetch.mock.calls).toEqual([['/api/workouts/planned/today']])
+    expect(toast).not.toHaveBeenCalled()
+  })
+
   it('names the run of a follow-up and stops waiting when another tab asked first', async () => {
     const fetch = vi.fn(async (url: string, options?: { method?: string }) => {
       if (url === '/api/recommendations/today' && options?.method === 'POST') {
