@@ -728,7 +728,10 @@
     const isLatest = beginRequest('/api/nutrition/active-feed')
     try {
       const feed = await $fetch<any, string & {}>('/api/nutrition/active-feed')
-      if (isLatest()) activeFeed.value = feed
+      if (!isLatest()) return
+      activeFeed.value = feed
+      const failure = t.value('load_error_feed')
+      loadErrors.value = loadErrors.value.filter((message) => message !== failure)
     } catch (error) {
       console.error('Failed to refresh the next fueling window:', error)
     }

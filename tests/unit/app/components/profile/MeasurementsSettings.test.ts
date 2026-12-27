@@ -381,3 +381,24 @@ it('keeps decimal inches and refuses a cleared measurement', async () => {
   )
   wrapper.unmount()
 })
+
+it('keeps the prefilled moment where the browser repeats the hour too', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-04T14:30:20Z') })
+  // The threads of the test run can't change the zone of the browser. In the second of two
+  // repeated hours, setting local seconds lands in the first one.
+  const local = vi.spyOn(Date.prototype, 'setSeconds').mockImplementation(function (this: Date) {
+    return this.setTime(this.getTime() - 60 * 60 * 1000)
+  })
+  try {
+    const { wrapper, vm, fetch } = await mountWith(async () => ({ items: [] }))
+    vm.selectedMetric = 'weight'
+    vm.value = 70
+    await vm.saveMeasurement()
+    const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST')
+    expect(post![1].body.recordedAt).toBe('2026-04-04T14:30:00.000Z')
+    wrapper.unmount()
+  } finally {
+    local.mockRestore()
+    vi.useRealTimers()
+  }
+})

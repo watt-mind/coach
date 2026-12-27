@@ -785,7 +785,14 @@
       else {
         // The next save compares with what is stored now, and is refused otherwise
         loadedNotes.value = sentNotes
-        if (saved?.questions) checkin.value = { ...checkin.value, ...saved }
+        if (saved?.questions) {
+          checkin.value = { ...checkin.value, ...saved }
+          const stored = new Map(saved.questions.map((q: any) => [q.id, q.answer]))
+          localQuestions.value = localQuestions.value.map((q) => ({
+            ...q,
+            answer: stored.get(q.id)
+          }))
+        }
       }
       // Maybe toast success?
     } catch (e: any) {

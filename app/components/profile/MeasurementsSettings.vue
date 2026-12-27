@@ -819,7 +819,8 @@
 
   function prefillRecordedAt() {
     const instant = new Date()
-    instant.setSeconds(0, 0)
+    // Local setSeconds would move a time of the second repeated hour into the first
+    instant.setUTCSeconds(0, 0)
     prefilled = { text: toDateTimeLocalInput(instant), instant }
     recordedAt.value = prefilled.text
   }

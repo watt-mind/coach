@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { resolveWorkoutChartSportSettings } from '../../../../app/utils/workoutChartContext'
+import {
+  chartUserFtp,
+  resolveWorkoutChartSportSettings
+} from '../../../../app/utils/workoutChartContext'
 
 const settings = {
   ftp: 300,
@@ -38,5 +41,34 @@ describe('resolveWorkoutChartSportSettings', () => {
         powerZones: settings.powerZones
       })
     }
+  })
+})
+
+describe('a sport without an FTP of its own', () => {
+  const run = {
+    type: 'Run',
+    structuredWorkout: {
+      steps: [],
+      zoneProfileSnapshot: { power: { thresholdWatts: 250, ranges: settings.powerZones } }
+    }
+  }
+
+  it('takes no FTP from a cycling profile, as the exports do', () => {
+    for (const profile of [{ isDefault: true }, { types: ['Ride', 'Run'] }]) {
+      const result = resolveWorkoutChartSportSettings(run, { ...settings, ...profile })
+      expect(result.ftp).toBe(0)
+      // The chart is given what the dialog resolved
+      expect(resolveWorkoutChartSportSettings(run, result).ftp).toBe(0)
+    }
+    expect(resolveWorkoutChartSportSettings(run, { ...settings, types: ['Run'] }).ftp).toBe(300)
+    expect(
+      resolveWorkoutChartSportSettings({ ...run, type: 'Ride' }, { ...settings, isDefault: true })
+        .ftp
+    ).toBe(300)
+  })
+
+  it('does not fall back to the general FTP of the athlete', () => {
+    expect(chartUserFtp(run, 250)).toBeUndefined()
+    expect(chartUserFtp({ type: 'Ride' }, 250)).toBe(250)
   })
 })
