@@ -272,6 +272,7 @@
 
   const toast = useToast()
   const { t } = useTranslate('dashboard')
+  const { t: tNutrition } = useTranslate('nutrition')
   const { timezone: profileZone } = useFormat()
   const timezone = computed(() => (isKnownClockZone(profileZone.value) ? profileZone.value : 'UTC'))
   const { formatDateUTC, formatUserDate, getUserDateFromLocal, getUserLocalDate } =
@@ -589,8 +590,12 @@
       const timestamp = needsTime ? timestampToSave() : null
       if (needsTime && !timestamp) {
         toast.add({
-          title: t.value('recovery_context_invalid_time_title'),
-          description: t.value('recovery_context_invalid_time_description'),
+          title: journeyForm.timestamp
+            ? tNutrition.value('invalid_local_time')
+            : t.value('recovery_context_invalid_time_title'),
+          description: journeyForm.timestamp
+            ? undefined
+            : t.value('recovery_context_invalid_time_description'),
           color: 'error'
         })
         return

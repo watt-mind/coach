@@ -16,10 +16,14 @@ vi.mock('@tolgee/vue', () => ({
   useTolgee: () => ({ value: { getLanguage: () => 'en' } })
 }))
 
+const toast = vi.hoisted(() => ({ add: vi.fn() }))
+mockNuxtImport('useToast', () => () => toast)
+
 const request = vi.fn()
 beforeEach(() => vi.stubGlobal('$fetch', request.mockReset().mockResolvedValue({})))
 afterEach(() => {
   athlete.timezone = 'Europe/Budapest'
+  toast.add.mockClear()
   vi.unstubAllGlobals()
 })
 
@@ -33,6 +37,9 @@ it('keeps the recovery form open for a skipped time and saves a correction', asy
   vm.journeyForm.timestamp = '2027-03-28T02:30'
   await vm.handleSave()
   expect(request).not.toHaveBeenCalled()
+  expect(toast.add).toHaveBeenCalledWith(
+    expect.objectContaining({ title: 'invalid_local_time', color: 'error' })
+  )
   vm.journeyForm.timestamp = '2027-03-28T03:30'
   await vm.handleSave()
   expect(request.mock.lastCall![1].body.timestamp).toBe('2027-03-28T01:30:00.000Z')
