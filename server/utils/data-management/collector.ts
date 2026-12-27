@@ -167,26 +167,28 @@ export class UserUniverseCollector {
   }
 
   private async *workoutBatches() {
-    // Duplicates come last: an import needs the workout they point to first.
-    for (const isDuplicate of [false, true]) {
-      const batches = readBatches(
-        this.prisma.workout,
-        {
-          where: { userId: this.userId, isDuplicate },
-          include: {
-            exercises: { include: { sets: true, exercise: true } },
-            planAdherence: true
-          },
-          omit: WITHOUT_LINK
+    // Primary workouts and duplicates in one pass: a workout that changes between two would be in the
+    // export twice or not at all.
+    const batches = readBatches(
+      this.prisma.workout,
+      {
+        where: { userId: this.userId },
+        include: {
+          exercises: { include: { sets: true, exercise: true } },
+          planAdherence: true
         },
-        WORKOUT_BATCH_SIZE
-      )
-      // A full-fidelity GDPR/migration export, so no `fields` option: every stream column,
-      // including the JSON blobs, must round-trip intact. A broken download is better than one
-      // that looks complete without the recordings.
-      for await (const workouts of batches) {
-        yield await attachStreamsToWorkouts(workouts, { throwOnFailure: true })
-      }
+        omit: WITHOUT_LINK
+      },
+      WORKOUT_BATCH_SIZE
+    )
+    // A full-fidelity GDPR/migration export, so no `fields` option: every stream column,
+    // including the JSON blobs, must round-trip intact. A broken download is better than one
+    // that looks complete without the recordings.
+    for await (const workouts of batches) {
+      yield await attachStreamsToWorkouts(workouts, {
+        throwOnFailure: true,
+        includeMetadataOnly: true
+      })
     }
   }
 
