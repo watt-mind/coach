@@ -945,7 +945,10 @@
   )
   let pollInterval: ReturnType<typeof setInterval> | undefined
 
+  let polling = false
   async function pollReport() {
+    if (document.hidden || polling) return
+    polling = true
     const id = reportId.value
     try {
       // Not the refresh above: when that fails, the report disappears from the page
@@ -953,6 +956,8 @@
       if (id === reportId.value) report.value = latest
     } catch (error) {
       console.error('Failed to check the report, trying again:', error)
+    } finally {
+      polling = false
     }
   }
 

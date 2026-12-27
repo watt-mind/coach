@@ -37,3 +37,25 @@ it.each(['QUEUED', 'PENDING', 'PROCESSING'])(
     wrapper.unmount()
   }
 )
+
+it('waits for visibility and the previous report request before polling again', async () => {
+  state.report = ref({ id: 'r1', type: 'CUSTOM', status: 'PROCESSING' })
+  const pending = Promise.withResolvers<any>()
+  request.mockReset().mockReturnValue(pending.promise)
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  const wrapper = await mountSuspended(Report, { shallow: true })
+  try {
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect.soft(request).not.toHaveBeenCalled()
+    hidden.mockReturnValue(false)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(request).toHaveBeenCalledTimes(1)
+    pending.resolve({ ...state.report.value, status: 'COMPLETED' })
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(state.report.value.status).toBe('COMPLETED')
+    expect(request).toHaveBeenCalledTimes(1)
+  } finally {
+    wrapper.unmount()
+    hidden.mockRestore()
+  }
+})
