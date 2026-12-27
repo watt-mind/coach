@@ -273,6 +273,37 @@ describe('threshold in the activity email (CW-1406)', () => {
   })
 })
 
+vi.mock('../../../../server/utils/email-service', () => ({ queueEmail: vi.fn() }))
+it('passes entered zero TSS to the analysis email', async () => {
+  const { prisma } = await import('../../../../server/utils/db')
+  const { queueEmail } = await import('../../../../server/utils/email-service')
+  const { queueWorkoutInsightEmail } =
+    await import('../../../../server/utils/workout-insight-email')
+  const { buildWorkoutStreamInsights } =
+    await import('../../../../server/utils/workout-email-stream-insights')
+  vi.mocked(buildWorkoutStreamInsights).mockReturnValueOnce({ bullets: [] } as any)
+  vi.mocked(prisma.user.findUnique).mockResolvedValueOnce({
+    id: 'user',
+    timezone: 'UTC',
+    aiAutoAnalyzeWorkouts: true
+  } as any)
+  vi.mocked(prisma.workout.findUnique).mockResolvedValueOnce({
+    id: 'ride',
+    type: 'Ride',
+    userId: 'user',
+    date: new Date(),
+    durationSec: 3600,
+    tss: 0,
+    manuallyEditedFields: ['tss'],
+    trainingLoad: 55
+  } as any)
+  vi.mocked(prisma.workoutStreamV2.findMany).mockResolvedValueOnce([])
+  vi.mocked(prisma.workoutStream.findMany).mockResolvedValueOnce([])
+  await queueWorkoutInsightEmail({ workoutId: 'ride', triggerType: 'on-analysis-ready' })
+  expect(queueEmail).toHaveBeenCalledWith(
+    expect.objectContaining({ props: expect.objectContaining({ tss: 0 }) })
+  )
+})
 describe('analysis emails that must not be sent', () => {
   const day = 24 * 60 * 60 * 1000
 

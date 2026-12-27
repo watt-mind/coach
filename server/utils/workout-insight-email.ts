@@ -1,4 +1,9 @@
-import { getStressScore, getStressScoreUnit, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import {
+  getEffectiveTss,
+  getStressScore,
+  getStressScoreUnit,
+  WORKOUT_LOAD_SELECT
+} from '../../shared/training-load'
 import { readWorkoutEnergy } from '../../shared/workout-energy'
 import { workoutStreamRepository } from './repositories/workoutStreamRepository'
 import { prisma } from './db'
@@ -714,6 +719,8 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
       averageWatts: true,
       normalizedPower: true,
       ...WORKOUT_LOAD_SELECT,
+      manuallyEditedFields: true,
+      tssEstimate: true,
       source: true,
       ftp: true,
       kilojoules: true,
@@ -879,7 +886,7 @@ export async function queueWorkoutInsightEmail(options: QueueWorkoutInsightEmail
   const ftp = (await findShownFtp(workout.userId, workout, generalFtp)) || undefined
   // The emails label this value TSS, so a TRIMP-only load is left out.
   const emailTss =
-    getStressScoreUnit(workout) === 'TSS' ? getStressScore(workout) || undefined : undefined
+    getStressScoreUnit(workout) === 'TSS' ? (getEffectiveTss(workout) ?? undefined) : undefined
   const tss28d = windowWorkouts.reduce((sum, entry) => sum + getStressScore(entry), 0)
   const start7d = getStartOfDaysAgoUTC(timezone, 6, workout.date)
   const tss7d = windowWorkouts.reduce((sum, entry) => {
