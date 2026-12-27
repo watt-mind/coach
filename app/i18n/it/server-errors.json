@@ -49,6 +49,7 @@
   "chat_note_unchanged": "Le note sono invariate. Non è stato aggiunto nulla.",
   "chat_food_limit": "Per {food} — {reason} Nessuna modifica salvata.",
   "chat_scaled_load": "Il carico settimanale calcolato supera 10.000. Indica tss_target con il volume.",
+  "chat_date_offset": "Aggiungendo {offset} giorni a {day} si ottiene {result}.",
   "chat_intervals_failed": "L’allenamento è stato salvato, ma la generazione degli intervalli non è partita. Riprova solo a generare gli intervalli.",
   "chat_tool_failed": "Non ha funzionato: {tool}. {reason}",
   "chat_zones_not_moved": "Alcune zone sono personalizzate, quindi non hanno seguito la nuova soglia e mantengono i vecchi limiti. Puoi ricalcolarle nelle impostazioni, nella sezione degli sport.",

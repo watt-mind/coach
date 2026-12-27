@@ -27,9 +27,7 @@ export const temporalTools = (_userId: string, timezone: string) => ({
         .number()
         .int()
         .optional()
-        .describe(
-          'Signed day offset to apply to base_date, for example -1 to subtract one day or 3 to add three days.'
-        )
+        .describe('Days to add after resolving reference, or to base_date without a phrase.')
     }),
     execute: async ({ reference, base_date, offset_days }) => {
       if (!reference && offset_days === undefined) {
@@ -58,14 +56,20 @@ export const temporalTools = (_userId: string, timezone: string) => ({
           }
         }
 
+        const shifted = adjustCalendarDate(resolved.resolvedDateString, offset_days ?? 0)
+        if (!shifted.success)
+          return buildInvalidCalendarDateResult('base_date', resolved.resolvedDateString)
         return {
           success: true,
           reference,
+          ...(offset_days !== undefined && { offset_days }),
           base_date: resolved.baseDateString,
-          resolved_date: resolved.resolvedDateString,
+          resolved_date: shifted.resolvedDateString,
           timezone,
           assumed_time_of_day: resolved.assumedTimeOfDay,
-          explanation: `Resolved "${reference}" relative to ${resolved.baseDateString}.`
+          explanation: offset_days
+            ? `Applied ${offset_days} day(s) to ${resolved.resolvedDateString} and got ${shifted.resolvedDateString}.`
+            : `Resolved "${reference}" relative to ${resolved.baseDateString}.`
         }
       }
 

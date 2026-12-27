@@ -103,3 +103,16 @@ it('reports speed in miles as well as kilometres for a half-hour 5K', async () =
     speed_mph: expect.closeTo(6.21, 2)
   })
 })
+
+it('applies the offset after resolving the phrase', async () => {
+  expect(
+    await temporalTools(user, timezone).resolve_temporal_reference.execute!(
+      { base_date: '2027-01-01', reference: 'yesterday', offset_days: -2 },
+      {} as any
+    )
+  ).toMatchObject({
+    resolved_date: '2026-12-29',
+    offset_days: -2,
+    explanation: expect.stringContaining('2026-12-29')
+  })
+})

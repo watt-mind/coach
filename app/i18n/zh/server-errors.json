@@ -49,6 +49,7 @@
   "chat_note_unchanged": "备注未更改。未添加任何内容。",
   "chat_food_limit": "{food} — {reason} 未保存任何内容。",
   "chat_scaled_load": "按比例计算的每周负荷超过 10,000。请同时提供训练量和 tss_target。",
+  "chat_date_offset": "将 {day} 偏移 {offset} 天，结果为 {result}。",
   "chat_intervals_failed": "训练已保存，但未能开始生成间歇训练。请仅重试生成间歇训练。",
   "chat_tool_failed": "未能完成：{tool}。{reason}",
   "chat_zones_not_moved": "部分区间是自定义的，因此没有随新阈值变化，仍保留原来的范围。你可以在设置的运动项目中重新计算。",
