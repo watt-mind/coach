@@ -140,6 +140,15 @@ describe('weekly zones local-day upper bound', () => {
       }
     )
   }
+  it('counts untimed samples like the workout chart', async () => {
+    mocks.workouts.mockResolvedValue([{ id: 'ride', date: new Date(), type: 'Ride' }])
+    mocks.findSeries.mockResolvedValue(
+      new Map([['ride', { watts: [0, 120, 180], heartrate: [0, 125, 155] }]])
+    )
+    const week = (await handler(event)).weeks.at(-1)!
+    expect(week.powerZones).toEqual([3 / 3600])
+    expect(week.hrZones).toEqual([2 / 3600])
+  })
   it('keeps zone times too short to show as a tenth of an hour', async () => {
     mocks.workouts.mockResolvedValue([{ id: 'short', date: new Date(), type: 'Ride' }])
     mocks.findSeries.mockResolvedValue(

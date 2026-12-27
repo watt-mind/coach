@@ -5,7 +5,8 @@ import { userRepository } from '../../utils/repositories/userRepository'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { workoutStreamRepository } from '../../utils/repositories/workoutStreamRepository'
 import { sportSettingsRepository } from '../../utils/repositories/sportSettingsRepository'
-import { resolveDisplayZones, sampleZoneIndex } from '../../utils/analytics/display-zones'
+import { calculateZoneSeconds, isValidHeartRate } from '../../../shared/zone-times'
+import { resolveDisplayZones } from '../../utils/analytics/display-zones'
 import { sampleCoverageSeconds } from '../../utils/interval-detection'
 import { getServerSession } from '../../utils/session'
 import {
@@ -157,20 +158,13 @@ export default defineEventHandler(async (event) => {
       const watts = measuredPower(streams)
       const hr = (streams.heartrate as number[]) || []
 
-      const covered = sampleCoverageSeconds(time)
-
-      for (let i = 0; i < time.length; i++) {
-        const delta = covered[i]!
-        if (delta <= 0) continue
-
-        bucket.totalDuration += delta
-
-        const powerIndex = sampleZoneIndex(watts[i], powerZones, 'power')
-        if (powerIndex !== -1) bucket.powerZones[powerIndex]! += delta
-
-        const hrIndex = sampleZoneIndex(hr[i], hrZones, 'hr')
-        if (hrIndex !== -1) bucket.hrZones[hrIndex]! += delta
-      }
+      bucket.totalDuration += time.length
+        ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
+        : Math.max(watts.length, hr.length)
+      const powerSeconds = calculateZoneSeconds(time, watts, powerZones)
+      const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+      powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
+      hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))
     }
   }
 
