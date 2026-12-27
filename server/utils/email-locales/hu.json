@@ -175,7 +175,7 @@
     "means_drift": "Mit jelent ez: az aerob kitartás az edzés során csökkent, így valószínűleg jobban elfárasztott, mint amit a teljesítmény mutat.",
     "means_gaps": "Mit jelent ez: az edzés adataiban kisebb hiányok vannak, ezért a trendeket kissé óvatosan értelmezd.",
     "means_controlled": "Mit jelent ez: főként kontrollált aerob edzés volt, hasznos képet adva a beosztásról és a kitartásról.",
-    "next_drift": "A következő edzésre: az első harmadot kezdd 3–5%-kal könnyebben, és egyél korábban, hogy kisebb legyen a végén a drift.",
+    "next_drift": "A következő edzésre: az első harmadot kezdd 3–5%-kal könnyebben, és edzés közben kezdj korábban frissíteni, hogy kisebb legyen a végén a drift.",
     "next_steady": "A következő edzésre: az első felét tartsd egyenletesen, a végén pedig egy rövid, kontrollált fokozás jöjjön."
   }
 }

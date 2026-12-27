@@ -175,7 +175,7 @@
     "means_drift": "Qué significa: la resistencia aeróbica bajó a lo largo de la sesión, así que probablemente fatigó más de lo que indica la potencia.",
     "means_gaps": "Qué significa: los datos de la sesión tienen pequeños huecos, así que interpreta las tendencias con algo de cautela.",
     "means_controlled": "Qué significa: fue una sesión aeróbica bastante controlada, con información útil sobre ritmo y resistencia.",
-    "next_drift": "Para el próximo entrenamiento: empieza el primer tercio un 3-5 % más suave y come antes para reducir la deriva final.",
+    "next_drift": "Para el próximo entrenamiento: empieza el primer tercio un 3-5 % más suave y empieza antes a tomar energía durante la sesión para reducir la deriva final.",
     "next_steady": "Para el próximo entrenamiento: mantén estable la primera mitad y termina con una progresión corta y controlada."
   }
 }

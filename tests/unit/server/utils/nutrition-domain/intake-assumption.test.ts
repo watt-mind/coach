@@ -371,6 +371,9 @@ describe('food around midnight and around a ride (CW-1485)', () => {
     // All of the carbohydrate at once leaves the drinks
     const fed = run({ fuelingPlan, snacks: [gel('09:05', 120)] }, [], new Date(`${DATE}T09:15:00Z`))
     expect(fed.reduce((sum, p) => sum + (p.eventFluid ?? 0), 0)).toBe(1600)
+    // With the drinks taken too, nothing is left to plan
+    const drink = { ...gel('09:10', 0), name: 'Water', water_ml: 1600 }
+    expect(during([gel('09:05', 120), drink])).toBeUndefined()
   })
 
   it('takes a goal of zero as zero', () => {

@@ -860,12 +860,17 @@ export function simulateEnergyDay(
     const portion = isProjected ? 1 : assumedScale
     const mealCarbs = Math.max(0, cand.targetCarbs * portion - taken.carbs)
 
+    const totalKcal = Math.max(mealCarbs * 4, cand.targetKcal * portion - taken.kcal)
+    const totalFluid = fluidStillToDrink(cand, (cand.targetFluid || 0) * portion)
+    // All that was planned for the session is already logged
+    if (totalKcal <= 0 && totalFluid <= 0) return
+
     finalMeals.push({
       time,
       name: `${isProjected ? 'Planned' : 'Assumed'} ${cand.name}`,
       totalCarbs: mealCarbs,
-      totalKcal: Math.max(mealCarbs * 4, cand.targetKcal * portion - taken.kcal),
-      totalFluid: fluidStillToDrink(cand, (cand.targetFluid || 0) * portion),
+      totalKcal,
+      totalFluid,
       profile: cand.profile,
       isSynthetic: true,
       provenance

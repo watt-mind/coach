@@ -46,18 +46,30 @@ function isLongEnough(sessions: Session[], raceSec: number) {
   return sessions.reduce((sum, session) => sum + session.durationSec!, 0) >= raceSec / 2
 }
 
+/** For a part of a race, the length of the whole race: it decides what the part is fueled with. */
+type StandIn = { raceDurationSec?: number }
+
 /** The sessions that stand for a race, for each list of race sessions that was loaded. */
-const standIns = new WeakMap<object, Set<string>>()
+const standIns = new WeakMap<object, Map<string, StandIn>>()
 
 /** Marks the planned and recorded sessions that stand for a race, so that they are fueled as one. */
 export function markRaces<T>(sessions: T[], races: object): T[] {
-  const ids = standIns.get(races)
-  if (!ids?.size) return sessions
-  return sessions.map((session: any) =>
-    ids.has(session.id) || ids.has(session.plannedWorkoutId)
-      ? { ...session, isRace: true }
-      : session
-  )
+  const byId = standIns.get(races)
+  if (!byId?.size) return sessions
+  return sessions.map((session: any) => {
+    const standIn = byId.get(session.id) ?? byId.get(session.plannedWorkoutId)
+    return standIn ? { ...session, isRace: true, ...standIn } : session
+  })
+}
+
+/** The sessions that are the race itself, or its parts, without a warm-up next to them. */
+function raceParts<T extends Session>(sessions: T[], kind: RaceKind, raceDurationSec: number) {
+  const length = (session: T) => session.durationSec || raceDurationSec
+  const longest = sessions.reduce((a, b) => (length(b) > length(a) ? b : a))
+  const isLeg = kind === 'TRIATHLON' && /^(Run|Ride|Swim)$/.test(sportFamily(longest.type) ?? '')
+  return !isLeg && length(longest) >= raceDurationSec / 2
+    ? { parts: [longest], standIn: {} }
+    : { parts: sessions, standIn: { raceDurationSec } }
 }
 
 type Race = { kind: RaceKind; dateKey: string; session: Session & { startTime: string | null } }
@@ -205,12 +217,13 @@ export async function loadRaceSessions(
       const owner = taken.get(session)
       return !owner || isSameRace(owner, race)
     }
-    const raceIds = new Set<string>()
+    const marked = new Map<string, StandIn>()
     const take = (sessions: (Session & { id: string })[], race: (typeof races)[number]) => {
+      const { parts, standIn } = raceParts(sessions, race.kind, race.session.durationSec)
+      for (const { id } of parts) marked.set(id, standIn)
       let seconds = 0
       for (const session of sessions) {
         taken.set(session, race)
-        raceIds.add(session.id)
         seconds += session.durationSec || race.session.durationSec
         if (seconds >= race.session.durationSec / 2) break
       }
@@ -227,7 +240,7 @@ export async function loadRaceSessions(
         (plan) => importedIds.includes(event.externalId!) && plan.externalId === event.externalId
       )
       if (imports.length > 0) {
-        imports.forEach((plan) => raceIds.add(plan.id))
+        imports.forEach((plan) => marked.set(plan.id, {}))
         return false
       }
 
@@ -268,7 +281,7 @@ export async function loadRaceSessions(
       if (!kept.some((other) => isSameRace(race, other))) kept.push(race)
     }
     const sessions = open.filter((race) => kept.includes(race)).map(({ session }) => session)
-    standIns.set(sessions, raceIds)
+    standIns.set(sessions, marked)
     return sessions
   } catch (error) {
     console.warn('[loadRaceSessions] Could not read the races:', error)

@@ -130,6 +130,22 @@ describe('two targets on a line', () => {
     })
   })
 
+  it.each(['- 10m HR 85% FTP 90%', '- 10m @ 90% FTP, HR 85%', '- 10m HR: 85%, FTP: 90%'])(
+    'reads the labels in front of the shares in %s',
+    (line) => {
+      expect(step(line)).toMatchObject({
+        power: { value: 0.9, units: '%' },
+        heartRate: { value: 0.85, units: 'HR' }
+      })
+    }
+  )
+
+  it('keeps the whole second range when both of its ends have a sign', () => {
+    const { name, heartRate } = step('- 10m Tempo 80%-90% FTP 75.5%-80.5% LTHR')
+    expect(heartRate).toEqual({ range: { start: 0.76, end: 0.81 }, ramp: false, units: 'LTHR' })
+    expect(name).toBe('Tempo FTP')
+  })
+
   it('refuses watts per kilo next to another target, but not as an explanation', () => {
     expect(unread('- 10m 5W/kg 150bpm')).toEqual([1])
     expect(unread('- 10m 200w (3 W/kg)')).toEqual([])

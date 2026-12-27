@@ -21,6 +21,12 @@ describe('workout summary text of the emails', () => {
     expect(workoutSummaryText(null)('drift_ef', { pct: 4.3 })).toBe('EF decay 4.3%')
   })
 
+  it('writes no minus in front of a zero', () => {
+    const say = workoutSummaryText('en')
+    expect(say.signed(-0)).toBe('+0')
+    expect(say('drift_ef', { pct: -0 })).toBe('EF decay 0%')
+  })
+
   it('writes the stream insights in the language of the athlete', () => {
     const points = 3678
     const series = (value: number) => Array.from({ length: points }, () => value)

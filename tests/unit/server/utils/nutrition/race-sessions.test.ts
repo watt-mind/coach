@@ -230,6 +230,34 @@ describe('markRaces', () => {
     ])
   })
 
+  const markedIds = (races: any[], ids: string[]) =>
+    markRaces(
+      ids.map((id): any => ({ id })),
+      races
+    ).filter((workout) => workout.isRace)
+
+  it('does not mark the warm-up next to a planned race', async () => {
+    const planned = [
+      { id: 'warm-up', type: 'Run', durationSec: 1200 },
+      { id: 'plan', type: 'Run', durationSec: 4 * HOUR }
+    ]
+    expect(markedIds(await sessions({ planned }), ['warm-up', 'plan'])).toEqual([
+      { id: 'plan', isRace: true }
+    ])
+  })
+
+  it('marks every leg of a triathlon, with the length of the whole race', async () => {
+    const events = [race({ type: 'Triathlon', subType: null, expectedDuration: 5 })]
+    const planned = [
+      { id: 'swim', type: 'Swim', durationSec: 0.6 * HOUR },
+      { id: 'bike', type: 'Ride', durationSec: 2.7 * HOUR },
+      { id: 'run', type: 'Run', durationSec: 1.7 * HOUR }
+    ]
+    expect(markedIds(await sessions({ events, planned }), ['swim', 'bike', 'run'])).toEqual(
+      ['swim', 'bike', 'run'].map((id) => ({ id, isRace: true, raceDurationSec: 5 * HOUR }))
+    )
+  })
+
   it('takes a cool-down from the finish on as no part of the race', async () => {
     const events = [race({ expectedDuration: 1 })]
     const coolDown = { type: 'Run', durationSec: 600, date: new Date('2026-07-21T09:00:00Z') }

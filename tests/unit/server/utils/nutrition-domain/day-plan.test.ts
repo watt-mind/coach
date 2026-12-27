@@ -781,6 +781,13 @@ describe('windows against the daily targets (CW-1485)', () => {
     expect(during(plan)?.targetSodium ?? 0).toBe((card.sodiumPerHourMg ?? 0) * hours)
   })
 
+  it('fuels a short leg at the rate of its whole race, but not the swim', () => {
+    const leg = (type: string) =>
+      build([at('a', '09', { type, durationSec: 2400, isRace: true, raceDurationSec: 2.5 * 3600 })])
+    expect(during(leg('Run'))).toMatchObject({ targetCarbs: 60, targetFluid: 533 })
+    expect(during(leg('Swim'))).toBeUndefined()
+  })
+
   it('keeps the meals of several sessions within the sodium of the day', () => {
     const plan = build([at('a', '08'), at('b', '12'), at('c', '16')])
     expect(plan.windows.filter((w) => w.type === 'PRE_WORKOUT')).toHaveLength(3)

@@ -176,7 +176,14 @@ const SMALL_PERCENTAGE = /(?<![\d.,])1?\d(?:[.,]\d+)?\s+%/g
 
 /** A share that says what it is of, as in "90% HR". One kept in a name has a hyphen: "90-% HR". */
 const LABELLED_SHARE =
-  /(ramp\s+)?(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%\s*(ftp|lthr|hr|pace)\b(?!-)/gi
+  /(ramp\s+)?(?<![\d.,])(\d+(?:[.,]\d+)?)(?:\s*%?\s*[-–]\s*(\d+(?:[.,]\d+)?))?\s*%\s*(ftp|lthr|hr|pace)\b(?!-)/gi
+
+const LABEL_IN_FRONT = String.raw`\b(ftp|lthr|hr|pace)\s*[:@]?\s*(\d+(?:[.,]\d+)?(?:\s*%?\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*%)`
+/** "HR 85% FTP 90%". Not "Threshold pace 90% LTHR", where the label of the share is behind it. */
+const LABELS_IN_FRONT = new RegExp(
+  String.raw`(?<!%\s*)${LABEL_IN_FRONT}(?:[\s,;/+&]*${LABEL_IN_FRONT})*(?!\s*(?:ftp|lthr|hr|pace)\b)`,
+  'gi'
+)
 
 /** Watts per kilo are no target that a step can hold. In brackets they only explain one. */
 const PER_KILO = /\d\s*w(?:atts?)?\s*\/\s*kg\b/i
@@ -521,6 +528,9 @@ export const WorkoutParser = {
     const sport = normalizeWorkoutSport(options?.workoutType)
     const isRun = sport === 'run'
     const isRide = sport === 'ride' || !options?.workoutType
+    text = text.replace(LABELS_IN_FRONT, (shares) =>
+      shares.replace(new RegExp(LABEL_IN_FRONT, 'gi'), '$2 $1')
+    )
     const labelledShares = [...text.matchAll(LABELLED_SHARE)]
     text = normalizeNumbers(text, isSwim, isRide)
     const originalText = text
@@ -732,21 +742,26 @@ export const WorkoutParser = {
     for (const [, ramp, from, to, label] of labelledShares) {
       const kind = label!.toLowerCase()
       const field = kind === 'ftp' ? 'power' : kind === 'pace' ? 'pace' : 'heartRate'
-      const [start, end] = [from!, to ?? from!].map(
-        (value) => Math.round(Number(value.replace(',', '.'))) / 100
-      ) as [number, number]
+      const written = [from!, to ?? from!].map((value) => value.replace(',', '.'))
+      const [start, end] = written.map((value) => Math.round(Number(value)) / 100) as [
+        number,
+        number
+      ]
       // A small share is the grade of a climb or the like.
       if (step[field] || start < 0.2) continue
       const units = kind === 'ftp' ? '%' : kind === 'pace' ? 'Pace' : kind === 'hr' ? 'HR' : 'LTHR'
       step[field] = to
         ? { range: { start, end }, ramp: Boolean(ramp), units }
         : { value: start, units }
-      // It was kept in the name, as only the first percentage is read above.
-      const share = [from, to]
-        .filter(Boolean)
-        .map((value) => Math.round(Number(value!.replace(',', '.'))))
+      // It was kept in the name, as only the first percentage is read above. Decimals are too.
+      const share = (to ? written : written.slice(0, 1)).map(
+        (value) => `(?:${value.replace('.', String.raw`\.`)}|${Math.round(Number(value))})`
+      )
       text = text.replace(
-        new RegExp(String.raw`(?:ramp\s+)?(?<![\d.])${share.join('-?[-–]\\s*')}-?\s*%`, 'i'),
+        new RegExp(
+          String.raw`(?:ramp\s+)?(?<![\d.])${share.join(String.raw`-?\s*%?\s*[-–]\s*`)}-?\s*%`,
+          'i'
+        ),
         ''
       )
     }

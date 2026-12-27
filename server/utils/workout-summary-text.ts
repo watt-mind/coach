@@ -18,17 +18,19 @@ export type SummaryKey = keyof typeof en.WorkoutSummary
 export function workoutSummaryText(language?: string | null) {
   const lang = normalizeUiLocale(language || 'en') || 'en'
   const messages = texts[lang].WorkoutSummary
-  const format = new Intl.NumberFormat(lang, { maximumFractionDigits: 1, useGrouping: false })
+  const numbers = new Intl.NumberFormat(lang, { maximumFractionDigits: 1, useGrouping: false })
+  // A small loss rounds to minus zero, which would be written "-0"
+  const format = (value: number) => numbers.format(value === 0 ? 0 : value)
 
   const say = (key: SummaryKey, params: Record<string, string | number> = {}) =>
     messages[key].replace(/\{(\w+)\}/g, (_, name) => {
       const value = params[name] ?? ''
-      return typeof value === 'number' ? format.format(value) : value
+      return typeof value === 'number' ? format(value) : value
     })
 
   return Object.assign(say, {
-    signed: (value: number) => `${value >= 0 ? '+' : ''}${format.format(value)}`,
-    number: (value: number) => format.format(value)
+    signed: (value: number) => `${value >= 0 ? '+' : ''}${format(value)}`,
+    number: format
   })
 }
 

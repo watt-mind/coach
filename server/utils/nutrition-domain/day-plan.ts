@@ -1,5 +1,6 @@
 import { getCanonicalActivityType } from '../../../app/utils/activity-types'
 import { DEFAULT_SWEAT_RATE_LPH, raceFueling } from '../../../shared/race-plan'
+import { sportFamily } from '../../../shared/sport-family'
 import { slugifySlot } from '../../../shared/window-keys'
 import { extractWorkoutTemperatureC, getEstimatedSweatRateLph } from '../nutrition/sweat-rate'
 import { namesExcludedFood } from '../nutrition/dietary-constraints'
@@ -99,6 +100,8 @@ export interface DayWorkoutInput {
   strategyOverride?: string
   /** A race of the athlete, whose drinks stay within the limits of its race plan. */
   isRace?: boolean
+  /** Of the whole race, when this session is only a part of it, as one leg of a triathlon. */
+  raceDurationSec?: number
   avgTemp?: number | null
   rawJson?: any
 }
@@ -429,13 +432,13 @@ export function resolveIntraCarbsPerHour(
  * reduction still lower it, nothing raises it.
  */
 function raceCarbs(
-  race: ReturnType<typeof raceFueling>,
+  carbsTotal: number,
   hours: number,
   strategyOverride: string | undefined,
   carbAdjustment: number
 ) {
   if (strategyOverride === 'TRAIN_LOW') return 0
-  const total = race.carbsTotal * Math.min(1, carbAdjustment)
+  const total = carbsTotal * Math.min(1, carbAdjustment)
   return strategyOverride === 'LOW_FIBER_LIQUID' ? Math.min(45 * hours, total) : total
 }
 
@@ -644,9 +647,14 @@ export function buildDayFuelingPlan(
               fallback: 0.8
             })
       const sodiumPerLiter = profile.sodiumTarget ?? 750
+      // A leg is fueled at the rate of its whole race. Nobody eats or drinks while swimming.
+      const raceSeconds =
+        workout.raceDurationSec && sportFamily(workout.type) !== 'Swim'
+          ? Math.max(workout.raceDurationSec, workout.durationSec)
+          : workout.durationSec
       const race = workout.isRace
         ? raceFueling({
-            seconds: workout.durationSec,
+            seconds: raceSeconds,
             weightKg: profile.weight,
             carbLimitPerHour: intraCarbLimitPerHour(profile),
             sweatRateLph: profile.sweatRate || DEFAULT_SWEAT_RATE_LPH,
@@ -658,7 +666,12 @@ export function buildDayFuelingPlan(
         : resolveIntraCarbsPerHour(profile, workout, strategyOf(workout), carbAdjustment)
       const intraCarbs = Math.round(
         race
-          ? raceCarbs(race, workout.durationHours, strategyOf(workout), carbAdjustment)
+          ? raceCarbs(
+              race.carbsTotal * (workout.durationSec / raceSeconds),
+              workout.durationHours,
+              strategyOf(workout),
+              carbAdjustment
+            )
           : perHour * workout.durationHours
       )
       const fluidPerHour = race ? (race.fluidPerHourMl?.high ?? 0) : sweatRate * 1000

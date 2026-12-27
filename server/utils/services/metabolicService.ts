@@ -2277,7 +2277,8 @@ export const metabolicService = {
         kilojoules: completed.kilojoules,
         avgTemp: completed.avgTemp,
         strategyOverride: completed.plannedWorkout?.fuelingStrategy || undefined,
-        isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category)
+        isRace: completed.isRace || isRace(completed.type, completed.plannedWorkout?.category),
+        raceDurationSec: completed.raceDurationSec
       })
     }
 
