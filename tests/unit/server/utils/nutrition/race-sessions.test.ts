@@ -156,6 +156,16 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ recorded: [warmUp] })).toHaveLength(1)
   })
 
+  it.each(['Workout', 'Other', 'Race', 'Event', null])(
+    'counts a handcycle race once with a generic %s session',
+    async (type) => {
+      const events = [race({ type: 'Handcycle', subType: null })]
+      const generic = [{ type, durationSec: 4 * HOUR }]
+      expect(await sessions({ events, recorded: generic })).toEqual([])
+      expect(await sessions({ events, planned: generic })).toEqual([])
+    }
+  )
+
   it('knows a handcycle race by its recording, and no other sport for it', async () => {
     const events = [race({ type: 'Handcycle', subType: null })]
     expect(await sessions({ events })).toHaveLength(1)

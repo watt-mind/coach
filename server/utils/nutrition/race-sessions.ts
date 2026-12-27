@@ -30,11 +30,12 @@ function raceIntensity(hours: number) {
 
 function canBeSport({ type }: Session, kind: RaceKind, raceType?: string | null) {
   const name = (type || '').toLowerCase()
+  if (/^(workout|other|race|event|)$/.test(name)) return true
   const adaptive = adaptiveSport(name)
   const raceAdaptive = adaptiveSport(raceType)
   if (adaptive || raceAdaptive) return adaptive === raceAdaptive
   if (isWholeSession(name)) return kind === 'TRIATHLON'
-  if (/^(workout|other|race|event|)$|multi/.test(name)) return true
+  if (/multi/.test(name)) return true
   const family = sportFamily(name)
   if (kind === 'RUN') return family === 'Run'
   if (kind === 'RIDE') return family === 'Ride'
