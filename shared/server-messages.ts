@@ -34,6 +34,8 @@ export const SERVER_MESSAGES = {
   chat_approval_not_found: 'Approval request not found for this chat room.',
   chat_uncertain_change:
     'This response stopped while saving a change, so the change may already be saved. Check your data, then send a new message if it is missing.',
+  telegram_help:
+    '⚡ *Coach Watts Telegram Help*\n\n/help – Show this help\n/roominfo – Show the current chat ID\n/start – Restart or link your account\n\nSend me a message about your training, nutrition or workouts.',
   chat_processing_failed: 'Could not process the message. Please try again.',
   chat_turn_unfinished: 'The coach could not finish this answer. Please try again.',
   chat_no_first_output: 'No response started within 60 seconds.',

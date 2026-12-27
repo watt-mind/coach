@@ -26,6 +26,7 @@
   "chat_answer_cut_off": "这条回答还没完成就被截断了。请重试，或让回答简短一些。",
   "chat_approval_not_found": "在此聊天中未找到确认请求。",
   "chat_uncertain_change": "回复在保存更改时停止,更改可能已经保存。请检查你的数据,如果缺失请发送新消息。",
+  "telegram_help": "⚡ *Coach Watts Telegram 帮助*\n\n/help – 显示此帮助\n/roominfo – 显示当前聊天 ID\n/start – 重新开始或关联你的账号\n\n欢迎发消息咨询训练计划、营养或训练分析。",
   "chat_processing_failed": "无法处理该消息。请重试。",
   "chat_turn_unfinished": "教练未能完成此回复。请重试。",
   "chat_no_first_output": "60 秒内未开始回复。",

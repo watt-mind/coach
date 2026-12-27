@@ -26,6 +26,7 @@
   "chat_answer_cut_off": "Cette réponse a été coupée avant d’être terminée. Réessayez ou demandez une réponse plus courte.",
   "chat_approval_not_found": "Demande de confirmation introuvable dans cette conversation.",
   "chat_uncertain_change": "Cette réponse s’est arrêtée pendant l’enregistrement d’une modification, qui est peut-être déjà enregistrée. Vérifiez vos données, puis envoyez un nouveau message si elle manque.",
+  "telegram_help": "⚡ *Aide de Coach Watts sur Telegram*\n\n/help – Afficher cette aide\n/roominfo – Afficher l’identifiant de la discussion en cours\n/start – Redémarrer ou associer votre compte\n\nÉcrivez-moi pour parler de votre plan d’entraînement, de votre alimentation ou de vos séances.",
   "chat_processing_failed": "Impossible de traiter le message. Veuillez réessayer.",
   "chat_turn_unfinished": "Le coach n’a pas pu terminer cette réponse. Veuillez réessayer.",
   "chat_no_first_output": "Aucune réponse n’a commencé en 60 secondes.",
