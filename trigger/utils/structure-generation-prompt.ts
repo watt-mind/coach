@@ -216,9 +216,11 @@ export function buildLegacyStructureJsonRules(workoutType: unknown): string {
 - Output valid JSON only.`
   }
 
-  const lengthRule = /run|swim/i.test(String(workoutType || ''))
-    ? "Every step must have a non-zero durationSeconds, or a distance when that is the step's length."
-    : 'Every step must have non-zero durationSeconds.'
+  const family = sportFamily(String(workoutType || ''))
+  const lengthRule =
+    family === 'Run' || family === 'Swim'
+      ? "Every step must have a non-zero durationSeconds, or a distance when that is the step's length."
+      : 'Every step must have non-zero durationSeconds.'
   return `JSON RULES:
 - Omit null/empty properties.
 - ${lengthRule}
@@ -285,14 +287,11 @@ export function buildSportSpecificInstructions(params: {
   targetFormatPolicy: TargetFormatPolicy
   steadyTargetStyleRule: string
 }): string {
-  const workoutType = String(params.workoutType || '').toLowerCase()
-  const isCycling = workoutType.includes('ride')
-  const isRun = workoutType.includes('run')
-  const isSwim = workoutType.includes('swim')
+  const family = sportFamily(params.workoutType)
   const isStrength = isStrengthWorkoutType(params.workoutType)
   const runPaceUnitInstruction = buildRunPaceUnitInstruction(params.targetFormatPolicy)
 
-  if (isCycling) {
+  if (family === 'Ride') {
     return `FOR CYCLING:
 - Use % FTP for power (0.95 = 95%), power.units="%".
 - Include cadence (RPM) on every step; vary cadence on focus steps.
@@ -301,7 +300,7 @@ export function buildSportSpecificInstructions(params: {
 - Avoid repeated identical 20+ minute blocks unless repeats are requested.`
   }
 
-  if (isRun) {
+  if (family === 'Run') {
     return `FOR RUNNING:
 - Give each step one length: a distance (meters) when it is meant as a distance (400 m repeats), otherwise a duration. Never estimate the other.
 - ${runPaceUnitInstruction}
@@ -311,7 +310,7 @@ export function buildSportSpecificInstructions(params: {
 - Respect quality spacing between hard efforts.`
   }
 
-  if (isSwim) {
+  if (family === 'Swim') {
     return `FOR SWIMMING:
 - Prefer distanceMeters; use stroke, equipment, sendoffSeconds, restSeconds, targetSplit, cssPercent when relevant.
 - One intensity cue per step when possible; drills may omit targets if send-off/rest defines the task.

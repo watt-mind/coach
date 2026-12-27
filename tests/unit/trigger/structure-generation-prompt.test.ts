@@ -287,3 +287,12 @@ it.each(['Strength', 'Strength Training', 'Resistance Training'])(
     expect(buildLegacyStructureJsonRules(type)).toContain("'blocks'")
   }
 )
+
+it.each(['WheelchairPushRun', 'Swimrun'])('keeps running instructions out of %s', (workoutType) => {
+  const rules = buildSportSpecificInstructions({
+    workoutType,
+    targetFormatPolicy: normalizeTargetFormatPolicy(null),
+    steadyTargetStyleRule: ''
+  })
+  expect(rules).not.toContain('FOR RUNNING')
+})
