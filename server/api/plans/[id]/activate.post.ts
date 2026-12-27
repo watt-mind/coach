@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { H3Event } from 'h3'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../../../utils/db'
 import { trainingPlanRepository } from '../../../utils/repositories/trainingPlanRepository'
@@ -13,6 +14,7 @@ import { availabilityRepository } from '../../../utils/repositories/availability
 import { getUserTimezone, getUserLocalDate, getStartOfDayUTC } from '../../../utils/date'
 import { sportSettingsRepository } from '../../../utils/repositories/sportSettingsRepository'
 import { buildTemplateStructureWriteData } from '../../../utils/canonical-planned-workout-write'
+import { isZeroLoadHandSet } from '../../../utils/template-load'
 import { checkQuota } from '../../../utils/quotas/engine'
 import {
   blockJobOptions,
@@ -40,7 +42,17 @@ import {
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
 
-export default defineEventHandler(async (event) => {
+type Activation = {
+  success: boolean
+  message?: string
+  planId?: string
+  jobId?: string
+  jobIds?: string[]
+  blockJobs?: Array<{ blockId: string; jobId: string }>
+  failedBlockIds?: string[]
+}
+
+const activate = async (event: H3Event): Promise<Activation> => {
   const authUser = await requireAuth(event, ['plan:write'])
 
   const planId = getRouterParam(event, 'id')
@@ -262,8 +274,10 @@ export default defineEventHandler(async (event) => {
       return {
         ...data,
         distanceMeters: data.distanceMeters ?? workout.distanceMeters,
-        // A TSS the coach entered stands over the structure's estimate.
-        ...((workout.tss ?? 0) > 0 ? { tss: workout.tss } : {})
+        // A TSS the coach entered stands over the structure's estimate, also a zero.
+        ...((workout.tss ?? 0) > 0 || isZeroLoadHandSet(workout.tss, workout.structuredWorkout)
+          ? { tss: workout.tss }
+          : {})
       }
     }
 
@@ -444,6 +458,9 @@ export default defineEventHandler(async (event) => {
     })
     if (!activatedAt) {
       const current = await trainingPlanRepository.getById(planId, userId)
+      // Another request activated it. This one takes the activation over, so that a failure of that
+      // request can't turn the plan back into a draft after this one has reported success.
+      if (current?.status === 'ACTIVE') return activate(event)
       return answerForNonDraft(current?.status)
     }
   }
@@ -591,4 +608,6 @@ export default defineEventHandler(async (event) => {
     blockJobs,
     failedBlockIds
   }
-})
+}
+
+export default defineEventHandler(activate)

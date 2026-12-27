@@ -4,6 +4,7 @@ import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek,
+  rhythmWeeksBefore,
   computeRampBaseMinutes,
   applyRampCap,
   scaleTssTargetToVolume,
@@ -278,5 +279,25 @@ describe('deriveBaseVolumeMinutesFromWeeks with a chosen volume (CW-1218)', () =
     const past = { volumeTargetMinutes: 600, endDate: new Date('2026-03-01T00:00:00Z') }
     expect(derive([past, ...weeks], 480)).toBe(290)
     expect(derive([past], 480)).toBe(480)
+  })
+})
+
+describe('rhythmWeeksBefore', () => {
+  const blocks = [
+    { type: 'BASE', order: 1, durationWeeks: 8 },
+    { type: 'BUILD', order: 2, durationWeeks: 6 },
+    { type: 'PEAK', order: 3, durationWeeks: 2 },
+    { type: 'BASE', order: 4, durationWeeks: 4 }
+  ]
+
+  it('runs the recovery rhythm on across loading blocks', () => {
+    const offset = rhythmWeeksBefore(blocks, 2)
+    expect(offset).toBe(8)
+    const recovery = [1, 2, 3, 4, 5, 6].filter((week) => isRecoveryWeek(offset + week, 3, 'BUILD'))
+    expect(recovery.map((week) => offset + week)).toEqual([9, 12])
+  })
+
+  it('starts the rhythm again after a taper', () => {
+    expect(rhythmWeeksBefore(blocks, 4)).toBe(0)
   })
 })

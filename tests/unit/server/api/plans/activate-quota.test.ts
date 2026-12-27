@@ -296,15 +296,36 @@ describe('plan activation generation quota', () => {
     expect(repo.archiveAllExcept).toHaveBeenCalled()
   })
 
-  it('queues nothing for the second of two simultaneous requests', async () => {
+  it('takes over an activation that another request has just made', async () => {
+    const stored = {
+      id: 'plan-1',
+      startDate,
+      blocks: [
+        {
+          id: 'block-1',
+          trainingPlanId: 'plan-1',
+          startDate,
+          durationWeeks: 1,
+          createdAt: activatedAt,
+          weeks: [{ id: 'week-1', explanation: null, workouts: [] }]
+        }
+      ]
+    }
     repo.activateDraft.mockResolvedValue(null)
     repo.getById
-      .mockResolvedValueOnce({ id: 'plan-1', status: 'DRAFT', startDate, blocks: [] })
-      .mockResolvedValueOnce({ id: 'plan-1', status: 'ACTIVE' })
+      .mockResolvedValueOnce({ ...stored, status: 'DRAFT' })
+      .mockResolvedValue({ ...stored, status: 'ACTIVE' })
+    prisma.trainingBlock.findMany.mockResolvedValue(stored.blocks)
+    prisma.llmUsage.findFirst.mockResolvedValue(null)
+    prisma.weeklyTrainingPlan.findFirst.mockResolvedValue(null)
+    listActiveTaskRuns.mockResolvedValue([{ id: 'running', tags: ['training-block:block-1'] }])
 
-    await expect(activate({ body: {} })).resolves.toMatchObject({ success: true })
+    await expect(activate({ body: {} })).resolves.toMatchObject({
+      blockJobs: [{ blockId: 'block-1', jobId: 'running' }]
+    })
+    // From here on the other request can no longer turn the plan back into a draft.
+    expect(repo.resumeActivation).toHaveBeenCalledWith('plan-1', 'user-1')
     expect(dispatchTask).not.toHaveBeenCalled()
-    expect(repo.archiveAllExcept).not.toHaveBeenCalled()
   })
 
   it('archives the old plan and reports success when its workouts cannot be removed', async () => {

@@ -11,6 +11,7 @@ import {
   calculateWeekTargets,
   deriveBaseVolumeMinutesFromWeeks,
   isRecoveryWeek,
+  rhythmWeeksBefore,
   recalculateUpcomingWeeks
 } from '../plans/week-targets'
 import {
@@ -247,7 +248,11 @@ export const planService = {
               const weekStart = dayInBlock((i - 1) * 7)
               const weekEnd = dayInBlock(i * 7 - 1)
 
-              const isRecovery = isRecoveryWeek(i, recoveryRhythm, config.type)
+              const isRecovery = isRecoveryWeek(
+                rhythmWeeksBefore(newBlockConfigs, config.order) + i,
+                recoveryRhythm,
+                config.type
+              )
               if (!isRecovery && isUpcoming(i)) loadingWeekOrdinal++
               const targets = calculateWeekTargets({
                 blockType: config.type,

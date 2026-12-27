@@ -134,13 +134,35 @@ export function describeRecoveryRhythm(recoveryRhythm: number | null | undefined
   return RECOVERY_RHYTHMS[recoveryRhythm ?? 4] ?? RECOVERY_RHYTHMS[4]!
 }
 
-/** Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. */
+const isTaperBlock = (blockType: string) => blockType === 'PEAK' || blockType === 'RACE'
+
+/**
+ * The weeks of the loading blocks right before the block with this `order`. The recovery rhythm runs
+ * on across them, and starts again after a PEAK or RACE block.
+ */
+export function rhythmWeeksBefore(
+  blocks: Array<{ type: string; order: number; durationWeeks: number }>,
+  order: number
+): number {
+  let weeks = 0
+  const before = blocks.filter((b) => b.order < order).sort((a, b) => b.order - a.order)
+  for (const block of before) {
+    if (isTaperBlock(block.type)) break
+    weeks += block.durationWeeks
+  }
+  return weeks
+}
+
+/**
+ * Standard recovery-week cadence: every Nth week, except in PEAK/RACE blocks. `weekNumber` counts
+ * from the start of the rhythm, see `rhythmWeeksBefore`.
+ */
 export function isRecoveryWeek(
   weekNumber: number,
   recoveryRhythm: number,
   blockType: string
 ): boolean {
-  if (blockType === 'PEAK' || blockType === 'RACE') return false
+  if (isTaperBlock(blockType)) return false
   return recoveryRhythm > 0 && weekNumber % recoveryRhythm === 0
 }
 
@@ -214,7 +236,12 @@ export function recalculateUpcomingWeeks(options: UpcomingWeeksOptions) {
       const previous = weeks[index - 1]?.week
       const followsKeptRecovery = !!previous?.isRecovery && previous.startDate <= today
       isRecovery =
-        !followsKeptRecovery && isRecoveryWeek(week.weekNumber, recoveryRhythm, block.type)
+        !followsKeptRecovery &&
+        isRecoveryWeek(
+          rhythmWeeksBefore(options.blocks, block.order) + week.weekNumber,
+          recoveryRhythm,
+          block.type
+        )
     }
     // A week set to 0 hours stays off, whatever the plan's volume.
     if (isRestWeek(week)) {

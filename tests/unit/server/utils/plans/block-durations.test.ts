@@ -38,3 +38,10 @@ it('fills every plan length with the simple structure', () => {
     expect(durations.reduce((sum, n) => sum + n, 0)).toBe(total)
   }
 })
+
+it.each(['BUILD', 'PEAK'] as const)('gives a %s start no base phase', (phase) => {
+  expect(linearBlocks(12, 'en', phase).map((b) => [b.type, b.durationWeeks])).toEqual([
+    ['BUILD', 10],
+    ['PEAK', 2]
+  ])
+})

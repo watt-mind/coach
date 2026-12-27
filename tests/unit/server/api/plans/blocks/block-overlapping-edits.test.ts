@@ -66,7 +66,7 @@ const remove = async () => {
 const block = (durationWeeks: number) => ({
   id: 'block-a',
   trainingPlanId: 'plan-a',
-  plan: { userId: 'user-a' },
+  plan: { userId: 'user-a', blocks: [{ type: 'BASE', order: 1, durationWeeks }] },
   durationWeeks,
   order: 1,
   type: 'BASE',

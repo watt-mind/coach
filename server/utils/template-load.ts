@@ -148,7 +148,7 @@ function isCalculated(
 }
 
 /** A zero is only somebody's choice when it is marked as one; else it stands for no load. */
-const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
+export const isZeroLoadHandSet = (load: number | null | undefined, structure: unknown) =>
   load === 0 && Boolean((structure as any)?.isLoadHandSet)
 
 /** Whether a load is one somebody chose, which scheduling and editing must not replace. */

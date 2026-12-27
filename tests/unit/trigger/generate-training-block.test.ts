@@ -9,12 +9,14 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   processDelete: vi.fn(),
   structure: vi.fn(),
+  dispatchSaved: vi.fn(),
   prisma: {
     bodyMeasurementEntry: { findFirst: vi.fn() },
     calendarNote: { findMany: vi.fn(async () => []) },
     trainingBlock: { findUnique: vi.fn() },
     user: { findUnique: vi.fn() },
     report: { findFirst: vi.fn() },
+    workoutStructureGenerationRun: { findMany: vi.fn(async (): Promise<any[]> => []) },
     plannedWorkout: { findMany: vi.fn() },
     syncQueue: { updateMany: vi.fn() },
     llmUsage: { findFirst: vi.fn() },
@@ -61,7 +63,8 @@ vi.mock('../../../server/utils/intervals', () => ({
   isIntervalsEventId: (value: string | null) => /^\d+$/.test(value || '')
 }))
 vi.mock('../../../server/utils/planned-workout-structure-trigger', () => ({
-  enqueuePlannedWorkoutStructureGeneration: mocks.structure
+  enqueuePlannedWorkoutStructureGeneration: mocks.structure,
+  dispatchSavedGeneration: mocks.dispatchSaved
 }))
 vi.mock('../../../server/utils/ai-user-settings', () => ({
   getUserAiSettings: vi.fn().mockResolvedValue({ aiPersona: 'Coach', aiModelPreference: 'flash' })
@@ -547,7 +550,7 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       oldWorkout(id, `10${index}`, { date: new Date(`2026-10-1${3 + index}`) })
     )
     block.weeks[0].workouts = replacedRows.map(({ id, date }) => ({ id, date }))
-    Object.assign(replacedRows[0]!, { category: 'RACE_A' })
+    Object.assign(replacedRows[0]!, { category: 'RACE_A', managedBy: 'USER' })
     Object.assign(replacedRows[2]!, { date: new Date('2026-10-19') })
     mocks.tx.event.findMany.mockImplementation(async ({ where }: any) =>
       where.externalId ? [{ externalId: '101' }] : []
@@ -632,7 +635,14 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     })
 
     it('leaves them as they are next to a race', async () => {
+      mocks.tx.event.findMany.mockImplementation(async ({ where }: any) =>
+        where.externalId ? [{ externalId: '100' }] : []
+      )
       expect(await generateWith({ category: 'RACE_A' })).toBe(120)
+    })
+
+    it('counts a race that was copied from a plan template like any session', async () => {
+      expect(await generateWith({ category: 'RACE_A' })).toBeLessThan(120)
     })
   })
 
@@ -674,6 +684,29 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       expect(mocks.upload.mock.calls).toEqual([[{ id: 'local', externalId: 'ai-gen-local' }]])
       expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ plannedWorkoutId: `open-of-${weeks[0]!.id}` })
+      )
+    })
+
+    it('starts the job of a structure run that an earlier attempt only saved', async () => {
+      await run()
+      const weeks = savedWeeks()
+      const block = await mocks.prisma.trainingBlock.findUnique()
+      mocks.prisma.trainingBlock.findUnique.mockResolvedValue({ ...block, weeks })
+      mocks.prisma.plannedWorkout.findMany.mockResolvedValue([])
+      const saved = { id: 'run-1', idempotencyKey: 'key-1' }
+      mocks.prisma.workoutStructureGenerationRun.findMany.mockResolvedValueOnce([saved])
+
+      await run()
+
+      expect(mocks.dispatchSaved).toHaveBeenCalledExactlyOnceWith('user-1', saved)
+      expect(mocks.prisma.workoutStructureGenerationRun.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'PENDING',
+            triggerRunId: null,
+            plannedWorkout: { trainingWeekId: { in: weeks.map(({ id }) => id) } }
+          })
+        })
       )
     })
 
@@ -1642,5 +1675,36 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.structure).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ plannedWorkoutId: pending[0]!.id })
     )
+  })
+
+  it('counts a completed session that stays against the weekly volume', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    block.weeks[0].volumeTargetMinutes = 120
+    mocks.tx.trainingWeek.findMany.mockResolvedValue([
+      { id: 'old-week-1', weekNumber: 1, volumeTargetMinutes: 120 }
+    ])
+    replacedRows = [
+      oldWorkout('done', '101', {
+        date: new Date('2026-10-14'),
+        completed: true,
+        durationSec: 90 * 60
+      })
+    ]
+    mocks.generate.mockResolvedValue({
+      weeks: [
+        {
+          weekNumber: 1,
+          workouts: [workout(1, 'Monday'), workout(3, 'Again'), workout(4, 'Thursday')]
+        },
+        { weekNumber: 2, workouts: [workout(1, 'Next Monday')] }
+      ]
+    })
+
+    await runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+
+    const week = createdWorkouts().filter((w) => w.date < new Date('2026-10-19'))
+    const minutes = week.reduce((sum, w) => sum + (w.durationSec ?? 0) / 60, 0)
+    expect(minutes).toBeGreaterThan(0)
+    expect(90 + minutes).toBeLessThanOrEqual(120 * 1.2)
   })
 })
