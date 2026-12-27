@@ -129,6 +129,11 @@ describe('namesExcludedFood in the app languages', () => {
     expect(namesExcludedFood([name], [value!])).toBe(false)
   })
 
+  it('does not take a Dutch slice of bread for dairy', () => {
+    expect(namesExcludedFood(['boterham', 'boterhammen met jam'], ['MILK'])).toBe(false)
+    expect(namesExcludedFood(['boterham met kaas'], ['MILK'])).toBe(true)
+  })
+
   it.each([
     ['MILK', 'nicht veganer Käse'],
     ['WHEAT', 'glutenfreie Weizenstärke'],
