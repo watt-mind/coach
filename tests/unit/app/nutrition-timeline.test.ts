@@ -17,6 +17,13 @@ describe('Nutrition Timeline Utility', () => {
     timezone: 'UTC'
   }
 
+  it('covers exactly the local day when midnight moves in Santiago', () => {
+    const windows = (date: string) =>
+      mapNutritionToTimeline({ date }, [], { ...options, timezone: 'America/Santiago' })
+    expect(windows('2027-09-05')[0]!.startTime).toEqual(new Date('2027-09-05T04:00Z'))
+    expect(windows('2027-04-03').at(-1)!.endTime).toEqual(new Date('2027-04-04T03:59:59Z'))
+  })
+
   it('should correctly map a workout to timeline windows', () => {
     const nutritionRecord = {
       date: '2026-02-11T00:00:00Z',

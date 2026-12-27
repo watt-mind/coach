@@ -1,3 +1,5 @@
+import { getStartOfLocalDateUTC } from '../../shared/local-day'
+import { addDays, dayKey } from './period-window'
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import {
@@ -217,8 +219,9 @@ export function mapNutritionToTimeline(
     nutritionRecord.date instanceof Date
       ? nutritionRecord.date.toISOString().split('T')[0]
       : nutritionRecord.date.split('T')[0]
-  const dayStart = fromZonedTime(`${dateStr}T00:00:00`, options.timezone)
-  const dayEnd = fromZonedTime(`${dateStr}T23:59:59`, options.timezone)
+  const dayStart = getStartOfLocalDateUTC(options.timezone, dateStr)
+  const tomorrow = dayKey(addDays(new Date(dateStr), 1))
+  const dayEnd = new Date(getStartOfLocalDateUTC(options.timezone, tomorrow).getTime() - 1000)
   const fuelingPlan = nutritionRecord.fuelingPlan
 
   let baseTimeline: FuelingTimelineWindow[] =

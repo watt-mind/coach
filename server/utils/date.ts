@@ -1,3 +1,4 @@
+import { getStartOfLocalDateUTC } from '../../shared/local-day'
 import { dateForFormat } from '../../shared/clock-time'
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
 import { startOfYear } from 'date-fns'
@@ -433,28 +434,7 @@ export function parseWorkoutInstant(value: string, timezone: string): Date {
     : new Date(value)
 }
 
-/**
- * Convert a calendar date string (YYYY-MM-DD) to a UTC timestamp
- * representing the start of that day in the user's timezone.
- */
-export function getStartOfLocalDateUTC(timezone: string, dateStr: string): Date {
-  try {
-    const result = fromZonedTime(`${dateStr}T00:00:00`, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime()) && parseCalendarDate(dateStr)) {
-      throw new RangeError('Invalid time value')
-    }
-    // A skipped midnight can resolve to the previous evening. Start after its last second.
-    if (Number.isFinite(result.getTime()) && formatUserDate(result, timezone) < dateStr) {
-      const previous = shiftUtcCalendarDate(new Date(dateStr), -1)
-      const last = fromZonedTime(`${formatDateUTC(previous)}T23:59:59.999`, timezone)
-      return new Date(last.getTime() + 1)
-    }
-    return result
-  } catch (e) {
-    return new Date(`${dateStr}T00:00:00Z`)
-  }
-}
+export { getStartOfLocalDateUTC }
 
 /**
  * Convert a calendar date string (YYYY-MM-DD) to a UTC timestamp
