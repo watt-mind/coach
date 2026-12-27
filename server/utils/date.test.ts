@@ -7,6 +7,8 @@ import {
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
   getStartOfDaysAgoUTC,
+  getStartOfYearUTC,
+  getUserLocalDate,
   getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
@@ -185,4 +187,14 @@ describe('a Los Angeles host on the US clock change', () => {
   it('preserves the local time of a recorded instant', () => {
     expect(formatUserTime(instant, timezone)).toBe('02:30')
   })
+})
+
+it('uses the UTC calendar year and day for an unknown zone at New Year', () => {
+  const zone = 'Europe/Berln'
+  const now = new Date('2027-01-01T00:30Z')
+  const first = new Date('2027-01-01')
+  expect(getStartOfYearUTC(zone, now)).toEqual(first)
+  expect(getUserLocalDate(zone, now)).toEqual(first)
+  expect(getStartOfDayUTC(zone, now)).toEqual(first)
+  expect(getEndOfDayUTC(zone, now)).toEqual(new Date('2027-01-01T23:59:59.999Z'))
 })

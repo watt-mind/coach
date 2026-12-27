@@ -1,7 +1,6 @@
 import { getStartOfLocalDateUTC } from '../../shared/local-day'
 import { dateForFormat } from '../../shared/clock-time'
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { startOfYear } from 'date-fns'
 import { prisma } from './db'
 import { startOfWeekUtc } from '../../shared/calendar-week'
 import { calendarDaysBetween } from '../../shared/event-dates'
@@ -77,16 +76,8 @@ export function getStartOfDaysAgoUTC(
  * Get the start of the current year in UTC for a specific timezone.
  */
 export function getStartOfYearUTC(timezone: string, date: Date = new Date()): Date {
-  try {
-    const zonedDate = toZonedTime(date, timezone)
-    const zonedStart = startOfYear(zonedDate)
-    const result = fromZonedTime(zonedStart, timezone)
-    // date-fns-tz returns Invalid Date for an unknown zone instead of throwing
-    if (Number.isNaN(result.getTime())) throw new RangeError('Invalid time value')
-    return result
-  } catch (e) {
-    return startOfYear(date)
-  }
+  const year = getUserLocalDate(timezone, date).getUTCFullYear()
+  return getStartOfLocalDateUTC(timezone, `${year}-01-01`)
 }
 
 /**
@@ -152,7 +143,7 @@ export function formatUserDate(
   try {
     return format(dateForFormat(date, timezone, formatStr), formatStr)
   } catch (e) {
-    return format(date, formatStr)
+    return formatDateUTC(date, formatStr)
   }
 }
 
@@ -418,7 +409,7 @@ export function getUserLocalDate(timezone: string = 'UTC', date: Date = new Date
   } catch (e) {
     // Fallback using provided date or now
     const d = date || new Date()
-    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
   }
 }
 
