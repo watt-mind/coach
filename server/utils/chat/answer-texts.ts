@@ -91,6 +91,10 @@ export function answerText(
 /** A text that a tool wrote in English, translated where it is one of the known messages. */
 function toolText(locale: UiLocale, text: string) {
   const match = locale === 'en' ? null : findServerMessage(text)
+  if (match?.code === 'chat_food_limit' && match.params?.reason) {
+    const reason = findServerMessage(match.params.reason)
+    if (reason) match.params.reason = answerText(locale, reason.code, reason.params)
+  }
   return match ? answerText(locale, match.code, match.params) : text
 }
 

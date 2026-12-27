@@ -47,6 +47,7 @@
   "chat_fixed_workout_date": "Gebruik eerst resolve_temporal_reference en geef YYYY-MM-DD op voor een voltooide training.",
   "chat_workout_changed": "De training is gewijzigd. Er is niets opgeslagen. Lees de training opnieuw en vraag de sporter om bevestiging voordat je het opnieuw probeert.",
   "chat_note_unchanged": "De notities zijn ongewijzigd. Er is niets toegevoegd.",
+  "chat_food_limit": "Voor {food} — {reason} Er is niets opgeslagen.",
   "chat_intervals_failed": "De training is opgeslagen, maar het aanmaken van de intervallen kon niet starten. Probeer alleen de intervallen opnieuw aan te maken.",
   "chat_tool_failed": "Dat is niet gelukt: {tool}. {reason}",
   "chat_zones_not_moved": "Sommige zones zijn aangepast. Ze zijn daarom niet met de nieuwe drempel meegegaan en hebben nog hun oude grenzen. Je kunt ze opnieuw berekenen in de instellingen, bij de sporten.",

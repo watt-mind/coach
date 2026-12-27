@@ -39,11 +39,19 @@ beforeEach(() => {
 describe('nutrition changes from chat', () => {
   it('refuses the whole meal when one food exceeds the editor limit', async () => {
     const result = await tools.log_nutrition_meal.execute!(
-      { ...breakfast, items: [oats, { ...oats, calories: 38000 }] },
+      {
+        ...breakfast,
+        items: [
+          { ...oats, name: 'Milk' },
+          { ...oats, calories: 38000 }
+        ]
+      },
       {} as any
     )
     expect(isWriteRefusal(result)).toBe(true)
-    expect(result).toMatchObject({ message: expect.stringContaining('20,000') })
+    expect(result).toMatchObject({
+      message: expect.stringMatching(/Oats.*20,000.*nothing was saved/i)
+    })
     expect(save).not.toHaveBeenCalled()
   })
   it('checks the day total even when each item fits', async () => {
@@ -51,7 +59,10 @@ describe('nutrition changes from chat', () => {
       { ...breakfast, items: Array(3).fill({ ...oats, calories: 18000 }) },
       {} as any
     )
-    expect(result).toMatchObject({ success: false, message: expect.stringContaining('50,000') })
+    expect(result).toMatchObject({
+      success: false,
+      message: expect.stringMatching(/Oats.*50,000.*nothing was saved/i)
+    })
     expect(save).not.toHaveBeenCalled()
   })
   it('checks the final scaled portion before saving a patch', async () => {
@@ -60,6 +71,7 @@ describe('nutrition changes from chat', () => {
       {} as any
     )
     expect(isWriteRefusal(result)).toBe(true)
+    expect(result).toMatchObject({ message: expect.stringMatching(/Oats.*nothing was saved/i) })
     expect(save).not.toHaveBeenCalled()
   })
 })

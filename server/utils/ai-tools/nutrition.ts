@@ -117,18 +117,30 @@ const refused = (message: string) => ({ success: false, message })
 async function changeNutritionDay(
   userId: string,
   date: Date,
-  change: (day: any) => { data: Record<string, any> } | { message: string }
+  change: (
+    day: any,
+    checkFood: (item: Record<string, any>, stored?: unknown) => void
+  ) => { data: Record<string, any> } | { message: string }
 ): Promise<{ saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const day = await nutritionRepository.getByDate(userId, date)
     let result
+    const foods = new Set<string>()
+    let checking = ''
     try {
-      result = change(day)
+      result = change(day, (item, stored) => {
+        checking = String(item.name || item.product_name || item.id).trim()
+        assertPlausibleFood(item, stored)
+        foods.add(checking)
+        checking = ''
+      })
       if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
       assertPlausibleDay(result.data, day)
     } catch (error: any) {
       if (error?.statusCode !== 400) throw error
-      return { rejected: refuseWrite(refused(error.message)) }
+      const food = checking || Array.from(foods).join(', ')
+      const message = food ? `For ${food} — ${error.message} Nothing was saved.` : error.message
+      return { rejected: refuseWrite(refused(message)) }
     }
 
     if (day) {
@@ -429,8 +441,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       })
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
-        for (const item of itemsWithIds) assertPlausibleFood(item)
+      const write = await changeNutritionDay(userId, dateUtc, (day, checkFood) => {
+        for (const item of itemsWithIds) checkFood(item)
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
@@ -938,7 +950,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let updatedCount = 0
       let separatedMessage = ''
 
-      const write = await changeNutritionDay(userId, dateUtc, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, (day, checkFood) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
@@ -974,7 +986,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
           const edited = applyItemEdit(updatedItems[index], edit, { replaced })
-          assertPlausibleFood(edited, currentItems[index])
+          checkFood(edited, currentItems[index])
           updatedItems[index] = edited
           updatedCount++
         }
