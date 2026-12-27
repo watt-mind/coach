@@ -13,3 +13,11 @@ describe('plannedTss', () => {
     expect(plannedTss({ tss: null, durationSec: null, type: 'Ride' })).toBe(0)
   })
 })
+
+it.each(['Gym', 'WeightTraining', 'Strength Training'])(
+  'uses the strength session estimate for a planned %s without a load',
+  (type) => {
+    expect(plannedTss({ type, durationSec: 5400 })).toBe(60)
+    expect(plannedTss({ type, durationSec: 5400, tss: 0 })).toBe(0)
+  }
+)

@@ -1,6 +1,10 @@
+import { sportFamily } from '../../shared/sport-family'
+import { strengthSessionTss } from '../../shared/strength-load'
+
 const roundToOne = (value: number) => Math.round(value * 10) / 10
 
 export const estimateTssFromWorkoutType = (durationMinutes: number, type?: string | null) => {
+  if (sportFamily(type) === 'Strength') return strengthSessionTss(durationMinutes * 60)
   const normalizedType = (type || '').toLowerCase()
   const hourlyTss =
     normalizedType.includes('recovery') || normalizedType.includes('easy')
