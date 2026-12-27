@@ -1263,3 +1263,9 @@ it.each(['Run', 'Walk', 'Rowing'])('keeps power alongside a clock pace on a %s',
   })
   expect(editorText(type, saved.structure, settings)).toBe(type === 'Rowing' ? '- 10m 2:23/500m Pace' : '- 10m 4:46/km Pace')
 })
+
+it('keeps Ramp before the duration as a name', () => {
+  const cue = '- Ramp 10m 75%'
+  const saved = save('Ride', cue, settings)
+  expect(editorText('Ride', saved.structure, settings, true)).toBe(cue)
+})
