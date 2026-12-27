@@ -2824,6 +2824,65 @@ describe('generateWeeklyPlan task', () => {
         expect(created).toHaveLength(compliantDays.length)
       })
 
+      describe('an instruction that stays broken (CW-1521)', () => {
+        const other = [day('2026-03-17', 60), day('2026-03-19', 60), day('2026-03-21', 60)]
+        const broken = { violations: ['Tuesday has a session.'], hasClearViolation: true }
+        const fine = { violations: [], hasClearViolation: false }
+        const fails = new Error('timeout')
+
+        /** Runs with the answers and the checks in the order they are asked for. */
+        async function run(plans: unknown[], checks: unknown[]) {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          vi.mocked(generateStructuredAnalysis).mockClear()
+          vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) => {
+            const isCheck = args[3].operation === 'weekly_plan_instruction_check'
+            const answer = (isCheck ? checks : plans).shift()
+            if (answer instanceof Error || !answer) throw answer ?? new Error('Not expected')
+            return isCheck ? answer : { days: structuredClone(answer) }
+          }) as any)
+          const result = await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            userInstructions: 'No training on Tuesday'
+          })
+          const saved = vi.mocked(prisma.plannedWorkout.createMany).mock.calls[0]?.[0] as any
+          return {
+            result,
+            asked: vi.mocked(generateStructuredAnalysis).mock.calls.length,
+            days: saved?.data.map((w: any) => w.date.toISOString().slice(0, 10))
+          }
+        }
+        const datesOf = (days: any[]) => days.map((d) => d.date)
+
+        it.each([
+          ['the corrected attempt fails', [other, fails], [broken]],
+          ['the corrected week breaks it too', [other, other], [broken, broken]]
+        ])('keeps the old week when %s', async (_name, plans, checks) => {
+          const { result, days } = await run(plans, checks)
+          expect(result).toEqual({ success: false, reason: 'NO_WORKOUTS_GENERATED' })
+          expect(days).toBeUndefined()
+          expect(prisma.plannedWorkout.deleteMany).not.toHaveBeenCalled()
+        })
+
+        it.each([
+          ['follows it', fine],
+          ['breaks it only perhaps', { ...broken, hasClearViolation: false }],
+          ['cannot be checked', fails]
+        ])('saves a corrected week that %s, without a third one', async (_name, second) => {
+          const { result, days, asked } = await run([other, compliantDays], [broken, second])
+          expect(result.success).toBe(true)
+          expect(days).toEqual(datesOf(compliantDays))
+          expect(asked).toBe(4)
+        })
+
+        it('keeps the first week when only the second one clearly breaks it', async () => {
+          const doubtful = { ...broken, hasClearViolation: false }
+          const { result, days } = await run([compliantDays, other], [doubtful, broken])
+          expect(result.success).toBe(true)
+          expect(days).toEqual(datesOf(compliantDays))
+        })
+      })
+
       it('saves the plan when the check fails', async () => {
         const { result, planCalls } = await generateWith(compliantDays, () => {
           throw new Error('timeout')

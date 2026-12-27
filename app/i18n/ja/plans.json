@@ -473,6 +473,7 @@
   "ai_instructions_placeholder": "例: 今週はジム3回、火曜は水泳なし、日曜はロングライド。",
   "ai_keep_workouts": "既存のワークアウトを残しますか？",
   "ai_keep_hint": "固定するワークアウトを選んでください。AIはそれに合わせて計画します。",
+  "ai_workouts_load_failed": "この週のワークアウトを読み込めませんでした。",
   "ai_planning_for": "対象",
   "activity_run": "ラン",
   "activity_ride": "ライド",

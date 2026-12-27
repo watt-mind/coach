@@ -213,6 +213,11 @@ const instructionCheckSchema = {
       items: { type: 'string' },
       description: 'One sentence per instruction the plan breaks. Empty when it follows them all.'
     },
+    hasClearViolation: {
+      type: 'boolean',
+      description:
+        'True only when at least one violation is beyond doubt: a session that the instructions rule out by its day, sport, duration or intensity, or a session they ask for that is missing although its day can get one. False when the wording leaves room or you are unsure.'
+    },
     setsLoad: {
       type: 'boolean',
       description:
@@ -229,7 +234,7 @@ const instructionCheckSchema = {
       description: 'The sports the instructions ask for by name. Empty when they name none.'
     }
   },
-  required: ['violations', 'setsLoad', 'wantsLess', 'requestedSports']
+  required: ['violations', 'hasClearViolation', 'setsLoad', 'wantsLess', 'requestedSports']
 }
 
 const INSTRUCTION_CHECK_TIMEOUT_MS = 60_000
@@ -239,9 +244,13 @@ async function checkAthleteInstructions(params: {
   userId: string
   userInstructions?: string
   calendar: string
+  /** The dates that can get a new session. */
+  openDates: string[]
   days: any[]
 }): Promise<{
   violations: string[]
+  /** Whether one of them is beyond doubt, so that the week must not be saved. */
+  hasClearViolation: boolean
   setsLoad: boolean
   /** Also true when nobody knows. */
   wantsLess: boolean
@@ -249,6 +258,7 @@ async function checkAthleteInstructions(params: {
 }> {
   const passed = {
     violations: [],
+    hasClearViolation: false,
     setsLoad: false,
     wantsLess: Boolean(params.userInstructions?.trim()),
     requestedSports: namedPlanSports(params.userInstructions)
@@ -266,6 +276,7 @@ async function checkAthleteInstructions(params: {
   try {
     const result = await generateStructuredAnalysis<{
       violations?: unknown
+      hasClearViolation?: unknown
       setsLoad?: unknown
       wantsLess?: unknown
       requestedSports?: unknown
@@ -277,6 +288,8 @@ ATHLETE INSTRUCTIONS:
 
 CALENDAR:
 ${params.calendar}
+
+DATES THAT CAN GET A SESSION: ${params.openDates.join(', ') || 'none'}
 
 GENERATED WEEK (days that are not listed are free):
 ${days}`,
@@ -291,10 +304,12 @@ ${days}`,
         maxRetries: 0
       }
     )
+    const violations = Array.isArray(result?.violations)
+      ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
+      : []
     return {
-      violations: Array.isArray(result?.violations)
-        ? result.violations.filter((v): v is string => typeof v === 'string' && !!v.trim())
-        : [],
+      violations,
+      hasClearViolation: violations.length > 0 && result?.hasClearViolation === true,
       setsLoad: result?.setsLoad === true,
       wantsLess: result?.wantsLess !== false,
       requestedSports: Array.isArray(result?.requestedSports) ? result.requestedSports : []
@@ -1408,12 +1423,19 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     )
     return adjustments.length
   }
-  const instructionCheck = await checkAthleteInstructions({
-    userId,
-    userInstructions: athleteInstructions,
-    calendar,
-    days: (plan as any).days.map((d: any) => ({ ...d, isLocked: lockedDays.includes(d) }))
-  })
+  const checkInstructions = (days: any[]) =>
+    checkAthleteInstructions({
+      userId,
+      userInstructions: athleteInstructions,
+      calendar,
+      openDates: freeDays,
+      days: [
+        ...lockedDays.map((d) => ({ ...d, isLocked: true })),
+        ...days.map((d) => ({ ...d, isLocked: false }))
+      ].sort((a, b) => a.date.localeCompare(b.date))
+    })
+  const instructionCheck = await checkInstructions(newDays)
+  let breaksInstructions = instructionCheck.hasClearViolation
   // An athlete who asks for certain sessions or a certain load decides over the week's budget.
   if (instructionCheck.setsLoad) {
     weekTargets[0]!.volumeTargetMinutes = null
@@ -1490,7 +1512,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           ? 'YOUR PREVIOUS RESPONSE WAS INCOMPLETE: its sessions on the days that can get one stay far below the weekly target. Regenerate the FULL week, with every date inside the planning period, and come close to the target unless the instructions of the athlete ask for less.'
           : ''
     ].filter(Boolean)
-    // The first plan is usable, so a failed retry must not cost the athlete the whole run.
+    // The first plan can be usable, so a failed retry must not cost the athlete the whole run.
     const retryPlan = await generatePlan([prompt, ...feedback].join('\n\n'), false).catch(
       (error) => {
         logger.warn('Corrective retry failed, keeping the first plan', { error })
@@ -1508,8 +1530,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         isLightAsAsked ||
         (!isUsable(newDays) && minutesOf(retryDays) >= minutesOf(newDays)))
     ) {
-      plan = retryPlan
-      setNewDays(retryDays)
+      const retryCheck = await checkInstructions(retryDays.filter((d) => !isOffPlan(d)))
+      // Of two answers, one that the athlete did not rule out is better than a corrected one.
+      if (!retryCheck.hasClearViolation || breaksInstructions) {
+        plan = retryPlan
+        setNewDays(retryDays)
+        breaksInstructions = retryCheck.hasClearViolation
+      }
     }
     setNewDays(newDays.filter((d) => !isOffPlan(d)))
     volumeViolations = validateGeneratedBlockWeeks([daysToBlockWeek(newDays)], weekTargets)
@@ -1606,7 +1633,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     const pickStartTime = createStartTimePicker({
       availability: schedule,
       defaultStartTime: user.defaultWorkoutStartTime,
-      booked
+      booked,
+      timezone
     })
     for (const workout of workouts) {
       workout.startTime = pickStartTime(
@@ -1642,9 +1670,12 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     (workoutsToCreate.length === 0 && !isFilledByOwn) ||
     isEmpty(newDays) ||
     (isIncomplete(newDays) && !canBeLight) ||
-    isOverLoaded
+    isOverLoaded ||
+    breaksInstructions
   if (!isFilledByLocked() && !isWeekOff && isUnusable) {
-    logger.warn('No usable week in the answers - keeping existing workouts')
+    logger.warn('No usable week in the answers - keeping existing workouts', {
+      breaksInstructions
+    })
     return UNUSABLE_RESULT
   }
 

@@ -65,6 +65,14 @@ it('ends with a cancelled analysis and calls it neither finished nor failed', as
   expect(announce).not.toHaveBeenCalled()
 })
 
+it('announces no success for analyses that were skipped (CW-1521)', async () => {
+  await batch.start(async () => answer('a', 'b'))
+  await runs.completed({ id: 'a', output: { success: true, skipped: true } })
+  list.value = [{ id: 'b', status: 'COMPLETED', output: { success: true, skipped: true } }]
+  await vi.waitFor(() => expect(batch.isRunning.value).toBe(false))
+  expect(announce).not.toHaveBeenCalled()
+})
+
 it('announces an analysis from elsewhere without ending the batch', async () => {
   await batch.start(async () => answer('a'))
   await runs.completed({ id: 'other' })

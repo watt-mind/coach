@@ -184,6 +184,22 @@ describe('a dashboard that another window changes too', () => {
     expect(onChangedElsewhere).not.toHaveBeenCalled()
   })
 
+  it('does not bring back a chart that another window removed (CW-1521)', async () => {
+    const { queue, write, edit, stored, refresh, onChangedElsewhere } = setupServer()
+    edit('a', 'x')
+    await queue.flush()
+    write(widgets('a', 'x', 'y'))
+    await refresh()
+
+    // These are the charts of the first save again
+    write(widgets('a', 'x'))
+    edit('a', 'x', 'y', 'z')
+    await queue.flush()
+
+    expect(stored()).toEqual(widgets('a', 'x'))
+    expect(onChangedElsewhere.mock.calls).toEqual([['d', true]])
+  })
+
   it('saves an edit made while the previous one was on its way', async () => {
     const { queue, write, edit, stored, save, onChangedElsewhere } = setupServer()
     edit('a', 'b')

@@ -14,8 +14,9 @@ import {
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { prisma } from '../server/utils/db'
 import {
+  BOOKED_WORKOUT_FIELDS,
   createStartTimePicker,
-  hasTimeSlots,
+  hasStartTimes,
   isMarkedUnavailable
 } from '../server/utils/start-time-slots'
 import {
@@ -1194,16 +1195,17 @@ Return valid JSON matching the schema provided.`
         const lastDay = weekSchedules.at(-1)?.endDate
         // They can also change when they can train.
         const currentAvailability = await availabilityRepository.getFullSchedule(userId, tx)
-        const booked = hasTimeSlots(currentAvailability)
+        const booked = hasStartTimes(currentAvailability, user?.defaultWorkoutStartTime)
           ? await tx.plannedWorkout.findMany({
               where: { userId, date: { gte: firstDay, lte: lastDay } },
-              select: { date: true, startTime: true, durationSec: true }
+              select: BOOKED_WORKOUT_FIELDS
             })
           : []
         const pickStartTime = createStartTimePicker({
           availability: currentAvailability,
           defaultStartTime: user?.defaultWorkoutStartTime,
-          booked
+          booked,
+          timezone
         })
 
         // The athlete can move a race into the block while the model answers.

@@ -202,6 +202,18 @@ describe('nutrition analysis and the intake it describes', () => {
     })
   })
 
+  it('saves a result when the food was only written again (CW-1521)', async () => {
+    // Such a write leaves the status, so a dropped result would leave the day in progress
+    mocks.row.lunch = [{ id: 'i1', product_name: 'Rice', calories: 200 }]
+    mocks.generate.mockImplementation(async () => {
+      mocks.row.lunch = [{ calories: 200, name: 'Rice', product_name: 'Rice', id: 'i1' }]
+      return analysis
+    })
+    const result = await runAnalyzeNutrition({ nutritionId: 'n1' })
+    expect(result).toMatchObject({ success: true })
+    expect(result).not.toHaveProperty('reason')
+  })
+
   it.each<[string, () => void, boolean]>([
     ['a new target', () => (mocks.row.caloriesGoal = 2100), true],
     ['another note', () => (mocks.row.notes = 'Fine again'), true],
