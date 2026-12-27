@@ -1040,3 +1040,11 @@ it.each([
   expect(step).toMatchObject({ cadence: 90, ...target })
   expect(step).not.toHaveProperty('cadenceRange')
 })
+
+it('keeps an active zero power step active', () => {
+  const original = { steps: [{ type: 'Active', durationSeconds: 180, power: { value: 0, units: '%' } }] }
+  const text = editorText('Ride', original, settings, true)
+  expect(save('Ride', text, settings, original).structure.steps[0]).toMatchObject({
+    type: 'Active', power: { value: 0 }
+  })
+})

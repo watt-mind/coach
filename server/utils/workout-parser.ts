@@ -864,7 +864,7 @@ export const WorkoutParser = {
 
       if (
         hasRecoveryLabel ||
-        (typeof targetValue === 'number' && Number.isFinite(targetValue) && targetValue < 0.6)
+        (typeof targetValue === 'number' && targetValue > 0 && targetValue < 0.6)
       ) {
         step.type = 'Rest'
       }
