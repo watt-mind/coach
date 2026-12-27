@@ -84,7 +84,13 @@ async function lookUpRun(run: TriggerRun, listed: TriggerRun[]): Promise<Trigger
     if (isReplaced) return null
     // The server still answers for a cancelled run. This one has ended and its result was cleared
     // since: how it went is unknown, so what it works on is reloaded and nothing is called failed.
-    return { ...run, status: 'COMPLETED', output: null, finishedAt: new Date().toISOString() }
+    return {
+      ...run,
+      status: 'COMPLETED',
+      output: null,
+      resultUnknown: true,
+      finishedAt: new Date().toISOString()
+    }
   }
 }
 

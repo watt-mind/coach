@@ -1,8 +1,11 @@
 // @vitest-environment nuxt
 import { mockNuxtImport } from '@nuxt/test-utils/runtime'
-import { effectScope } from 'vue'
+import { effectScope, nextTick } from 'vue'
 import { expect, it, vi } from 'vitest'
-import { useActivityRealtime } from '../../../../app/composables/useActivityRealtime'
+import {
+  RECONNECT_SPREAD_MS,
+  useActivityRealtime
+} from '../../../../app/composables/useActivityRealtime'
 
 const listeners = vi.hoisted(() => ({ event: null as any, reconnect: null as any }))
 vi.mock('../../../../app/composables/useUserRuns', () => ({
@@ -34,5 +37,40 @@ it('refreshes once for relevant events and a returned connection', async () => {
   expect(refresh).toHaveBeenCalledOnce()
 
   scope.stop()
+  vi.useRealTimers()
+})
+
+it('spreads the reload after a returned connection, and waits for a hidden tab', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
+  let state: DocumentVisibilityState = 'visible'
+  vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+  const show = async (next: DocumentVisibilityState) => {
+    state = next
+    document.dispatchEvent(new Event('visibilitychange'))
+    await nextTick()
+  }
+  const refresh = vi.fn()
+  const scope = effectScope()
+  scope.run(() => useActivityRealtime(refresh))
+
+  listeners.reconnect()
+  await vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS / 2 - 100)
+  expect(refresh).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(600)
+  expect(refresh).toHaveBeenCalledOnce()
+
+  refresh.mockClear()
+  await show('hidden')
+  listeners.reconnect()
+  listeners.reconnect()
+  await vi.advanceTimersByTimeAsync(RECONNECT_SPREAD_MS * 2)
+  expect(refresh).not.toHaveBeenCalled()
+  await show('visible')
+  await vi.advanceTimersByTimeAsync(500)
+  expect(refresh).toHaveBeenCalledOnce()
+
+  scope.stop()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })

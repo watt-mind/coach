@@ -1,12 +1,15 @@
 import { namedWorkoutSport } from './workout-support-matrix'
 
+export function isIndoorRide(type: string | null | undefined): boolean {
+  return namedWorkoutSport(type) === 'ride' && /virtual|indoor/i.test(type ?? '')
+}
+
 /** The indoor FTP of a profile, for a ride on a trainer. Null where the usual one applies. */
 export function indoorFtpFor(
   type: string | null | undefined,
   settings: { indoorFtp?: number | null } | null | undefined
 ): number | null {
-  const isIndoorRide = namedWorkoutSport(type) === 'ride' && /virtual|indoor/i.test(type ?? '')
-  return (isIndoorRide && settings?.indoorFtp) || null
+  return (isIndoorRide(type) && settings?.indoorFtp) || null
 }
 
 /** The sport settings to plan a workout of this type with: indoors, FTP and watt zones differ. */

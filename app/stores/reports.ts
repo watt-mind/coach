@@ -87,7 +87,10 @@ export const useReportStore = defineStore('report', () => {
         icon: success ? 'i-ph-check-circle-bold' : 'i-ph-warning-circle-bold'
       })
     }
-    onTaskCompleted(taskId, (run) => finish(generationOutcome(run.output)))
+    onTaskCompleted(taskId, (run) =>
+      // Without a result nothing is announced, only the list is loaded again
+      finish(run.resultUnknown ? 'skipped' : generationOutcome(run.output))
+    )
     onTaskFailed(taskId, () => finish('failed'), { statuses: GENERATION_FAILURE_STATUSES })
   })
 

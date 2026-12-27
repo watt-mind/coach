@@ -930,6 +930,7 @@
       await fetchWellnessData(props.date, { background: true })
     }
     analyzingWellness.value = false
+    if (run.resultUnknown) return
     toast.add({
       title: t.value('wellness_modal_analysis_complete'),
       color: 'success',

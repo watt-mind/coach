@@ -7,7 +7,8 @@ import WellnessModal from '../../../../app/components/WellnessModal.vue'
 
 const completed = vi.hoisted(() => new Map<string, () => Promise<void>>())
 mockNuxtImport('useUserRunsState', () => () => ({
-  onTaskCompleted: (task: string, handler: () => Promise<void>) => completed.set(task, handler),
+  onTaskCompleted: (task: string, handler: (run?: unknown) => Promise<void>) =>
+    completed.set(task, handler),
   onTaskFailed: vi.fn()
 }))
 
@@ -162,7 +163,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     // The record changed elsewhere in the meantime
     Object.assign(stored, { mood: 9, customMetrics: { a: 1, b: 5 } })
 
-    await completed.get('analyze-wellness')!()
+    await completed.get('analyze-wellness')!({})
     await flushPromises()
     await wrapper
       .findAll('button')
@@ -192,7 +193,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     const modal = wrapper.vm as any
     const answers = holdDays(fetchMock)
 
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     modal.localWellness.comments = 'Slept badly'
     await modal.saveWellness()
     answers[0]!.resolve({ id: 'wellness-1', mood: 7 })
@@ -211,7 +212,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
     const answers = holdDays(fetchMock)
     modal.localWellness.comments = 'Of the first day'
 
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     await wrapper.setProps({ date: new Date('2026-01-03T00:00:00Z') })
     expect(answers.map(({ url }) => url.slice(-2))).toEqual(['02', '03'])
     answers[1]!.resolve({ id: 'wellness-2', mood: 3 })
@@ -247,7 +248,7 @@ describe('WellnessModal reload after an analysis (CW-1343)', () => {
 
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    const reload = completed.get('analyze-wellness')!()
+    const reload = completed.get('analyze-wellness')!({})
     answers.forEach(({ resolve }) => resolve({ id: 'wellness-1', mood: 7 }))
     await reload
 

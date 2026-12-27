@@ -1,3 +1,4 @@
+import { FUELING_SPORT_SETTINGS_SELECT } from '../nutrition-domain/energy'
 import { refuseWrite } from './write-refusal'
 import { tool } from 'ai'
 import { z } from 'zod/v3'
@@ -1071,7 +1072,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         getUserNutritionSettings(userId),
         prisma.user.findUnique({
           where: { id: userId },
-          select: { weight: true, weightSourceMode: true, ftp: true, dashboardSettings: true }
+          select: {
+            weight: true,
+            weightSourceMode: true,
+            ftp: true,
+            dashboardSettings: true,
+            sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT }
+          }
         })
       ])
       const weight = (await bodyMetricResolver.resolveEffectiveWeight(userId)).value || null

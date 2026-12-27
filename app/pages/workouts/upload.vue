@@ -322,7 +322,7 @@
   // Listen for completion
   onTaskCompleted('ingest-fit-file', async (run) => {
     // A rejected file has its own notification with the reason.
-    if (run.output?.success === false) return
+    if (run.resultUnknown || run.output?.success === false) return
     // Sent again, with nothing that was missing
     if (run.output?.unchanged) return
 

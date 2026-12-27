@@ -10,6 +10,8 @@ export interface TriggerRun {
   tags?: string[]
   /** When this tab learned that the run had ended, if that was later than the end itself. */
   noticedAt?: number
+  /** It has ended, but how is no longer stored: reload what it works on, announce nothing. */
+  resultUnknown?: boolean
 }
 
 export const ACTIVE_STATUSES = [
@@ -80,6 +82,13 @@ export function mergeActiveRunsFromApi(
       mergedRunsMap.set(run.id, run)
     }
   })
+
+  // The server lists an ended run for a shorter time than it is kept here
+  for (const run of existingRuns) {
+    if (!mergedRunsMap.has(run.id) && !ACTIVE_STATUSES.includes(run.status)) {
+      mergedRunsMap.set(run.id, run)
+    }
+  }
 
   return Array.from(mergedRunsMap.values())
 }

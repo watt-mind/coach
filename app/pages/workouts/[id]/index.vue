@@ -2229,6 +2229,7 @@
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingWorkout.value = false
+      if (run.resultUnknown) return
       if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('analyzing_ready_title'),
@@ -2250,6 +2251,7 @@
       await fetchWorkout()
       if (!isPageActive.value) return
       analyzingAdherence.value = false
+      if (run.resultUnknown) return
       if (generationOutcome(run.output) !== 'success') return showNoResult(run)
       toast.add({
         title: t.value('detail_adherence_complete'),

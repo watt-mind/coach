@@ -11,7 +11,10 @@ vi.mock('../../../../../../server/utils/auth-guard', () => ({
   requireAuth: vi.fn(async () => ({ id: 'user-1', timezone: 'UTC', weight: 70, ftp: 250 }))
 }))
 vi.mock('../../../../../../server/utils/db', () => ({
-  prisma: { plannedWorkout: { findFirst: vi.fn() } }
+  prisma: {
+    plannedWorkout: { findFirst: vi.fn() },
+    sportSettings: { findMany: vi.fn(async () => []) }
+  }
 }))
 vi.mock('../../../../../../server/utils/nutrition/settings', () => ({
   getUserNutritionSettings: vi.fn(async () => ({ currentCarbMax: 60 }))

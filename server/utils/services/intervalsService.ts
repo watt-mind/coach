@@ -132,7 +132,7 @@ async function addMissingSportSettings(userId: string, workoutType: string) {
   }
 
   const missing: Record<string, unknown> = {}
-  for (const key of ['ftp', 'lthr', 'maxHr', 'thresholdPace']) {
+  for (const key of ['ftp', 'indoorFtp', 'lthr', 'maxHr', 'thresholdPace']) {
     if (!existing[key] && incoming[key]) missing[key] = incoming[key]
   }
   for (const [zones, thresholds] of Object.entries(THRESHOLDS_OF_ZONES)) {

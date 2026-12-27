@@ -103,3 +103,23 @@ it('keeps every active run and the one that just ended, however old it is', () =
   expect(ended).toHaveLength(50)
   expect(ended.map((r) => r.id)).toContain('long')
 })
+
+describe('runs that the server no longer lists (CW-1501)', () => {
+  it('keeps an ended one until it expires, and drops one that was still running', () => {
+    const run = (id: string, status: string): TriggerRun => ({
+      id,
+      status,
+      taskIdentifier: 'ingest-all',
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString()
+    })
+
+    const merged = mergeActiveRunsFromApi(
+      [run('done', 'COMPLETED'), run('running', 'EXECUTING')],
+      []
+    )
+
+    expect(merged.map((item) => item.id)).toEqual(['done'])
+    expect(pruneRunsForCurrentUser(merged, 'user-a', Date.now() + 6 * 60_000)).toEqual([])
+  })
+})

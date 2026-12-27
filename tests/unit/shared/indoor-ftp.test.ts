@@ -109,4 +109,16 @@ describe('indoor FTP', () => {
     expect(findIndoorPlanFtp({ source: 'intervals', ftp: 210 }, plan, profile)).toBeNull()
     expect(findIndoorPlanFtp({ source: 'garmin' }, { type: 'Ride' }, profile)).toBeNull()
   })
+
+  it('keeps the threshold of an indoor plan after the indoor FTP was removed', () => {
+    const plan = {
+      type: 'VirtualRide',
+      lastGenerationSettingsSnapshot: { thresholds: { ftp: 200 } }
+    }
+    const without = { ...profile, indoorFtp: null }
+    expect(findIndoorPlanFtp({ source: 'garmin', ftp: 250 }, plan, without)).toBe(200)
+    expect(
+      findIndoorPlanFtp({ source: 'garmin', ftp: 250 }, { type: 'VirtualRide' }, without)
+    ).toBeNull()
+  })
 })

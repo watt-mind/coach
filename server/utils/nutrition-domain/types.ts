@@ -94,6 +94,13 @@ export interface MetabolicContext {
 export interface FuelingProfile {
   weight: number // kg
   ftp: number // watts, 0 when unknown
+  sportSettings?: {
+    isDefault?: boolean
+    types?: string[] | null
+    ftp?: number | null
+    lthr?: number | null
+    indoorFtp?: number | null
+  }[]
   currentCarbMax: number // g/hr
   sodiumTarget?: number // mg/L
   sweatRate?: number // L/hr

@@ -124,6 +124,7 @@ export default defineEventHandler(async (event) => {
           // Check for updates in key fields
           let hasChanges = false
           if (newSetting.ftp && newSetting.ftp !== existing.ftp) hasChanges = true
+          if (newSetting.indoorFtp && newSetting.indoorFtp !== existing.indoorFtp) hasChanges = true
           if (newSetting.lthr && newSetting.lthr !== existing.lthr) hasChanges = true
           if (newSetting.maxHr && newSetting.maxHr !== existing.maxHr) hasChanges = true
 

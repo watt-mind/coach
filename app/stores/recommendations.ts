@@ -229,7 +229,7 @@ export const useRecommendationStore = defineStore('recommendation', () => {
     await generateTodayRecommendation(undefined, runId)
   }
   onTaskCompleted('recommend-today-activity', (run) =>
-    finishRecommendation(generationOutcome(run.output))
+    finishRecommendation(run.resultUnknown ? 'skipped' : generationOutcome(run.output))
   )
   onTaskFailed('recommend-today-activity', () => finishRecommendation('failed'), {
     statuses: GENERATION_FAILURE_STATUSES
