@@ -3,6 +3,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { defineComponent, h, ref } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import DailyCheckinModal from '../../../../app/components/dashboard/DailyCheckinModal.vue'
+import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 import RecentActivityCard from '../../../../app/components/dashboard/RecentActivityCard.vue'
 
 vi.mock('@tolgee/vue', () => ({
@@ -98,7 +99,7 @@ it('rolls the page and its wellness status over together at athlete midnight', a
     })
   )
   expect(wrapper.text()).toBe('2026-07-31data_status_current')
-  await vi.advanceTimersByTimeAsync(1000)
+  await vi.advanceTimersByTimeAsync(1000 + MIDNIGHT_SPREAD_MS)
   expect(wrapper.text()).toBe('2026-08-01data_status_yesterday')
   wrapper.unmount()
 })

@@ -6,6 +6,7 @@ import { defineComponent, nextTick, ref, type Component } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import NutritionFuelingCard from '../../../../app/components/dashboard/NutritionFuelingCard.vue'
+import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 import DashboardPage from '../../../../app/pages/dashboard.vue'
 import { useIntegrationStore } from '../../../../app/stores/integrations'
 import { useUserStore } from '../../../../app/stores/user'
@@ -662,7 +663,7 @@ describe('Dashboard nutrition refresh', () => {
     const wrapper = await mountPage()
     try {
       const card = wrapper.getComponent(FuelingCard)
-      await vi.advanceTimersByTimeAsync(1000)
+      await vi.advanceTimersByTimeAsync(1000 + MIDNIGHT_SPREAD_MS)
       reads[1]!.resolve({ waterMl: 250 })
       await flushPromises()
       reads[0]!.resolve({ waterMl: 2000 })
@@ -705,7 +706,7 @@ describe('Dashboard nutrition refresh', () => {
       await flushPromises()
       expect(card.props('nutrition')).toBeNull()
       expect(card.props('loading')).toBe(true)
-      await vi.advanceTimersByTimeAsync(1000)
+      await vi.advanceTimersByTimeAsync(1000 + MIDNIGHT_SPREAD_MS)
       expect(dates).toEqual(['2026-07-31', '2026-08-01'])
       expect(wrapper.text()).toContain('Saturday, August 1')
       expect(card.props('nutritionDate')).toBe('2026-08-01')
@@ -849,7 +850,7 @@ it('replaces day-specific widgets at athlete midnight and ignores late replies',
     page.upcomingWorkouts = [{ id: 'old' }]
     page.dashboardPmcData = { id: 'old' }
     expect(counts).toEqual([1, 1, 1, 1, 1])
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(1000 + MIDNIGHT_SPREAD_MS)
     expect(counts).toEqual([2, 2, 2, 2, 2])
     expect(page.dashboardPmcData).toBeNull()
     expect(page.loadingDashboardPmc).toBe(true)

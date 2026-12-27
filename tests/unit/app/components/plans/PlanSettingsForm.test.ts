@@ -128,6 +128,10 @@ describe('PlanSettingsForm (CW-1218)', () => {
     await nextTick()
     expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
     expect(wrapper.get('fieldset').find('textarea').exists()).toBe(true)
+    // Browsers send pointerdown inside a disabled fieldset, which opens a select
+    const selects = wrapper.findAll('fieldset [role="combobox"]')
+    expect(selects).toHaveLength(2)
+    for (const select of selects) expect(select.attributes('disabled')).toBeDefined()
 
     pending.resolve({})
     await saving

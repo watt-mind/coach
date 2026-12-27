@@ -417,6 +417,13 @@
     }
   }
 
+  function trainingLoad(key: 'currentCTL' | 'currentATL' | 'currentTSB') {
+    const summary = pmcData.value?.summary
+    // The server answers with zeros for an athlete without any training
+    const isKnown = summary?.lastUpdated || summary?.currentCTL || summary?.currentATL
+    return isKnown ? formatNumber(summary[key]) : '?'
+  }
+
   function getFormattedValue(key: string) {
     if (!userStore.profile) return '...'
 
@@ -431,9 +438,9 @@
       return formatHeight(userStore.profile.height, userStore.profile.heightUnits)
 
     // Training load
-    if (key === 'ctl') return formatNumber(pmcData.value?.summary?.currentCTL ?? 0)
-    if (key === 'atl') return formatNumber(pmcData.value?.summary?.currentATL ?? 0)
-    if (key === 'tsb') return formatNumber(pmcData.value?.summary?.currentTSB ?? 0)
+    if (key === 'ctl') return trainingLoad('currentCTL')
+    if (key === 'atl') return trainingLoad('currentATL')
+    if (key === 'tsb') return trainingLoad('currentTSB')
 
     // Core performance
     if (key === 'ftp') return (userStore.defaultProfileFtp || '?') + ' W'

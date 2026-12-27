@@ -127,8 +127,8 @@
             :ctl-change="ctlChange"
             :current-week-tss="currentWeekTss"
             :avg-weekly-tss="avgWeeklyTss"
-            :pmc-failed="Boolean(pmcError) && !loadingPMC"
-            @retry="refreshPmc()"
+            :load-failed="Boolean(ftpError || pmcError) && !loadingFTP && !loadingPMC"
+            @retry="retryTraining"
           />
 
           <RecoveryContextStrip :items="activeRecoveryItems" @select="openRecoveryItem">
@@ -431,7 +431,7 @@
 
   // Period-aware fetching for additional metrics (run in parallel)
   const [
-    { data: ftpData, pending: loadingFTP, refresh: refreshFtp },
+    { data: ftpData, pending: loadingFTP, error: ftpError, refresh: refreshFtp },
     { data: goalsData },
     { data: pmcData, pending: loadingPMC, error: pmcError, refresh: refreshPmc }
   ] = (await Promise.all([
@@ -1464,6 +1464,11 @@
     },
     { immediate: true }
   )
+
+  function retryTraining() {
+    if (ftpError.value) void refreshFtp()
+    if (pmcError.value) void refreshPmc()
+  }
 
   // A page left open overnight
   watch(dayKey, () => {

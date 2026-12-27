@@ -25,7 +25,7 @@
         :label="t('highlights_load_ratio')"
         :value="hasRatio ? formatNumber(data!.load.workloadRatio, 2) : '–'"
       >
-        <template #badge>
+        <template v-if="data" #badge>
           <UBadge :color="ratio.color" size="sm" variant="subtle" class="ml-1">
             {{ ratio.label }}
           </UBadge>

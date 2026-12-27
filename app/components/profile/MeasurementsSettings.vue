@@ -533,7 +533,10 @@
   const editedValueKey = () =>
     JSON.stringify([editValue.value, editHeightFt.value, editHeightIn.value])
   // Entered and shown in the athlete's timezone, which may differ from the browser's.
-  const recordedAt = ref(toDateTimeLocalInput(new Date()))
+  const recordedAt = ref('')
+  // The text alone names two moments in the hour that the clocks repeat
+  let prefilled = { text: '', instant: new Date() }
+  prefillRecordedAt()
   const defaultMetricOption = { label: 'Weight', value: 'weight', unit: 'kg' as const }
   const entries = ref<any[]>([])
   const latestMetricEntries = ref<Record<string, any>>({})
@@ -814,6 +817,13 @@
     return displayValue
   }
 
+  function prefillRecordedAt() {
+    const instant = new Date()
+    instant.setSeconds(0, 0)
+    prefilled = { text: toDateTimeLocalInput(instant), instant }
+    recordedAt.value = prefilled.text
+  }
+
   function toDateTimeLocalInput(date: Date) {
     return formatUserDate(date, timezone.value, "yyyy-MM-dd'T'HH:mm")
   }
@@ -940,11 +950,16 @@
 
       const metricKey = buildMetricKey()
       const [day, time] = recordedAt.value.split('T') as [string, string]
-      const instant = localTimeInstant(day, time, timezone.value)
+      const instant =
+        recordedAt.value === prefilled.text
+          ? prefilled.instant
+          : localTimeInstant(day, time, timezone.value)
       if (!instant) {
         toast.add({
           title: t.value('measurements_toast_save_failed_title'),
-          description: t.value('measurements_toast_skipped_time_desc'),
+          description: t.value(
+            time ? 'measurements_toast_skipped_time_desc' : 'measurements_toast_save_failed_desc'
+          ),
           color: 'error'
         })
         return
@@ -971,7 +986,7 @@
       customUnitKind.value = 'cm'
       heightFt.value = null
       heightIn.value = null
-      recordedAt.value = toDateTimeLocalInput(new Date())
+      prefillRecordedAt()
       if (metricKey === 'weight') emit('changed')
 
       toast.add({
@@ -979,7 +994,8 @@
         description: t.value('measurements_toast_added_desc'),
         color: 'success'
       })
-      await loadHistory()
+      // It reports its own failure, and the form is free again without it
+      void loadHistory()
     } catch (error: any) {
       toast.add({
         title: t.value('measurements_toast_save_failed_title'),

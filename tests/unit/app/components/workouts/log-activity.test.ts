@@ -191,3 +191,9 @@ it('refuses a start time the clocks skip on that day', async () => {
   user.profile = null
   wrapper.unmount()
 })
+
+it('refuses a year of five digits', async () => {
+  const { wrapper } = await open('12026-01-14')
+  expect((wrapper.vm as any).isFutureDay).toBe(true)
+  wrapper.unmount()
+})
