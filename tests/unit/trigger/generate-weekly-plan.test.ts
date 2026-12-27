@@ -2132,6 +2132,24 @@ describe('generateWeeklyPlan task', () => {
         expect(prompt).toContain('Walk (0 TSS, 50min)')
       })
 
+      it('leaves a session measured by TRIMP alone out of the TSS total', async () => {
+        const hike = { id: 'h', title: 'Hike', type: 'Hike', durationSec: 3600, trimp: 90 }
+        const tuesday = session('tuesday', '2026-03-17', { completedWorkouts: [hike] })
+        vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue([tuesday] as any)
+
+        const { prompt } = await generate([tuesday])
+
+        expect(prompt).toContain('90 TRIMP')
+        const saved = vi.mocked(prisma.weeklyTrainingPlan.create).mock.lastCall![0].data as any
+        const done = saved.planJson.days.find((d: any) => d.date === '2026-03-17')
+        expect(done.targetTSS).toBeUndefined()
+        expect(saved.totalTSS).toBe(
+          saved.planJson.days
+            .filter((d: any) => d.date !== '2026-03-17')
+            .reduce((sum: number, d: any) => sum + d.targetTSS, 0)
+        )
+      })
+
       it('keeps past days and what the athlete skipped, and plans the rest', async () => {
         const { prompt, created } = await generate([
           session('monday', '2026-03-16', { completionStatus: 'SKIPPED' }),

@@ -488,8 +488,7 @@ export const analyzePlanAdherenceTask = task({
         entityId: workoutId,
         operation: OPERATION,
         requestedAt: payload.requestedAt,
-        // A job started again after its worker died keeps its attempt number
-        attemptNumber: isRetryAttempt(context) ? 2 : 1
+        attempt: context
       })
       try {
         if (!isQuotaCounted) await checkQuota(workout.userId, OPERATION)

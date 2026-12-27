@@ -29,7 +29,7 @@ import {
 import { userReportsQueue } from './queues'
 import { dispatchTask } from '../server/utils/task-dispatcher'
 import { getCurrentTaskExecution, registerTaskHandler } from '../server/utils/task-registry'
-import { BACKGROUND_AI_RETRY } from '../server/utils/task-retry'
+import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
 
 interface TrendAnalysisSection {
   executive_summary: string
@@ -265,7 +265,7 @@ type PendingPeriodTask = {
 
 export async function runGenerateScoreExplanations(
   payload: GenerateScoreExplanationsPayload,
-  context?: { runId?: string; attemptNumber?: number }
+  context?: TaskAttemptContext & { runId?: string }
 ) {
   const { userId, force, requestedAt } = payload
   // A failed period is skipped, but nothing more may start once the task's deadline has passed.
@@ -286,7 +286,7 @@ export async function runGenerateScoreExplanations(
         entityId: context.runId,
         operation: quotaUsageOperations('score_explanations'),
         requestedAt,
-        attemptNumber: context.attemptNumber
+        attempt: context
       }))
   }
   try {
@@ -546,6 +546,6 @@ export const generateScoreExplanationsTask = task({
   run: (payload: GenerateScoreExplanationsPayload, { ctx }) =>
     runGenerateScoreExplanations(payload, {
       runId: ctx.run.id,
-      attemptNumber: ctx.attempt?.number
+      ctx
     })
 })

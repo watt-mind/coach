@@ -999,13 +999,21 @@ async function failUnfinishedResult(job: Job) {
       return
     }
     const { count } = await prisma.report.updateMany({ where, data: { status: 'FAILED' } })
-    if (count) await releaseReportUsage(reportId)
+    // Also for one that failed before: an earlier release may not have reached the database.
+    const failed =
+      count || (await prisma.report.count({ where: { id: reportId, userId, status: 'FAILED' } }))
+    if (failed) await releaseReportUsage(reportId, { rethrow: true })
   } else if (typeof recommendationId === 'string') {
     const { count } = await activityRecommendationRepository.failUnfinished(
       recommendationId,
       userId
     )
-    if (count) await releaseRecommendationUsage(recommendationId)
+    const failed =
+      count ||
+      (await prisma.activityRecommendation.count({
+        where: { id: recommendationId, userId, status: 'FAILED' }
+      }))
+    if (failed) await releaseRecommendationUsage(recommendationId, { rethrow: true })
   }
 }
 

@@ -51,6 +51,7 @@ import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import { registerTaskHandler } from '../server/utils/task-registry'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import { BACKGROUND_AI_RETRY, type TaskAttemptContext } from '../server/utils/task-retry'
+import { releaseReportUsage } from '../server/utils/quotas/run-usage'
 import {
   failReportAttempt,
   startReportAttempt,
@@ -1016,7 +1017,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     logger.log('Athlete profile generated successfully', { reportId })
 
     // Save profile as a report and update user scores
-    await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       // Verify report still exists
       const currentReport = await tx.report.findUnique({
         where: { id: reportId },
@@ -1025,7 +1026,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
       if (!currentReport) {
         logger.warn('Report was deleted during generation, skipping persistence', { reportId })
-        return
+        return false
       }
 
       // Update the report with profile data
@@ -1090,7 +1091,13 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           profileLastUpdated: currentReport.createdAt
         }
       })
+      return true
     })
+
+    if (!saved) {
+      await releaseReportUsage(reportId)
+      return { success: true, skipped: true, reason: 'REPORT_DELETED', reportId, userId }
+    }
 
     logger.log('Athlete profile and user scores saved to database')
 

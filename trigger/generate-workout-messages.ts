@@ -76,7 +76,7 @@ export const generateWorkoutMessagesTask = task({
       entityId: plannedWorkoutId,
       operation: 'generate_workout_messages',
       requestedAt: payload.requestedAt,
-      attemptNumber: context?.ctx?.attempt?.number
+      attempt: context
     })
     try {
       if (!isQuotaCounted) await checkQuota(workout.userId, 'generate_workout_messages')

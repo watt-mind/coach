@@ -180,6 +180,11 @@ it("takes up what came in after last week's automatic report", async () => {
 
   await runAutomatic('2026-11-16T03:15:00Z')
 
+  // A report that was asked for in between says nothing about where its data ends.
+  expect(h.previous.mock.calls[0]![0].where.analysisJson).toEqual({
+    path: ['data_cutoff'],
+    string_contains: 'T'
+  })
   expect(h.workouts.mock.calls[1]![1]).toMatchObject({
     startDate: new Date('2026-11-08T08:00:00Z'),
     endDate: new Date('2026-11-09T07:59:59.999Z')
