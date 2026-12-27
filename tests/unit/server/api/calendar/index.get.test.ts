@@ -1,3 +1,5 @@
+import { athleteWeek } from '../../../fixtures/athlete-week'
+import { getWeekSummary } from '../../../../../app/composables/useWeekSummary'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getServerSession } from '../../../../../server/utils/session'
@@ -640,5 +642,42 @@ describe('GET /api/calendar threshold milestones', () => {
 
     const { startDate } = vi.mocked(calendarNoteRepository.getForUser).mock.calls[0]![1] as any
     expect(startDate).toEqual(new Date('2026-07-16T00:00:00.000Z'))
+  })
+
+  async function springSunday() {
+    const { timezone, ride, plans, sunday } = athleteWeek
+    const date = new Date(sunday)
+    const dates = await vi.importActual<typeof import('../../../../../server/utils/date')>(
+      '../../../../../server/utils/date'
+    )
+    vi.mocked(getTimestampDateKey).mockImplementation(dates.getTimestampDateKey)
+    vi.mocked(getStartOfLocalDateUTC).mockImplementation(dates.getStartOfLocalDateUTC)
+    vi.mocked(getEndOfLocalDateUTC).mockImplementation(dates.getEndOfLocalDateUTC)
+    vi.mocked(getUserLocalDate).mockReturnValue(new Date('2026-03-09'))
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      timezone,
+      nutritionTrackingEnabled: false
+    } as any)
+    vi.mocked(prisma.metricHistory.findMany).mockResolvedValue([])
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([ride] as any)
+    vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValue(
+      plans.map((p) => ({ ...p, date })) as any
+    )
+    const { activities, daySummaries } = await (
+      await getHandler()
+    )({ query: { startDate: sunday, endDate: sunday } } as any)
+    return { day: daySummaries[sunday], week: getWeekSummary([{ date, activities }]) }
+  }
+
+  it('excludes notes, rest and skipped sessions from weekly targets just like the day', async () => {
+    const { day, week } = await springSunday()
+    expect(day).toMatchObject({ plannedCount: 1, completedCount: 1, plannedTss: 35 })
+    expect(week).toMatchObject({
+      targetTss: day.plannedTss,
+      targetDuration: 2400,
+      duration: 5100,
+      tss: 35,
+      plannedTss: 0
+    })
   })
 })
