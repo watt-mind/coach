@@ -270,5 +270,6 @@
   "meal_window_gone": "Questa finestra per il pasto non esiste più in questo giorno, perché i tuoi allenamenti sono cambiati. Non è stato salvato nulla. Chiedi nuovi suggerimenti per i pasti.",
   "low_fuel_title": "Poche riserve prima di un allenamento duro",
   "low_fuel_session": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date}. Mangia carboidrati prima di iniziare.",
-  "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare."
+  "low_fuel_session_at": "Le tue riserve di energia stimate sono molto basse per «{title}» di {weekday} {date} alle {time}. Mangia carboidrati prima di iniziare.",
+  "sweat_rate_zero": "Il tasso di sudorazione deve essere superiore a 0 l/h."
 }

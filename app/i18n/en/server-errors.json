@@ -270,5 +270,6 @@
   "meal_window_gone": "This day has no {window} window any more. Nothing was saved. Ask for new meal recommendations. Its windows now: {windows}.",
   "low_fuel_title": "Low fuel before a hard session",
   "low_fuel_session": "Your estimated fuel stores are very low for \"{title}\" on {weekday} ({date}). Eat carbohydrates before you start.",
-  "low_fuel_session_at": "Your estimated fuel stores are very low for \"{title}\" on {weekday} ({date}) at {time}. Eat carbohydrates before you start."
+  "low_fuel_session_at": "Your estimated fuel stores are very low for \"{title}\" on {weekday} ({date}) at {time}. Eat carbohydrates before you start.",
+  "sweat_rate_zero": "Sweat rate must be above 0 L/h."
 }

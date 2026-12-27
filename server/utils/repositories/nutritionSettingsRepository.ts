@@ -1,5 +1,6 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
+import { DEFAULT_NUTRITION_SETTINGS } from '../nutrition/default-settings'
 
 export const nutritionSettingsRepository = {
   /**
@@ -18,10 +19,15 @@ export const nutritionSettingsRepository = {
     userId: string,
     data: Omit<Prisma.UserNutritionSettingsUncheckedCreateInput, 'userId'>
   ) {
+    // The database has other defaults than those shown before the first save
+    const entered = Object.fromEntries(
+      Object.entries(data).filter(([, value]) => value !== undefined)
+    )
     return prisma.userNutritionSettings.upsert({
       where: { userId },
       create: {
-        ...data,
+        ...(DEFAULT_NUTRITION_SETTINGS as Prisma.UserNutritionSettingsUncheckedCreateInput),
+        ...entered,
         userId
       },
       update: data

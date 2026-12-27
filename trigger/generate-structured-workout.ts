@@ -19,6 +19,7 @@ import { serializeCanonicalForIntervals } from '../server/utils/canonical-workou
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findShownFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
 import { resolveSportLoadTargeting } from '../server/utils/sport-load-targeting'
 import { getUserTimezone, getUserLocalDate } from '../server/utils/date'
 import { checkQuota, resolveEffectiveTierForUser } from '../server/utils/quotas/engine'
@@ -911,9 +912,10 @@ export async function runGenerateStructuredWorkout(
     unsavedRunOwner = workout.userId
 
     // Fetch Sport Specific Settings
-    const sportSettings = await sportSettingsRepository.getForActivityType(
-      workout.userId,
-      workout.type || ''
+    const sportSettings = withIndoorFtp(
+      await sportSettingsRepository.getForActivityType(workout.userId, workout.type || ''),
+      workout.type,
+      workout.user.ftp
     )
     const {
       targetPolicy,

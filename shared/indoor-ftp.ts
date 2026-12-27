@@ -1,0 +1,34 @@
+import { namedWorkoutSport } from './workout-support-matrix'
+
+/** The indoor FTP of a profile, for a ride on a trainer. Null where the usual one applies. */
+export function indoorFtpFor(
+  type: string | null | undefined,
+  settings: { indoorFtp?: number | null } | null | undefined
+): number | null {
+  const isIndoorRide = namedWorkoutSport(type) === 'ride' && /virtual|indoor/i.test(type ?? '')
+  return (isIndoorRide && settings?.indoorFtp) || null
+}
+
+/** The sport settings to plan a workout of this type with: indoors, FTP and watt zones differ. */
+export function withIndoorFtp<T extends Record<string, any> | null | undefined>(
+  settings: T,
+  type: string | null | undefined,
+  generalFtp?: number | null
+): T {
+  const indoorFtp = indoorFtpFor(type, settings)
+  if (!settings || !indoorFtp) return settings
+  const ftp = settings.ftp || generalFtp
+  const scale = (watts: unknown) =>
+    typeof watts === 'number' && ftp ? Math.round((watts * indoorFtp) / ftp) : watts
+  return {
+    ...settings,
+    ftp: indoorFtp,
+    powerZones: Array.isArray(settings.powerZones)
+      ? settings.powerZones.map((zone: any) => ({
+          ...zone,
+          min: scale(zone.min),
+          max: scale(zone.max)
+        }))
+      : settings.powerZones
+  }
+}

@@ -597,7 +597,7 @@
   }>()
 
   const emit = defineEmits(['update:modelValue', 'autodetect', 'navigate'])
-  const { formatDateUTC } = useFormat()
+  const { formatDateUTC, timezone } = useFormat()
   const { signIn } = useAuth()
   const route = useRoute()
   const router = useRouter()
@@ -820,7 +820,8 @@
   })
   const effectiveWeightDate = computed(() => {
     const value = localProfile.value.effectiveWeightSource?.date
-    return value ? formatDateUTC(value, 'yyyy-MM-dd') : ''
+    // A weighing has a time of its own; a wellness day is stored as UTC midnight
+    return value ? formatStoredDay(value, timezone.value, 'yyyy-MM-dd') : ''
   })
   const formattedEffectiveWeight = computed(() => {
     const effectiveWeight = localProfile.value.effectiveWeight

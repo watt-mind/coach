@@ -36,6 +36,7 @@ import { refreshStoredFuelingPlans } from '../server/utils/nutrition/refresh-sto
 import { isQuotaExceededError } from '../server/utils/quotas/engine'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
 import { findShownFtp, usesGeneralFtp } from '../server/utils/workout-ftp'
+import { withIndoorFtp } from '../shared/indoor-ftp'
 import { generatedWorkoutLabels } from '../server/utils/generated-workout-labels'
 import { formatSportZones } from '../server/utils/sport-zones-prompt'
 
@@ -199,11 +200,13 @@ export async function runGenerateAdHocWorkout(
     ])
   const activeGoals = filterGoalsForContext(sortGoalsByPriority(rawActiveGoals), timezone, today)
 
+  const settings = withIndoorFtp(sportSettings, settingsType, user?.ftp)
+
   // Build Context
   const ftp = await findShownFtp(
     userId,
     { date: today, type: settingsType },
-    sportSettings?.ftp || user?.ftp
+    settings?.ftp || user?.ftp
   )
   let ftpContext = 'FTP unknown (describe intensity as percent of threshold or RPE, never in watts)'
   if (ftp) {
@@ -229,7 +232,7 @@ export async function runGenerateAdHocWorkout(
       ? `for ${requestedType}`
       : 'and FTP for cycling, never to be used for another sport'
     context += `\n\nDEFINED ZONES ${scope} (Use these for intensity):\n`
-    context += formatSportZones(sportSettings, {
+    context += formatSportZones(settings!, {
       type: settingsType,
       ftp,
       distanceUnits: user?.distanceUnits
