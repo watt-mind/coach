@@ -277,6 +277,9 @@ export const profileTools = (
           max_hr: s.maxHr,
           lthr: s.lthr,
           threshold_pace: s.thresholdPace,
+          power_zones_watts: s.powerZones,
+          hr_zones_bpm: s.hrZones,
+          pace_zones_mps: s.paceZones,
           source: s.source
         }))
       }
