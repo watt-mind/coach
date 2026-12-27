@@ -67,6 +67,18 @@ describe('useRecoveryReading with gaps and seconds', () => {
     hrv: index ? 70 : 40
   }))
 
+  it('uses seven inclusive dates, as in the profile HRV average', async () => {
+    const history = Array.from({ length: 8 }, (_, ago) => ({
+      date: day(ago),
+      hrv: ago === 7 ? 120 : 60,
+      restingHr: ago === 7 ? 80 : 50
+    }))
+    const reading = await read(history, 7)
+    expect(reading.hrvWindow.value).toHaveLength(7)
+    expect(reading.usual.value?.mean).toBe(60)
+    expect(reading.usualRhr.value).toBe(50)
+  })
+
   it('counts the readings of the calendar window, whatever else is loaded', async () => {
     const reading = await read(everySecondDay, 7)
     expect(reading.hrvWindow.value).toHaveLength(4)

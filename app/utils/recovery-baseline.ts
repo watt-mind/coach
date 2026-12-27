@@ -3,7 +3,7 @@ export const MIN_BASELINE_READINGS = 7
 
 /** The first moment of the baseline window that ends on a day. */
 export function baselineStart(day: number, days: number): number {
-  return day - days * 86_400_000
+  return day - (days - 1) * 86_400_000
 }
 
 /**
