@@ -145,3 +145,36 @@ it('uses the last December and requires fixed days across approvals', async () =
     vi.useRealTimers()
   }
 })
+
+it('accepts unchanged local tags regardless of order or imported tags', async () => {
+  getById.mockResolvedValue({ id: 'run', tags: ['rain', 'trail', 'icu:race'] })
+  update.mockImplementation(async (id, data) => ({ id, ...data }))
+  const result = await tools.update_workout_tags.execute!(
+    { workout_id: 'run', current_local_tags: ['trail', 'rain'], clear_local: true },
+    {} as any
+  )
+  expect(result).toMatchObject({ success: true, workout: { tags: ['icu:race'] } })
+})
+it('refuses stale note replacements and destructive tag edits after approval', async () => {
+  getById.mockResolvedValue({ id: 'run', notes: 'Pain', tags: ['rain', 'icu:race'] })
+  const replace = () =>
+    tools.update_workout_notes.execute!(
+      { workout_id: 'run', notes: 'New', current_notes: 'Old', mode: 'REPLACE' },
+      {} as any
+    )
+  const results = [await replace()]
+  for (const fields of [{ clear_local: true }, { set_local_tags: ['trail'] }]) {
+    const result = await tools.update_workout_tags.execute!(
+      { workout_id: 'run', current_local_tags: ['tempo'], ...fields },
+      {} as any
+    )
+    expect(result).toMatchObject({ error: expect.stringMatching(/read.*ask/i) })
+  }
+  getById.mockResolvedValue(null)
+  planned.mockResolvedValue({ description: 'Pain' })
+  results.push(await replace())
+  for (const result of results)
+    expect(result).toMatchObject({ error: expect.stringMatching(/read.*ask/i) })
+  expect(savePlan).not.toHaveBeenCalled()
+  expect(update).not.toHaveBeenCalled()
+})

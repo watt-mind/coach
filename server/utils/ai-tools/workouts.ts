@@ -27,7 +27,7 @@ import { assertNotOnFutureDay, getLastBegunDay } from '../planned-workout-comple
 import { assertLoggedOnPlanDay, getKnownTimezone } from '../planned-workout-linking'
 import { currentZoneTimes } from '../training-metrics'
 import type { McpToolRuntimeContext } from '../mcp/types'
-import { hasProtectedIntervalsTags, mergeWorkoutTags } from '../workout-tags'
+import { hasProtectedIntervalsTags, mergeWorkoutTags, normalizeTagList } from '../workout-tags'
 import { calculateWorkoutStress, recalculateStressAfterDate } from '../calculate-workout-stress'
 import { metabolicService } from '../services/metabolicService'
 import { isNutritionTrackingEnabled } from '../nutrition/feature'
@@ -282,6 +282,8 @@ async function resolveDetailIntervals(loadSettings: LoadSettings, workout: Recor
   }
 }
 
+const workoutChanged =
+  'This workout changed. Nothing was saved. Read the workout again and ask the athlete before retrying.'
 const fixedWorkoutDate =
   'Use resolve_temporal_reference first and pass YYYY-MM-DD for a completed workout.'
 function completedWorkoutInstant(input: string, timezone: string) {
@@ -805,6 +807,10 @@ export const workoutTools = (
       'Update the personal notes/memos for a specific workout. Defaults to APPEND mode to preserve existing notes. Use REPLACE only when explicitly requested by the user.',
     inputSchema: z.object({
       workout_id: z.string().describe('The ID of the workout to update notes for'),
+      current_notes: z
+        .string()
+        .optional()
+        .describe('For REPLACE pass the notes or planned description you read, or "" if empty.'),
       notes: z.string().describe('The notes content to add or set (Markdown supported)'),
       mode: z
         .enum(['APPEND', 'REPLACE'])
@@ -812,7 +818,9 @@ export const workoutTools = (
         .describe('APPEND (default) adds to existing notes. REPLACE overwrites all existing notes.')
     }),
     needsApproval: async () => true,
-    execute: async ({ workout_id, notes, mode = 'APPEND' }) => {
+    execute: async ({ workout_id, notes, current_notes, mode = 'APPEND' }) => {
+      const stale = (value?: string | null) =>
+        mode === 'REPLACE' && current_notes !== undefined && current_notes !== (value ?? '')
       const success = { success: true, message: `Workout notes update prepared (${mode}).` }
       const merge = (previous?: string | null) => {
         const value = notes.trim()
@@ -826,6 +834,7 @@ export const workoutTools = (
         try {
           const workout = await workoutRepository.getById(workout_id, userId)
           if (workout) {
+            if (stale(workout.notes)) return refuseWrite({ error: workoutChanged })
             const nextNotes = merge(workout.notes)
             if (nextNotes === workout.notes) return success
             await workoutRepository.update(
@@ -851,6 +860,7 @@ export const workoutTools = (
             if (!plan) return refuseWrite({ error: 'Workout not found' })
             // Like the workout editor: the session becomes the athlete's, and its race and
             // published event follow.
+            if (stale(plan.description)) return refuseWrite({ error: workoutChanged })
             const description = merge(plan.description)
             if (description === plan.description) return success
             await updatePlannedWorkoutForUser(
@@ -868,7 +878,7 @@ export const workoutTools = (
         } catch (e: any) {
           if (e.code === 'P2025') {
             if (mode === 'APPEND' && attempt < 2) continue
-            return refuseWrite({ error: SERVER_MESSAGES.structure_changed })
+            return refuseWrite({ error: workoutChanged })
           }
           return { error: `Failed to update notes: ${e.message}` }
         }
@@ -998,6 +1008,10 @@ export const workoutTools = (
       workout_id: z.string().describe('The ID of the workout to update tags for'),
       add_tags: z.array(z.string()).optional().describe('Local tags to add'),
       remove_tags: z.array(z.string()).optional().describe('Tags to remove'),
+      current_local_tags: z
+        .array(z.string())
+        .optional()
+        .describe('For set_local_tags or clear_local pass the local tags you read, or [] if none.'),
       set_local_tags: z
         .array(z.string())
         .optional()
@@ -1008,7 +1022,14 @@ export const workoutTools = (
         .describe('Remove all local tags while preserving icu: tags')
     }),
     needsApproval: async () => true,
-    execute: async ({ workout_id, add_tags, remove_tags, set_local_tags, clear_local }) => {
+    execute: async ({
+      workout_id,
+      add_tags,
+      remove_tags,
+      set_local_tags,
+      clear_local,
+      current_local_tags
+    }) => {
       if (
         hasProtectedIntervalsTags(add_tags) ||
         hasProtectedIntervalsTags(remove_tags) ||
@@ -1022,6 +1043,12 @@ export const workoutTools = (
       for (let attempt = 0; ; attempt++) {
         const workout = await workoutRepository.getById(workout_id, userId)
         if (!workout) return refuseWrite({ error: 'Workout not found' })
+        if (current_local_tags && (clear_local || set_local_tags !== undefined)) {
+          const actual = normalizeTagList(workout.tags, 'local')
+          const seen = normalizeTagList(current_local_tags, 'local')
+          if (actual.length !== seen.length || actual.some((tag, i) => tag !== seen[i]))
+            return refuseWrite({ error: workoutChanged })
+        }
         const nextTags = mergeWorkoutTags(workout.tags, {
           addLocalTags: add_tags,
           removeTags: remove_tags,
@@ -1047,7 +1074,7 @@ export const workoutTools = (
         } catch (error: any) {
           if (error.code !== 'P2025') throw error
           if (attempt >= 2 || clear_local || set_local_tags !== undefined)
-            return refuseWrite({ error: SERVER_MESSAGES.structure_changed })
+            return refuseWrite({ error: workoutChanged })
         }
       }
     }

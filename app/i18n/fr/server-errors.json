@@ -45,6 +45,7 @@
   "chat_entry_changed": "L’entrée est maintenant {entry}. Rien n’a été supprimé. Appelez get_nutrition_log et confirmez l’entrée.",
   "chat_observed_time": "Indiquez l’heure initiale dans current_time_of_day ou \"\" sans heure. Rien n’a changé.",
   "chat_fixed_workout_date": "Utilisez d’abord resolve_temporal_reference puis YYYY-MM-DD pour une séance terminée.",
+  "chat_workout_changed": "La séance a changé. Rien n’a été enregistré. Relisez la séance et demandez confirmation à l’athlète avant de réessayer.",
   "chat_intervals_failed": "La séance a été enregistrée, mais la génération des intervalles n’a pas pu démarrer. Relancez uniquement la génération des intervalles.",
   "chat_tool_failed": "Cela n’a pas fonctionné : {tool}. {reason}",
   "chat_zones_not_moved": "Certaines zones sont personnalisées : elles n’ont pas suivi le nouveau seuil et gardent leurs anciennes limites. Vous pouvez les recalculer dans les paramètres, à la section des sports.",
