@@ -433,7 +433,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           calories: updatedNutrition.calories,
           protein: Math.round(updatedNutrition.protein || 0),
           carbs: Math.round(updatedNutrition.carbs || 0),
-          fat: Math.round(updatedNutrition.fat || 0)
+          fat: Math.round(updatedNutrition.fat || 0),
+          water_ml: updatedNutrition.waterMl || 0
         },
         logged_times: itemsWithIds.map(({ id, name, logged_at }, index) => ({
           item_id: id,

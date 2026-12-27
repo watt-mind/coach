@@ -1308,7 +1308,7 @@ describe('getMealTargetContext window credit (CW-928)', () => {
       dayNutrition: {
         carbs: 60,
         carbsGoal: 400,
-        [mealType]: [{ carbs: 60, logged_at: storedLoggedAt }]
+        [mealType]: [{ id: 'food', carbs: 60, logged_at: storedLoggedAt }]
       },
       liveStatus: { percentage: 80 }
     } as any)
@@ -1425,6 +1425,27 @@ describe('getMealTargetContext window credit (CW-928)', () => {
     )
 
     expect(progressed).toMatchObject({ planMealId: 'm1', planMealStatus: status, ...expected })
+  })
+
+  it('counts a ticked off meal whose food was imported once (CW-1495)', async () => {
+    ;(prisma as any).userNutritionSettings = { findUnique: vi.fn().mockResolvedValue(null) }
+    const meal = {
+      id: 'm1',
+      date: new Date(at('00:00')),
+      windowType: 'PRE_WORKOUT#1',
+      status: 'DONE',
+      mealJson: { totals: { carbs: 90 } }
+    }
+
+    const [progressed] = await progress(
+      [window('PRE_WORKOUT', '08:00', '09:00')],
+      '08:30',
+      undefined,
+      [meal]
+    )
+
+    // 60 of its 90 g are logged: the other 30 g leave 10 g of the 100 g open
+    expect(progressed).toMatchObject({ actualCarbs: 60, unmetCarbs: 10 })
   })
 })
 

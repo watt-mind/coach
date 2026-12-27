@@ -1842,3 +1842,31 @@ describe('reconcileLoggedMealsForDate stale automatic completion (CW-832)', () =
     expect(prisma.nutrition.update).not.toHaveBeenCalled()
   })
 })
+
+describe('carbohydrate of a ticked off meal whose food was imported (CW-1495)', () => {
+  const window = {
+    type: 'DAILY_BASE',
+    slotName: 'Breakfast',
+    startTime: '2026-02-13T08:00:00.000Z',
+    endTime: '2026-02-13T09:00:00.000Z'
+  }
+  const meal = {
+    windowType: dailyBaseWindowKey('Breakfast'),
+    status: 'DONE',
+    mealJson: { completedAt: window.startTime, totals: { carbs: 90 } }
+  }
+  const food = (carbs: number) => ({
+    id: 'yazio-1',
+    mealType: 'breakfast',
+    carbs,
+    at: new Date('2026-02-13T08:15:00.000Z')
+  })
+
+  it.each([
+    ['nothing was logged', [], 90],
+    ['the same breakfast was logged', [food(90)], 0],
+    ['a part of it was logged', [food(30)], 60]
+  ])('counts it once when %s', (_case, items, expected) => {
+    expect(nutritionPlanService.assignedCarbs([meal], [window], items)).toBeCloseTo(expected)
+  })
+})

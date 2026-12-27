@@ -1240,15 +1240,17 @@ export const metabolicService = {
       const isEaten = lockedMeal?.status === 'DONE'
       const isLogged = Boolean(lockedMeal?.actualNutritionItemId || mealJson?.isLogged)
       const mealCarbs = lockedMeal ? mealJson.totals.carbs : 0
-      // Of a meal that was eaten in part, the rest is still planned.
-      const eatenCarbs = isEaten
-        ? 0
-        : foodOfPlannedMeal(lockedMeal, w, loggedItems, day.windows, nearbyWindows).reduce(
-            (sum: number, i: any) => sum + (Number(i.carbs) || 0),
-            0
-          )
+      // Of a meal that was eaten in part, the rest is still planned. A ticked off meal may have
+      // been logged too.
+      const eatenCarbs = foodOfPlannedMeal(
+        lockedMeal,
+        w,
+        loggedItems,
+        day.windows,
+        nearbyWindows
+      ).reduce((sum: number, i: any) => sum + (Number(i.carbs) || 0), 0)
       const plannedCarbs = isEaten ? 0 : Math.max(0, mealCarbs - eatenCarbs)
-      const tickedOffCarbs = isEaten && !isLogged ? mealCarbs : 0
+      const tickedOffCarbs = isEaten && !isLogged ? Math.max(0, mealCarbs - eatenCarbs) : 0
 
       const rawUnmetCarbs = Math.max(0, targetCarbs - actualCarbs - plannedCarbs - tickedOffCarbs)
       let carryoverCredit = 0

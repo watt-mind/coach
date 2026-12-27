@@ -76,6 +76,10 @@ export const SERVER_MESSAGES = {
     'The workout was edited after this analysis, so it describes the old values.',
   chat_no_workouts: 'No matching workouts found.',
   chat_no_wellness: 'No wellness metrics were found for that period.',
+  chat_list_partial: 'Showing {shown} of {count} workouts.',
+  chat_wellness_partial:
+    'Listing only the newest {shown} of {count} recorded days, {start} to {end}.',
+  chat_wellness_trend: 'Averages of the whole period (older half → newer half): {values}',
   memory_updated: 'Updated memory.',
   memory_saved: 'Saved to memory.',
   memory_removed: 'Memory removed.',

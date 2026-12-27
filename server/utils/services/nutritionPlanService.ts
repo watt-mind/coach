@@ -1372,6 +1372,9 @@ export const nutritionPlanService = {
 
   /** Carbohydrate that the saved meals of a day take from its target, besides the logged food. */
   assignedCarbs(dayMeals: any[], windows: any[], loggedItems: any[]) {
+    // Food that is linked to a saved meal is the food of that meal only.
+    const linkedIds = new Set(dayMeals.flatMap((meal) => meal.actualNutritionItemId || []))
+    const unlinkedItems = loggedItems.filter((item) => !linkedIds.has(item?.id))
     return dayMeals.reduce((sum, meal) => {
       if (!this.isWindowMealActive(meal)) return sum
       // Food that was logged for the meal is counted with the intake of the day.
@@ -1385,7 +1388,11 @@ export const nutritionPlanService = {
         const carbs = toFiniteNumber(meal.mealJson?.totals?.carbs)
         return sum + carbs * openShareOfPlannedMeal(meal, food)
       }
-      return sum + toFiniteNumber(meal.mealJson?.totals?.carbs)
+      // Ticked off by hand, but its food may have been imported too.
+      const window = windows.find((entry) => mealBelongsToWindow(meal, entry, windows))
+      const food = window ? foodOfPlannedMeal(meal, window, unlinkedItems, windows) : []
+      const carbs = toFiniteNumber(meal.mealJson?.totals?.carbs)
+      return sum + carbs * openShareOfPlannedMeal(meal, food)
     }, 0)
   },
 

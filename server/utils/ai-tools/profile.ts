@@ -5,7 +5,12 @@ import { userRepository } from '../repositories/userRepository'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { dispatchTask } from '../task-dispatcher'
 import { prisma } from '../../utils/db'
-import { getStartOfDaysAgoUTC, getEndOfDayUTC } from '../../utils/date'
+import {
+  getStartOfDaysAgoUTC,
+  getEndOfDayUTC,
+  getUserLocalDate,
+  formatDateUTC
+} from '../../utils/date'
 import { LBS_TO_KG } from '../number'
 import { formatPromptHeight, formatPromptWeight } from '../ai-prompt-format'
 import { profileUpdateService } from '../services/profileUpdateService'
@@ -45,6 +50,23 @@ const requiresUnits = <T extends z.ZodTypeAny>(
           })
         }
       })) as unknown as T
+
+const effectiveDateInput = z
+  .string()
+  .optional()
+  .describe(
+    'YYYY-MM-DD. Pass it only when the athlete says the new value applies from a day other than today ("from last Monday"); leave it out otherwise. Values can only be changed as of today, so such a call saves nothing.'
+  )
+
+/** There is no history to write a value into, so another day is refused rather than saved as today. */
+function refuseOtherDay(effectiveDate: string | undefined, timezone: string) {
+  const today = formatDateUTC(getUserLocalDate(timezone))
+  if (!effectiveDate || effectiveDate === today) return null
+  return refuseWrite({
+    success: false,
+    error: `Profile values and thresholds can only be changed as of today (${today}), not from ${effectiveDate}. Nothing was saved. Ask the athlete whether to apply the new value from today instead.`
+  })
+}
 
 export const profileTools = (
   userId: string,
@@ -204,13 +226,18 @@ export const profileTools = (
           .describe('Desired personality of the AI (e.g. Supportive, Aggressive, Professional)'),
         distanceUnits: z.enum(['Kilometers', 'Miles']).optional(),
         weightUnits: z.enum(['Kilograms', 'Pounds']).optional(),
-        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional()
+        temperatureUnits: z.enum(['Celsius', 'Fahrenheit']).optional(),
+        effective_date: effectiveDateInput
       })
     ),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
     execute: async (data) => {
+      const refusal = refuseOtherDay(data.effective_date, timezone)
+      if (refusal) return refusal
+
       try {
-        const { gender, sex, weight_unit, height_unit, ...rest } = data
+        const { gender, sex, weight_unit, height_unit, effective_date, ...rest } = data
         const normalizedSex = sex ?? gender
         const payload: any = normalizedSex ? { ...rest, sex: normalizedSex } : { ...rest }
 
@@ -242,7 +269,9 @@ export const profileTools = (
 
         const changesThreshold = [payload.ftp, payload.lthr, payload.maxHr].some((v) => v != null)
         const before = changesThreshold ? await sportSettingsRepository.getDefault(userId) : null
-        await profileUpdateService.updateProfile(userId, payload)
+        await profileUpdateService.updateProfile(userId, payload, {
+          isWeighIn: payload.weight !== undefined
+        })
         const after = before
           ? await sportSettingsRepository.getDefault(userId).catch(() => null)
           : null
@@ -294,10 +323,15 @@ export const profileTools = (
       maxHr: z.number().optional(),
       lthr: z.number().optional(),
       thresholdPace: z.number().optional().describe('Pace in m/s'),
-      restingHr: z.number().optional()
+      restingHr: z.number().optional(),
+      effective_date: effectiveDateInput
     }),
-    needsApproval: async () => aiSettings.aiRequireToolApproval,
-    execute: async (data) => {
+    needsApproval: async (input) =>
+      !refuseOtherDay(input?.effective_date, timezone) && aiSettings.aiRequireToolApproval,
+    execute: async ({ effective_date, ...data }) => {
+      const refusal = refuseOtherDay(effective_date, timezone)
+      if (refusal) return refusal
+
       try {
         const existing = data.id
           ? (await sportSettingsRepository.getByUserId(userId)).find((s: any) => s.id === data.id)

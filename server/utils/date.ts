@@ -1,5 +1,5 @@
 import { toZonedTime, fromZonedTime, format, formatInTimeZone } from 'date-fns-tz'
-import { addDays, startOfDay, endOfDay, subDays, startOfYear } from 'date-fns'
+import { startOfDay, endOfDay, subDays, startOfYear } from 'date-fns'
 import { prisma } from './db'
 import { startOfWeekUtc } from '../../shared/calendar-week'
 import { calendarDaysBetween } from '../../shared/event-dates'
@@ -287,6 +287,9 @@ const resolveWeekdayReference = (
     if (delta <= 0) delta += 7
   } else if (qualifier === 'last') {
     if (delta >= 0) delta -= 7
+  } else {
+    // "This Sunday" is the end of the current week, which starts on Monday.
+    delta = ((targetDay + 6) % 7) - ((currentDay + 6) % 7)
   }
 
   return shiftUtcCalendarDate(baseDate, delta)
@@ -392,7 +395,7 @@ export function adjustCalendarDate(baseDateInput: string, amount: number) {
     }
   }
 
-  const resolvedDate = addDays(baseDate, amount)
+  const resolvedDate = shiftUtcCalendarDate(baseDate, amount)
   return {
     success: true as const,
     resolvedDate,
