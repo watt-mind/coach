@@ -38,7 +38,7 @@
         }}</span>
       </UiStatCard>
     </div>
-    <div v-if="pmcFailed" class="mt-3 flex flex-wrap items-center gap-2">
+    <div v-if="loadFailed" class="mt-3 flex flex-wrap items-center gap-2">
       <p class="text-sm text-muted" role="alert">{{ tPerformance('pmc_load_error') }}</p>
       <UButton size="sm" color="neutral" variant="outline" @click="$emit('retry')">
         {{ $t({ key: 'retry', ns: 'common' }) }}
@@ -61,7 +61,7 @@
     ctlChange: number
     currentWeekTss: number | null
     avgWeeklyTss: number | null
-    pmcFailed?: boolean
+    loadFailed?: boolean
   }>()
 
   defineEmits<{ retry: [] }>()

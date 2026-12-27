@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDayNutrition, getDayWellness } from '../../../../app/composables/useCalendarActivity'
 import ActivitiesPage from '../../../../app/pages/activities.vue'
+import { MIDNIGHT_SPREAD_MS } from '../../../../app/composables/useZonedDay'
 
 enableAutoUnmount(afterEach)
 
@@ -67,7 +68,7 @@ describe('calendar page (CW-1410)', () => {
         fetchMock.mock.calls.filter(([url]: any) => String(url).includes('/api/calendar')).length
       const before = loads()
 
-      await vi.advanceTimersByTimeAsync(20_000)
+      await vi.advanceTimersByTimeAsync(10_000 + MIDNIGHT_SPREAD_MS)
       await flushPromises()
 
       expect(loads()).toBeGreaterThan(before)

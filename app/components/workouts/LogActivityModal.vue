@@ -90,7 +90,8 @@
   const startTime = ref('')
   const saving = ref(false)
 
-  const isFutureDay = computed(() => day.value > today.value)
+  // A year of five digits sorts before this one
+  const isFutureDay = computed(() => day.value.length > 10 || day.value > today.value)
   // Null without a time, and for one the clocks skip on that day
   const startInstant = computed(() =>
     day.value && startTime.value

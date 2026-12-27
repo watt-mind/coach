@@ -322,3 +322,45 @@ it('keeps the filters when nothing matches them', async () => {
   expect(wrapper.text()).not.toContain('measurements_empty_history')
   wrapper.unmount()
 })
+
+it('saves the prefilled moment in the second of two repeated hours', async () => {
+  // Auckland shows 02:30 at 13:30Z and again at 14:30Z
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-04-04T14:30:20Z') })
+  try {
+    const { fetch, wrapper, vm } = await mountWith(async () => ({ items: [] }))
+    expect(vm.recordedAt).toBe('2026-04-05T02:30')
+    vm.selectedMetric = 'weight'
+    vm.value = 70
+    await vm.saveMeasurement()
+    const post = fetch.mock.calls.find(([, options]) => options?.method === 'POST')
+    expect(post![1].body.recordedAt).toBe('2026-04-04T14:30:00.000Z')
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('does not blame the clocks for a time that was left out', async () => {
+  const { wrapper, vm } = await mountWith(async () => ({ items: [] }))
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  vm.recordedAt = ''
+  await vm.saveMeasurement()
+  expect(toast.mock.calls.at(-1)![0].description).toBe('measurements_toast_save_failed_desc')
+  wrapper.unmount()
+})
+
+it('frees the form after a save without waiting for the history', async () => {
+  let isSaved = false
+  const { wrapper, vm } = await mountWith((_url, options) => {
+    if (options?.method === 'POST') isSaved = true
+    else if (isSaved) return new Promise(() => {})
+    return Promise.resolve({ items: [] })
+  })
+  vm.selectedMetric = 'weight'
+  vm.value = 70
+  void vm.saveMeasurement()
+  await flushPromises()
+  expect(vm.saving).toBe(false)
+  wrapper.unmount()
+})

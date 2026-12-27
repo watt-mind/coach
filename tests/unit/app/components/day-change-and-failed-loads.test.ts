@@ -8,6 +8,9 @@ import FuelingCard from '../../../../app/components/dashboard/NutritionFuelingCa
 import SummaryCards from '../../../../app/components/fitness/FitnessSummaryCards.vue'
 import ScoresCard from '../../../../app/components/dashboard/PerformanceScoresCard.vue'
 import PlanDashboard from '../../../../app/components/plans/PlanDashboard.vue'
+import EfficiencyCard from '../../../../app/components/performance/PerformanceEfficiencyCard.vue'
+import IntensityCard from '../../../../app/components/performance/PerformanceIntensityDistributionCard.vue'
+import VolumeCard from '../../../../app/components/performance/PerformanceVolume.vue'
 import Fitness from '../../../../app/pages/fitness/index.vue'
 import NutritionPage from '../../../../app/pages/nutrition/index.vue'
 
@@ -20,11 +23,11 @@ vi.mock('@tolgee/vue', () => {
     useTolgee: () => computed(() => ({ getLanguage: () => 'en' }))
   }
 })
-const fetches = vi.hoisted(() => ({ refresh: vi.fn() }))
-mockNuxtImport('useFetch', () => () => ({
+const fetches = vi.hoisted(() => ({ refresh: vi.fn(), failing: '' }))
+mockNuxtImport('useFetch', () => (url: string) => ({
   data: ref(null),
   pending: ref(false),
-  error: ref(null),
+  error: ref(url === fetches.failing ? new Error('offline') : null),
   refresh: fetches.refresh
 }))
 mockNuxtImport('useRecoveryContext', () => () => ({
@@ -89,6 +92,72 @@ describe('failed loads', () => {
     wrapper.unmount()
   })
 
+  it('believes a feed that still names the window, and leaves a hidden tab alone', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-08T10:00:00Z') })
+    const nextWindow = {
+      type: 'PRE_WORKOUT',
+      startTime: '2026-03-08T09:00:00Z',
+      endTime: '2026-03-08T10:02:00Z',
+      targetCarbs: 40,
+      requiredCarbs: 40
+    }
+    const wrapper = await mountSuspended(NextFueling, {
+      shallow: true,
+      props: { feed: { nextWindow } }
+    })
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    // The clock of the server is a few minutes behind
+    await wrapper.setProps({ feed: { nextWindow: { ...nextWindow } } })
+    await vi.advanceTimersByTimeAsync(2 * 60_000)
+    expect(wrapper.text()).not.toContain('load_error_feed')
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    expect(wrapper.emitted('stale')).toHaveLength(1)
+    visibility.mockRestore()
+    wrapper.unmount()
+  })
+
+  it('says that the FTP could not be loaded, and loads only that again', async () => {
+    fetches.failing = '/api/performance/ftp-evolution'
+    vi.stubGlobal('$fetch', async () => [])
+    try {
+      const wrapper = await mountSuspended(Fitness, { shallow: true })
+      const vm = wrapper.vm as any
+      expect(vm.ftpError).toBeTruthy()
+      fetches.refresh.mockClear()
+      vm.retryTraining()
+      expect(fetches.refresh).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      fetches.failing = ''
+    }
+  })
+
+  it.each([
+    ['efficiency', EfficiencyCard, '/api/scores/efficiency-trends', 'chart_no_efficiency'],
+    ['intensity', IntensityCard, '/api/analytics/weekly-zones', 'zones_empty'],
+    ['volume', VolumeCard, '/api/activity/highlights', 'highlights_too_little_data']
+  ])('shows a failed %s request as failed, not as empty', async (_name, card, url, empty) => {
+    fetches.failing = url
+    try {
+      const wrapper = await mountSuspended(card as any, {
+        props: { settings: {}, period: 12, periodLabel: '', periodOptions: [] },
+        global: { stubs: { UiFold: { template: '<div><slot /></div>' } } }
+      })
+      expect(wrapper.text()).toContain('pmc_load_error')
+      expect(wrapper.text()).not.toContain(empty)
+      fetches.refresh.mockClear()
+      await wrapper.get('[role="alert"] + button').trigger('click')
+      expect(fetches.refresh).toHaveBeenCalledTimes(1)
+      wrapper.unmount()
+    } finally {
+      fetches.failing = ''
+    }
+  })
+
   it('does not offer to generate a journal that could not be read', async () => {
     const card = await mountSuspended(FuelingCard, {
       shallow: true,
@@ -108,7 +177,7 @@ describe('failed loads', () => {
         ctlChange: 0,
         currentWeekTss: null,
         avgWeeklyTss: null,
-        pmcFailed: true
+        loadFailed: true
       }
     })
     expect(wrapper.text()).toContain('pmc_load_error')

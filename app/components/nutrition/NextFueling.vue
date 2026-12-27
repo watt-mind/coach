@@ -68,24 +68,37 @@
   const RETRY_MS = 5 * 60_000
   let endedWindow = ''
   let askedAt = 0
-  /** The ended window that is still there a check after its successor was asked for. */
+  let isAnswered = false
+  /** The ended window whose successor was asked for and has not arrived by the next check. */
   const overdueWindow = ref('')
   const isOverdue = computed(
     () => Boolean(overdueWindow.value) && overdueWindow.value === nextWindow.value?.endTime
   )
+  const visibility = useDocumentVisibility()
+  watch(
+    () => props.feed,
+    () => {
+      // An answer can still name the window that ended, when this clock is ahead of the server's
+      isAnswered = true
+      overdueWindow.value = ''
+    }
+  )
   watch(now, (time) => {
+    // A tab that comes back asks anyway
+    if (visibility.value === 'hidden') return
     const end = nextWindow.value?.endTime
     if (!end || time.getTime() < new Date(end).getTime()) return
     if (end === endedWindow) {
-      overdueWindow.value = end
+      if (!isAnswered) overdueWindow.value = end
       if (time.getTime() - askedAt < RETRY_MS) return
     }
     endedWindow = end
     askedAt = time.getTime()
+    isAnswered = false
     emit('stale')
   })
-  watch(useDocumentVisibility(), (visibility) => {
-    if (visibility === 'visible') emit('stale')
+  watch(visibility, (state) => {
+    if (state === 'visible') emit('stale')
   })
   const when = computed(() => {
     if (!isOpen.value) return t.value('next_title')

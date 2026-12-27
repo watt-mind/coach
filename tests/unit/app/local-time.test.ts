@@ -26,3 +26,19 @@ it.each([
 ])('takes the first of a repeated time in %s', (zone, day, time, expected) => {
   expect(at(day, time, zone)).toBe(expected)
 })
+
+it.each([
+  ['Asia/Kolkata', '2026-01-14T00:30:00.000Z'],
+  ['Asia/Kathmandu', '2026-01-14T00:15:00.000Z'],
+  ['America/St_Johns', '2026-01-14T09:30:00.000Z']
+])('handles the part of an hour in %s', (zone, expected) => {
+  expect(at('2026-01-14', '06:00', zone)).toBe(expected)
+})
+
+it('finds a time while the year is still being typed', () => {
+  expect(at('0020-01-14', '06:00', 'UTC')).toBe('0020-01-14T06:00:00.000Z')
+})
+
+it.each(['', '12026-01-14'])('has none for the day "%s"', (day) => {
+  expect(at(day, '06:00', 'Europe/Budapest')).toBeNull()
+})
