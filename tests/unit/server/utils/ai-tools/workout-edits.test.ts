@@ -204,3 +204,32 @@ it('names the unit of the existing duration field', async () => {
     workouts: [{ duration: 1800, duration_unit: 'seconds' }]
   })
 })
+
+it.each([
+  ['Hills\n', 'Hills'],
+  ['Easy\r\nHills', 'Easy\nHills'],
+  [' ', '']
+])(
+  'accepts equivalent notes and guards the exact stored text %j',
+  async (stored, current_notes) => {
+    const args = { workout_id: 'run', mode: 'REPLACE' as const, current_notes, notes: 'New note' }
+    getById.mockResolvedValueOnce({ notes: stored })
+    expect(await tools.update_workout_notes.execute!(args, {} as any)).toMatchObject({
+      success: true
+    })
+    expect(update).toHaveBeenCalledWith('run', expect.objectContaining({ notes: 'New note' }), {
+      notes: stored
+    })
+    getById.mockResolvedValueOnce(null)
+    planned.mockResolvedValueOnce({ description: stored })
+    expect(await tools.update_workout_notes.execute!(args, {} as any)).toMatchObject({
+      success: true
+    })
+    expect(savePlan).toHaveBeenCalledWith(
+      'runner',
+      'run',
+      { description: 'New note' },
+      expect.objectContaining({ expectedDescription: stored })
+    )
+  }
+)

@@ -821,7 +821,9 @@ export const workoutTools = (
     needsApproval: async () => true,
     execute: async ({ workout_id, notes, current_notes, mode = 'APPEND' }) => {
       const stale = (value?: string | null) =>
-        mode === 'REPLACE' && current_notes !== undefined && current_notes !== (value ?? '')
+        mode === 'REPLACE' &&
+        current_notes !== undefined &&
+        noteText(current_notes) !== noteText(value)
       const success = { success: true, message: `Workout notes update prepared (${mode}).` }
       const unchanged = {
         success: true,
