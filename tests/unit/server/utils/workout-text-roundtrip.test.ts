@@ -879,3 +879,17 @@ it.each(['0%', '0w'])('reads %s beside a heart rate without inventing a rest', (
     })
   }
 })
+
+it.each(['Recovery', 'Cooldown'])('keeps both typed run targets on %s', (name) => {
+  const cue = '- ' + name + ' 3m 50% 75% LTHR'
+  const first = save('Run', cue, settings)
+  const text = editorText('Run', first.structure, settings, true)
+  const second = save('Run', text, settings, first.structure)
+  for (const { structure } of [first, second]) {
+    expect(structure.steps[0]).toMatchObject({
+      primaryTarget: 'heartRate',
+      power: { value: 0.5 },
+      heartRate: { value: 0.75 }
+    })
+  }
+})

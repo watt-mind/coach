@@ -487,7 +487,17 @@ export function normalizeStructuredWorkoutForPersistence(
       if (duration) step.durationSeconds = duration
     }
 
-    const chosenTarget = manualEdit ? handChosenTarget(step) : undefined
+    const typedMetrics = manualEdit
+      ? (targetPolicy.fallbackOrder as StepMetric[]).filter((metric) =>
+          hasMetricTarget(step, metric)
+        )
+      : []
+    const mixedRun = isRun && !step.primaryTarget && typedMetrics.length > 1
+    const chosenTarget = mixedRun
+      ? typedMetrics[0]
+      : manualEdit
+        ? handChosenTarget(step)
+        : undefined
 
     if (manualEdit && step.targetSplit) {
       // Once the athlete changed or removed the pace, the written split is out of date.
@@ -520,7 +530,7 @@ export function normalizeStructuredWorkoutForPersistence(
 
     // What the athlete entered without a target stays without one.
     const isOpen = Boolean(manualEdit) && !TARGET_METRICS.some((metric) => step[metric])
-    if (isRun && !isOpen) {
+    if (isRun && !isOpen && !mixedRun) {
       const typedEffort = manualEdit && step.rpe
       applyRunTargetPolicyToStep(step, context.targetPolicy, {
         keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
