@@ -2,6 +2,7 @@ import { isAnalysisOutdated } from '../../shared/analysis-status'
 import { isMaxHeartRateUnit } from '../../shared/heart-rate-units'
 import { readTarget } from '../../shared/planned-step-reading'
 import { normalizeWorkoutSport } from '../../shared/workout-support-matrix'
+import { pickWorkoutZones } from '../../shared/workout-zones'
 import { readPlanAdherence } from '../../shared/plan-adherence'
 import { resolveShareTokenAccessMode } from './public-plans'
 import { withoutRecordFigures } from './report-records'
@@ -219,12 +220,18 @@ const SHARED_PLAN_WORKOUT_FIELDS = [
 ] as const
 
 export function sanitizeSharedPlanWorkout(workout: Record<string, unknown>) {
-  return pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
+  const shared = pickFields(workout, SHARED_PLAN_WORKOUT_FIELDS)
+  const structure = shared.structuredWorkout
+  if (structure && typeof structure === 'object') {
+    const { zoneProfileSnapshot: _zoneProfileSnapshot, ...rest } = structure as any
+    shared.structuredWorkout = rest
+  }
+  return shared
 }
 
 /**
- * The author's thresholds that the targets of these steps are drawn against. The settings captured
- * with a workout stay private; only these numbers leave them.
+ * The author's thresholds and zones that the targets of these steps are drawn against, as sport
+ * settings for the chart. Only what the chart needs for these steps leaves the captured settings.
  */
 function chartThresholds(workout: Record<string, any>) {
   const captured =
@@ -233,6 +240,7 @@ function chartThresholds(workout: Record<string, any>) {
     workout.createdFromSettingsSnapshot
   const profile = workout.structuredWorkout?.zoneProfileSnapshot
   const used = new Set<string>()
+  const targeted = new Set<'power' | 'heartRate' | 'pace'>()
   const isSwim = normalizeWorkoutSport(workout.type) === 'swim'
   // A target that is a share of the threshold is drawn without knowing it.
   const unitsOf = (target: any, metric: 'power' | 'heartRate', stepType: unknown) =>
@@ -245,6 +253,9 @@ function chartThresholds(workout: Record<string, any>) {
       if (/^w(atts)?$|zone/.test(powerUnits)) used.add('ftp')
       if (/^bpm$|zone/.test(heartRateUnits) || isMaxHr) used.add('lthr')
       if (isMaxHr) used.add('maxHr')
+      if (step?.power) targeted.add('power')
+      if (step?.heartRate || step?.hr) targeted.add('heartRate')
+      if (step?.pace) targeted.add('pace')
       if (step?.pace || (isSwim && step?.distance)) used.add('thresholdPace')
       collect(step?.steps)
     }
@@ -253,14 +264,35 @@ function chartThresholds(workout: Record<string, any>) {
 
   const known: Record<string, unknown> = {
     ftp: profile?.power?.thresholdWatts,
-    lthr: profile?.heartRate?.thresholdBpm,
-    thresholdPace: profile?.pace?.thresholdMps
+    lthr: profile?.heartRate?.thresholdBpm
   }
-  const thresholds = [...used].flatMap((key) => {
+  const valueOf = (key: string) => {
     const value = Number(captured?.thresholds?.[key] || captured?.[key] || known[key])
-    return value > 0 ? [[key, value] as const] : []
-  })
-  return thresholds.length ? Object.fromEntries(thresholds) : null
+    return used.has(key) && value > 0 ? value : 0
+  }
+
+  const settings: Record<string, unknown> = {}
+  if (used.has('maxHr') && valueOf('maxHr')) settings.maxHr = valueOf('maxHr')
+  for (const [metric, key, zonesKey] of [
+    ['power', 'ftp', 'powerZones'],
+    ['heartRate', 'lthr', 'hrZones']
+  ] as const) {
+    if (!targeted.has(metric)) continue
+    // The same choice the chart makes: a completed workout keeps the threshold it was done with.
+    const picked = pickWorkoutZones(metric, { workout, zoneProfile: profile })
+    const threshold = picked.threshold || valueOf(key)
+    if (threshold > 0) settings[key] = threshold
+    if (picked.zones.length && (threshold > 0 || used.has(key))) settings[zonesKey] = picked.zones
+  }
+  if (used.has('thresholdPace')) {
+    // Pace targets are speeds, which refer to the threshold stored with them.
+    const thresholdPace = Number(profile?.pace?.thresholdMps) || valueOf('thresholdPace')
+    if (thresholdPace > 0) settings.thresholdPace = thresholdPace
+  }
+  if (targeted.has('pace') && profile?.pace?.ranges?.length) {
+    settings.paceZones = profile.pace.ranges
+  }
+  return Object.keys(settings).length ? settings : null
 }
 
 /** A plan workout on a public page, where the chart has no settings of the author. */

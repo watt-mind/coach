@@ -208,8 +208,10 @@
 
   // Zone targets in watts and bpm refer to the same thresholds as the zones drawn.
   const zoneProfileSnapshot = computed(() => {
-    const { powerZones, hrZones } = effectiveSportSettings.value
+    const { powerZones, hrZones, paceZones } = effectiveSportSettings.value
     return {
+      // A public workout has no stored zones; its pace zones come with the sport settings.
+      pace: { unit: 'm/s' as const, ranges: paceZones },
       ...normalizedWorkout.value?.zoneProfileSnapshot,
       power: { unit: 'watts' as const, ranges: powerZones },
       heartRate: { unit: 'bpm' as const, ranges: hrZones }
