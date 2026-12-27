@@ -2,7 +2,7 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { eventDayCount } from '../../../shared/event-dates'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { raceSport } from '../../../shared/race-plan'
-import { sportFamily } from '../../../shared/sport-family'
+import { isWholeSession, sportFamily } from '../../../shared/sport-family'
 import {
   formatDateUTC,
   getEndOfLocalDateUTC,
@@ -33,7 +33,8 @@ function canBeSport({ type }: Session, kind: RaceKind, raceType?: string | null)
   const adaptive = adaptiveSport(name)
   const raceAdaptive = adaptiveSport(raceType)
   if (adaptive || raceAdaptive) return adaptive === raceAdaptive
-  if (/^(workout|other|race|event|)$|triathlon|duathlon|multi/.test(name)) return true
+  if (isWholeSession(name)) return kind === 'TRIATHLON'
+  if (/^(workout|other|race|event|)$|multi/.test(name)) return true
   const family = sportFamily(name)
   if (kind === 'RUN') return family === 'Run'
   if (kind === 'RIDE') return family === 'Ride'

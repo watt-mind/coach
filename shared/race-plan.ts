@@ -1,3 +1,5 @@
+import { isWholeSession } from './sport-family'
+
 /** The fixed formulas behind the race plan of an event: finish time, pacing, fueling, race week. */
 
 const HALF_MARATHON_M = 21097.5
@@ -117,7 +119,7 @@ export interface RacePlan {
 export function raceSport({ type, subType }: Pick<RaceEvent, 'type' | 'subType'>) {
   if (/^social.ride$/i.test(subType || '')) return null
   const name = (type || '').toLowerCase()
-  if (/triathlon|duathlon/.test(`${name} ${(subType || '').toLowerCase()}`)) return 'TRIATHLON'
+  if (isWholeSession(name) || isWholeSession(subType)) return 'TRIATHLON'
   if (name.includes('run')) return 'RUN'
   if (/ride|bike|cycl/.test(name)) return 'RIDE'
   return null

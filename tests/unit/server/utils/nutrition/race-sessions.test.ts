@@ -95,6 +95,13 @@ describe('loadRaceSessions', () => {
     expect(await sessions({ recorded })).toEqual([])
   })
 
+  it('counts an aquathlon once when the watch records it as a single session', async () => {
+    const events = [race({ type: 'Triathlon', subType: 'Aquathlon' })]
+    expect(
+      await sessions({ events, recorded: [{ type: 'Aquathlon', durationSec: 4 * HOUR }] })
+    ).toEqual([])
+  })
+
   it('leaves out a triathlon whose legs were recorded or planned, but not one after a warm-up', async () => {
     const events = [race({ type: 'Triathlon', subType: null, startTime: null })]
     const legs = [
