@@ -46,8 +46,7 @@ import { sportSettingsRepository } from '../repositories/sportSettingsRepository
 import { analyzePacingStrategy } from '../pacing'
 import {
   buildWorkoutAnalysisFactsV2,
-  getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis,
+  resolveActualIntervals,
   resolveIntervalRefs
 } from '../workout-analysis-facts'
 import { isRunningCadenceFamily, resolveCadenceUnit, workoutCadence } from '../../../shared/cadence'
@@ -236,7 +235,11 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
       workout.type || ''
     )
     const refs = resolveIntervalRefs(workout, sportSettings)
-    const actual = getActualIntervalsForAnalysis(workout, workout.plannedWorkout, refs)
+    const { intervals: actual, source } = resolveActualIntervals(
+      workout,
+      workout.plannedWorkout,
+      refs
+    )
     let workRep = 0
 
     return {
@@ -255,9 +258,7 @@ async function resolveDetailIntervals(userId: string, workout: Record<string, an
         avgSpeed: roundMeasured(interval.avgSpeed, 2),
         intensityFactor: interval.intensity === null ? null : Number(interval.intensity.toFixed(2))
       })),
-      intervalsSource: actual.length
-        ? getActualIntervalsSourceForAnalysis(workout, workout.plannedWorkout, refs)
-        : ('none' as const)
+      intervalsSource: source
     }
   } catch (error) {
     console.error('get_workout_details interval resolution failed', error)

@@ -33,8 +33,7 @@ import {
   buildIntervalGroupSummaries,
   deriveMetricUsabilitySignals,
   formatCadenceWithUnit,
-  getActualIntervalsForAnalysis,
-  getActualIntervalsSourceForAnalysis,
+  resolveActualIntervals,
   getIntervalCadenceScale,
   isRunningCadenceFamily,
   resolveIntervalRefs,
@@ -517,8 +516,7 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
   // model did silent arithmetic across mismatched rows and no claim could be
   // traced back to a segmentation (CW-391).
   //
-  // `getActualIntervalsForAnalysis` is the single arbitration point
-  // (`extractActualIntervals`): provider laps with re-derived labels (CW-376)
+  // `resolveActualIntervals` picks provider laps with re-derived labels (CW-376)
   // when they describe the session better, engine detection when they do not.
   const plannedWorkout = options.plannedWorkout ?? workout?.plannedWorkout
   const arbitrationRefs = resolveIntervalRefs(
@@ -526,15 +524,15 @@ export function buildWorkoutAnalysisData(workout: any, options: WorkoutAnalysisD
     options.sportSettings,
     options.athlete ?? workout?.user
   )
-  const actualIntervals = getActualIntervalsForAnalysis(workout, plannedWorkout, arbitrationRefs)
+  const { intervals: actualIntervals, source } = resolveActualIntervals(
+    workout,
+    plannedWorkout,
+    arbitrationRefs
+  )
   if (actualIntervals.length > 0) {
     const cadenceScale = getIntervalCadenceScale(workout, actualIntervals)
     const scaleCadence = (cadence: number | null) => cadence && cadence * cadenceScale
-    data.interval_segmentation_source = getActualIntervalsSourceForAnalysis(
-      workout,
-      plannedWorkout,
-      arbitrationRefs
-    )
+    data.interval_segmentation_source = source
     const scale = getCadenceStreamScale(
       actualIntervals.map((i) => i.avgCadence),
       workout.type

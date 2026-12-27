@@ -2724,34 +2724,6 @@ function hasTerminalRecoveryPhase(
   )
 }
 
-function extractActualIntervals(
-  workout: any,
-  plannedWorkout?: any,
-  refsInput?: AnalysisRefs
-): ActualInterval[] {
-  const refs = resolveAnalysisRefs(workout, refsInput)
-  const rawIntervals = getRawIntervals(workout)
-  const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
-  const detectedActual = buildDetectedIntervals(workout, plannedWorkout, refs)
-
-  if (rawActual.length === 0) return detectedActual
-  if (detectedActual.length === 0) return rawActual
-
-  const plannedSteps = flattenPlannedSteps(
-    getTimedPlanSteps(
-      plannedWorkout?.structuredWorkout ? plannedWorkout : workout?.plannedWorkout,
-      refs,
-      workout?.type
-    ),
-    refs
-  )
-
-  if (plannedSteps.length === 0) return rawActual
-
-  const source = chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
-  return source === 'detected' ? detectedActual : rawActual
-}
-
 export function getPlannedWorkIntervalsForAnalysis(
   plannedWorkout: any,
   refs: AnalysisRefs
@@ -2765,7 +2737,7 @@ export function getActualIntervalsForAnalysis(
   plannedWorkout?: any,
   refs?: AnalysisRefs
 ): ActualIntervalForAnalysis[] {
-  return extractActualIntervals(workout, plannedWorkout, refs)
+  return resolveActualIntervals(workout, plannedWorkout, refs).intervals
 }
 
 export function getActualIntervalsSourceForAnalysis(
@@ -2775,6 +2747,15 @@ export function getActualIntervalsSourceForAnalysis(
   /** What `buildDetectedIntervalCandidate` found, when the caller already has it. */
   detected?: Interval[]
 ): 'raw' | 'detected' | 'none' {
+  return resolveActualIntervals(workout, plannedWorkout, refsInput, detected).source
+}
+
+export function resolveActualIntervals(
+  workout: any,
+  plannedWorkout?: any,
+  refsInput?: AnalysisRefs,
+  detected?: Interval[]
+): { intervals: ActualInterval[]; source: 'raw' | 'detected' | 'none' } {
   const refs = resolveAnalysisRefs(workout, refsInput)
   const rawIntervals = getRawIntervals(workout)
   const rawActual = mapProviderIntervalsToActual(rawIntervals, workout?.type)
@@ -2782,8 +2763,9 @@ export function getActualIntervalsSourceForAnalysis(
     ? mapIntervalsToActual(detected)
     : buildDetectedIntervals(workout, plannedWorkout, refs)
 
-  if (rawActual.length === 0) return detectedActual.length > 0 ? 'detected' : 'none'
-  if (detectedActual.length === 0) return 'raw'
+  if (rawActual.length === 0)
+    return { intervals: detectedActual, source: detectedActual.length ? 'detected' : 'none' }
+  if (detectedActual.length === 0) return { intervals: rawActual, source: 'raw' }
 
   const plannedSteps = flattenPlannedSteps(
     getTimedPlanSteps(
@@ -2794,9 +2776,10 @@ export function getActualIntervalsSourceForAnalysis(
     refs
   )
 
-  if (plannedSteps.length === 0) return 'raw'
-
-  return chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
+  const source = plannedSteps.length
+    ? chooseActualIntervalsSource(rawActual, detectedActual, plannedSteps, refs)
+    : 'raw'
+  return { source, intervals: source === 'detected' ? detectedActual : rawActual }
 }
 
 /**
@@ -5070,7 +5053,7 @@ export function buildWorkoutAnalysisFactsV2({
   const erg = detectErg(workout, plannedWorkout)
   const lrBalance = deriveLrBalance(workout)
   const motionPattern = deriveMotionPattern(workout)
-  const actualIntervals = extractActualIntervals(workout, plannedWorkout, refs)
+  const { intervals: actualIntervals } = resolveActualIntervals(workout, plannedWorkout, refs)
   const archetype = classifyArchetype({
     actualIntervals,
     workout,
