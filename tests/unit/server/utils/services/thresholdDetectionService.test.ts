@@ -28,6 +28,7 @@ vi.mock('../../../../../server/utils/db', () => {
       deleteMany: vi.fn()
     },
     recommendation: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 }))

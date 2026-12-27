@@ -185,12 +185,13 @@ const TARGETS_IN_RECORD: Record<
     return args.volume_ml ? drinks : { drinks, otherMl: waterBeyondItems(day ?? {}) }
   },
 
-  // SET removes the plain drinks of the day, and its total takes the place of all other fluid.
+  // SET removes the plain drinks of the day, and its total takes the place of all other fluid. The
+  // water that is only assumed with a meal is left out: any food logged meanwhile would change it.
   log_hydration_intake: ({ mode }, day) =>
     mode === 'SET'
       ? {
           drinks: describeItems(readDrinks(day)),
-          totalMl: day?.waterMl ?? 0,
+          otherMl: waterBeyondItems(day ?? {}),
           foodMl: fluidsInFood(day ?? {}).sort((a, b) => a - b)
         }
       : undefined

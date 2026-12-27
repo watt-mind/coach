@@ -9,7 +9,7 @@ import { shouldIngestActivities } from './integration-settings'
 const FAILED_SOURCE_DAYS = 30
 
 /** When the athlete connected a service, in its settings. The Garmin callback writes it too. */
-const CONNECTED_AT_KEY = 'connectedAt'
+export const CONNECTED_AT_KEY = 'connectedAt'
 
 /** Keeps when a service was connected. The connection works without it, so this never fails. */
 export async function recordConnection(userId: string, provider: string): Promise<void> {

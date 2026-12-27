@@ -645,6 +645,15 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     ).resolves.toMatchObject({ success: true })
   })
 
+  it('does not bring a dismissed value of a workout back when it is analyzed again', async () => {
+    await detect('FTP', 'ride', 250, 262)
+    await prisma.recommendation.updateMany({ where: { userId }, data: { status: 'DISMISSED' } })
+
+    await expect(detect('FTP', 'ride', 250, 262)).resolves.toBe(false)
+    expect(await cards()).toMatchObject([{ status: 'DISMISSED' }])
+    await expect(detect('FTP', 'ride', 250, 265)).resolves.toBe(true)
+  })
+
   it('keeps one row per detected value when a workout is analyzed twice at once', async () => {
     const time = Array.from({ length: 1500 }, (_, second) => second)
     const analyze = async () =>
