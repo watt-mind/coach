@@ -42,3 +42,9 @@ it('keeps the steps already doubled on a FIT-first Garmin walk', () => {
   const stored = { ...fit, source: 'garmin', averageCadence, maxCadence: 80 }
   expect(workoutCadence(stored, averageCadence)).toBe(70)
 })
+
+it('keeps a slow walk in steps when the peak reaches 95 spm', () => {
+  const walk = { type: 'Walk', averageCadence: 70, maxCadence: 95 }
+  expect(workoutCadence(walk, 70)).toBe(70)
+  expect(workoutCadence(walk, 95)).toBe(95)
+})
