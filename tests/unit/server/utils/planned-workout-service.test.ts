@@ -1110,6 +1110,18 @@ describe('createPlannedWorkoutForUser rest days (CW-1272)', () => {
     expect(source.steps[0].steps[0].pace.rangeMps.min).toBe(4)
   })
 
+  it('keeps a copied distance unless the steps prescribe their own', async () => {
+    const ride = { type: 'Ride', durationSec: 3600, distanceMeters: 31000 }
+    const schedule = (step?: object) =>
+      create(
+        { ...ride, structuredWorkout: step && { steps: [{ type: 'Active', ...step }] } },
+        { publish: false }
+      )
+    expect((await schedule()).distanceMeters).toBe(31000)
+    expect((await schedule({ durationSeconds: 3600 })).distanceMeters).toBe(31000)
+    expect((await schedule({ distance: 30000 })).distanceMeters).toBe(30000)
+  })
+
   it('keeps an explicit zero when applying a plan with structured steps', async () => {
     const structuredWorkout = {
       isLoadHandSet: true,

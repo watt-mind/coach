@@ -58,6 +58,15 @@ describe(`POST /api/library/plans/:id/apply start date (TZ=${process.env.TZ})`, 
     vi.useRealTimers()
   })
 
+  it('forwards a planned distance even without steps', async () => {
+    const workouts = [{ dayIndex: 0, title: 'Run', type: 'Run', distanceMeters: 9500 }]
+    db.trainingPlan.findFirst.mockResolvedValue({
+      blocks: [{ order: 1, durationWeeks: 1, weeks: [{ weekNumber: 1, workouts }] }]
+    })
+    await apply('2026-01-05')
+    expect(prepare.mock.calls[0]![1].distanceMeters).toBe(9500)
+  })
+
   it('recalculates the coach’s estimated load but keeps a chosen one', async () => {
     const workout = {
       dayIndex: 0,

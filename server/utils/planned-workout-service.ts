@@ -42,6 +42,7 @@ import {
   hasRenderableStructure,
   isStrengthRoutine
 } from './structured-workout-persistence'
+import { isWithinWorkoutLimit } from '../../shared/workout-limits'
 import { isPlannedNote } from '../../shared/planned-note'
 import { withIndoorFtp } from '../../shared/indoor-ftp'
 import { namedWorkoutSport } from '../../shared/workout-support-matrix'
@@ -262,6 +263,7 @@ export async function preparePlannedWorkoutForUser(
       )
     }
   }
+  const distanceMeters = structureWrite?.data.distanceMeters ?? body.distanceMeters
   body = {
     ...body,
     ...(structureWrite ? structureWrite.data : {})
@@ -289,6 +291,7 @@ export async function preparePlannedWorkoutForUser(
     managedBy: 'USER',
     ...(trainingWeekId ? { trainingWeekId } : {}),
     ...(structureWrite ? structureWrite.data : {}),
+    ...(isWithinWorkoutLimit('distanceMeters', distanceMeters) && { distanceMeters }),
     syncStatus: publish ? 'PENDING' : 'LOCAL_ONLY',
     rawJson: {}
   } satisfies Prisma.PlannedWorkoutUncheckedCreateInput

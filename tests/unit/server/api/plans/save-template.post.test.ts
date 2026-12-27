@@ -48,6 +48,26 @@ describe('POST /api/plans/:id/save-template', () => {
     )
   })
 
+  it('preserves planned distance when timed steps give no distance', async () => {
+    vi.mocked(buildTemplateStructureWriteData).mockImplementationOnce(
+      actual.buildTemplateStructureWriteData
+    )
+    const session = workout('steady', {
+      distanceMeters: 31000,
+      structuredWorkout: {
+        steps: [{ type: 'Active', durationSeconds: 3600, heartRate: { value: 140, units: 'bpm' } }]
+      }
+    })
+    vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
+      userId: 'user-1',
+      blocks: [{ weeks: [{ weekNumber: 1, workouts: [session] }] }]
+    })
+    const handler = (await import('../../../../../server/api/plans/[id]/save-template.post'))
+      .default as any
+    await handler({ context: { params: { id: 'plan-1' } }, body: { name: 'Template' } })
+    expect(create.mock.calls[0]![0].data.distanceMeters).toBe(31000)
+  })
+
   it('copies the targets of workouts without structure', async () => {
     vi.mocked((prisma as any).trainingPlan.findUnique).mockResolvedValue({
       userId: 'user-1',

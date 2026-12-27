@@ -1226,6 +1226,7 @@
           type: sourceWorkout.type || sourceWorkout.category || 'Ride',
           category: sourceWorkout.category || 'Workout',
           durationSec: sourceWorkout.durationSec || 0,
+          distanceMeters: sourceWorkout.distanceMeters,
           tss: sourceWorkout.tss ?? null,
           workIntensity: sourceWorkout.workIntensity ?? null,
           structuredWorkout: sourceWorkout.structuredWorkout ?? undefined
