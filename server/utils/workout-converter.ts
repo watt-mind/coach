@@ -1598,7 +1598,7 @@ export const WorkoutConverter = {
         // In the editor a bare power percentage must precede labelled targets.
         if (workout.exactTargets) {
           const targets = [getPowerStr(), getHrStr(), getPaceStr()].filter(Boolean)
-          if (targets.length > 1) {
+          if (targets.length > 1 || targets.some((token) => !intensities.includes(token))) {
             const others = intensities.filter((token) => !targets.includes(token))
             intensities.splice(0, intensities.length, ...targets, ...others)
           }

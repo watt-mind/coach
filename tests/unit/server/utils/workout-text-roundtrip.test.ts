@@ -1077,3 +1077,9 @@ it.each(['ramp 155-125bpm', 'ramp 90-70% LTHR'])('keeps a power range beside %s'
   })
   expect(editorText('Ride', saved.structure, settings, true)).toContain('50-70% ' + hr)
 })
+
+it('keeps watts in the editor when effort is primary', () => {
+  const sport = { ...settings, targetPolicy: { primaryMetric: 'rpe', strictPrimary: true } }
+  const stored = { steps: [{ type: 'Active', durationSeconds: 180, power: { value: 200, units: 'w' }, rpe: 8 }] }
+  expect(editorText('Ride', stored, sport, true)).toBe('- 3m 200w RPE 8')
+})
