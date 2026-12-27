@@ -557,3 +557,36 @@ it('fetches once when a hidden tab is seen again after workouts changed', async 
   expect(fetch).toHaveBeenCalledTimes(2)
   visibility.mockRestore()
 })
+
+describe('difference overlay of a saved chart', () => {
+  it.each([
+    ['series of one unit', ['carbs', 'carbsGoal'], 3],
+    ['milliseconds and beats', ['hrv', 'restingHr'], 2]
+  ])('is calculated only for %s', async (_, fields, series) => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn().mockResolvedValue({
+        labels: ['1'],
+        datasets: [
+          { label: 'A', data: [70] },
+          { label: 'B', data: [50] }
+        ]
+      })
+    )
+    const wrapper = mount(BaseWidget, {
+      shallow: true,
+      props: {
+        config: {
+          name: 'A and B',
+          type: 'line',
+          metrics: fields.map((field) => ({ field })),
+          settings: { showDelta: true }
+        } as any
+      }
+    })
+    await flushPromises()
+
+    const chart = wrapper.findComponent({ name: 'ChartRenderer' }).props('data')
+    expect(chart.datasets).toHaveLength(series)
+  })
+})

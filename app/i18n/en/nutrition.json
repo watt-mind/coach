@@ -465,6 +465,7 @@
   "plan_details": "Plan details · {date}",
   "status_done": "Done",
   "status_skipped": "Skipped",
+  "status_missed": "Missed",
   "status_planned": "Planned",
   "status_target": "Target only",
   "meal_update_failed": "Could not update meal",

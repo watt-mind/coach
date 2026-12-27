@@ -30,6 +30,7 @@
                     {{ enumLabel(item.step.type) }}
                   </UBadge>
                   <UBadge
+                    v-if="item.zone"
                     size="xs"
                     variant="soft"
                     :color="getZoneColor(item.zone)"
@@ -61,58 +62,97 @@
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { chartColors } from '~/utils/chart-colors'
   import { useTranslate } from '@tolgee/vue'
+  import { estimateDistanceStepSeconds, isIntervalsImport } from '#shared/planned-step-distance'
+  import { readPlannedSteps } from '#shared/planned-step-reading'
+  import { expandWallRests } from '#shared/planned-wall-rests'
+  import { findZoneIndex, getStepZones } from '~/utils/step-zones'
+  import { flattenWorkoutSteps, getStepDuration } from '~/utils/workout-analytics'
+  import { targetMidpoint, toThresholdShare } from '~/utils/workout-target-share'
+  import { chartUserFtp, resolveWorkoutChartSportSettings } from '~/utils/workoutChartContext'
 
   const { enumLabel } = useEnumLabel()
 
   const { t } = useTranslate('workout')
   const props = defineProps<{
     workout: any // structuredWorkout JSON
+    /** The planned workout it belongs to, for the sport and the captured thresholds. */
+    plannedWorkout?: any
+    sportSettings?: any
+    userFtp?: number
   }>()
 
   const hasMessages = computed(() => props.workout?.messages?.length > 0)
 
+  const context = computed(() => props.plannedWorkout ?? props.workout)
+  const settings = computed(() =>
+    resolveWorkoutChartSportSettings(context.value, props.sportSettings)
+  )
+
+  /** The steps as they are performed, read and timed as in the workout chart. */
+  const steps = computed(() => {
+    const thresholdPace = settings.value.thresholdPace
+    const read = readPlannedSteps(expandWallRests(props.workout?.steps, { thresholdPace }), {
+      isImport: isIntervalsImport(props.workout)
+    })
+    return flattenWorkoutSteps(read).map((step) => ({
+      step,
+      duration:
+        getStepDuration(step) ||
+        (Number(step.distance) > 0
+          ? estimateDistanceStepSeconds(step, {
+              refs: { thresholdPace },
+              workoutType: context.value?.type
+            })
+          : 0)
+    }))
+  })
+
   const timelineItems = computed(() => {
     if (!props.workout?.messages || !props.workout?.steps) return []
-
-    const totalDuration = props.workout.steps.reduce(
-      (acc: number, s: any) => acc + (s.durationSeconds || s.duration || 0),
-      0
-    )
 
     return [...props.workout.messages]
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((msg) => {
-        const stepInfo = getStepInfoForTimestamp(msg.timestamp)
+        const step = getStepAt(msg.timestamp)
         return {
           ...msg,
           label: msg.text,
           description: msg.text,
           title: formatTime(msg.timestamp),
-          step: stepInfo?.step,
-          stepColor: stepInfo ? getStepColor(stepInfo.step.type) : undefined,
-          zone: stepInfo
-            ? getZone(
-                stepInfo.step.power?.value ||
-                  (stepInfo.step.power?.range
-                    ? (stepInfo.step.power.range.start + stepInfo.step.power.range.end) / 2
-                    : 0)
-              )
-            : undefined,
+          step,
+          stepColor: step ? getStepColor(step.type) : undefined,
+          zone: step ? getPowerZone(step) : undefined,
           icon: 'i-ph-chat-text-bold'
         }
       })
   })
 
-  function getStepInfoForTimestamp(timestamp: number) {
+  function getStepAt(timestamp: number) {
     let elapsed = 0
-    for (const step of props.workout.steps) {
-      const duration = step.durationSeconds || step.duration || 0
-      if (timestamp >= elapsed && timestamp < elapsed + duration) {
-        return { step, elapsed }
-      }
+    for (const { step, duration } of steps.value) {
+      if (timestamp >= elapsed && timestamp < elapsed + duration) return step
       elapsed += duration
     }
     return null
+  }
+
+  /** The power zone of a step, or nothing where its target does not tell one. */
+  function getPowerZone(step: any): string | undefined {
+    const target = step.power
+    if (!target || target.unresolved) return undefined
+    const ftp = Number(settings.value.ftp || chartUserFtp(context.value, props.userFtp) || 0)
+    const share = toThresholdShare(
+      target,
+      'power',
+      { ...settings.value, ftp },
+      settings.value.powerZones
+    )
+    if (typeof share.zone === 'number') return `Z${share.zone}`
+    const middle = targetMidpoint(share)
+    // Watts without an FTP say nothing about the zone.
+    if (share.absolute || !(middle > 0)) return undefined
+    const zones = getStepZones('power', settings.value, ftp)
+    return zones[findZoneIndex(middle, zones)]?.name
   }
 
   function formatTime(seconds: number): string {
@@ -131,15 +171,6 @@
     return colors[type] || chartColors.gray
   }
 
-  function getZone(power: number): string {
-    if (power <= 0.55) return 'Z1'
-    if (power <= 0.75) return 'Z2'
-    if (power <= 0.9) return 'Z3'
-    if (power <= 1.05) return 'Z4'
-    if (power <= 1.2) return 'Z5'
-    return 'Z6'
-  }
-
   function getZoneColor(
     zone?: string
   ): 'error' | 'primary' | 'secondary' | 'success' | 'info' | 'warning' | 'neutral' {
@@ -154,6 +185,7 @@
       Z5: 'warning',
       Z6: 'error'
     }
-    return colors[zone || ''] || 'neutral'
+    // Athletes can have more zones than these six: the ones above are as hard as the top one.
+    return colors[zone || ''] || (zone ? 'error' : 'neutral')
   }
 </script>

@@ -25,6 +25,7 @@
   "detail_field_type": "type",
   "detail_field_duration": "durée",
   "detail_field_target": "cible",
+  "detail_field_reps": "répétitions",
   "detail_field_missing_local": "absente en local",
   "detail_field_missing_remote": "absente à distance",
   "detail_local_only": "Étapes uniquement locales :",

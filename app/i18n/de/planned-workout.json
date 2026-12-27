@@ -25,6 +25,7 @@
   "detail_field_type": "Typ",
   "detail_field_duration": "Dauer",
   "detail_field_target": "Ziel",
+  "detail_field_reps": "Wiederholungen",
   "detail_field_missing_local": "fehlt lokal",
   "detail_field_missing_remote": "fehlt remote",
   "detail_local_only": "Nur lokale Schritte:",

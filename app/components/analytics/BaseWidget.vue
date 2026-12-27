@@ -4,6 +4,7 @@
   import { useDocumentVisibility } from '@vueuse/core'
   import { useActivityRealtime } from '~/composables/useActivityRealtime'
   import { chartUnitForField } from '~/utils/display-units'
+  import { canShowDifference, metricUnit } from '~/utils/analytics-series-units'
   import { useAnalyticsOverlays } from '~/composables/useAnalyticsOverlays'
   import {
     resolveChartGrouping,
@@ -130,55 +131,6 @@
     tsb: chartLineColor('amber')
   }))
 
-  const metricUnits: Record<string, string> = {
-    durationSec: 'duration',
-    elapsedTimeSec: 'duration',
-    tss: 'tss',
-    trainingLoad: 'load',
-    averageWatts: 'W',
-    normalizedPower: 'W',
-    averageHr: 'bpm',
-    distanceMeters: 'm',
-    intensity: '',
-    calories: 'kcal',
-    efficiencyFactor: '',
-    decoupling: '%',
-    powerHrRatio: '',
-    kilojoules: 'kJ',
-    trimp: 'load',
-    hrLoad: 'load',
-    workAboveFtp: 'kJ',
-    caloriesGoal: 'kcal',
-    protein: 'g',
-    proteinGoal: 'g',
-    carbs: 'g',
-    carbsGoal: 'g',
-    fat: 'g',
-    fatGoal: 'g',
-    fiber: 'g',
-    sugar: 'g',
-    waterMl: 'ml',
-    overallScore: 'score',
-    macroBalanceScore: 'score',
-    qualityScore: 'score',
-    adherenceScore: 'score',
-    hydrationScore: 'score',
-    startingGlycogenPercentage: '%',
-    endingGlycogenPercentage: '%',
-    startingFluidDeficit: 'L',
-    endingFluidDeficit: 'L',
-    hrv: 'ms',
-    restingHr: 'bpm',
-    sleepHours: 'h',
-    sleepScore: '%',
-    recoveryScore: '%',
-    readiness: '%',
-    weight: 'kg',
-    ctl: 'load',
-    atl: 'load',
-    tsb: 'load'
-  }
-
   const visualType = computed(() => props.config.visualType || props.config.type || 'line')
   const isHeatmap = computed(() => visualType.value === 'heatmap')
   const isDensityHeatmap = computed(() => visualType.value === 'density-heatmap')
@@ -186,12 +138,7 @@
 
   const activeOverlays = computed(() => resolveChartOverlays(props.config))
 
-  /** A count has no unit of the counted field: 3 sessions, not 3 seconds. */
-  function unitOfMetric(index: number) {
-    const metric = props.config.metrics?.[index]
-    if (!metric?.field) return ''
-    return metric.aggregation === 'count' ? 'sessions' : metricUnits[metric.field] || ''
-  }
+  const unitOfMetric = (index: number) => metricUnit(props.config, index)
 
   const axisUnits = computed(() => {
     const primaryMetricUnit = unitOfMetric(0)
@@ -560,7 +507,8 @@
       }
     }
 
-    if (settings.showDelta && primaryDatasets.length >= 2) {
+    // Saved charts can have the setting on for series that cannot be subtracted.
+    if (settings.showDelta && primaryDatasets.length >= 2 && canShowDifference(props.config)) {
       const delta = calculateDelta(
         normalizeNumericSeries(primaryDatasets[0].data),
         normalizeNumericSeries(primaryDatasets[1].data)
