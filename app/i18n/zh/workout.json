@@ -665,7 +665,7 @@
   "index_tasks": "任务",
   "index_this_week_score": "本周得分",
   "index_meta_description": "查看并分析你的训练，每次训练都有 AI 洞察。",
-  "index_analyze_last_10": "分析最近 10 次",
+  "index_analyze_last_10": "分析接下来的 10 条",
   "index_analysis_complete": "分析完成",
   "index_analysis_failed_desc": "训练分析失败",
   "index_analysis_updated": "训练分析已更新。",

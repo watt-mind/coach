@@ -102,7 +102,7 @@ const isUnfinished = (status: string | null) => status === 'PENDING' || status =
  * Leaves out the unfinished analyses that still have a job. A process that ended between the claim
  * and the dispatch leaves a claim without one, which nothing else would ever pick up.
  */
-async function withoutRunningAnalyses<
+export async function withoutRunningAnalyses<
   T extends { id: string; aiAnalysisStatus: string | null; updatedAt: Date }
 >(userId: string, workouts: T[]): Promise<T[]> {
   const tagOf = (workout: T) => `workout:${workout.id}`

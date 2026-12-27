@@ -223,6 +223,8 @@ export const workoutRepository = {
           { aiAnalysisStatus: null },
           { aiAnalysisStatus: 'NOT_STARTED' },
           { aiAnalysisStatus: 'PENDING' },
+          // Its run may have died; the caller leaves out the ones that are still working
+          { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
           { aiAnalysisStatus: 'OUTDATED' }
         ]

@@ -115,6 +115,47 @@ describe('activity list filters', () => {
     expect(trendRequests()).toBe(before + 1)
   })
 
+  it('keeps the chosen sport among the choices when no tagged activity has it', async () => {
+    const vm = await mount()
+    vm.filterType = 'WeightTraining'
+    fetchMock.mockImplementation(async (url: string) =>
+      url === '/api/workouts' ? [workout('road', 'Ride', '2026-07-20T10:00:00Z')] : []
+    )
+    vm.selectedWorkoutTags = ['race']
+    await flushPromises()
+
+    expect(vm.filteredWorkouts).toEqual([])
+    const sports = () => vm.activityTypeOptions.map(({ value }: any) => value)
+    expect(sports()).toContain('WeightTraining')
+    vm.filterType = undefined
+    expect(sports()).not.toContain('WeightTraining')
+  })
+
+  it('analyzes only the filtered activities', async () => {
+    const vm = await mount()
+    const sentBody = () =>
+      fetchMock.mock.calls.findLast(([url]) => url === '/api/workouts/analyze-all')![1].body
+
+    await vm.analyzeAllWorkouts()
+    expect(sentBody()).toBeUndefined()
+    vm.filterType = 'Ride'
+    await vm.analyzeAllWorkouts()
+    expect(sentBody()).toEqual({ workoutIds: ['road', 'indoor'] })
+  })
+
+  it('goes back to the last page when the filtered activities become fewer', async () => {
+    let rides = Array.from({ length: 41 }, (_, i) => workout(`r${i}`, 'Ride', '2026-07-20T10:00Z'))
+    fetchMock.mockImplementation(async (url: string) => (url === '/api/workouts' ? rides : []))
+    const vm = await mount()
+    vm.currentPage = 3
+    rides = rides.slice(1)
+    await vm.fetchWorkouts()
+    await flushPromises()
+
+    expect(vm.currentPage).toBe(2)
+    expect(vm.paginatedWorkouts).toHaveLength(20)
+  })
+
   it('drops the rows of the old tags when the new ones cannot be loaded', async () => {
     const vm = await mount()
     expect(vm.allWorkouts).toHaveLength(3)
