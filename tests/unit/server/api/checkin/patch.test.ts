@@ -20,7 +20,7 @@ const stored = [
 const patch = async (body: Record<string, unknown>) =>
   (await import('../../../../../server/api/checkin/[id].patch')).default({ body } as any)
 
-describe('PATCH /api/checkin/:id from an editor opened before another device saved', () => {
+describe('PATCH /api/checkin/:id', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(dailyCheckinRepository.findById).mockResolvedValue({
