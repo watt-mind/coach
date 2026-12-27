@@ -1,5 +1,5 @@
 /** History sources of writes the athlete made, as opposed to imports. */
-const ATHLETE_SOURCES = ['manual', 'manual_edit']
+export const ATHLETE_SOURCES = ['manual', 'manual_edit']
 
 /**
  * Raw data of Withings, WHOOP and Garmin. Their keys never occur in an Intervals.icu day, which replaces

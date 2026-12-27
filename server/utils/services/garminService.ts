@@ -970,7 +970,10 @@ export const GarminService = {
         rawJson: { [metric.rawKey]: parts }
       }
       if (!metric.hasSummaryValue(raw ?? null)) {
-        sampleData[metric.field] = Math.round((totals.sum / totals.count) * 10) / 10
+        // Garmin measures oxygen in whole percents. A tenth would move with every part of the day,
+        // and each move drops the stored analysis.
+        const precision = metric.field === 'spO2' ? 1 : 10
+        sampleData[metric.field] = Math.round((totals.sum / totals.count) * precision) / precision
       }
 
       await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin')

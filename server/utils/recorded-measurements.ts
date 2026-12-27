@@ -1,4 +1,5 @@
 import { formatDateUTC, formatUserDate, getUserLocalDate } from './date'
+import { isAthleteWrite } from './wellness-edits'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const CLOCK_SKEW_MS = 5 * 60 * 1000
@@ -38,12 +39,12 @@ export function isRecordedByNow(
     : entry.recordedAt.getTime() <= now.getTime() + CLOCK_SKEW_MS
 }
 
-type DatedMeasurement = { recordedAt: Date; sourceRefType?: string | null }
+type DatedMeasurement = { recordedAt: Date; sourceRefType?: string | null; source?: string }
 
 /**
  * Whether `a` is the newer measurement. A wellness record names a calendar day, so its timestamp
  * does not compare with a time of day: the later day of the athlete wins, and within one day the
- * measurement with a time.
+ * measurement with a time. Of two records of one day, the athlete's own replaces a synced one.
  */
 export function isLaterMeasurement(a: DatedMeasurement, b: DatedMeasurement, timezone: string) {
   // This far apart the days can't be out of order. Finding a local day is slow for a whole history.
@@ -57,6 +58,9 @@ export function isLaterMeasurement(a: DatedMeasurement, b: DatedMeasurement, tim
   if (day(a) !== day(b)) return day(a) > day(b)
   const isDayRecord = a.sourceRefType === 'wellness'
   if (isDayRecord !== (b.sourceRefType === 'wellness')) return !isDayRecord
+  if (isDayRecord && a.recordedAt.getTime() === b.recordedAt.getTime()) {
+    return isAthleteWrite(a.source ?? '') && !isAthleteWrite(b.source ?? '')
+  }
   return a.recordedAt > b.recordedAt
 }
 
