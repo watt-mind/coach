@@ -93,3 +93,12 @@ it('identifies the workout with unresolved units in every language', () => {
     expect(messageFile(language).workout_unresolved, language).toContain('{title}')
   }
 })
+
+it.each(['nutrition_day_updated', 'nutrition_day_created'] as const)(
+  'identifies the affected day in %s',
+  (code) => {
+    for (const language of readdirSync('app/i18n')) {
+      expect(messageFile(language)[code], language).toContain('{date}')
+    }
+  }
+)
