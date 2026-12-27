@@ -126,6 +126,24 @@ describe('the comparison with the plan', () => {
     }
   )
 
+  it.each([{ tss: 95 }, { tss: null, trainingLoad: 95 }])(
+    'goes when the provider corrects the load: %o',
+    async (update) => {
+      await sync(update)
+      expect(discarded()).toHaveLength(1)
+    }
+  )
+
+  it.each([
+    // The load is worked out again after the import
+    { tss: null, trainingLoad: null, trimp: 40 },
+    { tss: null, trainingLoad: 60 },
+    { tss: 60.9 }
+  ])('stays when a repeated sync sends %o', async (update) => {
+    await sync(update)
+    expect(discarded()).toEqual([])
+  })
+
   it('stays when a sync only rounds differently or has no power', async () => {
     await sync({ durationSec: 3601, averageWatts: null, normalizedPower: 208 })
     expect(discarded()).toEqual([])
@@ -159,6 +177,7 @@ describe('the analysis after an import', () => {
     { durationSec: 1800 },
     { averageWatts: 250 },
     { averageHr: 130 },
+    { tss: 95 },
     { type: 'Run' }
   ])('is outdated when the provider sends %o', async (update) => {
     await sync(update)
@@ -175,10 +194,23 @@ describe('the analysis after an import', () => {
   it.each([
     { title: 'Renamed', description: 'Windy' },
     { durationSec: 3601, distanceMeters: 30012.4, averageHr: 151 },
-    { averageWatts: null, normalizedPower: null, averageHr: null }
+    { averageWatts: null, normalizedPower: null, averageHr: null },
+    { tss: null, trainingLoad: 60 }
   ])('stays when the provider sends %o', async (update) => {
     await sync(update)
     expect(prisma.workout.updateManyAndReturn).not.toHaveBeenCalled()
+  })
+
+  it('is marked before the import commits, as a repeated one sees no change', async () => {
+    let isMarkedInside = false
+    vi.mocked(prisma.$transaction).mockImplementationOnce((async (run: any) => {
+      const result = await run(prisma)
+      isMarkedInside = vi.mocked(prisma.workout.updateManyAndReturn).mock.calls.length === 1
+      return result
+    }) as any)
+    await sync({ distanceMeters: 60000 })
+    expect(isMarkedInside).toBe(true)
+    expect(prisma.workout.updateManyAndReturn).toHaveBeenCalledOnce()
   })
 
   it('stays when the athlete corrected the value that the provider sends', async () => {

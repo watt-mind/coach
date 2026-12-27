@@ -185,7 +185,7 @@ export const ingestLiftosaurTask = task({
           }
           const externalId = String(record.id)
 
-          const { saved, existing, haveSetsChanged } = await prisma.$transaction(async (tx) => {
+          const { saved, existing, isAnalysisOutdated } = await prisma.$transaction(async (tx) => {
             // First, as in a merge of copies: that one locks the sets before this workout
             await lockUser(tx, userId)
             // Read under the locks: a correction or another import can have saved it meanwhile
@@ -251,7 +251,14 @@ export const ingestLiftosaurTask = task({
             })
 
             await discardAdherenceIfRemeasured(existing, workout, tx)
-            if (keepStoredSets) return { saved: workout, existing }
+            const isRemeasured = await workoutRepository.markAnalysisOutdatedIfRemeasured(
+              existing,
+              workout,
+              tx
+            )
+            if (keepStoredSets) {
+              return { saved: workout, existing, isAnalysisOutdated: isRemeasured }
+            }
 
             await tx.workoutExercise.deleteMany({ where: { workoutId: workout.id } })
 
@@ -302,9 +309,13 @@ export const ingestLiftosaurTask = task({
               }
             }
             const haveSetsChanged = await discardAdherenceIfSetsChanged(storedSets, workout, tx)
-            return { saved: workout, existing, haveSetsChanged }
+            return {
+              saved: workout,
+              existing,
+              isAnalysisOutdated: isRemeasured || haveSetsChanged
+            }
           }, USER_LOCK_TRANSACTION)
-          await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, saved, haveSetsChanged)
+          if (isAnalysisOutdated) await workoutRepository.announceUpdate(saved)
           loads.record(existing, saved)
 
           if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)

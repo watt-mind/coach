@@ -12,6 +12,7 @@ import { hasEditedTss, isEstimatedTSS, transferredPlanEdits } from '../workout-e
 import { discardAdherenceIfRemeasured, discardPlanAdherence } from '../outdated-adherence'
 import { discardAnalysisOfMissingData, discardResultsOfOldLoad } from '../workout-analysis-result'
 import { refusedEffortFields } from '../power-metrics'
+import { workoutRepository } from '../repositories/workoutRepository'
 import { adaptiveSport } from '../../../shared/adaptive-sports'
 import { sportFamily } from '../../../shared/sport-family'
 import { workoutCadence } from '../../../shared/cadence'
@@ -719,6 +720,38 @@ function leaveOutJoinedSeparations(
   return groups.filter((group) => !leftOut.has(group))
 }
 
+/** The values a merge compares or copies, which an import can replace while it is prepared. */
+const MERGE_INPUT_SELECT = {
+  type: true,
+  date: true,
+  durationSec: true,
+  tssEstimate: true,
+  ...(Object.fromEntries(MERGED_VALUE_FIELDS.map((field) => [field, true])) as Record<
+    (typeof MERGED_VALUE_FIELDS)[number],
+    true
+  >)
+} as const
+
+type MergeInputs = Partial<Pick<Workout, keyof typeof MERGE_INPUT_SELECT>>
+
+/** What is stored now of the values that a workout was read with, where they differ. */
+function newerValues(read: MergeInputs, stored: MergeInputs): MergeInputs {
+  const fields = Object.keys(MERGE_INPUT_SELECT) as Array<keyof MergeInputs>
+  return Object.fromEntries(
+    fields
+      .filter(
+        (field) =>
+          read[field] !== undefined &&
+          stored[field] !== undefined &&
+          read[field]?.valueOf() !== stored[field]?.valueOf()
+      )
+      .map((field) => [field, stored[field]])
+  )
+}
+
+/** How often a merge starts again because an import changed its workouts meanwhile. */
+const MAX_MERGE_ATTEMPTS = 3
+
 /** What a merge decides from and the athlete can change by hand while it is prepared. */
 async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, ids: string[]) {
   const workouts = await db.workout.findMany({
@@ -728,8 +761,7 @@ async function readManualChoices(db: Pick<Prisma.TransactionClient, 'workout'>, 
       plannedWorkoutId: true,
       autoLinkDisabledAt: true,
       manuallyEditedFields: true,
-      tss: true,
-      trainingLoad: true
+      ...MERGE_INPUT_SELECT
     }
   })
   return new Map(workouts.map((w) => [w.id, w]))
@@ -1737,7 +1769,10 @@ export const deduplicationService = {
    * group is skipped so the rest of the batch still merges, and the next run
    * recomputes the group from live rows without the deleted workout.
    */
-  async mergeDuplicateGroup(group: DuplicateGroup): Promise<MergeDuplicateGroupResult> {
+  async mergeDuplicateGroup(
+    group: DuplicateGroup,
+    attempt = 1
+  ): Promise<MergeDuplicateGroupResult> {
     if (group.toDelete.length === 0) return { deletedCount: 0, keptCount: 1 }
 
     const memberIds = [group.bestWorkoutId, ...group.toDelete]
@@ -1830,9 +1865,11 @@ export const deduplicationService = {
         ...Object.fromEntries(refusedEffortFields(w).map((field) => [field, null]))
       }))
 
-    const calculatedTss = duplicatesList.find(
+    const isMergedCopy = (w: any) => w?.isDuplicate && w.duplicateOf === bestWorkout.id
+    const calculatedDonor = duplicatesList.find(
       (w) => w.tss > 0 && !isEstimatedTSS(w) && !cutShortIds.has(w.id)
-    )?.tss
+    )
+    const calculatedTss = calculatedDonor?.tss
     if (
       calculatedTss &&
       !hasEditedTss(bestWorkout) &&
@@ -1858,6 +1895,9 @@ export const deduplicationService = {
     // A provider can empty a value on each sync. Getting it back from a copy that was merged before
     // is no new measurement.
     const measuredBefore = { ...bestWorkout }
+    if (updates.tss === calculatedTss && isMergedCopy(calculatedDonor)) {
+      measuredBefore.tss = calculatedTss
+    }
     for (const field of MERGED_VALUE_FIELDS) {
       if (updates[field]) continue
       if (isLoadEntered && (field === 'tss' || field === 'trainingLoad')) continue
@@ -1886,7 +1926,7 @@ export const deduplicationService = {
             (field === 'averageCadence' || field === 'maxCadence')
               ? workoutCadence(donor, donor[field])
               : donor[field]
-          if (donor.isDuplicate && donor.duplicateOf === bestWorkout.id) {
+          if (isMergedCopy(donor)) {
             measuredBefore[field] = updates[field]
           }
           if (field === 'tss' && isEstimatedTSS(donor)) updates.tssEstimate = donor.tssEstimate
@@ -2022,6 +2062,8 @@ export const deduplicationService = {
     let hasNewStreams = false
     let hasNewExercises = false
     let isStale = false
+    let isOutrun = false
+    let isAnalysisOutdated = false
     try {
       await retryTransactionStart(() =>
         prisma.$transaction(async (tx) => {
@@ -2056,6 +2098,18 @@ export const deduplicationService = {
             if (current && !hasSameChoices(stored, current)) isStale = true
           }
           if (isStale) return
+          // An import can have replaced a value since the group was read
+          isOutrun = false
+          for (const workout of group.workouts) {
+            const stored = currentChoices.get(workout.id)
+            const newer = stored ? newerValues(workout, stored) : {}
+            if (Object.keys(newer).length === 0) continue
+            // They may be no copies anymore
+            if ('type' in newer || 'date' in newer || 'durationSec' in newer) isStale = true
+            Object.assign(workout, newer)
+            isOutrun = true
+          }
+          if (isStale || isOutrun) return
 
           // 1. Update primary workout with merged fields and completeness score.
           //    Kept first so a deleted primary surfaces as P2025 here — see above.
@@ -2210,6 +2264,17 @@ export const deduplicationService = {
           for (const plannedWorkoutId of displacedPlanIds) {
             await resetPlanWithoutActivities(tx, plannedWorkoutId)
           }
+
+          // 9. What describes the workout without the merged values goes with them: the next run
+          //    would no longer see a difference
+          const merged = { ...bestWorkout, ...updates }
+          const isRecorded = hasNewStreams || hasNewExercises
+          if (isRecorded || isPlanReplaced) await discardPlanAdherence(bestWorkout.id, tx)
+          else await discardAdherenceIfRemeasured(measuredBefore, merged, tx)
+          const isLoadReplaced = await discardResultsOfOldLoad(bestWorkout, correctedLoad, tx)
+          isAnalysisOutdated =
+            (await discardAnalysisOfMissingData(measuredBefore, merged, isRecorded, tx)) ||
+            isLoadReplaced
         }, MERGE_TRANSACTION_OPTIONS)
       )
     } catch (error) {
@@ -2236,7 +2301,11 @@ export const deduplicationService = {
       throw error
     }
 
-    if (isStale) return { deletedCount: 0, keptCount: 0, skipped: true }
+    if (isOutrun && !isStale && attempt < MAX_MERGE_ATTEMPTS) {
+      return this.mergeDuplicateGroup(group, attempt + 1)
+    }
+    if (isStale || isOutrun) return { deletedCount: 0, keptCount: 0, skipped: true }
+    if (isAnalysisOutdated) await workoutRepository.announceUpdate(bestWorkout)
 
     // No single part completes a planned triathlon, but all of them, visible from now on, do.
     if (group.wholeCopyIds?.length && !isLinked && !autoLinkDisabledAt && !group.keepWinnerHidden) {
@@ -2250,16 +2319,6 @@ export const deduplicationService = {
       isRebuilt ? clearedMarker : undefined
     )
     await thresholdDetectionService.replaceHiddenRecommendations(bestWorkout.userId, recordHolderId)
-
-    if (hasNewStreams || hasNewExercises || isPlanReplaced) {
-      await discardPlanAdherence(bestWorkout.id)
-    } else await discardAdherenceIfRemeasured(measuredBefore, { ...bestWorkout, ...updates })
-    await discardResultsOfOldLoad(bestWorkout, correctedLoad)
-    await discardAnalysisOfMissingData(
-      measuredBefore,
-      { ...bestWorkout, ...updates },
-      hasNewStreams || hasNewExercises
-    )
 
     const loads = { ...bestWorkout, ...updates }
     if (cutShortIds.size > 0 && !loads.tss && !loads.trainingLoad) {

@@ -39,6 +39,8 @@ describe('saving the answer of an analysis', () => {
       durationSec: 3600,
       averageWatts: 150,
       normalizedPower: null,
+      tss: 60,
+      trainingLoad: null,
       aiAnalysisStatus: 'PROCESSING',
       aiAnalyzedAt: null
     }
@@ -56,6 +58,7 @@ describe('saving the answer of an analysis', () => {
     ['the sport', { type: 'Run' }],
     ['the duration', { durationSec: 1800 }],
     ['the power', { averageWatts: 250 }],
+    ['the load', { tss: 95 }],
     ['a value that was missing', { normalizedPower: 160 }]
   ])('is outdated, without scores, when %s changed', async (_name, change) => {
     Object.assign(db.row, change)
@@ -78,7 +81,8 @@ describe('saving the answer of an analysis', () => {
     ['a first plan is linked', { plannedWorkoutId: null }, {}],
     ['only the spacing of the note changes', {}, { notes: 'Tired  legs\n' }],
     ['a sync corrects the time by seconds', {}, { durationSec: 3604 }],
-    ['a sync rounds the power differently', {}, { averageWatts: 151 }]
+    ['a sync rounds the power differently', {}, { averageWatts: 151 }],
+    ['a sync empties the load until it is worked out again', {}, { tss: null }]
   ])('stays current when %s meanwhile', async (_name, before, change) => {
     Object.assign(read, before)
     Object.assign(db.row, change)

@@ -15,7 +15,7 @@ import type { Prisma, Workout } from '@prisma/client'
 import { sportFamily } from '../../shared/sport-family'
 import { strengthSessionTss } from '../../shared/strength-load'
 import { prisma } from './db'
-import { saveCalculatedLoad } from './calculated-load'
+import { hasSameLoadInputs, saveCalculatedLoad } from './calculated-load'
 import {
   attachStreamToWorkout,
   type NormalizedStream
@@ -284,7 +284,8 @@ function hasFileWithoutLoad(
 
 /**
  * Works out a TSS of our own again after its inputs changed. Only when `isDerivedTSS` held before
- * the change. A load that was entered or cleared since then stays.
+ * the change, and after marking the old load as an estimate. A load that was entered, cleared or
+ * imported since then stays.
  */
 export async function recalculateDerivedTSS(
   workoutId: string,
@@ -302,13 +303,11 @@ export async function recalculateDerivedTSS(
         method: 'Entered by the athlete'
       }
     }
-    // Another request has worked it out from the same values, or a provider sent one.
+    // Callers mark the old load as an estimate, so any other one was sent by a provider since. Or
+    // another request has worked it out from the same values.
     const isSettled =
-      previous !== null &&
-      previous.tss !== workout.tss &&
-      previous.durationSec === workout.durationSec &&
-      previous.type === workout.type &&
-      previous.date.getTime() === workout.date.getTime()
+      !isEstimatedTSS(workout) ||
+      (previous !== null && previous.tss !== workout.tss && hasSameLoadInputs(previous, workout))
     if (workout.tss === null || isSettled) {
       return {
         tss: workout.tss,
