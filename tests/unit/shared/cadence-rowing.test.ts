@@ -34,3 +34,11 @@ it.each(['Walk', 'Hike', 'Treadmill walk'])(
     }
   }
 )
+
+it('keeps the steps already doubled on a FIT-first Garmin walk', () => {
+  const fit = { type: 'Walk', source: 'fit_file', averageCadence: 35, maxCadence: 40 }
+  const averageCadence = workoutCadence(fit, fit.averageCadence)
+  expect(averageCadence).toBe(70)
+  const stored = { ...fit, source: 'garmin', averageCadence, maxCadence: 80 }
+  expect(workoutCadence(stored, averageCadence)).toBe(70)
+})

@@ -79,6 +79,7 @@ type CadenceSummary = {
 /** Whether the summary values of an activity count one foot (2) or already both (1). */
 export function workoutCadenceScale(workout: CadenceSummary, value?: number | null): 1 | 2 {
   const walking = isWalking(workout.type)
+  if (walking && workout.source === 'garmin') return 1
   if (!walking && !isRunningCadenceFamily(workout.type)) return 1
   // A maximum below the average: the average counts both feet, the maximum comes from the file.
   if (value && value === workout.maxCadence && value < (workout.averageCadence ?? 0)) return 2
