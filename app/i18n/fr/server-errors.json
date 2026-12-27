@@ -42,6 +42,7 @@
   "chat_interrupted_retries": "La réponse a été interrompue et n’a pas pu être reprise.",
   "chat_draft_replaced": "Ce brouillon a été remplacé par un plus récent. Utilisez le plus récent.",
   "chat_approval_outdated": "Les données concernées ont été modifiées après la préparation. Rien n'a été enregistré. Vérifiez les données actuelles et redemandez la modification.",
+  "chat_approval_unchecked": "Les données actuelles n'ont pas pu être lues lors de la préparation et ne peuvent donc pas être vérifiées maintenant. Rien n'a été enregistré. Redemandez la modification.",
   "chat_change_declined": "Annulé. Rien n’a été modifié.",
   "chat_tool_done": "C’est fait : {tool}.",
   "chat_tool_done_named": "C’est fait : {tool} ({name}).",

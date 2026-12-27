@@ -42,6 +42,7 @@
   "chat_interrupted_retries": "Die Antwort wurde unterbrochen und konnte nicht wiederhergestellt werden.",
   "chat_draft_replaced": "Dieser Entwurf wurde durch einen neueren ersetzt. Verwende den neueren Entwurf.",
   "chat_approval_outdated": "Die betroffenen Daten wurden nach der Vorbereitung geändert. Es wurde nichts gespeichert. Prüfe die aktuellen Daten und bitte erneut um die Änderung.",
+  "chat_approval_unchecked": "Die aktuellen Daten konnten bei der Vorbereitung nicht gelesen werden und lassen sich daher jetzt nicht prüfen. Es wurde nichts gespeichert. Bitte erneut um die Änderung.",
   "chat_change_declined": "Abgebrochen. Es wurde nichts geändert.",
   "chat_tool_done": "Erledigt: {tool}.",
   "chat_tool_done_named": "Erledigt: {tool} ({name}).",

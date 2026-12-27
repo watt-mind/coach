@@ -42,6 +42,7 @@
   "chat_interrupted_retries": "Het antwoord is onderbroken en kon niet worden hersteld.",
   "chat_draft_replaced": "Dit concept is vervangen door een nieuwer concept. Gebruik het nieuwere.",
   "chat_approval_outdated": "De gegevens waarop dit van toepassing is, zijn na de voorbereiding gewijzigd. Er is niets opgeslagen. Controleer de huidige gegevens en vraag opnieuw om de wijziging.",
+  "chat_approval_unchecked": "De huidige gegevens konden bij de voorbereiding niet worden gelezen en kunnen nu dus niet worden gecontroleerd. Er is niets opgeslagen. Vraag opnieuw om de wijziging.",
   "chat_change_declined": "Geannuleerd. Er is niets gewijzigd.",
   "chat_tool_done": "Klaar: {tool}.",
   "chat_tool_done_named": "Klaar: {tool} ({name}).",

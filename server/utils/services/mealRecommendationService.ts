@@ -3,6 +3,7 @@ import { bodyMetricResolver } from './bodyMetricResolver'
 import { metabolicService } from './metabolicService'
 import { generateStructuredAnalysis } from '../gemini'
 import { logger } from '@trigger.dev/sdk/v3'
+import { windowWorkoutIds } from '../../../shared/window-keys'
 import { dietaryConstraintValues, mealNamesExcludedFood } from '../nutrition/dietary-constraints'
 
 export interface MealRecommendationOptions {
@@ -406,6 +407,12 @@ export const mealRecommendationService = {
       }
       const found = findWindow(targetContext, windowType)
       const windowKey: string | undefined = found?.windowKey
+      const plannedWorkoutIds = windowWorkoutIds(found)
+      const offeredWindow = {
+        windowKey,
+        // The key can pass to another session before a meal is saved
+        ...(plannedWorkoutIds.length > 0 && { plannedWorkoutIds })
+      }
       const window = windowKey ?? windowType
 
       // With targets of its own the caller needs nothing from the window but its type
@@ -494,7 +501,7 @@ export const mealRecommendationService = {
           return {
             recommendationId: recommendation.id,
             runId: runId || null,
-            windowKey,
+            ...offeredWindow,
             ...result
           }
         }
@@ -518,7 +525,7 @@ export const mealRecommendationService = {
       return {
         recommendationId: recommendation.id,
         runId: runId || null,
-        windowKey,
+        ...offeredWindow,
         ...llmResult
       }
     } catch (error) {

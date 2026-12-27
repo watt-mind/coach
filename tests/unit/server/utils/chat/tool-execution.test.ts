@@ -281,3 +281,30 @@ describe('repeats and approvals of a stored turn', () => {
     expect(execute).toHaveBeenCalledTimes(1)
   })
 })
+
+it('creates a sport profile once when the same request is repeated', async () => {
+  db.rows.length = 0
+  execute.mockReset().mockResolvedValue({ success: true })
+  const tools = wrapChatToolsForExecution(
+    { update_sport_settings: { execute } },
+    { turnId: 'turn-1', lineageId: 'lineage-1' }
+  )
+  for (const [toolCallId, args] of [
+    ['a', { name: 'Cycling', ftp: 250 }],
+    ['b', { name: 'Running', lthr: 170 }],
+    ['c', { name: 'Cycling', ftp: 250 }],
+    ['d', { id: 'p', ftp: 200 }],
+    ['e', { id: 'p', ftp: 210 }],
+    ['f', { id: 'p', ftp: 200 }]
+  ] as const) {
+    await tools.update_sport_settings!.execute!(args, { toolCallId })
+  }
+
+  expect(execute.mock.calls.map(([args]) => args.name ?? args.ftp)).toEqual([
+    'Cycling',
+    'Running',
+    200,
+    210,
+    200
+  ])
+})

@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { nutritionRepository } from '../../../../../server/utils/repositories/nutritionRepository'
+
 import {
   pinApprovalTargets,
+  refuseChangedRecord,
   refuseChangedTarget,
   runBesideOtherApprovals
 } from '../../../../../server/utils/chat/approval-pins'
@@ -97,6 +100,11 @@ describe('approvals that are given after the data changed', () => {
       () => (db.meals = [dinner({ status: 'DONE' })])
     ],
     [
+      'lock_meal_to_plan',
+      { date, window_type: 'DAILY_BASE:dinner', meal: {} },
+      () => (db.meals = [dinner({ mealJson: { title: 'Pasta', savedAt: '2026-12-01T09:00Z' } })])
+    ],
+    [
       'delete_nutrition_item',
       { date, meal_type: 'breakfast' },
       () => (db.day = { breakfast: [banana, { id: 'food-2', name: 'Oatmeal' }] })
@@ -185,6 +193,66 @@ describe('approvals that are given after the data changed', () => {
   ])('runs %s %j when something else changed', async (toolName, args, change) => {
     await expect(isRefusedAfter(toolName, args, change)).resolves.toBe(false)
   })
+
+  const clearBreakfast = {
+    toolCallId: 'c',
+    toolName: 'delete_nutrition_item',
+    args: { date, meal_type: 'breakfast' }
+  }
+
+  it('checks the day as it is read for the write', async () => {
+    const [approval] = await pinApprovalTargets('user-1', [clearBreakfast])
+
+    expect(refuseChangedRecord(approval!, db.day)).toBeNull()
+    expect(refuseChangedRecord(approval!, { ...db.day, breakfast: [oats] })).toMatchObject({
+      success: false
+    })
+    expect(refuseChangedRecord(clearBreakfast, { breakfast: [] })).toBeNull()
+  })
+
+  it('refuses an action whose target could not be read when it was prepared', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const read = vi.spyOn(nutritionRepository, 'getByDate')
+    try {
+      read.mockRejectedValueOnce(new Error('down')).mockRejectedValueOnce(new Error('down'))
+      const [approval] = await pinApprovalTargets('user-1', [clearBreakfast])
+      await expect(refuseChangedTarget('user-1', approval!)).resolves.toMatchObject({
+        success: false
+      })
+
+      read.mockRejectedValueOnce(new Error('down'))
+      const [second] = await pinApprovalTargets('user-1', [clearBreakfast])
+      await expect(refuseChangedTarget('user-1', second!)).resolves.toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('keeps the session of the window that a meal was prepared for', async () => {
+    db.day = {
+      fuelingPlan: {
+        windows: ['a', 'b'].map((id, index) => ({
+          type: 'PRE_WORKOUT',
+          windowKey: `PRE_WORKOUT#${index + 1}`,
+          plannedWorkoutIds: [id]
+        }))
+      }
+    }
+    const lock = (args: any) => ({
+      toolName: 'lock_meal_to_plan',
+      args: { date, window_type: 'PRE_WORKOUT#2', meal: {}, ...args }
+    })
+
+    const [second, bare, named] = await pinApprovalTargets('user-1', [
+      lock({}),
+      lock({ window_type: 'PRE_WORKOUT' }),
+      lock({ planned_workout_ids: ['b'] })
+    ])
+    expect(second!.plannedWorkoutIds).toEqual(['b'])
+    expect(bare!.plannedWorkoutIds).toEqual(['a'])
+    expect(named!.plannedWorkoutIds).toBeUndefined()
+  })
+
   describe('several approvals of one answer', () => {
     const lock = (toolCallId: string, window_type: string) => ({
       toolCallId,

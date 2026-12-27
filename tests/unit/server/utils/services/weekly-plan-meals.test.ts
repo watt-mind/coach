@@ -618,6 +618,14 @@ describe('locking a meal', () => {
       expect(titles()).toEqual([['DAILY_BASE:lunch', 'New']])
     })
 
+    it('keeps another portion that was chosen since under the same title', async () => {
+      live([lunch])
+      const options = { seenMeals: [{ ...seen(savedMeal(lunch)), savedAt: null }] }
+      state.meals[0].mealJson.savedAt = '2026-01-01T08:00:00.000Z'
+      await expect(lock('DAILY_BASE:lunch', {}, options)).rejects.toMatchObject({ statusCode: 409 })
+      expect(titles()).toEqual([['DAILY_BASE:lunch', 'Chosen']])
+    })
+
     it('does not give a meal to the ride that took over the key of a moved one', async () => {
       live([session('PRE_WORKOUT', '1', 'afternoon', 14)])
       await expect(
@@ -633,6 +641,36 @@ describe('locking a meal', () => {
         { windowType: 'PRE_WORKOUT#1', targetJson: { plannedWorkoutIds: ['afternoon'] } }
       ])
     })
+  })
+
+  it('stores the targets of the window with a new meal, not those of the meal', async () => {
+    live([slot('Lunch', 12, 75)])
+    await lock('DAILY_BASE:lunch', { totals: { carbs: 45, protein: 5, kcal: 200 } })
+    expect(state.meals[0]).toMatchObject({
+      targetJson: { carbs: 75 },
+      mealJson: { totals: { carbs: 45 } }
+    })
+  })
+
+  it('checks an approved meal against the plan it is written to', async () => {
+    const lunch = slot('Lunch', 12)
+    live([lunch])
+    const refuseIfChanged = (plan: any) => (plan?.meals?.length ? { error: 'Changed.' } : null)
+
+    // Chosen between the check and the write
+    state.interfere = () => savedMeal(lunch)
+    await expect(lock('DAILY_BASE:lunch', {}, { refuseIfChanged })).rejects.toMatchObject({
+      statusCode: 409
+    })
+    await expect(lock('DAILY_BASE:lunch', {}, { refuseIfChanged })).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Changed.'
+    })
+    expect(titles()).toEqual([['DAILY_BASE:lunch', 'Chosen']])
+
+    state.meals.length = 0
+    await lock('DAILY_BASE:lunch', {}, { refuseIfChanged })
+    expect(titles()).toEqual([['DAILY_BASE:lunch', 'New']])
   })
 
   it('refuses a daily meal without its slot, except on a day with one slot', async () => {
@@ -689,6 +727,16 @@ describe('locking a meal', () => {
   })
 })
 
+it('refuses a draft that ends before it starts', async () => {
+  await expect(
+    nutritionPlanService.generateDraftPlan(
+      'user-1',
+      new Date('2026-01-10T00:00:00.000Z'),
+      new Date('2026-01-08T00:00:00.000Z')
+    )
+  ).rejects.toMatchObject({ statusCode: 400 })
+})
+
 describe('changing a saved meal', () => {
   const swapFood = () => {
     state.meals[0].mealJson = { title: 'Swapped' }
@@ -741,6 +789,26 @@ describe('changing a saved meal', () => {
       expect(state.meals[0]).toMatchObject({ status: 'DONE' })
     }
   )
+
+  it('does not unlock another portion that was saved under the same title', async () => {
+    const { id } = savedMeal(slot('Lunch', 12))
+    const portion = { title: 'Chosen', totals: { carbs: 90 } }
+    await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal: portion })
+    const { savedAt } = state.meals[0].mealJson
+    const unlock = (mealSavedAt: string | null) =>
+      nutritionPlanService.updatePlanMealStatus('user-1', id, 'unlock', {
+        mealTitle: 'Chosen',
+        mealStatus: 'PLANNED',
+        mealSavedAt
+      })
+
+    await expect(unlock(null)).rejects.toMatchObject({ statusCode: 409 })
+    expect(state.meals).toHaveLength(1)
+    // New targets do not make it another meal
+    Object.assign(state.meals[0], { targetJson: { carbs: 80 }, updatedAt: new Date(5) })
+    await unlock(savedAt)
+    expect(state.meals).toEqual([])
+  })
 
   it('completes a meal that is completed already, and unlocks one for an older client', async () => {
     const { id } = savedMeal(slot('Lunch', 12), { status: 'DONE' })
