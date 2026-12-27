@@ -574,6 +574,33 @@ describe('GET /api/calendar threshold milestones', () => {
     ])
   })
 
+  it('does not judge half a ride against the whole plan when the other recording falls outside the view', async () => {
+    const handler = await getHandler()
+    const date = new Date('2026-02-01')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      {
+        id: 'first',
+        type: 'Ride',
+        date,
+        durationSec: 1800,
+        plannedWorkoutId: 'plan',
+        plannedWorkout: {
+          id: 'plan',
+          type: 'Ride',
+          date,
+          durationSec: 3600,
+          _count: { completedWorkouts: 2 }
+        }
+      }
+    ] as any)
+    const result = await handler({
+      query: { startDate: '2026-02-01', endDate: '2026-02-01' }
+    } as any)
+    expect(result.activities).toContainEqual(
+      expect.objectContaining({ id: 'first', sharesPlan: true })
+    )
+  })
+
   it('counts the plan of a moved workout on the day of the plan', async () => {
     const handler = await getHandler()
     vi.mocked(workoutRepository.getForUser).mockResolvedValue([

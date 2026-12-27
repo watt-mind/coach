@@ -220,6 +220,7 @@ export async function getCalendarDataForUser(
         plannedWorkoutId: true,
         plannedWorkout: {
           select: {
+            _count: { select: { completedWorkouts: { where: { isDuplicate: false } } } },
             id: true,
             date: true,
             title: true,
@@ -709,10 +710,7 @@ export async function getCalendarDataForUser(
       gearId: w.gearId,
       hasStreams: workoutsWithStreams.has(w.id),
       plannedWorkoutId: w.plannedWorkoutId,
-      sharesPlan: workouts.some(
-        (other) =>
-          w.plannedWorkoutId && other !== w && other.plannedWorkoutId === w.plannedWorkoutId
-      ),
+      sharesPlan: (linkedPlan?._count?.completedWorkouts ?? 0) > 1,
       linkedPlannedWorkout: linkedPlan
         ? {
             id: linkedPlan.id,
