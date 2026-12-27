@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { assertRenderableStructure } from '../../../server/utils/structured-workout-validation'
 import {
+  buildCompactZoneDefinitions,
   buildCorrectiveStructureRetryPrompt,
   buildDurationRetryFeedback,
   buildLegacyStructureInstructions,
@@ -295,4 +296,19 @@ it.each(['WheelchairPushRun', 'Swimrun'])('keeps running instructions out of %s'
     steadyTargetStyleRule: ''
   })
   expect(rules).not.toContain('FOR RUNNING')
+})
+
+it.each([
+  ['Swim', 1, '1:40/100m'],
+  ['TrailRun', 3.335, '5:00/km']
+] as const)('writes the threshold pace of %s in its sport unit', (workoutType, speed, pace) => {
+  const zones = buildCompactZoneDefinitions({
+    workoutType,
+    sportSettings: { thresholdPace: speed },
+    primaryMetric: 'pace',
+    loadPreference: 'PACE',
+    ftp: 0,
+    lthr: 0
+  })
+  expect(zones).toContain(pace)
 })

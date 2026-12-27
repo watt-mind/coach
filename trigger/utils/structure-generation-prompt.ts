@@ -1,3 +1,5 @@
+import { swimPaceText } from '../../shared/swim-pace'
+import { formatPromptPace } from '../../server/utils/ai-prompt-format'
 import { sportFamily } from '../../shared/sport-family'
 import type { LlmTrackingContext } from '../../server/utils/gemini'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
@@ -182,13 +184,11 @@ export function buildCompactZoneDefinitions(params: {
     const metersPerSecond = Number(sportSettings.thresholdPace)
     if (metersPerSecond > 0) {
       const secondsPerKm = 1000 / metersPerSecond
-      const minutes = Math.floor(secondsPerKm / 60)
-      const seconds = Math.round(secondsPerKm % 60)
-      parts.push(
-        `Reference Threshold Pace: ${metersPerSecond} m/s (${minutes}:${seconds
-          .toString()
-          .padStart(2, '0')}/km)`
-      )
+      const pace =
+        sportFamily(workoutType) === 'Swim'
+          ? swimPaceText(secondsPerKm)
+          : formatPromptPace(secondsPerKm)
+      parts.push(`Reference Threshold Pace: ${metersPerSecond} m/s (${pace})`)
     }
   }
   parts.push(`Preferred Load Metric: ${loadPreference}`)
