@@ -407,7 +407,7 @@ export function sanitizeSharedTrainingPlan(plan: Record<string, unknown>) {
               const workouts = Array.isArray(weekRecord.workouts)
                 ? weekRecord.workouts.map((workout) =>
                     workout && typeof workout === 'object'
-                      ? sanitizeSharedPlanWorkout(workout as Record<string, unknown>)
+                      ? sanitizePublicPlanWorkout(workout as Record<string, unknown>)
                       : workout
                   )
                 : weekRecord.workouts

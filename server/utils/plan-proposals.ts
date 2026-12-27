@@ -2,6 +2,7 @@ import type { PlannedWorkout, PlanProposal, Prisma } from '@prisma/client'
 import { createError, isError } from 'h3'
 import { isUnwellEvent } from '../../shared/journey-events'
 import { getStressScore, WORKOUT_LOAD_SELECT } from '../../shared/training-load'
+import { isActivitySyncFailing } from './activity-source-status'
 import { getCalendarNoteDisplayEndDate } from './calendar-notes'
 import {
   formatDateUTC,
@@ -123,6 +124,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
     })
   ])
 
+  const activitySyncFailed = await isActivitySyncFailing(userId, now)
+
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
   const startOfToday = getStartOfDaysAgoUTC(timezone, 0, now)
   const weekStart = getStartOfDaysAgoUTC(timezone, PAST_DAYS, now)
@@ -151,6 +154,8 @@ async function loadProposalInputs(userId: string, timezone: string, now: Date) {
   return {
     today,
     planSessions: planned.flatMap(({ trainingWeek, ...session }) => {
+      // It may be done, but not imported yet.
+      if (activitySyncFailed && session.date < today) return []
       const plan = trainingWeek?.block.plan
       return plan?.status === 'ACTIVE' && !plan.isTemplate
         ? [{ ...session, weekEnd: trainingWeek!.endDate }]

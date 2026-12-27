@@ -803,6 +803,16 @@ describe('recommendTodayActivityTask', () => {
       expect(sendExpoPushToUser).toHaveBeenCalledOnce()
     })
 
+    it('dates the advice when its data was read, not when it is finished', async () => {
+      answer('Tired')
+      const createdAt = new Date('2026-03-10T06:00:00.000Z')
+      renewal.noteRunInputs.mockResolvedValueOnce(createdAt)
+      await start()
+      expect(activityRecommendationCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'run-1', createdAt })
+      )
+    })
+
     it('gives back what an attempt used that died before it saved', async () => {
       answer('Tired')
       await start({}, { number: 1, isRestart: true })

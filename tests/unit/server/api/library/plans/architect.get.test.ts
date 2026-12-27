@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveWorkoutChartSportSettings } from '../../../../../../app/utils/workoutChartContext'
 
 const { getServerSessionMock, findFirstMock, teamMemberFindManyMock } = vi.hoisted(() => ({
   getServerSessionMock: vi.fn(),
@@ -153,5 +154,36 @@ describe('GET /api/library/plans/[id]/architect readability', () => {
     expect(active.blocks[0].weeks[0].workouts[0].dayIndex).toBe(2)
     expect(active.revision).toEqual(expect.any(String))
     expect((await read(true)).blocks[0].weeks[0].workouts[0].dayIndex).toBe(0)
+  })
+
+  it("sends what the charts of someone else's plan need, without the captured settings", async () => {
+    getServerSessionMock.mockResolvedValue({ user: { id: 'viewer-1' } })
+    const pace = { ranges: [{ min: 2, max: 3 }], thresholdMps: 4 }
+    const structuredWorkout = {
+      steps: [{ pace: { value: 3, units: 'm/s' } }],
+      zoneProfileSnapshot: { pace }
+    }
+    findFirstMock.mockResolvedValue({
+      id: 'plan-1',
+      userId: 'author-1',
+      isTemplate: true,
+      visibility: 'PUBLIC',
+      accessState: 'FREE',
+      sampleWeeks: [],
+      blocks: [
+        {
+          weeks: [{ id: 'w1', workouts: [{ id: 'wo1', type: 'Run', date: 0, structuredWorkout }] }]
+        }
+      ]
+    })
+    const { default: handler } =
+      await import('../../../../../../server/api/library/plans/[id]/architect.get')
+    const [shown] = (await handler({} as any)).blocks[0].weeks[0].workouts
+
+    expect(shown.structuredWorkout).not.toHaveProperty('zoneProfileSnapshot')
+    expect(resolveWorkoutChartSportSettings(shown)).toMatchObject({
+      thresholdPace: 4,
+      paceZones: pace.ranges
+    })
   })
 })

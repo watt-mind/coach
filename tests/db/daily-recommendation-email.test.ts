@@ -486,6 +486,19 @@ describe('what the job sends or starts', () => {
 
     it.each<[string, (id: string) => Promise<unknown>]>([
       ['an illness', fallIll],
+      [
+        'an illness in a plain note',
+        (userId) =>
+          prisma.calendarNote.create({
+            data: {
+              userId,
+              title: 'Sick today',
+              category: 'NOTE',
+              externalId: 'plain',
+              startDate: today
+            }
+          })
+      ],
       ['a session moved to another day', (id) => plan(id, { date: new Date('2026-11-11') })],
       ['another session', (id) => plan(id, { title: 'Easy', durationSec: 1800, tss: 20 })],
       ['a skipped session', (id) => plan(id, { completionStatus: 'SKIPPED' })]
@@ -508,6 +521,19 @@ describe('what the job sends or starts', () => {
 
     it.each<[string, (id: string) => Promise<unknown>]>([
       ['a session that is done', (id) => plan(id, { completed: true })],
+      [
+        'an errand in the calendar',
+        (userId) =>
+          prisma.calendarNote.create({
+            data: {
+              userId,
+              title: 'Dentist at 9, will be late',
+              category: 'NOTE',
+              externalId: 'dentist',
+              startDate: today
+            }
+          })
+      ],
       ['generated steps', (id) => plan(id, { description: '- 60m', tss: 95 })],
       [
         'new recovery values',

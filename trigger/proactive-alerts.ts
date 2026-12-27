@@ -2,6 +2,7 @@ import './init'
 import { logger, task } from '@trigger.dev/sdk/v3'
 import { isUnwellEvent } from '../shared/journey-events'
 import { WORKOUT_LOAD_SELECT } from '../shared/training-load'
+import { isActivitySyncFailing } from '../server/utils/activity-source-status'
 import { getCalendarNoteDisplayEndDate } from '../server/utils/calendar-notes'
 import { coachNotice } from '../server/utils/coach-notices'
 import {
@@ -13,7 +14,6 @@ import {
 } from '../server/utils/date'
 import { prisma } from '../server/utils/db'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
-import { shouldIngestActivities } from '../server/utils/integration-settings'
 import { createUserNotification } from '../server/utils/notifications'
 import {
   findProactiveAlerts,
@@ -35,8 +35,6 @@ const LOCAL_HOURS = ['09', '10', '11']
 const REPEAT_DAYS = 7
 const MAX_ALERTS_PER_WEEK = 3
 const DAY_OFF_CATEGORIES = ['SICK', 'INJURED', 'HOLIDAY']
-/** A connection that has not imported for longer was given up, and others bring the activities. */
-const FAILED_SOURCE_DAYS = 30
 
 const LOOKS: Record<ProactiveAlert['kind'], { icon: string; link: string }> = {
   hrv: { icon: 'i-ph-heartbeat-bold', link: '/today' },
@@ -51,7 +49,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   const today = getUserLocalDate(timezone, now)
   const firstLoadDay = daysBefore(today, LOAD_DAYS)
   const weekStart = daysBefore(today, SESSION_DAYS)
-  const [initial, wellness, openSessions, workouts, notes, journeyEvents, sources] =
+  const [initial, wellness, openSessions, workouts, notes, journeyEvents, activitySyncFailed] =
     await Promise.all([
       getInitialPMCValues(userId, firstLoadDay, undefined, { timezone }),
       prisma.wellness.findMany({
@@ -101,17 +99,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
         },
         select: { timestamp: true, category: true, eventType: true }
       }),
-      prisma.integration.findMany({
-        where: {
-          userId,
-          // It has no activities.
-          provider: { not: 'ultrahuman' },
-          lastSyncAt: { gte: daysBefore(now, FAILED_SOURCE_DAYS) },
-          // A retry that runs right now keeps the error of the last one.
-          OR: [{ syncStatus: 'FAILED' }, { syncStatus: 'SYNCING', errorMessage: { not: null } }]
-        },
-        select: { provider: true, ingestWorkouts: true, settings: true }
-      })
+      isActivitySyncFailing(userId, now)
     ])
   const localDay = ({ date }: { date: Date }) => getTimestampDateKey(date, timezone)
   const loads = await calculatePMCForDateRange(
@@ -126,9 +114,7 @@ async function loadInputs(userId: string, timezone: string, now: Date) {
   return {
     today,
     loads,
-    activitySyncFailed: sources.some(({ provider, ingestWorkouts, settings }) =>
-      shouldIngestActivities(provider, ingestWorkouts, settings as Record<string, unknown> | null)
-    ),
+    activitySyncFailed,
     wellness,
     openSessions,
     trainedDays: new Set(workouts.map(localDay)),

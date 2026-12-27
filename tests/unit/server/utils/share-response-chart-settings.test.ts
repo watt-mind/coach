@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { sanitizePublicPlanWorkout } from '../../../../server/utils/share-response'
+import {
+  sanitizePublicPlanWorkout,
+  sanitizeSharedTrainingPlan
+} from '../../../../server/utils/share-response'
 import { resolveWorkoutChartSportSettings } from '../../../../app/utils/workoutChartContext'
 
 const snapshot = {
@@ -63,5 +66,16 @@ describe('a public plan workout without the captured zones', () => {
     const shown = sanitizePublicPlanWorkout(workout([{ power: { value: 0.8 } }]))
 
     expect(shown).not.toHaveProperty('chartThresholds')
+  })
+
+  it('sends them with a shared plan too', () => {
+    const shown: any = sanitizeSharedTrainingPlan({
+      blocks: [{ weeks: [{ workouts: [workout([{ pace: { value: 3, units: 'm/s' } }])] }] }]
+    })
+
+    expect(shown.blocks[0].weeks[0].workouts[0].chartThresholds).toEqual({
+      thresholdPace: 4,
+      paceZones: snapshot.pace.ranges
+    })
   })
 })
