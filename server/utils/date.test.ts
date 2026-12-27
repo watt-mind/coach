@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
+  buildZonedDateTimeFromUtcDate,
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
@@ -168,5 +169,15 @@ describe('week days and offsets (CW-1496)', () => {
       if (serverZone === undefined) delete process.env.TZ
       else process.env.TZ = serverZone
     }
+  })
+})
+
+describe('a Los Angeles host on the US clock change', () => {
+  const timezone = 'Europe/Budapest'
+  const instant = new Date('2027-03-14T01:30Z')
+
+  it('preserves the entered time when building a scheduled instant', () => {
+    const day = new Date('2027-03-14')
+    expect(buildZonedDateTimeFromUtcDate(day, '02:30', timezone)).toEqual(instant)
   })
 })

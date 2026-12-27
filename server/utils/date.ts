@@ -396,12 +396,12 @@ export function buildZonedDateTimeFromUtcDate(
   const dateStr = formatDateUTC(date, 'yyyy-MM-dd')
   const hh = String(hour).padStart(2, '0')
   const mm = String(minute).padStart(2, '0')
-  const localDate = new Date(`${dateStr}T${hh}:${mm}:00`)
+  const localDate = `${dateStr}T${hh}:${mm}:00`
 
   try {
     return fromZonedTime(localDate, timezone)
   } catch (e) {
-    return localDate
+    return new Date(localDate)
   }
 }
 
