@@ -29,6 +29,7 @@ import {
   loadInterruptions,
   namesDay
 } from '../server/utils/plans/interruptions'
+import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
 import { namedWorkoutSport } from '../shared/workout-support-matrix'
 import {
@@ -325,6 +326,9 @@ type Settleable = {
 const isCompleted = (w: Settleable) =>
   Boolean(w.completed || w.completionStatus === 'COMPLETED' || w.completedWorkouts?.length)
 const isSettled = (w: Settleable) => isCompleted(w) || w.completionStatus === 'SKIPPED'
+/** A note can be completed too, but it takes no training day. */
+const isSettledSession = (w: Settleable & Parameters<typeof isPlannedNote>[0]) =>
+  isSettled(w) && !isPlannedNote(w)
 const daysOf = (workouts: Array<{ date: Date }>) =>
   new Set(workouts.map((w) => formatDateUTC(w.date)))
 
@@ -586,14 +590,21 @@ export async function runGenerateWeeklyPlan(payload: {
   // A workout that the athlete completed or skipped is never replaced, so its day gets nothing new.
   // Other workouts of that day stay as well, because nothing would take their place.
   type ExistingWorkout = (typeof existingPlannedWorkouts)[number]
-  const settledDays = daysOf(existingPlannedWorkouts.filter(isSettled))
+  const settledDays = daysOf(existingPlannedWorkouts.filter(isSettledSession))
   const isAnchored = (w: ExistingWorkout) => {
     const date = formatDateUTC(w.date)
-    return date < firstPlannedDay || settledDays.has(date) || !!anchorWorkoutIds?.includes(w.id)
+    return (
+      date < firstPlannedDay ||
+      settledDays.has(date) ||
+      isSettled(w) ||
+      !!anchorWorkoutIds?.includes(w.id)
+    )
   }
   const isNotDone = (w: ExistingWorkout) =>
     !isCompleted(w) && (w.completionStatus === 'SKIPPED' || formatDateUTC(w.date) < firstPlannedDay)
   const anchoredWorkouts = existingPlannedWorkouts.filter(isAnchored)
+  // A note stays as well, but it is no session: its day can get one.
+  const anchoredSessions = anchoredWorkouts.filter((w) => !isPlannedNote(w))
   const contextWorkouts = existingPlannedWorkouts.filter((w) => !isAnchored(w))
 
   logger.log('Workouts classified', {
@@ -661,14 +672,14 @@ export async function runGenerateWeeklyPlan(payload: {
     return `- ${formatDateUTC(w.date)}: ${title} (${type}, ${Math.round((seconds || 0) / 60)}min, ${loadText})${replaced}`
   }
   const otherWorkouts = recentWorkouts.filter(
-    (w) => !anchoredWorkouts.some(({ id }) => id === w.plannedWorkoutId)
+    (w) => !anchoredSessions.some(({ id }) => id === w.plannedWorkoutId)
   )
   const extraThisWeek = otherWorkouts.filter(
     (w) => w.date >= alignedWeekStart && w.date <= alignedWeekEndUTC
   )
   const earlierWorkouts = otherWorkouts.filter((w) => !extraThisWeek.includes(w))
   const hasUnmeasuredLoad = [
-    ...anchoredWorkouts.flatMap((w) => w.completedWorkouts ?? []),
+    ...anchoredSessions.flatMap((w) => w.completedWorkouts ?? []),
     ...extraThisWeek
   ].some((workout) => getEffectiveTss(workout) === null)
   const describeWorkout = (w: (typeof recentWorkouts)[number]) =>
@@ -803,7 +814,7 @@ CONTEXT FROM MASTER PLAN:
   ).filter((date) => date >= firstPlannedDay)
   const restDays = plannedDays.filter((date) => isWithin(date, restWeeks))
   // Nothing new goes on the days of a race. A locked workout there stays in the plan.
-  const anchoredDays = daysOf(anchoredWorkouts)
+  const anchoredDays = daysOf(anchoredSessions)
   const eventDays = await loadEventDays(prisma, userId, calendarStart, calendarEnd)
   const raceDays = plannedDays.filter((date) => eventDays.has(date))
   // Nor on a day of illness or injury, or one without training time that the athlete did not name.
@@ -982,8 +993,8 @@ ${userInstructions ? `"${userInstructions}"\n\nFollow these instructions above e
 
 LOCKED/ANCHOR WORKOUTS (DO NOT CHANGE OR REPLACE):
 ${
-  anchoredWorkouts.length > 0
-    ? anchoredWorkouts
+  anchoredSessions.length > 0
+    ? anchoredSessions
         .map(
           (w) =>
             `${describeAnchor(w)} - ${isNotDone(w) ? 'NOT DONE. It adds no load; leave it out of your plan.' : 'KEEP THIS.'}`
@@ -1011,7 +1022,7 @@ ${extraThisWeek.map((w) => `- ${describeWorkout(w)}`).join('\n')}
 
 `
     : ''
-}RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredWorkouts.some(isCompleted) ? ', without this week' : ''}):
+}RECENT TRAINING (Last 14 days${extraThisWeek.length > 0 || anchoredSessions.some(isCompleted) ? ', without this week' : ''}):
 ${earlierWorkouts.slice(0, 3).map(describeWorkout).join(', ') || 'No recent workouts'}
 
 RECENT RECOVERY (Last 7 days):
@@ -1150,7 +1161,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           reasoningText: ''
         }
       })
-  const lockedDays = toLockedDays(anchoredWorkouts)
+  const lockedDays = toLockedDays(anchoredSessions)
   const loadOfLocked = (workouts: ExistingWorkout[]) => {
     const sessions = workouts
       .filter((w) => !isNotDone(w))
@@ -1187,7 +1198,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       volumeTargetMinutes: minutes,
       tssTarget: tss && Math.max(tss, Math.round(((minutes || 0) / 60) * TSS_PER_HOUR)),
       allowedDaysOfWeek: freeDaysOfWeek,
-      ...loadOfLocked(anchoredWorkouts),
+      ...loadOfLocked(anchoredSessions),
       allowsRest
     }
   ]
@@ -1572,7 +1583,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         select: WEEK_WORKOUT_FIELDS
       })
       const current = weekWorkouts.filter((w) => formatDateUTC(w.date) >= firstPlannedDay)
-      const settledDays = daysOf(current.filter(isSettled))
+      const settledDays = daysOf(current.filter(isSettledSession))
       const isOnSettledDay = (w: { date: Date }) => settledDays.has(formatDateUTC(w.date))
       // Read again: the plan may have been deleted, or created by another run, in the meantime.
       const existingPlan = await tx.weeklyTrainingPlan.findFirst({
@@ -1595,7 +1606,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
           : !isGeneratedFor(w, formatDateUTC(w.date))
       }
       scope.id.notIn.push(
-        ...current.filter((w) => isOnSettledDay(w) || isChangedMeanwhile(w)).map((w) => w.id)
+        ...current
+          .filter((w) => isOnSettledDay(w) || isSettled(w) || isChangedMeanwhile(w))
+          .map((w) => w.id)
       )
       const isKept = (w: { id: string }) => scope.id.notIn.includes(w.id)
       // A race is no session of the plan: it stays, and takes nothing of the week's volume.
@@ -1606,14 +1619,15 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       )
       const races = current.filter((w) => isAthleteRace(w, raceIds))
       // A kept workout can have moved to another day of the week meanwhile.
-      const keptDays = daysOf([...current.filter(isKept), ...races])
+      const keptDays = daysOf([...current.filter((w) => isKept(w) && !isPlannedNote(w)), ...races])
       let newWorkouts = allowedWorkouts.filter(
         (w: { date: Date }) => !isOnSettledDay(w) && !keptDays.has(formatDateUTC(w.date))
       )
       const currentLocked = weekWorkouts.filter(
         (w) =>
-          formatDateUTC(w.date) < firstPlannedDay ||
-          (isKept(w) && (!races.includes(w) || anchoredWorkouts.some(({ id }) => id === w.id)))
+          !isPlannedNote(w) &&
+          (formatDateUTC(w.date) < firstPlannedDay ||
+            (isKept(w) && (!races.includes(w) || anchoredWorkouts.some(({ id }) => id === w.id))))
       )
       const currentLockedDays = toLockedDays(currentLocked)
       const isLockedChanged = JSON.stringify(currentLockedDays) !== JSON.stringify(lockedDays)

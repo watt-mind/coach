@@ -168,6 +168,8 @@
       open.value = false
       await navigateTo(`/coaching/calendar?athlete=${selectedTargetUserId.value}`)
     } catch (error: any) {
+      // The plan with this id has ended or is not the athlete's, so the next try needs another one.
+      if (error?.statusCode === 409) activation = null
       toast.add({
         title: t.value('overview_apply_failed'),
         description: serverError(error) || t.value('overview_try_again'),

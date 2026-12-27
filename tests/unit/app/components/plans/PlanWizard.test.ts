@@ -351,6 +351,13 @@ describe('PlanWizard goals and late answers (CW-1428)', () => {
     expect(vm.isEventBased).toBe(true)
   })
 
+  it('plans by length for a goal whose races are over (CW-1505)', async () => {
+    const vm = await mountWizard(null)
+    vm.selectGoal({ id: 'goal-c', events: [{ date: '2020-05-11' }] })
+    expect(vm.endDate).toBe('')
+    expect(vm.isEventBased).toBe(false)
+  })
+
   it('offers no skipped workout to keep', async () => {
     const vm = await mountWizard(null)
     vm.generatedPlan = { id: 'p', blocks: [{ startDate: '2026-03-02', durationWeeks: 4 }] }

@@ -1143,6 +1143,22 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
       else expect(prompt).toContain('Target date of the goal (no race): ')
     })
 
+    it.each(['EVENT', 'CONSISTENCY'])(
+      'takes the end of a plan made by its length for no date of the %s goal (CW-1505)',
+      async (type) => {
+        const block = await mocks.prisma.trainingBlock.findUnique()
+        const prompt = await promptFor({
+          startDate: new Date('2026-09-07'),
+          targetDate: new Date('2026-10-05'),
+          blocks: [{ ...block.plan.blocks[0], durationWeeks: 4 }],
+          goal: { title: 'Marathon', type, events: [] }
+        })
+        expect(prompt).toContain('This goal has no race')
+        expect(prompt).not.toContain('Primary Event Date')
+        expect(prompt).not.toContain('Target date of the goal')
+      }
+    )
+
     it('keeps the date of a race that is stored without an event', async () => {
       const goal = { title: 'Marathon', type: 'EVENT', events: [] }
       const prompt = await promptFor({ targetDate: new Date('2026-12-01'), goal })

@@ -1505,7 +1505,9 @@
       const event = goal.events?.find((e: any) => String(e.date).slice(0, 10) === day)
       endDate.value = event ? eventLastDay(event) : day
     } else {
-      endDate.value = (goal.events ?? []).map(eventLastDay).sort().at(-1) ?? ''
+      const lastDay = (goal.events ?? []).map(eventLastDay).sort().at(-1) ?? ''
+      // No plan can lead to races that are all over.
+      endDate.value = lastDay >= getUserLocalDate().toISOString().slice(0, 10) ? lastDay : ''
     }
     isEventBased.value = Boolean(endDate.value)
   }

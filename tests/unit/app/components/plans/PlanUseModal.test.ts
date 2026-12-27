@@ -92,4 +92,18 @@ describe('PlanUseModal athlete picker availability', () => {
     expect(ids[2]).not.toBe(ids[0])
     wrapper.unmount()
   })
+
+  it('takes a new id once the plan of the old one has ended', async () => {
+    isCoachingModeState.value = true
+    const wrapper = await mountModal()
+    fetchMock.mockRejectedValueOnce({ statusCode: 409 }).mockResolvedValue({ success: true })
+    for (let i = 0; i < 2; i++) {
+      await wrapper.findAll('button').at(-1)!.trigger('click')
+      await flushPromises()
+    }
+
+    const ids = fetchMock.mock.calls.map(([, options]) => options.body.activationId)
+    expect(new Set(ids).size).toBe(2)
+    wrapper.unmount()
+  })
 })

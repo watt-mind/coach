@@ -155,6 +155,15 @@ describe('activating a template', () => {
       expect(activePlans()).toEqual([activationId])
     })
 
+    it.each(['ARCHIVED', 'ABANDONED'])(
+      'reports no success for a plan that is %s by now',
+      async (status) => {
+        db.state.plans.push({ id: activationId, userId: 'user-1', status, isTemplate: false })
+        await expect(activate(withId)).rejects.toMatchObject({ statusCode: 409 })
+        expect(db.state.created).toEqual([])
+      }
+    )
+
     it('starts the template again with another id', async () => {
       await activate(withId)
       const other = '9b2f1c1e-7c57-4a0c-9d0b-0f6f0f6a1d11'

@@ -447,12 +447,14 @@ const activate = async (event: H3Event): Promise<Activation> => {
           activationId.data &&
           (await tx.trainingPlan.findUnique({
             where: { id: activationId.data },
-            select: { id: true, userId: true, isTemplate: true }
+            select: { id: true, userId: true, isTemplate: true, status: true }
           }))
         if (earlier) {
           if (earlier.userId !== userId || earlier.isTemplate) {
             throw createError({ statusCode: 409, message: 'This activation ID is already in use.' })
           }
+          // It ended meanwhile, so no plan would be running after an answer of success.
+          if (earlier.status !== 'ACTIVE') answerForNonDraft(earlier.status)
           return { newPlan: earlier, queuedRemovals: 0 }
         }
         const created = await trainingPlanRepository.create(newPlanData, undefined, tx)

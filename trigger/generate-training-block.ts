@@ -24,6 +24,7 @@ import {
   loadInterruptions,
   namesDay
 } from '../server/utils/plans/interruptions'
+import { calendarDaysBetween } from '../shared/event-dates'
 import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
 import { NO_TRAINING_HISTORY } from './utils/training-history'
@@ -529,11 +530,15 @@ ${profile.planning_context?.opportunities?.length ? `Opportunities: ${profile.pl
   const rhythmLabel = describeRecoveryRhythm(block.plan.recoveryRhythm)
 
   const events = goal?.events ?? []
+  // A plan made by its length ends right after its last week, which is the date of no goal.
+  const { startDate: planStart, targetDate: planEnd } = block.plan
+  const endsByLength =
+    planStart && planEnd && calendarDaysBetween(planStart, planEnd) === totalPlanWeeks * 7
+  const planGoalDate = endsByLength ? null : planEnd
   // A goal for an event can have its date only as the end of the plan. Of other goals that is a deadline.
   const raceDate =
-    goal?.eventDate ??
-    (goal?.type === 'EVENT' ? (goal.targetDate ?? block.plan.targetDate) : undefined)
-  const deadline = goal?.targetDate ?? block.plan.targetDate
+    goal?.eventDate ?? (goal?.type === 'EVENT' ? (goal.targetDate ?? planGoalDate) : undefined)
+  const deadline = goal?.targetDate ?? planGoalDate
   const hasRace = events.length > 0 || Boolean(raceDate)
   let eventsList = `- None. This goal has no race, so do not mention one, and plan no taper or peak for one.${deadline ? `\n- Target date of the goal (no race): ${formatStoredDay(deadline, timezone)}` : ''}`
   if (events.length > 0) eventsList = events.map((e) => `- ${describeRace(e)}`).join('\n')

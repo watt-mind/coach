@@ -96,6 +96,15 @@ it('starts a saved plan once for a repeated request (CW-1505)', async () => {
   expect(
     await prisma.trainingPlan.findUnique({ where: { id: activationId }, select: { status: true } })
   ).not.toEqual({ status: 'ACTIVE' })
+
+  // A late repeat of the first request starts nothing and says so
+  await expect(start()).rejects.toMatchObject({ statusCode: 409 })
+  expect(
+    await prisma.trainingPlan.findMany({
+      where: { userId, isTemplate: false, status: 'ACTIVE' },
+      select: { id: true }
+    })
+  ).toEqual([{ id: again.planId }])
 })
 
 it('takes the sports of a template without any from its sessions (CW-1505)', async () => {
