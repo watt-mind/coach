@@ -1273,7 +1273,7 @@
       })
 
     // Intensity & Load
-    if (workout.value.tss)
+    if (workout.value.tss !== null && workout.value.tss !== undefined)
       metrics.push({
         key: 'tss',
         label: t.value('metrics_tss'),
@@ -1579,6 +1579,8 @@
 
       if (
         !workout.value.calories &&
+        // Calories the athlete cleared stay empty
+        !workout.value.manuallyEditedFields?.includes('calories') &&
         sessionSummary.totalCalories !== null &&
         sessionSummary.totalCalories !== undefined
       )
@@ -1630,7 +1632,7 @@
         })
 
       if (
-        !workout.value.tss &&
+        (workout.value.tss === null || workout.value.tss === undefined) &&
         sessionSummary.trainingStressScore !== null &&
         sessionSummary.trainingStressScore !== undefined
       )

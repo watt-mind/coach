@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
       title: true,
       type: true,
       date: true,
+      rawJson: true,
       user: { select: { name: true, timezone: true } }
     }
   })

@@ -135,3 +135,31 @@ it('leaves a load measured as TRIMP out of the TSS history', async () => {
   expect(points.map(({ value }: any) => value)).toEqual([50])
   expect(periodPoints.map(({ value }: any) => value)).toEqual([50])
 })
+
+/** Answers with only the selected columns, like the database. */
+const historyOf = (row: Record<string, unknown>) =>
+  vi.stubGlobal('prisma', {
+    workout: {
+      findFirst: async () => workout,
+      findMany: async ({ select }: any) => [
+        Object.fromEntries(Object.keys(select).map((key) => [key, row[key]]))
+      ]
+    }
+  })
+
+it.each([
+  ['TSS (Load)', { tss: 0, trainingLoad: null }, [0]],
+  ['TSS (Load)', { tss: null, trainingLoad: null }, []],
+  [
+    'Calories',
+    { source: 'whoop', calories: null, manuallyEditedFields: ['calories'] },
+    [] as number[]
+  ]
+])('reads %s of %o as the workout page does', async (key, values, expected) => {
+  metricKey = key
+  historyOf({ ...workout, id: 'w-0', ...values })
+  const { default: handler } =
+    await import('../../../../../server/api/workouts/[id]/metric-history.get')
+  const { points } = await (handler as any)({})
+  expect(points.map((point: any) => point.value)).toEqual(expected)
+})

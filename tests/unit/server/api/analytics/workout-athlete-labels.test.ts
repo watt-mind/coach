@@ -124,3 +124,10 @@ describe('compared streams limits', () => {
     expect(mocks.streams).toHaveBeenCalledWith(['a', 'b'], expected)
   })
 })
+
+describe('what the comparison reads', () => {
+  it('selects the recording source for Find Similar', async () => {
+    await (comparisonWorkouts as any)({ body: { workoutIds: ['a', 'b'] } })
+    expect(mocks.findMany.mock.calls[0]![0].select.source).toBe(true)
+  })
+})

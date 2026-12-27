@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import deleteHandler from '../../../../../server/api/workouts/[id].delete'
+import { refreshCompletedDays } from '../../../../../server/utils/nutrition/refresh-stored-fueling'
 import { publishActivityEvent } from '../../../../../server/utils/activity-realtime'
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 import { metabolicService } from '../../../../../server/utils/services/metabolicService'
@@ -35,6 +36,9 @@ vi.mock('../../../../../server/utils/nutrition/feature', () => ({
 }))
 vi.mock('../../../../../server/utils/services/metabolicService', () => ({
   metabolicService: { refreshFuelingPlanForWorkout: vi.fn() }
+}))
+vi.mock('../../../../../server/utils/nutrition/refresh-stored-fueling', () => ({
+  refreshCompletedDays: vi.fn()
 }))
 vi.mock('../../../../../server/utils/task-dispatcher', () => ({
   dispatchTask: vi.fn(async () => ({ id: 'run-1' }))
@@ -171,6 +175,22 @@ describe('DELETE /api/workouts/:id', () => {
     await remove('a')
 
     expect(db.workouts).toMatchObject([{ id: 'copy', isDuplicate: false, plannedWorkoutId: null }])
+  })
+
+  it('refreshes the day of the copy that shows again on another day', async () => {
+    const shownOn = new Date('2026-03-11T08:00:00.000Z')
+    db.workouts = [
+      workout('a', null),
+      { ...workout('copy', null, true), duplicateOf: 'a', date: shownOn }
+    ]
+
+    await remove('a')
+
+    expect(refreshCompletedDays).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      [shownOn],
+      'WorkoutDelete'
+    )
   })
 
   it("does not delete another user's activity", async () => {

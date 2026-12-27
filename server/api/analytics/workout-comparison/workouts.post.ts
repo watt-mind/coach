@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
       userId: true,
       title: true,
       type: true,
+      source: true,
       date: true,
       durationSec: true,
       distanceMeters: true,

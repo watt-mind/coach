@@ -16,7 +16,10 @@ import { isPlannedNote } from '../../../shared/planned-note'
 import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
-import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
+import {
+  refreshCompletedDays,
+  refreshStoredFuelingPlans
+} from '../nutrition/refresh-stored-fueling'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
@@ -2359,6 +2362,11 @@ export const planningTools = (
               error: recalcError
             }
           )
+        }
+        // The copy that shows again can be on another day.
+        const promotedDate = deleted?.promotedDate
+        if (promotedDate && promotedDate.getTime() !== existingWorkout.date.getTime()) {
+          await refreshCompletedDays(userId, [promotedDate], 'PlanningTools')
         }
 
         return { success: true, message: 'Completed workout deleted.' }
