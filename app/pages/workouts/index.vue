@@ -1930,7 +1930,7 @@
       {
         label: t.value('index_analyze_last_10'),
         icon: 'i-ph-sparkle-bold',
-        disabled: loading.value,
+        disabled: loading.value || analyzingWorkouts.value,
         onSelect: () => {
           void analyzeAllWorkouts()
         }

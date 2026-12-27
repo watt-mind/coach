@@ -244,4 +244,15 @@ describe('a dashboard that another window changes too', () => {
     await queue.flush()
     expect(queue.needsOpenPage(() => false)).toBe(false)
   })
+
+  it('keeps the page open for the second of two edited dashboards', async () => {
+    const { queue, save } = setup()
+    save.mockImplementationOnce(() => new Promise(() => {}))
+    queue.add(draft('a', ['1']))
+    queue.add(draft('b', ['2']))
+    void queue.flush()
+
+    // The browser asks before the first request has started
+    expect(queue.needsOpenPage(() => true)).toBe(true)
+  })
 })

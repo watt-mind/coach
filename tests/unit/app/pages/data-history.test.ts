@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 }))
 mockNuxtImport('useToast', () => () => ({ add: mocks.toast }))
 mockNuxtImport('useUserRunsState', () => () => ({
+  runs: ref([]),
   onTaskCompleted: (task: string, callback: (run: object) => Promise<void>) =>
     mocks.onCompleted.set(task, callback),
   onTaskFailed: () => {}

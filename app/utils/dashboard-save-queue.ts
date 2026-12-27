@@ -172,11 +172,13 @@ export function createDashboardSaveQueue({
     get: (id: string | null | undefined) => (id ? drafts.get(id) : undefined),
     /** Whether an edit would be lost if the page closed now, although it was flushed. */
     needsOpenPage: (survivesPage: (draft: DashboardDraft) => boolean) =>
-      [...drafts.values()].some(
-        (draft) =>
-          !delivered.has(draft) &&
-          ((busy && draft !== sending) || !survivesPage({ ...draft, base: undefined }))
-      ),
+      [...drafts.values()]
+        .filter((draft) => !delivered.has(draft))
+        .some(
+          (draft, index) =>
+            // Only one is on its way at a time: the running one, or else the first
+            (busy ? draft !== sending : index > 0) || !survivesPage({ ...draft, base: undefined })
+        ),
     rename,
     flush
   }

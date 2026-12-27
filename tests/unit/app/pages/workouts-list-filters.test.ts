@@ -143,6 +143,17 @@ describe('activity list filters', () => {
     expect(sentBody()).toEqual({ workoutIds: ['road', 'indoor'] })
   })
 
+  it('starts no second batch from the menu while one is running', async () => {
+    const vm = await mount()
+    const action = () =>
+      vm.workoutsOverflowItems[0].find(({ label }: any) => label === 'index_analyze_last_10')
+    expect(action().disabled).toBe(false)
+
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    void vm.analyzeAllWorkouts()
+    expect(action().disabled).toBe(true)
+  })
+
   it('goes back to the last page when the filtered activities become fewer', async () => {
     let rides = Array.from({ length: 41 }, (_, i) => workout(`r${i}`, 'Ride', '2026-07-20T10:00Z'))
     fetchMock.mockImplementation(async (url: string) => (url === '/api/workouts' ? rides : []))

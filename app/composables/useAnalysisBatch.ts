@@ -1,4 +1,4 @@
-import type { TriggerRun } from '~/utils/user-runs-client'
+import { ACTIVE_STATUSES, type TriggerRun } from '~/utils/user-runs-client'
 import { trackStartedRun } from '~/composables/useUserRuns'
 
 /** `unknown`: the run ended, but nobody can tell how, or it was cancelled. */
@@ -20,13 +20,13 @@ export function useAnalysisBatch(
   }
 ) {
   const { refresh: refreshRuns } = useUserRuns()
-  const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
+  const { runs, onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   const isRequesting = ref(false)
   const batch = ref<string[]>([])
   const isRunning = computed(() => isRequesting.value || batch.value.length > 0)
   /** A run can end before the answer that names it as part of the batch. */
-  const ended = new Map<string, { run: TriggerRun; outcome: Outcome }>()
+  const ended = new Map<string, { run?: TriggerRun; outcome: Outcome }>()
 
   function announceRuns(ids: string[]) {
     const results = ids.map((id) => ended.get(id)!)
@@ -42,20 +42,37 @@ export function useAnalysisBatch(
     announceRuns(ids)
   }
 
-  async function onEnd(run: TriggerRun, outcome: Outcome) {
-    const isOfBatch = isRequesting.value || batch.value.includes(run.id)
-    ended.set(run.id, { run, outcome })
+  async function onEnd(id: string, outcome: Outcome, run?: TriggerRun) {
+    const isOfBatch = isRequesting.value || batch.value.includes(id)
+    ended.set(id, { run, outcome })
     await refresh()
     if (isOfBatch) finishBatch()
-    else announceRuns([run.id])
+    else announceRuns([id])
   }
 
-  onTaskCompleted(taskIdentifier, (run) => onEnd(run, run.resultUnknown ? 'unknown' : 'completed'))
+  onTaskCompleted(taskIdentifier, (run) =>
+    onEnd(run.id, run.resultUnknown ? 'unknown' : 'completed', run)
+  )
   onTaskFailed(
     taskIdentifier,
-    (run) => onEnd(run, run.status === 'CANCELED' ? 'unknown' : 'failed'),
+    (run) => onEnd(run.id, run.status === 'CANCELED' ? 'unknown' : 'failed', run),
     { statuses: ['FAILED', 'TIMED_OUT', 'CANCELED'] }
   )
+
+  function outcomeOf(run?: TriggerRun): Outcome {
+    if (!run || run.resultUnknown || run.status === 'CANCELED') return 'unknown'
+    return run.status === 'COMPLETED' && run.output?.success !== false ? 'completed' : 'failed'
+  }
+
+  // The listeners above miss a run that is gone from the list, one that crashed, and one that seems
+  // to have ended before the page opened because the clock of this device is ahead.
+  watch(runs, (current) => {
+    for (const id of batch.value) {
+      const run = current.find((entry) => entry.id === id)
+      if (ended.has(id) || (run && ACTIVE_STATUSES.includes(run.status))) continue
+      void onEnd(id, outcomeOf(run), run)
+    }
+  })
 
   /** Sends the request and follows the analyses it started. */
   async function start(request: () => Promise<any>) {

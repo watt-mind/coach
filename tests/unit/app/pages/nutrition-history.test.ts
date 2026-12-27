@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }))
 mockNuxtImport('refreshNuxtData', () => mocks.refreshNuxtData)
 mockNuxtImport('useUserRunsState', () => () => ({
+  runs: ref([]),
   onTaskCompleted: (task: string, run: (finished?: unknown) => Promise<void>) =>
     mocks.onCompleted.set(task, run),
   onTaskFailed: () => {}
@@ -55,6 +56,8 @@ it.each([
   const page = await mount()
   await page.analyzeAllNutrition()
   expect(page.analyzingNutrition).toBe(busy)
+  // The menu on a phone starts no second batch either
+  expect(page.mobileActions.at(-1).disabled).toBe(busy)
   expect(mocks.toast).toHaveBeenLastCalledWith(expect.objectContaining({ title }))
 })
 

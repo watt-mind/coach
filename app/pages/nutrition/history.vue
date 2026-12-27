@@ -732,7 +732,7 @@
     {
       label: t.value('history_nav_analyze'),
       icon: 'i-ph-sparkle-bold',
-      disabled: loading.value,
+      disabled: loading.value || analyzingNutrition.value,
       onSelect: () => void analyzeAllNutrition()
     }
   ])
