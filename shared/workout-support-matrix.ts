@@ -4,7 +4,7 @@
  */
 import { adaptiveSport } from './adaptive-sports'
 import { MULTISPORT } from './multisport'
-import { isWholeSession, raceSports } from './sport-family'
+import { isWholeSession, raceSports, sportFamily } from './sport-family'
 
 export type SupportLevel = 'canonical' | 'converted' | 'display_only' | 'provider_raw' | 'rejected'
 
@@ -282,9 +282,10 @@ export function namedWorkoutSport(type?: string | null): string | null {
  * named no sport, such as a plain "Workout", only gets one.
  */
 export function isMovedToOtherSport(from?: string | null, to?: string | null): boolean {
-  return (
-    namedWorkoutSport(from) !== null && normalizeWorkoutSport(from) !== normalizeWorkoutSport(to)
-  )
+  const sport = namedWorkoutSport(from)
+  if (!sport) return false
+  if (sport !== namedWorkoutSport(to)) return true
+  return sport === 'run' && (sportFamily(from) === 'Walk') !== (sportFamily(to) === 'Walk')
 }
 
 export function getSupportLevel(
