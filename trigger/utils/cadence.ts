@@ -68,6 +68,14 @@ function extractSingleCadence(text: string): number | null {
   return value || null
 }
 
+/** One cadence written as such, not as a pair, a range or a minimum. */
+function extractPlainCadence(text: string): number | null {
+  if (extractAlternatingPair(text) || extractCadencePlus(text) || extractCadenceRange(text)) {
+    return null
+  }
+  return extractSingleCadence(text)
+}
+
 function joinHintText(step: any, parentStep?: any): string {
   return [
     step?.name,
@@ -87,6 +95,10 @@ export function resolveCyclingCadence(step: any, parentStep?: any, stepIndex?: n
 
   const explicitRange = normalizeCadenceRange(step?.cadenceRange)
   if (explicitRange) return Math.round((explicitRange.start + explicitRange.end) / 2)
+
+  // The step's own instruction is followed as written; the heuristics below read broader hints.
+  const written = extractPlainCadence(joinHintText(step))
+  if (written) return Math.round(written)
 
   const hintText = joinHintText(step, parentStep)
   const isHighCadence = hasPattern(hintText, HIGH_CADENCE_PATTERNS)

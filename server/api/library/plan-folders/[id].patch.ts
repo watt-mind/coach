@@ -64,28 +64,15 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (beforeId) {
-    const beforeFolder = await prisma.trainingPlanFolder.findFirst({
-      where: { id: beforeId, userId: ownerUserId }
-    })
-
-    if (!beforeFolder) {
-      throw createError({ statusCode: 404, message: 'Target sibling folder not found' })
-    }
-
-    if ((beforeFolder.parentId || null) !== (parentId ?? existing.parentId ?? null)) {
-      throw createError({ statusCode: 400, message: 'Target sibling must share the target parent' })
-    }
-  }
-
   const nextParentId = parentId === undefined ? existing.parentId : parentId
-
   const updated = await prisma.$transaction(async (tx) => {
+    const model = tx.trainingPlanFolder
+    if (parentId === undefined && beforeId === undefined)
+      return model.update({ where: { id: existing.id }, data: { name } })
+    // Moves in one library take turns, so each is checked against the hierarchy it changes.
+    // NO KEY leaves inserts that reference the user free.
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
     if (parentId) {
-      // Moves in one library take turns, so each is checked against the hierarchy it changes.
-      // NO KEY leaves inserts that reference the user free.
-      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
-
       const allFolders = await tx.trainingPlanFolder.findMany({
         where: { userId: ownerUserId },
         select: { id: true, parentId: true }
@@ -99,63 +86,37 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    await tx.trainingPlanFolder.update({
-      where: { id: existing.id },
-      data: {
-        ...(name !== undefined ? { name } : {}),
-        ...(parentId !== undefined ? { parentId: nextParentId } : {})
-      }
-    })
-
-    const siblings = await tx.trainingPlanFolder.findMany({
-      where: {
-        userId: ownerUserId,
-        parentId: nextParentId
-      },
-      orderBy: [{ order: 'asc' }, { createdAt: 'asc' }]
-    })
-
-    const ordered = siblings.filter((folder: { id: string }) => folder.id !== existing.id)
-    const insertIndex = beforeId
-      ? Math.max(
-          0,
-          ordered.findIndex((folder: { id: string }) => folder.id === beforeId)
-        )
-      : ordered.length
-
-    ordered.splice(insertIndex, 0, {
-      ...existing,
-      ...(name !== undefined ? { name } : {}),
-      parentId: nextParentId
-    })
-
-    await Promise.all(
-      ordered.map((folder: { id: string }, index: number) =>
-        tx.trainingPlanFolder.update({
-          where: { id: folder.id },
-          data: { order: index }
+    const siblings = async (parentId: string | null) =>
+      (
+        await model.findMany({
+          where: { userId: ownerUserId, parentId },
+          select: { id: true, name: true, order: true }
         })
       )
-    )
-
-    const previousSiblings = await tx.trainingPlanFolder.findMany({
-      where: {
-        userId: ownerUserId,
-        parentId: existing.parentId
-      },
-      orderBy: [{ order: 'asc' }, { createdAt: 'asc' }]
-    })
-
-    await Promise.all(
-      previousSiblings
-        .filter((folder: { id: string }) => folder.id !== existing.id)
-        .map((folder: { id: string }, index: number) =>
-          tx.trainingPlanFolder.update({
-            where: { id: folder.id },
-            data: { order: index }
-          })
-        )
-    )
+        .filter((f) => f.id !== existing.id)
+        .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    const ordered = await siblings(nextParentId)
+    const index = beforeId ? ordered.findIndex((f) => f.id === beforeId) : ordered.length
+    if (index < 0)
+      throw createError({ statusCode: 400, message: 'Target sibling must share the target parent' })
+    const previousParent = existing.parentId
+    ordered.splice(index, 0, existing)
+    const writePositions = async (list: typeof ordered) => {
+      for (const [order, folder] of list.entries()) {
+        const moved =
+          folder.id === existing.id && (previousParent !== nextParentId || name !== undefined)
+        if (folder.order === order && !moved) continue
+        await model.update({
+          where: { id: folder.id },
+          data: {
+            ...(folder.order !== order ? { order } : {}),
+            ...(moved ? { parentId: nextParentId, name } : {})
+          }
+        })
+      }
+    }
+    await writePositions(ordered)
+    if (previousParent !== nextParentId) await writePositions(await siblings(previousParent))
 
     return tx.trainingPlanFolder.findFirst({
       where: { id: existing.id, userId: ownerUserId }

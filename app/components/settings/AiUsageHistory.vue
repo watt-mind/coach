@@ -37,11 +37,33 @@
         </UButton>
       </div>
 
+      <UiEmptyState
+        v-if="error"
+        flat
+        icon="i-ph-warning-circle-bold"
+        :title="t('usage_history_error')"
+      >
+        <UButton
+          size="sm"
+          variant="outline"
+          color="neutral"
+          icon="i-ph-arrows-clockwise-bold"
+          :loading="refreshing"
+          @click="
+            () => {
+              void refresh()
+            }
+          "
+        >
+          {{ t('usage_refresh') }}
+        </UButton>
+      </UiEmptyState>
+
       <!-- Table -->
       <UTable
-        ref="table"
-        v-model:global-filter="globalFilter"
+        v-else
         v-model:sorting="sorting"
+        :sorting-options="{ manualSorting: true }"
         :data="data?.items || []"
         :columns="columns"
         :loading="loading"
@@ -53,7 +75,7 @@
 
       <!-- Pagination -->
       <div
-        v-if="data?.items && data.items.length > 0"
+        v-if="!error && data?.items && data.items.length > 0"
         class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-default text-sm"
       >
         <div class="text-muted">
@@ -105,6 +127,7 @@
   import { h, resolveComponent } from 'vue'
   import type { TableColumn } from '@nuxt/ui'
   import { useTranslate } from '@tolgee/vue'
+  import { refDebounced } from '@vueuse/core'
 
   /** `hideTitle`: the page around it already has this heading. */
   defineProps<{ hideTitle?: boolean }>()
@@ -140,29 +163,42 @@
   const currentPage = ref(1)
   const pageSize = ref(20)
   const globalFilter = ref('')
+  const search = refDebounced(globalFilter, 300)
   const sorting = ref([
     {
       id: 'createdAt',
       desc: true
     }
   ])
-  const table = useTemplateRef('table')
 
   const emptyState = computed(() => t.value('usage_history_empty'))
 
   const {
     data,
     status,
+    error,
     refresh: refreshData
   } = await useFetch('/api/analytics/llm-usage/history', {
+    // Search and order apply to the whole history, so the server does both.
     query: computed(() => ({
       page: currentPage.value,
-      pageSize: pageSize.value
+      pageSize: pageSize.value,
+      search: search.value.trim() || undefined,
+      sortBy: sorting.value[0]?.id,
+      sortDir: sorting.value[0]?.desc ? 'desc' : 'asc'
     })),
     immediate: true,
-    server: false,
-    watch: [currentPage]
+    server: false
   })
+
+  watch(
+    [search, sorting],
+    () => {
+      currentPage.value = 1
+    },
+    // Before the request is made, so it asks for the first page only once.
+    { flush: 'sync' }
+  )
 
   const loading = computed(() => status.value === 'pending')
 
