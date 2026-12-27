@@ -397,6 +397,37 @@ describe('thresholdDetectionService', () => {
     }
   )
 
+  it('nominates the Run profile for a pace inherited by TrailRun', async () => {
+    const settings = findSportProfile(
+      [
+        { id: 'trail', name: 'Trail', types: ['TrailRun'], lthr: 165 },
+        { id: 'run', name: 'Road', types: ['Run'], thresholdPace: 1000 / 300 }
+      ],
+      'TrailRun'
+    )
+    vi.mocked(sportSettingsRepository.getForActivityType).mockResolvedValueOnce(settings)
+    await thresholdDetectionService.detectThresholdIncreases({
+      id: 'trail-1',
+      userId: 'user-1',
+      type: 'TrailRun',
+      title: 'Trail run',
+      durationSec: 2700,
+      date: new Date('2025-01-10T07:30:00Z'),
+      streams: runWithSustained40mEffort(4),
+      user: {}
+    })
+    expect(prisma.recommendation.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        metric: 'THRESHOLD_PACE',
+        history: expect.objectContaining({
+          sportProfileId: 'run',
+          sportName: 'Road',
+          oldValue: 300
+        })
+      })
+    })
+  })
+
   it('detects a threshold pace improvement from a real 40 minute effort', async () => {
     const workoutDate = new Date('2025-01-10T07:30:00Z')
 

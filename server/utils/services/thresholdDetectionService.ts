@@ -2,7 +2,12 @@ import type { Prisma } from '@prisma/client'
 import { prisma as globalPrisma } from '../db'
 import { sportSettingsRepository } from '../repositories/sportSettingsRepository'
 import { canDetectFtp, hasOwnFtp, usesGeneralFtp } from '../workout-ftp'
-import { findThresholdTarget, isFromOtherSport, readStoredThreshold } from '../threshold-target'
+import {
+  findThresholdTarget,
+  isFromOtherSport,
+  readStoredThreshold,
+  THRESHOLD_FIELDS
+} from '../threshold-target'
 import { findPeakEfforts, sampleCoverageSeconds } from '../interval-detection'
 import { createUserNotification } from '../notifications'
 import { queueThresholdUpdateEmail } from '../workout-insight-email'
@@ -13,7 +18,7 @@ import { formatPromptPace } from '../ai-prompt-format'
 import { calculateHrZones, calculatePaceZones, calculatePowerZones } from '../zones'
 import { getHrStats, getPlausibleHrPeak } from '../workout-analysis-facts'
 import { calculateAge } from '../date'
-import { hasRunningPace, sportFamily } from '../../../shared/sport-family'
+import { hasRunningPace, sportFamily, thresholdProfile } from '../../../shared/sport-family'
 import { normalizeWorkoutSport } from '../../../shared/workout-support-matrix'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
 
@@ -610,11 +615,11 @@ export const thresholdDetectionService = {
     )
 
     const family = sportFamily(workout.type)
-    const sportName = sportSettings?.name?.trim() || null
+    const ftpProfile = thresholdProfile(sportSettings, 'ftp')
     const currentLthr = sportSettings?.lthr || workout.user?.lthr
     // Power of other sports says nothing about the general FTP, which is the one for cycling.
     const isGeneralFtp = usesGeneralFtp(workout.type)
-    const hasOwnProfile = hasOwnFtp(sportSettings)
+    const hasOwnProfile = hasOwnFtp(ftpProfile)
     const currentFtp = isGeneralFtp
       ? sportSettings?.ftp || workout.user?.ftp
       : hasOwnProfile
@@ -705,6 +710,8 @@ export const thresholdDetectionService = {
       if (nominatedMaxHr) {
         results.maxHr = { old: currentMaxHr || 0, new: nominatedMaxHr, detected: true }
         if (!dryRun && !noNotify) {
+          const owner = thresholdProfile(sportSettings, 'maxHr')
+          const sportName = owner?.name?.trim() || null
           const isRecommended = await this.createThresholdRecommendation(
             workout.userId,
             workout.id,
@@ -717,7 +724,7 @@ export const thresholdDetectionService = {
             prisma,
             !announces,
             undefined,
-            sportSettings?.id,
+            owner?.id,
             workout.type
           )
           if (announces && isRecommended) {
@@ -817,6 +824,8 @@ export const thresholdDetectionService = {
           results.lthr = { old: currentLthr || 0, new: estimatedLthr, detected: true }
 
           if (!dryRun) {
+            const owner = thresholdProfile(sportSettings, 'lthr')
+            const sportName = owner?.name?.trim() || null
             const isRecommended = await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
@@ -829,7 +838,7 @@ export const thresholdDetectionService = {
               prisma,
               !announces,
               undefined,
-              sportSettings?.id,
+              owner?.id,
               workout.type
             )
 
@@ -914,6 +923,8 @@ export const thresholdDetectionService = {
           results.ftp = { old: currentFtp || 0, new: estimatedFtp, detected: true }
 
           if (!dryRun) {
+            const owner = ftpProfile
+            const sportName = owner?.name?.trim() || null
             const isRecommended = await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
@@ -926,7 +937,7 @@ export const thresholdDetectionService = {
               prisma,
               !announces,
               undefined,
-              sportSettings?.id,
+              owner?.id,
               workout.type
             )
 
@@ -1069,6 +1080,8 @@ export const thresholdDetectionService = {
             detected: true
           }
           if (!dryRun) {
+            const owner = thresholdProfile(sportSettings, 'thresholdPace')
+            const sportName = owner?.name?.trim() || null
             await this.createThresholdRecommendation(
               workout.userId,
               workout.id,
@@ -1081,7 +1094,7 @@ export const thresholdDetectionService = {
               prisma,
               !announces,
               workout.user?.distanceUnits,
-              sportSettings?.id,
+              owner?.id,
               workout.type
             )
           }
@@ -1180,6 +1193,7 @@ export const thresholdDetectionService = {
       ] as const
       for (const [metric, result] of detections) {
         if (!result?.detected || !metrics.has(metric)) continue
+        const owner = thresholdProfile(profile, THRESHOLD_FIELDS[metric]!)
         await this.createThresholdRecommendation(
           userId,
           visibleId,
@@ -1187,12 +1201,12 @@ export const thresholdDetectionService = {
           result.old,
           result.new,
           result.new,
-          profile?.name?.trim() || null,
+          owner?.name?.trim() || null,
           workout.date,
           undefined,
           true,
           workout.user?.distanceUnits,
-          profile?.id,
+          owner?.id,
           workout.type
         )
       }

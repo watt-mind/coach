@@ -156,6 +156,17 @@ describe('useUserStore Pinia Store', () => {
     }
   )
 
+  it('uses the running FTP for the family even when a trail profile comes first', () => {
+    const store = useUserStore()
+    store.profile = {
+      sportSettings: [
+        { types: ['TrailRun'], ftp: 220 },
+        { types: ['Run'], ftp: 250 }
+      ]
+    }
+    expect(store.runFtp).toBe(250)
+  })
+
   it('initializes with default empty state', () => {
     const store = useUserStore()
     expect(store.user).toBeNull()

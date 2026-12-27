@@ -7,7 +7,7 @@ import {
   sportTypeFilter
 } from '../../../shared/sport-family'
 import { workoutTypeMatchesPlan } from '../../../server/utils/planned-workout-linking'
-import { getSportSettingsForActivity } from '../../../app/utils/sportSettings'
+import { getPreferredMetric, getSportSettingsForActivity } from '../../../app/utils/sportSettings'
 
 const fallback = { id: 'default', isDefault: true, types: [] }
 const road = { id: 'road', types: ['Ride', 'VirtualRide'] }
@@ -158,4 +158,49 @@ it('uses run thresholds for an empty trail profile and keeps specific trail thre
   expect(profileFor('TrailRun', [trail, running])).toBe('run')
   expect(profileFor('TrailRun', [running, { ...trail, thresholdPace: 3 }])).toBe('trail')
   expect(profileFor('TrailRun', [trail, { ...road, ftp: 250 }])).toBe('trail')
+})
+
+it('retains the trail profile, filling only missing thresholds and compatible zones', () => {
+  const running = {
+    ...run,
+    thresholdPace: 3.5,
+    maxHr: 183,
+    lthr: 163,
+    ftp: 285,
+    paceZones: [{ min: 2, max: 3 }],
+    hrZones: [{ min: 130, max: 150 }],
+    powerZones: [{ min: 170, max: 215 }]
+  }
+  const custom = {
+    ...trail,
+    maxHr: 195,
+    hrZones: [{ name: 'Z2', min: 125, max: 140 }],
+    targetPolicy: { primaryMetric: 'heartRate', strictPrimary: true }
+  }
+  const selected = getSportSettingsForActivity([running, custom], 'TrailRun')
+  expect(selected).toMatchObject({
+    ...custom,
+    thresholdPace: 3.5,
+    lthr: 163,
+    paceZones: running.paceZones,
+    ftp: 285
+  })
+  expect(getPreferredMetric(selected, { hasPace: true, hasHr: true, hasPower: true })).toBe('hr')
+  expect(custom).not.toHaveProperty('thresholdPace')
+  const own = { ...trail, ftp: 250, maxHr: 195, thresholdPace: 3 }
+  const mixed = getSportSettingsForActivity([own, running], 'TrailRun')
+  expect(mixed.lthr).toBe(163)
+  expect(mixed.powerZones).toBeUndefined()
+  expect(mixed.hrZones).toBeUndefined()
+  expect(mixed.paceZones).toBeUndefined()
+})
+
+it('uses the virtual ride indoor FTP and scales inherited cycling zones only once', () => {
+  const indoor = { id: 'trainer', types: ['VirtualRide'], indoorFtp: 240 }
+  const cycling = { id: 'bike', types: ['Ride'], ftp: 260, powerZones: [{ min: 130, max: 260 }] }
+  expect(getSportSettingsForActivity([indoor, cycling], 'VirtualRide')).toMatchObject({
+    id: 'trainer',
+    ftp: 240,
+    powerZones: [{ min: 120, max: 240 }]
+  })
 })

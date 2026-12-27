@@ -503,3 +503,21 @@ it('does not chart running watts against cycling zones, even in all sports', asy
   mocks.query = { sport: 'Run' }
   expect((await handler(event)).weeks.at(-1)!.powerZones[0]).toBeGreaterThan(0)
 })
+
+it('counts indoor power against the virtual threshold when zones come from Ride', async () => {
+  mocks.query = { weeks: '12', sport: 'VirtualRide' }
+  mocks.settings.mockResolvedValue([
+    { types: ['VirtualRide'], indoorFtp: 240 },
+    {
+      types: ['Ride'],
+      ftp: 260,
+      powerZones: [
+        { name: 'Easy', min: 0, max: 104 },
+        { name: 'Steady', min: 105, max: 250 }
+      ]
+    }
+  ])
+  mocks.workouts.mockResolvedValue([{ id: 'trainer', date: new Date(), type: 'VirtualRide' }])
+  const result = await handler(event)
+  expect(result.weeks.at(-1)!.powerZones[1]).toBeCloseTo(0.1)
+})

@@ -100,18 +100,77 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   return family.length > 0 ? family : listing((type) => activityType.includes(type))
 }
 
-/** The profile that applies to an activity type: of several, one with thresholds; else the default. */
-export function findSportProfile<
-  T extends {
-    isDefault?: boolean
-    types?: string[] | null
-    ftp?: number | null
-    lthr?: number | null
-    thresholdPace?: number | null
-    createdAt?: Date | string | null
-    id?: string
+type SportProfile = {
+  isDefault?: boolean
+  types?: string[] | null
+  ftp?: number | null
+  indoorFtp?: number | null
+  lthr?: number | null
+  maxHr?: number | null
+  thresholdPace?: number | null
+  createdAt?: Date | string | null
+  id?: string
+  powerZones?: unknown
+  paceZones?: unknown
+  hrZones?: unknown
+  zoneConfiguration?: unknown
+}
+
+const origins = Symbol('threshold profiles')
+
+/** The stored row that owns a value, for threshold history, detection and edits. */
+export function thresholdProfile<T>(profile: T, field: string): T {
+  const sources = (profile as { [origins]?: { own: T; inherited: Map<string, T> } })?.[origins]
+  return sources?.inherited.get(field) ?? sources?.own ?? profile
+}
+
+function withFamilyThresholds<T extends SportProfile>(
+  own: T,
+  plain: T,
+  usesPower: boolean,
+  usesPace: boolean
+): T {
+  const resolved = { ...own }
+  const inherited = new Map<string, T>()
+  const fill = (field: 'ftp' | 'indoorFtp' | 'lthr' | 'maxHr' | 'thresholdPace') => {
+    if (!own[field] && plain[field]) {
+      resolved[field] = plain[field]
+      inherited.set(field, plain)
+    }
   }
->(settings: T[], activityType?: string | null): T | null {
+  fill('lthr')
+  fill('maxHr')
+  if (usesPower) {
+    fill('ftp')
+    fill('indoorFtp')
+  }
+  if (usesPace) fill('thresholdPace')
+  if (!inherited.size) return own
+
+  const cleared = (own.zoneConfiguration as { clearedZones?: Record<string, boolean> } | null)
+    ?.clearedZones
+  const zones = (key: 'powerZones' | 'paceZones' | 'hrZones') => {
+    if (cleared?.[key] || (Array.isArray(own[key]) && own[key].length)) return
+    if (Array.isArray(plain[key]) && plain[key].length) resolved[key] = plain[key]
+  }
+  if (inherited.has('ftp')) zones('powerZones')
+  if (inherited.has('thresholdPace')) zones('paceZones')
+  if (
+    (inherited.has('lthr') || inherited.has('maxHr')) &&
+    (resolved.lthr || null) === (plain.lthr || null) &&
+    (resolved.maxHr || null) === (plain.maxHr || null)
+  )
+    zones('hrZones')
+
+  // Keep the stored rows out of serialized settings and snapshots.
+  return Object.defineProperty(resolved, origins, { value: { own, inherited } })
+}
+
+/** The best matching profile, with missing thresholds from its plain sport. */
+export function findSportProfile<T extends SportProfile>(
+  settings: T[],
+  activityType?: string | null
+): T | null {
   const matches = activityType ? sportProfileMatches(settings, activityType) : []
   const family = sportFamily(activityType)
   const usesPace =
@@ -130,11 +189,27 @@ export function findSportProfile<
   const rank = (a: T, b: T) =>
     score(b) - score(a) || created(a) - created(b) || (a.id ?? '').localeCompare(b.id ?? '')
   const match = matches.sort(rank)[0]
-  if (match && !score(match) && family && family !== activityType) {
+  if (match && family && family !== activityType && !match.types?.includes(family)) {
     const plain = settings
       .filter((profile) => !profile.isDefault && profile.types?.includes(family))
       .sort(rank)[0]
-    if (plain && score(plain)) return plain
+    if (plain) {
+      const configured = Object.entries(match).some(
+        ([key, value]) =>
+          ![
+            'id',
+            'types',
+            'isDefault',
+            'createdAt',
+            'updatedAt',
+            'userId',
+            'source',
+            'externalId'
+          ].includes(key) && (Array.isArray(value) ? value.length > 0 : Boolean(value))
+      )
+      if (!configured && score(plain)) return plain
+      return withFamilyThresholds(match, plain, usesPower, usesPace)
+    }
   }
   return match ?? settings.filter((profile) => profile.isDefault).sort(rank)[0] ?? null
 }

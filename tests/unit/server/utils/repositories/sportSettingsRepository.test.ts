@@ -729,3 +729,26 @@ describe('sportSettingsRepository', () => {
     })
   })
 })
+
+it('keeps strict trail targets and local zones while reading the family pace', async () => {
+  const targetPolicy = { primaryMetric: 'heartRate', strictPrimary: true }
+  const hrZones = [{ name: 'Z2', min: 125, max: 140 }]
+  vi.mocked(prisma.sportSettings.findMany).mockResolvedValueOnce([
+    { id: 'trail', types: ['TrailRun'], maxHr: 195, hrZones, targetPolicy },
+    { id: 'road', types: ['Run'], thresholdPace: 3.5, maxHr: 180, lthr: 160 }
+  ] as any)
+  const selected = await sportSettingsRepository.getForActivityType(
+    'athlete',
+    'TrailRun',
+    undefined,
+    { createDefault: false }
+  )
+  expect(selected).toMatchObject({
+    id: 'trail',
+    maxHr: 195,
+    hrZones,
+    targetPolicy,
+    thresholdPace: 3.5,
+    lthr: 160
+  })
+})

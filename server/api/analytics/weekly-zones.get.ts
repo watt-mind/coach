@@ -1,3 +1,4 @@
+import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { usesGeneralFtp } from '../../../shared/workout-support-matrix'
 import { hasOwnFtp } from '../../utils/workout-ftp'
 import { measuredPower } from '../../../shared/power-gaps'
@@ -97,8 +98,11 @@ export default defineEventHandler(async (event) => {
   // A stacked weekly chart needs every bucket to use the same boundaries. Using each
   // workout's profile while labeling with the default profile combines incomparable
   // zones (for example, running and cycling Z3) into the same bar segment.
-  const displaySettings =
-    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId))
+  const displaySettings = withIndoorFtp(
+    findSportProfile(allSportSettings, sport) ?? (await sportSettingsRepository.getDefault(userId)),
+    sport,
+    user?.ftp
+  )
   const generalPower = usesGeneralFtp(sport)
   const { power, hr: hrZones } = resolveDisplayZones(
     displaySettings,

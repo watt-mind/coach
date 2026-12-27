@@ -1,5 +1,5 @@
 import type { Workout } from '@prisma/client'
-import { isWholeSession } from '../../shared/sport-family'
+import { isWholeSession, thresholdProfile } from '../../shared/sport-family'
 import { namedWorkoutSport, usesGeneralFtp } from '../../shared/workout-support-matrix'
 import { prisma } from './db'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
@@ -49,7 +49,10 @@ export async function findWorkoutFtp(
   // earlier calculation used.
   if (workout.source === 'intervals' && workout.ftp) return workout.ftp
 
-  const profile = await sportSettingsRepository.getForActivityType(userId, workout.type!)
+  const profile = thresholdProfile(
+    await sportSettingsRepository.getForActivityType(userId, workout.type!),
+    'ftp'
+  )
   if (!profile?.ftp || !hasOwnFtp(profile)) return null
   if (profile.source === 'intervals') return profile.ftp
   // Profiles made here started with the general FTP of that day, which has often grown since.
