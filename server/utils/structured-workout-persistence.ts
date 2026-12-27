@@ -670,6 +670,7 @@ export function computeStructuredWorkoutMetrics(
 ) {
   const structuredWorkout = markImportedLengths(storedWorkout)
   const isSwim = normalizeWorkoutSport(context.workoutType) === 'swim'
+  let hasEstimatedDistance = false
   const walk = (
     steps: any[]
   ): { duration: number; tss: number; distance: number; distanceKnown: boolean } => {
@@ -693,6 +694,7 @@ export function computeStructuredWorkoutMetrics(
       } else {
         stepDuration = estimateStepDurationSeconds(step, context)
         stepDistance = estimateStepDistanceMeters(step, context)
+        if (stepDistance > 0 && !Number(step?.distance)) hasEstimatedDistance = true
         // A rest without a pace is taken as standing still.
         if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
@@ -730,9 +732,10 @@ export function computeStructuredWorkoutMetrics(
   const tss = Math.round(totals.tss + strengthMetrics.tss)
   const workIntensity =
     durationSec > 0 && tss > 0 ? Number(Math.sqrt((36 * tss) / durationSec).toFixed(2)) : null
-  // A run with a step of unknown pace has no known total; a partial sum would read as the whole.
+  // A partial estimate must not replace the session distance supplied by the athlete or provider.
   const isRun = normalizeWorkoutSport(context.workoutType) === 'run'
-  const distanceMeters = isRun && !totals.distanceKnown ? 0 : Math.round(totals.distance)
+  const distanceMeters =
+    !totals.distanceKnown && (isRun || hasEstimatedDistance) ? 0 : Math.round(totals.distance)
   return { durationSec, distanceMeters, tss, workIntensity }
 }
 

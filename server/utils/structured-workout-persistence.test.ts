@@ -752,3 +752,23 @@ it('rounds a set of timed yard swims only after adding up the lengths', () => {
     )
   ).toMatchObject({ durationSec: 900, distanceMeters: 914 })
 })
+
+it('does not replace a 2600 m swim with only the distance of its targeted repeats', () => {
+  const total = (work: object) =>
+    computeStructuredWorkoutMetrics(
+      {
+        steps: [
+          { type: 'Warmup', durationSeconds: 900 },
+          { reps: 2, steps: [work] },
+          { type: 'Cooldown', durationSeconds: 600 }
+        ]
+      },
+      {
+        workoutType: 'Swim',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 1.25 },
+        fallbackOrder: ['pace']
+      }
+    ).distanceMeters
+  expect(total({ durationSeconds: 600, pace: { value: 0.9, units: 'Pace' } })).toBe(0)
+  expect(total({ distance: 1300 })).toBe(2600)
+})
