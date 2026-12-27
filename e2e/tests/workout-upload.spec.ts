@@ -109,6 +109,21 @@ test.describe('Workout Upload & FIT Ingestion Suite', () => {
       }
     })
     expect(firstRes.ok()).toBeTruthy()
+    const { fitFileId } = (await firstRes.json()).results.items[0]
+
+    // Until the worker has finished the import, the same file counts as unfinished and is queued again.
+    await expect
+      .poll(
+        async () =>
+          (
+            await prisma.fitFile.findUnique({
+              where: { id: fitFileId },
+              select: { workoutId: true }
+            })
+          )?.workoutId,
+        { timeout: 20_000 }
+      )
+      .toBeTruthy()
 
     // Second upload with identical buffer hash
     const secondRes = await authedPage.request.post('/api/workouts/upload-fit', {
@@ -124,9 +139,7 @@ test.describe('Workout Upload & FIT Ingestion Suite', () => {
     expect(secondRes.ok()).toBeTruthy()
     const secondData = await secondRes.json()
 
-    // Deduplication should detect duplicate or return stored state
-    expect(
-      secondData.results.duplicates >= 1 || secondData.results.items[0].state === 'stored'
-    ).toBeTruthy()
+    expect(secondData.results.duplicates).toBe(1)
+    expect(secondData.results.items[0]).toMatchObject({ state: 'stored', fitFileId })
   })
 })
