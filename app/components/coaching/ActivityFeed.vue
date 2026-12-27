@@ -74,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+  import { calendarDaysBetween } from '#shared/event-dates'
   import { useTranslate } from '@tolgee/vue'
   import { mobileListCardUi } from '~/utils/mobile-surface-ui'
 
@@ -117,16 +118,11 @@
   function getDateLabel(date: string | Date): string {
     if (!date) return ''
     const d = new Date(date)
-    const today = getUserLocalDate()
-    const yesterday = new Date(today)
-    yesterday.setDate(yesterday.getDate() - 1)
-
-    const dateStr = formatDate(d, 'yyyy-MM-dd')
-    const todayStr = formatDate(today, 'yyyy-MM-dd')
-    const yesterdayStr = formatDate(yesterday, 'yyyy-MM-dd')
-
-    if (dateStr === todayStr) return t.value('calendar_today')
-    if (dateStr === yesterdayStr) return t.value('feed_yesterday')
+    const day = formatDate(d, 'yyyy-MM-dd')
+    if (!day) return ''
+    const daysAgo = calendarDaysBetween(day, getUserLocalDate())
+    if (daysAgo === 0) return t.value('calendar_today')
+    if (daysAgo === 1) return t.value('feed_yesterday')
     return formatLocalizedDate(d, {
       weekday: 'long',
       month: 'short',

@@ -88,7 +88,7 @@
               name="sleepHours"
               :description="t('wellness_edit_sleep_hours_help')"
             >
-              <UInput v-model="state.sleepHours" type="number" step="any" class="w-full">
+              <UInput v-model="state.sleepHours" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">h</span>
                 </template>
@@ -126,14 +126,14 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField label="HRV (rMSSD)" name="hrv" :description="t('wellness_edit_hrv_help')">
-              <UInput v-model="state.hrv" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.hrv" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">ms</span>
                 </template>
               </UInput>
             </UFormField>
             <UFormField label="HRV SDNN" name="hrvSdnn" :description="t('wellness_edit_sdnn_help')">
-              <UInput v-model="state.hrvSdnn" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.hrvSdnn" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">ms</span>
                 </template>
@@ -166,14 +166,14 @@
               name="respiration"
               :description="t('wellness_edit_respiration_help')"
             >
-              <UInput v-model="state.respiration" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.respiration" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">br/min</span>
                 </template>
               </UInput>
             </UFormField>
             <UFormField label="SpO2 %" name="spO2" :description="t('wellness_edit_spo2_help')">
-              <UInput v-model="state.spO2" type="number" step="any" class="w-full">
+              <UInput v-model="state.spO2" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -275,7 +275,7 @@
 
           <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             <UFormField :label="t('wellness_edit_weight')" name="weight">
-              <UInput v-model="state.weight" type="number" step="any" class="w-full">
+              <UInput v-model="state.weight" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ units.weight.label }}</span>
                 </template>
@@ -286,7 +286,7 @@
               name="bodyFat"
               :description="t('wellness_edit_body_fat_help')"
             >
-              <UInput v-model="state.bodyFat" type="number" step="any" class="w-full">
+              <UInput v-model="state.bodyFat" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">%</span>
                 </template>
@@ -297,7 +297,7 @@
               name="abdomen"
               :description="t('wellness_edit_abdomen_help')"
             >
-              <UInput v-model="state.abdomen" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.abdomen" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ units.abdomen.label }}</span>
                 </template>
@@ -308,7 +308,7 @@
               name="bloodGlucose"
               :description="t('wellness_edit_glucose_help')"
             >
-              <UInput v-model="state.bloodGlucose" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.bloodGlucose" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_glucose') }}</span>
                 </template>
@@ -319,14 +319,14 @@
               name="skinTemp"
               :description="t('wellness_edit_skin_temp_help')"
             >
-              <UInput v-model="state.skinTemp" type="number" step="any" class="w-full">
+              <UInput v-model="state.skinTemp" class="w-full">
                 <template #trailing>
-                  <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_deg') }}</span>
+                  <span class="text-xs text-muted pr-2">{{ units.skinTemp.label }}</span>
                 </template>
               </UInput>
             </UFormField>
             <UFormField label="VO2 Max" name="vo2max" :description="t('wellness_edit_vo2max_help')">
-              <UInput v-model="state.vo2max" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.vo2max" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">ml/kg/min</span>
                 </template>
@@ -337,21 +337,21 @@
               name="lactate"
               :description="t('wellness_edit_lactate_help')"
             >
-              <UInput v-model="state.lactate" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.lactate" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">mmol/L</span>
                 </template>
               </UInput>
             </UFormField>
             <UFormField label="CTL" name="ctl" :description="t('wellness_edit_ctl_help')">
-              <UInput v-model="state.ctl" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.ctl" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_load') }}</span>
                 </template>
               </UInput>
             </UFormField>
             <UFormField label="ATL" name="atl" :description="t('wellness_edit_atl_help')">
-              <UInput v-model="state.atl" type="number" step="any" min="0" class="w-full">
+              <UInput v-model="state.atl" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_load') }}</span>
                 </template>
@@ -373,13 +373,7 @@
               name="hydrationVolume"
               :description="t('wellness_edit_volume_help')"
             >
-              <UInput
-                v-model="state.hydrationVolume"
-                type="number"
-                step="any"
-                min="0"
-                class="w-full"
-              >
+              <UInput v-model="state.hydrationVolume" inputmode="decimal" class="w-full">
                 <template #trailing>
                   <span class="text-xs text-muted pr-2">{{ t('wellness_edit_unit_volume') }}</span>
                 </template>
@@ -437,6 +431,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { parseNumberInput } from '~/utils/number-format'
   import { z } from 'zod'
   import { readinessPercent } from '#shared/readiness'
   import { isSleepEfficiency } from '#shared/sleep-quality'
@@ -444,8 +439,10 @@
     bodyValue,
     bodyValueToStored,
     bodyLengthUnit,
-    bodyWeightUnit
+    bodyWeightUnit,
+    skinTemperatureUnit
   } from '~/utils/display-units'
+  import { isAbsoluteSkinTemperature } from '~/utils/metrics'
   import type { BodyUnit } from '~/utils/display-units'
   import { BODY_RANGES, impossibleFields, isOutOfRange } from '#shared/body-ranges'
 
@@ -462,9 +459,11 @@
   const isOpen = defineModel<boolean>('open', { default: false })
   const toast = useToast()
   const { t } = useTranslate('fitness')
+  const { t: common } = useTranslate('common')
   const { formatDateUTC } = useFormat()
   const userStore = useUserStore()
   const units = computed(() => ({
+    skinTemp: skinTemperatureUnit(userStore.profile?.temperatureUnits),
     weight: bodyWeightUnit(userStore.profile?.weightUnits),
     abdomen: bodyLengthUnit(userStore.profile?.heightUnits)
   }))
@@ -570,14 +569,14 @@
       state.lactate = numberOrEmpty(props.wellness.lactate)
       state.menstrualPhase = stringOrEmpty(props.wellness.menstrualPhase)
       state.respiration = numberOrEmpty(props.wellness.respiration)
-      state.skinTemp = numberOrEmpty(props.wellness.skinTemp)
+      state.skinTemp = measurementOrEmpty(props.wellness.skinTemp, units.value.skinTemp)
       state.systolic = numberOrEmpty(props.wellness.systolic)
       state.vo2max = numberOrEmpty(props.wellness.vo2max)
       openedBody = formBody()
       openedId = props.wellness.id
       openedState = { ...state }
       // Units that arrive late change the fields, not what the athlete measured
-      for (const key of ['weight', 'abdomen'] as const) {
+      for (const key of ['weight', 'abdomen', 'skinTemp'] as const) {
         if (!openedUnits || !(key in unsaved)) continue
         if (openedUnits[key].factor === units.value[key].factor) continue
         unsaved[key] = measurementOrEmpty(
@@ -615,15 +614,8 @@
     return typeof value === 'string' ? value : String(value)
   }
 
-  function parseFloatOrNull(value: unknown) {
-    const normalized = normalizeInput(value).trim()
-    if (!normalized) return null
-    const parsed = Number(normalized)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-
   function parseMeasurement(value: unknown, unit: BodyUnit) {
-    const typed = parseFloatOrNull(value)
+    const typed = parseNumberInput(value)
     return typed === null ? null : bodyValueToStored(typed, unit)
   }
 
@@ -650,12 +642,12 @@
       date: state.date,
       comments: parseStringOrNull(state.comments),
       tags: parseStringOrNull(state.tags),
-      hrv: parseFloatOrNull(state.hrv),
-      hrvSdnn: parseFloatOrNull(state.hrvSdnn),
+      hrv: parseNumberInput(state.hrv),
+      hrvSdnn: parseNumberInput(state.hrvSdnn),
       restingHr: parseIntOrNull(state.restingHr),
       avgSleepingHr: parseIntOrNull(state.avgSleepingHr),
-      sleepSecs: sleepSecsFor(parseFloatOrNull(state.sleepHours)),
-      sleepHours: parseFloatOrNull(state.sleepHours),
+      sleepSecs: sleepSecsFor(parseNumberInput(state.sleepHours)),
+      sleepHours: parseNumberInput(state.sleepHours),
       sleepScore: parseIntOrNull(state.sleepScore),
       sleepQuality: parseIntOrNull(state.sleepQuality),
       readiness: parseIntOrNull(state.readiness),
@@ -666,22 +658,22 @@
       mood: parseIntOrNull(state.mood),
       motivation: parseIntOrNull(state.motivation),
       weight: parseMeasurement(state.weight, units.value.weight),
-      spO2: parseFloatOrNull(state.spO2),
-      ctl: parseFloatOrNull(state.ctl),
-      atl: parseFloatOrNull(state.atl),
+      spO2: parseNumberInput(state.spO2),
+      ctl: parseNumberInput(state.ctl),
+      atl: parseNumberInput(state.atl),
       abdomen: parseMeasurement(state.abdomen, units.value.abdomen),
-      bloodGlucose: parseFloatOrNull(state.bloodGlucose),
-      bodyFat: parseFloatOrNull(state.bodyFat),
+      bloodGlucose: parseNumberInput(state.bloodGlucose),
+      bodyFat: parseNumberInput(state.bodyFat),
       diastolic: parseIntOrNull(state.diastolic),
       hydration: parseStringOrNull(state.hydration),
-      hydrationVolume: parseFloatOrNull(state.hydrationVolume),
+      hydrationVolume: parseNumberInput(state.hydrationVolume),
       injury: parseStringOrNull(state.injury),
-      lactate: parseFloatOrNull(state.lactate),
+      lactate: parseNumberInput(state.lactate),
       menstrualPhase: parseStringOrNull(state.menstrualPhase),
-      respiration: parseFloatOrNull(state.respiration),
-      skinTemp: parseFloatOrNull(state.skinTemp),
+      respiration: parseNumberInput(state.respiration),
+      skinTemp: parseMeasurement(state.skinTemp, units.value.skinTemp),
       systolic: parseIntOrNull(state.systolic),
-      vo2max: parseFloatOrNull(state.vo2max)
+      vo2max: parseNumberInput(state.vo2max)
     }
   }
 
@@ -710,14 +702,49 @@
       message: t.value('wellness_edit_error_range', { min, max })
     })
 
-    const errors = impossibleFields(body, openedBody)
+    const errors: { name: string; message: string }[] = impossibleFields(body, openedBody)
       // Follows from the hours, which are the field of the form.
-      .filter((field) => field !== 'sleepSecs')
+      .filter((field) => field !== 'sleepSecs' && field !== 'height' && !Number.isNaN(body[field]))
       .map((field) =>
         isOutOfRange(field, body[field as keyof typeof body])
           ? range(field, shownRange(field))
           : { name: field as string, message: t.value('wellness_edit_error_pressure') }
       )
+    for (const [name, value] of Object.entries(body)) {
+      if (name !== 'sleepSecs' && Number.isNaN(value))
+        errors.push({ name, message: common.value('validation_number') })
+    }
+    for (const name of [
+      'hrv',
+      'hrvSdnn',
+      'respiration',
+      'abdomen',
+      'bloodGlucose',
+      'vo2max',
+      'lactate',
+      'ctl',
+      'atl',
+      'hydrationVolume'
+    ] as const) {
+      const value = body[name]
+      if (value !== null && value < 0 && value !== openedBody?.[name]) {
+        errors.push({ name, message: common.value('validation_min', { limit: 0 }) })
+      }
+    }
+    const skin = body.skinTemp
+    if (
+      skin != null &&
+      isAbsoluteSkinTemperature(skin) &&
+      state.skinTemp !== openedState?.skinTemp
+    ) {
+      const unit = units.value.skinTemp
+      const min = bodyValue(15, unit)
+      const max = bodyValue(45, unit)
+      const typed = parseNumberInput(state.skinTemp)
+      if (typed !== null && (typed < min || typed > max)) {
+        errors.push(range('skinTemp', { min, max }))
+      }
+    }
     for (const field of SCORES) {
       const value = body[field]
       if (value !== null && value !== openedBody?.[field] && (value < 1 || value > 10)) {

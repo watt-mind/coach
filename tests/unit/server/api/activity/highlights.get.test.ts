@@ -39,6 +39,22 @@ describe('GET /api/activity/highlights', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    ['YTD', '2027-01-01T08:00Z', 1],
+    ['YTD', '2027-03-15T07:30Z', 74],
+    ['3650', '2027-01-01T08:30Z', 2]
+  ])('counts local days in %s at %s', async (days, at, expected) => {
+    queryRef.current = { days }
+    vi.setSystemTime(new Date(at))
+    const { getUserTimezone } = await import('../../../../../server/utils/date')
+    vi.mocked(getUserTimezone).mockResolvedValueOnce('America/Los_Angeles')
+    vi.mocked(workoutRepository.getForUser).mockResolvedValue([
+      { date: new Date('2027-01-01T07:30Z') }
+    ] as any)
+    const handler = (await import('../../../../../server/api/activity/highlights.get')).default
+    expect((await handler({} as any)).period.days).toBe(expected)
+  })
+
   it('includes a date-only session before noon and stops at local midnight', async () => {
     vi.setSystemTime(new Date('2026-12-25T01:00Z'))
     const { getUserTimezone } = await import('../../../../../server/utils/date')

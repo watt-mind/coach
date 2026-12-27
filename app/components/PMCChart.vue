@@ -333,11 +333,18 @@
   const hasLoad = computed(() => (pmcData.value?.data || []).some((day: any) => day.ctl || day.atl))
 
   const dates = computed<string[]>(() => (pmcData.value?.data || []).map((day: any) => day.date))
-  const labels = computed(() =>
-    dates.value.map((date) =>
-      formatLocalizedDate(new Date(date), { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const labels = computed(() => {
+    const days = dates.value
+    const spansYears = days[0]?.slice(0, 4) !== days.at(-1)?.slice(0, 4)
+    return days.map((date) =>
+      formatLocalizedDate(date, {
+        month: 'short',
+        day: 'numeric',
+        year: spansYears ? 'numeric' : undefined,
+        timeZone: 'UTC'
+      })
     )
-  )
+  })
 
   function line(key: 'ctl' | 'atl' | 'tsb', label: string, color: string, width: number) {
     return {

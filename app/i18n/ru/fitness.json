@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Средний пульс во время сна.",
   "wellness_edit_sdnn_help": "Вариабельность SDNN в миллисекундах.",
   "wellness_edit_skin_temp": "Темп. кожи",
-  "wellness_edit_skin_temp_help": "Отклонение температуры кожи от базового уровня.",
+  "wellness_edit_skin_temp_help": "Укажите температуру кожи или отклонение от вашего обычного значения.",
   "wellness_edit_soreness": "Болезненность мышц",
   "wellness_edit_soreness_help": "Субъективная шкала болезненности мышц (1-10).",
   "wellness_edit_spo2_help": "Насыщение крови кислородом в процентах.",

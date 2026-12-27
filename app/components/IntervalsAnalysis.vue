@@ -248,7 +248,13 @@
     Filler
   } from 'chart.js'
   import { ensureChartJsAnnotationDefaults } from '~/utils/chartjs-annotation'
-  import { formatActivityPace, formatVelocity, isRideWorkoutType } from '~/utils/metrics'
+  import {
+    convertVelocity,
+    getVelocityUnitLabel,
+    formatActivityPace,
+    formatVelocity,
+    isRideWorkoutType
+  } from '~/utils/metrics'
   import { getIntervalSeconds } from '~/utils/workout-execution'
 
   const { serverError } = useServerMessage()
@@ -332,7 +338,7 @@
     const shown =
       [metric, 'power', 'pace', 'heartrate'].find((key) => recorded[key]?.length) ?? 'power'
     let datasetLabel = t.value('intervals_card_power')
-    const datasetData = recorded[shown] ?? []
+    let datasetData = recorded[shown] ?? []
     let color: string = chartColors.purple // Purple
     let unit = 'W'
 
@@ -341,9 +347,14 @@
       color = chartColors.red // Red
       unit = 'bpm'
     } else if (shown === 'pace') {
-      datasetLabel = t.value('intervals_card_pace')
+      datasetLabel = isRideWorkoutType(data.value.workoutType)
+        ? t.value('detail_velocity')
+        : t.value('intervals_card_pace')
       color = chartColors.blue // Blue
-      unit = 'm/s'
+      unit = getVelocityUnitLabel(distanceUnits.value)
+      datasetData = datasetData.map((speed: number | null) =>
+        speed == null ? null : convertVelocity(speed, distanceUnits.value)
+      )
     }
 
     // Create annotations for intervals.
@@ -432,7 +443,10 @@
             callbacks: {
               label: function (context: any) {
                 const { y } = context.parsed
-                const value = shown === 'pace' ? formatPace(y) : `${formatNumber(y)} ${unit}`
+                const value =
+                  shown === 'pace'
+                    ? formatPace(recorded[shown][context.dataIndex] ?? y)
+                    : `${formatNumber(y)} ${unit}`
                 return `${context.dataset.label}: ${value}`
               },
               afterBody: function (tooltipItems: any[]) {
@@ -487,7 +501,10 @@
             grid: {
               color: theme.colors.value.chartGrid
             },
-            ticks: {}
+            ticks:
+              shown === 'pace'
+                ? { callback: (value: string | number) => formatNumber(value, 1) + ' ' + unit }
+                : {}
           }
         }
       }

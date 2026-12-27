@@ -56,3 +56,20 @@ describe('MacroExplainModal', () => {
     expect(wrapper.text()).toContain('item_carb_other')
   })
 })
+
+it('uses pounds for weight and per-pound targets without changing the daily grams', async () => {
+  const store = useUserStore()
+  store.profile = { weight: 75, weightUnits: 'Pounds' } as any
+  try {
+    const wrapper = await mountModal()
+    expect(wrapper.text()).toContain('165.3 lbs')
+    expect(wrapper.text()).toContain('0.73 g/lb')
+    expect(wrapper.text()).not.toContain('g/kg')
+    await wrapper.setProps({ label: 'Carbs', target: 300 })
+    expect(wrapper.text()).toContain('1.81 g/lb')
+    await wrapper.setProps({ label: 'Fat', target: 75 })
+    expect(wrapper.text()).toContain('0.45 g/lb')
+  } finally {
+    store.profile = null
+  }
+})

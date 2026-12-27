@@ -1,3 +1,5 @@
+import { getStartOfLocalDateUTC } from '../../shared/local-day'
+import { addDays, dayKey } from './period-window'
 import { addMinutes } from 'date-fns'
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 import {
@@ -112,12 +114,15 @@ export function getWorkoutDate(workout: any, timezone: string): number {
 
   // Use UTC components of the base date to ensure we stay on the intended calendar day
   // This handles dates like "2026-02-11T00:00:00Z" correctly regardless of local timezone
-  const dateStr = d.toISOString().split('T')[0]
+  const dateStr = d.toISOString().slice(0, 10)
   const hh = String(h).padStart(2, '0')
   const mm = String(m).padStart(2, '0')
 
   try {
-    return fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    const start = fromZonedTime(`${dateStr}T${hh}:${mm}:00`, timezone).getTime()
+    return isCompleted
+      ? start
+      : Math.max(start, getStartOfLocalDateUTC(timezone, dateStr).getTime())
   } catch (e) {
     return new Date(`${dateStr}T${hh}:${mm}:00Z`).getTime()
   }
@@ -217,8 +222,9 @@ export function mapNutritionToTimeline(
     nutritionRecord.date instanceof Date
       ? nutritionRecord.date.toISOString().split('T')[0]
       : nutritionRecord.date.split('T')[0]
-  const dayStart = fromZonedTime(`${dateStr}T00:00:00`, options.timezone)
-  const dayEnd = fromZonedTime(`${dateStr}T23:59:59`, options.timezone)
+  const dayStart = getStartOfLocalDateUTC(options.timezone, dateStr)
+  const tomorrow = dayKey(addDays(new Date(dateStr), 1))
+  const dayEnd = new Date(getStartOfLocalDateUTC(options.timezone, tomorrow).getTime() - 1000)
   const fuelingPlan = nutritionRecord.fuelingPlan
 
   let baseTimeline: FuelingTimelineWindow[] =

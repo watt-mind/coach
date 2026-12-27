@@ -309,7 +309,6 @@
   "planned_blocked": "Generando la estructura: edición directa bloqueada",
   "planned_checking": "Comprobando el estado...",
   "planned_generating": "Generando la estructura",
-  "planned_generation_start_failed": "No se pudo iniciar la generación de la estructura",
   "planned_hide_cues": "Ocultar indicaciones",
   "planned_hide_json": "Ocultar JSON sin procesar",
   "planned_hide_steps": "Ocultar pasos",

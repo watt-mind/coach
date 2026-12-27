@@ -3,7 +3,8 @@ import {
   AMOUNT_PATTERN,
   AMOUNT_START,
   findVolumes,
-  parseAmount
+  parseAmount,
+  volumeOfUnit
 } from '../../../shared/food-portion'
 
 export const PASSIVE_REHYDRATION_START_HOUR = 7
@@ -510,12 +511,14 @@ const AMOUNT_WORDS = new Set(
   (
     'a an the of my i had drank just another about x large medium small ' +
     'one two three four five six bottle bottles glass glasses cup cups flask flasks sip sips ' +
-    'fl oz ounce ounces ml cl dl l liter liters litre litres milliliter milliliters millilitre millilitres'
+    'fl'
   ).split(' ')
 )
 
 const isBareAmount = (text: string) =>
-  (text.match(/\p{L}+/gu) ?? []).every((word) => AMOUNT_WORDS.has(word))
+  (text.match(/\p{L}+/gu) ?? []).every(
+    (word) => AMOUNT_WORDS.has(word) || volumeOfUnit(word) !== null
+  )
 
 // Separators that mark genuinely distinct drink entries rather than one drink described
 // twice, e.g. "500ml + a glass of water" is two separate drinks. Explicit-volume vs.

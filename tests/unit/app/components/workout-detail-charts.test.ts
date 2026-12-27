@@ -124,6 +124,37 @@ describe('intervals chart', () => {
     expect(label({ dataset: { label: 'Pace' }, parsed: { y: 3.21 } })).toBe('Pace: 5:12/km')
   })
 
+  it.each([
+    ['Miles', 22.37, 'mph'],
+    ['Kilometers', 36, 'km/h']
+  ] as const)(
+    'plots interval speeds in the owner’s units for %s',
+    async (ownerUnits, speed, unit) => {
+      const chartData = { time: [0, 1], pace: [10, null] }
+      const wrapper = await mountSuspended(IntervalsAnalysis, {
+        props: {
+          workoutId: 'w1',
+          ownerUnits,
+          analysis: analysis({ chartData, workoutType: 'Ride', detectionMetric: 'pace' })
+        }
+      })
+      await flushPromises()
+      const { data, options } = wrapper.findComponent({ name: 'Line' }).props() as any
+      expect(data.datasets[0].label).toBe('[detail_velocity]')
+      expect(data.datasets[0].data[0]).toBeCloseTo(speed, 2)
+      expect(data.datasets[0].data[1]).toBeNull()
+      expect(options.scales.y.ticks.callback(speed)).toContain(unit)
+      expect(
+        options.plugins.tooltip.callbacks.label({
+          dataset: data.datasets[0],
+          dataIndex: 0,
+          parsed: { y: speed }
+        })
+      ).toContain(unit === 'mph' ? '22.4 mph' : '36.0 km/h')
+      expect(chartData.pace[0]).toBe(10)
+    }
+  )
+
   it('names no five-minute peak that the recording does not have', async () => {
     expect((await open({ detectionMetric: 'pace' })).text()).not.toContain(
       '[intervals_card_peak_5min]'

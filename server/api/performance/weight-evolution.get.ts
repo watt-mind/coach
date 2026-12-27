@@ -1,3 +1,4 @@
+import { shiftCalendarMonth } from '../../../shared/calendar-month'
 import { LBS_TO_KG } from '../../utils/number'
 import { defineEventHandler, getQuery } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
@@ -7,8 +8,7 @@ import {
   formatUserDate,
   getStartOfLocalDateUTC,
   getUserLocalDate,
-  getUserTimezone,
-  subtractCalendarMonths
+  getUserTimezone
 } from '../../utils/date'
 import { isLaterMeasurement } from '../../utils/recorded-measurements'
 import { bodyMeasurementRepository } from '../../utils/repositories/bodyMeasurementRepository'
@@ -75,8 +75,8 @@ export default defineEventHandler(async (event) => {
 
   const timezone = (user as any).timezone || (await getUserTimezone(user.id))
   const endDate = getUserLocalDate(timezone)
-  const allHistory = ['3650', '730', 'ALL'].includes(query.months as string)
-  const startDate = subtractCalendarMonths(endDate, allHistory ? 120 : months)
+  const fullHistory = query.months === '3650' || query.months === '730' || query.months === 'ALL'
+  const startDate = shiftCalendarMonth(endDate, fullHistory ? -120 : -months)
 
   // Wellness entries hold a calendar day at UTC midnight; the others were measured at a time.
   const entryDay = (entry: { recordedAt: Date; sourceRefType: string | null }) =>

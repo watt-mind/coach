@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { SERVER_MESSAGES } from '../../../shared/server-messages'
   import { useVisiblePolling } from '~/composables/useVisiblePolling'
   import { useEnumLabel } from '~/composables/useEnumLabel'
 
@@ -12,7 +13,7 @@
   import { hasRenderableStructure } from '~/utils/workout-structure'
 
   const { activityTypeLabel } = useEnumLabel()
-  const { errorText } = useServerMessage()
+  const { errorText, serverText } = useServerMessage()
 
   const props = defineProps<{
     toolName: string
@@ -279,10 +280,7 @@
       return props.response?.error || t.value('planned_op_failed')
     }
 
-    if (props.response?.structure_error) return props.response.structure_error
-    if (props.response?.structure_generation === 'failed') {
-      return t.value('planned_generation_start_failed')
-    }
+    if (structureEnqueueFailed.value) return serverText(SERVER_MESSAGES.chat_intervals_failed)
 
     if (runError.value) return runError.value
     if (pollError.value) return pollError.value

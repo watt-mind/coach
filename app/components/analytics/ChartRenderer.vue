@@ -146,10 +146,19 @@
     return typeof label === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(label)
   }
 
-  /** Calendar days arrive as 2026-10-07; athletes read "Oct 7". */
+  const spansYears = computed(() => {
+    const dates = props.data?.labels?.filter(isCalendarDay) ?? []
+    return dates[0]?.slice(0, 4) !== dates.at(-1)?.slice(0, 4)
+  })
+
   function axisLabel(label: string | number) {
     return isCalendarDay(label)
-      ? formatLocalizedDate(label, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      ? formatLocalizedDate(label, {
+          month: 'short',
+          day: 'numeric',
+          year: spansYears.value ? 'numeric' : undefined,
+          timeZone: 'UTC'
+        })
       : label
   }
 

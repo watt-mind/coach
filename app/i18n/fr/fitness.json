@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Fréquence cardiaque moyenne pendant le sommeil.",
   "wellness_edit_sdnn_help": "Variabilité SDNN en millisecondes.",
   "wellness_edit_skin_temp": "Temp. cutanée",
-  "wellness_edit_skin_temp_help": "Écart de température cutanée par rapport à la référence.",
+  "wellness_edit_skin_temp_help": "Saisissez votre température cutanée ou son écart par rapport à votre valeur habituelle.",
   "wellness_edit_soreness": "Courbatures",
   "wellness_edit_soreness_help": "Échelle subjective de courbatures (1-10).",
   "wellness_edit_spo2_help": "Saturation du sang en oxygène en pourcentage.",

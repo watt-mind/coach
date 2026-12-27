@@ -37,6 +37,7 @@ import {
   recalculateNutritionTotals,
   recalculateTotalsAfterItemChange
 } from '../nutrition/totals'
+import { assertPlausibleFood, assertPlausibleDay } from '../nutrition/limits'
 import { applyItemEdit, separateDuplicateIds } from '../nutrition/items'
 import { isUsablePlanMeal } from '../nutrition/plan-meal-schema'
 import { loadMealMarker } from '../nutrition/excluded-meals'
@@ -84,6 +85,26 @@ const formatMealItems = (items: any, timezone: string) => {
   }))
 }
 
+function foodName(value: string) {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^\[[^\]]+\]\s*/, '')
+    .replace(
+      /^(?:the|an?|der|die|das|ein|eine|le|la|les|un|une|el|los|las|il|lo|i|gli|una|de|het|een|az) /,
+      ''
+    )
+    .replace(/^l['’]/, '')
+}
+
+function changedEntry(entry: string) {
+  return {
+    message: `This entry is now ${entry}. Nothing was deleted. Call get_nutrition_log and confirm the entry.`
+  }
+}
+
 const SAVE_CONFLICT = {
   error: 'The nutrition log kept changing while saving. Nothing was saved. Try again.'
 }
@@ -105,7 +126,10 @@ async function changeNutritionDay(
   userId: string,
   date: Date,
   options: unknown,
-  change: (day: any) => { data: Record<string, any> } | { message: string }
+  change: (
+    day: any,
+    checkFood: (item: Record<string, any>, stored?: unknown) => void
+  ) => { data: Record<string, any> } | { message: string }
 ): Promise<
   { saved: any } | { rejected: ReturnType<typeof refused> | typeof SAVE_CONFLICT | ChatToolRefusal }
 > {
@@ -113,8 +137,24 @@ async function changeNutritionDay(
     const day = await nutritionRepository.getByDate(userId, date)
     const refusal = chatContext(options)?.refuseIfChanged?.(day)
     if (refusal) return { rejected: refuseWrite(refusal) }
-    const result = change(day)
-    if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
+    let result
+    const foods = new Set<string>()
+    let checking = ''
+    try {
+      result = change(day, (item, stored) => {
+        checking = String(item.name || item.product_name || item.id).trim()
+        assertPlausibleFood(item, stored)
+        foods.add(checking)
+        checking = ''
+      })
+      if (!('data' in result)) return { rejected: refuseWrite(refused(result.message)) }
+      assertPlausibleDay(result.data, day)
+    } catch (error: any) {
+      if (error?.statusCode !== 400) throw error
+      const food = checking || Array.from(foods).join(', ')
+      const message = food ? `For ${food} — ${error.message} Nothing was saved.` : error.message
+      return { rejected: refuseWrite(refused(message)) }
+    }
 
     if (day) {
       const saved = await nutritionRepository.updateWithVersionCheck(
@@ -139,14 +179,18 @@ async function changeNutritionDay(
   return { rejected: refuseWrite(SAVE_CONFLICT) }
 }
 
-/** The average over the days on which this value is known, zeros included. */
-const averageIntake = (days: any[], field: 'calories' | 'protein' | 'carbs') => {
+function summarizeIntake(
+  days: Parameters<typeof knownIntake>[0][],
+  field: Parameters<typeof knownIntake>[1]
+) {
   const values = days.map((day) => knownIntake(day, field)).filter((value) => value !== null)
-  return Math.round(values.reduce((sum, value) => sum + value, 0) / (values.length || 1))
+  if (!values.length) return { total: null, average: null }
+  const total = values.reduce((sum, value) => sum + value, 0)
+  return { total, average: Math.round(total / values.length) }
 }
 
-const roundedIntake = (day: any, field: 'protein' | 'carbs' | 'fat') => {
-  const value = knownIntake(day, field)
+const roundedIntake = (day: any, field: Parameters<typeof knownIntake>[1]) => {
+  const value = knownIntake(day ?? {}, field)
   return value === null ? null : Math.round(value)
 }
 
@@ -270,6 +314,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         return { message: 'No nutrition data found for the specified date range' }
       }
 
+      const calories = summarizeIntake(nutritionEntries, 'calories')
+      const protein = summarizeIntake(nutritionEntries, 'protein')
+      const carbs = summarizeIntake(nutritionEntries, 'carbs')
+      const fat = summarizeIntake(nutritionEntries, 'fat')
       return {
         count: nutritionEntries.length,
         date_range: {
@@ -280,7 +328,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           id: entry.id,
           date: formatDateUTC(entry.date),
           macros: {
-            calories: entry.calories,
+            calories: knownIntake(entry, 'calories'),
             protein: roundedIntake(entry, 'protein'),
             carbs: roundedIntake(entry, 'carbs'),
             fat: roundedIntake(entry, 'fat'),
@@ -297,17 +345,17 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           ai_analysis: entry.aiAnalysis || null
         })),
         totals: {
-          calories: nutritionEntries.reduce((sum, e) => sum + (e.calories || 0), 0),
-          protein: nutritionEntries.reduce((sum, e) => sum + (e.protein || 0), 0),
-          carbs: nutritionEntries.reduce((sum, e) => sum + (e.carbs || 0), 0),
-          fat: nutritionEntries.reduce((sum, e) => sum + (e.fat || 0), 0),
+          calories: calories.total,
+          protein: protein.total,
+          carbs: carbs.total,
+          fat: fat.total,
           water_ml: nutritionEntries.reduce((sum, e) => sum + (e.waterMl || 0), 0)
         },
         averages: {
           // Average based only on days where something was actually logged, matching dashboard history
-          calories: averageIntake(nutritionEntries, 'calories'),
-          protein: averageIntake(nutritionEntries, 'protein'),
-          carbs: averageIntake(nutritionEntries, 'carbs')
+          calories: calories.average,
+          protein: protein.average,
+          carbs: carbs.average
         }
       }
     }
@@ -411,7 +459,8 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         })
       })
 
-      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day, checkFood) => {
+        for (const item of itemsWithIds) checkFood(item)
         const meals = { [targetMealType]: [...(day?.[targetMealType] || []), ...itemsWithIds] }
         return { data: { ...meals, ...recalculateTotalsAfterItemChange(day || {}, meals) } }
       })
@@ -591,9 +640,11 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       item_id: z.string().optional().describe('Unique ID of the hydration entry to remove'),
       volume_ml: z
         .number()
+        .finite()
+        .min(0)
         .optional()
         .describe(
-          'Only without an item ID: the volume in ml (above 0) of the one entry to remove. If both are omitted, ALL hydration for the day is cleared.'
+          'With ID, match to the nearest 10 ml or use 0 to omit. Without ID, match positive ml. Omit both to clear the day.'
         )
     }),
     needsApproval: async () => aiSettings.aiRequireToolApproval,
@@ -607,11 +658,12 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           )
         )
       }
-      if (!item_id && volume_ml !== undefined && !(volume_ml > 0)) {
+      if (
+        volume_ml !== undefined &&
+        (!Number.isFinite(volume_ml) || volume_ml < 0 || (!item_id && volume_ml === 0))
+      ) {
         return refuseWrite(
-          refused(
-            'volume_ml must be above 0. Nothing was deleted. Pass the item_id of the entry to remove.'
-          )
+          refused('Use a positive volume_ml or pass only item_id. Nothing was deleted.')
         )
       }
 
@@ -649,6 +701,13 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
               message: `No hydration entry has the ID "${item_id}". Use delete_nutrition_item for food and drinks logged with a meal.`
             }
           }
+          const stored = contributionMl(targets[0])
+          if (
+            volume_ml !== undefined &&
+            volume_ml !== 0 &&
+            Math.round(stored / 10) !== Math.round(volume_ml / 10)
+          )
+            return changedEntry(`${targets[0].name || item_id} ${stored} ml`)
         } else if (volume_ml) {
           targets = targets.filter((i) => Math.abs(contributionMl(i) - volume_ml) < 1)
           if (targets.length > 1) {
@@ -712,7 +771,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         .string()
         .optional()
         .describe(
-          'Name of the item to remove. Matching is case-insensitive. When several items have the name, nothing is removed and their IDs are returned.'
+          'With ID, names must match after normalizing Unicode, case, spaces, [slot] and leading articles. Without ID, use a unique case-insensitive name.'
         ),
       item_id: z
         .string()
@@ -758,6 +817,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
             separatedMessage = `More than one item had the ID "${item_id}". Nothing was deleted. They now have separate IDs: ${(changes[meal_type] || currentItems).map((i: any) => `${itemLabel(i)} (${i.id})`).join(', ')}.`
             return { data: changes }
           }
+          const target = currentItems.find((item) => item.id === item_id)
+          const storedName = itemLabel(target)
+          if (item_name?.trim() && foodName(item_name) !== foodName(storedName))
+            return changedEntry(storedName || item_id)
           updatedItems = currentItems.filter((item: any) => item.id !== item_id)
           message = `Removed item with ID "${item_id}" from ${meal_type}.`
         } else if (item_name) {
@@ -917,7 +980,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
       let updatedCount = 0
       let separatedMessage = ''
 
-      const write = await changeNutritionDay(userId, dateUtc, options, (day) => {
+      const write = await changeNutritionDay(userId, dateUtc, options, (day, checkFood) => {
         if (!day) return { message: 'No nutrition log found for this date.' }
 
         const currentItems = (day[meal_type] as any[]) || []
@@ -952,7 +1015,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           if (!edit.name) delete edit.name
           if (logged_at) edit.logged_at = toLoggedInstant(logged_at, date, dateUtc, timezone)
 
-          updatedItems[index] = applyItemEdit(updatedItems[index], edit, { replaced })
+          const edited = applyItemEdit(updatedItems[index], edit, { replaced })
+          checkFood(edited, currentItems[index])
+          updatedItems[index] = edited
           updatedCount++
         }
 
@@ -1210,7 +1275,7 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
 
       // 4. Summarize
       const minLevel =
-        energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : 0
+        energyTimeline.length > 0 ? Math.min(...energyTimeline.map((p) => p.level)) : null
       const minPoint = energyTimeline.find((p) => p.level === minLevel)
 
       const criticalPeriods = energyTimeline.filter(
@@ -1250,16 +1315,18 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         energy_timeline: {
           minimum_level: minLevel,
           minimum_time: minPoint?.time,
-          critical_drop_periods: criticalTimeRange,
-          summary: `Energy drops to a minimum of ${minLevel}% at ${minPoint?.time}.`
+          critical_drop_periods: minPoint ? criticalTimeRange : null,
+          summary: minPoint
+            ? `Energy drops to a minimum of ${minLevel}% at ${minPoint.time}.`
+            : null
         },
         nutrition_summary: {
           calories: {
-            logged: Math.round(nutrition?.calories || 0),
+            logged: roundedIntake(nutrition, 'calories'),
             target: target(nutrition?.caloriesGoal ?? totals?.calories)
           },
           carbs: {
-            logged: Math.round(nutrition?.carbs || 0),
+            logged: roundedIntake(nutrition, 'carbs'),
             target: target(nutrition?.carbsGoal ?? totals?.carbs)
           }
         },
@@ -1300,7 +1367,9 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
         const { recommendations: _duplicate, options, ...rest } = result
         return {
           ...rest,
-          ...(Array.isArray(options) ? { options: options.slice(0, 5) } : {})
+          ...(Array.isArray(options)
+            ? { options: options.slice(0, 5), has_more: options.length > 5 }
+            : {})
         }
       }
       return result
@@ -1512,7 +1581,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           brand: item.brand,
           barcode: item.barcode,
           categories: item.categories,
-          serving_description: item.serving_description || `${portionGram}g`,
+          serving_description:
+            serving_g === undefined && item.serving_description
+              ? item.serving_description
+              : `${portionGram}g`,
           has_nutrition_data: known,
           nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,
@@ -1569,7 +1641,10 @@ export const nutritionTools = (userId: string, timezone: string, aiSettings: AiS
           brand: item.brand,
           barcode: item.barcode,
           categories: item.categories,
-          serving_description: item.serving_description || `${portionGram}g`,
+          serving_description:
+            serving_g === undefined && item.serving_description
+              ? item.serving_description
+              : `${portionGram}g`,
           has_nutrition_data: known,
           nutrients_per_100g: known ? item.nutrients_per_100g : null,
           calculated_portion: calculated,

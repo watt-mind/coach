@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import WorkoutDrawer from '../../../../app/components/plans/PlanArchitectWorkoutDrawer.vue'
 import PlansPage from '../../../../app/pages/library/plans/index.vue'
 import WorkoutsPage from '../../../../app/pages/library/workouts/index.vue'
 
@@ -20,7 +21,21 @@ mockNuxtImport('useFormat', () => () => ({
 }))
 vi.mock('@tolgee/vue', async () => {
   const { ref } = await import('vue')
-  return { useTranslate: () => ({ t: ref((key: string) => key) }) }
+  const { default: library } = await import('../../../../app/i18n/de/library.json')
+  const { default: common } = await import('../../../../app/i18n/de/common.json')
+  return {
+    useTranslate: (namespace: string) => ({
+      t: ref((key: string) =>
+        namespace === 'library' && key === 'workouts_type_ride'
+          ? library.workouts_type_ride
+          : namespace === 'common' && key === 'sport_run'
+            ? common.sport_run
+            : namespace === 'common' && key === 'sport_hike'
+              ? common.sport_hike
+              : key
+      )
+    })
+  }
 })
 
 async function mountPage(page: any) {
@@ -151,4 +166,41 @@ it('keeps the page across refreshes and clamps after deletions', async () => {
   vm.templatePage = 2
   await refresh(0)
   expect(vm.templatePage).toBe(1)
+})
+
+it('finds a workout by the German sport filter label or the saved type', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = {
+    coach: [{ id: 'bike', title: 'Tempo', type: 'Cycling' }],
+    athlete: [{ id: 'run', title: 'Tempo', type: 'Run' }]
+  }
+  for (const query of ['Radfahren', 'Cycling']) {
+    vm.searchQuery = query
+    await flushPromises()
+    expect(
+      vm.visibleGroups.flatMap((group: any) => group.items.map((item: any) => item.id))
+    ).toEqual(['bike'])
+  }
+})
+
+it('searches by the translated sport shown on plan drawer templates', async () => {
+  const wrapper = await mountSuspended(WorkoutDrawer, {
+    shallow: true,
+    props: {
+      open: true,
+      librarySource: 'all',
+      templates: [{ id: 'run', title: 'Tempo', type: 'Run' }]
+    }
+  })
+  const vm = wrapper.vm as any
+  vm.localSearch = 'Laufen'
+  expect(vm.filteredTemplates.map((item: any) => item.id)).toEqual(['run'])
+})
+
+it('finds a sport outside the four library filters by its translated name', async () => {
+  const vm = await mountPage(WorkoutsPage)
+  vm.loadedTemplates = { coach: [], athlete: [{ id: 'walk', title: 'Alpen', type: 'Hike' }] }
+  vm.searchQuery = 'Wandern'
+  await flushPromises()
+  expect(vm.visibleGroups[0]?.items[0]?.id).toBe('walk')
 })

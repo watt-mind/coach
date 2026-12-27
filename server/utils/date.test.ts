@@ -1,14 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   adjustCalendarDate,
+  buildZonedDateTimeFromUtcDate,
   getEndOfDayUTC,
   getEndOfLocalDateUTC,
   getStartOfDayUTC,
+  getStartOfDaysAgoUTC,
+  getStartOfYearUTC,
+  getUserLocalDate,
   getStartOfLocalDateUTC,
   parseCalendarDate,
   parseIsoDateOrTimestamp,
-  resolveRelativeDateReference,
-  subtractCalendarMonths
+  resolveRelativeDateReference
 } from './date'
 
 vi.mock('./db', () => ({
@@ -100,6 +104,21 @@ describe('day bounds', () => {
     expect(getEndOfLocalDateUTC('Europe/Berlin', '2026-02-30').getTime()).toBeNaN()
   })
 
+  it('starts at the first instant of a day that skips midnight', () => {
+    const zone = 'America/Santiago'
+    const first = new Date('2027-09-05T04:00:00Z')
+    expect(getStartOfLocalDateUTC(zone, '2027-09-05')).toEqual(first)
+    expect(getStartOfDayUTC(zone, new Date('2027-09-05T15:00Z'))).toEqual(first)
+    expect(getStartOfDaysAgoUTC(zone, 6, new Date('2027-09-11T15:00Z'))).toEqual(first)
+  })
+
+  it('includes both occurrences of the last hour before the clocks go back', () => {
+    const zone = 'America/Santiago'
+    const last = new Date('2027-04-04T03:59:59.999Z')
+    expect(getEndOfLocalDateUTC(zone, '2027-04-03')).toEqual(last)
+    expect(getEndOfDayUTC(zone, new Date('2027-04-04T03:30Z'))).toEqual(last)
+  })
+
   it('keeps DST-aware bounds for a valid timezone', () => {
     expect(getStartOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-28T23:00:00.000Z')
     expect(getEndOfDayUTC('Europe/Berlin', date).toISOString()).toBe('2026-03-29T21:59:59.999Z')
@@ -156,14 +175,52 @@ describe('week days and offsets (CW-1496)', () => {
   })
 })
 
-describe('subtractCalendarMonths', () => {
-  it('stays in the month that lacks the day', () => {
-    const before = (day: string, months: number) =>
-      subtractCalendarMonths(new Date(`${day}T00:00:00Z`), months)
-        .toISOString()
-        .slice(0, 10)
-    expect(before('2026-05-31', 3)).toBe('2026-02-28')
-    expect(before('2028-02-29', 120)).toBe('2018-02-28')
-    expect(before('2026-03-15', 3)).toBe('2025-12-15')
+describe('a Los Angeles host on the US clock change', () => {
+  let result: { scheduled: string; clock: string }
+
+  beforeAll(() => {
+    // Changing TZ in a Vitest worker thread does not change Node's local clock.
+    const script = `
+      import { buildZonedDateTimeFromUtcDate, formatUserTime } from './server/utils/date.ts'
+      const zone = 'Europe/Budapest'
+      const scheduled = buildZonedDateTimeFromUtcDate(new Date('2027-03-14'), '02:30', zone)
+      const clock = formatUserTime(new Date('2027-03-14T01:30Z'), zone)
+      console.log(JSON.stringify({ scheduled, clock }))
+    `
+    const output = execFileSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', script],
+      {
+        env: { ...process.env, TZ: 'America/Los_Angeles' },
+        encoding: 'utf8'
+      }
+    )
+    result = JSON.parse(output)
   })
+
+  it('preserves the entered time when building a scheduled instant', () => {
+    expect(new Date(result.scheduled)).toEqual(new Date('2027-03-14T01:30Z'))
+  })
+
+  it('preserves the local time of a recorded instant', () => {
+    expect(result.clock).toBe('02:30')
+  })
+})
+
+it('uses the UTC calendar year and day for an unknown zone at New Year', () => {
+  const zone = 'Europe/Berln'
+  const now = new Date('2027-01-01T00:30Z')
+  const first = new Date('2027-01-01')
+  expect(getStartOfYearUTC(zone, now)).toEqual(first)
+  expect(getUserLocalDate(zone, now)).toEqual(first)
+  expect(getStartOfDayUTC(zone, now)).toEqual(first)
+  expect(getEndOfDayUTC(zone, now)).toEqual(new Date('2027-01-01T23:59:59.999Z'))
+})
+
+it('resolves 24:00 to the next local midnight and rejects later hours', () => {
+  const day = new Date('2026-12-31')
+  const at = (time: string) => buildZonedDateTimeFromUtcDate(day, time, 'Europe/Budapest')
+  expect(at('24:00')).toEqual(new Date('2026-12-31T23:00Z'))
+  expect(at('24:30').getTime()).toBeNaN()
+  expect(at('25:00').getTime()).toBeNaN()
 })

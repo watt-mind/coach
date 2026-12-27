@@ -201,7 +201,7 @@
   "wellness_edit_sleeping_hr_help": "Frequenza cardiaca media durante il sonno.",
   "wellness_edit_sdnn_help": "Variabilità SDNN in millisecondi.",
   "wellness_edit_skin_temp": "Temp. cutanea",
-  "wellness_edit_skin_temp_help": "Scostamento della temperatura cutanea dal valore base.",
+  "wellness_edit_skin_temp_help": "Inserisci la temperatura cutanea o la variazione rispetto al tuo valore abituale.",
   "wellness_edit_soreness": "Indolenzimento",
   "wellness_edit_soreness_help": "Scala soggettiva di indolenzimento (1-10).",
   "wellness_edit_spo2_help": "Percentuale di saturazione di ossigeno nel sangue.",

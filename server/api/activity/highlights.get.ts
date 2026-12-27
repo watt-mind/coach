@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import {
   getStressScore,
   getStressScoreUnit,
@@ -10,6 +11,7 @@ import { workoutRepository } from '../../utils/repositories/workoutRepository'
 import { requireAuth } from '../../utils/auth-guard'
 import {
   getEndOfDayUTC,
+  getTimestampDateKey,
   getUserTimezone,
   getStartOfYearUTC,
   getStartOfDaysAgoUTC
@@ -92,14 +94,13 @@ export default defineEventHandler(async (event) => {
 
   const allTime = query.days === '3650' || query.days === 'ALL'
 
+  const today = getTimestampDateKey(now, timezone)
   if (allTime) {
     startDate = new Date(0)
     days = 0
   } else if (query.days === 'YTD') {
     startDate = getStartOfYearUTC(timezone)
-    // Calculate approximate days for the period object
-    const diffTime = Math.abs(now.getTime() - startDate.getTime())
-    days = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+    days = calendarDaysBetween(getTimestampDateKey(startDate, timezone), today) + 1
   } else {
     days = Number(query.days) || 30
     startDate = getStartOfDaysAgoUTC(timezone, days - 1)
@@ -159,7 +160,7 @@ export default defineEventHandler(async (event) => {
 
   if (allTime && unionWorkouts.length > 0) {
     const first = Math.min(...unionWorkouts.map((w) => new Date(w.date).getTime()))
-    days = Math.ceil((now.getTime() - first) / (1000 * 60 * 60 * 24))
+    days = calendarDaysBetween(getTimestampDateKey(new Date(first), timezone), today) + 1
   }
 
   // The average is over the workouts whose load is known

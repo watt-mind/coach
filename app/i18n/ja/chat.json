@@ -309,7 +309,6 @@
   "planned_blocked": "構成を生成中 — 直接編集はできません",
   "planned_checking": "状態を確認中...",
   "planned_generating": "構成を生成中",
-  "planned_generation_start_failed": "構成の生成を開始できませんでした",
   "planned_hide_cues": "キューを隠す",
   "planned_hide_json": "生の JSON を隠す",
   "planned_hide_steps": "ステップを隠す",

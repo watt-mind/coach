@@ -1,4 +1,4 @@
-import { paceToMps } from './pace-units'
+import { isSpeedUnit, paceToMps } from './pace-units'
 import { normalizeWorkoutSport } from './workout-support-matrix'
 
 type SpeedRefs = { thresholdPace: number }
@@ -158,7 +158,7 @@ export function inferStepSpeedMps(
   const units = String(target?.units || target?.sourceUnit || '')
     .trim()
     .toLowerCase()
-  if (units.includes('/')) return paceToMps(value, units)
+  if (units.includes('/') || isSpeedUnit(units)) return paceToMps(value, units)
   if ((units === 'pace' || units === 'relative') && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
   if ((units === '%pace' || units === 'percentpace') && refs.thresholdPace > 0)
@@ -169,7 +169,7 @@ export function inferStepSpeedMps(
 
 /** An amount behind a sign or a decimal point, as in "CSS +10s/100m", is no split of its own. */
 const SPLIT =
-  /(?<![\d.:,\-–]|\+\s*)(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?)(?:\s*[-–]\s*(?:(\d{1,2}):(\d{2})|(\d{2,3})\s*s(?:ec)?))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d{2,3})\s*(m(?!i)|y)/i
+  /(?<![\d.:,\-–]|\+\s*)(?:(\d{1,2}):([0-5]\d(?:[.,]\d+)?)|(\d{2,3})\s*s(?:ec)?)(?:\s*[-–]\s*(?:(\d{1,2}):([0-5]\d(?:[.,]\d+)?)|(\d{2,3})\s*s(?:ec)?))?\s*(?:min\s*)?(?:\/|\bper\b)\s*(\d{2,3})\s*(m(?!i)|y)/i
 
 /** From 5:33 to 0:37 per 100 m. Anything else in a written split is not the pace of a swim. */
 const SWIM_MPS = { min: 0.3, max: 2.7 }
@@ -180,7 +180,7 @@ function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null 
   if (!match) return null
   const meters = Number(match[7]) * (match[8]!.toLowerCase() === 'y' ? 0.9144 : 1)
   const speeds = [match.slice(1, 4), match.slice(4, 7)].flatMap(([minutes, rest, seconds]) => {
-    const time = seconds ? Number(seconds) : Number(minutes) * 60 + Number(rest)
+    const time = seconds ? Number(seconds) : Number(minutes) * 60 + Number(rest?.replace(',', '.'))
     return time > 0 ? [Number((meters / time).toFixed(4))] : []
   })
   if (speeds.some((speed) => speed < SWIM_MPS.min || speed > SWIM_MPS.max)) return null
@@ -245,15 +245,15 @@ function swimTargetSpeedMps(
   fallbackOrder: readonly StepMetric[]
 ): number | null {
   const split = splitSpeeds(step?.targetSplit)
-  const isKnownSpeed = step?.pace?.rangeMps || String(step?.pace?.units || '').includes('/')
+  const units = String(step?.pace?.units || '')
+    .trim()
+    .toLowerCase()
+  const isKnownSpeed = step?.pace?.rangeMps || units.includes('/') || isSpeedUnit(units)
   if (split && !isKnownSpeed) return (split.min + split.max) / 2
   if (followsPace(step, fallbackOrder)) {
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)
     if (speed && speed > 0) return speed
     const value = getTargetMidpoint(step?.pace)
-    const units = String(step?.pace?.units || '')
-      .trim()
-      .toLowerCase()
     if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
   }
   if (split) return (split.min + split.max) / 2
