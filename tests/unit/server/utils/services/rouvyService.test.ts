@@ -4,6 +4,7 @@ import {
   rouvyService,
   type IngestRouvyFitPayload
 } from '../../../../../server/utils/services/rouvyService'
+import { keepManualEdits } from '../../../../../server/utils/workout-edits'
 import { hasTaskHandler, getTaskHandler } from '../../../../../server/utils/task-registry'
 
 const {
@@ -21,14 +22,10 @@ const {
     },
     fitFile: {
       upsert: vi.fn()
-    },
-    workout: {
-      findUnique: vi.fn()
     }
   },
   workoutRepositoryMock: {
-    markAnalysisOutdatedIfRemeasured: vi.fn(),
-    update: vi.fn()
+    updateFromImport: vi.fn()
   },
   workoutStreamRepositoryMock: {
     upsert: vi.fn()
@@ -95,6 +92,13 @@ describe('rouvyService', () => {
     vi.clearAllMocks()
   })
 
+  /** What the file writes to the workout as it is stored. */
+  const imported = (stored: any = {}): any => {
+    const [id, build] = workoutRepositoryMock.updateFromImport.mock.calls[0]!
+    expect(id).toBe(payload.workoutId)
+    return keepManualEdits(build(stored), stored)
+  }
+
   it('registers ingest-rouvy-fit task handler in task registry', () => {
     expect(hasTaskHandler('ingest-rouvy-fit')).toBe(true)
     expect(getTaskHandler('ingest-rouvy-fit')).toBe(ingestRouvyFitFile)
@@ -111,15 +115,13 @@ describe('rouvyService', () => {
     'keeps confirmed loads and refreshes estimates after storing power (%o)',
     async (stored, expected) => {
       prismaMock.integration.findUnique.mockResolvedValue(mockIntegration)
-      prismaMock.workout.findUnique.mockResolvedValueOnce(stored)
       rouvyMock.fetchRouvyActivityFitFile.mockResolvedValue(mockFitBuffer)
       fitMock.parseFitFile.mockResolvedValue({ sessions: [{}], records: [] })
       fitMock.normalizeFitSession.mockReturnValue({ tss: 100 })
       fitMock.extractFitStreams.mockReturnValue({ watts: Array(3600).fill(200) })
       fitMock.extractFitExtrasMeta.mockReturnValue({})
-      workoutRepositoryMock.update.mockResolvedValue({ id: payload.workoutId })
       await ingestRouvyFitFile(payload)
-      expect(workoutRepositoryMock.update.mock.calls[0]![1].tss).toBe(expected)
+      expect(imported(stored).tss).toBe(expected)
       expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledBefore(
         stressMock.calculateWorkoutStress
       )
@@ -169,7 +171,6 @@ describe('rouvyService', () => {
     pacingMock.analyzePacingStrategy.mockReturnValue('even')
     pacingMock.detectSurges.mockReturnValue([])
 
-    workoutRepositoryMock.update.mockResolvedValue({ id: payload.workoutId })
     workoutStreamRepositoryMock.upsert.mockResolvedValue({})
     prismaMock.fitFile.upsert.mockResolvedValue({})
     stressMock.calculateWorkoutStress.mockResolvedValue({})
@@ -207,7 +208,7 @@ describe('rouvyService', () => {
       type: _type,
       ...fitDetails
     } = mockNormalizedWorkout as Record<string, unknown>
-    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', fitDetails)
+    expect(imported()).toEqual(fitDetails)
 
     expect(workoutStreamRepositoryMock.upsert).toHaveBeenCalledWith('workout_456', {
       ...mockStreams,
@@ -275,7 +276,7 @@ describe('rouvyService', () => {
 
     await ingestRouvyFitFile(payload)
 
-    expect(workoutRepositoryMock.update).toHaveBeenCalledWith('workout_456', { averageWatts: 200 })
+    expect(imported()).toEqual({ averageWatts: 200 })
   })
 
   it('throws an error if ROUVY integration is not found', async () => {

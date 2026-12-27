@@ -135,6 +135,7 @@ describe('workoutRepository', () => {
         manuallyEditedFields: ['title', 'tss', 'trainingLoad']
       } as any)
       vi.mocked(prisma.workout.upsert).mockResolvedValue(mockWorkout as any)
+      vi.mocked(prisma.$transaction).mockImplementation(async (run: any) => run(prisma))
       const update = { title: 'Provider', description: 'New', tss: null, trainingLoad: null }
 
       await workoutRepository.upsert(userId, 'strava', '1', {} as any, update)

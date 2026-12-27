@@ -31,6 +31,9 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
   })
 }
 
+/** To read what `isAnalyzedDifferently` compares. */
+export const ANALYZED_SELECT = { ...MEASURED_SELECT, type: true, averageHr: true } as const
+
 /** Whether an import changed what the analysis of a workout describes: its sport or measurements. */
 export function isAnalyzedDifferently(
   before: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>,

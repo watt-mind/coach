@@ -247,6 +247,22 @@ describe('remembering what the athlete corrected', () => {
     })
   })
 
+  it('takes a training load of 0 beside an emptied TSS as the load', async () => {
+    const row = { ...stored, source: 'intervals', tss: 80, trainingLoad: 80 }
+    vi.mocked(workoutRepository.getById).mockResolvedValue({
+      ...row,
+      rawJson: { icu_training_load: 80 }
+    } as any)
+
+    await patch({ tss: null, trainingLoad: 0 })
+
+    expect(saved()).toEqual({
+      tss: 0,
+      trainingLoad: 0,
+      manuallyEditedFields: ['tss', 'trainingLoad']
+    })
+  })
+
   it.each([
     ['strava', null],
     ['intervals', 70]

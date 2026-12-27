@@ -2,7 +2,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '../../server/utils/db'
 import * as calculatedLoad from '../../server/utils/calculated-load'
 import * as streams from '../../server/utils/repositories/workoutStreamRepository'
+import { workoutRepository } from '../../server/utils/repositories/workoutRepository'
+import { GarminService } from '../../server/utils/services/garminService'
+import { processWahooWebhookEvent } from '../../server/utils/services/wahooService'
 import { editWorkout } from '../../server/utils/services/workoutEditService'
+import { saveWorkoutAnalysis } from '../../server/utils/workout-analysis-result'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
 
@@ -101,6 +105,159 @@ describe('a load typed in that equals our estimate', () => {
 
     await editWorkout(userId, await read(), { durationSec: 5400 })
     expect(await read()).toMatchObject({ durationSec: 5400, tss: 36 })
+  })
+})
+
+describe('a load typed in while the old one is worked out again', () => {
+  it('stays, also when it equals the old estimate', async () => {
+    await prisma.workout.update({ where: { id }, data: { source: 'manual' } })
+    const save = calculatedLoad.saveCalculatedLoad
+    const spy = vi
+      .spyOn(calculatedLoad, 'saveCalculatedLoad')
+      .mockImplementationOnce(async (...args) => {
+        const options = { isLoadEntered: true }
+        await editWorkout(userId, await read(), { tss: 36 }, {}, undefined, options)
+        return save(...args)
+      })
+    await editWorkout(userId, await read(), { durationSec: 7200 })
+    spy.mockRestore()
+
+    expect(await read()).toMatchObject({ durationSec: 7200, tss: 36, tssEstimate: null })
+  })
+})
+
+describe('an edit that stops after it was saved', () => {
+  const stopped = async () => {
+    await prisma.workout.update({
+      where: { id },
+      data: { aiAnalysis: 'Good', aiAnalysisStatus: 'COMPLETED', overallScore: 8 }
+    })
+    const spy = vi
+      .spyOn(calculatedLoad, 'saveCalculatedLoad')
+      .mockRejectedValueOnce(new Error('stopped'))
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    const mark = vi.spyOn(workoutRepository, 'markAnalysisOutdated')
+    await editWorkout(userId, await read(), { durationSec: 7200 })
+    expect(mark.mock.calls.filter((call) => !call[2])).toEqual([])
+    mark.mockRestore()
+    spy.mockRestore()
+  }
+
+  it('has marked the analysis, and the next request works out the load', async () => {
+    await stopped()
+    expect(await read()).toMatchObject({
+      tss: 36,
+      aiAnalysisStatus: 'OUTDATED',
+      overallScore: null
+    })
+
+    const updated = await editWorkout(userId, await read(), { durationSec: 7200 })
+
+    const expected = { tss: 72, tssEstimate: 72, manuallyEditedFields: ['durationSec'] }
+    expect(updated).toMatchObject(expected)
+    expect(await read()).toMatchObject(expected)
+  })
+
+  it('leaves a load that a provider sent since then', async () => {
+    await stopped()
+    await prisma.workout.update({ where: { id }, data: { tss: 90, trainingLoad: 90 } })
+
+    await editWorkout(userId, await read(), { durationSec: 7200 })
+
+    expect(await read()).toMatchObject({ tss: 90, manuallyEditedFields: ['durationSec'] })
+  })
+})
+
+describe('an import beside a correction', () => {
+  /** Runs an import that starts before a correction of the athlete is committed. */
+  async function importDuring(correction: object, run: () => Promise<unknown>) {
+    let release = () => {}
+    const isReleased = new Promise<void>((resolve) => (release = resolve))
+    let edit: Promise<unknown> = Promise.resolve()
+    await new Promise<void>((isWritten) => {
+      edit = prisma.$transaction(async (tx) => {
+        await tx.workout.update({ where: { id }, data: correction })
+        isWritten()
+        await isReleased
+      })
+    })
+    const imported = run()
+    await vi.waitFor(async () => {
+      const [waiting] = await prisma.$queryRaw<{ count: number }[]>`
+        SELECT count(*)::int AS count FROM pg_locks WHERE NOT granted`
+      expect(waiting!.count).toBeGreaterThan(0)
+    })
+    release()
+    await Promise.all([edit, imported])
+  }
+  const correction = { durationSec: 7200, manuallyEditedFields: ['durationSec'] }
+
+  const sync = async (update: object) => {
+    const { userId, externalId, source, date, title, durationSec } = await read()
+    const created = { userId, externalId, source, date, title, durationSec }
+    return workoutRepository.upsert(userId, source, externalId, created, update)
+  }
+
+  it('keeps the correction in a full sync', async () => {
+    const update = { title: 'Synced', durationSec: 3500 }
+    await importDuring(correction, () => sync(update))
+    expect(await read()).toMatchObject({ title: 'Synced', durationSec: 7200 })
+  })
+
+  it('keeps the correction in an update of single values', async () => {
+    await importDuring(correction, () =>
+      workoutRepository.updateFromImport(id, () => ({ title: 'Synced', durationSec: 3500 }))
+    )
+    expect(await read()).toMatchObject({ title: 'Synced', durationSec: 7200 })
+  })
+
+  it('keeps the correction in a Wahoo event', async () => {
+    vi.stubEnv('WAHOO_WEBHOOK_KEY', 'key')
+    await prisma.integration.create({
+      data: {
+        userId,
+        provider: 'wahoo',
+        accessToken: 'token',
+        externalUserId: 'load-edit',
+        ingestWorkouts: true
+      }
+    })
+    await prisma.workout.update({ where: { id }, data: { source: 'wahoo', externalId: '99' } })
+    const workout = { id: 99, name: 'Synced', starts: '2027-03-01T08:00:00.000Z', minutes: 60 }
+    await importDuring(correction, () =>
+      processWahooWebhookEvent({
+        event_type: 'workout_summary',
+        webhook_token: 'key',
+        user: { id: 'load-edit' },
+        workout_summary: { id: 1, duration_active_accum: '3500', workout }
+      })
+    )
+    vi.unstubAllEnvs()
+    expect(await read()).toMatchObject({ title: 'Synced', durationSec: 7200 })
+  })
+
+  it('keeps an entered load from the one of the device', async () => {
+    const entered = { tssEstimate: null, manuallyEditedFields: ['tss', 'trainingLoad'] }
+    await importDuring(entered, () => GarminService.updateTrainingLoad(userId, id, 55))
+    expect(await read()).toMatchObject({ tss: 36 })
+  })
+
+  it('outdates an analysis that is still running when it corrects the power', async () => {
+    const analyzing = { averageWatts: 150, distanceMeters: 30_000.123, averageHr: 140 }
+    await prisma.workout.update({
+      where: { id },
+      data: { ...analyzing, aiAnalysisStatus: 'PROCESSING' }
+    })
+    const seen = await read()
+    const answer = { aiAnalysis: 'Good', overallScore: 8 }
+    await expect(saveWorkoutAnalysis(seen, new Date(), answer)).resolves.toBe('COMPLETED')
+
+    await prisma.workout.update({ where: { id }, data: { aiAnalysisStatus: 'PROCESSING' } })
+    await sync({ averageWatts: 250 })
+    expect((await read()).aiAnalysisStatus).toBe('PROCESSING')
+
+    await expect(saveWorkoutAnalysis(seen, new Date(), answer)).resolves.toBe('OUTDATED')
+    expect(await read()).toMatchObject({ aiAnalysisStatus: 'OUTDATED', overallScore: null })
   })
 })
 

@@ -12,7 +12,7 @@ import {
 } from '../server/utils/outdated-adherence'
 import { workoutRepository } from '../server/utils/repositories/workoutRepository'
 import { lockUser, USER_LOCK_TRANSACTION } from '../server/utils/user-lock'
-import { lockImportedWorkout } from './utils/lock-imported-workout'
+import { lockImportedWorkout } from '../server/utils/lock-imported-workout'
 import { keepManualEdits } from '../server/utils/workout-edits'
 import {
   integrationDisconnectedResult,

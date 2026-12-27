@@ -81,7 +81,7 @@ import {
   MEASURED_SELECT,
   type MeasuredWorkout
 } from '../outdated-adherence'
-import { isEstimatedTSS, keepManualEdits } from '../workout-edits'
+import { isEstimatedTSS } from '../workout-edits'
 import { mergeWorkoutTags } from '../workout-tags'
 import { WorkoutConverter } from '../workout-converter'
 import { formatStrengthWorkoutText } from '../strength-exercise-library'
@@ -1547,8 +1547,11 @@ export const IntervalsService = {
             return saved
           }, USER_LOCK_TRANSACTION)
           measured = updated
-          if (storedPowerSummary && isMeasuredDifferently(before, updated)) {
-            await workoutRepository.markAnalysisOutdated(workoutId)
+          if (isMeasuredDifferently(before, updated)) {
+            if (storedPowerSummary) await workoutRepository.markAnalysisOutdated(workoutId)
+            // The first recording arrives while a new activity is imported: a run that is still
+            // working compares the power itself.
+            else await workoutRepository.markAnalysisOutdated(workoutId, ['COMPLETED'])
           }
           await yieldTaskHeartbeat()
         }
@@ -2417,12 +2420,12 @@ export const IntervalsService = {
             }
 
             if (Object.keys(deltaData).length > 0) {
-              const updated = await workoutRepository.update(
-                existing.id,
-                keepManualEdits(deltaData, existing)
-              )
-              await discardAdherenceIfRemeasured(existing, updated)
-              await workoutRepository.markAnalysisOutdatedIfRemeasured(existing, updated)
+              await workoutRepository.updateFromImport(existing.id, (stored) => ({
+                ...deltaData,
+                ...(deltaData.tags && {
+                  tags: mergeWorkoutTags(stored.tags, { incomingIntervalsTags: activity.tags })
+                })
+              }))
               await updateWorkoutLoad(
                 userId,
                 existing.id,

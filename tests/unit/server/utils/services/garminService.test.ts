@@ -1157,6 +1157,7 @@ describe('GarminService activity push stream & file ingestion', () => {
     ;(prismaMock as any).workout = {
       findFirst: vi.fn().mockResolvedValue(null),
       findUnique: vi.fn().mockResolvedValue({ rawJson: null }),
+      findUniqueOrThrow: vi.fn().mockResolvedValue({}),
       update: vi.fn().mockResolvedValue({})
     } as any
     ;(prismaMock as any).fitFile = {
@@ -1910,7 +1911,9 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         findUnique: vi.fn(
           async () => row && { tss: null, trainingLoad: null, trimp: null, hrLoad: null, ...row }
         ),
-        update: vi.fn(async ({ data }: any) => Object.assign(row!, data))
+        findUniqueOrThrow: vi.fn(async () => ({ ...row })),
+        update: vi.fn(async ({ data }: any) => Object.assign(row!, data)),
+        updateMany: vi.fn(async ({ data }: any) => Object.assign(row!, data))
       },
       plannedWorkout: { updateMany: vi.fn() },
       fitFile: {
@@ -2155,7 +2158,7 @@ describe('Garmin power metrics do not depend on delivery order (CW-837)', () => 
         date: at(min),
         rawJson: { parentSummaryId: 900 }
       })
-      const update = vi.fn()
+      const update = vi.fn(async ({ where, data }: any) => ({ ...where, ...data }))
       Object.assign((prismaMock as any).workout, {
         findMany: vi.fn(async () => [
           part('swim', -12),
