@@ -2847,7 +2847,8 @@
     autodetecting.value = true
     try {
       const response: any = await $fetch<any, string & {}>('/api/profile/autodetect', {
-        method: 'POST'
+        method: 'POST',
+        query: { weightUnit: 'kg' }
       })
 
       if (

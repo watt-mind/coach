@@ -28,6 +28,15 @@ describe('zone limits', () => {
     }
   })
 
+  it('takes more than one band on top of the others', () => {
+    const zones = [...buildPowerZonesFromFtp(250), zone(160, 190)]
+    expect(areImpossibleZones(zones)).toBe(false)
+  })
+
+  it('takes a pace typed again where the zone before ends, although it was stored rounded', () => {
+    expect(areImpossibleZones([zone(2, 2.78), zone(1000 / 360, 3.2)])).toBe(false)
+  })
+
   it.each([
     ['inverted', [zone(150, 120)]],
     ['without a limit', [zone(0, null)]],

@@ -242,6 +242,7 @@
           :show-estimated-ftp-option="activeMetricSettings.showEstimatedFtpOption"
           :show-wellness-events-option="activeMetricSettings.showWellnessEventsOption"
           :default-type="activeMetricSettings.defaultType"
+          :defaults="defaultChartSettings[activeMetricSettings.key]"
           :open="!!activeMetricSettings"
           @update:open="activeMetricSettings = null"
         />

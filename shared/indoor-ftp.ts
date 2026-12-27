@@ -32,3 +32,13 @@ export function withIndoorFtp<T extends Record<string, any> | null | undefined>(
       : settings.powerZones
   }
 }
+
+/** Watt zones captured with some FTP, for a workout of this type that is planned with today's one. */
+export function indoorPowerRanges<T extends { min: number; max: number }>(
+  power: { thresholdWatts?: number; ranges?: T[] } | null | undefined,
+  type: string | null | undefined,
+  indoorFtp: number | null | undefined
+): T[] {
+  const powerZones = power?.ranges ?? []
+  return withIndoorFtp({ ftp: power?.thresholdWatts, indoorFtp, powerZones }, type).powerZones
+}
