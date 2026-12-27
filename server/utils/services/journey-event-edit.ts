@@ -1,5 +1,6 @@
 import type { AthleteJourneyEvent, Prisma } from '@prisma/client'
 import { prisma } from '../db'
+import { resetAnalysesOfLoggedEvent } from './wellnessEventService'
 
 export const JOURNEY_EVENT_EDIT_ATTEMPTS = 3
 
@@ -13,10 +14,12 @@ export async function updateJourneyEventAsRead(
 ) {
   const { id, timestamp, category, eventType } = read
   try {
-    return await prisma.athleteJourneyEvent.update({
+    const updated = await prisma.athleteJourneyEvent.update({
       where: { id, timestamp, category, eventType },
       data
     })
+    await resetAnalysesOfLoggedEvent(read, updated)
+    return updated
   } catch (error: any) {
     if (error?.code !== 'P2025') throw error
     return null

@@ -48,16 +48,43 @@ export function isMeasuredDifferently(before: MeasuredWorkout, after: MeasuredWo
   })
 }
 
-/** To read what `isAnalyzedDifferently` compares. */
-export const ANALYZED_SELECT = { ...MEASURED_SELECT, type: true, averageHr: true } as const
+type RatedWorkout = Partial<Pick<Workout, 'rpe' | 'feel' | 'sessionRpe'>>
 
-/** Whether an import changed what the analysis of a workout describes: its sport or measurements. */
-export function isAnalyzedDifferently(
-  before: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>,
-  after: MeasuredWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>
-) {
-  if (before.type && after.type && before.type !== after.type) return true
-  if (isMeasuredDifferently(before, after)) return true
+/**
+ * Whether the athlete rated the workout anew. An emptied rating is no correction, as many summaries
+ * have none, and neither is a session load that was first worked out from the rating.
+ */
+export function isRatedDifferently(before: RatedWorkout, after: RatedWorkout) {
+  const isNewRating = (['rpe', 'feel'] as const).some(
+    (field) => after[field] != null && before[field] !== undefined && after[field] !== before[field]
+  )
+  if (isNewRating) return true
+  if (!after.sessionRpe || !before.sessionRpe) return false
+  const tolerance = Math.max(LOAD_TOLERANCE, after.sessionRpe * SOURCE_TOLERANCE)
+  return Math.abs(after.sessionRpe - before.sessionRpe) > tolerance
+}
+
+/** To read what `isAnalyzedDifferently` compares. */
+export const ANALYZED_SELECT = {
+  ...MEASURED_SELECT,
+  type: true,
+  averageHr: true,
+  rpe: true,
+  feel: true,
+  sessionRpe: true
+} as const
+
+type AnalyzedWorkout = MeasuredWorkout & RatedWorkout & Partial<Pick<Workout, 'type' | 'averageHr'>>
+
+const isOtherSport = (
+  before: Partial<Pick<Workout, 'type'>>,
+  after: Partial<Pick<Workout, 'type'>>
+) => Boolean(before.type && after.type && before.type !== after.type)
+
+/** Whether an import changed what the analysis describes: the sport, measurements or ratings. */
+export function isAnalyzedDifferently(before: AnalyzedWorkout, after: AnalyzedWorkout) {
+  if (isOtherSport(before, after)) return true
+  if (isMeasuredDifferently(before, after) || isRatedDifferently(before, after)) return true
   const { averageHr } = after
   if (!averageHr || before.averageHr === undefined) return false
   return Math.abs(averageHr - (before.averageHr || 0)) > averageHr * SOURCE_TOLERANCE
@@ -144,9 +171,31 @@ export async function discardAdherenceRecords(ids: string[]) {
 }
 
 /**
- * Discards the comparisons with a planned workout when an update changed what was planned. Like
- * for an activity, an analysis that is still running cannot save its result. Call it after the
- * update is saved, with the fields that were written.
+ * Marks the analyses of the activities linked to planned workouts whose session was changed. Call
+ * it after the update is saved: a run that is still working compares the plan when it saves.
+ */
+export async function markAnalysesOfReplanned(plannedWorkoutIds: string[]) {
+  if (plannedWorkoutIds.length === 0) return
+  try {
+    const linked = await prisma.workout.findMany({
+      where: { plannedWorkoutId: { in: plannedWorkoutIds }, aiAnalysis: { not: null } },
+      select: { id: true }
+    })
+    if (linked.length === 0) return
+    const { markAnalysesOutdatedByPlan } = await import('./workout-analysis-result')
+    await markAnalysesOutdatedByPlan(linked.map(({ id }) => id))
+  } catch (error) {
+    console.error('[WorkoutAnalysis] Failed to mark analyses of a changed plan outdated', {
+      plannedWorkoutIds,
+      error
+    })
+  }
+}
+
+/**
+ * Discards the comparisons with a planned workout when an update changed what was planned, and
+ * marks the analyses of its activities. Like for an activity, a comparison that is still running
+ * cannot save its result. Call it after the update is saved, with the fields that were written.
  */
 export async function discardAdherenceIfReplanned(
   before: PlannedSession | null | undefined,
@@ -162,6 +211,7 @@ export async function discardAdherenceIfReplanned(
       error
     })
   }
+  await markAnalysesOfReplanned([plannedWorkoutId])
 }
 
 /** The recorded exercises and sets in their order, to see whether an import changed them. */
@@ -234,10 +284,13 @@ export async function discardAdherenceIfSetsChanged(
  * `before` does not have are not compared.
  */
 export async function discardAdherenceIfRemeasured(
-  before: MeasuredWorkout | null | undefined,
-  after: MeasuredWorkout & Pick<Workout, 'id' | 'plannedWorkoutId'>,
+  before: (MeasuredWorkout & Partial<Pick<Workout, 'type'>>) | null | undefined,
+  after: MeasuredWorkout &
+    Pick<Workout, 'id' | 'plannedWorkoutId'> &
+    Partial<Pick<Workout, 'type'>>,
   tx?: Prisma.TransactionClient
 ) {
-  if (!before || !after.plannedWorkoutId || !isMeasuredDifferently(before, after)) return
+  if (!before || !after.plannedWorkoutId) return
+  if (!isOtherSport(before, after) && !isMeasuredDifferently(before, after)) return
   await discardPlanAdherence(after.id, tx)
 }

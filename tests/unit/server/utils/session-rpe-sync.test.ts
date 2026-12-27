@@ -62,6 +62,25 @@ describe('session-RPE load after a sync', () => {
     })
   })
 
+  it.each([
+    ['a new effort', { rpe: 8 }, { rpe: 8, sessionRpe: 480 }],
+    ['a new duration', { durationSec: 1800 }, { durationSec: 1800, sessionRpe: 120 }],
+    ['a removed effort', { rpe: null }, { rpe: null, sessionRpe: null }],
+    ['the same values', { rpe: 4, durationSec: 3600 }, { rpe: 4, durationSec: 3600 }]
+  ])('follows %s of a provider that sends no load (CW-1511)', (_name, update, saved) => {
+    const imported = { durationSec: 3600, rpe: 4, sessionRpe: 240 }
+    expect(keepManualEdits(update, imported)).toEqual(saved)
+    expect(keepManualEdits(update, { ...imported, manuallyEditedFields: ['title'] })).toEqual(saved)
+  })
+
+  it("keeps a provider's load without an effort, and derives none where none was stored", () => {
+    const update = { durationSec: 1800 }
+    expect(keepManualEdits(update, { durationSec: 3600, rpe: null, sessionRpe: 240 })).toEqual(
+      update
+    )
+    expect(keepManualEdits(update, { durationSec: 3600, rpe: 4, sessionRpe: null })).toEqual(update)
+  })
+
   it("leaves the provider's load alone without a correction", () => {
     const untouched = { ...stored, manuallyEditedFields: ['title'] }
     expect(keepManualEdits({ rpe: 8, sessionRpe: 470 }, untouched)).toEqual({

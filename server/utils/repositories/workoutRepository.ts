@@ -3,7 +3,13 @@ import { WITHOUT_ANALYSIS_SCORES } from '../../../shared/analysis-status'
 import type { Prisma, Workout } from '@prisma/client'
 import { queueWorkoutInsightEmail } from '../workout-insight-email'
 import { publishActivityEvent } from '../activity-realtime'
-import { assertSameDayAsPlan, resetPlanWithoutActivities } from '../planned-workout-linking'
+import {
+  allowAutoLinkForCopies,
+  assertSameDayAsPlan,
+  publishLinkEvents,
+  resetPlanWithoutActivities,
+  unlinkMovedWorkout
+} from '../planned-workout-linking'
 import { recalculateStressAfterMove } from '../calculate-workout-stress'
 import { promoteBestDuplicate } from '../duplicate-promotion'
 import { discardAdherenceIfRemeasured, isAnalyzedDifferently } from '../outdated-adherence'
@@ -324,6 +330,7 @@ export const workoutRepository = {
     id: string,
     build: (stored: Workout) => Prisma.WorkoutUpdateInput
   ): Promise<Workout> {
+    let releasedPlanId: string | null = null
     const updated = await prisma.$transaction(async (tx) => {
       const owner = await tx.workout.findUniqueOrThrow({ where: { id }, select: { userId: true } })
       await lockUser(tx, owner.userId)
@@ -333,8 +340,10 @@ export const workoutRepository = {
       const updated = await tx.workout.update({ where: { id }, data })
       await discardAdherenceIfRemeasured(stored, updated, tx)
       await this.markAnalysisOutdatedIfRemeasured(stored, updated, tx)
+      releasedPlanId = await this.releasePlanOfMovedImport(stored, updated, tx)
       return updated
     }, USER_LOCK_TRANSACTION)
+    if (releasedPlanId) await this.announceReleasedPlan(updated, releasedPlanId)
 
     await publishActivityEvent(updated.userId, {
       scope: 'calendar',
@@ -436,6 +445,44 @@ export const workoutRepository = {
     return this.markAnalysisOutdated(after.id, ['COMPLETED'], tx)
   },
 
+  /**
+   * After an import: a recording whose day the provider corrected no longer completes the plan of
+   * the old day. Unlike one that the athlete unlinks, it can be matched with a plan of the new day.
+   * In the transaction that saves the workout, after `lockUser`. Changes `after` along and returns
+   * the plan, for `announceReleasedPlan` after the commit.
+   */
+  async releasePlanOfMovedImport(
+    before: Workout | null | undefined,
+    after: Workout,
+    tx: Prisma.TransactionClient
+  ): Promise<string | null> {
+    if (!before?.date || !after.plannedWorkoutId || after.isDuplicate) return null
+    if (before.date.getTime() === after.date.getTime()) return null
+
+    const { id, userId } = after
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { timezone: true } })
+    const timezone = user?.timezone || 'UTC'
+    const planId = await unlinkMovedWorkout(tx, userId, id, before.date, timezone, before.rawJson)
+    if (!planId) return null
+
+    await tx.workout.update({ where: { id }, data: { autoLinkDisabledAt: null } })
+    await allowAutoLinkForCopies(tx, userId, after)
+    Object.assign(after, { plannedWorkoutId: null, autoLinkDisabledAt: null })
+    if (await this.markAnalysisOutdated(id, ['COMPLETED'], tx)) after.aiAnalysisStatus = 'OUTDATED'
+    return planId
+  },
+
+  async announceReleasedPlan({ id, userId }: Pick<Workout, 'id' | 'userId'>, planId: string) {
+    try {
+      await publishLinkEvents(userId, id, planId)
+    } catch (error) {
+      console.error('[WorkoutRepository] Failed to announce a released plan', {
+        workoutId: id,
+        error
+      })
+    }
+  },
+
   /** Tells open pages about a change that was saved in a transaction, which announces nothing. */
   async announceUpdate({ id, userId }: Pick<Workout, 'id' | 'userId'>) {
     try {
@@ -467,7 +514,7 @@ export const workoutRepository = {
     updateData:
       Prisma.WorkoutUncheckedUpdateInput | ((stored: Workout) => Prisma.WorkoutUncheckedUpdateInput)
   ) {
-    const { existing, record } = await prisma.$transaction(async (tx) => {
+    const { existing, record, releasedPlanId } = await prisma.$transaction(async (tx) => {
       await lockUser(tx, userId)
       // Read under the locks: a correction can have been saved since the import started
       const existing = await lockImportedWorkout(tx, userId, source, externalId)
@@ -490,8 +537,10 @@ export const workoutRepository = {
       })
       await discardAdherenceIfRemeasured(existing, record, tx)
       await this.markAnalysisOutdatedIfRemeasured(existing, record, tx)
-      return { existing, record }
+      const releasedPlanId = await this.releasePlanOfMovedImport(existing, record, tx)
+      return { existing, record, releasedPlanId }
     }, USER_LOCK_TRANSACTION)
+    if (releasedPlanId) await this.announceReleasedPlan(record, releasedPlanId)
 
     if (existing && !existing.isDuplicate && existing.date && record.date) {
       try {

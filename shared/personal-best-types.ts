@@ -45,3 +45,18 @@ export function withSportRecordTypes<T extends RecordType>(records: T[]): T[] {
 }
 
 export const RUN_DISTANCE_TYPE = /^RUN_(400M|1K|1MI|5K|10K|HM|MARATHON)$/
+
+/**
+ * Whether the running records come from an older calculation. A legacy worker can advance the shared
+ * timestamp during rollout or rollback.
+ */
+export function hasOutdatedRunRecords(user: {
+  personalBestsBackfilledAt?: Date | null
+  runningRecordsV1At?: Date | null
+  personalBests: Array<{ type: string }>
+}): boolean {
+  return (
+    user.runningRecordsV1At?.getTime() !== user.personalBestsBackfilledAt?.getTime() &&
+    user.personalBests.some(({ type }) => RUN_DISTANCE_TYPE.test(type))
+  )
+}

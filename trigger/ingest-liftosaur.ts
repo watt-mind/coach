@@ -185,6 +185,7 @@ export const ingestLiftosaurTask = task({
           }
           const externalId = String(record.id)
 
+          let releasedPlanId: string | null = null
           const { saved, existing, isAnalysisOutdated } = await prisma.$transaction(async (tx) => {
             // First, as in a merge of copies: that one locks the sets before this workout
             await lockUser(tx, userId)
@@ -256,6 +257,7 @@ export const ingestLiftosaurTask = task({
               workout,
               tx
             )
+            releasedPlanId = await workoutRepository.releasePlanOfMovedImport(existing, workout, tx)
             if (keepStoredSets) {
               return { saved: workout, existing, isAnalysisOutdated: isRemeasured }
             }
@@ -316,6 +318,7 @@ export const ingestLiftosaurTask = task({
             }
           }, USER_LOCK_TRANSACTION)
           if (isAnalysisOutdated) await workoutRepository.announceUpdate(saved)
+          if (releasedPlanId) await workoutRepository.announceReleasedPlan(saved, releasedPlanId)
           loads.record(existing, saved)
 
           if (!existing || !integration.lastSyncAt || existing.createdAt > integration.lastSyncAt)

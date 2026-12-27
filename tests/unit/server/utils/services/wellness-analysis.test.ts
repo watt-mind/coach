@@ -96,7 +96,8 @@ vi.mock('../../../../../server/utils/training-metrics', () => ({
   formatTrainingContextForPrompt: vi.fn().mockReturnValue('Mocked Training Context')
 }))
 
-vi.mock('../../../../../server/utils/services/wellnessEventService', () => ({
+vi.mock('../../../../../server/utils/services/wellnessEventService', async (original) => ({
+  hasOutdatedEvent: (await original<any>()).hasOutdatedEvent,
   getWellnessEventOverlaysForUser: vi.fn().mockResolvedValue([]),
   getActiveWellnessEventsForDate: vi.fn(() => []),
   formatWellnessEventsForPrompt: vi.fn(() => '')
@@ -513,6 +514,23 @@ describe('analyzeWellness publication of superseded runs', () => {
       historyMock.mockResolvedValue([earlier(date, [entry])])
       return { status: 'READY' }
     })
+
+    expect((await run()).success).toBe(stored)
+    expect(prismaWellnessUpdate).toHaveBeenCalledTimes(stored ? 1 : 0)
+  })
+
+  it.each([
+    ['removed', [], false],
+    ['shortened', [{ endDate: '2026-03-03' }], false],
+    ['kept, with a new one beside it', [{}, { id: 'calendar:2' }], true]
+  ])('checks for an illness that is %s during the model call', async (_name, notes, stored) => {
+    const { getWellnessEventOverlaysForUser } =
+      await import('../../../../../server/utils/services/wellnessEventService')
+    const note = { id: 'calendar:1', source: 'calendar_note', label: 'Sick', endDate: '2026-03-05' }
+    prismaWellnessFindUnique.mockResolvedValue(snapshot)
+    vi.mocked(getWellnessEventOverlaysForUser)
+      .mockResolvedValueOnce([note] as any)
+      .mockResolvedValueOnce(notes.map((change) => ({ ...note, ...change })) as any)
 
     expect((await run()).success).toBe(stored)
     expect(prismaWellnessUpdate).toHaveBeenCalledTimes(stored ? 1 : 0)

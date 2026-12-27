@@ -1,4 +1,4 @@
-import type { Prisma, Workout } from '@prisma/client'
+import type { PlannedWorkout, Prisma, Workout } from '@prisma/client'
 import { prisma } from './db'
 import { ANALYSIS_RESULT_STATUSES } from './analysis-run'
 import { workoutRepository } from './repositories/workoutRepository'
@@ -6,6 +6,8 @@ import {
   ANALYZED_SELECT,
   discardPlanAdherence,
   isAnalyzedDifferently,
+  isRatedDifferently,
+  isReplanned,
   type MeasuredWorkout,
   SOURCE_TOLERANCE
 } from './outdated-adherence'
@@ -26,6 +28,35 @@ export async function markAnalysesOutdatedByPlan(workoutIds: string[]) {
       console.error('[WorkoutAnalysis] Failed to mark the analysis outdated:', id, error)
     }
   }
+}
+
+/**
+ * Deletes planned workouts with `remove` and marks the analyses of the activities that lose their
+ * plan with it. Returns the marked activities too, to announce them after the commit.
+ */
+export async function withAnalysesLosingPlans<T>(
+  tx: Prisma.TransactionClient,
+  plannedWorkoutIds: string[],
+  remove: () => Promise<T>
+): Promise<{ result: T; outdatedIds: string[] }> {
+  if (plannedWorkoutIds.length === 0) return { result: await remove(), outdatedIds: [] }
+  const linked = await tx.workout.findMany({
+    where: { plannedWorkoutId: { in: plannedWorkoutIds }, aiAnalysis: { not: null } },
+    select: { id: true }
+  })
+  const result = await remove()
+  if (linked.length === 0) return { result, outdatedIds: [] }
+
+  // A planned workout that no longer matched survives the removal, and so does its link.
+  const unlinked = await tx.workout.findMany({
+    where: { id: { in: linked.map(({ id }) => id) }, plannedWorkoutId: null },
+    select: { id: true }
+  })
+  const outdatedIds: string[] = []
+  for (const { id } of unlinked) {
+    if (await workoutRepository.markAnalysisOutdated(id, ['COMPLETED'], tx)) outdatedIds.push(id)
+  }
+  return { result, outdatedIds }
 }
 
 /**
@@ -106,29 +137,52 @@ export async function discardResultsWithoutRecording(
  * Saves the answer of the model for a workout as the run read it. If the workout got another plan,
  * a note the model saw, a basic value or a measurement changed since, the answer is kept as OUTDATED:
  * the athlete can read it and decides on a new analysis. A first automatic answer is dropped
- * instead, because the next sync starts a new automatic analysis only for a workout without one.
+ * instead, because the next sync starts a new automatic analysis only for a workout without one. It
+ * stays when only a rating or the session of the plan changed, so that those pay for no second one.
  * Returns null when a newer run owns the workout.
  */
 export async function saveWorkoutAnalysis(
   workout: Pick<Workout, 'id' | 'plannedWorkoutId' | 'notes' | 'type' | 'durationSec'> &
     MeasuredWorkout &
-    Partial<Pick<Workout, 'averageHr' | 'tssEstimate' | 'source' | 'rawJson'>>,
+    Partial<
+      Pick<
+        Workout,
+        'averageHr' | 'tssEstimate' | 'source' | 'rawJson' | 'rpe' | 'feel' | 'sessionRpe'
+      >
+    >,
   readAt: Date,
   analysis: Prisma.WorkoutUpdateManyMutationInput,
-  source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL'
+  source: 'AUTOMATIC' | 'MANUAL' = 'MANUAL',
+  /** The linked plan as it was stored when the run read it. */
+  readPlan?: PlannedWorkout | null
 ): Promise<'COMPLETED' | 'OUTDATED' | null> {
   const { id, plannedWorkoutId, type, durationSec } = workout
   const where = source === 'AUTOMATIC' ? { isDuplicate: false } : undefined
   const current = await prisma.workout.findUnique({
     where: { id },
-    select: { notes: true, ...ANALYZED_SELECT }
+    select: { notes: true, plannedWorkout: true, ...ANALYZED_SELECT }
   })
   // The streams can arrive during the run and replace a missing or estimated load. That is no
   // correction: dropping the answer for it would pay for a second one.
   const isLoadPreliminary =
     !current?.trainingLoad && (workout.tss == null || isEstimatedTSS(workout))
-  const read = isLoadPreliminary ? { ...workout, tss: undefined } : workout
+  const read = {
+    ...workout,
+    ...(isLoadPreliminary && { tss: undefined }),
+    // A first rating contradicts nothing in the answer, like a first note
+    rpe: workout.rpe ?? undefined,
+    feel: workout.feel ?? undefined
+  }
   const isRemeasured = current !== null && isAnalyzedDifferently(read, current)
+  const currentPlan = current?.plannedWorkout
+  const isPlanRevised =
+    readPlan?.id !== undefined &&
+    readPlan.id === currentPlan?.id &&
+    isReplanned(readPlan, currentPlan)
+  // Nothing but the ratings or the plan
+  const isOnlyRevised =
+    (isPlanRevised || (current !== null && isRatedDifferently(read, current))) &&
+    !isAnalyzedDifferently({ ...read, rpe: undefined, feel: undefined, sessionRpe: null }, current!)
   const unchanged = {
     ...where,
     type,
@@ -148,6 +202,9 @@ export async function saveWorkoutAnalysis(
       averageWatts: current.averageWatts,
       normalizedPower: current.normalizedPower,
       averageHr: current.averageHr,
+      rpe: current.rpe,
+      feel: current.feel,
+      sessionRpe: current.sessionRpe,
       tss: current.tss,
       trainingLoad: current.trainingLoad
     })
@@ -156,6 +213,7 @@ export async function saveWorkoutAnalysis(
 
   if (
     !isRemeasured &&
+    !isPlanRevised &&
     ((await workoutRepository.updateAnalysis(id, ANALYSIS_RESULT_STATUSES, completed, unchanged)) ||
       // An older run that ended during this one marked its own answer as OUTDATED
       (await workoutRepository.updateAnalysis(id, ['OUTDATED'], completed, {
@@ -169,6 +227,7 @@ export async function saveWorkoutAnalysis(
   const statuses = [...ANALYSIS_RESULT_STATUSES, 'OUTDATED']
   if (
     source === 'AUTOMATIC' &&
+    !isOnlyRevised &&
     (await workoutRepository.updateAnalysis(
       id,
       statuses,

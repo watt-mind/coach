@@ -1,5 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
+import { getUserTimezone } from '../../utils/date'
+import { describesChangedWorkout, getTrendWorkouts } from '../../utils/score-trends'
 
 defineRouteMeta({
   openAPI: {
@@ -58,6 +60,15 @@ defineRouteMeta({
   }
 })
 
+/** Whether a workout that the explanation was written from was changed or removed since. */
+async function isWorkoutChanged(userId: string, period: number, analysisData: unknown) {
+  // Those of nutrition and older ones do not know their workouts
+  if (!(analysisData as any)?.workoutFingerprints) return false
+  const timezone = await getUserTimezone(userId)
+  const workouts = await getTrendWorkouts(userId, timezone, period)
+  return describesChangedWorkout(analysisData, workouts, timezone)
+}
+
 export default defineEventHandler(async (event) => {
   const user = await requireAuth(event, ['performance:read'])
 
@@ -102,9 +113,15 @@ export default defineEventHandler(async (event) => {
       score === undefined || Math.abs((explanation?.score ?? NaN) - Number(score)) < 0.05
 
     // If explanation exists and hasn't expired, return it
-    if (explanation && explanation.expiresAt > new Date() && isOfShownScore) {
+    if (
+      explanation &&
+      explanation.expiresAt > new Date() &&
+      isOfShownScore &&
+      !(await isWorkoutChanged(user.id, periodNum, explanation.analysisData))
+    ) {
+      const { workoutFingerprints: _, ...analysis } = explanation.analysisData as any
       return {
-        analysis: explanation.analysisData,
+        analysis,
         score: explanation.score,
         period: explanation.period,
         cached: true,

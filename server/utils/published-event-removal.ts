@@ -1,6 +1,7 @@
 import type { Integration, Prisma } from '@prisma/client'
 import { deleteIntervalsPlannedWorkout, isIntervalsEventId } from './intervals'
 import { queuePlannedWorkoutRemoval } from './intervals-sync'
+import { withAnalysesLosingPlans } from './workout-analysis-result'
 import { getPublishedEventId, PUBLISHED_EVENT_TARGETS } from './published-event'
 
 /** The fields that `isCompletedPlannedWorkout` needs. */
@@ -53,9 +54,10 @@ export async function deletePlannedWorkoutsAndQueueRemovals(
   if (candidates.length === 0) return { deleted: { count: 0 }, queued: 0 }
 
   const ids = candidates.map((w) => w.id)
-  const deleted = await tx.plannedWorkout.deleteMany({
-    where: { ...scoped, id: { in: ids } }
-  })
+  const recordedIds = candidates.filter((w) => w.completedWorkouts?.length).map((w) => w.id)
+  const { result: deleted } = await withAnalysesLosingPlans(tx, recordedIds, () =>
+    tx.plannedWorkout.deleteMany({ where: { ...scoped, id: { in: ids } } })
+  )
   // Published events are removed whether or not planned workouts are synchronized.
   const integration = await tx.integration.findFirst({ where: { userId, provider: 'intervals' } })
   if (!integration) return { deleted, queued: 0 }

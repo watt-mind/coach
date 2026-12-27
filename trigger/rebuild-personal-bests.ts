@@ -5,6 +5,7 @@ import {
   pbDetectionService,
   type ClearedBackfillMarker
 } from '../server/utils/services/pbDetectionService'
+import { hasOutdatedRunRecords } from '../shared/personal-best-types'
 import { userPersonalBestsQueue } from './queues'
 
 export interface RebuildPersonalBestsPayload {
@@ -26,9 +27,13 @@ export const rebuildPersonalBestsTask = task({
       // A profile read during the rebuild after a deletion queues one that is no longer due.
       const user = await prisma.user.findUnique({
         where: { id: payload.userId },
-        select: { personalBestsBackfilledAt: true }
+        select: {
+          personalBestsBackfilledAt: true,
+          runningRecordsV1At: true,
+          personalBests: { select: { type: true } }
+        }
       })
-      if (user?.personalBestsBackfilledAt) {
+      if (user?.personalBestsBackfilledAt && !hasOutdatedRunRecords(user)) {
         return { success: true, mode: 'backfill', processed: 0 }
       }
       const processed = await pbDetectionService.backfillUserPBs(payload.userId)

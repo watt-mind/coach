@@ -1,7 +1,7 @@
 import { requireAuth } from '../../utils/auth-guard'
 import { prisma } from '../../utils/db'
 import { dispatchTask, getTaskRun, getTaskRunOutcome } from '../../utils/task-dispatcher'
-import { RUN_DISTANCE_TYPE, withSportRecordTypes } from '../../../shared/personal-best-types'
+import { hasOutdatedRunRecords, withSportRecordTypes } from '../../../shared/personal-best-types'
 import { bodyMetricResolver } from '../../utils/services/bodyMetricResolver'
 
 defineRouteMeta({
@@ -134,10 +134,7 @@ export default defineEventHandler(async (event) => {
 
   let personalBestsPending = false
   let personalBestsFailed = false
-  // A legacy worker can advance the shared timestamp during rollout or rollback.
-  const outdatedRuns =
-    user.runningRecordsV1At?.getTime() !== user.personalBestsBackfilledAt?.getTime() &&
-    user.personalBests.some(({ type }: { type: string }) => RUN_DISTANCE_TYPE.test(type))
+  const outdatedRuns = hasOutdatedRunRecords(user)
   if (!user.personalBestsBackfilledAt || outdatedRuns) {
     try {
       const hasStreamedWorkout = await prisma.workout.findFirst({
