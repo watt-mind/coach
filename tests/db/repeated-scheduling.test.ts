@@ -9,6 +9,11 @@ import {
 } from '../../server/utils/planned-workout-service'
 
 vi.mock('../../server/utils/task-dispatcher', () => ({ dispatchTask: vi.fn(async () => {}) }))
+const refreshFueling = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../server/utils/nutrition/refresh-stored-fueling', async (original) => ({
+  ...(await original<object>()),
+  refreshStoredFuelingPlans: refreshFueling
+}))
 vi.mock('../../server/utils/auth-guard', () => ({
   requireAuth: async () => ({ id: 'repeated-scheduling' })
 }))
@@ -123,6 +128,45 @@ it('queues the publication that an interrupted request left undone, once (CW-150
   })
   await createPlannedWorkoutForUser(userId, { ...ride, creationId })
   expect(await queued()).toHaveLength(0)
+})
+
+it('queues it once for overlapping retries (CW-1514)', async () => {
+  const creationId = randomUUID()
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  await prisma.plannedWorkout.update({
+    where: { id: creationId },
+    data: { syncStatus: 'PENDING' }
+  })
+  await Promise.all(
+    [1, 2, 3, 4].map(() => createPlannedWorkoutForUser(userId, { ...ride, creationId }))
+  )
+  expect(await prisma.syncQueue.count({ where: { userId, entityId: creationId } })).toBe(1)
+})
+
+it('refreshes the fueling targets that an interrupted request left (CW-1514)', async () => {
+  const day = new Date('2027-03-01')
+  const refreshed = () => refreshFueling.mock.calls.map((call: any[]) => call[1])
+  const creationId = randomUUID()
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  refreshFueling.mockClear()
+  await createPlannedWorkoutForUser(userId, { ...ride, creationId })
+  expect(refreshed()).toEqual([[day]])
+
+  // Both start before either is saved
+  const overlapping = { ...ride, creationId: randomUUID() }
+  refreshFueling.mockClear()
+  await Promise.all([1, 2].map(() => createPlannedWorkoutForUser(userId, overlapping)))
+  expect(refreshed()).toEqual([[day], [day]])
+
+  const scheduleId = randomUUID()
+  const apply = async () =>
+    schedulePreparedPlannedWorkouts(userId, [await preparePlannedWorkoutForUser(userId, ride)], {
+      scheduleId
+    })
+  await apply()
+  refreshFueling.mockClear()
+  await apply()
+  expect(refreshed()).toEqual([[day]])
 })
 
 it('saves the workout again after it was deleted between the attempts', async () => {

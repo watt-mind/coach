@@ -59,6 +59,7 @@ import {
 import { refreshStoredFuelingPlans } from './nutrition/refresh-stored-fueling'
 import { sportSettingsRepository } from './repositories/sportSettingsRepository'
 import { createZoneProfileSnapshot } from '../../shared/structured-workout-contract'
+import { PublishLockBusyError, withPlannedWorkoutPublishLock } from './planned-workout-publish-lock'
 import { buildIntervalsSyncPayload, buildWorkoutDoc } from './planned-workout-sync-payload'
 import {
   buildCanonicalPlannedWorkoutWriteData,
@@ -328,30 +329,47 @@ function scheduledWorkoutId(scheduleId: string, index: number) {
   ].join('-')
 }
 
-/** What an interrupted request left undone for the workout it had saved. */
-async function finishCreation(userId: string, workout: PlannedWorkout) {
-  const { id, externalId, structureRevision, durationSec } = workout
-  if (workout.syncStatus !== 'PENDING' || isIntervalsEventId(externalId)) return
-  const waiting = await prisma.syncQueue.count({
-    where: {
+/** Queues the first publication of a saved workout, unless it is published or waits for that. */
+async function queueMissingPublication(userId: string, workoutId: string) {
+  return await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId)
+    const workout = await tx.plannedWorkout.findFirst({ where: { id: workoutId, userId } })
+    if (workout?.syncStatus !== 'PENDING' || isIntervalsEventId(workout.externalId)) return false
+    const publication = {
       userId,
       entityType: 'planned_workout',
-      entityId: id,
-      operation: 'CREATE',
-      status: { in: ['PENDING', 'PROCESSING'] }
+      entityId: workoutId,
+      operation: 'CREATE'
     }
-  })
-  if (waiting > 0) return
-  // Should the first request still be publishing, the queue waits for it and updates its event.
-  await queueSyncOperation({
-    userId,
-    entityType: 'planned_workout',
-    entityId: id,
-    operation: 'CREATE',
-    structureRevision,
-    payload: { id, durationSec }
-  })
-  await processQueuedRemovals(1)
+    const waiting = await tx.syncQueue.count({
+      where: { ...publication, status: { in: ['PENDING', 'PROCESSING'] } }
+    })
+    if (waiting > 0) return false
+    await tx.syncQueue.create({
+      data: {
+        ...publication,
+        structureRevision: workout.structureRevision,
+        payload: { id: workoutId, durationSec: workout.durationSec },
+        status: 'PENDING',
+        attempts: 0
+      }
+    })
+    return true
+  }, USER_LOCK_TRANSACTION)
+}
+
+/** What an interrupted request left undone for the workout it had saved. */
+async function finishCreation(userId: string, workout: PlannedWorkout) {
+  if (workout.syncStatus === 'PENDING' && !isIntervalsEventId(workout.externalId)) {
+    const queue = () => queueMissingPublication(userId, workout.id)
+    // The first request can still be publishing it. When that takes too long, the queue waits for
+    // it and updates its event.
+    const isQueued = await withPlannedWorkoutPublishLock(workout.id, queue).catch((error) => {
+      if (!(error instanceof PublishLockBusyError)) throw error
+      return queue()
+    })
+    if (isQueued) await processQueuedRemovals(1)
+  }
   await refreshFueling(userId, [workout.date], 'Create')
 }
 
@@ -423,7 +441,12 @@ export async function schedulePreparedPlannedWorkouts(
     },
     { maxWait: 10_000, timeout: 30_000 }
   )
-  if (!saved) return { deletedCount: 0, createdCount }
+  const createdDates = rows.map((row) => row.data.date)
+  if (!saved) {
+    // The first request may have stopped after saving. The queue is processed regularly anyway.
+    await refreshFueling(userId, createdDates, 'Apply')
+    return { deletedCount: 0, createdCount }
+  }
   const { deletedCount, removedDates, queued } = saved
 
   await processQueuedRemovals(queued)
@@ -432,7 +455,7 @@ export async function schedulePreparedPlannedWorkouts(
     entityType: 'bulk',
     reason: 'bulk_changed'
   })
-  await refreshFueling(userId, [...removedDates, ...rows.map((row) => row.data.date)], 'Apply')
+  await refreshFueling(userId, [...removedDates, ...createdDates], 'Apply')
 
   return { deletedCount, createdCount }
 }
@@ -465,6 +488,7 @@ export async function createPlannedWorkoutForUser(
     // The first request can save it in the meantime.
     const saved = id && error?.code === 'P2002' ? await findRepeated(userId, [id]) : null
     if (!saved) throw error
+    await finishCreation(userId, saved)
     return { success: true, workout: saved, repeated: true }
   }
 

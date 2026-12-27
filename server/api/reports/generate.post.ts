@@ -14,7 +14,10 @@ import {
 import { hasReportData, hasTemplateData } from '../../utils/report-data'
 import { withCurrentDefinition } from '../../utils/report-template'
 import { assertQuotaAllowed } from '../../utils/quotas/http'
-import { createReportWithinAllowance } from '../../utils/quotas/report-allowance'
+import {
+  createReportWithinAllowance,
+  findRequestedReport
+} from '../../utils/quotas/report-allowance'
 import { publishTaskRunStartedEvent } from '../../utils/task-run-events'
 
 defineRouteMeta({
@@ -42,6 +45,12 @@ defineRouteMeta({
               config: {
                 type: 'object',
                 description: 'Optional custom configuration for CUSTOM report type'
+              },
+              requestId: {
+                type: 'string',
+                format: 'uuid',
+                description:
+                  'Optional ID of this request. Reuse it when sending the same request again after an error: the report is then created only once.'
               }
             }
           }
@@ -88,6 +97,23 @@ export default defineEventHandler(async (event) => {
   const reportType = body.type || 'WEEKLY_ANALYSIS'
   const customConfig = body.config // Custom configuration from the form
   const templateId = body.templateId // Direct template reference
+
+  const parsedRequestId = z.uuid().nullish().safeParse(body.requestId)
+  if (!parsedRequestId.success) {
+    throw createError({ statusCode: 400, message: 'Invalid request ID' })
+  }
+  const requestId = parsedRequestId.data
+  const repeatedAnswer = (report: { id: string; type: string }) => ({
+    success: true,
+    reportId: report.id,
+    reportType: report.type,
+    message: 'Report generation already started'
+  })
+  if (requestId) {
+    // Before the quota check: the first request may have used the last unit.
+    const { report: earlier } = await findRequestedReport(userId, requestId)
+    if (earlier) return repeatedAnswer(earlier)
+  }
 
   // Mapping of legacy types to new template IDs
   const LEGACY_TEMPLATE_MAP: Record<string, string> = {
@@ -215,9 +241,13 @@ export default defineEventHandler(async (event) => {
     reportData.analysisJson = { _customConfig: reportConfig, timezone }
   }
 
-  const report = await createReportWithinAllowance(reportData, quotaOperation, (options) =>
-    assertQuotaAllowed(userId, quotaOperation, quotaMessage, event, options)
+  const report = await createReportWithinAllowance(
+    reportData,
+    quotaOperation,
+    (options) => assertQuotaAllowed(userId, quotaOperation, quotaMessage, event, options),
+    requestId
   )
+  if (report.repeated) return repeatedAnswer(report)
 
   try {
     // Trigger background job

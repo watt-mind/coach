@@ -14,6 +14,7 @@ import type { IngestionResult } from './types'
 import { enqueueAutomaticWorkoutAnalysesForUser } from '../server/utils/workout-analysis-enqueue'
 import { userAllowsAutomaticAi } from '../server/utils/ai-consent'
 import { dispatchTask, dispatchTaskAndWait } from '../server/utils/task-dispatcher'
+import { getCurrentTaskExecution } from '../server/utils/task-registry'
 
 /** Longer than a deduplication takes with its debounce, its queue and its retries. */
 const DEDUPLICATION_GRACE_MS = 60 * 60 * 1000
@@ -39,16 +40,19 @@ export const ingestAllTask = task({
 
     // 1. Flush Sync Queue (Push pending changes to Intervals.icu)
     // We do this first so external systems are up-to-date before we fetch from them.
-    try {
-      logger.log('📤 Triggering Sync Queue Processing (Push)...')
-      // Only the athlete starts this sync, also when the coach does it for them in the chat.
-      const queueRun = await dispatchTaskAndWait('process-sync-queue', { retryUserId: userId })
-      if (!queueRun.ok) {
-        throw new Error(`Sync queue processing failed: ${String(queueRun.error)}`)
+    // A repeated run must not use up the attempts of the changes.
+    if ((getCurrentTaskExecution()?.attemptNumber ?? 1) === 1) {
+      try {
+        logger.log('📤 Triggering Sync Queue Processing (Push)...')
+        // Only the athlete starts this sync, also when the coach does it for them in the chat.
+        const queueRun = await dispatchTaskAndWait('process-sync-queue', { retryUserId: userId })
+        if (!queueRun.ok) {
+          throw new Error(`Sync queue processing failed: ${String(queueRun.error)}`)
+        }
+        logger.log('✅ Sync Queue processing completed')
+      } catch (error) {
+        logger.warn('⚠️ Failed to trigger sync queue processing', { error })
       }
-      logger.log('✅ Sync Queue processing completed')
-    } catch (error) {
-      logger.warn('⚠️ Failed to trigger sync queue processing', { error })
     }
 
     // Fetch all active integrations for the user
