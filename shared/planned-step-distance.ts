@@ -161,7 +161,7 @@ export function inferStepSpeedMps(
     .toLowerCase()
   if (isAbsolutePaceUnit(units)) return paceToMps(value, units)
   if (isLegacyPaceSpeed(value, units)) return value
-  if (isRelativePaceUnit(units) && refs.thresholdPace > 0)
+  if ((isRelativePaceUnit(units) || target?.kind === 'relative') && refs.thresholdPace > 0)
     return (value > 3 ? value / 100 : value) * refs.thresholdPace
 
   return null
@@ -187,6 +187,8 @@ function splitSpeeds(targetSplit: unknown): { min: number; max: number } | null 
   return speeds.length ? { min: Math.min(...speeds), max: Math.max(...speeds) } : null
 }
 
+export const hasSwimSplit = (step: any) => splitSpeeds(step?.targetSplit) !== null
+
 export const hasPaceValue = (pace: any) =>
   Boolean(pace) &&
   !pace.unresolved &&
@@ -208,7 +210,7 @@ export function splitPaceTarget(step: any) {
 
 /** The CSS percentage of a swim step as its pace target, or null when it has a pace or split. */
 export function cssPaceTarget(step: any, thresholdPace?: number | null) {
-  if (step?.steps?.length || hasPaceValue(step?.pace) || splitSpeeds(step?.targetSplit)) return null
+  if (step?.steps?.length || hasPaceValue(step?.pace) || hasSwimSplit(step)) return null
   const css = Number(step?.cssPercent)
   const threshold = Number(thresholdPace)
   if (!(css > 0 && threshold > 0)) return null
@@ -254,7 +256,15 @@ export function swimTargetSpeedMps(
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)
     if (speed && speed > 0) return speed
     const value = getTargetMidpoint(step?.pace)
-    if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
+    if (
+      value !== null &&
+      !units &&
+      !step.pace.sourceUnit &&
+      step.pace.kind !== 'relative' &&
+      value >= 0.2 &&
+      value <= 3
+    )
+      return value
   }
   if (split) return (split.min + split.max) / 2
   return cssPaceTarget(step, refs.thresholdPace)?.rangeMps.min ?? null

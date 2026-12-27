@@ -13,6 +13,7 @@ import {
   estimateDistanceStepSeconds,
   getTargetMidpoint,
   hasPaceValue,
+  hasSwimSplit,
   inferStepSpeedMps,
   isIntervalsImport,
   markImportedLengths,
@@ -699,7 +700,7 @@ export function computeStructuredWorkoutMetrics(
         if (stepDuration > 0 && !stepDistance && step?.type !== 'Rest') distanceKnown = false
 
         const speed =
-          isSwim && step?.targetSplit
+          isSwim && hasSwimSplit(step)
             ? swimTargetSpeedMps(step, context.refs, context.fallbackOrder)
             : null
         const pace = speed

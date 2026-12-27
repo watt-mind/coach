@@ -772,3 +772,48 @@ it('does not replace a 2600 m swim with only the distance of its targeted repeat
   expect(total({ durationSeconds: 600, pace: { value: 0.9, units: 'Pace' } })).toBe(0)
   expect(total({ distance: 1300 })).toBe(2600)
 })
+
+it.each([undefined, 'drill'])(
+  'keeps swim effort without inventing speed for split %s',
+  (targetSplit) => {
+    const metrics = computeStructuredWorkoutMetrics(
+      {
+        steps: [{ durationSeconds: 3600, pace: { units: 'Pace', value: 0.9 }, targetSplit }]
+      },
+      {
+        workoutType: 'Swim',
+        refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+        fallbackOrder: ['pace']
+      }
+    )
+    expect(metrics).toMatchObject({ distanceMeters: 0, tss: 81 })
+  }
+)
+
+it('does not reinterpret a relative swim target as an absolute speed for an invalid split', () => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 3600, pace: { units: 'Pace', value: 0.9 }, targetSplit: 'easy' }]
+    },
+    {
+      workoutType: 'Swim',
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.tss).toBe(81)
+})
+
+it('does not use a unitless relative swim target as metres per second', () => {
+  const metrics = computeStructuredWorkoutMetrics(
+    {
+      steps: [{ durationSeconds: 1200, pace: { kind: 'relative', value: 0.85 } }]
+    },
+    {
+      workoutType: 'Swim',
+      refs: { ftp: 0, lthr: 0, maxHr: 0, thresholdPace: 0 },
+      fallbackOrder: ['pace']
+    }
+  )
+  expect(metrics.distanceMeters).toBe(0)
+})
