@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { config } from '@vue-email/compiler'
 import { dailyEmailProps } from '../../../../server/utils/daily-recommendation-i18n'
 import { resolveEmailSubject } from '../../../../server/utils/email-i18n'
+import { Window } from 'happy-dom'
 import { resolve } from 'path'
 
 const emailDir = resolve(process.cwd(), 'app/emails')
@@ -11,6 +12,11 @@ const vueEmail = config(emailDir, { verbose: false })
 
 async function render(templateFileName: string, props: Record<string, unknown>) {
   return vueEmail.render(templateFileName, { props })
+}
+
+function readableText(html: string) {
+  const document = new new Window().DOMParser().parseFromString(html, 'text/html')
+  return document.body.textContent.replace(/\s+/g, ' ')
 }
 
 describe('email templates', () => {
@@ -52,7 +58,7 @@ describe('email templates', () => {
       adherenceScore: 0
     })
 
-    const text = result.html.replace(/<!--.*?-->|<[^>]*>/gs, '')
+    const text = readableText(result.html)
     expect(text).toContain('0/100')
     expect(text).toContain('TSS')
   })
@@ -71,7 +77,7 @@ describe('email templates', () => {
       peakDurationMinutes: minutes
     })
 
-    const text = result.html.replace(/<!--.*?-->|<[^>]*>/gs, '').replace(/\s+/g, ' ')
+    const text = readableText(result.html)
     expect(text).toContain(expected)
   })
 
