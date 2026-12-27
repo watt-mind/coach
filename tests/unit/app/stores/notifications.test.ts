@@ -64,3 +64,19 @@ it('loads again only when another device read something this one shows as unread
   await flushPromises()
   expect(fetch).toHaveBeenCalledTimes(2)
 })
+
+it('stays on the loaded page when another one can not be loaded', async () => {
+  const answer = { notifications: [item('a')], total: 41, unreadCount: 0 }
+  const fetch = vi.fn().mockResolvedValueOnce(answer).mockRejectedValueOnce(new Error('offline'))
+  vi.stubGlobal('$fetch', fetch)
+  const store = useNotificationStore()
+  await store.fetchNotifications(1, 20)
+
+  const next = store.fetchNotifications(2, 20)
+  expect(store.page).toBe(2)
+  await next
+
+  expect(store.error).toBeTruthy()
+  expect(store.page).toBe(1)
+  expect(store.notifications.map((n) => n.id)).toEqual(['a'])
+})
