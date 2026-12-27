@@ -1,4 +1,4 @@
-import { isWholeSession } from './sport-family'
+import { isWholeSession, sportFamily } from './sport-family'
 
 /** The fixed formulas behind the race plan of an event: finish time, pacing, fueling, race week. */
 
@@ -120,8 +120,9 @@ export function raceSport({ type, subType }: Pick<RaceEvent, 'type' | 'subType'>
   if (/^social.ride$/i.test(subType || '')) return null
   const name = (type || '').toLowerCase()
   if (isWholeSession(name) || isWholeSession(subType)) return 'TRIATHLON'
-  if (name.includes('run')) return 'RUN'
-  if (/ride|bike|cycl/.test(name)) return 'RIDE'
+  const family = sportFamily(name)
+  if (family === 'Run') return 'RUN'
+  if (family === 'Ride') return 'RIDE'
   return null
 }
 
