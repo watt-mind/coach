@@ -43,7 +43,7 @@ const packs: Record<
   zh: { messages: zh, quotas: zhQuotas, sports: zhSports }
 }
 
-type Template = Exclude<keyof typeof de, 'common'>
+type Template = Exclude<keyof typeof de, 'common' | 'WorkoutSummary'>
 
 function bodyPack(template: string, language: string) {
   const lang = normalizeUiLocale(language)

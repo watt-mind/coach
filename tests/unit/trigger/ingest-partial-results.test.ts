@@ -35,7 +35,7 @@ vi.mock('../../../server/utils/db', () => ({
     $transaction: vi.fn(async (run: any) =>
       run({
         $queryRaw: vi.fn(),
-        workout: { upsert: mocks.workoutUpsert },
+        workout: { findUnique: async () => ({ id: 'w-1' }), upsert: mocks.workoutUpsert },
         workoutExercise: { deleteMany: vi.fn() }
       })
     )
