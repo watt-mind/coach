@@ -311,7 +311,7 @@ function normalizeNumbers(text: string, isSwim: boolean, isRide: boolean) {
             kind === '%' &&
             !end &&
             Number(start) === 0 &&
-            /^\s*(incline|grade|gradient)\b/i.test(line.slice(offset + token.length))
+            /^\s*(incline|inclination|grade|gradient)\b/i.test(line.slice(offset + token.length))
           ) {
             return protectNameTargets(token, false)
           }

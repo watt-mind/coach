@@ -1269,3 +1269,9 @@ it('keeps Ramp before the duration as a name', () => {
   const saved = save('Ride', cue, settings)
   expect(editorText('Ride', saved.structure, settings, true)).toBe(cue)
 })
+
+it('reads 0% inclination as a cue', () => {
+  const [step] = WorkoutParser.parseIntervalsICU('- 10m 0% inclination', { workoutType: 'Walk' })
+  expect(step?.power).toBeUndefined()
+  expect(step?.name).toBe('0% inclination')
+})
