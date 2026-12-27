@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from '../../../shared/event-dates'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { requireAuth } from '../../utils/auth-guard'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
@@ -32,13 +33,6 @@ const FTP_FRESHNESS_THRESHOLDS = {
 const FTP_VALIDATION_PCT = 0.97
 
 type FtpFreshnessState = 'fresh' | 'aging' | 'stale' | 'unknown'
-
-function getDaysSince(date: Date | null, now: Date): number | null {
-  if (!date) return null
-  const msInDay = 24 * 60 * 60 * 1000
-  // An entry without a time can be a few hours ahead, at noon of today.
-  return Math.max(0, Math.floor((now.getTime() - date.getTime()) / msInDay))
-}
 
 function getFreshnessState(daysSince: number | null): FtpFreshnessState {
   if (daysSince === null) return 'unknown'
@@ -140,6 +134,9 @@ export default defineEventHandler(async (event) => {
 
   // Calculate date range
   const endDate = new Date()
+  const today = getDayKey(endDate)
+  const getDaysSince = (date: Date | null) =>
+    date ? Math.max(0, calendarDaysBetween(getDayKey(date), today)) : null
   let startDate: Date
 
   const days = parseInt(query.days as string)
@@ -386,7 +383,7 @@ export default defineEventHandler(async (event) => {
       ?.date ??
     recorded[0]?.date ??
     null
-  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate, endDate)
+  const daysSinceConfiguredChange = getDaysSince(lastConfiguredChangeDate)
 
   // Freshness context: look for efforts that can validate current FTP
   let ftpFreshness: {
@@ -406,7 +403,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (currentFTP) {
-    const daysSinceValidation = getDaysSince(lastValidatingEffortDate, endDate)
+    const daysSinceValidation = getDaysSince(lastValidatingEffortDate)
     const state = getFreshnessState(daysSinceValidation)
 
     let message = 'FTP estimate appears current based on recent sustained efforts.'

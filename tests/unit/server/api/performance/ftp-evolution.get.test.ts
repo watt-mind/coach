@@ -267,6 +267,28 @@ describe('FTP stream storage compatibility', () => {
     expect(result.summary.startingFTP).toBe(230)
   })
 
+  it('counts FTP freshness by local days across the spring clock change', async () => {
+    vi.useFakeTimers({ now: new Date('2027-03-15T07:30Z') })
+    vi.mocked(requireAuth).mockResolvedValueOnce({
+      id: 'user',
+      timezone: 'America/Los_Angeles',
+      ftp: 250
+    } as any)
+    const result = await estimate([
+      {
+        id: 'ride',
+        type: 'Ride',
+        date: new Date('2027-03-14T08:30Z'),
+        ftp: 250,
+        durationSec: 3600,
+        averageWatts: 250
+      }
+    ]).finally(() => vi.useRealTimers())
+
+    expect(result.context.daysSinceConfiguredChange).toBe(1)
+    expect(result.freshness.daysSinceValidation).toBe(1)
+  })
+
   it('files rides under the month of the athlete, not of UTC', async () => {
     vi.useFakeTimers({ now: new Date('2026-04-15T12:00:00Z') })
     vi.mocked(requireAuth).mockResolvedValueOnce({
