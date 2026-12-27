@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   /** The row of the day before or after `nutrition`. */
   nearbyNutrition: null as any,
   timezone: 'UTC',
+  settings: null as any,
   clock: 0,
   /** Runs once, right before the next write of a saved meal or of the day. */
   interfere: null as null | (() => void)
@@ -125,7 +126,7 @@ vi.mock('../../../../../server/utils/db', () => {
         })
       }
     },
-    userNutritionSettings: { findUnique: async () => null },
+    userNutritionSettings: { findUnique: async () => state.settings },
     user: { findUnique: async () => ({ weight: 70, timezone: state.timezone }) },
     mealOptionCatalog: {
       findMany: async () =>
@@ -246,6 +247,7 @@ beforeEach(() => {
     nutrition: null,
     nearbyNutrition: null,
     timezone: 'UTC',
+    settings: null,
     interfere: null
   })
 })
@@ -1064,5 +1066,60 @@ describe('days of the weekly plan without stored targets', () => {
     expect(live).toHaveBeenCalledTimes(1)
     expect(live.mock.calls[0]![2]).toEqual({ persist: false })
     expect(state.plans[0].summaryJson.days).toMatchObject([{ date: DAY, targets: { carbs: 80 } }])
+  })
+})
+
+describe('a generated meal that no longer fits', () => {
+  it('is replaced by the next draft when it names a new allergy', async () => {
+    generated(slot('Lunch', 12), {
+      mealJson: { id: 'gone', ingredients: [{ item: 'Greek Yoghurt' }], totals: { carbs: 57 } }
+    })
+    savedMeal(slot('Dinner', 19), { mealJson: { ingredients: [{ item: 'Greek Yoghurt' }] } })
+    state.settings = { foodAllergies: ['MILK'] }
+
+    await draft([slot('Lunch', 12), slot('Dinner', 19)])
+
+    expect(titles().sort()).toEqual([
+      ['DAILY_BASE:dinner', 'Chosen'],
+      ['DAILY_BASE:lunch', 'Rice BASE']
+    ])
+  })
+
+  it.each([
+    ['holds far more than the new target', session('PRE_WORKOUT', '1', 'a', 8, 10)],
+    [
+      'is solid under the liquid rescue strategy',
+      { ...session('PRE_WORKOUT', '1', 'a', 8), fuelingStrategy: 'LOW_FIBER_LIQUID' }
+    ]
+  ])('goes when nothing else fits and it %s', async (_why, window) => {
+    generated(session('PRE_WORKOUT', '1', 'a', 8), { mealJson: { id: 'template-PRE' } })
+    await draft([window])
+    expect(state.meals).toEqual([])
+  })
+})
+
+describe('a meal copied from a saved one', () => {
+  const copied = {
+    title: 'Pasta',
+    totals: { carbs: 60 },
+    ingredients: [{ item: 'Pasta', quantity: 400, unit: 'g' }],
+    allocation: { ratio: 0.25 },
+    completedAt: 'then',
+    skippedAt: 'then',
+    isLogged: true,
+    loggedAt: 'then'
+  }
+
+  it('is not eaten yet and keeps only its part of a split recipe', async () => {
+    const { id } = savedMeal(slot('Dinner', 19))
+
+    await nutritionPlanService.updatePlanMealStatus('user-1', id, 'replace', { meal: copied })
+
+    const { mealJson } = state.meals[0]
+    expect(mealJson.ingredients[0].quantity).toBe(100)
+    expect(mealJson.allocation.ratio).toBe(1)
+    for (const mark of ['completedAt', 'skippedAt', 'isLogged', 'loggedAt']) {
+      expect(mealJson[mark]).toBeUndefined()
+    }
   })
 })

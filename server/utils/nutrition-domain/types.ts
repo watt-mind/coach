@@ -174,6 +174,8 @@ export interface SerializedFuelingWindow {
   targetCarbs: number // grams
   /** Set when the session's strategy limits this meal, so carbohydrate is never added above it. */
   maxCarbs?: number
+  /** The rescue strategy of the window, which also limits the recipes for it. */
+  fuelingStrategy?: string
   /** Set where a chosen meal stands in for the target of the window. */
   absorptionType?: string
   targetProtein: number // grams

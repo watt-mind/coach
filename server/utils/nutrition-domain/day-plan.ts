@@ -450,6 +450,11 @@ function limitsMealCarbs(strategy: string | undefined, type: 'PRE_WORKOUT' | 'PO
   return strategy === 'LOW_FIBER_LIQUID' || (strategy === 'TRAIN_LOW' && type === 'PRE_WORKOUT')
 }
 
+/** Marks a window whose meal has to be liquid or low in fiber, for the choice of recipes. */
+function rescueStrategy(strategy: string | undefined) {
+  return strategy === 'LOW_FIBER_LIQUID' ? { fuelingStrategy: strategy } : {}
+}
+
 function extractSupplements(
   durationHours: number,
   intensity: number,
@@ -620,6 +625,7 @@ export function buildDayFuelingPlan(
           endTime: block.start.toISOString(),
           targetCarbs: preTarget,
           ...(limitsMealCarbs(preStrategy, 'PRE_WORKOUT') ? { maxCarbs: preTarget } : {}),
+          ...rescueStrategy(preStrategy),
           targetProtein: preProtein,
           targetFat: preFat,
           targetFluid: 500,
@@ -703,6 +709,7 @@ export function buildDayFuelingPlan(
           startTime: workout.start.toISOString(),
           endTime: workout.end.toISOString(),
           targetCarbs: intraCarbs,
+          ...rescueStrategy(strategyOf(workout)),
           targetProtein: 0,
           targetFat: 0,
           targetFluid: intraFluid,
