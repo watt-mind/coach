@@ -523,8 +523,10 @@
       if (isSuperseded()) return
     }
 
+    let needsFreshWorkout = false
     if (hasWorkout) {
-      await fetchWorkout()
+      const loaded = await fetchWorkout()
+      needsFreshWorkout = !loaded && runStatus.value === 'COMPLETED'
       if (isSuperseded()) return
     }
 
@@ -533,38 +535,40 @@
       Boolean(runError.value) ||
       Boolean(runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value))
 
-    let workoutChecks = 0
     if (!runFinished) {
       runPoll.start(async () => {
-        const checksBeforeRun = workoutChecks
         await fetchRunStatus()
         if (isSuperseded()) return
 
         if (runStatus.value && FINAL_RUN_STATUSES.has(runStatus.value)) {
           runPoll.stop()
-          // A timer or visibility change may already have refreshed the workout during this check.
-          if (workoutChecks === checksBeforeRun) await workoutPoll.refresh()
-          if (!isSuperseded() && !isWorkoutPending()) clearPolling()
+          needsFreshWorkout = hasWorkout && runStatus.value === 'COMPLETED'
+          await workoutPoll.refresh()
+          if (!isSuperseded() && !needsFreshWorkout && !isWorkoutPending()) clearPolling()
         }
       }, 3000)
     }
 
-    if (hasWorkout && (isWorkoutPending() || runPoll.isActive() || isFollowingLostRun())) {
-      let missedRefresh = false
+    if (
+      hasWorkout &&
+      (needsFreshWorkout || isWorkoutPending() || runPoll.isActive() || isFollowingLostRun())
+    ) {
       workoutPoll.start(async (resumed) => {
-        if (resumed) missedRefresh = true
+        if (resumed) needsFreshWorkout = true
         // Check for a structure delivered while hidden before reporting a timeout.
-        if (!missedRefresh && checkStructureWaitTimeout()) {
+        if (!needsFreshWorkout && checkStructureWaitTimeout()) {
           pollError.value = t.value('planned_no_generation')
           clearPolling()
           return
         }
 
-        workoutChecks++
-        if (await fetchWorkout()) missedRefresh = false
+        // Completion during this read requires another one, even if this one succeeds.
+        needsFreshWorkout = false
+        if (!(await fetchWorkout())) needsFreshWorkout = true
 
         if (
           !isSuperseded() &&
+          !needsFreshWorkout &&
           !isWorkoutPending() &&
           !runPoll.isActive() &&
           !isFollowingLostRun()

@@ -135,20 +135,29 @@ describe('ChatPlannedWorkoutCard', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4)
   })
 
-  it('uses the visibility refresh when an earlier run check then reports completion', async () => {
+  const structured = (title: string, durationSeconds = 600) => ({
+    workout: {
+      id: 'workout-1',
+      title,
+      syncStatus: 'SYNCED',
+      structuredWorkout: { steps: [{ type: 'Active', durationSeconds }] }
+    }
+  })
+
+  it('reads the regenerated steps after completion even if visibility just refreshed the old steps', async () => {
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const live = trackIntervals()
+    const run = Promise.withResolvers<any>()
+    fetchMock
+      .mockResolvedValueOnce({ status: 'EXECUTING' })
+      .mockResolvedValueOnce(structured('Original'))
     const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
     await vi.advanceTimersByTimeAsync(0)
-    const run = Promise.withResolvers<any>()
     fetchMock
       .mockClear()
       .mockReturnValueOnce(run.promise)
-      .mockResolvedValue({
-        workout: {
-          id: 'workout-1',
-          structuredWorkout: { steps: [{ type: 'Active', durationSeconds: 600 }] }
-        }
-      })
+      .mockResolvedValueOnce(structured('Original'))
+      .mockResolvedValue(structured('Regenerated', 900))
     await vi.advanceTimersByTimeAsync(3000)
     hidden.mockReturnValue(true)
     document.dispatchEvent(new Event('visibilitychange'))
@@ -156,11 +165,47 @@ describe('ChatPlannedWorkoutCard', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(0)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Original')
     run.resolve({ status: 'COMPLETED' })
     await vi.advanceTimersByTimeAsync(8000)
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).toContain('Regenerated')
+    expect(live.size).toBe(0)
     for (const [, options] of fetchMock.mock.calls) expect(options?.timeout).toBe(15_000)
     wrapper.unmount()
+  })
+
+  it('keeps refreshing after completion in a hidden tab and a failed first read', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    const live = trackIntervals()
+    const run = Promise.withResolvers<any>()
+    fetchMock
+      .mockResolvedValueOnce({ status: 'EXECUTING' })
+      .mockResolvedValueOnce(structured('Original'))
+      .mockReturnValueOnce(run.promise)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(structured('Regenerated', 900))
+    const wrapper = mount(ChatPlannedWorkoutCard, { props: pollingProps, global: { stubs } })
+    try {
+      await vi.advanceTimersByTimeAsync(3000)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      run.resolve({ status: 'COMPLETED' })
+      await vi.advanceTimersByTimeAsync(150_000)
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(live.size).toBe(1)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+      expect(live.size).toBe(1)
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(wrapper.text()).toContain('Regenerated')
+      expect(live.size).toBe(0)
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('shares in-flight refreshes when a run finishes as the tab returns', async () => {
@@ -184,6 +229,8 @@ describe('ChatPlannedWorkoutCard', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
     run.resolve({ status: 'COMPLETED' })
     await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    fetchMock.mockResolvedValue(structured('Regenerated', 900))
     workout.resolve({
       workout: {
         id: 'workout-1',
@@ -191,7 +238,8 @@ describe('ChatPlannedWorkoutCard', () => {
       }
     })
     await vi.advanceTimersByTimeAsync(8000)
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).toContain('Regenerated')
     wrapper.unmount()
   })
 
