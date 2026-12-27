@@ -1,3 +1,4 @@
+import { withWorkoutOverlaps } from '../repositories/workoutOverlapRepository'
 import { prisma } from '../db'
 import { pbDetectionService } from './pbDetectionService'
 import { promoteBestDuplicate } from '../duplicate-promotion'
@@ -149,27 +150,13 @@ export async function runIngestStrava(payload: {
     let detailsFetched = 0
     const queuedRepairWorkoutIds = new Set<string>()
 
-    // Drain the list so completed activity summaries are eligible for GC during long syncs.
-    while (activities.length > 0) {
-      const activity = activities.shift()!
-      const activityDate = new Date(activity.start_date)
-      const fiveMinutesBefore = new Date(activityDate.getTime() - 5 * 60 * 1000)
-      const fiveMinutesAfter = new Date(activityDate.getTime() + 5 * 60 * 1000)
-
-      const similarFromIntervals = await prisma.workout.findMany({
-        where: {
-          userId,
-          source: 'intervals',
-          date: {
-            gte: fiveMinutesBefore,
-            lte: fiveMinutesAfter
-          },
-          durationSec: {
-            gte: activity.moving_time - 30,
-            lte: activity.moving_time + 30
-          }
-        }
-      })
+    for await (const { item: activity, matches: similarFromIntervals } of withWorkoutOverlaps(
+      userId,
+      activities,
+      'intervals',
+      30,
+      (item) => ({ date: new Date(item.start_date), durationSec: item.moving_time })
+    )) {
       const existingFromIntervals = similarFromIntervals.some(
         (workout) =>
           !areConsecutiveSports(workout, {

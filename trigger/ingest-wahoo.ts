@@ -3,6 +3,7 @@ import { logger, task } from '@trigger.dev/sdk/v3'
 import { userIngestionQueue } from './queues'
 import { fetchWahooWorkouts, normalizeWahooWorkout } from '../server/utils/wahoo'
 import { areConsecutiveSports } from '../server/utils/services/deduplicationService'
+import { withWorkoutOverlaps } from '../server/utils/repositories/workoutOverlapRepository'
 import { prisma } from '../server/utils/db'
 import {
   integrationDisconnectedResult,
@@ -134,28 +135,13 @@ export const ingestWahooTask = task({
       let workoutsSkipped = 0
       let fitFilesTriggered = 0
 
-      for (const workout of workouts) {
-        const workoutDate = new Date(workout.starts)
-
-        // Check if this activity already exists from Intervals.icu
-        // Match by date (within 5 minutes) and duration (within 60 seconds)
-        const fiveMinutesBefore = new Date(workoutDate.getTime() - 5 * 60 * 1000)
-        const fiveMinutesAfter = new Date(workoutDate.getTime() + 5 * 60 * 1000)
-
-        const similarFromIntervals = await prisma.workout.findMany({
-          where: {
-            userId,
-            source: 'intervals',
-            date: {
-              gte: fiveMinutesBefore,
-              lte: fiveMinutesAfter
-            },
-            durationSec: {
-              gte: Math.round(workout.minutes * 60) - 60,
-              lte: Math.round(workout.minutes * 60) + 60
-            }
-          }
-        })
+      for await (const { item: workout, matches: similarFromIntervals } of withWorkoutOverlaps(
+        userId,
+        workouts,
+        'intervals',
+        60,
+        (item) => ({ date: new Date(item.starts), durationSec: Math.round(item.minutes * 60) })
+      )) {
         const existingFromIntervals = similarFromIntervals.find(
           (existing) => !areConsecutiveSports(existing, normalizeWahooWorkout(workout, userId))
         )
