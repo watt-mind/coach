@@ -35,6 +35,7 @@ import {
 import { OPEN_PLANNED_WORKOUT_WHERE } from './recommendation-guardrails'
 import { availabilityRepository } from './repositories/availabilityRepository'
 import { findStartTime } from './start-time-slots'
+import { lockUser, USER_LOCK_TRANSACTION } from './user-lock'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UNDO_MS = DAY_MS
@@ -462,19 +463,29 @@ export async function preparePlanProposal(
   )
   if (sameKind.some(({ status }) => status !== 'OPEN' && status !== 'EXPIRED')) return none
 
-  await prisma.$transaction([
-    prisma.planProposal.updateMany({
+  const stored = await prisma.$transaction(async (tx) => {
+    // A run at the same time may have stored one since the list above was read.
+    await lockUser(tx, userId)
+    const latest = await tx.planProposal.findFirst({
+      where: { userId, createdAt: { gte: plusDays(now, -COOLDOWN_DAYS) } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    })
+    if (latest?.id !== recent[0]?.id) return false
+    await tx.planProposal.updateMany({
       where: { userId, status: 'OPEN' },
       data: { status: 'EXPIRED' }
-    }),
-    prisma.planProposal.create({
+    })
+    await tx.planProposal.create({
       data: {
         userId,
         kind: proposal.kind,
         changes: proposal.changes as unknown as Prisma.InputJsonValue
       }
     })
-  ])
+    return true
+  }, USER_LOCK_TRANSACTION)
+  if (!stored) return none
   return { created: proposal.kind, announce: sameKind.length === 0 }
 }
 

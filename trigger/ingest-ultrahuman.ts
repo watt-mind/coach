@@ -21,6 +21,8 @@ export const ingestUltrahumanTask = task({
     userId: string
     startDate: string
     endDate: string
+    /** Queued by the hourly poll, not asked for by the athlete. */
+    automatic?: boolean
   }): Promise<IngestionResult> => {
     const { userId, startDate, endDate } = payload
 
@@ -43,6 +45,12 @@ export const ingestUltrahumanTask = task({
     if (!integration) {
       logger.log('Ultrahuman integration not found for user; skipping ingestion', { userId })
       return integrationDisconnectedResult('Ultrahuman', { userId, startDate, endDate })
+    }
+
+    // Turned off while the run was waiting.
+    const autoSync = (integration.settings as Record<string, any> | null)?.autoSync
+    if (payload.automatic && autoSync === false) {
+      return { success: true, counts: {}, userId, startDate, endDate }
     }
 
     // Update sync status

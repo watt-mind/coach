@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { proactiveAlertsCron } from '../../../trigger/proactive-alerts'
 
 const events = vi.hoisted(() => vi.fn())
+const sources = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
 vi.mock('../../../trigger/init', () => ({}))
 vi.mock('@trigger.dev/sdk/v3', () => ({
   task: (definition: any) => definition,
@@ -24,6 +25,7 @@ vi.mock('../../../server/utils/db', () => ({
       findMany: async () => [{ id: 'u', timezone: 'UTC', auditLogs: [], planProposals: [] }]
     },
     wellness: { findMany: async () => [] },
+    integration: { findMany: sources },
     calendarNote: { findMany: async () => [] },
     athleteJourneyEvent: { findMany: events },
     auditLog: { create: vi.fn() },
@@ -57,3 +59,11 @@ it.each([
     expect(await (proactiveAlertsCron as any).run()).toMatchObject({ checked: 1, failed: 0, sent })
   }
 )
+
+it('announces no missed sessions while the source of activities fails', async () => {
+  vi.useFakeTimers({ now: new Date('2026-06-10T09:00:00Z') })
+  events.mockResolvedValue([])
+  sources.mockResolvedValueOnce([{ provider: 'garmin', ingestWorkouts: false, settings: null }])
+
+  expect(await (proactiveAlertsCron as any).run()).toMatchObject({ checked: 1, sent: 0 })
+})

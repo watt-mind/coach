@@ -33,9 +33,10 @@ async function getDaysToClose(userId: string, lastEndedDay: Date): Promise<Date[
 
 export const finalizeDailyNutritionTask = task({
   id: 'finalize-daily-nutrition',
-  run: async (payload: { userId: string; date?: string; timezone?: string }) => {
+  run: async (payload: { userId: string; date?: string }) => {
     const { userId, date } = payload
-    const timezone = payload.timezone || (await getUserTimezone(userId))
+    // Read now, like finalizeDay does: with an older one a day could be closed that is still open.
+    const timezone = await getUserTimezone(userId)
     const today = getUserLocalDate(timezone)
     // The nightly run closes the day that has ended; the current local day is still open everywhere.
     const days = date
@@ -70,8 +71,7 @@ export const finalizeDailyNutritionCron = task({
         nutritionTrackingEnabled: true
       },
       select: {
-        id: true,
-        timezone: true
+        id: true
       }
     })
 
@@ -85,10 +85,7 @@ export const finalizeDailyNutritionCron = task({
       const results = await Promise.all(
         batch.map(async (u) => {
           try {
-            await dispatchTask('finalize-daily-nutrition', {
-              userId: u.id,
-              ...(u.timezone ? { timezone: u.timezone } : {})
-            })
+            await dispatchTask('finalize-daily-nutrition', { userId: u.id })
             return true
           } catch (error) {
             logger.error('Failed to dispatch finalize-daily-nutrition', {

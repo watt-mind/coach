@@ -32,8 +32,11 @@ vi.mock('../../../server/utils/db', () => ({
       create: mocks.createReport,
       updateMany: mocks.updateReports
     },
-    auditLog: { findMany: mocks.entries, create: mocks.createEntry },
-    $transaction: (operations: any[]) => Promise.all(operations)
+    auditLog: { findMany: mocks.entries, create: mocks.createEntry, findFirst: async () => null },
+    $queryRaw: async () => [],
+    async $transaction(run: any) {
+      return Array.isArray(run) ? Promise.all(run) : run(this)
+    }
   }
 }))
 
@@ -76,7 +79,9 @@ it('tags the run and its log entry with the report', async () => {
 })
 
 it('queues a stored report again under the same run id', async () => {
-  mocks.entries.mockResolvedValue([{ resourceId: 'report-1' }])
+  mocks.entries.mockResolvedValue([
+    { resourceId: 'report-1', createdAt: new Date('2026-11-08T19:20:00Z'), metadata: {} }
+  ])
   mocks.reports.mockResolvedValue([{ id: 'report-1', userId: 'user-1' }])
 
   await run('2026-11-08T20:20:00Z')
@@ -93,6 +98,8 @@ it('queues a stored report again under the same run id', async () => {
 })
 
 it('ends a requested report that was never queued, and no automatic one', async () => {
+  // Nothing to queue again.
+  mocks.reports.mockResolvedValueOnce([])
   mocks.reports.mockResolvedValue([
     { id: 'requested', userId: 'user-1' },
     { id: 'summary', userId: 'user-1' }

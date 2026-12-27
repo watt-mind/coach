@@ -109,3 +109,15 @@ it('attributes the three-workout analysis to its report', async () => {
   )
   expect(generate.mock.calls[0]?.[3]).toMatchObject({ entityType: 'Report', entityId: 'r' })
 })
+it('counts the week in the timezone it was scheduled in, not one moved to since', async () => {
+  findReport.mockResolvedValueOnce({ dateRangeEnd: new Date('2026-03-16T02:20:00Z') })
+  workouts.mockClear().mockResolvedValueOnce([])
+
+  await (generateWeeklyReportTask as any).run({ ...payload, timezone: 'America/Los_Angeles' })
+
+  // Sunday evening there, and already Monday in New York.
+  expect(workouts).toHaveBeenCalledWith(
+    'u',
+    expect.objectContaining({ startDate: new Date('2026-03-09T07:00:00Z') })
+  )
+})
