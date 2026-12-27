@@ -144,7 +144,7 @@
                 @sync="handleSync"
               />
 
-              <DashboardPlanProposalCard @changed="onPlanChanged" />
+              <DashboardPlanProposalCard :key="dayKey" @changed="onPlanChanged" />
 
               <div class="grid grid-cols-1 items-start gap-3 sm:gap-5 lg:grid-cols-3">
                 <DashboardNutritionFuelingCard

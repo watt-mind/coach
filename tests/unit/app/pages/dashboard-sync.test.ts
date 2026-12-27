@@ -385,6 +385,7 @@ describe('Dashboard left open', () => {
     fetchMock.mockReset()
     fetchMock.mockImplementation(async (url: string) => {
       if (url === '/api/user/onboarding-status') return { activationComplete: true }
+      if (url === '/api/plan-proposals/current') return { proposal: null }
       if (url === '/api/integrations/status') return { integrations: [] }
       return null
     })
@@ -422,7 +423,8 @@ describe('Dashboard left open', () => {
   })
 
   it('loads the new day when the tab comes back after midnight', async () => {
-    const wrapper = await mountPage()
+    const wrapper = await mountPage({ DashboardPlanProposalCard: false })
+    expect(urls()).toContain('/api/plan-proposals/current')
     const store = useRecommendationStore()
     store.todayRecommendation = { id: 'yesterday' }
     fetchMock.mockClear()
@@ -436,6 +438,7 @@ describe('Dashboard left open', () => {
     }
     visibility.mockRestore()
 
+    expect(urls().filter((url) => url === '/api/plan-proposals/current')).toHaveLength(1)
     expect(urls()).toEqual(
       expect.arrayContaining(['/api/recommendations/today', '/api/workouts/planned/today'])
     )
