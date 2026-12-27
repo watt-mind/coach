@@ -917,6 +917,7 @@ export async function runAdjustStructuredWorkout(
       // Watt zones mean nothing to the model without an FTP.
       sportSettings: ftp ? sportSettings : { ...sportSettings, powerZones: [] },
       primaryMetric: targetPolicy.primaryMetric,
+      strictPrimary: targetPolicy.strictPrimary,
       loadPreference,
       ftp,
       lthr,

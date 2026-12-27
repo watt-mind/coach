@@ -575,7 +575,7 @@ export function resolveWorkoutTargeting(
   return { targetPolicy, targetFormatPolicy, loadPreference, loadOrderTokens, priorityText }
 }
 
-export function requiresPaceOrRpe(policy: TargetPolicy) {
+export function requiresPaceOrRpe(policy: { strictPrimary?: boolean; primaryMetric: string }) {
   return policy.strictPrimary && (policy.primaryMetric === 'pace' || policy.primaryMetric === 'rpe')
 }
 

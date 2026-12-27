@@ -342,3 +342,18 @@ it.each(['rpe', 'pace'] as const)(
     )
   }
 )
+
+it.each(['pace', 'rpe'])('omits power references in the strict %s zone block', (primaryMetric) => {
+  const options = {
+    workoutType: 'Ride',
+    primaryMetric,
+    loadPreference: 'HR_POWER',
+    lthr: 165,
+    ftp: 265,
+    sportSettings: { powerZones: [{ name: 'Z2', min: 148, max: 199 }] }
+  }
+  const strict = buildCompactZoneDefinitions({ ...options, strictPrimary: true })
+  expect(strict).not.toMatch(/Reference FTP|Power Zones|199 W/)
+  expect(strict).toContain('165 bpm')
+  expect(buildCompactZoneDefinitions({ ...options, strictPrimary: false })).toContain('265 W')
+})

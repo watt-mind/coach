@@ -4,7 +4,7 @@ import { sportFamily } from '../../shared/sport-family'
 import type { LlmTrackingContext } from '../../server/utils/gemini'
 import type { TargetFormatPolicy } from '../../server/utils/workout-target-format-policy'
 import type { TargetPolicy } from '../../server/utils/workout-target-policy'
-import { formatCompactTargetingBlock } from './workout-targeting'
+import { formatCompactTargetingBlock, requiresPaceOrRpe } from './workout-targeting'
 
 const AI_CONTEXT_MAX_CHARS = 500
 const AI_CONTEXT_SKIP_IF_DESCRIPTION_CHARS = 120
@@ -120,6 +120,7 @@ export function buildCompactZoneDefinitions(params: {
   workoutType: string
   sportSettings: any
   primaryMetric: string
+  strictPrimary?: boolean
   loadPreference: string
   ftp: number
   lthr: number
@@ -136,6 +137,7 @@ export function buildCompactZoneDefinitions(params: {
     workout,
     contextProfile = 'standard'
   } = params
+  const includePower = !requiresPaceOrRpe(params)
   const parts: string[] = []
   const primaryLimit = contextProfile === 'minimal' ? 3 : 5
   const secondaryLimit = contextProfile === 'minimal' ? 2 : 3
@@ -164,6 +166,7 @@ export function buildCompactZoneDefinitions(params: {
     addZones(`${workoutType} HR Zones`, sportSettings.hrZones, ' bpm', secondaryLimit)
   }
   if (
+    includePower &&
     primaryMetric !== 'power' &&
     Array.isArray(sportSettings?.powerZones) &&
     sportSettings.powerZones.length > 0
@@ -179,7 +182,7 @@ export function buildCompactZoneDefinitions(params: {
   }
 
   if (lthr) parts.push(`Reference LTHR: ${lthr} bpm`)
-  if (ftp) parts.push(`Reference FTP: ${ftp} W`)
+  if (includePower && ftp) parts.push(`Reference FTP: ${ftp} W`)
   if (sportSettings?.thresholdPace) {
     const metersPerSecond = Number(sportSettings.thresholdPace)
     if (metersPerSecond > 0) {
