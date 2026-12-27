@@ -1020,3 +1020,13 @@ it('never treats an unresolved pace share as a device or distance speed', async 
     expect(() => serializeCanonicalDownload({ ...options, format })).toThrow()
   }
 })
+
+it.each(['Ride', 'Rowing', 'Run'])('preserves both recovery targets under either primary for %s', (type) => {
+  for (const primaryMetric of ['power', 'heartRate']) {
+    const sport = { ...settings, targetPolicy: { primaryMetric, strictPrimary: true } }
+    const saved = save(type, '- Recovery 3m 50% 75% LTHR', sport)
+    expect(saved.structure.steps[0]).toMatchObject({
+      primaryTarget: primaryMetric, heartRate: { value: 0.75 }, power: { value: 0.5 }
+    })
+  }
+})

@@ -492,8 +492,8 @@ export function normalizeStructuredWorkoutForPersistence(
           hasMetricTarget(step, metric)
         )
       : []
-    const mixedRun = isRun && !step.primaryTarget && typedMetrics.length > 1
-    const chosenTarget = mixedRun
+    const mixedTargets = !step.primaryTarget && typedMetrics.length > 1
+    const chosenTarget = mixedTargets
       ? typedMetrics[0]
       : manualEdit
         ? handChosenTarget(step)
@@ -530,7 +530,7 @@ export function normalizeStructuredWorkoutForPersistence(
 
     // What the athlete entered without a target stays without one.
     const isOpen = Boolean(manualEdit) && !TARGET_METRICS.some((metric) => step[metric])
-    if (isRun && !isOpen && !mixedRun) {
+    if (isRun && !isOpen && !mixedTargets) {
       const typedEffort = manualEdit && step.rpe
       applyRunTargetPolicyToStep(step, context.targetPolicy, {
         keepPrimaryTarget: Boolean(chosenTarget) && chosenTarget === step.primaryTarget
@@ -538,6 +538,7 @@ export function normalizeStructuredWorkoutForPersistence(
       if (typedEffort) step.rpe = typedEffort
     } else if (
       !isRun &&
+      !mixedTargets &&
       // Other sports keep the targets they have, except those left behind by a switch of metric.
       isSingleTarget &&
       chosenTarget &&
