@@ -249,7 +249,7 @@
 </template>
 
 <script setup lang="ts">
-  import { parseLocalClockTime } from '#shared/clock-time'
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
 
   import type { RecoveryContextItem } from '~/types/recovery-context'
@@ -272,8 +272,10 @@
 
   const toast = useToast()
   const { t } = useTranslate('dashboard')
-  const { formatDateUTC, formatUserDate, getUserDateFromLocal, getUserLocalDate, timezone } =
-    useFormat()
+  const { timezone: profileZone } = useFormat()
+  const timezone = computed(() => (isKnownClockZone(profileZone.value) ? profileZone.value : 'UTC'))
+  const { formatDateUTC, formatUserDate, getUserDateFromLocal, getUserLocalDate } =
+    useFormat(timezone)
   const { formatLocalizedDate } = useLocalizedDate()
   const saving = ref(false)
   const deleting = ref(false)

@@ -6,8 +6,9 @@ import FoodItemModal from '../../../../app/components/nutrition/FoodItemModal.vu
 import WindowBlock from '../../../../app/components/nutrition/WindowBlock.vue'
 import Slideover from '../../../../app/components/recovery/RecoveryContextSlideover.vue'
 
+const athlete = vi.hoisted(() => ({ timezone: 'Europe/Budapest' }))
 mockNuxtImport('useAuth', () => () => ({
-  data: ref({ user: { timezone: 'Europe/Budapest' } }),
+  data: ref({ user: { timezone: athlete.timezone } }),
   status: ref('authenticated')
 }))
 vi.mock('@tolgee/vue', () => ({
@@ -17,7 +18,10 @@ vi.mock('@tolgee/vue', () => ({
 
 const request = vi.fn()
 beforeEach(() => vi.stubGlobal('$fetch', request.mockReset().mockResolvedValue({})))
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  athlete.timezone = 'Europe/Budapest'
+  vi.unstubAllGlobals()
+})
 
 it('keeps the recovery form open for a skipped time and saves a correction', async () => {
   const wrapper = await mountSuspended(Slideover, {
@@ -70,4 +74,51 @@ it('does not show an invented hour for food in a fueling window', async () => {
   expect(vm.getItemTime({ logged_at: '02:30' })).toBeNull()
   expect(vm.getItemTime({ logged_at: '2027-03-28T02:30:00' })).toBeNull()
   expect(vm.getItemTime({ logged_at: '2027-03-28T02:30:00Z' })).toBe('04:30')
+})
+
+it('leaves food time conversion to the server for an unknown zone', async () => {
+  athlete.timezone = 'Europe/Berln'
+  const wrapper = await mountSuspended(FoodItemModal, {
+    shallow: true,
+    props: { open: false, date: '2027-03-28', mode: 'add' }
+  })
+  await wrapper.setProps({ open: true })
+  const vm = wrapper.vm as any
+  vm.state.logged_at = '12:30'
+  await vm.onSubmit()
+  expect(request.mock.lastCall?.[1].body.item.logged_at).toBe('12:30')
+})
+
+it('preserves local food labels when the browser cannot resolve the zone', async () => {
+  athlete.timezone = 'Europe/Berln'
+  const wrapper = await mountSuspended(WindowBlock, {
+    shallow: true,
+    props: {
+      type: 'DAILY_BASE',
+      title: 'Lunch',
+      startTime: '2027-03-28T11:00:00Z',
+      endTime: '2027-03-28T13:00:00Z',
+      targetCarbs: 50,
+      targetProtein: 0,
+      targetFat: 0,
+      items: []
+    }
+  })
+  const vm = wrapper.vm as any
+  expect(vm.getItemTime({ logged_at: '12:30' })).toBe('12:30')
+  expect(vm.getItemTime({ logged_at: '2027-03-28T12:30:00' })).toBe('12:30')
+})
+
+it('uses UTC consistently for recovery display and edits in an unknown zone', async () => {
+  athlete.timezone = 'Europe/Berln'
+  const wrapper = await mountSuspended(Slideover, {
+    shallow: true,
+    props: { open: false, item: null, createMode: true, createDate: '2027-03-28T11:00Z' }
+  })
+  await wrapper.setProps({ open: true })
+  const vm = wrapper.vm as any
+  expect(vm.journeyForm.timestamp).toBe('2027-03-28T11:00')
+  vm.journeyForm.timestamp = '2027-03-28T12:30'
+  await vm.handleSave()
+  expect(request.mock.lastCall?.[1].body.timestamp).toBe('2027-03-28T12:30:00.000Z')
 })

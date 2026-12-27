@@ -116,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-  import { parseLocalClockTime } from '#shared/clock-time'
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { z } from 'zod'
   import { ABSORPTION_PROFILES, normalizeAbsorptionType } from '~/utils/nutrition-absorption'
@@ -364,11 +364,11 @@
       } else if (payload.logged_at && /^\d{2}:\d{2}(:\d{2})?$/.test(payload.logged_at)) {
         const localTime = payload.logged_at.slice(0, 5)
         const dateObj = parseLocalClockTime(`${openedDay.date}T${localTime}`, timezone.value)
-        if (isNaN(dateObj.getTime())) {
+        if (isNaN(dateObj.getTime()) && isKnownClockZone(timezone.value)) {
           toast.add({ title: t.value('invalid_local_time'), color: 'error' })
           return
         }
-        payload.logged_at = dateObj.toISOString()
+        payload.logged_at = isNaN(dateObj.getTime()) ? localTime : dateObj.toISOString()
       }
 
       const url = itemsUrl()

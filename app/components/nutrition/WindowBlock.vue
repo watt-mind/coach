@@ -205,7 +205,7 @@
 </template>
 
 <script setup lang="ts">
-  import { parseLocalClockTime } from '#shared/clock-time'
+  import { isKnownClockZone, parseLocalClockTime } from '#shared/clock-time'
   import { useTranslate } from '@tolgee/vue'
   import { computed, ref, useAttrs } from 'vue'
   import { allowsGels, fuelingSuggestionKey } from '~/utils/nutrition-suggestions'
@@ -432,9 +432,11 @@
 
     let date: Date
     if (typeof timeVal === 'string' && /^\d{2}:\d{2}$/.test(timeVal)) {
+      if (!isKnownClockZone(timezone.value)) return timeVal
       const day = item.date?.split('T')[0] || formatDate(start.value, 'yyyy-MM-dd')
       date = parseLocalClockTime(`${day}T${timeVal}`, timezone.value)
     } else if (typeof timeVal === 'string' && /^\d{4}-\d{2}-\d{2}[ T][\d:.]+$/.test(timeVal)) {
+      if (!isKnownClockZone(timezone.value)) return timeVal.slice(11, 16)
       date = parseLocalClockTime(timeVal.replace(' ', 'T'), timezone.value)
     } else {
       date = parseItemTime(timeVal, timezone.value)

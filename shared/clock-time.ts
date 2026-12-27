@@ -8,6 +8,15 @@ export function dateForFormat(date: Date, timezone: string, pattern: string) {
   return new Date(2000, 0, 1, hour, minute, second, millisecond)
 }
 
+export function isKnownClockZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Round-trip local input to reject skipped hours while allowing repeated ones. */
 export function parseLocalClockTime(value: string, timezone: string): Date {
   try {
