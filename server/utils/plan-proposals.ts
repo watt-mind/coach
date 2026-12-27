@@ -18,7 +18,6 @@ import {
   isUnwell,
   NEXT_DAYS,
   PAST_DAYS,
-  shortenedTss,
   type PlanChange,
   type PlanProposalKind,
   type PlanSession
@@ -257,15 +256,6 @@ function stillFits(changes: PlanChange[], workouts: CurrentWorkout[], today: str
   })
 }
 
-/** The changes with the load that the sessions have now: it may have been edited since. */
-const withCurrentLoad = (changes: PlanChange[], workouts: CurrentWorkout[]) =>
-  changes.map((change) => {
-    const workout = workouts.find(({ id }) => id === change.workoutId)
-    if (change.action !== 'SHORTEN' || !workout || workout.tss === change.fromTss) return change
-    const toTss = shortenedTss(workout.tss, change.fromSec, change.toSec)
-    return { ...change, fromTss: workout.tss, toTss }
-  })
-
 const findWorkouts = (userId: string, changes: PlanChange[]) =>
   prisma.plannedWorkout.findMany({
     where: { userId, id: { in: changes.map(({ workoutId }) => workoutId) } },
@@ -329,14 +319,6 @@ function undoableChanges(
   })
 }
 
-/** Whether a race has moved onto one of the days that the changes are for. */
-async function isOnEventDay(userId: string, changes: PlanChange[]) {
-  const days = changes.map((change) => (change.action === 'MOVE' ? change.to : change.date)).sort()
-  if (!days.length) return false
-  const eventDays = await loadEventDays(prisma, userId, new Date(days[0]!), new Date(days.at(-1)!))
-  return days.some((day) => eventDays.has(day))
-}
-
 /** Whether both change the same sessions in the same way, whatever their load is now. */
 function isSameOffer(offered: PlanChange[], current: PlanChange[]) {
   const key = (change: PlanChange) =>
@@ -369,15 +351,10 @@ async function acceptableChanges(userId: string, timezone: string, proposal: Pla
   if (!stillFits(changes, workouts, getTimestampDateKey(now, timezone))) return null
   const inputs = await loadProposalInputs(userId, timezone, now)
   if (isUnwell(inputs)) return null
-  if (await isOnEventDay(userId, changes)) return null
-  if (proposal.kind === 'MISSED') {
-    // The day may have other training, a race or an illness by now, or too little time left.
-    const current = proposalFor(inputs)?.changes
-    return current && isSameOffer(changes, current) ? current : null
-  }
-  // The missing workouts may have arrived since.
-  if (buildPlanProposal(inputs)?.kind !== 'LOW_WEEK') return null
-  return withCurrentLoad(changes, workouts)
+  const current = proposalFor(inputs)
+  if (current?.kind !== proposal.kind) return null
+  if (proposal.kind === 'MISSED' && !isSameOffer(changes, current.changes)) return null
+  return current.changes
 }
 
 /**
