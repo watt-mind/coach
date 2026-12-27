@@ -91,3 +91,15 @@ it('does not interpret a seen evening start as morning on approval', async () =>
   expect(isWriteRefusal(result)).toBe(true)
   expect(update).not.toHaveBeenCalled()
 })
+
+it.each([{ volume_target_minutes: 10081 }, { tss_target: 10001 }, { volume_target_minutes: 9000 }])(
+  'keeps impossible weekly targets out of the plan %j',
+  async (fields) => {
+    const result = await tools.update_training_week.execute!(
+      { week_id: 'week', ...fields },
+      {} as any
+    )
+    expect(isWriteRefusal(result)).toBe(true)
+    expect(weekUpdate).not.toHaveBeenCalled()
+  }
+)

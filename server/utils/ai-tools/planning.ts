@@ -16,6 +16,8 @@ import { withIndoorFtp } from '../../../shared/indoor-ftp'
 import { getDefaultWorkoutStartTime } from '../../utils/default-start-time'
 import { pickStartTimeForDay } from '../start-time-slots'
 import { refreshStoredFuelingPlans } from '../nutrition/refresh-stored-fueling'
+import { MAX_WEEKLY_HOURS, MAX_WEEKLY_TSS } from '../../../shared/goal-checks'
+import { GOAL_MESSAGES } from '../goal-errors'
 import { weekFocus } from '../../../app/utils/week-focus'
 import { TRAINING_BLOCK_FOCUSES } from '../../../app/utils/training-constants'
 import {
@@ -864,8 +866,13 @@ const trainingWeekLookupBaseSchema = z.object({
 
 const trainingWeekUpdateSchema = trainingWeekLookupBaseSchema
   .extend({
-    tss_target: z.number().int().min(0).optional(),
-    volume_target_minutes: z.number().int().min(0).optional(),
+    tss_target: z.number().int().min(0).max(MAX_WEEKLY_TSS, GOAL_MESSAGES.load).optional(),
+    volume_target_minutes: z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_WEEKLY_HOURS * 60, GOAL_MESSAGES.hours)
+      .optional(),
     focus_key: z
       .string()
       .optional()
@@ -1264,6 +1271,12 @@ export const planningTools = (
         updateData.tssTarget = scaleTssTargetToVolume(week, volume_target_minutes)
       }
 
+      if (volume_target_minutes !== undefined && volume_target_minutes > MAX_WEEKLY_HOURS * 60) {
+        return refuseWrite({ success: false, error: GOAL_MESSAGES.hours })
+      }
+      if (typeof updateData.tssTarget === 'number' && updateData.tssTarget > MAX_WEEKLY_TSS) {
+        return refuseWrite({ success: false, error: GOAL_MESSAGES.load })
+      }
       const updatedWeek = await trainingWeekRepository.update(targetWeekId!, updateData as any)
 
       return {
