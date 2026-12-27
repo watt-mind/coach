@@ -57,6 +57,9 @@ export function sportProfileMatches<T extends { isDefault?: boolean; types?: str
   const exact = listing((type) => exactTypes.includes(type))
   if (exact.length > 0) return exact
 
+  const adaptive = adaptiveSport(activityType)
+  if (adaptive) return listing((type) => adaptiveSport(type) === adaptive)
+
   const family = listing((type) => type === sportFamily(activityType))
   return family.length > 0 ? family : listing((type) => activityType.includes(type))
 }
