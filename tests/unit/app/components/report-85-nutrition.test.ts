@@ -1,7 +1,8 @@
 // @vitest-environment nuxt
-import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import WorkoutEventCard from '../../../../app/components/nutrition/WorkoutEventCard.vue'
 import EnergyForecast from '../../../../app/components/nutrition/EnergyForecast.vue'
 
@@ -16,6 +17,20 @@ vi.mock('@tolgee/vue', async (original) => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+const { screen, profile } = vi.hoisted(() => ({
+  screen: { isWide: true },
+  profile: { value: { sportSettings: [{ isDefault: true, types: [], hrZones: [] }] } as any }
+}))
+vi.mock('@vueuse/core', async (original) => ({
+  ...(await original<typeof import('@vueuse/core')>()),
+  useMediaQuery: () => ref(screen.isWide)
+}))
+mockNuxtImport('useUserStore', () => () => ({
+  get profile() {
+    return profile.value
+  }
+}))
 
 const card = (workout: Record<string, unknown>) =>
   mountSuspended(WorkoutEventCard, {
@@ -38,6 +53,30 @@ describe('workout on the nutrition timeline', () => {
     const chart = wrapper.findComponent({ name: 'MiniZoneChart' })
     expect(chart.props('autoLoad')).toBe(true)
     expect(wrapper.find('a').attributes('href')).toBe('/workouts/w1')
+  })
+
+  it('loads no streams for a chart that a phone does not show', async () => {
+    screen.isWide = false
+    const wrapper = await card({ source: 'completed', status: 'completed', hasStreams: true })
+    screen.isWide = true
+
+    expect(wrapper.findComponent({ name: 'MiniZoneChart' }).exists()).toBe(false)
+  })
+
+  it('loads the streams once, with the zones of the athlete', async () => {
+    const recording = { source: 'completed', status: 'completed', hasStreams: true }
+    const wrapper = await card(recording)
+    const zones = () => wrapper.findComponent({ name: 'MiniZoneChart' }).props('userZones')
+    const first = zones()
+    await wrapper.setProps({ workout: { id: 'w1', title: 'Ride', type: 'Ride', ...recording } })
+    expect(first).toBeTruthy()
+    expect(zones()).toBe(first)
+
+    const loaded = profile.value
+    profile.value = null
+    const early = await card(recording)
+    profile.value = loaded
+    expect(early.findComponent({ name: 'MiniZoneChart' }).exists()).toBe(false)
   })
 
   it('shows the intensity and a TSS of 0 that the athlete entered', async () => {

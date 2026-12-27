@@ -25,7 +25,7 @@
         </span>
       </span>
 
-      <span v-if="!compact && hasChart" class="hidden w-28 shrink-0 sm:block">
+      <span v-if="!compact && hasChart && isWide" class="w-28 shrink-0">
         <MiniWorkoutChart
           v-if="!isRecorded"
           :workout="workout"
@@ -33,7 +33,12 @@
           :preference="getActivityChartPreference(workout)"
           class="h-8 w-full"
         />
-        <MiniZoneChart v-else :workout-id="workout.id" :user-zones="recordedZones" />
+        <!-- Without the profile it would load that too, and its streams again after it. -->
+        <MiniZoneChart
+          v-else-if="userStore.profile"
+          :workout-id="workout.id"
+          :user-zones="recordedZones"
+        />
       </span>
     </NuxtLink>
   </div>
@@ -41,6 +46,7 @@
 
 <script setup lang="ts">
   import { useTranslate } from '@tolgee/vue'
+  import { useMediaQuery } from '@vueuse/core'
   import MiniWorkoutChart from '~/components/workouts/MiniWorkoutChart.vue'
   import MiniZoneChart from '~/components/MiniZoneChart.vue'
   import { getSportSettingsForActivity } from '~/utils/sportSettings'
@@ -100,8 +106,11 @@
   /** A plan marked as done has no recording: its id is the plan's. */
   const isRecorded = computed(() => props.workout.source === 'completed')
 
-  // Computed, because the chart loads its streams again for every new object.
-  const recordedZones = computed(() => getActivityZones(props.workout))
+  // The chart loads its streams for every new object, so a workout that is only read again must
+  // not make one, and on a phone there is no chart.
+  const workoutType = computed(() => props.workout.type)
+  const recordedZones = computed(() => getActivityZones({ type: workoutType.value }))
+  const isWide = useMediaQuery('(min-width: 640px)')
 
   const strategyLabel = computed(() => {
     if (props.fuelState === 3) return t.value('gut_training_active')

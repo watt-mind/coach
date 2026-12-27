@@ -42,6 +42,10 @@ it('searches and orders the whole history before cutting it into pages', async (
 
   expect(await read({})).toEqual([[10], 3])
   expect(await read({ search: 'Daily Checkin' })).toEqual([[900], 1])
+  // Neither is a wildcard
+  expect(await read({ search: '%' })).toEqual([[], 0])
+  expect(await read({ search: 'c_at' })).toEqual([[], 0])
+  expect(await read({ page: '99999999999999999999' })).toEqual([[], 3])
   expect(await read({ sortBy: 'tokens', sortDir: 'desc' })).toEqual([[900], 3])
   // Calls without a count come last in either direction
   expect(await read({ sortBy: 'tokens', sortDir: 'asc', page: '3' })).toEqual([[null], 3])

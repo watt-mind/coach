@@ -6,7 +6,8 @@ const { folders, db } = vi.hoisted(() => {
   const model = {
     findFirst: async ({ where }: any) => {
       await tick()
-      return folders.find((folder) => folder.id === where.id) ?? null
+      const found = folders.find((folder) => folder.id === where.id)
+      return found ? { ...found } : null
     },
     findMany: async (args: any) => {
       await tick()
@@ -93,6 +94,24 @@ describe.each(['plan', 'workout'] as const)('%s folder moves', (kind) => {
     await expect(move('a', 'a')).rejects.toMatchObject({ statusCode: 400 })
     await expect(move('a', 'b')).rejects.toMatchObject({ statusCode: 400 })
   })
+})
+
+it('puts a plan folder where the last of two moves at once wants it', async () => {
+  const patch = (await routes.plan()).default as any
+  const folder = (id: string, parentId: string | null, order: number) => ({
+    id,
+    name: id,
+    order,
+    parentId,
+    userId: 'user-1'
+  })
+  folders.splice(0, folders.length, folder('b', null, 0), folder('x', 'b', 0), folder('a', 'b', 1))
+  // The second one looks up its parent first, so it gets the lock last.
+  await Promise.all([
+    patch({ id: 'a', body: { parentId: null } }),
+    patch({ id: 'a', body: { parentId: 'b', beforeId: 'x' } })
+  ])
+  expect(folders.find(({ id }) => id === 'a').parentId).toBe('b')
 })
 
 describe.each(['plan', 'workout'] as const)('%s folder order', (kind) => {

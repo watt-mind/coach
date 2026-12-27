@@ -390,11 +390,13 @@ describe('PlanWizard goals and late answers (CW-1428)', () => {
     const wrapper = await mountSuspended(PlanWizard, { shallow: true })
     const vm = wrapper.vm as any
     vm.generatedPlan = { id: 'plan-1', blocks: [] }
+    vm.independentWorkouts = [{ id: 'open' }, { id: 'left-out' }]
     vm.anchorWorkoutIds = ['open']
     await vm.confirmPlan()
     expect(wrapper.emitted('plan-created')![0]![1]).toEqual({
       blockJobs: [{ blockId: 'b1', jobId: 'j1' }],
-      anchorWorkoutIds: ['open']
+      anchorWorkoutIds: ['open'],
+      leftOutWorkoutIds: ['left-out']
     })
   })
 })

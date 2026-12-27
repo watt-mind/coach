@@ -25,6 +25,8 @@ const OTHER_LOAD_SPORTS = ['Gym', 'Yoga', 'Pilates', 'Walk', 'Hike']
  * session can have a hard part. Further away than this, load and level contradict each other.
  */
 const MAX_LOAD_RATIO = 2
+/** Per hour. A long ride or a test with one hard part brings no more than an easy one. */
+const EASY_TSS = INTENSITY_SCORES.easy! ** 2 * 100
 
 /** The stated load of a generated session, or the one of its duration and level if it can't be true. */
 export function agreeingTss<T extends number | undefined>(session: {
@@ -39,6 +41,7 @@ export function agreeingTss<T extends number | undefined>(session: {
   if (typeof tss !== 'number' || !score || !durationMinutes) return tss
   if (!sport || OTHER_LOAD_SPORTS.includes(sport)) return tss
   const expected = (durationMinutes / 60) * score * score * 100
-  const isPlausible = tss >= expected / MAX_LOAD_RATIO && tss <= expected * MAX_LOAD_RATIO
+  const lowest = Math.min(expected / MAX_LOAD_RATIO, (durationMinutes / 60) * EASY_TSS)
+  const isPlausible = tss >= lowest && tss <= expected * MAX_LOAD_RATIO
   return isPlausible ? tss : Math.round(expected)
 }

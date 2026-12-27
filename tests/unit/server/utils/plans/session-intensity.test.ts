@@ -8,6 +8,8 @@ describe('agreeingTss', () => {
     ['zero', 'Ride', 60, 'moderate', 0, 56],
     ['intervals with easy parts', 'Ride', 60, 'very_hard', 65, 65],
     ['an easy ride with some effort', 'Ride', 60, 'easy', 50, 50],
+    ['a long ride with a hard part', 'Ride', 240, 'hard', 150, 150],
+    ['a test with a long warm-up', 'Ride', 75, 'very_hard', 50, 50],
     ['strength', 'Gym', 60, 'hard', 25, 25],
     ['a walk', 'Walk', 60, 'easy', 10, 10],
     ['a rest day', 'Rest', 0, 'recovery', 0, 0]

@@ -64,7 +64,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const nextParentId = parentId === undefined ? existing.parentId : parentId
   const updated = await prisma.$transaction(async (tx) => {
     const model = tx.trainingPlanFolder
     if (parentId === undefined && beforeId === undefined)
@@ -72,6 +71,11 @@ export default defineEventHandler(async (event) => {
     // Moves in one library take turns, so each is checked against the hierarchy it changes.
     // NO KEY leaves inserts that reference the user free.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${ownerUserId} FOR NO KEY UPDATE`
+    // Another move can have changed it while this one waited.
+    const current = await model.findFirst({ where: { id: existing.id, userId: ownerUserId } })
+    if (!current) throw createError({ statusCode: 404, message: 'Folder not found' })
+    const previousParent = current.parentId
+    const nextParentId = parentId === undefined ? previousParent : parentId
     if (parentId) {
       const allFolders = await tx.trainingPlanFolder.findMany({
         where: { userId: ownerUserId },
@@ -99,8 +103,7 @@ export default defineEventHandler(async (event) => {
     const index = beforeId ? ordered.findIndex((f) => f.id === beforeId) : ordered.length
     if (index < 0)
       throw createError({ statusCode: 400, message: 'Target sibling must share the target parent' })
-    const previousParent = existing.parentId
-    ordered.splice(index, 0, existing)
+    ordered.splice(index, 0, current)
     const writePositions = async (list: typeof ordered) => {
       for (const [order, folder] of list.entries()) {
         const moved =

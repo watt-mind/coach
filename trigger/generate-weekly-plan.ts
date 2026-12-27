@@ -27,7 +27,8 @@ import {
   describeInterruptions,
   isIllOrInjured,
   loadInterruptions,
-  namesDay
+  namesDay,
+  plain
 } from '../server/utils/plans/interruptions'
 import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
@@ -925,6 +926,19 @@ CONTEXT FROM MASTER PLAN:
   const sharedDays = [...daysOf(anchoredSessions.filter(isDayShared))].filter(
     (date) => date >= firstPlannedDay && !anchoredDays.has(date)
   )
+  /** The model is told to keep the locked sessions in its week, so it can list one of these again. */
+  const repeatsShared = (d: any) =>
+    sharedDays.includes(d.date) &&
+    anchoredSessions.some((w) => {
+      const { seconds, tss, type, title } = lockedLoad(w)
+      const isSameTitle = plain(title).trim() === plain(String(d.title ?? '')).trim()
+      return (
+        formatDateUTC(w.date) === d.date &&
+        sportOf(type) === sportOf(d.workoutType) &&
+        (!seconds || Math.round(seconds / 60) === d.durationMinutes) &&
+        (isSameTitle || (tss !== null && Math.round(tss) === d.targetTSS))
+      )
+    })
   const eventDays = await loadEventDays(prisma, userId, calendarStart, calendarEnd)
   const raceDays = plannedDays.filter((date) => eventDays.has(date))
   // Nor on a day of illness or injury, or one without training time that the athlete did not name.
@@ -938,7 +952,11 @@ CONTEXT FROM MASTER PLAN:
   const unavailableDays = plannedDays.filter((date) => isUnavailable(date, availability))
   const closedDays = new Set([...illDays, ...unavailableDays])
   const isWeekOff = plannedDays.every(
-    (date) => restDays.includes(date) || eventDays.has(date) || closedDays.has(date)
+    (date) =>
+      restDays.includes(date) ||
+      eventDays.has(date) ||
+      closedDays.has(date) ||
+      anchoredDays.has(date)
   )
 
   // Calculate current and target TSS values
@@ -1159,7 +1177,7 @@ ${calendar}
 
 INSTRUCTIONS:
 1. **PRIORITIZE USER INSTRUCTIONS**: If the user asks for specific changes (e.g., "no rides this week"), STRICTLY follow them, even if it contradicts standard training principles.
-2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days${sharedDays.length ? `, except on ${sharedDays.join(', ')} if the User Instructions ask for a session besides or instead of the locked one, which stays either way` : ''}. Account for their TSS in the weekly total.
+2. **RESPECT LOCKED WORKOUTS**: You MUST include the "LOCKED/ANCHOR WORKOUTS" in your plan on their specific days. Do not add other workouts on those days${sharedDays.length ? `, except on ${sharedDays.join(', ')} if the User Instructions ask for a session besides or instead of the locked one, which stays either way. There, list only the session that is added` : ''}. Account for their TSS in the weekly total.
 3. **RESPECT AVAILABILITY**: Do not schedule workouts on days marked as "rest day" or conflicting with time slots unless the User Instructions explicitly override this.
 4. **WORKOUT TYPES**:
    - USE ONLY: ${[...sports, 'Rest'].join(', ')}.${planSports ? ' The athlete chose these sports for the plan. Use another one only when the instructions of the athlete ask for it.' : ''}${textSessionRule(sports)}
@@ -1244,7 +1262,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
       counted
     })
 
-  // With every day off there is nothing to ask. The run still removes what was generated before.
+  // With every day off or taken there is nothing to ask. The run still removes what was generated before.
   let plan: any = isWeekOff
     ? { weekSummary: '', totalTSS: 0, days: [] }
     : await generatePlan(prompt)
@@ -1285,15 +1303,14 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
         }
       })
   const lockedDays = toLockedDays(anchoredSessions)
-  const freeDaysOfWeek = plannedDays
-    .filter(
-      (date) =>
-        !anchoredDays.has(date) &&
-        !restDays.includes(date) &&
-        !eventDays.has(date) &&
-        !closedDays.has(date)
-    )
-    .map((date) => new Date(date).getUTCDay())
+  const freeDays = plannedDays.filter(
+    (date) =>
+      !anchoredDays.has(date) &&
+      !restDays.includes(date) &&
+      !eventDays.has(date) &&
+      !closedDays.has(date)
+  )
+  const freeDaysOfWeek = freeDays.map((date) => new Date(date).getUTCDay())
   const allowsRest =
     hasPastDays ||
     raceDays.length > 0 ||
@@ -1360,6 +1377,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
               !anchoredDays.has(d.date) &&
               !restDays.includes(d.date) &&
               !eventDays.has(d.date) &&
+              !repeatsShared(d) &&
               // A rest entry is no session.
               (d.workoutType === 'Rest' || !closedDays.has(d.date))
           )
@@ -1409,8 +1427,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     !planSports.includes(d.workoutType) &&
     !instructionCheck.requestedSports.includes(d.workoutType)
   const hasSessions = () => newDays.some((d) => d.workoutType !== 'Rest')
+  // Every day that can get a session has an own one: nothing beside them is a full answer.
+  const isFilledByOwn = hasAnswer && freeDays.every((date) => sharedDays.includes(date))
   const isEmpty = (days: any[]) =>
-    !isWeekOff && lacksSessions(daysToBlockWeek(days), weekTargets[0]!)
+    !isWeekOff && !isFilledByOwn && lacksSessions(daysToBlockWeek(days), weekTargets[0]!)
 
   // Weeks that are short on purpose have no smallest load.
   const daysToRace = activeGoals
@@ -1433,7 +1453,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
     return slots.reduce<number>((total, slot: any) => total + (Number(slot?.duration) || 0), sum)
   }, 0)
   const isIncomplete = (days: any[]) =>
-    !isShortWeek && isFarBelowTarget(daysToBlockWeek(days), weekTargets[0]!, availableMinutes)
+    !isShortWeek &&
+    !isFilledByOwn &&
+    isFarBelowTarget(daysToBlockWeek(days), weekTargets[0]!, availableMinutes)
   const minutesOf = (days: any[]) => days.reduce((sum, d) => sum + (d.durationMinutes || 0), 0)
 
   // Locked sessions alone can take the whole budget, so that nothing new fits in.
@@ -1617,7 +1639,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout the plan's reasonin
   const canBeLight =
     instructionCheck.wantsLess || Boolean(planInstructions) || Boolean(aiSettings.aiContext?.trim())
   const isUnusable =
-    workoutsToCreate.length === 0 ||
+    (workoutsToCreate.length === 0 && !isFilledByOwn) ||
     isEmpty(newDays) ||
     (isIncomplete(newDays) && !canBeLight) ||
     isOverLoaded

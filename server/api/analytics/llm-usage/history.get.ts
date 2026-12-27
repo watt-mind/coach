@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { getServerSession } from '../../../utils/session'
 import { prisma } from '../../../utils/db'
+import { containsText } from '../../../../shared/text-filter'
 
 defineRouteMeta({
   openAPI: {
@@ -73,7 +74,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const query = getQuery(event)
-  const page = Math.max(1, parseInt(query.page as string) || 1)
+  const page = Math.max(1, Math.min(parseInt(query.page as string) || 1, 1_000_000))
   const pageSize = Math.max(1, Math.min(parseInt(query.pageSize as string) || 20, 100))
   const search = typeof query.search === 'string' ? query.search.trim().slice(0, 100) : ''
   const sortDir = query.sortDir === 'asc' ? 'asc' : 'desc'
@@ -99,15 +100,14 @@ export default defineEventHandler(async (event) => {
   const skip = (page - 1) * pageSize
 
   // Stored names use underscores where the athlete sees spaces.
-  const matches = (value: string) => ({ contains: value, mode: 'insensitive' as const })
   const where: Prisma.LlmUsageWhereInput = {
     userId: user.id,
     ...(search
       ? {
           OR: [
-            { operation: matches(search.replace(/\s+/g, '_')) },
-            { model: matches(search) },
-            { entityType: matches(search) }
+            { operation: containsText(search.replace(/\s+/g, '_')) },
+            { model: containsText(search) },
+            { entityType: containsText(search) }
           ]
         }
       : {})

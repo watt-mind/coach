@@ -1262,6 +1262,44 @@ describe('generateWeeklyPlan task', () => {
           expect(deletes('own')).toBe(false)
         })
 
+        it('is not added again when the model repeats it on a day the athlete names', async () => {
+          onCalendar([own({ title: 'Ride', type: 'Ride', durationSec: 150 * 60 })])
+          const { days } = await run(() => {}, {
+            userInstructions: 'Keep my Wednesday ride'
+          })
+          expect(createdDays()).toEqual(['2026-03-16'])
+          expect(days.filter(([date]: string[]) => date === '2026-03-18')).toHaveLength(1)
+        })
+
+        it('is a full answer when every other day is taken too', async () => {
+          const { generateStructuredAnalysis } = await import('../../../server/utils/gemini')
+          onCalendar(
+            [16, 17, 18, 19, 20, 21, 22].map((d) =>
+              session(`own-${d}`, `2026-03-${d}`, { managedBy: 'USER', durationSec: 1200, tss: 10 })
+            )
+          )
+          vi.mocked(generateStructuredAnalysis).mockImplementation((async (...args: any[]) =>
+            args[3].operation === 'weekly_plan_instruction_check'
+              ? { violations: [], setsLoad: false, wantsLess: false, requestedSports: [] }
+              : {
+                  days: [
+                    {
+                      ...compliantDays[0],
+                      date: '2026-03-18',
+                      title: 'own-18',
+                      workoutType: 'Run',
+                      durationMinutes: 20
+                    }
+                  ]
+                }) as any)
+          const result = await runGenerateWeeklyPlan({
+            userId: 'user-1',
+            trainingWeekId: 'week-1',
+            userInstructions: 'Keep my Wednesday run'
+          })
+          expect(result.success).toBe(true)
+        })
+
         it('takes no day for a note', async () => {
           onCalendar([own({ type: 'Note' })])
           await run(() => {})
@@ -2006,20 +2044,21 @@ describe('generateWeeklyPlan task', () => {
         })
 
         expect(result.success).toBe(true)
-        expect(generate).toHaveBeenCalledOnce()
+        expect(generate).not.toHaveBeenCalled()
       })
 
-      it('does not ask again for sessions when every day is locked', async () => {
+      it('does not ask for sessions when every day is locked', async () => {
         const dates = [16, 17, 18, 19, 20, 21, 22].map((d) => `2026-03-${d}`)
         vi.mocked(prisma.plannedWorkout.findMany).mockResolvedValueOnce(
           dates.map((date) => lockedOn(date, 30)) as any
         )
 
-        const { generate } = await run([[]], {
+        const { result, generate } = await run([[]], {
           anchorWorkoutIds: dates.map((date) => `locked-${date}`)
         })
 
-        expect(generate).toHaveBeenCalledOnce()
+        expect(result.success).toBe(true)
+        expect(generate).not.toHaveBeenCalled()
       })
 
       it('tells the instruction check which sessions cannot change', async () => {
