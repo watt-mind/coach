@@ -47,7 +47,8 @@ export default defineEventHandler(async (event) => {
     {
       userId,
       planId: planId,
-      adaptationType
+      adaptationType,
+      requestedAt: new Date().toISOString()
     },
     {
       tags: [`user:${userId}`],

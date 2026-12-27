@@ -91,6 +91,13 @@ describe('PlanDashboard generation results', () => {
     }
   )
 
+  it('leaves the message to the later request that replaced a run (CW-1516)', async () => {
+    await completed.get('generate-weekly-plan')!({
+      output: { success: false, skipped: true, reason: 'SUPERSEDED' }
+    })
+    expect(toastAdd).not.toHaveBeenCalled()
+  })
+
   it('reports a generated block', async () => {
     await completed.get('generate-training-block')!({ output: { success: true } })
     expect(toastAdd).toHaveBeenCalledExactlyOnceWith(

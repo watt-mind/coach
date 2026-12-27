@@ -24,6 +24,7 @@ import {
   loadInterruptions,
   namesDay
 } from '../server/utils/plans/interruptions'
+import { namedPlanSports } from '../server/utils/plans/named-sports'
 import { calendarDaysBetween } from '../shared/event-dates'
 import { isPlannedNote } from '../shared/planned-note'
 import { isRestWeek } from '../shared/rest-week'
@@ -65,18 +66,14 @@ import { WORKOUT_LOAD_SELECT, type WorkoutLoad } from '../shared/training-load'
 import { isPreviewOnlyPlan } from '../server/utils/plans/draft-preview'
 import { hasPlanEnded } from '../server/utils/plans/ended-plan'
 import { normalizeGeneratedWorkoutType } from '../server/utils/plans/workout-type'
-import {
-  DEFAULT_PLAN_SPORTS,
-  PLAN_SPORTS,
-  planSportsOf,
-  textSessionRule
-} from '../shared/plan-sports'
+import { DEFAULT_PLAN_SPORTS, planSportsOf, textSessionRule } from '../shared/plan-sports'
 import {
   validateGeneratedBlockWeeks,
   resolveGeneratedWeeks,
   formatMissingWeeksFeedback,
   clampGeneratedBlockWeeks,
   formatViolationsFeedback,
+  staysOverLoaded,
   type GeneratedBlockWeek,
   type WeekVolumeTarget
 } from '../server/utils/plans/block-volume'
@@ -749,11 +746,9 @@ Return valid JSON matching the schema provided.`
     const weeks = await generateStructuredAnalysis<any>(
       promptText,
       // Instructions can ask for a sport that the plan does not have.
-      blockSchemaFor(
-        customInstructions.trim()
-          ? [...new Set([...(planSports ?? []), ...PLAN_SPORTS])]
-          : (planSports ?? DEFAULT_PLAN_SPORTS)
-      ),
+      blockSchemaFor([
+        ...new Set([...(planSports ?? DEFAULT_PLAN_SPORTS), ...namedPlanSports(customInstructions)])
+      ]),
       aiSettings.aiModelPreference,
       {
         userId,
@@ -862,6 +857,9 @@ Return valid JSON matching the schema provided.`
         blockId,
         adjustmentCount: adjustments.length
       })
+      if (staysOverLoaded(generatedWeeks, weekTargets)) {
+        throw new Error('AI returned sessions that do not fit the weekly targets')
+      }
     }
   }
 

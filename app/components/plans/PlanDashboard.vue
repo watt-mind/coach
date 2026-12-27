@@ -854,7 +854,8 @@
 
     generatingWorkouts.value = false
 
-    if (run.resultUnknown) return
+    // The run of a later request reports the week that the athlete sees.
+    if (run.resultUnknown || run.output?.reason === 'SUPERSEDED') return
 
     if (run.output?.skipped) {
       showNothingGenerated()

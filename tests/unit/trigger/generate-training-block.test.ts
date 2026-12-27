@@ -1224,6 +1224,23 @@ describe('training block Intervals delivery and replacement cleanup (CW-751, CW-
     expect(mocks.generate.mock.calls.map((call) => call[3].counted)).toEqual([true, false])
   })
 
+  it('saves no block with a session whose load can not fit its week (CW-1516)', async () => {
+    const block = await mocks.prisma.trainingBlock.findUnique()
+    Object.assign(block.weeks[0], { volumeTargetMinutes: 60, tssTarget: 10 })
+    mocks.prisma.trainingBlock.findUnique.mockResolvedValue(block)
+    const answer = await mocks.generate()
+    const weeks = structuredClone(answer.weeks)
+    for (const workout of weeks[0].workouts) workout.tssEstimate = 900
+    mocks.generate.mockClear()
+    mocks.generate.mockResolvedValue({ ...answer, weeks })
+
+    await expect(
+      runGenerateTrainingBlock({ userId: 'user-1', blockId: 'block-1' })
+    ).rejects.toThrow('do not fit the weekly targets')
+    expect(mocks.generate).toHaveBeenCalledTimes(2)
+    expect(mocks.prisma.$transaction).not.toHaveBeenCalled()
+  })
+
   it('does not count a new attempt whose unit is already taken', async () => {
     mocks.prisma.llmUsage.findFirst.mockResolvedValueOnce({ id: 'usage-1' })
 

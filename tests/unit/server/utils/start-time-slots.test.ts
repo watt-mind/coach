@@ -49,11 +49,11 @@ describe('start times from availability (CW-1381)', () => {
     expect(picker(slots)(date, 'WeightTraining', 3600)).toBe('18:00')
   })
 
-  it('never starts a session after midnight', () => {
+  it('starts before a session that ends the day, not after midnight or at the same time', () => {
     const pick = picker([slot('23:00', 180)], null, [
       { date, startTime: '23:00', durationSec: 3600 }
     ])
-    expect(pick(date, 'Run', 3600)).toBe('23:00')
+    expect(pick(date, 'Run', 3600)).toBe('22:00')
   })
 
   it('does not let the default run into a workout that comes after it', () => {
@@ -61,6 +61,26 @@ describe('start times from availability (CW-1381)', () => {
       { date, startTime: '07:00', durationSec: 3600 }
     ])
     expect(pick(date, 'Run', 7200)).toBe('08:00')
+  })
+
+  it.each([
+    ['right after the only slot when it is taken', [slot('07:00', 60)], ['07:00'], '08:00'],
+    [
+      'before it when the time after it is taken too',
+      [slot('07:00', 60)],
+      ['07:00', '08:00'],
+      '06:00'
+    ],
+    [
+      'in the slot of another sport',
+      [slot('07:00', 60), slot('18:00', 60, ['Swim'])],
+      ['07:00'],
+      '18:00'
+    ],
+    ['before a workout that a short slot runs into', [slot('07:00', 30)], ['07:30'], '06:30']
+  ])('starts %s (CW-1516)', (_name, slots, taken, expected) => {
+    const booked = taken.map((startTime) => ({ date, startTime, durationSec: 3600 }))
+    expect(picker(slots, null, booked)(date, 'Run', 3600)).toBe(expected)
   })
 
   it('takes a slot without a default, and none on a rest day', () => {

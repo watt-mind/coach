@@ -91,10 +91,36 @@ function freeParts(slots: Interval[], booked: Interval[]): Interval[] {
   )
 }
 
+const overlaps = (start: number, minutes: number, booked: Interval[]) =>
+  booked.some((taken) => start < taken.end && start + Math.max(1, minutes) > taken.start)
+
+/** Outside the slots, a session starts and ends between these times where it can. */
+const USUAL_DAY: Interval = { start: 6 * 60, end: 22 * 60 }
+
+/** The free start closest to `wished`, whatever the slots are, or null on a day without room. */
+function closestFreeStart(booked: Interval[], minutes: number, wished: number): number | null {
+  const wholeDay = { start: 0, end: DAY_MINUTES }
+  const usual = {
+    start: Math.min(USUAL_DAY.start, wished),
+    end: Math.max(USUAL_DAY.end, Math.min(wished + minutes, DAY_MINUTES))
+  }
+  for (const day of [usual, wholeDay]) {
+    const starts = freeParts([day], booked)
+      .filter((part) => part.end - part.start >= Math.max(1, minutes))
+      .map((part) => Math.min(Math.max(wished, part.start), part.end - minutes))
+    // Of two that are as close, the later one: the earlier one can be before the athlete's day.
+    if (starts.length > 0) {
+      return starts.reduce((a, b) => (Math.abs(b - wished) <= Math.abs(a - wished) ? b : a))
+    }
+  }
+  return null
+}
+
 /**
  * The default time when the workout fits into the free part of a slot from there on, else the start
- * of the first free time that is long enough, else of the longest one. Slots for the workout's sport
- * come first. A full day is treated like an empty one.
+ * of the first free time that is long enough, else of the longest one from which the workout runs
+ * into no other. Slots for the workout's sport come first. Without such a time it starts outside the
+ * slots, as close to them as it can. Only a day without any room is treated like an empty one.
  */
 function pickSlotTime(
   slots: Slot[],
@@ -104,9 +130,8 @@ function pickSlotTime(
   type: string | null | undefined
 ): string {
   const matching = slots.filter((slot) => allowsType(slot, type))
-  let free = freeParts(matching, booked)
-  if (free.length === 0) free = freeParts(slots, booked)
-  if (free.length === 0) free = matching.length > 0 ? matching : slots
+  const wishedSlots = matching.length > 0 ? matching : slots
+  const free = freeParts(wishedSlots, booked)
 
   const preferred = toMinutes(defaultStartTime)
   if (
@@ -117,10 +142,14 @@ function pickSlotTime(
   }
 
   const length = (part: Interval) => part.end - part.start
-  const chosen =
-    free.find((part) => length(part) >= minutes) ??
-    free.reduce((longest, part) => (length(part) > length(longest) ? part : longest))
-  return toTime(chosen.start)
+  const longestFree = (parts: Interval[]) =>
+    parts.find((part) => length(part) >= minutes) ??
+    parts
+      .filter((part) => !overlaps(part.start, minutes, booked))
+      .sort((a, b) => length(b) - length(a))[0]
+  const chosen = longestFree(free) ?? longestFree(freeParts(slots, booked))
+  const wished = wishedSlots[0]!.start
+  return toTime(chosen?.start ?? closestFreeStart(booked, minutes, wished) ?? wished)
 }
 
 /** The parts of the slots in which the session can start at the time of day the athlete asked for. */
