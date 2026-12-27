@@ -240,7 +240,7 @@
     if (chartSettings.value.showWorkoutBars && props.workouts?.length) {
       props.workouts.forEach((w, i) => {
         const startTs = new Date(w.startTime).getTime()
-        const duration = Number(w.durationSec) || 3600
+        const duration = Number(w.durationSec ?? 3600)
         const endTs = startTs + duration * 1000
         const rangeStart = props.points[0]?.timestamp
         const rangeEnd = props.points[props.points.length - 1]?.timestamp

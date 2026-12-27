@@ -118,11 +118,8 @@
 
     // Render cells
     matrix.forEach((point: any) => {
-      // Find index of x and y labels
-      const col = props.data.xLabels.indexOf(point.x)
-      const row = props.data.yLabels.indexOf(point.y)
-
-      if (col === -1 || row === -1 || !point.value) return
+      const { xIndex: col, yIndex: row } = point
+      if (!point.value) return
 
       const intensity = point.value / max
       const color: ChartColor = intensity < 0.34 ? 'blue' : intensity < 0.67 ? 'purple' : 'red'

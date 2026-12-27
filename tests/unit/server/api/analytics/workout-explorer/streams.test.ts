@@ -308,3 +308,25 @@ it('counts only the part of the oldest reading that lies inside the 30 seconds',
 
   expect(result.datasets[1].data.at(-1).y).toBe(233)
 })
+
+it('shows no descent to sea level where the altitude is missing', async () => {
+  vi.mocked(getAccessibleWorkout).mockResolvedValue({
+    id: 'w-1',
+    userId: 'athlete',
+    type: 'Ride',
+    date: new Date('2026-03-10T00:00:00Z')
+  } as any)
+  vi.mocked(attachStreamToWorkout).mockResolvedValueOnce({
+    id: 'w-1',
+    type: 'Ride',
+    streams: { time: [0, 1, 2, 3], altitude: [500, 0, 500, 1e-9] }
+  } as any)
+
+  const result = await (handler as any)({
+    body: {
+      analysis: { type: 'single_workout', mode: 'stream', workoutId: 'w-1', field: 'altitude' }
+    }
+  })
+
+  expect(result.datasets[0].data.map((point: any) => point.y)).toEqual([500, null, 500, 1e-9])
+})

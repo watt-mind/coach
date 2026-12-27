@@ -168,7 +168,7 @@ describe('nutrition analysis and the intake it describes', () => {
 
     expect(await promptWith([water])).toContain('No meal data logged')
     expect(await promptWith([water, { ...water, name: 'Sports drink', carbs: 30 }])).toContain(
-      '**Total Meals Logged**: 1 meals with 1 food items'
+      '**Total Logged**: 1 food items in 1 of the 4 meal categories'
     )
   })
 
@@ -380,5 +380,19 @@ describe('nutrition analysis and the intake it describes', () => {
     await runAnalyzeNutrition({ nutritionId: 'n1' })
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Carbohydrates**: 0g\n')
     expect(mocks.generate.mock.lastCall![0]).toContain('- **Fat**: Not tracked\n')
+  })
+
+  it('tells when each item was eaten, and does not call a category a meal', async () => {
+    mocks.row.snacks = [
+      { name: 'Banana', calories: 100, logged_at: '2026-07-20T13:15:00.000Z' },
+      { name: 'Bar', calories: 200, logged_at: '2026-07-20 16:30:00' },
+      { name: 'Nuts', calories: 150 }
+    ]
+    await runAnalyzeNutrition({ nutritionId: 'n1' })
+    const prompt = mocks.generate.mock.lastCall![0]
+    expect(prompt).toContain('1. Banana at 09:15\n')
+    expect(prompt).toContain('2. Bar at 16:30\n')
+    expect(prompt).toContain('3. Nuts\n')
+    expect(prompt).toContain('3 food items in 1 of the 4 meal categories')
   })
 })
