@@ -10,6 +10,13 @@ import { readinessOutOf } from '../../shared/readiness'
 export function ownedWhoopSleep(wellness: Record<string, any>) {
   const sleep = wellness.rawJson?.sleep
   if (!sleep) return undefined
+  // A night the athlete cleared has no stages either.
+  if (
+    wellness.sleepSecs == null &&
+    wellness.sleepHours == null &&
+    athleteEditedFields(wellness.history, wellness).has('sleepSecs')
+  )
+    return undefined
   const owner = sleepSource(wellness.history)
   if (owner !== 'whoop' && owner !== 'unknown') return undefined
   const stages = sleep.score?.stage_summary
@@ -22,6 +29,14 @@ export function ownedWhoopSleep(wellness: Record<string, any>) {
       return undefined
   }
   return sleep
+}
+
+/** The skin temperature of a day: the stored value, or the raw one of older imports. */
+export function skinTemperature(wellness: Record<string, any>): number | null {
+  if (wellness.skinTemp != null) return wellness.skinTemp
+  if (athleteEditedFields(wellness.history, wellness).has('skinTemp')) return null
+  const raw = wellness.rawJson
+  return raw?.recovery?.score?.skin_temp_celsius ?? raw?.skinTemp ?? null
 }
 
 export function getMoodLabel(score: number | null | undefined): string {
@@ -278,7 +293,14 @@ export function getCanonicalWellnessStress(
     }
   }
 
-  if (nonSubjectiveSources.has(source)) return null
+  // Another provider's later write of other values does not make it the writer of this one.
+  const write = Array.isArray(wellness.history)
+    ? wellness.history.findLast(
+        (entry: any) => entry?.changes === 'created' || entry?.changes?.stress
+      )
+    : undefined
+  const writer = `${write?.source || source}`.toLowerCase()
+  if (nonSubjectiveSources.has(writer)) return null
 
   return normalizeStressScoreForStorage(wellness.stress)
 }
@@ -417,7 +439,8 @@ export const WELLNESS_ANALYSIS_INPUT_FIELDS = [
   'hydration',
   'injury',
   'spO2',
-  'weight'
+  'weight',
+  'skinTemp'
 ]
 
 function getWellnessTags(tags?: string | null): string {

@@ -610,6 +610,8 @@ export const GarminService = {
     const bodyComps = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.bodyComps)
     const stress = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.stress)
     const userMetrics = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.userMetrics)
+    const pulseOx = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.pulseOx)
+    const respiration = extractGarminPushList(payload, ...GARMIN_PUSH_KEYS.respiration)
     const userId = integration.userId
     const settings = (integration.settings as Record<string, any> | null) || {}
     const wellnessEnabled = shouldIngestWellness(settings)
@@ -622,6 +624,11 @@ export const GarminService = {
     if (wellnessEnabled && bodyComps.length > 0) await this.processBodyComp(userId, bodyComps)
     if (wellnessEnabled && userMetrics.length > 0) {
       await this.processUserMetrics(userId, userMetrics)
+    }
+    // After the sleeps, whose oxygen reading stands for the day.
+    if (wellnessEnabled && pulseOx.length > 0) await this.processPulseOx(userId, pulseOx)
+    if (wellnessEnabled && respiration.length > 0) {
+      await this.processRespiration(userId, respiration)
     }
     if (activitiesEnabled && (activities.length > 0 || activityFiles.length > 0)) {
       await refreshFuelingAfterImport(userId, 'GarminWebhook', async () => {
@@ -888,6 +895,85 @@ export const GarminService = {
         stressDetailsData,
         'garmin'
       )
+    }
+  },
+
+  async processPulseOx(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'spO2',
+      rawKey: 'garminSpO2',
+      samplesKey: 'timeOffsetSpo2Values',
+      averageKey: 'averagePulseOx',
+      hasSummaryValue: (raw) => extractGarminSpO2Percentage(raw) !== null
+    })
+  },
+
+  async processRespiration(userId: string, data: any[]) {
+    await this.processDaySamples(userId, data, {
+      field: 'respiration',
+      rawKey: 'garminRespiration',
+      samplesKey: 'timeOffsetEpochToBreaths',
+      averageKey: 'averageRespiration',
+      hasSummaryValue: (raw) => raw?.averageRespiration != null
+    })
+  },
+
+  /**
+   * Garmin splits a day into several of these summaries, so each one's total is kept and the day
+   * gets the average of all of them. A value of a daily or sleep summary is left as it is.
+   */
+  async processDaySamples(
+    userId: string,
+    data: any[],
+    metric: {
+      field: 'spO2' | 'respiration'
+      rawKey: string
+      samplesKey: string
+      averageKey: string
+      hasSummaryValue: (raw: Record<string, unknown> | null) => boolean
+    }
+  ) {
+    for (const record of data) {
+      // A spot check is not the day's average.
+      if (record.onDemand === true) continue
+      const utcDate = this.resolveWellnessDate(record, {
+        dateFields: ['calendarDate'],
+        timestampField: 'startTimeInSeconds',
+        offsetField: 'startTimeOffsetInSeconds'
+      })
+      if (!utcDate) continue
+
+      // Garmin marks an unreadable sample with zero or a negative number.
+      const isReading = (value: unknown): value is number =>
+        typeof value === 'number' && value > 0 && value <= 100
+      let values = Object.values(record[metric.samplesKey] ?? {}).filter(isReading)
+      if (values.length === 0) values = [record[metric.averageKey]].filter(isReading)
+      if (values.length === 0) continue
+
+      const existing = await wellnessRepository.getByDate(userId, utcDate)
+      const raw = existing?.rawJson as Record<string, any> | null | undefined
+      const parts: Record<string, { sum: number; count: number }> = {
+        ...raw?.[metric.rawKey],
+        [String(record.startTimeInSeconds ?? record.summaryId)]: {
+          sum: values.reduce((sum, value) => sum + value, 0),
+          count: values.length
+        }
+      }
+      const totals = Object.values(parts).reduce((a, b) => ({
+        sum: a.sum + b.sum,
+        count: a.count + b.count
+      }))
+
+      const sampleData: any = {
+        userId,
+        date: utcDate,
+        rawJson: { [metric.rawKey]: parts }
+      }
+      if (!metric.hasSummaryValue(raw ?? null)) {
+        sampleData[metric.field] = Math.round((totals.sum / totals.count) * 10) / 10
+      }
+
+      await wellnessRepository.upsert(userId, utcDate, sampleData, sampleData, 'garmin')
     }
   },
 

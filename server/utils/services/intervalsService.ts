@@ -591,7 +591,9 @@ async function isNutritionOnlyWellnessChange(userId: string, record: any) {
     Object.fromEntries(
       Object.entries(source).filter(([key, value]) => value != null && !ignored.includes(key))
     )
-  return isDeepStrictEqual(relevant(imported), relevant(record))
+  if (!isDeepStrictEqual(relevant(imported), relevant(record))) return false
+  if (record.updated) await wellnessRepository.advanceRevision(userId, date, record.updated)
+  return true
 }
 
 type RefusedDays = { refusedDays?: Date[] }
@@ -676,7 +678,7 @@ async function upsertIntervalsWellnessSnapshot(
     {
       readinessScale: context.readinessScale,
       intervalsWebhook,
-      clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation'],
+      clearFields: ['stress', 'fatigue', 'soreness', 'mood', 'motivation', 'injury', 'comments'],
       replaceRawJson: true
     }
   )

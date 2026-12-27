@@ -441,6 +441,14 @@ export async function fetchOuraPersonalInfo(tokenOrIntegration: string | Integra
 
 // --- Normalization ---
 
+/** Oura records a night of three hours or more as `long_sleep`; `sleep` is anything shorter. */
+const OURA_SHORTEST_NIGHT_SECS = 2 * 60 * 60
+
+function isOuraNap(period: any) {
+  if (['late_nap', 'rest', 'deleted'].includes(period.type)) return true
+  return period.type === 'sleep' && period.total_sleep_duration < OURA_SHORTEST_NIGHT_SECS
+}
+
 export function normalizeOuraWellness(
   dailySleep: any,
   dailyActivity: any,
@@ -472,8 +480,9 @@ export function normalizeOuraWellness(
 
   // Oura V2 'daily_sleep' has the daily score.
   // Biometrics (HRV/RHR) are in the 'sleep' periods.
-  // We'll take the first major sleep period if multiple exist.
-  const mainSleep = sleepPeriods?.find((p) => p.type === 'long_sleep') || sleepPeriods?.[0]
+  // A nap is not the night: it would keep another device's main sleep of the day out.
+  const mainSleep =
+    sleepPeriods?.find((p) => p.type === 'long_sleep') || sleepPeriods?.find((p) => !isOuraNap(p))
 
   const sleepSecs = dailySleep?.total_sleep_duration || mainSleep?.total_sleep_duration
   const sleepHours = sleepSecs ? Math.round((sleepSecs / 3600) * 10) / 10 : null
