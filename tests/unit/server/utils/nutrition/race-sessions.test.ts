@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadRaceSessions } from '../../../../../server/utils/nutrition/race-sessions'
+import { loadRaceSessions, markRaces } from '../../../../../server/utils/nutrition/race-sessions'
 
 const { prisma } = vi.hoisted(() => ({
   prisma: {
@@ -211,5 +211,28 @@ describe('loadRaceSessions', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     prisma.event.findMany.mockRejectedValue(new Error('down'))
     expect(await loadRaceSessions('user-1', DAY, DAY, 'UTC')).toEqual([])
+  })
+})
+
+describe('markRaces', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it.each([
+    ['a planned session of its length', {}, { type: 'Run', durationSec: 4 * HOUR }],
+    ['its imported workout', imported, { externalId: '77', type: 'Run' }]
+  ])('marks %s as the race', async (_name, event, plan) => {
+    const races = await sessions({ events: [race(event)], planned: [{ id: 'plan', ...plan }] })
+    const workouts = [{ id: 'plan' }, { id: 'done', plannedWorkoutId: 'plan' }, { id: 'other' }]
+    expect(markRaces(workouts, races)).toEqual([
+      { id: 'plan', isRace: true },
+      { id: 'done', plannedWorkoutId: 'plan', isRace: true },
+      { id: 'other' }
+    ])
+  })
+
+  it('takes a cool-down from the finish on as no part of the race', async () => {
+    const events = [race({ expectedDuration: 1 })]
+    const coolDown = { type: 'Run', durationSec: 600, date: new Date('2026-07-21T09:00:00Z') }
+    expect(await sessions({ events, recorded: [coolDown] })).toHaveLength(1)
   })
 })
