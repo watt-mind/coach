@@ -750,8 +750,10 @@ export function collectStrengthExercises(structuredWorkout: any) {
   return structuredWorkout?.exercises || []
 }
 
+type Thresholds = Pick<MetricRefs, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'>
+
 type RatingContext = {
-  refs: MetricRefs
+  refs: Thresholds
   fallbackOrder: StepMetric[]
   workoutType?: string | null
 }
@@ -769,7 +771,7 @@ function withSwimPace(step: any, context: RatingContext) {
 }
 
 /** Whether a step has targets, but none that these thresholds can rate. */
-function isUnratedStep(step: any, refs: MetricRefs) {
+function isUnratedStep(step: any, refs: Thresholds) {
   const metrics = (['power', 'heartRate', 'pace'] as const).filter((metric) => step?.[metric])
   return (
     metrics.length > 0 &&
@@ -798,7 +800,7 @@ export function computeStructuredWorkoutMetrics(
     sourceRating?: {
       tss: number
       workIntensity: number | null
-      refs: Pick<MetricRefs, 'ftp' | 'lthr' | 'maxHr' | 'thresholdPace'>
+      refs: Thresholds
     }
   }
 ) {

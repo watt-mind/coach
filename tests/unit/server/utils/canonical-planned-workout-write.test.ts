@@ -48,7 +48,8 @@ vi.mock('../../../../server/utils/planned-workout-structure-sync', async (load) 
 vi.mock('../../../../server/utils/structured-workout-persistence', () => ({
   computeStructuredWorkoutMetrics: vi.fn(),
   getPendingSyncStatus: vi.fn((status?: string | null) => status || 'PENDING'),
-  hasRenderableStructure: vi.fn(() => true)
+  hasRenderableStructure: vi.fn(() => true),
+  hasUnratedSteps: vi.fn(() => false)
 }))
 
 describe('canonical planned workout write', () => {
