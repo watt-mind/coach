@@ -558,11 +558,13 @@ export function normalizeStructuredWorkoutForPersistence(
 
     const typedHeartRate =
       manualEdit && step.heartRate?.ramp && step.heartRate.units === 'bpm' ? step.heartRate : null
+    const typedPaceRamp = manualEdit && step.pace?.ramp === true
     const typedPace = manualEdit && isAbsolutePace(step.pace) ? step.pace : null
     applyTargetFormatPolicyToStep(step, context.targetFormatPolicy, context.refs, {
       keepSingleValues: Boolean(manualEdit)
     })
     if (typedPace) step.pace = typedPace
+    if (typedPaceRamp && step.pace?.range) step.pace.ramp = true
     if (typedHeartRate) step.heartRate = typedHeartRate
     applyStepIntentGuard(
       step,
@@ -579,7 +581,7 @@ export function normalizeStructuredWorkoutForPersistence(
       const target = step?.[metric]
       if (!target?.range) continue
       if (step?.type === 'Warmup' || step?.type === 'Cooldown') {
-        if (metric === 'pace' && context.targetFormatPolicy.pace.preferRange) {
+        if (metric === 'pace' && !typedPaceRamp && context.targetFormatPolicy.pace.preferRange) {
           target.ramp = false
         } else if (typeof target.ramp !== 'boolean') {
           target.ramp = isRampRange(step, target, isImport)

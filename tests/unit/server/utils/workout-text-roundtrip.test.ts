@@ -1063,3 +1063,9 @@ it('leaves a 0% incline in the cue without prescribing power', () => {
   expect(step?.power).toBeUndefined()
   expect(step?.name).toBe('0% incline')
 })
+
+it('retains the ramp on a progressive warmup pace', () => {
+  const saved = save('Run', 'Warmup\n- 10m ramp 70-90% Pace', settings)
+  expect(saved.structure.steps[0]?.pace?.ramp).toBe(true)
+  expect(editorText('Run', saved.structure, settings, true)).toContain('ramp 70-90% Pace')
+})
