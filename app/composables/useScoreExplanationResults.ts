@@ -10,8 +10,8 @@ export function useScoreExplanationResults(handlers: {
   const { t } = useTranslate('performance')
   const toast = useToast()
   const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
-  onTaskCompleted('generate-score-explanations', async () => {
-    handlers.ready()
+  onTaskCompleted('generate-score-explanations', async (run) => {
+    if (!run.resultUnknown) handlers.ready()
     await handlers.refresh()
   })
   onTaskFailed(

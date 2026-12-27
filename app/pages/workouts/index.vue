@@ -653,9 +653,10 @@
   const { onTaskCompleted, onTaskFailed } = useUserRunsState({ checkOutput: true })
 
   // Listeners
-  onTaskCompleted('analyze-workout', async () => {
+  onTaskCompleted('analyze-workout', async (run) => {
     await Promise.all([fetchWorkouts(), refreshWorkoutTrends()])
     analyzingWorkouts.value = false
+    if (run.resultUnknown) return
     toast.add({
       title: t.value('index_analysis_complete'),
       description: t.value('index_analysis_updated'),

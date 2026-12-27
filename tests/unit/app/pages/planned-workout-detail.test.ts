@@ -307,6 +307,36 @@ describe('Planned workout detail generation state restoration (CW-5)', () => {
     expect(page.loadError.statusCode).toBe(404)
   })
 
+  it('does not bring a deleted workout back with an earlier answer (CW-1501)', async () => {
+    const wrapper = await mountPage()
+    const page = proxyRefs((wrapper as any).setupState) as any
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let answerEarlier!: (value: unknown) => void
+
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answerEarlier = resolve)))
+    const earlier = page.refreshChangedWorkout()
+    fetchMock.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode: 404 }))
+    await page.refreshChangedWorkout()
+    answerEarlier(buildWorkoutResponse())
+    await earlier
+
+    expect(page.workout).toBeNull()
+    expect(page.loadError.statusCode).toBe(404)
+  })
+
+  it('announces nothing for a run whose result is no longer stored (CW-1501)', async () => {
+    await mountPage()
+    addToast.mockClear()
+
+    await completed['generate-workout-messages']!({
+      tags: [`planned-workout:${WORKOUT_ID}`],
+      output: null,
+      resultUnknown: true
+    })
+
+    expect(addToast).not.toHaveBeenCalled()
+  })
+
   it('loads the fueling again after a schedule change (CW-1410)', async () => {
     const wrapper = await mountPage()
     const page = proxyRefs((wrapper as any).setupState) as any

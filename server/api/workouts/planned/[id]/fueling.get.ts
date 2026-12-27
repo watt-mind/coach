@@ -1,7 +1,10 @@
 import { prisma } from '../../../../utils/db'
 import { requireAuth } from '../../../../utils/auth-guard'
 import { getUserNutritionSettings } from '../../../../utils/nutrition/settings'
-import { calculateFuelingStrategy } from '../../../../utils/nutrition-domain'
+import {
+  calculateFuelingStrategy,
+  FUELING_SPORT_SETTINGS_SELECT
+} from '../../../../utils/nutrition-domain'
 import { getUserTimezone } from '../../../../utils/date'
 import { bodyMetricResolver } from '../../../../utils/services/bodyMetricResolver'
 import { hasNoDuration } from '../../../../utils/planned-workout-kind'
@@ -32,7 +35,7 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  const [workout, timezone, settings, effectiveWeight] = await Promise.all([
+  const [workout, timezone, settings, effectiveWeight, sportSettings] = await Promise.all([
     prisma.plannedWorkout.findFirst({
       where: {
         id: workoutId,
@@ -47,7 +50,8 @@ export default defineEventHandler(async (event) => {
     bodyMetricResolver.resolveEffectiveWeight(userId, {
       weight: user.weight,
       weightSourceMode: (user as any).weightSourceMode
-    })
+    }),
+    prisma.sportSettings.findMany({ where: { userId }, select: FUELING_SPORT_SETTINGS_SELECT })
   ])
 
   if (!workout) {
@@ -61,7 +65,8 @@ export default defineEventHandler(async (event) => {
   const profile = metabolicService.buildFuelingProfile(
     settings,
     effectiveWeight.value || 75,
-    user.ftp || 0
+    user.ftp || 0,
+    sportSettings
   )
   // The strategy of the session itself, also when its day no longer counts it
   const [context] = metabolicService.resolveDayWorkoutContexts(

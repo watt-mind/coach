@@ -1946,6 +1946,7 @@
 
     await fetchWorkout({ silent: true })
     generatingMessages.value = false
+    if (run.resultUnknown) return
     if (run.output?.success === false) {
       if (run.output.reason === 'QUOTA_EXCEEDED') await showMessagesPaywall()
       else showMessagesFailure()
@@ -2025,6 +2026,7 @@
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
     await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
     if (reportStructureJobWithoutResult(run.output, t.value('detail_adjust_failed'))) return
     toast.add({
       title: t.value('detail_adjust_complete'),
@@ -2038,6 +2040,7 @@
     if (!isStructureRunForWorkout(run, workout.value?.id)) return
 
     await refreshWorkoutAfterStructureJob()
+    if (run.resultUnknown) return
     if (reportStructureJobWithoutResult(run.output, t.value('detail_generation_failed'))) return
     toast.add({
       title: t.value('detail_structure_generated'),
@@ -2829,7 +2832,7 @@
         structureGenerationInFlight.value = Boolean(data.structureGenerationInFlight)
         workoutHasRenderableStructure.value = data.hasRenderableStructure !== false
       }
-      loadError.value = null
+      if (workout.value) loadError.value = null
       // The page was cleared for this load, so the editor starts again from the new workout.
       if (!options.silent && editedWorkout.value) editedWorkout.value = workout.value
 
@@ -2860,6 +2863,8 @@
       // A background load that fails keeps the page, unless the workout is gone.
       if (options.silent && workout.value && statusCode !== 404) return
       if (requestId !== latestWorkoutRequest || sent < shownWorkoutFetch) return
+      // Gone for good: an earlier answer that is still on its way must not bring it back
+      if (statusCode === 404) shownWorkoutFetch = sent
       workout.value = null
       const message = errorText(error)
       loadError.value = { statusCode, message }
@@ -2879,13 +2884,17 @@
     if (!after || after.id !== before.id) return
     if (after.date === before.date && after.startTime === before.startTime) return
     reloadWorkoutNutrition()
-    void refreshNeighbors()
   }
 
   useActivityRealtime(refreshChangedWorkout, (event) => {
     if (event.entityType === 'planned_workout') return event.entityId === route.params.id
     return event.entityType !== 'calendar_note'
   })
+  // A change of any other session can change which ones come before and after this one
+  useActivityRealtime(
+    refreshNeighbors,
+    (event) => event.entityType === 'planned_workout' || event.entityType === 'bulk'
+  )
 
   function openAdjustModal() {
     adjustForm.feedback = ''

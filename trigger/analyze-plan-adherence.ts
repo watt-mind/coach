@@ -16,7 +16,7 @@ import {
 } from './utils/planned-workout-targets'
 import { sportSettingsRepository } from '../server/utils/repositories/sportSettingsRepository'
 import { findWorkoutFtp } from '../server/utils/workout-ftp'
-import { indoorFtpFor } from '../shared/indoor-ftp'
+import { indoorFtpFor, isIndoorRide } from '../shared/indoor-ftp'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { hasRetriedRunUsage, releaseRunUsage } from '../server/utils/quotas/run-usage'
 import {
@@ -254,9 +254,9 @@ export function withWorkoutFtp<T extends { ftp?: number | null; powerZones?: unk
  */
 export function findIndoorPlanFtp(workout: any, plan: any, sportSettings: any): number | null {
   if (workout.source === 'intervals' && workout.ftp) return null
-  const indoorFtp = indoorFtpFor(plan?.type, sportSettings)
+  if (!isIndoorRide(plan?.type)) return null
   const snapshot = plan?.lastGenerationSettingsSnapshot ?? plan?.createdFromSettingsSnapshot
-  return indoorFtp && (Number(snapshot?.thresholds?.ftp) || indoorFtp)
+  return Number(snapshot?.thresholds?.ftp) || indoorFtpFor(plan.type, sportSettings)
 }
 
 export function buildPlanAdherencePrompt(workout: any, plan: any, sportSettings?: any): string {

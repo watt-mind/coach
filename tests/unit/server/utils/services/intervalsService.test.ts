@@ -1492,6 +1492,16 @@ describe('IntervalsService import with missing sport zones', () => {
     return vi.mocked(sportSettingsRepository.upsertSettings).mock.calls
   }
 
+  it('fills in a missing indoor FTP (CW-1501)', async () => {
+    const indoor = { source: 'intervals', externalId: 'indoor', types: ['VirtualRide'], ftp: 230 }
+    const calls = await importPlannedRun(
+      [{ id: 'sv', ...indoor }],
+      ['VirtualRide'],
+      [{ ...indoor, indoorFtp: 200 }]
+    )
+    expect(calls).toEqual([['user-1', [{ id: 'sv', indoorFtp: 200 }]]])
+  })
+
   it('stores only the sport that is missing', async () => {
     const update = vi.spyOn(athleteMetricsService, 'updateMetrics').mockResolvedValue({} as any)
     const calls = await importPlannedRun([])

@@ -511,6 +511,7 @@
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       generating.value = false
+      if (run.resultUnknown) return
       if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_ready'),
@@ -524,6 +525,7 @@
     if (Array.isArray(run.tags) && run.tags.includes(`workout-template:${route.params.id}`)) {
       await fetchTemplate()
       adjusting.value = false
+      if (run.resultUnknown) return
       if (run.output?.stale) return showDiscardedToast()
       toast.add({
         title: t.value('workout_toast_updated'),

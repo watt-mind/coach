@@ -738,6 +738,8 @@
 
     generatingBlockId.value = null
 
+    if (run.resultUnknown) return
+
     if (run.output?.skipped) {
       showNothingGenerated()
       return
@@ -822,6 +824,8 @@
 
     adapting.value = null
 
+    if (run.resultUnknown) return
+
     toast.add({
       title: t.value('dashboard_adapt_complete'),
 
@@ -835,6 +839,8 @@
     emit('refresh')
 
     generatingWorkouts.value = false
+
+    if (run.resultUnknown) return
 
     if (run.output?.skipped) {
       showNothingGenerated()

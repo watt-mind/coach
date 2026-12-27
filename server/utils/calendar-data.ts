@@ -1,3 +1,4 @@
+import { FUELING_SPORT_SETTINGS_SELECT } from './nutrition-domain/energy'
 import { sleepQualityPercent } from '../../shared/sleep-quality'
 import { isPlannedNote } from '../../shared/planned-note'
 import { parseSportRecordType, withSportRecordTypes } from '../../shared/personal-best-types'
@@ -78,7 +79,8 @@ export async function getCalendarDataForUser(
       weightSourceMode: true,
       ftp: true,
       nutritionTrackingEnabled: true,
-      dashboardSettings: true
+      dashboardSettings: true,
+      sportSettings: { select: FUELING_SPORT_SETTINGS_SELECT }
     }
   })
   const timezone = user?.timezone ?? 'UTC'

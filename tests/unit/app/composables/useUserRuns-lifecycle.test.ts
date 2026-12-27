@@ -305,6 +305,8 @@ describe('useUserRuns socket ownership', () => {
       expect(state.runs.value).toEqual([
         expect.objectContaining({ id: 'redis:1', taskIdentifier: 'ingest-all', status })
       ])
+      // Only the run that was cleared has an outcome that nobody knows
+      expect(Boolean(state.runs.value[0].resultUnknown)).toBe(!answer)
     }
   )
 

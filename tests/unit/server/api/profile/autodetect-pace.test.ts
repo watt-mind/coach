@@ -50,6 +50,11 @@ describe('profile autodetection of pace', () => {
     expect(await detect(3.3)).toMatchObject([{ id: 's1', thresholdPace: 3.3 }])
   })
 
+  it('reports an indoor FTP that changed on its own (CW-1501)', async () => {
+    provider.profile = { sportSettings: [{ externalId: '1', indoorFtp: 200 }] }
+    expect((await handler({})).diff.sportSettings).toMatchObject([{ id: 's1', indoorFtp: 200 }])
+  })
+
   it('reports nothing for the pace on record', async () => {
     expect(await detect(3)).toBeUndefined()
   })
