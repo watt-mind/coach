@@ -385,3 +385,14 @@ describe.each(['typed', 'imported'])('%s swim distances', (source) => {
     if (row.startsWith('RPE')) expect(step.rpe).toBe(7)
   })
 })
+
+it('keeps the original event intact when normalizing nested workout targets twice', () => {
+  const power = { value: 250, units: '%ftp' }
+  const event = createEvent([{ reps: 2, steps: [{ duration: 10, power }] }])
+  const original = structuredClone(event)
+  const first = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  const second = normalizeIntervalsPlannedWorkout(event as any, 'athlete')
+  expect(second.structuredWorkout).toEqual(first.structuredWorkout)
+  expect(first.rawJson).toEqual(original)
+  expect(event).toEqual(original)
+})

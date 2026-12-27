@@ -1634,7 +1634,9 @@ export function normalizeIntervalsPlannedWorkout(
   const distance = event.distance ?? event.icu_distance ?? null
 
   // Structured workout data
-  let structuredWorkout = event.workout_doc ?? (event.steps ? { steps: event.steps } : undefined)
+  let structuredWorkout = structuredClone(
+    event.workout_doc ?? (event.steps ? { steps: event.steps } : undefined)
+  )
 
   // Normalize steps recursively
   if (structuredWorkout && Array.isArray(structuredWorkout.steps)) {
