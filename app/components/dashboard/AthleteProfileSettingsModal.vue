@@ -539,12 +539,16 @@
   // Local state for the form, initialized from store
   const settings = ref(buildSettings())
 
+  // Filling the form is no change to save, so only what differs from it is sent
+  let saved = JSON.stringify(settings.value)
+
   // Update local state when modal opens
   watch(
     () => isOpen.value,
     (open) => {
       if (open) {
         settings.value = buildSettings()
+        saved = JSON.stringify(settings.value)
       }
     },
     { immediate: true }
@@ -556,6 +560,9 @@
 
   // Auto-save changes
   const saveSettings = useDebounceFn(async () => {
+    const current = JSON.stringify(settings.value)
+    if (current === saved) return
+    saved = current
     await userStore.updateDashboardSettings({
       athleteProfile: settings.value
     })
