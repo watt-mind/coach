@@ -92,9 +92,16 @@ import {
   attachRecommendationGuardrails,
   buildCalendarSourceOfTruthPrompt,
   NOTHING_PLANNED_PROMPT_BLOCK,
+  buildRecommendationTargetSnapshot,
+  isTargetChanged,
   OPEN_PLANNED_WORKOUT_WHERE,
   withoutPlannedWorkout
 } from '../server/utils/recommendation-guardrails'
+import {
+  noteRunInputs,
+  renewIfChangedDuringRun,
+  type AutomaticRun
+} from '../server/utils/recommendation-renewal'
 
 import { registerTaskHandler } from '../server/utils/task-registry'
 import {
@@ -266,6 +273,8 @@ export async function runRecommendTodayActivity(
     emailForDay?: string
     /** Started by a sync to replace advice of today. */
     isRenewal?: boolean
+    /** Set for each automatic run, except those queued by an earlier release. */
+    run?: AutomaticRun
   },
   context?: TaskAttemptContext
 ) {
@@ -276,7 +285,8 @@ export async function runRecommendTodayActivity(
     userFeedback,
     source = 'MANUAL',
     emailForDay,
-    isRenewal
+    isRenewal,
+    run
   } = payload
 
   logger.log("Starting today's activity recommendation", { userId, payloadDate, source })
@@ -296,13 +306,17 @@ export async function runRecommendTodayActivity(
       await releaseRecommendationUsage(recommendationId)
     }
 
+    // An automatic run stores nothing before it has the advice.
+    const saved = run ? await activityRecommendationRepository.findById(run.id, userId) : null
+    if (run && !saved && isRetryAttempt(context)) await releaseRecommendationUsage(run.id)
+
     const aiSettings = await getUserAiSettings(userId)
     // The athlete did not ask for a renewal, so it leaves the allowance for their own requests alone.
     const counted = !isRenewal
 
     // Check Quota
     try {
-      await checkQuota(userId, 'activity_recommendation')
+      if (!saved) await checkQuota(userId, 'activity_recommendation')
     } catch (quotaError: any) {
       if (quotaError.statusCode === 429) {
         logger.warn('Activity recommendation quota exceeded', { userId, recommendationId })
@@ -371,6 +385,10 @@ export async function runRecommendTodayActivity(
       logger.log('EXIT: The day of the email is over.', { userId, emailForDay })
       return { success: true, skipped: true, reason: 'EMAIL_DAY_OVER' }
     }
+    if (run && run.day !== formatDateUTC(effectiveDate, 'yyyy-MM-dd')) {
+      logger.log('EXIT: The day of the automatic run is over.', { userId, day: run.day })
+      return { success: true, skipped: true, reason: 'DAY_OVER' }
+    }
     const payloadDateObj = new Date(payloadDate)
 
     logger.log('Timezone Context', {
@@ -394,6 +412,85 @@ export async function runRecommendTodayActivity(
 
     // Use effectiveDate for all subsequent queries
     const today = effectiveDate
+
+    /** Tells the athlete. Repeating it for the same recommendation does no harm. */
+    const announce = async (
+      recommendation: { id: string; reasoning: string },
+      decisionLabel: string
+    ) => {
+      if (source === 'AUTOMATIC') {
+        if (getUserLocalDate(userTimezone).getTime() !== today.getTime()) {
+          logger.log('Not announced: its day is over.', { recommendationId: recommendation.id })
+          return
+        }
+        try {
+          // The newer one is announced instead.
+          if (run && (await renewIfChangedDuringRun(userId, run, emailForDay))) return
+        } catch (error) {
+          logger.warn('Failed to look for data that arrived during the run', { userId, error })
+        }
+
+        // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
+        const { ready: pushTitle, label: pushBody } = dailyRecommendationCopy(
+          dailyRecommendationLocale(user),
+          decisionLabel
+        )
+        try {
+          if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
+            const notification = await createUserNotification(
+              userId,
+              {
+                title: pushTitle,
+                message: pushBody,
+                icon: 'i-lucide-zap',
+                link: '/today'
+              },
+              recommendationEvent(today)
+            )
+            await sendExpoPushToUser(userId, {
+              title: pushTitle,
+              body: pushBody,
+              type: 'RECOMMENDATION_READY',
+              path: '/today',
+              notificationId: notification.id,
+              extra: { recommendationId: recommendation.id }
+            })
+          }
+        } catch (pushError) {
+          if ((pushError as { code?: string })?.code !== 'P2002')
+            logger.warn('Failed to notify mobile about recommendation', {
+              recommendationId: recommendation.id,
+              error: pushError
+            })
+        }
+      }
+
+      await emailNewRecommendation({
+        userId,
+        today,
+        eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
+        decision: decisionLabel,
+        reasoning: recommendation.reasoning,
+        source,
+        timezone: userTimezone,
+        preferences: emailPrefs,
+        emailForDay
+      })
+    }
+
+    if (saved) {
+      const { guardrails } = (saved.analysisJson ?? {}) as {
+        guardrails?: { plannedWorkoutCandidateCount?: number }
+      }
+      await announce(
+        saved,
+        getDecisionLabel(saved.recommendation, !!guardrails?.plannedWorkoutCandidateCount)
+      )
+      return SUPERSEDED_RUN_RESULT
+    }
+
+    // Before the data is read, so that no change of it goes unnoticed.
+    if (run) await noteRunInputs(userId, run)
 
     // `today` is a calendar date (UTC midnight), not an instant: take its local day bounds.
     const recentWorkoutsStartDate = getStartOfLocalDateUTC(
@@ -1202,12 +1299,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         operation: 'activity_recommendation',
         counted,
         entityType: 'ActivityRecommendation',
-        entityId: recommendationId,
+        entityId: recommendationId ?? run?.id,
         onUsageLogged: (id) => {
           if (counted) usageId = id
         }
       }
     )
+
+    // Another attempt may bring a usable answer; this one gives its allowance back.
+    if (typeof generated.reasoning !== 'string' || !generated.reasoning.trim()) {
+      throw new Error('The AI answered without any advice')
+    }
 
     const analysis: RecommendationAnalysis = primaryPlannedWorkout
       ? generated
@@ -1253,14 +1355,17 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
 
     logger.log('Analysis generated', { recommendation: analysis.recommendation })
 
-    // The planned workout may have been deleted while the model ran (CW-1062)
-    const linkedWorkout = target?.id
-      ? await prisma.plannedWorkout.findFirst({
-          where: { id: target.id, userId },
-          select: { id: true }
-        })
-      : null
-    const plannedWorkoutLink = linkedWorkout ? { connect: { id: linkedWorkout.id } } : undefined
+    // The session may have been moved, done, changed or deleted while the model ran. The advice and its
+    // reasoning are then about the old one, so the next attempt starts from the new plan.
+    if (target) {
+      const current = await prisma.plannedWorkout.findFirst({
+        where: { id: target.id, userId, date: today, ...OPEN_PLANNED_WORKOUT_WHERE }
+      })
+      if (!current || isTargetChanged(current, buildRecommendationTargetSnapshot(target)!)) {
+        throw new Error('The planned workout changed while the advice was generated')
+      }
+    }
+    const plannedWorkoutLink = target ? { connect: { id: target.id } } : undefined
 
     // Update or create the recommendation
     let recommendation
@@ -1292,6 +1397,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     } else {
       // Fallback: create new recommendation if no ID provided
       recommendation = await activityRecommendationRepository.create({
+        ...(run && { id: run.id }),
         user: { connect: { id: userId } },
         date: today,
         recommendation: analysis.recommendation,
@@ -1314,53 +1420,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       decision: analysis.recommendation
     })
 
-    // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
-    if (source === 'AUTOMATIC') {
-      const { ready: pushTitle, label: pushBody } = dailyRecommendationCopy(
-        dailyRecommendationLocale(user),
-        decisionLabel
-      )
-      try {
-        if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
-          const notification = await createUserNotification(
-            userId,
-            {
-              title: pushTitle,
-              message: pushBody,
-              icon: 'i-lucide-zap',
-              link: '/today'
-            },
-            recommendationEvent(today)
-          )
-          await sendExpoPushToUser(userId, {
-            title: pushTitle,
-            body: pushBody,
-            type: 'RECOMMENDATION_READY',
-            path: '/today',
-            notificationId: notification.id,
-            extra: { recommendationId: recommendation.id }
-          })
-        }
-      } catch (pushError) {
-        if ((pushError as { code?: string })?.code !== 'P2002')
-          logger.warn('Failed to notify mobile about recommendation', {
-            recommendationId: recommendation.id,
-            error: pushError
-          })
-      }
-    }
-
-    await emailNewRecommendation({
-      userId,
-      today,
-      eventKey: `DAILY_RECOMMENDATION_${recommendation.id}`,
-      decision: decisionLabel,
-      reasoning: analysis.reasoning,
-      source,
-      timezone: userTimezone,
-      preferences: emailPrefs,
-      emailForDay
-    })
+    await announce({ id: recommendation.id, reasoning: analysis.reasoning }, decisionLabel)
 
     return {
       success: true,
@@ -1374,6 +1434,8 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
       error
     })
     await releaseUsage()
+    // Another worker took this job over and was faster.
+    if (run && error?.code === 'P2002') return SUPERSEDED_RUN_RESULT
 
     if (recommendationId && !willRetryTask(error, context)) {
       // The card shows `reasoning`, so the raw error stays in the log.
@@ -1415,6 +1477,7 @@ export const recommendTodayActivityTask = task({
       source?: 'AUTOMATIC' | 'MANUAL'
       emailForDay?: string
       isRenewal?: boolean
+      run?: AutomaticRun
     },
     context
   ) => {

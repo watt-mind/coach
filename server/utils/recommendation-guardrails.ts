@@ -86,7 +86,10 @@ export function buildRecommendationTargetSnapshot(
  * Whether the session changed after the advice was made for it. An import also moves `updatedAt`
  * when it finds nothing new, so another time alone does not tell that.
  */
-function isTargetChanged(current: WorkoutPromptSnapshot, target: RecommendationTargetSnapshot) {
+export function isTargetChanged(
+  current: WorkoutPromptSnapshot,
+  target: RecommendationTargetSnapshot
+) {
   const updatedAt = normalizeDate(current.updatedAt)
   if (!target.updatedAt || !updatedAt || target.updatedAt === updatedAt) return false
 

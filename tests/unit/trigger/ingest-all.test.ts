@@ -26,6 +26,7 @@ vi.mock('../../../server/utils/db', () => ({
   prisma: {
     integration: { findMany: h.integrations },
     report: h.report,
+    auditLog: { createMany: vi.fn() },
     user: { findUnique: vi.fn(async () => ({ timezone: 'Pacific/Auckland' })) }
   }
 }))
@@ -43,7 +44,8 @@ vi.mock('../../../server/utils/ai-user-settings', () => ({ getUserAiSettings: vi
 vi.mock('../../../server/utils/repositories/auditLogRepository', () => ({
   auditLogRepository: { log: vi.fn() }
 }))
-vi.mock('../../../server/utils/recommendation-inputs', () => ({
+vi.mock('../../../server/utils/recommendation-inputs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   findTodaysRecommendationRun: h.findRecommendation
 }))
 vi.mock('../../../server/utils/task-dispatcher', () => ({
