@@ -2,6 +2,7 @@ import { formatDateUTC, formatUserDate } from './date'
 
 // A wellness record names a day at UTC midnight, which starts up to 14 hours early east of UTC.
 const WELLNESS_DAY_LEAD_MS = 14 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
 const CLOCK_SKEW_MS = 5 * 60 * 1000
 
 /** Leaves out measurements dated ahead: they are not the current value until their time. */
@@ -33,6 +34,10 @@ type DatedMeasurement = { recordedAt: Date; sourceRefType?: string | null }
  * measurement with a time.
  */
 export function isLaterMeasurement(a: DatedMeasurement, b: DatedMeasurement, timezone: string) {
+  // This far apart the days can't be out of order. Finding a local day is slow for a whole history.
+  const gap = a.recordedAt.getTime() - b.recordedAt.getTime()
+  if (Math.abs(gap) >= 2 * DAY_MS) return gap > 0
+
   const day = (entry: DatedMeasurement) =>
     entry.sourceRefType === 'wellness'
       ? formatDateUTC(entry.recordedAt)
