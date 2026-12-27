@@ -993,3 +993,30 @@ it.each(['Run', 'Swim'])('never turns a single %s pace into a ramp name', (type)
     }
   }
 })
+
+it('never treats an unresolved pace share as a device or distance speed', async () => {
+  const { scheduledStructure } = await import('../../../../server/utils/canonical-planned-workout-write')
+  const { inferStepSpeedMps, targetDistanceStepSeconds } = await import('../../../../shared/planned-step-distance')
+  const [parsed] = WorkoutParser.parseIntervalsICU('- 400mtr 80% Pace', { workoutType: 'Swim' })
+  expect(targetDistanceStepSeconds(parsed, { refs: { thresholdPace: 0 }, workoutType: 'Swim' })).toBeNull()
+  const source = adaptStructuredWorkout(
+    { steps: [ { value: 0.8 }, { range: { start: 0.7, end: 0.9 } } ].map((target) => ({
+      type: 'Active', distance: 400, pace: { ...target, units: 'Pace' }
+    })) },
+    { source: 'TEMPLATE', zoneProfileSnapshot: createZoneProfileSnapshot(settings) }
+  )
+  const structure = scheduledStructure(source, {}) as any
+  const options = { title: 'Run', description: '', type: 'Run', structure }
+  expect(garminSteps('Run', structure, {}).map((step) => step.targetType)).toEqual(['OPEN', 'OPEN'])
+  for (const step of structure.steps) {
+    const refs = { thresholdPace: 0 }
+    expect(inferStepSpeedMps(step, refs, ['pace'])).toBeNull()
+    expect(targetDistanceStepSeconds(step, { refs, workoutType: 'Swim' })).toBeNull()
+  }
+  fitMessages.length = 0
+  serializeCanonicalDownload({ ...options, format: 'fit' })
+  expect(fitMessages.filter((m) => m.name === 'workout_step').map((m) => m.data.target_type)).toEqual(['open', 'open'])
+  for (const format of ['erg', 'mrc', 'zwo'] as const) {
+    expect(() => serializeCanonicalDownload({ ...options, format })).toThrow()
+  }
+})

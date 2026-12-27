@@ -215,7 +215,7 @@ function collectMetricCandidates(
 
   if (isZoneUnits(pace?.units)) {
     pushZone('PACE', pace)
-  } else if (pace?.range) {
+  } else if (pace?.units === 'm/s' && pace.range) {
     const start = Number(pace.range.start) || 0
     const end = Number(pace.range.end) || 0
     candidates.push({
@@ -223,7 +223,7 @@ function collectMetricCandidates(
       targetValueLow: Math.min(start, end),
       targetValueHigh: Math.max(start, end)
     })
-  } else if (typeof pace?.value === 'number') {
+  } else if (pace?.units === 'm/s' && typeof pace.value === 'number') {
     candidates.push({ kind: 'PACE', targetValue: pace.value })
   }
 

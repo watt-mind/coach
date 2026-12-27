@@ -254,7 +254,7 @@ function swimTargetSpeedMps(
     const speed = inferStepSpeedMps(step, refs, fallbackOrder)
     if (speed && speed > 0) return speed
     const value = getTargetMidpoint(step?.pace)
-    if (value !== null && ['', 'pace'].includes(units) && value >= 0.2 && value <= 3) return value
+    if (!step?.pace?.kind && value !== null && !units && value >= 0.2 && value <= 3) return value
   }
   if (split) return (split.min + split.max) / 2
   return cssPaceTarget(step, refs.thresholdPace)?.rangeMps.min ?? null
