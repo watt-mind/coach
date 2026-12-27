@@ -557,13 +557,13 @@ export const WorkoutParser = {
     }
 
     // 1. Extract Cadence: "90rpm"
-    const rpmMatch = text.match(/(\d+)(?:\s*[-–]\s*(\d+))?\s*rpm/i)
+    const rpmMatch = text.match(/(?<![\w.])(?:(?<!\b(?:rpe|z|zone)\s*)([2-9]\d|[1-9]\d{2})\s*[-–]\s*)?(\d+)\s*rpm/i)
     if (rpmMatch) {
-      const start = Number(rpmMatch[1])
-      const end = Number(rpmMatch[2] ?? start)
+      const start = Number(rpmMatch[1] ?? rpmMatch[2])
+      const end = Number(rpmMatch[2])
       step.cadence = Math.round((start + end) / 2)
-      if (rpmMatch[2]) step.cadenceRange = { start, end }
-      text = text.replace(rpmMatch[0], '').trim()
+      if (rpmMatch[1]) step.cadenceRange = { start, end }
+      text = text.replace(rpmMatch[0], '').replace(/\s*[-–]\s*$/, '').trim()
     }
 
     const rpeMatch = isSwim ? text.match(/\bRPE\s+(10|[1-9](?:\.\d+)?)(?![\w.-])/i) : null

@@ -1030,3 +1030,13 @@ it.each(['Ride', 'Rowing', 'Run'])('preserves both recovery targets under either
     })
   }
 })
+
+it.each([
+  ['Z2 - 90rpm', { power: { value: 2 } }],
+  ['RPE 7 - 90rpm', { rpe: 7 }],
+  ['Block 12 - 90rpm', { name: 'Block 12' }]
+] as const)('leaves the number before cadence in %s alone', (cue, target) => {
+  const [step] = WorkoutParser.parseIntervalsICU('- 10m ' + cue, { workoutType: 'Ride' })
+  expect(step).toMatchObject({ cadence: 90, ...target })
+  expect(step).not.toHaveProperty('cadenceRange')
+})
