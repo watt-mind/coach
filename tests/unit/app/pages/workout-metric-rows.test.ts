@@ -80,4 +80,43 @@ describe('workout metric rows (CW-1165)', () => {
     }
     wrapper.unmount()
   })
+
+  it('does not show the FIT values again for a load of 0 and cleared calories', async () => {
+    vi.stubGlobal(
+      '$fetch',
+      vi.fn(async (url: string) =>
+        url === '/api/workouts/w1'
+          ? {
+              id: 'w1',
+              title: 'Ride',
+              type: 'Ride',
+              date: '2026-06-01T10:00:00Z',
+              durationSec: 3600,
+              tss: 0,
+              calories: null,
+              manuallyEditedFields: ['tss', 'calories'],
+              streams: {
+                extrasMeta: {
+                  sessionSummary: { trainingStressScore: 87.3, totalCalories: 543 }
+                }
+              }
+            }
+          : url.endsWith('/definitions')
+            ? []
+            : { points: [] }
+      )
+    )
+
+    const wrapper = await mountSuspended(WorkoutPage, {
+      global: { stubs: { ClientOnly: true, UTooltip: { template: '<div><slot /></div>' } } }
+    })
+    await flushPromises()
+    await wrapper.get('#metrics button').trigger('click')
+
+    const rows = wrapper.findAll('#metrics div.cursor-pointer').map((row) => row.text())
+    expect(rows.filter((row) => row.startsWith('translated:metrics_tss'))).toHaveLength(1)
+    expect(rows.join()).not.toContain('87.3')
+    expect(rows.join()).not.toContain('543')
+    wrapper.unmount()
+  })
 })

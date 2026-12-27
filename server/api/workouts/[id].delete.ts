@@ -10,6 +10,7 @@ import {
   pbDetectionService,
   type ClearedBackfillMarker
 } from '../../utils/services/pbDetectionService'
+import { refreshCompletedDays } from '../../utils/nutrition/refresh-stored-fueling'
 import { dispatchTask } from '../../utils/task-dispatcher'
 import { USER_LOCK_TRANSACTION } from '../../utils/user-lock'
 
@@ -80,11 +81,13 @@ export default defineEventHandler(async (event) => {
     // it WILL be re-ingested during the next full sync or webhook event.
     let pbTypes: string[] = []
     let promotedId: string | undefined
+    let promotedDate: Date | undefined
     let clearedMarker: ClearedBackfillMarker | undefined
     let recalculateFrom: Date | null = null
     await prisma.$transaction(async (tx) => {
-      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted) => {
+      recalculateFrom = await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
         promotedId = promoted
+        promotedDate = shownOn
       })
 
       // Delete associated FitFile if it exists to allow re-upload
@@ -136,6 +139,10 @@ export default defineEventHandler(async (event) => {
       }
     } catch (err) {
       console.error('[WorkoutDelete] Failed to trigger regeneration:', err)
+    }
+    // The copy that shows again can be on another day.
+    if (promotedDate && promotedDate.getTime() !== workout.date.getTime()) {
+      await refreshCompletedDays(userId, [promotedDate], 'WorkoutDelete')
     }
 
     await publishActivityEvent(userId, {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calculateLapSplits } from '../pacing'
-import { getLapMetricValues } from './lap-metrics'
+import { getLapMetricValues, withAthleteSplits } from './lap-metrics'
 
 // 10 m/s for 250 s: two full kilometres and a 500 m rest
 const time = Array.from({ length: 251 }, (_, index) => index)
@@ -65,5 +65,28 @@ describe('getLapMetricValues', () => {
       []
     )
     expect(getLapMetricValues(null, 'duration')).toEqual([])
+  })
+})
+
+describe('a workout without a recorded stream', () => {
+  const rawJson = {
+    splits_metric: [
+      { distance: 1000, moving_time: 300, average_heartrate: 140 },
+      { distance: 1000, moving_time: 290, average_heartrate: 150 }
+    ]
+  }
+
+  it.each([
+    ['avgHr', [140, 150]],
+    ['duration', [300, 290]],
+    ['distance', [1000, 1000]],
+    ['avgPower', []]
+  ] as const)("reads %s from the provider's splits", (field, expected) => {
+    const laps = withAthleteSplits({ type: 'Run', rawJson }, 'Kilometers')
+    expect(getLapMetricValues(laps, field)).toEqual(expected)
+  })
+
+  it('has no laps without provider splits', () => {
+    expect(getLapMetricValues(withAthleteSplits({ rawJson: {} }), 'duration')).toEqual([])
   })
 })

@@ -547,13 +547,15 @@ export const workoutRepository = {
    */
   async delete(id: string, userId: string) {
     let promotedId: string | undefined
+    let promotedDate: Date | undefined
     const { deleted, pbTypes, recalculateFrom, clearedMarker } = await prisma.$transaction(
       async (tx) => {
         const workout = await tx.workout.findFirst({ where: { id, userId } })
         const recalculateFrom =
           workout &&
-          (await promoteBestDuplicate(tx, workout, (promoted) => {
+          (await promoteBestDuplicate(tx, workout, (promoted, shownOn) => {
             promotedId = promoted
+            promotedDate = shownOn
           }))
         // The record of an uploaded file would otherwise outlive it and block a new upload.
         await tx.fitFile.deleteMany({ where: { workoutId: id, userId } })
@@ -579,6 +581,6 @@ export const workoutRepository = {
       reason: 'deleted'
     })
 
-    return { ...deleted, recalculateFrom }
+    return { ...deleted, recalculateFrom, promotedDate }
   }
 }

@@ -52,6 +52,36 @@ export function pickProviderSplits(
   return Array.isArray(preferred) && preferred.length ? preferred : alternate
 }
 
+/**
+ * The provider's splits as laps, for a workout without a recorded stream. Null when the provider
+ * sent none.
+ */
+export function providerLapSplits(
+  rawJson: unknown,
+  distanceUnits?: string | null,
+  activityType?: string | null
+) {
+  if (!rawJson || typeof rawJson !== 'object') return null
+  const splits = pickProviderSplits(rawJson as Record<string, unknown>, distanceUnits)
+  if (!Array.isArray(splits) || splits.length === 0) return null
+
+  return splits
+    .filter((split: any) => split.distance > 0 && (split.moving_time || split.elapsed_time) > 0)
+    .map((split: any, index: number) => {
+      const time: number = split.moving_time || split.elapsed_time
+      const paceSeconds = time / (split.distance / 1000)
+      return {
+        lap: index + 1,
+        distance: split.distance as number,
+        time,
+        pace: formatSplitPace(paceSeconds, distanceUnits, activityType),
+        paceSeconds,
+        averageHeartRate: split.average_heartrate,
+        averageSpeed: split.average_speed
+      }
+    })
+}
+
 interface SplitStreams {
   lapSplits?: unknown
   time?: unknown

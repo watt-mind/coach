@@ -7,8 +7,7 @@ import {
   analyzePacingStrategy,
   calculateSplitPaceVariability,
   lapSplitsForAthlete,
-  formatSplitPace,
-  pickProviderSplits
+  providerLapSplits
 } from '../../../../utils/pacing'
 import {
   buildWorkoutAnalysisFactsV2,
@@ -182,41 +181,12 @@ export default defineEventHandler(async (event) => {
   // Fallback: Extract pacing data from rawJson splits (for backwards compatibility)
   if (workout.rawJson && typeof workout.rawJson === 'object') {
     const rawData = workout.rawJson as any
-    const splits = pickProviderSplits(rawData, workout.user?.distanceUnits)
+    const lapSplits = providerLapSplits(rawData, workout.user?.distanceUnits, workout.type)
 
-    if (splits && Array.isArray(splits) && splits.length > 0) {
-      // Transform Strava splits into component-expected format
-      const measured = splits.filter(
-        (s: any) => s.distance > 0 && (s.moving_time || s.elapsed_time) > 0
-      )
-      const lapSplits = measured.map((split: any, index: number) => {
-        const time = split.moving_time || split.elapsed_time
-        const paceSeconds = split.distance > 0 ? time / (split.distance / 1000) : 0
-
-        // Format pace respecting the workout owner's distance unit preference
-        const paceFormatted = formatSplitPace(
-          paceSeconds,
-          workout.user?.distanceUnits,
-          workout.type
-        )
-
-        return {
-          lap: index + 1,
-          distance: split.distance,
-          time: time,
-          pace: paceFormatted,
-          paceSeconds: paceSeconds,
-          averageHeartRate: split.average_heartrate,
-          averageSpeed: split.average_speed
-        }
-      })
-
+    if (lapSplits) {
       // Calculate basic metrics from splits
-      const totalDistance = measured.reduce((sum: number, s: any) => sum + s.distance, 0)
-      const totalTime = measured.reduce(
-        (sum: number, s: any) => sum + (s.moving_time || s.elapsed_time),
-        0
-      )
+      const totalDistance = lapSplits.reduce((sum, s) => sum + s.distance, 0)
+      const totalTime = lapSplits.reduce((sum, s) => sum + s.time, 0)
       const avgPaceMinPerKm = totalDistance > 0 ? totalTime / 60 / (totalDistance / 1000) : null
 
       const paceVariability = calculateSplitPaceVariability(lapSplits)

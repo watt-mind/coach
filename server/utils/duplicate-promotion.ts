@@ -75,12 +75,12 @@ async function handOverRecordings(
  * when it stays the same. The recording and the exercises stay with a copy that has none.
  * `onPromoted` gets the copy that became visible, or the visible one that got a recording: it can
  * hold records that the deleted workout did not, so the caller checks it for personal bests after
- * the commit. Call it before the transaction changes anything else.
+ * the commit, with the date of a copy that became visible. Call it before the transaction changes anything else.
  */
 export async function promoteBestDuplicate(
   tx: Prisma.TransactionClient,
   { id, userId }: Pick<Workout, 'id' | 'userId'>,
-  onPromoted?: (workoutId: string) => void
+  onPromoted?: (workoutId: string, shownOn?: Date) => void
 ): Promise<Date | null> {
   // A merge that ran since the caller read the workout can have changed its group.
   await lockUser(tx, userId)
@@ -140,6 +140,6 @@ export async function promoteBestDuplicate(
     where: { userId, id: { in: ranked.slice(1).map((copy) => copy.id) } },
     data: { isDuplicate: true, duplicateOf: survivor.id }
   })
-  onPromoted?.(survivor.id)
+  onPromoted?.(survivor.id, survivor.date)
   return survivor.date < workout.date ? survivor.date : workout.date
 }

@@ -180,7 +180,7 @@
               </div>
 
               <div
-                v-if="workout.plannedWorkout.tss || workout.tss"
+                v-if="workout.plannedWorkout.tss || formatStressScore(workout)"
                 class="grid grid-cols-3 gap-4 items-center"
               >
                 <span class="text-xs font-semibold text-default">{{ t('quick_load_tss') }}</span>
@@ -529,7 +529,8 @@
       },
       {
         label: getStressScoreUnit(workout),
-        value: getStressScore(workout) ? Math.round(getStressScore(workout)) : null
+        // As text, so that a measured 0 is not filtered out with the missing values
+        value: formatStressScore(workout) ? String(Math.round(getStressScore(workout))) : null
       },
       {
         label: t.value('quick_distance'),
