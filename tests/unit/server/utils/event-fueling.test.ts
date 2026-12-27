@@ -5,6 +5,7 @@ import {
   deleteEventForUser,
   updateEventForUser
 } from '../../../../server/utils/event-service'
+import { publishActivityEvent } from '../../../../server/utils/activity-realtime'
 
 const { prisma, refresh, repository } = vi.hoisted(() => {
   const prisma: any = {
@@ -67,4 +68,25 @@ it('gives each change more than the default five seconds to wait for the lock', 
   expect(prisma.$transaction.mock.calls.map(([, options]: any) => options)).toEqual(
     Array(3).fill(USER_LOCK_TRANSACTION)
   )
+})
+
+it('tells open pages about every change of a race, also without a workout', async () => {
+  repository.create.mockResolvedValue(stored)
+  repository.update.mockResolvedValue({ ...stored, date: may })
+  prisma.event.findUnique.mockResolvedValue(stored)
+  const changes = [
+    () => createEventForUser('user-1', { title: 'Race', date: april }),
+    () => updateEventForUser('user-1', 'race', { date: may }),
+    () => deleteEventForUser('user-1', stored as any)
+  ]
+
+  for (const change of changes) {
+    vi.mocked(publishActivityEvent).mockClear()
+    await change()
+    expect(publishActivityEvent).toHaveBeenCalledExactlyOnceWith('user-1', {
+      scope: 'calendar',
+      entityType: 'bulk',
+      reason: 'bulk_changed'
+    })
+  }
 })

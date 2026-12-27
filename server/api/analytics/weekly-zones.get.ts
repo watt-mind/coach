@@ -139,7 +139,7 @@ export default defineEventHandler(async (event) => {
     const batch = workoutRecords.slice(start, start + STREAM_BATCH_SIZE)
     const streamsByWorkoutId = await workoutStreamRepository.findSeriesByWorkoutIds(
       batch.map((workout: any) => workout.id),
-      ['time', 'watts', 'heartrate', 'extrasMeta'],
+      ['time', 'watts', 'heartrate', 'extrasMeta', 'powerZoneTimes', 'hrZoneTimes'],
       { numericJson: true }
     )
 
@@ -158,11 +158,15 @@ export default defineEventHandler(async (event) => {
       const watts = measuredPower(streams)
       const hr = (streams.heartrate as number[]) || []
 
+      const powerSeconds = watts.length
+        ? calculateZoneSeconds(time, watts, powerZones)
+        : storedZoneSeconds(streams.powerZoneTimes, powerZones.length)
+      const hrSeconds = hr.length
+        ? calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+        : storedZoneSeconds(streams.hrZoneTimes, hrZones.length)
       bucket.totalDuration += time.length
         ? sampleCoverageSeconds(time).reduce((sum, seconds) => sum + seconds, 0)
-        : Math.max(watts.length, hr.length)
-      const powerSeconds = calculateZoneSeconds(time, watts, powerZones)
-      const hrSeconds = calculateZoneSeconds(time, hr, hrZones, isValidHeartRate)
+        : Math.max(watts.length, hr.length, sumOf(powerSeconds), sumOf(hrSeconds))
       powerSeconds.forEach((seconds, i) => (bucket.powerZones[i]! += seconds))
       hrSeconds.forEach((seconds, i) => (bucket.hrZones[i]! += seconds))
     }
@@ -188,6 +192,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 })
+
+const sumOf = (seconds: number[]) => seconds.reduce((sum, value) => sum + value, 0)
+
+/** Imported times in zones. Those of another number of zones can't be told apart into these. */
+function storedZoneSeconds(stored: unknown, zoneCount: number): number[] {
+  if (!Array.isArray(stored) || stored.length !== zoneCount) return []
+  return stored.map((seconds) => Number(seconds) || 0)
+}
 
 const STREAM_BATCH_SIZE = 100
 const MAX_EMPTY_WEEKS = 104

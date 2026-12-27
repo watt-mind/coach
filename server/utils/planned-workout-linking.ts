@@ -789,13 +789,16 @@ export async function unlinkFromPlan(
  * of its old day. A link that was across days before stays, and so does the leg of a race that went
  * on after midnight. Call it in the transaction that saves the new date, which has to call `lockUser`
  * first. Returns the plan that lost the activity, for `publishLinkEvents` after the commit.
+ * `rawJsonBefore` is needed when the save replaced the data of the provider, which has the start
+ * at the venue.
  */
 export async function unlinkMovedWorkout(
   tx: Prisma.TransactionClient,
   userId: string,
   workoutId: string,
   from: Date,
-  timezone: string
+  timezone: string,
+  rawJsonBefore?: unknown
 ): Promise<string | null> {
   await tx.$queryRaw`SELECT "id" FROM "Workout" WHERE "id" = ${workoutId} FOR UPDATE`
   const workout = await tx.workout.findFirst({
@@ -805,18 +808,23 @@ export async function unlinkMovedWorkout(
   const plan = workout?.plannedWorkout
   if (!plan) return null
 
-  const venueStart = startAtVenue({ date: from, rawJson: workout.rawJson })
-  const isOnDay = (date: Date, day = plan.date) =>
-    isOnPlanDay(
+  const venueStart = startAtVenue({ date: from, rawJson: rawJsonBefore ?? workout.rawJson })
+  // A provider can correct the time zone of the venue together with the start
+  const correctedStart = rawJsonBefore === undefined ? null : startAtVenue(workout)
+  const isOnDay = (date: Date, day = plan.date) => {
+    const [start, startedAt] =
+      correctedStart && date === workout.date ? [correctedStart, date] : [venueStart, from]
+    return isOnPlanDay(
       {
         date,
-        rawJson: venueStart && {
-          startTimeOffsetInSeconds: (venueStart.getTime() - from.getTime()) / 1000
+        rawJson: start && {
+          startTimeOffsetInSeconds: (start.getTime() - startedAt.getTime()) / 1000
         }
       },
       { ...plan, date: day },
       timezone
     )
+  }
   if (!isOnDay(from) || isOnDay(workout.date)) return null
   // Plan dates are UTC midnights, so this is the next day also when the clocks change
   if (isOnDay(workout.date, new Date(plan.date.getTime() + 24 * 60 * 60 * 1000))) {

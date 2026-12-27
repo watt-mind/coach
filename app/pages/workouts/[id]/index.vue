@@ -1928,7 +1928,7 @@
    * Loads the workout. A workout that is already shown stays on the page meanwhile, with the note
    * the athlete may be writing; `reload` starts over, for when its recording was replaced.
    */
-  async function fetchWorkout({ reload = false } = {}) {
+  async function fetchWorkout({ reload = false, background = false } = {}) {
     if (!isPageActive.value) return
     const request = ++latestRequest
     const isCurrent = () => isPageActive.value && request === latestRequest
@@ -1952,12 +1952,30 @@
       if (!isCurrent()) return
       console.error('Error fetching workout:', e)
       const message = errorText(e) || t.value('error_failed_to_load')
-      if (isRefresh) toast.add({ title: message, color: 'error' })
-      else error.value = message
+      // Deleted elsewhere: what is shown no longer exists
+      const isGone = isRefresh && e?.statusCode === 404
+      if (isGone) {
+        workout.value = null
+        loadedRouteId = null
+      }
+      if (!isRefresh || isGone) error.value = message
+      else if (!background) toast.add({ title: message, color: 'error' })
     } finally {
       if (isCurrent()) loading.value = false
     }
   }
+
+  // Follows edits and deletions made elsewhere
+  useActivityRealtime(
+    () => (deleting.value ? undefined : fetchWorkout({ background: true })),
+    (event) => {
+      if (event.entityType === 'bulk') return true
+      if (event.entityType === 'planned_workout') {
+        return Boolean(event.entityId) && event.entityId === workout.value?.plannedWorkoutId
+      }
+      return event.entityType === 'workout' && event.entityId === route.params.id
+    }
+  )
 
   function onNotesSaved(updatedAt: Date | string | null) {
     workout.value.notesUpdatedAt = updatedAt
@@ -2394,7 +2412,8 @@
       })
 
       // Navigate back to activities/history
-      router.push('/activities')
+      // Awaited, so that the event about the deletion does not load the workout again
+      await router.push('/activities')
     } catch (e: any) {
       console.error('Failed to delete workout:', e)
       toast.add({

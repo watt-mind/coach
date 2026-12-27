@@ -318,7 +318,8 @@ export async function runWorkoutAnalysis(
         pacingStrategyExplanation: structuredAnalysis.scores?.pacing_explanation,
         executionConsistencyExplanation: structuredAnalysis.scores?.execution_explanation
       },
-      source
+      source,
+      workoutRecord.plannedWorkout
     )
     if (!saved) {
       if (source === 'AUTOMATIC') {

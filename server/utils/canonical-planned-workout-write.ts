@@ -37,7 +37,7 @@ import { supersedeActiveStructureGenerationRuns } from './structure-generation-r
 
 type WriteSource = Extract<
   StructureSource,
-  'AI_GENERATION' | 'MANUAL_EDIT' | 'INTERVALS_IMPORT' | 'TEMPLATE' | 'LEGACY_ADAPTER'
+  'AI_GENERATION' | 'MANUAL_EDIT' | 'INTERVALS_IMPORT' | 'TEMPLATE'
 >
 type DbClient = Prisma.TransactionClient | typeof prisma
 
@@ -179,21 +179,6 @@ export function buildTemplateStructureWriteData(options: {
   // Templates store no distance other than their structure's.
   result.data.distanceMeters ??= null
   return result
-}
-
-/** Canonical fields for legacy data restore imports. */
-export function buildLegacyAdapterWriteData(options: {
-  structure: unknown
-  preservePlannedDuration?: number | null
-}) {
-  return buildCanonicalPlannedWorkoutWriteData({
-    source: 'LEGACY_ADAPTER',
-    structure: options.structure,
-    allowDiagnostics: true,
-    incrementRevision: false,
-    syncStatus: 'LOCAL_ONLY',
-    preservePlannedDuration: options.preservePlannedDuration
-  })
 }
 
 type RemoteEvent = Record<string, any> | null | undefined

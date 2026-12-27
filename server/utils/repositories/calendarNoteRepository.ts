@@ -1,5 +1,6 @@
 import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
+import { resetAnalysesOfNotes } from '../services/wellnessEventService'
 
 /** Rows of the sync queue that only remember notes the athlete deleted here. Nothing is sent. */
 const DELETED_NOTE = { entityType: 'calendar_note', operation: 'HIDE' }
@@ -11,17 +12,15 @@ export const calendarNoteRepository = {
     externalId: string,
     data: Prisma.CalendarNoteUncheckedCreateInput
   ) {
-    return prisma.calendarNote.upsert({
-      where: {
-        userId_source_externalId: {
-          userId,
-          source,
-          externalId
-        }
-      },
+    const where = { userId_source_externalId: { userId, source, externalId } }
+    const before = await prisma.calendarNote.findUnique({ where })
+    const note = await prisma.calendarNote.upsert({
+      where,
       create: data,
       update: data as Prisma.CalendarNoteUncheckedUpdateInput
     })
+    if (before) await resetAnalysesOfNotes(userId, [before], [note])
+    return note
   },
 
   async getForUser(
@@ -76,7 +75,7 @@ export const calendarNoteRepository = {
 
   /**
    * Remembers imported notes that are about to be deleted here. They stay on Intervals.icu, and
-   * without this the next import would bring them back.
+   * without this the next import would bring them back. Returns all the notes that match.
    */
   async rememberDeletion(
     tx: Prisma.TransactionClient,
@@ -84,11 +83,10 @@ export const calendarNoteRepository = {
     where: Prisma.CalendarNoteWhereInput
   ) {
     const found = await tx.calendarNote.findMany({
-      where: { ...where, userId },
-      select: { id: true, externalId: true, source: true }
+      where: { ...where, userId }
     })
     const notes = found.filter((note) => note.source === 'intervals')
-    if (notes.length === 0) return
+    if (notes.length === 0) return found
     await tx.syncQueue.createMany({
       data: notes.map(({ id, externalId }) => ({
         ...DELETED_NOTE,
@@ -99,6 +97,7 @@ export const calendarNoteRepository = {
         completedAt: new Date()
       }))
     })
+    return found
   },
 
   /** The Intervals.icu ids of notes that the athlete deleted here. */
@@ -111,12 +110,11 @@ export const calendarNoteRepository = {
   },
 
   async deleteExternal(userId: string, source: string, externalIds: string[]) {
-    return prisma.calendarNote.deleteMany({
-      where: {
-        userId,
-        source,
-        externalId: { in: externalIds }
-      }
-    })
+    const where = { userId, source, externalId: { in: externalIds } }
+    const notes = await prisma.calendarNote.findMany({ where })
+    if (notes.length === 0) return { count: 0 }
+    const deleted = await prisma.calendarNote.deleteMany({ where })
+    await resetAnalysesOfNotes(userId, notes)
+    return deleted
   }
 }

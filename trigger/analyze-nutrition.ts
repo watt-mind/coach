@@ -17,7 +17,9 @@ import {
 import { getUserAiSettings } from '../server/utils/ai-user-settings'
 import { checkQuota } from '../server/utils/quotas/engine'
 import { releaseRunUsage } from '../server/utils/quotas/run-usage'
+import { hasChangedTargets } from '../server/utils/nutrition/analysis-targets'
 import { holdsNutrients } from '../server/utils/nutrition/totals'
+import { noteText } from '../shared/analysis-status'
 import { formatStressScore, WORKOUT_LOAD_SELECT } from '../shared/training-load'
 import { hasLoggedIntake, INTAKE_FIELDS, knownIntake } from '../shared/nutrition-intake'
 
@@ -413,18 +415,20 @@ export async function runAnalyzeNutrition(
       nutrition.notes
 
     const dayKey = formatDateUTC(nutrition.date)
-    const workouts = await prisma.workout.findMany({
-      where: {
-        userId: nutrition.userId,
-        date: {
-          gte: getStartOfLocalDateUTC(timezone, dayKey),
-          lte: getEndOfLocalDateUTC(timezone, dayKey)
+    const readWorkouts = () =>
+      prisma.workout.findMany({
+        where: {
+          userId: nutrition.userId,
+          date: {
+            gte: getStartOfLocalDateUTC(timezone, dayKey),
+            lte: getEndOfLocalDateUTC(timezone, dayKey)
+          },
+          isDuplicate: false
         },
-        isDuplicate: false
-      },
-      orderBy: { date: 'asc' },
-      select: { title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
-    })
+        orderBy: { date: 'asc' },
+        select: { title: true, type: true, durationSec: true, ...WORKOUT_LOAD_SELECT }
+      })
+    const workouts = await readWorkouts()
 
     if (!hasNutritionData && workouts.length === 0) {
       logger.log('Skipping nutrition analysis for empty day', {
@@ -556,6 +560,24 @@ export async function runAnalyzeNutrition(
     const current = await nutritionRepository.getByIdInternal(nutritionId)
     if (!current || intakeRevision(current) !== intakeRevision(nutrition)) {
       logger.log('Nutrition changed during the analysis; dropping the result', { nutritionId })
+      await releaseUsage()
+      return SUPERSEDED_RUN_RESULT
+    }
+
+    // Neither is an answer about other targets, training or notes, which do not reset the status
+    if (
+      hasChangedTargets(nutrition, current) ||
+      noteText(current.notes) !== noteText(nutrition.notes) ||
+      JSON.stringify(await readWorkouts()) !== JSON.stringify(workouts)
+    ) {
+      logger.log('The day changed during the analysis; dropping the result', { nutritionId })
+      await nutritionRepository.markAnalysisOutdated(nutritionId, ['PROCESSING'])
+      if (payload.source === 'AUTOMATIC') {
+        // Only this status lets the next import start the analysis that the day never got
+        await nutritionRepository.updateAnalysis(nutritionId, ['OUTDATED'], {
+          aiAnalysisStatus: 'NOT_STARTED'
+        })
+      }
       await releaseUsage()
       return SUPERSEDED_RUN_RESULT
     }

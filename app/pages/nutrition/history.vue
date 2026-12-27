@@ -810,7 +810,7 @@
       if (filterAnalysis.value === 'NOT_STARTED') {
         nutrition = nutrition.filter((n) => {
           const status = (n as any).aiAnalysisStatus
-          return !status || status === 'NOT_STARTED'
+          return !status || ['NOT_STARTED', 'OUTDATED'].includes(status)
         })
       } else {
         nutrition = nutrition.filter((n) => (n as any).aiAnalysisStatus === filterAnalysis.value)

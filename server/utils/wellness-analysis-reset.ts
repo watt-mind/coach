@@ -52,6 +52,31 @@ export async function resetLaterAnalyses(
 }
 
 /**
+ * Drops the stored analyses of every day that had one of these wellness events, such as an illness,
+ * in its context. A new event drops nothing: an analysis without it is not wrong.
+ */
+export async function resetAnalysesOfEvents(
+  userId: string,
+  events: Array<{ startDate: Date; endDate: Date }>,
+  db: Prisma.TransactionClient = prisma
+) {
+  if (events.length === 0) return
+  await db.wellness.updateMany({
+    where: {
+      userId,
+      aiAnalysisStatus: WRITTEN,
+      OR: events.map(({ startDate, endDate }) => ({
+        date: {
+          gte: startDate,
+          lte: new Date(endDate.getTime() + ANALYSIS_LOOKBACK_DAYS * DAY_MS)
+        }
+      }))
+    },
+    data: RESET
+  })
+}
+
+/**
  * Runs a change of a measurement that belongs to the wellness record `wellnessId`, and drops the
  * analyses of the days whose weight it changed.
  */

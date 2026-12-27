@@ -35,6 +35,8 @@ export type PlannedWorkoutPublishContext = {
   }
   sportSettings: any
   settingsStaleness: SettingsStaleness
+  /** Before the workout and its thresholds were read. */
+  readAt?: Date
 }
 
 export type PublishPreconditionFailure = {
@@ -77,6 +79,7 @@ export async function loadPlannedWorkoutPublishContext(
   userId: string,
   workoutId: string
 ): Promise<PublishPreconditionSuccess | PublishPreconditionFailure> {
+  const readAt = new Date()
   const workout = await prisma.plannedWorkout.findUnique({
     where: { id: workoutId, userId },
     include: { user: { select: { ftp: true, timezone: true } } }
@@ -126,7 +129,8 @@ export async function loadPlannedWorkoutPublishContext(
     context: {
       workout,
       sportSettings,
-      settingsStaleness
+      settingsStaleness,
+      readAt
     }
   }
 }

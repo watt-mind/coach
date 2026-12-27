@@ -1,7 +1,7 @@
 import { getServerSession } from '../../utils/session'
 import { prisma } from '../../utils/db'
 import { recommendationRepository } from '../../utils/repositories/recommendationRepository'
-import { toRecommendationResponse } from '../../utils/recommendation-response'
+import { toRecommendationResponse, withRatings } from '../../utils/recommendation-response'
 
 defineRouteMeta({
   openAPI: {
@@ -37,5 +37,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, message: 'Recommendation not found' })
   }
 
-  return toRecommendationResponse(rec)
+  const guide = rec.implementationGuide as { llmUsageId?: string } | null
+  // The action plan comes from an AI call of its own, with its own rating.
+  const [rated, ratedGuide] = await withRatings<{ llmUsageId: string | null }>(user.id, [
+    rec,
+    { ...guide, llmUsageId: guide?.llmUsageId ?? null }
+  ])
+  return {
+    ...rated,
+    ...toRecommendationResponse(rec),
+    ...(guide?.llmUsageId && { implementationGuide: ratedGuide })
+  }
 })

@@ -13,6 +13,7 @@ import {
   refreshStoredFuelingPlans
 } from '../../../utils/nutrition/refresh-stored-fueling'
 import { calendarNoteRepository } from '../../../utils/repositories/calendarNoteRepository'
+import { resetAnalysesOfNotes } from '../../../utils/services/wellnessEventService'
 import { processQueuedRemovals } from '../../../utils/planned-workout-service'
 import { deletePlannedWorkoutsAndQueueRemovals } from '../../../utils/published-event-removal'
 import { lockUser, USER_LOCK_TRANSACTION } from '../../../utils/user-lock'
@@ -263,8 +264,9 @@ export default defineEventHandler(async (event) => {
           () => tx.event.deleteMany({ where: eventWhere }),
           tx
         )
-        await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
+        const removedNotes = await calendarNoteRepository.rememberDeletion(tx, userId, noteWhere)
         const notes = await tx.calendarNote.deleteMany({ where: noteWhere })
+        await resetAnalysesOfNotes(userId, removedNotes, [], tx)
         const queued = raceRemovals.filter(({ status }) => status === 'PENDING').length
         return [workouts, events, notes, queued] as const
       },

@@ -8,7 +8,6 @@ import {
 } from '../../../shared/training-load'
 import { defineEventHandler, getQuery, createError } from 'h3'
 import { workoutRepository } from '../../utils/repositories/workoutRepository'
-import { subDays } from 'date-fns'
 import { requireAuth } from '../../utils/auth-guard'
 import {
   getEndOfDayUTC,
@@ -110,37 +109,33 @@ export default defineEventHandler(async (event) => {
   // Calendar days of the athlete with today as one of them: 7 against 42
   const acuteStartDate = getStartOfDaysAgoUTC(timezone, 6)
   const chronicStartDate = getStartOfDaysAgoUTC(timezone, 41)
+  // Local midnights, as a clock change makes a week an hour longer or shorter
+  const weekStarts = [41, 34, 27, 20, 13, 6].map((daysAgo) =>
+    getStartOfDaysAgoUTC(timezone, daysAgo)
+  )
   const unionStartDate = startDate < chronicStartDate ? startDate : chronicStartDate
 
-  // Single lean query covering period, acute (7d), and chronic (42d) windows in parallel with
-  // the 28-day history check.
-  const [unionWorkouts, historyCount] = await Promise.all([
-    workoutRepository.getForUser(userId, {
-      startDate: allTime ? undefined : unionStartDate,
-      // A workout entered without a time sits at noon of its day, also before noon.
-      endDate: getEndOfDayUTC(timezone, now),
-      tags,
-      includeDuplicates: false,
-      where: sportTypeFilter(sport),
-      select: {
-        date: true,
-        durationSec: true,
-        distanceMeters: true,
-        ...WORKOUT_LOAD_SELECT
-      }
-    }),
-    // The ratio compares a week with six; below four recorded weeks it only shows the start.
-    workoutRepository.count(userId, {
-      endDate: subDays(now, 28),
-      tags,
-      where: sportTypeFilter(sport)
-    })
-  ])
+  // Single lean query covering period, acute (7d), and chronic (42d) windows.
+  const unionWorkouts = await workoutRepository.getForUser(userId, {
+    startDate: allTime ? undefined : unionStartDate,
+    // A workout entered without a time sits at noon of its day, also before noon.
+    endDate: getEndOfDayUTC(timezone, now),
+    tags,
+    includeDuplicates: false,
+    where: sportTypeFilter(sport),
+    select: {
+      date: true,
+      durationSec: true,
+      distanceMeters: true,
+      ...WORKOUT_LOAD_SELECT
+    }
+  })
 
   let totalDuration = 0
   let totalDistance = 0
   const periodWorkouts: typeof unionWorkouts = []
   let workoutCount = 0
+  const recordedWeeks = new Set<number>()
   let acuteStressSum = 0
   let chronicStressSum = 0
 
@@ -159,6 +154,7 @@ export default defineEventHandler(async (event) => {
     }
     if (workoutDate >= chronicStartDate) {
       chronicStressSum += stress
+      recordedWeeks.add(weekStarts.filter((start) => workoutDate >= start).length)
     }
   }
 
@@ -172,7 +168,8 @@ export default defineEventHandler(async (event) => {
 
   const acuteLoad = acuteStressSum / 7
   const chronicLoad = chronicStressSum / 42
-  const hasEnoughHistory = historyCount > 0
+  // The ratio compares a week with six; below four recorded weeks it only shows the start.
+  const hasEnoughHistory = recordedWeeks.size >= 4
 
   const workloadRatio = chronicLoad > 0 ? acuteLoad / chronicLoad : 0
 

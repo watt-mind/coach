@@ -4,7 +4,8 @@ import {
   buildWellnessEventOverlays,
   formatWellnessEventsForPrompt,
   getActiveWellnessEventsForDate,
-  getWellnessEventOverlaysForUser
+  getWellnessEventOverlaysForUser,
+  hasOutdatedEvent
 } from '../../../../../server/utils/services/wellnessEventService'
 
 vi.mock('../../../../../server/utils/db', () => ({
@@ -178,4 +179,18 @@ describe('logged events in the prompts', () => {
       description: 'Fever since Monday'
     })
   })
+})
+
+it('keeps an event that a tag imported meanwhile says too, and misses one that is gone', () => {
+  const date = new Date('2026-03-05T00:00:00Z')
+  const calendarNotes = [{ id: 'n', title: 'Flu', category: 'SICK', startDate: date }]
+  const read = buildWellnessEventOverlays({ calendarNotes })
+  const tagged = buildWellnessEventOverlays({
+    calendarNotes,
+    wellnessEntries: [{ id: 'w', date, tags: 'Sick' }]
+  })
+
+  expect(tagged.map(({ source }) => source)).toEqual(['wellness_tag'])
+  expect(hasOutdatedEvent(read, tagged)).toBe(false)
+  expect(hasOutdatedEvent(read, [])).toBe(true)
 })

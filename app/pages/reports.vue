@@ -342,6 +342,7 @@
 <script setup lang="ts">
   import { useEnumLabel } from '~/composables/useEnumLabel'
   import { useTranslate } from '@tolgee/vue'
+  import { createRepeatable } from '~/utils/repeatable-create'
 
   const { enumLabel } = useEnumLabel()
 
@@ -467,12 +468,15 @@
   }
 
   const startingCustomReport = ref(false)
+  const sendCustomReport = createRepeatable()
 
   const handleCustomReport = async (config: any) => {
     if (startingCustomReport.value) return
     startingCustomReport.value = true
     try {
-      const reportId = await reportStore.generateReport('CUSTOM', config)
+      const reportId = await sendCustomReport(JSON.stringify(config), (requestId) =>
+        reportStore.generateReport('CUSTOM', config, requestId)
+      )
       showConfigModal.value = false
       navigateTo(`/report/${reportId}`)
     } catch (error) {

@@ -209,7 +209,11 @@ export async function isSameRecording(
 ): Promise<boolean> {
   const stored = await workoutStreamRepository.findByWorkoutIdOrThrow(workout.id)
   const streams = extractFitStreams(records)
-  const meta = (stored?.extrasMeta ?? null) as {
+  // A row without any samples does not count as a stream, but its meta names the sport.
+  const extrasMeta = stored
+    ? stored.extrasMeta
+    : (await workoutStreamRepository.findExtrasMetaByWorkoutIds([workout.id])).get(workout.id)
+  const meta = (extrasMeta ?? null) as {
     recordsStart?: string | null
     sessionSummary?: { sport?: string | null } | null
   } | null

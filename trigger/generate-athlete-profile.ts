@@ -468,22 +468,26 @@ export const athleteProfileSchema = {
 
 /**
  * The schema without what there is no data to judge: nutrition for an athlete without enough logged
- * food, HR/power alignment for one without a workout that recorded both.
+ * food, recovery for one without wellness data or check-ins, HR/power alignment for one without a
+ * workout that recorded both.
  */
-function profileSchemaFor(has: { nutrition: boolean; hrAndPower: boolean }) {
-  if (has.nutrition && has.hrAndPower) return athleteProfileSchema
+function profileSchemaFor(has: { nutrition: boolean; recovery: boolean; hrAndPower: boolean }) {
+  if (has.nutrition && has.recovery && has.hrAndPower) return athleteProfileSchema
   const {
     nutrition_profile,
+    recovery_profile,
     athlete_scores: scores,
     ...properties
   } = athleteProfileSchema.properties
   const isAsked = (key: string) =>
     (has.nutrition || !key.startsWith('nutrition_compliance')) &&
+    (has.recovery || !key.startsWith('recovery_capacity')) &&
     (has.hrAndPower || !key.startsWith('hr_power_alignment'))
   return {
     ...athleteProfileSchema,
     properties: {
       ...properties,
+      ...(has.recovery && { recovery_profile }),
       ...(has.nutrition && { nutrition_profile }),
       athlete_scores: {
         ...scores,
@@ -872,6 +876,17 @@ Plan Summary: ${planData.weekSummary || 'N/A'}
       logger.log('Check-ins Summary for Profile Prompt', { checkinChars: checkinHistory.length })
     }
 
+    const hasRecoveryEvidence =
+      !!checkinHistory ||
+      recentWellness.some(
+        (w) =>
+          w.recoveryScore != null ||
+          w.hrv ||
+          w.hrvSdnn ||
+          toSleepHours(w.sleepHours, w.sleepSecs) != null ||
+          w.aiAnalysisJson
+      )
+
     // Calculate training stats
     const totalTSS = recentWorkouts.reduce((sum, w) => sum + getStressScore(w), 0)
     const avgWorkoutDuration =
@@ -927,7 +942,7 @@ RECENT TRAINING DETAILS (Last 20 sessions):
 ${buildWorkoutSummary(await correctWorkoutLoads(userId, recentWorkouts), timezone, user?.distanceUnits, user?.temperatureUnits)}
 
 RECOVERY METRICS:
-${wellnessSummary}${wellnessAnalysisSummary}
+${hasRecoveryEvidence ? `${wellnessSummary}${wellnessAnalysisSummary}` : 'No recovery data. Do not assess or score recovery.'}
 
 NUTRITION (Last 7 days, logged/goal; today may be incomplete):
 ${nutritionSummary}
@@ -961,8 +976,7 @@ Create a comprehensive athlete profile that synthesizes all this data. This prof
 Focus on:
 - Current fitness state (not historical achievements, but current capability)
 - Training patterns and how the athlete responds to different stimuli
-- Recovery patterns and how well they handle training load
-- Recent performance trends from workout analysis
+${hasRecoveryEvidence ? '- Recovery patterns and how well they handle training load\n' : ''}- Recent performance trends from workout analysis
 - Key themes from recent recommendations
 - **Current goals and their feasibility** given the athlete's current state
 - **Current Plan Adherence**: How well is the athlete following the current plan? Are they meeting TSS targets?
@@ -972,12 +986,15 @@ Focus on:
 
 Finally, provide **Athlete Profile Scores** (1-10 scale for tracking long-term development):
 - **Current Fitness**: Overall fitness level based on recent training, FTP, and performance
-- **Recovery Capacity**: How well they recover from training stress (HRV rMSSD, sleep, subjective metrics)
 ${
-  hasNutritionEvidence
-    ? '- **Nutrition Compliance**: Overall nutrition quality and adherence, based on the logged days only\n'
+  hasRecoveryEvidence
+    ? '- **Recovery Capacity**: How well they recover from training stress (HRV rMSSD, sleep, subjective metrics)\n'
     : ''
-}- **Training Consistency**: Adherence to training plans and consistency over time
+}${
+      hasNutritionEvidence
+        ? '- **Nutrition Compliance**: Overall nutrition quality and adherence, based on the logged days only\n'
+        : ''
+    }- **Training Consistency**: Adherence to training plans and consistency over time
 ${
   hasHrAndPower
     ? `- **HR/Power Alignment**: How well do power and HR zones match? (Critical for mixed-sport athletes).
@@ -1002,6 +1019,7 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
     // Generate structured profile
     const profileSchema = profileSchemaFor({
       nutrition: hasNutritionEvidence,
+      recovery: hasRecoveryEvidence,
       hrAndPower: hasHrAndPower
     })
     const generateProfile = () =>
@@ -1065,7 +1083,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
         },
         data: {
           currentFitnessScore: profileJson.athlete_scores?.current_fitness,
-          recoveryCapacityScore: profileJson.athlete_scores?.recovery_capacity,
+          recoveryCapacityScore: hasRecoveryEvidence
+            ? profileJson.athlete_scores?.recovery_capacity
+            : null,
           nutritionComplianceScore: hasNutritionEvidence
             ? profileJson.athlete_scores?.nutrition_compliance
             : null,
@@ -1073,8 +1093,9 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
           // What this profile leaves out must not stay behind from the one before.
           currentFitnessExplanation:
             profileJson.athlete_scores?.current_fitness_explanation ?? null,
-          recoveryCapacityExplanation:
-            profileJson.athlete_scores?.recovery_capacity_explanation ?? null,
+          recoveryCapacityExplanation: hasRecoveryEvidence
+            ? (profileJson.athlete_scores?.recovery_capacity_explanation ?? null)
+            : null,
           nutritionComplianceExplanation: hasNutritionEvidence
             ? (profileJson.athlete_scores?.nutrition_compliance_explanation ?? null)
             : null,
@@ -1088,9 +1109,10 @@ Maintain your **${aiSettings.aiPersona}** persona throughout.`
             : null,
           currentFitnessExplanationJson:
             (profileJson.athlete_scores?.current_fitness_explanation_json as any) ?? Prisma.DbNull,
-          recoveryCapacityExplanationJson:
-            (profileJson.athlete_scores?.recovery_capacity_explanation_json as any) ??
-            Prisma.DbNull,
+          recoveryCapacityExplanationJson: hasRecoveryEvidence
+            ? ((profileJson.athlete_scores?.recovery_capacity_explanation_json as any) ??
+              Prisma.DbNull)
+            : Prisma.DbNull,
           nutritionComplianceExplanationJson: hasNutritionEvidence
             ? ((profileJson.athlete_scores?.nutrition_compliance_explanation_json as any) ??
               Prisma.DbNull)

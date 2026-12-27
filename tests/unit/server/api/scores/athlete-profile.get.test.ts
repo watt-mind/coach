@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { prisma } from '../../../../../server/utils/db'
-import { dispatchTask } from '../../../../../server/utils/task-dispatcher'
+import { dispatchTask, getTaskRun } from '../../../../../server/utils/task-dispatcher'
 
 import { requireAuth } from '../../../../../server/utils/auth-guard'
 
@@ -45,8 +45,10 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
-vi.mock('../../../../../server/utils/task-dispatcher', () => ({
-  dispatchTask: vi.fn()
+vi.mock('../../../../../server/utils/task-dispatcher', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../server/utils/task-dispatcher')>()),
+  dispatchTask: vi.fn(),
+  getTaskRun: vi.fn()
 }))
 
 const getHandler = async () => {
@@ -62,6 +64,7 @@ describe('GET /api/scores/athlete-profile', () => {
     vi.mocked(prisma.report.findFirst).mockResolvedValue(null as any)
     vi.mocked(prisma.workout.findFirst).mockResolvedValue(null as any)
     vi.mocked(dispatchTask).mockResolvedValue({ id: 'run-1' } as any)
+    vi.mocked(getTaskRun).mockResolvedValue({ status: 'QUEUED' } as any)
     vi.mocked(prisma.user.update).mockResolvedValue({ id: 'user-1' } as any)
   })
 
@@ -132,6 +135,42 @@ describe('GET /api/scores/athlete-profile', () => {
     )
     expect(result.personalBests).toEqual(initialUser.personalBests)
     expect(result.personalBestsPending).toBe(true)
+  })
+
+  it.each([
+    ['FAILED', { personalBestsPending: false, personalBestsFailed: true, personalBests: [] }],
+    [
+      'COMPLETED',
+      { personalBestsPending: false, personalBestsFailed: false, personalBests: [{ id: 'pb-1' }] }
+    ]
+  ])('does not wait for an earlier rebuild that is %s', async (status, expected) => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: null,
+      personalBests: []
+    } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ id: 'workout-old' } as any)
+    vi.mocked(getTaskRun).mockResolvedValue({ status } as any)
+    vi.mocked(prisma.personalBest.findMany).mockResolvedValue([{ id: 'pb-1', type: 'X' }] as any)
+
+    const handler = await getHandler()
+    expect(await handler({} as any)).toMatchObject(expected)
+  })
+
+  it('reports a rebuild that could not be queued as failed, not as pending', async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: 'user-1',
+      personalBestsBackfilledAt: null,
+      personalBests: []
+    } as any)
+    vi.mocked(prisma.workout.findFirst).mockResolvedValue({ id: 'workout-old' } as any)
+    vi.mocked(dispatchTask).mockRejectedValue(new Error('queue down'))
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+
+    const handler = await getHandler()
+    const result = await handler({} as any)
+
+    expect(result).toMatchObject({ personalBestsPending: false, personalBestsFailed: true })
   })
 
   it('leaves the backfill open and does not enqueue a job for an account without workouts', async () => {

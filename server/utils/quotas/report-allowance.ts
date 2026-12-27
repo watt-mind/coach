@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Prisma } from '@prisma/client'
 import { prisma } from '../db'
 import { findActiveRunTags } from '../task-dispatcher'
@@ -75,23 +76,58 @@ async function countReservedReports(
   return ids.filter((id) => !free.has(id)).length
 }
 
+/** The id of the report that a request with this ID creates, for each try after a failed one. */
+function requestedReportId(userId: string, requestId: string, attempt: number) {
+  const hash = createHash('sha256').update(`${userId}:${requestId}:${attempt}`).digest('hex')
+  return [
+    hash.slice(0, 8),
+    hash.slice(8, 12),
+    `5${hash.slice(13, 16)}`,
+    `a${hash.slice(17, 20)}`,
+    hash.slice(20, 32)
+  ].join('-')
+}
+
+/**
+ * The report that an earlier request with the same ID has created, or else the id for a new one. A
+ * failed report doesn't count: the athlete asks for another try.
+ */
+export async function findRequestedReport(
+  userId: string,
+  requestId: string,
+  db: Pick<Prisma.TransactionClient, 'report'> = prisma
+) {
+  for (let attempt = 0; ; attempt++) {
+    const id = requestedReportId(userId, requestId, attempt)
+    const report = await db.report.findUnique({ where: { id } })
+    if (report?.status !== 'FAILED') return { id, report }
+  }
+}
+
 /**
  * Creates a report that holds one unit of the allowance until it is finished or failed. Throws the
- * quota error when the usage and the unfinished reports leave no room for another one.
+ * quota error when the usage and the unfinished reports leave no room for another one. With a
+ * `requestId` a repeated request gets the report of the first one, marked as `repeated`.
  */
 export async function createReportWithinAllowance(
   data: Prisma.ReportUncheckedCreateInput,
   operation: ReportQuotaOperation,
   check: (options: QuotaCheckOptions) => Promise<unknown> = (options) =>
-    checkQuota(data.userId, operation, options)
+    checkQuota(data.userId, operation, options),
+  requestId?: string | null
 ) {
   const lostIds = await findLostReports(data.userId, operation)
   return prisma.$transaction(async (tx) => {
     // Makes concurrent requests see each other's reports, without blocking inserts of rows that
     // reference the user.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${data.userId} FOR NO KEY UPDATE`
+    const requested = requestId ? await findRequestedReport(data.userId, requestId, tx) : null
+    if (requested?.report) return { ...requested.report, repeated: true }
     const reserved = await countReservedReports(tx, data.userId, operation, lostIds)
     await check({ client: tx, reserved })
-    return tx.report.create({ data })
+    const report = await tx.report.create({
+      data: requested ? { ...data, id: requested.id } : data
+    })
+    return { ...report, repeated: false }
   })
 }

@@ -56,7 +56,13 @@ describe('planned workout linking', () => {
     async function move(
       to: string,
       plan: object,
-      { rawJson = null as object | null, legs = 0, start = from, timezone = 'Europe/Budapest' }
+      {
+        rawJson = null as object | null,
+        rawJsonBefore = undefined as object | undefined,
+        legs = 0,
+        start = from,
+        timezone = 'Europe/Budapest'
+      }
     ) {
       const tx = {
         $queryRaw: vi.fn(async () => []),
@@ -76,7 +82,14 @@ describe('planned workout linking', () => {
         plannedWorkout: { update: vi.fn() },
         planAdherence: { deleteMany: vi.fn() }
       }
-      const unlinked = await unlinkMovedWorkout(tx as any, 'user-1', 'workout-1', start, timezone)
+      const unlinked = await unlinkMovedWorkout(
+        tx as any,
+        'user-1',
+        'workout-1',
+        start,
+        timezone,
+        rawJsonBefore
+      )
       return { tx, unlinked }
     }
 
@@ -111,6 +124,17 @@ describe('planned workout linking', () => {
         '2026-04-17T05:50:00Z',
         day('2026-04-16', 'RACE_A'),
         { rawJson: { start_date_local: '2026-04-16T19:41:08' } }
+      ],
+      [
+        // 16:00 in Honolulu, first imported as if the venue were in UTC
+        'is a race whose venue time zone the provider corrected',
+        '2026-04-17T02:00:00Z',
+        day('2026-04-16', 'RACE_A'),
+        {
+          start: new Date('2026-04-16T16:00:00Z'),
+          rawJsonBefore: { startTimeOffsetInSeconds: 0 },
+          rawJson: { startTimeOffsetInSeconds: -36000 }
+        }
       ]
     ])('keeps the link when it %s', async (_name, to, plan, options) => {
       const { tx, unlinked } = await move(to, plan, options)

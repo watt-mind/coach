@@ -33,6 +33,9 @@ function refuseRecommendation(result: { error: string; code?: 'not_found' | 'con
   return refuseWrite(result)
 }
 
+export const RECOMMENDATION_UPDATED_MESSAGE =
+  'This recommendation was updated after you opened it. Check the new version first.'
+
 class WorkoutChangedError extends Error {}
 class RecommendationChangedError extends Error {}
 
@@ -387,9 +390,7 @@ export async function completeProfileRecommendation(
         displayedGeneratedAt !== undefined &&
         new Date(displayedGeneratedAt).getTime() !== rec.generatedAt.getTime()
       ) {
-        throw new RecommendationChangedError(
-          'This recommendation was updated after you opened it. Check the new version before you complete it.'
-        )
+        throw new RecommendationChangedError(RECOMMENDATION_UPDATED_MESSAGE)
       }
 
       await tx.$queryRaw`SELECT "id" FROM "SportSettings" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`

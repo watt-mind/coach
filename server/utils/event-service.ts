@@ -44,13 +44,12 @@ async function lockWorkoutOfRace(
 
 /** `raceDays` are those of the event itself, which are fueled for it also without a workout. */
 async function calendarChanged(userId: string, workoutDays: Date[], raceDays: Date[]) {
-  if (workoutDays.length > 0) {
-    await publishActivityEvent(userId, {
-      scope: 'calendar',
-      entityType: 'planned_workout',
-      reason: 'updated'
-    })
-  }
+  // Also without a workout on the calendar: countdowns and open sessions show the race
+  await publishActivityEvent(userId, {
+    scope: 'calendar',
+    entityType: 'bulk',
+    reason: 'bulk_changed'
+  })
   await refreshStoredFuelingPlans(userId, [...workoutDays, ...raceDays], 'EventChange')
 }
 

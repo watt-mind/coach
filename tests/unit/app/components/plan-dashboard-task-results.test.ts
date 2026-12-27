@@ -307,6 +307,21 @@ describe('generating a whole week and late answers', () => {
       .map(([url]) => String(url).match(/planned\/(.+)\/generate-structure/)?.[1])
       .filter(Boolean)
 
+  it('loads the independent sessions again after the week was generated', async () => {
+    let rows = [session('old')]
+    const request = vi.fn(async (url: string) => (url === '/api/planned-workouts' ? rows : []))
+    const { wrapper, vm } = await open([week('a')], request)
+    vm.showIndependentWorkouts = true
+    await wrapper.vm.$nextTick()
+    await new Promise((resolve) => setTimeout(resolve))
+
+    rows = [session('old'), session('kept')]
+    await completed.get('generate-weekly-plan')!({ output: { success: true } })
+    await new Promise((resolve) => setTimeout(resolve))
+
+    expect(vm.visibleWorkouts.map((w: any) => w.id)).toEqual(['old', 'kept'])
+  })
+
   it('asks only for sessions whose row offers it', async () => {
     const request = vi.fn().mockResolvedValue([])
     const { vm } = await open(

@@ -243,7 +243,7 @@
   "recommendation_no_changes": "Geen voorgestelde wijzigingen gevonden.",
   "recommendation_threshold_changed": "Deze drempelwaarde is veranderd sinds de aanbeveling is gemaakt, dus je huidige waarde is behouden.",
   "recommendation_outdated": "Dit advies is verouderd. Bekijk de nieuwste aanbeveling voordat je je plan wijzigt.",
-  "recommendation_updated": "Deze aanbeveling is bijgewerkt nadat je haar had geopend. Bekijk de nieuwe versie voordat je haar afrondt.",
+  "recommendation_updated": "Deze aanbeveling is bijgewerkt nadat je haar had geopend. Bekijk eerst de nieuwe versie.",
   "recommendation_profile_gone": "Het sportprofiel van deze aanbeveling bestaat niet meer, dus er is niets gewijzigd.",
   "recommendation_other_sport_power": "Deze waarde komt van het vermogen bij een andere sport, dat niet te vergelijken is met je FTP op de fiets, dus er is niets gewijzigd. Je kunt deze aanbeveling negeren.",
   "recommendation_sport_missing": "Deze aanbeveling noemt geen sport, dus er kon geen training worden gemaakt.",

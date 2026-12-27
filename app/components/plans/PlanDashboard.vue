@@ -823,6 +823,7 @@
 
   onTaskFailed('generate-weekly-plan', async (run) => {
     emit('refresh')
+    void fetchIndependentWorkouts()
     generatingWorkouts.value = false
     toast.add({
       title: t.value('dashboard_plan_failed'),
@@ -834,6 +835,7 @@
 
   onTaskCompleted('adapt-training-plan', async (run) => {
     emit('refresh')
+    void fetchIndependentWorkouts()
 
     adapting.value = null
 
@@ -850,6 +852,7 @@
 
   onTaskCompleted('generate-weekly-plan', async (run) => {
     emit('refresh')
+    void fetchIndependentWorkouts()
 
     generatingWorkouts.value = false
 

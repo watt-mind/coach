@@ -188,7 +188,9 @@ export async function sendWorkoutToGarmin(
         garminUserId: integration.externalUserId,
         date: workout.date,
         attempts: 0,
-        error: null
+        error: null,
+        // Thresholds that change while Garmin answers are newer than what was sent
+        updatedAt: context.readAt
       }
       return prisma.garminSentWorkout.upsert({
         where: { plannedWorkoutId: workout.id },
@@ -347,7 +349,12 @@ async function followWorkout(
   }
   await prisma.garminSentWorkout.update({
     where: { id: sent.id },
-    data: { workoutUpdatedAt: loaded.context.workout.updatedAt, attempts: 0, error: null }
+    data: {
+      workoutUpdatedAt: loaded.context.workout.updatedAt,
+      attempts: 0,
+      error: null,
+      updatedAt: loaded.context.readAt
+    }
   })
   return 'unchanged'
 }
@@ -387,9 +394,18 @@ async function adoptSentWorkouts(firstOpenDay: Date) {
 }
 
 /**
+ * When the thresholds of an athlete can have changed for the last time. Garmin has relative targets
+ * in watts and beats, so they follow new thresholds. A look at a workout sends it only when its
+ * content is different now.
+ */
+function settingsChangedAt(user: { updatedAt: Date; sportSettings: { updatedAt: Date }[] }) {
+  return new Date(Math.max(...[user, ...user.sportSettings].map((row) => row.updatedAt.getTime())))
+}
+
+/**
  * Updates the workouts that athletes sent to Garmin and that were changed, moved, skipped or
- * deleted since. A skipped one comes back when the skip is undone. Past and completed workouts stay
- * as they were on the watch.
+ * deleted since, or whose thresholds were changed. A skipped one comes back when the skip is undone.
+ * Past and completed workouts stay as they were on the watch.
  */
 export async function syncSentGarminWorkouts(now = new Date()) {
   const result = { updated: 0, removed: 0, failed: 0 }
@@ -412,7 +428,15 @@ export async function syncSentGarminWorkouts(now = new Date()) {
     }),
     prisma.integration.findMany({
       where: { provider: 'garmin', userId: { in: sentWorkouts.map((sent) => sent.userId) } },
-      include: { user: { select: { timezone: true } } }
+      include: {
+        user: {
+          select: {
+            timezone: true,
+            updatedAt: true,
+            sportSettings: { select: { updatedAt: true } }
+          }
+        }
+      }
     })
   ])
   const workoutById = new Map(workouts.map((workout) => [workout.id, workout]))
@@ -434,7 +458,10 @@ export async function syncSentGarminWorkouts(now = new Date()) {
       if (isCompletedPlannedWorkout(workout)) continue
       const isSameDay =
         workout.date.toISOString().slice(0, 10) === sent.date.toISOString().slice(0, 10)
-      if (isSameDay && workout.updatedAt <= sent.workoutUpdatedAt) continue
+      const isSeen =
+        workout.updatedAt <= sent.workoutUpdatedAt &&
+        settingsChangedAt(integration.user) <= sent.updatedAt
+      if (isSameDay && isSeen) continue
     }
     const changedSinceFailure = workout && workout.updatedAt > sent.updatedAt
     const isResting =
@@ -456,6 +483,8 @@ export async function syncSentGarminWorkouts(now = new Date()) {
         where: { id: sent.id },
         data: {
           attempts: changedSinceFailure ? 1 : sent.attempts + 1,
+          // This write also hides new thresholds, which still have to arrive.
+          workoutUpdatedAt: NEVER,
           error: String(error?.message || error).slice(0, 1000)
         }
       })

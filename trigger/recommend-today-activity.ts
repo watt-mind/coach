@@ -68,7 +68,11 @@ import {
   emailNewRecommendation,
   getDecisionLabel
 } from '../server/utils/daily-recommendation-email'
-import { createUserNotification, notificationEventId } from '../server/utils/notifications'
+import {
+  createUserNotification,
+  notificationEventId,
+  updateUnreadNotification
+} from '../server/utils/notifications'
 import { sendExpoPushToUser } from '../server/utils/expo-push'
 import { bodyMetricResolver } from '../server/utils/services/bodyMetricResolver'
 import {
@@ -263,6 +267,16 @@ async function wasNotifiedToday(userId: string, today: Date, recommendationId: s
   }))
 }
 
+/** Whether no newer advice for the day has finished before this one. */
+async function isLatestAdvice(userId: string, today: Date, recommendationId: string) {
+  const latest = await prisma.activityRecommendation.findFirst({
+    where: { userId, date: today, status: 'COMPLETED' },
+    orderBy: { createdAt: 'desc' },
+    select: { id: true }
+  })
+  return latest?.id === recommendationId
+}
+
 export async function runRecommendTodayActivity(
   payload: {
     userId: string
@@ -430,40 +444,53 @@ export async function runRecommendTodayActivity(
         } catch (error) {
           logger.warn('Failed to look for data that arrived during the run', { userId, error })
         }
+      }
 
-        // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
-        const { ready: pushTitle, label: pushBody } = dailyRecommendationCopy(
-          dailyRecommendationLocale(user),
-          decisionLabel
-        )
-        try {
-          if (!(await wasNotifiedToday(userId, today, recommendation.id))) {
-            const notification = await createUserNotification(
-              userId,
-              {
-                title: pushTitle,
-                message: pushBody,
-                icon: 'i-lucide-zap',
-                link: '/today'
-              },
-              recommendationEvent(today)
-            )
-            await sendExpoPushToUser(userId, {
-              title: pushTitle,
-              body: pushBody,
-              type: 'RECOMMENDATION_READY',
-              path: '/today',
-              notificationId: notification.id,
-              extra: { recommendationId: recommendation.id }
+      // Inbox + Expo push for AUTOMATIC daily recommendations (companion app)
+      const {
+        ready: title,
+        label,
+        lang
+      } = dailyRecommendationCopy(dailyRecommendationLocale(user), decisionLabel)
+      const day = new Intl.DateTimeFormat(lang, {
+        timeZone: 'UTC',
+        month: 'long',
+        day: 'numeric'
+      }).format(today)
+      const notice = {
+        title,
+        // Its link opens the advice of the day on which it is read.
+        message: `${day}: ${label}`,
+        icon: 'i-lucide-zap',
+        link: '/today'
+      }
+      const event = recommendationEvent(today)
+      try {
+        const isNew =
+          source === 'AUTOMATIC' && !(await wasNotifiedToday(userId, today, recommendation.id))
+        const notification = isNew
+          ? await createUserNotification(userId, notice, event).catch((error) => {
+              if (error?.code === 'P2002') return null
+              throw error
             })
-          }
-        } catch (pushError) {
-          if ((pushError as { code?: string })?.code !== 'P2002')
-            logger.warn('Failed to notify mobile about recommendation', {
-              recommendationId: recommendation.id,
-              error: pushError
-            })
+          : null
+        if (notification) {
+          await sendExpoPushToUser(userId, {
+            title,
+            body: label,
+            type: 'RECOMMENDATION_READY',
+            path: '/today',
+            notificationId: notification.id,
+            extra: { recommendationId: recommendation.id }
+          })
+        } else if (await isLatestAdvice(userId, today, recommendation.id)) {
+          await updateUnreadNotification(userId, event, notice)
         }
+      } catch (error) {
+        logger.warn('Failed to notify about recommendation', {
+          recommendationId: recommendation.id,
+          error
+        })
       }
 
       await emailNewRecommendation({

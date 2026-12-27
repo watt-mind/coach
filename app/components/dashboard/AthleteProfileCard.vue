@@ -1210,49 +1210,47 @@
     return null
   }
 
+  /** The day of the reading that the card shows for this metric. */
+  function getReadingDay(key: string) {
+    const profile = userStore.profile
+    const date =
+      key === 'sleep'
+        ? profile?.recentSleepDate
+        : key === 'bodyFat'
+          ? profile?.recentBodyFatDate
+          : profile?.latestWellnessDate
+    return date ? new Date(date).toISOString().slice(0, 10) : null
+  }
+
   function getHistoryForKey(key: string) {
-    if (!wellnessHistory.value.length) return []
+    // The shown reading is compared with the days before it, not with itself.
+    const day = getReadingDay(key)
+    const history = day
+      ? wellnessHistory.value.filter((d: any) => d.date < day)
+      : wellnessHistory.value
+    if (!history.length) return []
     if (key === 'sleep')
-      return wellnessHistory.value
-        .map((d: any) => withSleepHours(d).sleepHours)
-        .filter((v: any) => v != null)
-    if (key === 'hrv')
-      return wellnessHistory.value.map((d: any) => d.hrv).filter((v: any) => v != null)
-    if (key === 'rhr')
-      return wellnessHistory.value.map((d: any) => d.restingHr).filter((v: any) => v != null)
-    if (key === 'bodyFat')
-      return wellnessHistory.value.map((d: any) => d.bodyFat).filter((v: any) => v != null)
+      return history.map((d: any) => withSleepHours(d).sleepHours).filter((v: any) => v != null)
+    if (key === 'hrv') return history.map((d: any) => d.hrv).filter((v: any) => v != null)
+    if (key === 'rhr') return history.map((d: any) => d.restingHr).filter((v: any) => v != null)
+    if (key === 'bodyFat') return history.map((d: any) => d.bodyFat).filter((v: any) => v != null)
     if (key === 'recovery')
-      return wellnessHistory.value.map((d: any) => d.recoveryScore).filter((v: any) => v != null)
+      return history.map((d: any) => d.recoveryScore).filter((v: any) => v != null)
     if (key === 'readiness')
-      return wellnessHistory.value
+      return history
         .filter((d: any) => d.readiness != null)
         .map((d: any) => readinessPercent(d.readiness, d))
-    if (key === 'fatigue')
-      return wellnessHistory.value.map((d: any) => d.fatigue).filter((v: any) => v != null)
+    if (key === 'fatigue') return history.map((d: any) => d.fatigue).filter((v: any) => v != null)
     if (key === 'stress')
-      return wellnessHistory.value
-        .map((d: any) => normalizeStressScore(d.stress))
-        .filter((v: any) => v != null)
-    if (key === 'mood')
-      return wellnessHistory.value.map((d: any) => d.mood).filter((v: any) => v != null)
-    if (key === 'spO2')
-      return wellnessHistory.value.map((d: any) => d.spO2).filter((v: any) => v != null)
+      return history.map((d: any) => normalizeStressScore(d.stress)).filter((v: any) => v != null)
+    if (key === 'mood') return history.map((d: any) => d.mood).filter((v: any) => v != null)
+    if (key === 'spO2') return history.map((d: any) => d.spO2).filter((v: any) => v != null)
     if (key === 'bloodPressure')
-      return wellnessHistory.value.map((d: any) => d.systolic).filter((v: any) => v != null)
+      return history.map((d: any) => d.systolic).filter((v: any) => v != null)
     if (key === 'respiration')
-      return wellnessHistory.value.map((d: any) => d.respiration).filter((v: any) => v != null)
-    if (key === 'skinTemp')
-      return wellnessHistory.value.map((d: any) => d.skinTemp).filter((v: any) => v != null)
-    if (key === 'vo2max') {
-      // The reading shown is that of the latest wellness day; it is compared with the days before.
-      const latest = userStore.profile?.latestWellnessDate
-      const currentDay = latest ? new Date(latest).toISOString().slice(0, 10) : null
-      return wellnessHistory.value
-        .filter((d: any) => d.date !== currentDay)
-        .map((d: any) => d.vo2max)
-        .filter((v: any) => v != null)
-    }
+      return history.map((d: any) => d.respiration).filter((v: any) => v != null)
+    if (key === 'skinTemp') return history.map((d: any) => d.skinTemp).filter((v: any) => v != null)
+    if (key === 'vo2max') return history.map((d: any) => d.vo2max).filter((v: any) => v != null)
     return []
   }
 

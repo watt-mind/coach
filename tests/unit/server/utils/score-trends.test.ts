@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { keepCurrentTrends } from '../../../../server/utils/score-trends'
+import { fingerprintWorkouts, keepCurrentTrends } from '../../../../server/utils/score-trends'
 import { workoutRepository } from '../../../../server/utils/repositories/workoutRepository'
 
 vi.mock('../../../../server/utils/repositories/workoutRepository', () => ({
@@ -26,5 +26,32 @@ describe('keepCurrentTrends', () => {
     await expect(
       keepCurrentTrends('user-1', 'UTC', [trend(7, 6), trend(30, 9), trend(7, 8, 'nutrition')])
     ).resolves.toEqual([trend(7, 6)])
+  })
+
+  it('leaves out explanations of a workout that was changed since, not for a new one', async () => {
+    const ride = {
+      date: new Date(),
+      title: 'Tempo',
+      type: 'Ride',
+      durationSec: 3600,
+      overallScore: 6
+    }
+    const explained = {
+      ...trend(7, 6),
+      analysisData: { workoutFingerprints: fingerprintWorkouts([ride]) }
+    }
+    const keep = (workouts: any[], timezone = 'UTC') => {
+      vi.mocked(workoutRepository.getForUser).mockResolvedValue(workouts)
+      return keepCurrentTrends('user-1', timezone, [explained])
+    }
+
+    await expect(keep([ride])).resolves.toEqual([explained])
+    // Their local day differs from the UTC one at any time of the day in one of these two
+    for (const zone of ['Pacific/Kiritimati', 'Etc/GMT+12']) {
+      await expect(keep([ride], zone)).resolves.toEqual([explained])
+    }
+    await expect(keep([{ ...ride, title: 'New' }, ride])).resolves.toEqual([explained])
+    await expect(keep([{ ...ride, title: 'Easy' }])).resolves.toEqual([])
+    await expect(keep([{ ...ride, rpe: 9 }])).resolves.toEqual([])
   })
 })

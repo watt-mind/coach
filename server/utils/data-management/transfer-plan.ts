@@ -112,6 +112,8 @@ export interface TransferTable {
   section: TransferSection
   label: string
   where: (ctx: WhereCtx) => Record<string, unknown>
+  /** The rows that `--replace` deletes, where others can share what `where` selects. */
+  deleteWhere?: (ctx: WhereCtx) => Record<string, unknown>
   /** Columns holding the source user's id; remapped to the target user. Default `['userId']`. */
   userFields?: string[]
   /** Columns forced to null before insert (globally unique tokens, foreign refs we never carry). */
@@ -143,6 +145,12 @@ const between = (field: string, range: DateRange): Record<string, unknown> => {
   if (range.to) clause.lte = range.to
   return Object.keys(clause).length ? { [field]: clause } : {}
 }
+
+/** Rooms that nobody else is in. */
+const soloRooms = ({ userId, range }: WhereCtx) => ({
+  users: { some: { userId }, every: { userId } },
+  ...between('createdAt', range)
+})
 
 /**
  * Profile columns copied onto the existing target user.
@@ -489,6 +497,7 @@ export const TRANSFER_TABLES: TransferTable[] = [
       users: { some: { userId } },
       ...between('createdAt', range)
     }),
+    deleteWhere: soloRooms,
     userFields: [],
     deleteViaRelation: true
   },
@@ -497,6 +506,11 @@ export const TRANSFER_TABLES: TransferTable[] = [
     section: 'chat',
     label: 'Chat participants',
     where: ({ userId, range }) => ({ userId, room: between('createdAt', range) }),
+    // The others go with their rooms, which are found by them.
+    deleteWhere: ({ userId, range }) => ({
+      userId,
+      room: { users: { some: { userId: { not: userId } } }, ...between('createdAt', range) }
+    }),
     refs: [{ field: 'roomId', model: 'chatRoom', onMissing: 'drop' }]
   },
   {
@@ -512,6 +526,12 @@ export const TRANSFER_TABLES: TransferTable[] = [
     label: 'Chat messages',
     where: ({ userId, range }) => ({
       room: { users: { some: { userId } }, ...between('createdAt', range) }
+    }),
+    deleteWhere: (ctx) => ({
+      OR: [
+        { room: soloRooms(ctx) },
+        { senderId: ctx.userId, room: between('createdAt', ctx.range) }
+      ]
     }),
     // `senderId` has no FK; it holds the author's user id for human messages.
     userFields: ['senderId'],

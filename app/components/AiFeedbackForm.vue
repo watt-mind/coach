@@ -48,7 +48,8 @@
   }>()
 
   const emit = defineEmits<{
-    (e: 'cancel' | 'submit'): void
+    (e: 'cancel'): void
+    (e: 'submit', feedbackText: string): void
   }>()
 
   const feedbackText = ref(props.initialFeedbackText || '')
@@ -68,7 +69,7 @@
           feedbackText: feedbackText.value
         }
       })
-      emit('submit')
+      emit('submit', feedbackText.value)
     } catch (e) {
       console.error('Failed to submit text feedback', e)
     } finally {

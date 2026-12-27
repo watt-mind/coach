@@ -38,7 +38,8 @@ import { hasRenderableStructure } from '../../../../utils/structured-workout-per
 import {
   discardAdherenceRecords,
   discardReplannedAdherence,
-  isReplanned
+  isReplanned,
+  markAnalysesOfReplanned
 } from '../../../../utils/outdated-adherence'
 import { countLibrarySessionUses, type LibraryUser } from '../../../../utils/library-usage'
 import { sportSettingsRepository } from '../../../../utils/repositories/sportSettingsRepository'
@@ -269,6 +270,7 @@ export default defineEventHandler(async (event) => {
   let movedPublishedIds: string[] = []
   let fuelingDates: Date[] = []
   let skippedAdherenceIds: string[] = []
+  let replannedIds: string[] = []
   let savedBefore: any = null
   const restarts: Array<
     Pick<
@@ -751,7 +753,7 @@ export default defineEventHandler(async (event) => {
       // Last, so that the library sessions are locked only briefly
       await countLibrarySessionUses(session.user as LibraryUser, usedTemplateIds, tx)
 
-      const replannedIds = changedWorkouts
+      replannedIds = changedWorkouts
         .filter(({ stored, changed }) => isReplanned(stored, changed))
         .map(({ stored }) => stored.id as string)
       skippedAdherenceIds = await discardReplannedAdherence(tx, replannedIds)
@@ -772,6 +774,7 @@ export default defineEventHandler(async (event) => {
   if (movedPublishedIds.length) await queueMovedPlannedWorkouts(planOwnerId, movedPublishedIds)
   await processQueuedRemovals(queuedRemovals)
   await discardAdherenceRecords(skippedAdherenceIds)
+  await markAnalysesOfReplanned(replannedIds)
   for (const restart of restarts) {
     await restartStructureGeneration({ userId: planOwnerId, ...restart })
   }

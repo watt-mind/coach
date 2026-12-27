@@ -2,6 +2,8 @@ import { prisma } from '../db'
 import type { Prisma } from '@prisma/client'
 import { publishActivityEvent } from '../activity-realtime'
 import { lockUser, USER_LOCK_TRANSACTION } from '../user-lock'
+import { withAnalysesLosingPlans } from '../workout-analysis-result'
+import { workoutRepository } from './workoutRepository'
 
 /** What a check together with an update sees of the workout as it is then. */
 const CURRENT_SESSION_SELECT = {
@@ -142,12 +144,18 @@ export const plannedWorkoutRepository = {
   },
 
   /**
-   * Delete a planned workout
+   * Delete a planned workout. A recording of it stays, and its analysis is marked as outdated.
    */
   async delete(id: string, userId: string) {
-    const deleted = await prisma.plannedWorkout.delete({
-      where: { id, userId }
-    })
+    const { result: deleted, outdatedIds } = await prisma.$transaction(async (tx) => {
+      await lockUser(tx, userId)
+      return withAnalysesLosingPlans(tx, [id], () =>
+        tx.plannedWorkout.delete({ where: { id, userId } })
+      )
+    }, USER_LOCK_TRANSACTION)
+    for (const workoutId of outdatedIds) {
+      await workoutRepository.announceUpdate({ id: workoutId, userId })
+    }
 
     await publishActivityEvent(userId, {
       scope: 'calendar',

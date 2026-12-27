@@ -279,7 +279,7 @@
         <div v-else-if="activeStepsTab === 'edit'">
           <WorkoutStepsEditor
             :steps="previewSteps || getStructuredWorkoutPayload(workout)?.steps || []"
-            :user-ftp="userFtp"
+            :user-ftp="sportUserFtp"
             :sport-settings="effectiveSportSettings"
             :preference="chartPreference"
             :workout-type="workout?.type"
@@ -385,6 +385,7 @@
   import { ZONE_COLORS } from '~/utils/zone-colors'
   import {
     getStructuredWorkoutPayload,
+    chartUserFtp,
     resolveWorkoutChartSportSettings,
     getWorkoutChartPreference
   } from '~/utils/workoutChartContext'
@@ -565,11 +566,12 @@
     return description || null
   })
 
+  const sportUserFtp = computed(() => chartUserFtp(props.workout, props.userFtp))
   const effectiveSportSettings = computed(() =>
     resolveWorkoutChartSportSettings(props.workout, props.sportSettings)
   )
   const chartTargetRefs = computed(() => ({
-    ftp: Number(effectiveSportSettings.value?.ftp || props.userFtp || 0),
+    ftp: Number(effectiveSportSettings.value?.ftp || sportUserFtp.value || 0),
     lthr: Number(effectiveSportSettings.value?.lthr || 0),
     maxHr: Number(effectiveSportSettings.value?.maxHr || 0),
     thresholdPace: Number(effectiveSportSettings.value?.thresholdPace || 0)
@@ -756,7 +758,7 @@
     const distribution = getStepZones(
       chartPreference.value,
       effectiveSportSettings.value,
-      props.userFtp
+      sportUserFtp.value
     ).map((zone, index) => ({
       ...zone,
       longName: zoneLabel(zone.longName) || t.value('chart_zone_number', { number: index + 1 }),
@@ -1097,7 +1099,7 @@
   const hasRefValue = computed(() => {
     if (chartPreference.value === 'hr') return !!effectiveSportSettings.value?.lthr
     if (chartPreference.value === 'pace') return !!effectiveSportSettings.value?.thresholdPace
-    return !!(effectiveSportSettings.value?.ftp || props.userFtp)
+    return !!(effectiveSportSettings.value?.ftp || sportUserFtp.value)
   })
 
   function getAvgLabel(step: any): string {
@@ -1118,7 +1120,7 @@
     if (chartPreference.value === 'hr') refValue = effectiveSportSettings.value?.lthr || 0
     else if (chartPreference.value === 'pace')
       refValue = effectiveSportSettings.value?.thresholdPace || 0
-    else refValue = effectiveSportSettings.value?.ftp || props.userFtp || 0
+    else refValue = effectiveSportSettings.value?.ftp || sportUserFtp.value || 0
 
     if (!refValue) return '-'
 

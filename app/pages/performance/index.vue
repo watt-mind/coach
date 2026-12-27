@@ -129,7 +129,7 @@
             :summary="profileSummary"
             section-id="athlete-profile"
           >
-            <div v-if="profileLoading" class="flex justify-center py-12">
+            <div v-if="profileLoading && !profileData" class="flex justify-center py-12">
               <UIcon name="i-ph-circle-notch-bold" class="size-8 animate-spin text-primary" />
             </div>
             <template v-else-if="profileData">
@@ -254,6 +254,7 @@
 <script setup lang="ts">
   import { joinTagQuery } from '#shared/tag-query'
   import { hasExplanationPeriod } from '~/utils/score-explanations'
+  import { useDebounceFn } from '@vueuse/core'
   import { useTranslate } from '@tolgee/vue'
   import ChartSettingsModal from '~/components/charts/ChartSettingsModal.vue'
   import PerformanceSettingsModal from '~/components/performance/PerformanceSettingsModal.vue'
@@ -513,9 +514,21 @@
     }
   }
 
-  const { data: profileData, pending: profileLoading } = profileResult as any
-  const { data: workoutData, pending: workoutLoading } = workoutResult as any
-  const { data: nutritionData, pending: nutritionLoading } = nutritionResult as any
+  const {
+    data: profileData,
+    pending: profileLoading,
+    refresh: refreshProfile
+  } = profileResult as any
+  const {
+    data: workoutData,
+    pending: workoutLoading,
+    refresh: refreshWorkoutTrends
+  } = workoutResult as any
+  const {
+    data: nutritionData,
+    pending: nutritionLoading,
+    refresh: refreshNutritionTrends
+  } = nutritionResult as any
   // Modal state
   const showModal = ref(false)
   const loadingExplanation = ref(false)
@@ -734,6 +747,14 @@
 
   // Background Task Monitoring
   const { refresh: refreshRuns } = useUserRuns()
+  const { onTaskCompleted } = useUserRunsState()
+  onTaskCompleted('generate-athlete-profile', () => refreshProfile())
+  onTaskCompleted('rebuild-personal-bests', () => refreshProfile())
+  // Many analyses can end in a row: the trends are loaded once for all of them
+  const refreshWorkoutScores = useDebounceFn(() => refreshWorkoutTrends(), 2000)
+  const refreshNutritionScores = useDebounceFn(() => refreshNutritionTrends(), 2000)
+  onTaskCompleted('analyze-workout', () => refreshWorkoutScores())
+  onTaskCompleted('analyze-nutrition', () => refreshNutritionScores())
 
   // Generate explanations function
   const generateExplanations = async () => {

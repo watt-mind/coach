@@ -654,6 +654,26 @@ describe('completing a threshold recommendation (CW-1327)', () => {
     await expect(detect('FTP', 'ride', 250, 265)).resolves.toBe(true)
   })
 
+  it('keeps a dismissed value away while another workout has a card (CW-1514)', async () => {
+    await detect('FTP', 'ride', 250, 270)
+    await prisma.recommendation.updateMany({ where: { userId }, data: { status: 'DISMISSED' } })
+    const dismissed = await prisma.recommendation.findFirstOrThrow({ where: { userId } })
+    const pending = await prisma.recommendation.create({
+      data: {
+        ...dismissed,
+        id: undefined,
+        status: 'ACTIVE',
+        title: 'Other workout',
+        history: { ...(dismissed.history as object), workoutId: 'other', newValue: 260 }
+      } as any
+    })
+
+    await expect(detect('FTP', 'ride', 250, 270)).resolves.toBe(false)
+    await expect(
+      prisma.recommendation.findUniqueOrThrow({ where: { id: pending.id } })
+    ).resolves.toMatchObject({ status: 'ACTIVE', title: 'Other workout' })
+  })
+
   it('keeps one row per detected value when a workout is analyzed twice at once', async () => {
     const time = Array.from({ length: 1500 }, (_, second) => second)
     const analyze = async () =>

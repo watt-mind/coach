@@ -54,6 +54,8 @@ import {
 } from '../nutrition-domain/workout-selection'
 import { RACE_CATEGORIES } from '../planned-sessions'
 import { dietaryConstraintValues } from '../nutrition/dietary-constraints'
+import { hasChangedTargets } from '../nutrition/analysis-targets'
+import { withFuelingPlanLock } from '../nutrition/fueling-plan-lock'
 import { eatingDateKey } from '../nutrition/eating-day'
 import { loadRaceSessions, markRaces } from '../nutrition/race-sessions'
 import { creditedWindowOfItem, foodOfPlannedMeal } from '../nutrition/logged-window'
@@ -2590,7 +2592,11 @@ export const metabolicService = {
       proteinGoal: plan.dailyTotals.protein,
       fatGoal: plan.dailyTotals.fat
     }
+    const stored = await nutritionRepository.getByDate(userId, date)
     await nutritionRepository.upsert(userId, date, { userId, date, ...data }, data)
+    if (stored && hasChangedTargets(stored, data)) {
+      await nutritionRepository.markAnalysisOutdated(stored.id)
+    }
 
     // A meal can be locked or unlocked between the marking and the write.
     try {
@@ -2622,6 +2628,12 @@ export const metabolicService = {
     options: { persist?: boolean } = {}
   ) {
     const persist = options.persist ?? true
+    const calculate = () => this.calculateDayFuelingPlan(userId, date, persist)
+    return persist ? withFuelingPlanLock(userId, calculate) : calculate()
+  },
+
+  /** The work of `calculateFuelingPlanForDate`, which holds the lock for a plan that is stored. */
+  async calculateDayFuelingPlan(userId: string, date: Date, persist: boolean) {
     const targetDateStart = new Date(date)
     targetDateStart.setUTCHours(0, 0, 0, 0)
     // The big days after this one can move carbohydrate to it
@@ -2785,7 +2797,19 @@ export const metabolicService = {
     options: { persist?: boolean; preloaded?: PreloadedMetabolicRangeData } = {}
   ): Promise<Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>> {
     const persist = options.persist ?? true
-    const preloaded = options.preloaded
+    const calculate = () =>
+      this.calculateRangeFuelingPlans(userId, startDate, endDate, persist, options.preloaded)
+    return persist ? withFuelingPlanLock(userId, calculate) : calculate()
+  },
+
+  /** The work of `calculateFuelingPlansForRange`, which holds the lock for plans that are stored. */
+  async calculateRangeFuelingPlans(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+    persist: boolean,
+    preloaded?: PreloadedMetabolicRangeData
+  ): Promise<Map<string, { success: boolean; skipped: boolean; reason?: string; plan: any }>> {
     const now = new Date()
 
     const dayCursorStart = new Date(startDate)

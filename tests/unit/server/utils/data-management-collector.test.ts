@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { UserUniverseCollector } from '../../../../server/utils/data-management/collector'
+import { attachStreamsToWorkouts } from '../../../../server/utils/repositories/workoutStreamRepository'
 import { createJsonStreamFromSections } from '../../../../server/utils/json-stream'
 
 vi.mock('../../../../server/utils/repositories/workoutStreamRepository', () => ({
@@ -264,4 +265,46 @@ it('exports the folders, favorites and sample weeks of the plan library', async 
   expect(findMany).toHaveBeenCalledWith(
     expect.objectContaining({ include: expect.objectContaining({ sampleWeeks: true }) })
   )
+})
+
+it('fails instead of leaving out recordings it could not read', async () => {
+  const collector = new UserUniverseCollector(
+    { workout: { findMany: async () => [{ id: 'w' }] } },
+    'a'
+  )
+  vi.spyOn(collector, 'exportSections').mockReturnValue([
+    { key: 'activities', collect: async () => ({ workouts: (collector as any).workoutBatches() }) }
+  ])
+  await collector.bundle()
+  expect(attachStreamsToWorkouts).toHaveBeenLastCalledWith([{ id: 'w' }], { throwOnFailure: true })
+})
+
+it('leaves staff out of the audit log', async () => {
+  const entries = [
+    { id: '1', action: 'USER_LOGIN', ipAddress: '1.1.1.1', metadata: { isNewUser: true } },
+    { id: '2', action: 'ADMIN_USER_ACCOUNT_DEACTIVATED', ipAddress: '2.2.2.2', metadata: {} },
+    {
+      id: '3',
+      action: 'API_KEY_CREATED',
+      ipAddress: '2.2.2.2',
+      userAgent: 'x',
+      metadata: { name: 'k', impersonation: { actorUserId: 'staff' } }
+    }
+  ]
+  const prisma = new Proxy(
+    {},
+    {
+      get: (_target, name: string) => ({
+        findMany: async () => (name === 'auditLog' ? entries : [])
+      })
+    }
+  )
+  const collector = new UserUniverseCollector(prisma, 'a')
+  const exported: unknown[] = []
+  for await (const batch of (await collector.collectSystem()).auditLogs) exported.push(...batch)
+  expect(exported).toEqual([
+    entries[0],
+    { id: '2', action: 'ADMIN_USER_ACCOUNT_DEACTIVATED' },
+    { id: '3', action: 'API_KEY_CREATED', metadata: { name: 'k', impersonation: true } }
+  ])
 })

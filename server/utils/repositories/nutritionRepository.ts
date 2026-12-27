@@ -181,7 +181,8 @@ export const nutritionRepository = {
           // Its run may have died; the claim leaves out the ones that are still working
           { aiAnalysisStatus: 'PROCESSING' },
           { aiAnalysisStatus: 'FAILED' },
-          { aiAnalysisStatus: 'QUOTA_EXCEEDED' }
+          { aiAnalysisStatus: 'QUOTA_EXCEEDED' },
+          { aiAnalysisStatus: 'OUTDATED' }
         ]
       },
       select: {
@@ -348,6 +349,30 @@ export const nutritionRepository = {
       data
     })
     return count > 0
+  },
+
+  /**
+   * Takes back an analysis whose targets, training or notes changed. Unlike the NOT_STARTED of a day
+   * with other food, this status does not make the next import start a new analysis.
+   */
+  async markAnalysisOutdated(id: string, statuses = ['COMPLETED', 'PROCESSING']): Promise<boolean> {
+    const isOutdated = await this.updateAnalysis(id, statuses, {
+      ...CLEARED_ANALYSIS,
+      aiAnalysisStatus: 'OUTDATED'
+    })
+    if (!isOutdated) {
+      // An earlier analysis that a failed or waiting one has not replaced yet
+      const { aiAnalysisStatus: _status, ...cleared } = CLEARED_ANALYSIS
+      await prisma.nutrition.updateMany({
+        where: {
+          id,
+          aiAnalyzedAt: { not: null },
+          aiAnalysisStatus: { notIn: ['COMPLETED', 'PROCESSING'] }
+        },
+        data: cleared
+      })
+    }
+    return isOutdated
   },
 
   /**

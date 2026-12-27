@@ -10,7 +10,12 @@ vi.mock('../../../../../server/utils/db', () => ({
       update: vi.fn(),
       delete: vi.fn(),
       findMany: vi.fn()
-    }
+    },
+    workout: { findMany: vi.fn(async () => []) },
+    $queryRaw: vi.fn(),
+    $transaction: vi.fn(async (run: any) =>
+      run((await import('../../../../../server/utils/db')).prisma)
+    )
   }
 }))
 

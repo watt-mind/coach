@@ -60,6 +60,12 @@ vi.mock('../../../../../server/utils/db', () => ({
   }
 }))
 
+const lock = vi.hoisted(() => {
+  const release = vi.fn(async () => {})
+  return { release, take: vi.fn(async (_key: string) => release) }
+})
+vi.mock('../../../../../server/utils/shared-lock', () => ({ waitForSharedLock: lock.take }))
+
 vi.mock('../../../../../server/utils/services/bodyMetricResolver', () => ({
   bodyMetricResolver: {
     resolveEffectiveWeight: vi.fn()
@@ -1685,6 +1691,8 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     ;(nutritionRepository as any).getForUser = vi.fn().mockResolvedValue([])
     vi.mocked(nutritionRepository.getByDate).mockResolvedValue(null as any)
     vi.mocked(nutritionRepository.upsert).mockClear()
+    lock.take.mockClear()
+    lock.release.mockClear()
     vi.mocked(getUserNutritionSettings).mockResolvedValue({} as any)
     vi.spyOn(remediationService, 'getActiveFuelingOverride').mockResolvedValue(null as any)
     vi.spyOn(metabolicService, 'resolveDayMealSlots').mockReturnValue([])
@@ -1708,5 +1716,26 @@ describe('saved meals on recalculated days (CW-1277)', () => {
     for (const window of saved) {
       expect(window).toMatchObject({ isLocked: true, lockedMealId: 'm1', lockedMeal: { a: 1 } })
     }
+
+    // Each held the lock from its first read of the calendar until its plan was stored
+    const reads = vi.mocked(prisma.plannedWorkout.findMany).mock.invocationCallOrder
+    const writes = vi.mocked(nutritionRepository.upsert).mock.invocationCallOrder
+    const locks = lock.take.mock.invocationCallOrder
+    const releases = lock.release.mock.invocationCallOrder
+    expect(lock.take.mock.calls.map(([key]) => key)).toEqual(Array(2).fill('fueling-plan:user-123'))
+    for (const index of [0, 1]) {
+      expect(locks[index]).toBeLessThan(reads[index]!)
+      expect(releases[index]).toBeGreaterThan(writes[index]!)
+    }
+
+    // An answer that is not stored waits for nobody
+    await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: false })
+    expect(lock.take).toHaveBeenCalledTimes(2)
+
+    // Without the lock the plan is stored all the same
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    lock.take.mockRejectedValueOnce(new Error('busy'))
+    await metabolicService.calculateFuelingPlanForDate('user-123', day, { persist: true })
+    expect(nutritionRepository.upsert).toHaveBeenCalledTimes(3)
   })
 })

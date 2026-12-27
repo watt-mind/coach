@@ -241,11 +241,13 @@ export const profileUpdateService = {
     }
   },
 
-  /** Saves sport profiles the athlete edited, and follows up on changed thresholds. */
-  async updateSportSettings(userId: string, settings: any[]) {
+  /** Saves sport profiles the athlete edited or deleted, and follows up on changed thresholds. */
+  async updateSportSettings(userId: string, settings: any[], deletedIds: string[] = []) {
     const stored = await sportSettingsRepository.getByUserId(userId)
     assertPossibleSportSettings(settings, stored)
     const updated = await sportSettingsRepository.upsertSettings(userId, settings)
+    // After the upsert, so that a deletion wins over a stale entry in the list
+    if (deletedIds.length > 0) await sportSettingsRepository.deleteSettings(userId, deletedIds)
     await athleteMetricsService.applySportThresholdChanges(userId, stored, settings)
     return updated
   }

@@ -94,10 +94,20 @@ export const useReportStore = defineStore('report', () => {
     onTaskFailed(taskId, () => finish('failed'), { statuses: GENERATION_FAILURE_STATUSES })
   })
 
-  async function generateReport(type: string, config?: any) {
+  // The profile is a report as well; the user store announces how it ended
+  async function refreshProfileReport() {
+    if (status.value !== 'idle') await fetchReports()
+  }
+  onTaskCompleted('generate-athlete-profile', refreshProfileReport)
+  onTaskFailed('generate-athlete-profile', refreshProfileReport, {
+    statuses: GENERATION_FAILURE_STATUSES
+  })
+
+  /** `requestId` stays the same when a request is repeated, so that one report is made. */
+  async function generateReport(type: string, config?: any, requestId?: string) {
     generating.value = true
     try {
-      const body: any = { type }
+      const body: any = { type, ...(requestId ? { requestId } : {}) }
 
       // Handle templateId and other config
       if (config) {
