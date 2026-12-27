@@ -6,6 +6,9 @@ import {
   computeSavingsPercent
 } from '../../../../app/utils/pricing'
 
+import { useLivePricing } from '../../../../app/composables/useLivePricing'
+import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+
 describe('computeSavingsPercent', () => {
   it('reports the real saving between a monthly and an annual price', () => {
     // Supporter: 8.99 x 12 = 107.88 against 89.99
@@ -38,4 +41,16 @@ describe('computeSavingsPercent', () => {
       )
     }
   })
+})
+
+mockNuxtImport('useAsyncData', () => () => ({
+  data: { value: { prices: [{ tier: 'pro', currency: 'usd', interval: 'monthly', amount: 9 }] } }
+}))
+it('compares the displayed live monthly and fallback annual prices', () => {
+  expect(
+    useLivePricing().annualSavings(
+      PRICING_PLANS.find((p) => p.key === 'pro')!,
+      'usd'
+    )
+  ).toBeNull()
 })

@@ -123,6 +123,10 @@ export function getPublicSubtypeLabel(
   )
 }
 
+export const reservedPlanSlugs = new Set(
+  PUBLIC_PLAN_SPORTS.flatMap((sport) => sport.subtypes.map(slugifyPublicName))
+)
+
 export function buildPublicPlanPath(plan: {
   slug?: string | null
   name?: string | null
@@ -139,7 +143,7 @@ export function buildPublicPlanPath(plan: {
     return `/training-plans/${sportSegment}/${subtypeSegment}/${planSlug}`
   }
 
-  if (sportSegment) {
+  if (sportSegment && !getPublicSubtypeLabel(plan.primarySport, planSlug)) {
     return `/training-plans/${sportSegment}/${planSlug}`
   }
 
@@ -153,7 +157,8 @@ export function buildTrainingPlansBrowsePath(filters: {
   const sportSegment = getPublicSportSegment(filters.sport)
   const subtypeSegment = filters.subtype ? getPublicSubtypeSegment(filters.subtype) : null
 
-  if (sportSegment && subtypeSegment) return `/training-plans/${sportSegment}/${subtypeSegment}`
+  if (sportSegment && subtypeSegment && getPublicSubtypeLabel(filters.sport, subtypeSegment))
+    return `/training-plans/${sportSegment}/${subtypeSegment}`
   if (sportSegment) return `/training-plans/${sportSegment}`
   return '/training-plans'
 }

@@ -119,7 +119,10 @@ export const useNotificationStore = defineStore('notifications', () => {
     }
 
     if (existingIndex !== -1) {
-      notifications.value[existingIndex] = notification
+      notifications.value[existingIndex] = {
+        ...notification,
+        read: notifications.value[existingIndex]!.read
+      }
       return false
     }
 

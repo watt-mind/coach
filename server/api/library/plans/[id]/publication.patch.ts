@@ -12,7 +12,8 @@ import {
 } from '../../../../utils/public-plans'
 import {
   isUnchangedLegacyPublication,
-  isUnusablePlanSlug
+  isUnusablePlanSlug,
+  reservedPlanSlugs
 } from '../../../../../shared/public-plans'
 
 export default defineEventHandler(async (event) => {
@@ -87,6 +88,14 @@ export default defineEventHandler(async (event) => {
   const nameSlug = normalizePublicPlanSlug(existingPlan.name) ?? 'training-plan'
   const sentSlug = normalizePublicPlanSlug(typedSlug)
   const isDerivedSlug = !existingPlan.slug && (!sentSlug || sentSlug === nameSlug)
+  if (
+    sentSlug &&
+    !isDerivedSlug &&
+    sentSlug !== existingPlan.slug &&
+    reservedPlanSlugs.has(sentSlug)
+  ) {
+    throw createError({ statusCode: 409, message: 'That plan slug is already in use.' })
+  }
   const findDerivedSlug = async () => {
     // Shortened, so that it also finds long slugs that gave way to a number.
     const plans = await prisma.trainingPlan.findMany({
